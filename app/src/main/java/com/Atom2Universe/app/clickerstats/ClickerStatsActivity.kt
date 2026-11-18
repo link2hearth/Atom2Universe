@@ -16,7 +16,6 @@ import androidx.appcompat.widget.SwitchCompat
 import androidx.lifecycle.lifecycleScope
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.ThemedActivity
-import com.Atom2Universe.app.crypto.CivitaiSite
 import com.Atom2Universe.app.crypto.CivitaiSlideshow
 import com.Atom2Universe.app.crypto.clicker.ClickerOfflineRepository
 import com.Atom2Universe.app.crypto.clicker.ClickerRepository
@@ -121,7 +120,7 @@ class ClickerStatsActivity : ThemedActivity() {
 
             confirmBtn.setOnClickListener {
                 val word = wordInput.text.toString().trim()
-                if (word == CivitaiSite.RED.host) {
+                if (word.equals(CivitaiSlideshow.SECRET_WORD, ignoreCase = true)) {
                     CivitaiSlideshow.toggleRedVisibility(this)
                     dialog.dismiss()
                     return@setOnClickListener

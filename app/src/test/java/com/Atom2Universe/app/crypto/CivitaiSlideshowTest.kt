@@ -228,7 +228,7 @@ class CivitaiSlideshowTest {
         fun submitCode() {
             activity.findViewById<View>(R.id.stats_reset_btn).performClick()
             val dialog = ShadowDialog.getLatestDialog()
-            dialog.findViewById<EditText>(R.id.reset_word_input).setText("civitai.red")
+            dialog.findViewById<EditText>(R.id.reset_word_input).setText("red")
             val toasts = ShadowToast.shownToastCount()
             dialog.findViewById<View>(R.id.reset_confirm_btn).performClick()
             assertFalse(dialog.isShowing)
@@ -251,7 +251,7 @@ class CivitaiSlideshowTest {
             submitCode()
             slideshow = CivitaiSlideshow(context, client)
             assertFalse(slideshow.redVisible)
-            assertEquals(week, slideshow.source)
+            assertEquals(ClickerBackgroundSource.FOLDER, slideshow.source)
             assertTrue(slideshow.weeklySort)
             assertTrue(cached.isFile)
             requests.clear()
@@ -259,13 +259,13 @@ class CivitaiSlideshowTest {
             assertEquals(0, slideshow.addBatch(ClickerBackgroundSource.RED_WEEK) {})
             assertTrue(requests.isEmpty())
             submitCode()
-            assertEquals(week, slideshow.source)
+            assertEquals(ClickerBackgroundSource.FOLDER, slideshow.source)
         } finally {
             controller.stop().destroy()
         }
     }
 
-    @Test fun openClickerSettingsFollowTheRedToggleAndSwitchBackToTheStandardSite() {
+    @Test fun longPressOnRedHidesItAndGoesBackToThePreviousSource() {
         val controller = Robolectric.buildActivity(MainClickerActivity::class.java).create()
         val activity = controller.get()
         activity.findViewById<View>(R.id.main_clicker_settings_button).performClick()
@@ -280,8 +280,17 @@ class CivitaiSlideshowTest {
             red.performClick()
             sorts.check(R.id.source_week)
             assertEquals(ClickerBackgroundSource.RED_WEEK, slideshow.source)
-            CivitaiSlideshow.toggleRedVisibility(context)
+            assertTrue(red.performLongClick())
+            assertFalse(slideshow.redVisible)
             assertEquals(View.GONE, red.visibility)
+            assertEquals(R.id.source_folder, sources.checkedChipId)
+            assertEquals(ClickerBackgroundSource.FOLDER, slideshow.source)
+            CivitaiSlideshow.toggleRedVisibility(context)
+            assertEquals(View.VISIBLE, red.visibility)
+            sources.check(R.id.source_civitai)
+            red.performClick()
+            assertEquals(ClickerBackgroundSource.RED_WEEK, slideshow.source)
+            assertTrue(red.performLongClick())
             assertEquals(R.id.source_civitai, sources.checkedChipId)
             assertEquals(R.id.source_week, sorts.checkedChipId)
             assertEquals(week, slideshow.source)
@@ -298,6 +307,21 @@ class CivitaiSlideshowTest {
         CivitaiSlideshow.toggleRedVisibility(context)
         assertTrue(slideshow.redVisible)
         assertEquals(recent, slideshow.source)
+    }
+
+    @Test fun hidingRedGoesBackToWhatScrolledBefore() {
+        CivitaiSlideshow.toggleRedVisibility(context)
+        slideshow.source = ClickerBackgroundSource.FOLDER
+        slideshow.source = ClickerBackgroundSource.RED_WEEK
+        CivitaiSlideshow.hideRed(context)
+        assertFalse(slideshow.redVisible)
+        assertEquals(ClickerBackgroundSource.FOLDER, slideshow.source)
+
+        CivitaiSlideshow.toggleRedVisibility(context)
+        slideshow.source = ClickerBackgroundSource.WALLHAVEN_RECENT
+        slideshow.source = ClickerBackgroundSource.RED_WEEK
+        CivitaiSlideshow.toggleRedVisibility(context)
+        assertEquals(ClickerBackgroundSource.WALLHAVEN_WEEK, slideshow.source)
     }
 
     @Test @Config(sdk = [28]) fun wallhavenBatchesAndActionsAreIndependentOfCivitai() = runBlocking {

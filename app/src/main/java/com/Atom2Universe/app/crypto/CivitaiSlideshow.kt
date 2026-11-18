@@ -80,6 +80,8 @@ internal class CivitaiSlideshow(
         private const val CACHE_BYTES = 3L * 1024 * 1024 * 1024
         private val mutex = Mutex()
         const val RED_VISIBLE = "red_visible"
+        const val SECRET_WORD = "red"
+        private const val BEFORE_RED = "source_before_red"
 
         fun preferences(context: Context): SharedPreferences =
             context.getSharedPreferences("clicker_civitai", Context.MODE_PRIVATE)
@@ -91,13 +93,29 @@ internal class CivitaiSlideshow(
 
         fun toggleRedVisibility(context: Context) {
             val prefs = preferences(context)
+            setRedVisible(prefs, !prefs.getBoolean(RED_VISIBLE, false))
+        }
+
+        // The long press on the civitai.red chip counts as the secret word: only the word shows it again.
+        fun hideRed(context: Context) = setRedVisible(preferences(context), false)
+
+        private fun setRedVisible(prefs: SharedPreferences, visible: Boolean) {
             val selected = storedSource(prefs)
             prefs.edit {
-                putBoolean(RED_VISIBLE, !prefs.getBoolean(RED_VISIBLE, false))
+                putBoolean(RED_VISIBLE, visible)
+                // A red source kept from before is never picked up again silently: it must be chosen again.
                 if (selected.site == CivitaiSite.RED) {
-                    putString("source", ClickerBackgroundSource.feed(CivitaiSite.STANDARD, selected.weekly).name)
+                    putString("source", sourceBeforeRed(prefs, selected.weekly).name)
                 }
             }
+        }
+
+        // What scrolled before civitai.red was chosen (folder or another site, same sort); the classic Civitai otherwise.
+        private fun sourceBeforeRed(prefs: SharedPreferences, weekly: Boolean): ClickerBackgroundSource {
+            val name = prefs.getString(BEFORE_RED, null)
+            if (name == ClickerBackgroundSource.FOLDER.name) return ClickerBackgroundSource.FOLDER
+            val site = CivitaiSite.entries.firstOrNull { it.name == name && it != CivitaiSite.RED } ?: CivitaiSite.STANDARD
+            return ClickerBackgroundSource.feed(site, weekly)
         }
     }
 
@@ -221,7 +239,11 @@ internal class CivitaiSlideshow(
         get() = visibleSource(storedSource(prefs))
         set(value) {
             val selected = visibleSource(value)
+            val current = source
             prefs.edit {
+                if (selected.site == CivitaiSite.RED && current.site != CivitaiSite.RED) {
+                    putString(BEFORE_RED, current.site?.name ?: ClickerBackgroundSource.FOLDER.name)
+                }
                 putString("source", selected.name)
                 if (selected.site != null) putBoolean("weekly_sort", selected.weekly)
             }

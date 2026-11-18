@@ -3594,6 +3594,11 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         sorts.check(if (civitai.weeklySort) R.id.source_week else R.id.source_recent)
         updateSources()
         refreshSettingsSources = ::updateSources
+        // A long press hides civitai.red again, as if the secret word had been typed in the reset box.
+        view.findViewById<View>(R.id.source_red).setOnLongClickListener {
+            CivitaiSlideshow.hideRed(this)
+            true
+        }
         fun applySourceSelection() {
             val site = when (sources.checkedChipId) {
                 R.id.source_civitai -> CivitaiSite.STANDARD
