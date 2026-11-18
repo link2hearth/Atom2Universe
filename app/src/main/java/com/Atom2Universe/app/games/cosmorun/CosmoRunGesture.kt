@@ -26,9 +26,28 @@ class CosmoRunGesture(private val threshold: Float) {
     private var startY = 0f
     private var reach = 0f
 
-    fun down(x: Float, y: Float, @Suppress("UNUSED_PARAMETER") timeMs: Long = 0L) {
+    // Le pouce roule en se posant : ses premiers millimètres partent souvent de travers. La direction se
+    // mesure donc depuis le point où le doigt a vraiment commencé à glisser, pas depuis le contact.
+    private var settled = false
+    private var fromX = 0f
+    private var fromY = 0f
+
+    private var startTime = 0L
+    private var downX = 0f
+    private var downY = 0f
+
+    fun down(x: Float, y: Float, timeMs: Long = 0L) {
         anchorX = x; anchorY = y; startX = x; startY = y; reach = 0f; last = null; fired = false
+        settled = false; fromX = x; fromY = y; startTime = timeMs; downX = x; downY = y
     }
+
+    /** Direction du glissement : depuis la sortie de la zone de pose si le doigt s'en est assez éloigné. */
+    private fun heading(x: Float, y: Float, out: FloatArray) {
+        val dx = x - fromX; val dy = y - fromY
+        if (settled && maxOf(abs(dx), abs(dy)) >= threshold * SETTLE) { out[0] = dx; out[1] = dy }
+        else { out[0] = x - startX; out[1] = y - startY }
+    }
+    private val vector = FloatArray(2)
 
     /**
      * Le doigt se lève. Un geste court mais net (au moins [SHORT] du seuil) part quand même : un coup de pouce
@@ -36,24 +55,34 @@ class CosmoRunGesture(private val threshold: Float) {
      */
     fun up(x: Float, y: Float): Swipe? {
         if (fired) return null
-        val dx = x - startX; val dy = y - startY
+        if (maxOf(abs(x - startX), abs(y - startY)) < threshold * SHORT) return null
+        heading(x, y, vector)
+        val dx = vector[0]; val dy = vector[1]
         val major = maxOf(abs(dx), abs(dy)); val minor = minOf(abs(dx), abs(dy))
-        if (major < threshold * SHORT || major < minor * AXIS_RATIO) return null
+        if (major < minor * AXIS_RATIO) return null
         return fire(if (abs(dx) >= abs(dy)) (if (dx > 0) Swipe.RIGHT else Swipe.LEFT) else (if (dy > 0) Swipe.DOWN else Swipe.UP), x, y)
     }
 
     /** Vrai si le doigt est resté quasi immobile depuis [down] : un vrai tap (saut). */
     val isTap get() = !fired && reach < threshold * SHORT
 
-    fun move(x: Float, y: Float, @Suppress("UNUSED_PARAMETER") timeMs: Long = 0L): Swipe? {
-        reach = maxOf(reach, abs(x - startX), abs(y - startY))
+    fun move(x: Float, y: Float, timeMs: Long = 0L): Swipe? {
+        reach = maxOf(reach, abs(x - downX), abs(y - downY))
         val previous = last
         if (previous == null) {
-            val dx = x - anchorX; val dy = y - anchorY
+            // Un doigt posé qui dérive lentement (un pouce qui tient la tablette) n'est pas un geste :
+            // tant qu'il n'a pas franchi le seuil en un quart de seconde, le départ le suit.
+            if (timeMs - startTime > SLOW_MS && maxOf(abs(x - startX), abs(y - startY)) < threshold) {
+                startX = x; startY = y; startTime = timeMs; settled = false; fromX = x; fromY = y
+            }
+            val travel = maxOf(abs(x - startX), abs(y - startY))
+            if (!settled && travel >= threshold * SETTLE) { settled = true; fromX = x; fromY = y }
+            if (travel < threshold) return null
+            heading(x, y, vector)
+            val dx = vector[0]; val dy = vector[1]
             val major = maxOf(abs(dx), abs(dy)); val minor = minOf(abs(dx), abs(dy))
-            if (major < threshold) return null
-            // Diagonale : on attend que l'un des axes l'emporte nettement, sans attendre indéfiniment.
-            if (major < minor * AXIS_RATIO && major < threshold * PATIENCE) return null
+            // De travers : on attend que l'un des axes l'emporte nettement, sans attendre indéfiniment.
+            if (major < minor * CLEAR_RATIO && travel < threshold * PATIENCE) return null
             return fire(if (abs(dx) >= abs(dy)) (if (dx > 0) Swipe.RIGHT else Swipe.LEFT) else (if (dy > 0) Swipe.DOWN else Swipe.UP), x, y)
         }
         // Après un geste : l'ancre suit le doigt dans le sens du geste, pour mesurer un demi-tour depuis l'extrême.
@@ -90,8 +119,13 @@ class CosmoRunGesture(private val threshold: Float) {
     private companion object {
         /** Un axe doit dépasser l'autre de 40 % pour décider. */
         const val AXIS_RATIO = 1.4f
-        /** Jusqu'à 2 fois le seuil, on attend un axe dominant ; au-delà, le plus grand gagne. */
-        const val PATIENCE = 2f
+        /** Pour partir dès le seuil, un axe doit valoir le double de l'autre (moins de 27° d'écart). */
+        const val CLEAR_RATIO = 2f
+        /** Jusqu'à 2,5 fois le seuil, on attend un axe dominant ; au-delà, le plus grand gagne. */
+        const val PATIENCE = 2.5f
+        /** Part du seuil que le doigt parcourt en se posant, et qu'on ne lit pas. */
+        const val SETTLE = .3f
+        const val SLOW_MS = 250L
         const val REVERSAL = 2f
         /** Part du seuil au-delà de laquelle un mouvement n'est plus un tap. */
         const val SHORT = .45f

@@ -1,52 +1,67 @@
 package com.Atom2Universe.app.games.cosmorun
 
+import android.content.Context
+import android.content.res.ColorStateList
 import android.content.res.Configuration
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.widget.*
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.core.content.edit
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.Atom2Universe.app.AppearanceStyle
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.ThemedActivity
 import com.Atom2Universe.app.crypto.clicker.NeutrinoRepository
 import com.Atom2Universe.app.crypto.clicker.NeutrinoRewards
+import com.Atom2Universe.app.games.cosmorun.render.CosmoModels
+import com.Atom2Universe.app.games.kit.KitPalette
+import com.Atom2Universe.app.util.ImmersiveAlertDialogBuilder
 import com.Atom2Universe.app.util.enableImmersiveMode
 import com.Atom2Universe.app.util.showGameRules
+import kotlin.math.ceil
 
-class CosmoRunActivity : ThemedActivity() {
+/** L'écran de Cosmo Run : le menu (hangar), la course, la pause et le bilan, posés sur la scène 3D. */
+class CosmoRunActivity : ThemedActivity(), CosmoRunStage.Listener {
     private lateinit var root: FrameLayout
-    private lateinit var runView: CosmoRunView
-    private lateinit var hud: LinearLayout
-    private lateinit var bottom: LinearLayout
+    private lateinit var surface: CosmoRunSurface
+    private lateinit var hud: FrameLayout
     private lateinit var overlay: FrameLayout
     private lateinit var scoreText: TextView
-    private lateinit var sectorText: TextView
-    private lateinit var bonusText: TextView
-    private lateinit var missionText: TextView
+    private lateinit var atomsText: TextView
+    private lateinit var countdownText: TextView
     private lateinit var banner: TextView
-    private lateinit var missionBar: ProgressBar
-    private lateinit var chainBar: ProgressBar
+    private lateinit var powerBars: PowerBars
     private val prefs by lazy { getSharedPreferences("cosmo_run_save", MODE_PRIVATE) }
+    private val palette by lazy { KitPalette.from(this) }
     private var panel = Panel.HANGAR
     private var settled = true
     private var lastReward = 0
+    private var newRecord = false
+    private var lastHud = CosmoHud(0, 0, 0f, FloatArray(5), false, 0f)
     private var selectedSuit = 0
-    private var bannerUntil = 0L
-    private var focus: CosmoRunMissions.Mission? = null
-    private val game get() = runView.game
-    private enum class Panel { HANGAR, RUN, PAUSE, RESULTS }
-    private val palette by lazy { com.Atom2Universe.app.games.kit.KitPalette.from(this) }
-    private val white get() = palette.text
-    private val muted get() = palette.secondary
-    private val mint get() = palette.accent
-    private val ink get() = palette.onAccent
+    /** Combinaison montrée dans le hangar : la sienne, ou une autre qu'on regarde avant de l'acheter. */
+    private var shownSuit = 0
+    private var owned = 1
+    private var wallet = 0
+    private var bestScore = 0
+    private var bestDistance = 0f
+    private val hideBanner = Runnable { banner.visibility = View.GONE }
+    private enum class Panel { HANGAR, SHOP, RUN, PAUSE, RESULTS }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,39 +69,28 @@ class CosmoRunActivity : ThemedActivity() {
         enableImmersiveMode()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         root = findViewById(R.id.cosmo_root)
-        runView = findViewById(R.id.cosmo_run_view)
-        game.initBestScore(prefs.getInt("best_score", 0))
-        game.bestDistance = prefs.getFloat("best_distance", 0f)
-        game.lastDeathDistance = prefs.getFloat("last_death", 0f)
-        game.restoreMissions(prefs.getInt("rank", 0), FloatArray(3) { prefs.getFloat("mission_$it", 0f) })
-        selectedSuit = prefs.getInt("suit", 0).coerceIn(0, unlockedSuits() - 1)
-        runView.renderer.suit = selectedSuit
-        runView.feedbackEnabled = prefs.getBoolean("haptics", true)
-        runView.sfx.enabled = prefs.getBoolean("sound", true)
+        surface = findViewById(R.id.cosmo_run_view)
+        // Le jeu a été refait : les records de l'ancien ne se comparent plus.
+        if (prefs.getInt("version", 0) < SAVE_VERSION) prefs.edit { clear(); putInt("version", SAVE_VERSION) }
+        bestScore = prefs.getInt("best_score", 0)
+        bestDistance = prefs.getFloat("best_distance", 0f)
+        wallet = prefs.getInt("atoms", 0)
+        owned = prefs.getInt("suits_owned", 1) or 1
+        selectedSuit = prefs.getInt("suit", 0).coerceIn(0, SUIT_NAMES.size - 1)
+        if (owned and (1 shl selectedSuit) == 0) selectedSuit = 0
+        shownSuit = selectedSuit
+        surface.suit = selectedSuit
+        surface.setBest(bestDistance, bestScore)
+        surface.feedbackEnabled = prefs.getBoolean("haptics", true)
+        surface.sfx.enabled = prefs.getBoolean("sound", true)
+        surface.listener = this
         buildInterface()
-        runView.onHud = { updateHud() }
-        runView.onEvent = { event ->
-            // Pas de phrases en course : un titre de monde, un record, une mission, un rang.
-            val text = when (event) {
-                CosmoRunGame.Event.MISSION -> getString(R.string.cosmo_mission_complete)
-                CosmoRunGame.Event.RANK -> getString(R.string.cosmo_rank_up, game.missions.rank)
-                CosmoRunGame.Event.RECORD -> getString(R.string.cosmo_new_record)
-                CosmoRunGame.Event.SECTOR -> getString(sectorName())
-                else -> null
-            }
-            if (text != null) {
-                banner.text = text
-                bannerUntil = android.os.SystemClock.uptimeMillis() + 2400L
-            }
-            if (event == CosmoRunGame.Event.MISSION || event == CosmoRunGame.Event.RANK) saveCareer()
-        }
-        runView.onGameOver = { settleRun(); showPanel(Panel.RESULTS) }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when (panel) {
                     Panel.RUN -> showPanel(Panel.PAUSE)
-                    Panel.PAUSE -> resumeRun()
-                    Panel.RESULTS -> showPanel(Panel.HANGAR)
+                    Panel.PAUSE -> showPanel(Panel.RUN)
+                    Panel.RESULTS, Panel.SHOP -> showPanel(Panel.HANGAR)
                     Panel.HANGAR -> finish()
                 }
             }
@@ -94,284 +98,393 @@ class CosmoRunActivity : ThemedActivity() {
         showPanel(Panel.HANGAR)
     }
 
+    // ── Petits outils d'interface ────────────────────────────────────────────────────────────────
+
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-    private fun rounded(color: Int, stroke: Int = Color.TRANSPARENT) = GradientDrawable().apply {
-        setColor(color); cornerRadius = com.Atom2Universe.app.AppearanceStyle.corner(this@CosmoRunActivity, 22f); setStroke(dp(1), stroke)
-    }
-    private fun label(text: String, size: Float, color: Int = white, bold: Boolean = false) = TextView(this).apply {
-        this.text = text; textSize = size; setTextColor(color)
+    /** Les textes grandissent sur tablette. */
+    private val large get() = resources.configuration.smallestScreenWidthDp >= 600
+    private fun sp(value: Float) = if (large) value * 1.3f else value
+
+    /** Texte posé directement sur la scène : blanc, avec une ombre pour rester lisible sur le ciel. */
+    private fun sceneLabel(size: Float, bold: Boolean = true) = TextView(this).apply {
+        textSize = sp(size); setTextColor(Color.WHITE)
         if (bold) typeface = Typeface.create("sans-serif", Typeface.BOLD)
-        setLineSpacing(dp(2).toFloat(), 1f)
+        setShadowLayer(dp(3).toFloat(), 0f, dp(1).toFloat(), 0xB0101838.toInt())
     }
-    private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    private fun label(text: String, size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
+        this.text = text; textSize = sp(size); setTextColor(color)
+        if (bold) typeface = Typeface.create("sans-serif", Typeface.BOLD)
+    }
+    private fun rounded(color: Int, radius: Float = 22f, stroke: Int = Color.TRANSPARENT) = GradientDrawable().apply {
+        setColor(color); cornerRadius = AppearanceStyle.corner(this@CosmoRunActivity, radius); setStroke(dp(1), stroke)
+    }
     private fun button(text: String, primary: Boolean = false, action: () -> Unit) = Button(this).apply {
-        this.text = text; isAllCaps = false; textSize = 15f
-        minHeight = dp(48); minimumHeight = dp(48)
-        setTextColor(if (primary) ink else white)
-        background = rounded(if (primary) mint else palette.raised)
-        setPadding(dp(14), dp(10), dp(14), dp(10))
+        this.text = text; isAllCaps = false; textSize = sp(16f)
+        minHeight = dp(48); minimumHeight = dp(48); minWidth = dp(96); minimumWidth = dp(96)
+        setTextColor(if (primary) palette.onAccent else palette.text)
+        background = rounded(if (primary) palette.accent else palette.raised, 24f, if (primary) Color.TRANSPARENT else palette.outline)
+        stateListAnimator = null
+        setPadding(dp(22), dp(10), dp(22), dp(10))
         setOnClickListener { action() }
     }
-    /** Le « i » commun à tous les jeux : ouvre la bulle de règles (la course se met en pause d'abord). */
-    private fun infoButton() = ImageButton(this).apply {
-        val ripple = android.util.TypedValue()
-        theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)
-        setBackgroundResource(ripple.resourceId)
-        setImageResource(R.drawable.ic_info)
-        imageTintList = android.content.res.ColorStateList.valueOf(com.Atom2Universe.app.audio.AudioStyle.accent(this@CosmoRunActivity))
-        setPadding(dp(10), dp(10), dp(10), dp(10))
-        contentDescription = getString(R.string.kit_rules)
-        setOnClickListener { showRules() }
+    /** Icône ronde posée sur la scène. */
+    private fun iconButton(icon: Int, description: Int, action: () -> Unit) = ImageButton(this).apply {
+        setImageResource(icon)
+        imageTintList = ColorStateList.valueOf(Color.WHITE)
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x66101838) }
+        setPadding(dp(11), dp(11), dp(11), dp(11))
+        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        contentDescription = getString(description)
+        setOnClickListener { action() }
     }
-    private fun showRules() {
-        if (panel == Panel.RUN) showPanel(Panel.PAUSE)
-        showGameRules(R.string.cosmo_run_hub_title, R.string.cosmo_run_rules)
+    private fun row(vararg views: View?) = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        views.filterNotNull().forEachIndexed { i, v ->
+            addView(v, LinearLayout.LayoutParams(-2, -2).apply { if (i > 0) leftMargin = dp(10) })
+        }
     }
-    private fun LinearLayout.addSpaced(view: View, margin: Int = 10) {
-        addView(view, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(margin) })
-    }
+    private fun spacer() = View(this)
 
     private fun buildInterface() {
-        hud = column().apply {
-            setPadding(dp(18), dp(12), dp(18), dp(12))
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(androidx.core.graphics.ColorUtils.setAlphaComponent(palette.background, 237), Color.TRANSPARENT))
-        }
-        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        val scoreColumn = column()
-        scoreText = label("", 25f, white, true)
-        sectorText = label("", 11f, mint, true)
-        scoreColumn.addView(sectorText); scoreColumn.addView(scoreText)
-        top.addView(scoreColumn, LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(button(getString(R.string.cosmo_pause)) { showPanel(Panel.PAUSE) }, LinearLayout.LayoutParams(-2, dp(48)))
-        top.addView(infoButton(), LinearLayout.LayoutParams(dp(48), dp(48)).apply { leftMargin = dp(6) })
-        hud.addView(top)
-        chainBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 1000; progressBackgroundTintList = android.content.res.ColorStateList.valueOf(palette.raised)
-        }
-        hud.addView(chainBar, LinearLayout.LayoutParams(-1, dp(4)).apply { topMargin = dp(4); bottomMargin = dp(4) })
-        bonusText = label("", 12f, muted)
-        hud.addView(bonusText)
-        banner = label("", 14f, mint, true).apply { gravity = Gravity.CENTER; minHeight = dp(32) }
-        hud.addView(banner)
-        root.addView(hud, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
-
-        bottom = column().apply {
-            setPadding(dp(16), dp(12), dp(16), dp(10))
-            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(androidx.core.graphics.ColorUtils.setAlphaComponent(palette.background, 245), Color.TRANSPARENT))
-        }
-        missionText = label("", 12f, white, true)
-        bottom.addView(missionText)
-        missionBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 1000; progressTintList = android.content.res.ColorStateList.valueOf(mint)
-            progressBackgroundTintList = android.content.res.ColorStateList.valueOf(palette.raised)
-        }
-        bottom.addView(missionBar, LinearLayout.LayoutParams(-1, dp(5)).apply { topMargin = dp(6); bottomMargin = dp(10) })
-        val controls = LinearLayout(this)
-        val controlLabels = intArrayOf(R.string.cosmo_left, R.string.cosmo_jump, R.string.cosmo_slide, R.string.cosmo_right)
-        controlLabels.forEachIndexed { index, id ->
-            controls.addView(button(getString(id)) {
-                if (panel == Panel.RUN) when (index) { 0 -> game.moveLeft(); 1 -> game.jump(); 2 -> game.slide(); else -> game.moveRight() }
-            }.apply { textSize = 12f; setPadding(0, 0, 0, 0) },
-                LinearLayout.LayoutParams(0, dp(48), 1f).apply { if (index != 0) leftMargin = dp(6) })
-        }
-        bottom.addView(controls)
-        bottom.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            runView.renderer.bottomInset = bottom.height.toFloat()
-        }
-        root.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
-        overlay = FrameLayout(this).apply { isClickable = true; isFocusable = true; setBackgroundColor(0x45050D1C) }
+        hud = FrameLayout(this)
+        val scores = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scoreText = sceneLabel(30f)
+        atomsText = sceneLabel(17f).withAtom()
+        powerBars = PowerBars(this, getString(R.string.cosmo_double_mark))
+        scores.addView(scoreText); scores.addView(atomsText)
+        scores.addView(powerBars, LinearLayout.LayoutParams(dp(if (large) 150 else 116), -2).apply { topMargin = dp(8) })
+        hud.addView(scores, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START))
+        hud.addView(iconButton(R.drawable.ic_pause, R.string.cosmo_pause_title) { showPanel(Panel.PAUSE) },
+            FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.END))
+        banner = sceneLabel(22f).apply { gravity = Gravity.CENTER; visibility = View.GONE }
+        hud.addView(banner, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(72) })
+        countdownText = sceneLabel(96f).apply { gravity = Gravity.CENTER }
+        hud.addView(countdownText, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        root.addView(hud, FrameLayout.LayoutParams(-1, -1))
+        overlay = FrameLayout(this)
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        hud.setPadding(dp(16), dp(12), dp(16), dp(12))
+        overlay.setPadding(dp(16), dp(12), dp(16), dp(16))
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val safe = insets.getInsets(WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.systemBars())
-            hud.setPadding(dp(18) + safe.left, dp(12) + safe.top, dp(18) + safe.right, dp(12))
-            bottom.setPadding(dp(16) + safe.left, dp(12), dp(16) + safe.right, dp(10) + safe.bottom)
-            overlay.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            hud.setPadding(dp(16) + safe.left, dp(12) + safe.top, dp(16) + safe.right, dp(12) + safe.bottom)
+            overlay.setPadding(dp(16) + safe.left, dp(12) + safe.top, dp(16) + safe.right, dp(16) + safe.bottom)
             insets
         }
     }
 
-    private fun missionText(m: CosmoRunMissions.Mission): String {
-        val res = when (m.kind) {
-            CosmoRunMissions.Kind.ATOMS -> R.string.cosmo_mission_atoms
-            CosmoRunMissions.Kind.DISTANCE -> R.string.cosmo_mission_distance
-            CosmoRunMissions.Kind.CLEARS -> R.string.cosmo_mission_clears
-            CosmoRunMissions.Kind.CHAIN -> R.string.cosmo_mission_chain
-            CosmoRunMissions.Kind.ROOF -> R.string.cosmo_mission_roof
-            CosmoRunMissions.Kind.SMASHES -> R.string.cosmo_mission_smashes
-        }
-        return getString(res, m.progress.toInt(), m.target)
-    }
-    /** La mission la plus avancée : c'est elle qu'on suit en course. */
-    private fun leadMission(): CosmoRunMissions.Mission {
-        // On garde la mission choisie au départ jusqu'à son terme : la ligne ne change pas de sujet en pleine course.
-        val kept = focus
-        if (kept != null && !kept.done && kept in game.missions.missions) return kept
-        val next = game.missions.missions.filter { !it.done }.maxByOrNull { it.fraction } ?: game.missions.missions[0]
-        focus = next
-        return next
-    }
-    private fun missionList() = game.missions.missions.joinToString("\n") { "▸ " + missionText(it) }
-    private fun sectorName() = when (game.sector % 3) {
-        1 -> R.string.cosmo_sector_crystal
-        2 -> R.string.cosmo_sector_nebula
-        else -> R.string.cosmo_sector_orbit
-    }
-    private fun updateHud() {
+    // ── Messages de la scène ─────────────────────────────────────────────────────────────────────
+
+    override fun onHud(hud: CosmoHud) {
+        lastHud = hud
         if (panel != Panel.RUN) return
-        scoreText.text = getString(R.string.cosmo_hud_score, game.score, game.multiplier)
-        sectorText.text = getString(R.string.cosmo_sector_label, game.sector + 1, getString(sectorName()), game.distance.toInt())
-        val status = when {
-            game.boostTime > 0 -> getString(R.string.cosmo_boost_timer, kotlin.math.ceil(game.boostTime).toInt())
-            game.magnetTime > 0 -> getString(R.string.cosmo_magnet_timer, kotlin.math.ceil(game.magnetTime).toInt())
-            game.shield -> getString(R.string.cosmo_shield_ready)
-            else -> ""
-        }
-        bonusText.text = getString(R.string.cosmo_hud_stats, game.atomsCollected, status)
-        val lead = leadMission()
-        missionText.text = getString(R.string.cosmo_mission_hud, game.missions.rank, missionText(lead))
-        missionBar.progress = (lead.fraction * 1000f).toInt()
-        val tier = game.multiplier - 1
-        val floor = CosmoRunGame.TIERS[tier]
-        val ceiling = CosmoRunGame.TIERS.getOrNull(tier + 1)
-        chainBar.progress = if (ceiling == null) 1000 else ((game.chain - floor) * 1000f / (ceiling - floor)).toInt()
-        if (runView.resumeCountdown > 0f) banner.text = getString(R.string.cosmo_resume_countdown, kotlin.math.ceil(runView.resumeCountdown).toInt())
-        else if (android.os.SystemClock.uptimeMillis() > bannerUntil) banner.text = ""
+        scoreText.text = getString(R.string.cosmo_number, hud.score)
+        atomsText.text = getString(R.string.cosmo_number, hud.atoms)
+        powerBars.show(hud.powers, hud.shield)
+        countdownText.text = if (hud.countdown > 0f) getString(R.string.cosmo_number, ceil(hud.countdown).toInt()) else ""
     }
+
+    override fun onGameOver(hud: CosmoHud) {
+        lastHud = hud
+        if (panel == Panel.RUN) { settleRun(); showPanel(Panel.RESULTS) }
+    }
+
+    override fun onRecord() {
+        if (panel != Panel.RUN) return
+        banner.text = getString(R.string.cosmo_new_record)
+        banner.visibility = View.VISIBLE
+        banner.removeCallbacks(hideBanner); banner.postDelayed(hideBanner, 2400L)
+    }
+
+    override fun onHaptic(strength: Int) = Unit
+
+    // ── Panneaux ─────────────────────────────────────────────────────────────────────────────────
 
     private fun showPanel(next: Panel) {
-        if (next == Panel.HANGAR) game.enterHangar()
+        val previous = panel
         panel = next
-        runView.setPaused(next != Panel.RUN && next != Panel.HANGAR)
-        hud.visibility = if (next == Panel.RUN) View.VISIBLE else View.GONE
-        bottom.visibility = hud.visibility
-        overlay.visibility = if (next == Panel.RUN) View.GONE else View.VISIBLE
-        if (next == Panel.RUN) { updateHud(); return }
-        overlay.removeAllViews()
-        val card = column().apply {
-            background = rounded(palette.surface, palette.outline)
-            setPadding(dp(24), dp(22), dp(24), dp(22))
-        }
-        val scroll = object : ScrollView(this) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                val available = MeasureSpec.getSize(heightMeasureSpec)
-                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec((available * .84f).toInt(), MeasureSpec.AT_MOST))
-            }
-        }.apply { isFillViewport = false; clipToPadding = false; addView(card) }
-        val width = minOf(resources.displayMetrics.widthPixels - dp(32), dp(490))
-        overlay.addView(scroll, FrameLayout.LayoutParams(width, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            bottomMargin = dp(18); topMargin = dp(18)
-        })
-        overlay.addView(infoButton(), FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.END).apply {
-            topMargin = dp(6); marginEnd = dp(6)
-        })
         when (next) {
-            Panel.HANGAR -> {
-                card.addView(label(getString(R.string.cosmo_kicker), 11f, mint, true))
-                card.addSpaced(label(getString(R.string.cosmo_run_title), 38f, white, true), 3)
-                card.addSpaced(label(getString(R.string.cosmo_run_subtitle), 14f, muted), 2)
-                card.addSpaced(label(getString(R.string.cosmo_career, game.missions.rank, game.bestDistance.toInt()), 12f, mint), 14)
-                card.addSpaced(label(missionList(), 15f, white, true), 10)
-                card.addSpaced(button(getString(R.string.cosmo_run_btn_start), true) { startRun() }, 18)
-                card.addSpaced(button(getString(R.string.cosmo_suit_button, suitName())) { showSuits() })
-                val row = LinearLayout(this)
-                row.addView(button(getString(R.string.cosmo_options)) { showOptions() }, LinearLayout.LayoutParams(0, -2, 1f))
-                row.addView(button(getString(R.string.cosmo_run_btn_back)) { finish() }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(8) })
-                card.addSpaced(row)
-            }
-            Panel.PAUSE -> {
-                card.addView(label(getString(R.string.cosmo_pause_title), 30f, white, true))
-                card.addSpaced(label(missionList(), 15f, mint))
-                card.addSpaced(button(getString(R.string.cosmo_resume), true) { resumeRun() }, 20)
-                card.addSpaced(button(getString(R.string.cosmo_options)) { showOptions() })
-                card.addSpaced(button(getString(R.string.cosmo_finish_run)) { settleRun(); showPanel(Panel.RESULTS) })
-            }
-            Panel.RESULTS -> {
-                card.addView(label(getString(R.string.cosmo_run_game_over), 12f, mint, true))
-                card.addSpaced(label(getString(R.string.cosmo_run_score_label, game.score), 32f, white, true), 6)
-                val reason = if (!game.isGameOver) R.string.cosmo_run_banked else when (game.crashType) {
-                    CosmoRunGame.EntityType.HURDLE -> R.string.cosmo_crash_hurdle
-                    CosmoRunGame.EntityType.LASER -> R.string.cosmo_crash_laser
-                    CosmoRunGame.EntityType.DRONE -> R.string.cosmo_crash_drone
-                    else -> R.string.cosmo_crash_container
-                }
-                card.addSpaced(label(getString(reason), 14f, muted))
-                card.addSpaced(label(getString(R.string.cosmo_run_stats_label, game.distance.toInt(), game.atomsCollected), 17f, white, true), 16)
-                card.addSpaced(label(getString(R.string.cosmo_results_details, game.maxChain, game.missionsThisRun, lastReward), 14f, mint), 6)
-                card.addSpaced(label(getString(R.string.cosmo_run_best_label, game.bestScore), 13f, muted), 6)
-                card.addSpaced(label(missionList(), 14f, white))
-                card.addSpaced(button(getString(R.string.cosmo_run_btn_restart), true) { startRun() }, 20)
-                card.addSpaced(button(getString(R.string.cosmo_hangar)) { showPanel(Panel.HANGAR) })
-            }
-            else -> Unit
+            Panel.HANGAR -> { shownSuit = selectedSuit; surface.suit = selectedSuit; surface.showHangar() }
+            Panel.RUN -> if (previous == Panel.PAUSE) surface.setPaused(false)
+            Panel.PAUSE -> surface.setPaused(true)
+            Panel.RESULTS, Panel.SHOP -> Unit
+        }
+        surface.setShop(next == Panel.SHOP)
+        hud.visibility = if (next == Panel.RUN) View.VISIBLE else View.GONE
+        overlay.removeAllViews()
+        overlay.isClickable = next != Panel.RUN
+        overlay.setBackgroundColor(if (next == Panel.PAUSE || next == Panel.RESULTS) 0x55101838 else Color.TRANSPARENT)
+        when (next) {
+            Panel.HANGAR -> buildHangar()
+            Panel.SHOP -> buildShop()
+            Panel.PAUSE -> buildPause()
+            Panel.RESULTS -> buildResults()
+            Panel.RUN -> { banner.visibility = View.GONE; onHud(lastHud); surface.requestFocus() }
         }
     }
 
-    private fun startRun() {
-        settled = false; lastReward = 0; bannerUntil = 0L; focus = null
-        runView.startGame(); showPanel(Panel.RUN)
+    private fun atomDot(size: Int) = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL; setColor(0xFFFFD23F.toInt()); setStroke(dp(2), 0xFF7CF3FF.toInt())
+        setSize(dp(size), dp(size))
     }
-    private fun resumeRun() { showPanel(Panel.RUN); runView.requestFocus() }
-    private fun saveCareer() {
-        prefs.edit {
-            putInt("rank", game.missions.rank)
-            // La progression d'une mission « en une course » ne survit pas à la course : on ne l'enregistre pas.
-            game.missions.missions.forEachIndexed { i, m -> putFloat("mission_$i", if (m.kind.perRun) 0f else m.progress) }
-            putInt("suit", selectedSuit); putInt("best_score", game.bestScore)
-            putFloat("best_distance", game.bestDistance); putFloat("last_death", game.lastDeathDistance)
+    private fun TextView.withAtom(size: Int = 16) = apply {
+        setCompoundDrawablesRelativeWithIntrinsicBounds(atomDot(if (large) size + 4 else size), null, null, null)
+        compoundDrawablePadding = dp(8)
+    }
+
+    /** Le menu : retour en haut à gauche, titre au centre, et en bas la boutique puis le gros bouton Jouer. */
+    private fun buildHangar() {
+        overlay.addView(iconButton(R.drawable.ic_arrow_back_24, R.string.cosmo_back) { finish() },
+            FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.START))
+        overlay.addView(row(
+            iconButton(R.drawable.ic_settings_24, R.string.cosmo_options) { showOptions() },
+            iconButton(R.drawable.ic_info, R.string.kit_rules) { showGameRules(R.string.cosmo_run_hub_title, R.string.cosmo_run_rules) }),
+            FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END))
+        val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        titles.addView(sceneLabel(40f).apply { text = getString(R.string.cosmo_run_title) })
+        if (bestDistance > 0f) titles.addView(sceneLabel(16f).apply { text = getString(R.string.cosmo_best_distance, bestDistance.toInt()) })
+        overlay.addView(titles, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(64) })
+
+        val bottom = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
+        bottom.addView(button(getString(R.string.cosmo_shop_wallet, wallet)) { showPanel(Panel.SHOP) }.withAtom(),
+            LinearLayout.LayoutParams(-2, -2))
+        bottom.addView(button(getString(R.string.cosmo_play), primary = true) { startRun() }.apply {
+            textSize = sp(22f); setPadding(dp(60), dp(12), dp(60), dp(12))
+        }, LinearLayout.LayoutParams(-2, dp(if (large) 76 else 62)).apply { topMargin = dp(16) })
+        overlay.addView(bottom, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(30) })
+    }
+
+    /** La boutique : les combinaisons en tuiles. Toucher une tuile la montre sur le personnage. */
+    private fun buildShop() {
+        val card = card()
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        head.addView(label(getString(R.string.cosmo_shop), 24f, palette.text, true), LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(label(getString(R.string.cosmo_number, wallet), 18f, palette.text, true).withAtom())
+        card.addView(head)
+        for (r in 0 until 2) {
+            val line = LinearLayout(this)
+            for (c in 0 until 3) line.addView(suitTile(r * 3 + c), LinearLayout.LayoutParams(0, -2, 1f).apply { if (c > 0) leftMargin = dp(8) })
+            card.line(line, if (r == 0) 14 else 8)
         }
+        val mine = owned and (1 shl shownSuit) != 0
+        val price = SUIT_PRICES[shownSuit]
+        val close = button(getString(R.string.cosmo_close)) { showPanel(Panel.HANGAR) }
+        val bar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        bar.addView(close, LinearLayout.LayoutParams(-2, -2))
+        bar.addView(spacer(), LinearLayout.LayoutParams(0, 1, 1f))
+        if (!mine) bar.addView(button(getString(R.string.cosmo_shop_buy, price), primary = wallet >= price) {
+            if (wallet >= price) {
+                wallet -= price; owned = owned or (1 shl shownSuit); selectedSuit = shownSuit
+                save(); showPanel(Panel.SHOP)
+            }
+        }.withAtom(), LinearLayout.LayoutParams(-2, -2))
+        card.line(bar, 18)
+        val width = minOf(resources.displayMetrics.widthPixels - dp(32), dp(if (large) 560 else 400))
+        overlay.addView(card, FrameLayout.LayoutParams(width, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(18) })
     }
+
+    private fun suitTile(index: Int): View {
+        val suit = CosmoModels.SUITS[index]
+        val mine = owned and (1 shl index) != 0
+        val tile = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(6), dp(12), dp(6), dp(10))
+            background = GradientDrawable().apply {
+                setColor(palette.raised); cornerRadius = AppearanceStyle.corner(this@CosmoRunActivity, 18f)
+                setStroke(dp(if (index == shownSuit) 3 else 1), if (index == shownSuit) palette.accent else palette.outline)
+            }
+            isClickable = true
+            setOnClickListener {
+                shownSuit = index; surface.suit = index
+                if (mine) { selectedSuit = index; save() }
+                showPanel(Panel.SHOP)
+            }
+        }
+        val swatch = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL; setColor(suit.body or 0xFF000000.toInt()); setStroke(dp(7), suit.accent or 0xFF000000.toInt())
+            }
+        }
+        val size = dp(if (large) 60 else 46)
+        tile.addView(swatch, LinearLayout.LayoutParams(size, size))
+        tile.addView(label(getString(SUIT_NAMES[index]), 14f, palette.text, true).apply { gravity = Gravity.CENTER; maxLines = 1 },
+            LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
+        val status = when {
+            index == selectedSuit -> label(getString(R.string.cosmo_suit_worn), 12f, palette.ink, true)
+            mine -> label("", 12f, palette.secondary)
+            else -> label(getString(R.string.cosmo_number, SUIT_PRICES[index]), 13f,
+                if (wallet >= SUIT_PRICES[index]) palette.text else palette.tertiary, true).withAtom(12)
+        }
+        tile.addView(status, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3) })
+        return tile
+    }
+
+    private fun card() = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        background = rounded(palette.surface, 26f, palette.outline)
+        setPadding(dp(26), dp(22), dp(26), dp(20))
+    }
+    private fun LinearLayout.line(view: View, margin: Int = 8) = addView(view, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(margin) })
+    private fun showCard(card: View) {
+        val width = minOf(resources.displayMetrics.widthPixels - dp(40), dp(if (large) 460 else 360))
+        overlay.addView(card, FrameLayout.LayoutParams(width, -2, Gravity.CENTER))
+    }
+    private fun buttons(left: Button, right: Button) = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        addView(left, LinearLayout.LayoutParams(-2, -2))
+        addView(spacer(), LinearLayout.LayoutParams(0, 1, 1f))
+        addView(right, LinearLayout.LayoutParams(-2, -2))
+    }
+
+    private fun buildPause() {
+        val card = card()
+        val head = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        head.addView(label(getString(R.string.cosmo_pause_title), 26f, palette.text, true), LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(ImageButton(this).apply {
+            setImageResource(R.drawable.ic_settings_24); imageTintList = ColorStateList.valueOf(palette.secondary)
+            background = null; contentDescription = getString(R.string.cosmo_options)
+            setOnClickListener { showOptions() }
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        card.addView(head)
+        card.line(label(getString(R.string.cosmo_results_stats, lastHud.distance.toInt(), lastHud.atoms), 15f, palette.secondary), 6)
+        card.line(buttons(button(getString(R.string.cosmo_finish)) { settleRun(); showPanel(Panel.RESULTS) },
+            button(getString(R.string.cosmo_resume), primary = true) { showPanel(Panel.RUN) }), 22)
+        showCard(card)
+    }
+
+    private fun buildResults() {
+        val card = card()
+        if (newRecord) card.addView(label(getString(R.string.cosmo_new_record), 15f, palette.ink, true))
+        card.line(label(getString(R.string.cosmo_number, lastHud.score), 44f, palette.text, true), 2)
+        card.line(label(getString(R.string.cosmo_results_stats, lastHud.distance.toInt(), lastHud.atoms), 16f, palette.text), 4)
+        if (lastReward > 0) card.line(label(getString(R.string.cosmo_results_neutrinos, lastReward), 15f, palette.ink, true), 6)
+        card.line(label(getString(R.string.cosmo_results_best, bestScore), 14f, palette.secondary), 10)
+        card.line(buttons(button(getString(R.string.cosmo_menu)) { showPanel(Panel.HANGAR) },
+            button(getString(R.string.cosmo_again), primary = true) { startRun() }), 22)
+        showCard(card)
+    }
+
+    // ── Course ───────────────────────────────────────────────────────────────────────────────────
+
+    private fun startRun() {
+        settled = false; lastReward = 0; newRecord = false
+        lastHud = CosmoHud(0, 0, 0f, FloatArray(5), false, 0f)
+        surface.setBest(bestDistance, bestScore)
+        showPanel(Panel.RUN)
+        surface.startGame()
+    }
+
+    /** Fin de course : atomes au porte-monnaie, record, neutrinos. Une seule fois par course. */
     private fun settleRun() {
         if (settled) return
         settled = true
-        game.initBestScore(game.score)
-        game.bestDistance = maxOf(game.bestDistance, game.distance)
-        lastReward = NeutrinoRewards.perDistance(game.distance)
+        wallet += lastHud.atoms
+        newRecord = lastHud.score > bestScore && bestScore > 0
+        bestScore = maxOf(bestScore, lastHud.score)
+        bestDistance = maxOf(bestDistance, lastHud.distance)
+        lastReward = NeutrinoRewards.perDistance(lastHud.distance)
         if (lastReward > 0) NeutrinoRepository(this).addBalance(lastReward)
-        saveCareer()
+        save()
     }
-    private fun unlockedSuits() = CosmoRunMissions.suitsUnlocked(game.missions.rank)
-    private fun suitName(index: Int = selectedSuit) = getString(when (index) {
-        1 -> R.string.cosmo_suit_solar
-        2 -> R.string.cosmo_suit_void
-        else -> R.string.cosmo_suit_orbit
-    })
-    private fun showSuits() {
-        val names = Array(3) { i ->
-            if (i < unlockedSuits()) suitName(i)
-            else getString(R.string.cosmo_suit_locked, suitName(i), CosmoRunMissions.suitRank(i))
+
+    private fun save() {
+        prefs.edit {
+            putInt("version", SAVE_VERSION)
+            putInt("best_score", bestScore); putFloat("best_distance", bestDistance)
+            putInt("atoms", wallet); putInt("suits_owned", owned); putInt("suit", selectedSuit)
         }
-        com.Atom2Universe.app.util.ImmersiveAlertDialogBuilder(this)
-            .setTitle(R.string.cosmo_suits_title)
-            .setSingleChoiceItems(names, selectedSuit) { dialog, which ->
-                if (which < unlockedSuits()) {
-                    selectedSuit = which; runView.renderer.suit = which; saveCareer()
-                    runView.invalidate(); dialog.dismiss(); showPanel(Panel.HANGAR)
-                } else {
-                    (dialog as androidx.appcompat.app.AlertDialog).listView.setItemChecked(selectedSuit, true)
-                }
-            }.setNegativeButton(R.string.cosmo_close, null).show()
     }
-    /** Vibrations et son : les règles, elles, sont dans la bulle « i » commune à tous les jeux. */
+
     private fun showOptions() {
-        com.Atom2Universe.app.util.ImmersiveAlertDialogBuilder(this)
+        ImmersiveAlertDialogBuilder(this)
             .setTitle(R.string.cosmo_options)
             .setPositiveButton(R.string.cosmo_close, null)
-            .setNeutralButton(if (runView.feedbackEnabled) R.string.cosmo_haptics_off else R.string.cosmo_haptics_on) { _, _ ->
-                runView.feedbackEnabled = !runView.feedbackEnabled
-                prefs.edit { putBoolean("haptics", runView.feedbackEnabled) }
+            .setNeutralButton(if (surface.feedbackEnabled) R.string.cosmo_haptics_off else R.string.cosmo_haptics_on) { _, _ ->
+                surface.feedbackEnabled = !surface.feedbackEnabled
+                prefs.edit { putBoolean("haptics", surface.feedbackEnabled) }
             }
-            .setNegativeButton(if (runView.sfx.enabled) R.string.cosmo_sound_off else R.string.cosmo_sound_on) { _, _ ->
-                runView.sfx.enabled = !runView.sfx.enabled
-                prefs.edit { putBoolean("sound", runView.sfx.enabled) }
+            .setNegativeButton(if (surface.sfx.enabled) R.string.cosmo_sound_off else R.string.cosmo_sound_on) { _, _ ->
+                surface.sfx.enabled = !surface.sfx.enabled
+                prefs.edit { putBoolean("sound", surface.sfx.enabled) }
             }.show()
     }
-    override fun onResume() { super.onResume(); runView.resume() }
+
+    override fun onResume() { super.onResume(); surface.hostResume() }
     override fun onPause() {
         if (panel == Panel.RUN) showPanel(Panel.PAUSE)
-        saveCareer(); runView.pause(); super.onPause()
+        save(); surface.hostPause(); super.onPause()
     }
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (panel == Panel.RUN) showPanel(Panel.PAUSE) else showPanel(panel)
+    }
+
+    /** Les bonus en cours : une pastille de la couleur du bonus et une jauge qui se vide. */
+    private class PowerBars(context: Context, private val doubleMark: String) : View(context) {
+        private val powers = FloatArray(5)
+        private var shield = false
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val path = Path()
+        private val rect = RectF()
+        private val density = resources.displayMetrics.density
+        private val rowHeight = 26f * density
+
+        fun show(values: FloatArray, shieldOn: Boolean) {
+            var changed = shield != shieldOn
+            for (i in powers.indices) { if (powers[i] != values[i]) changed = true; powers[i] = values[i] }
+            shield = shieldOn
+            if (changed) { requestLayout(); invalidate() }
+        }
+
+        private fun rows() = powers.count { it > 0f } + if (shield) 1 else 0
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), (rows() * rowHeight).toInt())
+
+        override fun onDraw(canvas: Canvas) {
+            var y = 0f
+            for (i in 0 until 5) {
+                val value = if (i == 4) (if (shield) 1f else 0f) else powers[i]
+                if (value <= 0f) continue
+                val color = CosmoRunStage.POWER_COLORS[i] or 0xFF000000.toInt()
+                val r = rowHeight * .42f; val cx = r; val cy = y + rowHeight / 2f
+                paint.style = Paint.Style.FILL; paint.color = 0x80101838.toInt()
+                rect.set(r, cy - r * .42f, width.toFloat(), cy + r * .42f); canvas.drawRoundRect(rect, r, r, paint)
+                paint.color = color
+                rect.right = r + (width - r) * value.coerceIn(0f, 1f); canvas.drawRoundRect(rect, r, r, paint)
+                canvas.drawCircle(cx, cy, r, paint)
+                glyph(canvas, i, cx, cy, r * .56f)
+                y += rowHeight
+            }
+        }
+
+        /** Un signe blanc par bonus : aimant, flamme, botte, double, bouclier. */
+        private fun glyph(canvas: Canvas, kind: Int, cx: Float, cy: Float, s: Float) {
+            paint.color = Color.WHITE; paint.style = Paint.Style.STROKE; paint.strokeWidth = s * .42f
+            paint.strokeCap = Paint.Cap.ROUND; paint.strokeJoin = Paint.Join.ROUND
+            path.rewind()
+            when (kind) {
+                0 -> { rect.set(cx - s * .7f, cy - s * .8f, cx + s * .7f, cy + s * .6f); path.addArc(rect, 180f, 180f)
+                    path.moveTo(cx - s * .7f, cy - s * .1f); path.lineTo(cx - s * .7f, cy + s * .8f)
+                    path.moveTo(cx + s * .7f, cy - s * .1f); path.lineTo(cx + s * .7f, cy + s * .8f) }
+                1 -> { path.moveTo(cx - s * .6f, cy - s * .7f); path.lineTo(cx + s * .6f, cy - s * .7f); path.lineTo(cx, cy + s * .9f); path.close() }
+                2 -> { path.moveTo(cx - s * .4f, cy - s * .9f); path.lineTo(cx - s * .4f, cy + s * .6f); path.lineTo(cx + s * .8f, cy + s * .6f) }
+                3 -> {
+                    paint.style = Paint.Style.FILL; paint.textAlign = Paint.Align.CENTER; paint.textSize = s * 1.7f
+                    paint.typeface = Typeface.DEFAULT_BOLD
+                    canvas.drawText(doubleMark, cx, cy + s * .6f, paint)
+                    return
+                }
+                else -> path.addCircle(cx, cy, s * .75f, Path.Direction.CW)
+            }
+            canvas.drawPath(path, paint)
+        }
+    }
+
+    private companion object {
+        const val SAVE_VERSION = 3
+        val SUIT_NAMES = intArrayOf(R.string.cosmo_suit_orbit, R.string.cosmo_suit_solar, R.string.cosmo_suit_void,
+            R.string.cosmo_suit_mint, R.string.cosmo_suit_berry, R.string.cosmo_suit_midnight)
+        val SUIT_PRICES = intArrayOf(0, 300, 700, 1200, 2000, 3500)
     }
 }

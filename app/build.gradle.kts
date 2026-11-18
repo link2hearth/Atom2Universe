@@ -154,9 +154,6 @@ tasks.withType<Test>().configureEach {
 val bancsDeMesure = listOf(
     "*.atomblocks.AtomBlocksBalanceSimulationTest",
     "*.roguelike.RoguelikeSimulationTest",
-    "*.cosmorun.CosmoRunSimTest",
-    "*.cosmorun.CosmoRunPreviewTest",
-    "*.cosmorun.CosmoRunDebugTest",
     "*.trebuchet.TrebuchetApercuTest",
     "*.zoomcanvas.ZoomPerfBench",
     "*.toyboxracers.ToyboxCircuitApercuTest",

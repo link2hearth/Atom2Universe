@@ -9,203 +9,141 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
 
-/** Les règles une par une, sur des pistes construites à la main (chaque test est un bug réel trouvé en relecture). */
+/** Les règles une par une, sur des pistes construites à la main. */
 class CosmoRunGameTest {
     private fun newGame(): Pair<CosmoRunGame, MutableList<Event>> {
         val game = CosmoRunGame(Random(1))
         val events = ArrayList<Event>()
         game.onEvent = { e, _ -> events.add(e) }
+        game.expressEnabled = false
         game.start()
         game.entities.clear()
         return game to events
     }
 
     private fun CosmoRunGame.run(seconds: Float) {
-        repeat((seconds * 60).toInt()) { update(1f / 60f) }
+        repeat((seconds * 120).toInt()) { update(1f / 120f) }
     }
 
-    @Test fun sidewaysBrushBouncesBackWithoutAHit() {
+    private fun power(kind: CosmoRunGame.Power, z: Float) =
+        Entity(EntityType.POWER, 1, z, .5f, 0f, 1.05f, kind.ordinal)
+
+    @Test fun aHeadOnShuttleEndsTheRun() {
         val (game, events) = newGame()
-        // Un long conteneur dans la voie 3 ; le joueur (voie 2) glisse deux fois vers la droite.
-        game.entities += Entity(EntityType.CONTAINER, 3, -8f, 40f)
-        game.moveRight(); game.moveRight()
+        game.entities += Entity(EntityType.WAGON, 1, 8f, 20f)
         game.run(1f)
-        assertFalse("un frôlement n'est pas un choc: $events", Event.STUMBLE in events || Event.CRASH in events)
-        assertTrue(Event.SCRAPE in events)
-        assertTrue("renvoyé du côté d'où il vient, pas dans le conteneur", game.laneTarget <= 2)
-    }
-
-    @Test fun headOnContainerPushesThePlayerAsideAndStaysStanding() {
-        val (game, events) = newGame()
-        val wall = Entity(EntityType.CONTAINER, 2, 8f, 30f)
-        game.entities += wall
-        game.run(1f)
-        assertTrue(Event.STUMBLE in events)
-        assertFalse("le mur reste debout", wall.dead)
-        assertTrue("poussé vers une voie libre", game.laneTarget != 2)
-        assertTrue("le Gardien est là", game.wardenTime > 0f)
-        game.run(1.2f)
-        assertEquals("un seul choc, pas de mort", 1, events.count { it == Event.STUMBLE })
-        assertFalse(game.isGameOver)
-    }
-
-    @Test fun aSecondHitWhileTheWardenIsHereEndsTheRun() {
-        val (game, events) = newGame()
-        game.entities += Entity(EntityType.HURDLE, 2, 6f, .45f)
-        game.entities += Entity(EntityType.HURDLE, 2, 16f, .45f)
-        game.run(1.6f)
-        assertTrue(Event.STUMBLE in events)
         assertTrue(Event.CRASH in events)
         assertTrue(game.isGameOver)
+        assertFalse(game.caught)
     }
 
-    @Test fun aShieldCancelsOneHit() {
+    @Test fun theBubbleTakesOneHitAndPushesThePlayerAside() {
         val (game, events) = newGame()
-        game.entities += Entity(EntityType.SHIELD, 2, 1f, .5f)
-        game.entities += Entity(EntityType.HURDLE, 2, 10f, .45f)
-        game.run(1.2f)
-        assertTrue(Event.SHIELD in events)
-        assertTrue(Event.SHIELD_BREAK in events)
-        assertFalse("pas de trébuchement", Event.STUMBLE in events)
-        assertEquals(0f, game.wardenTime, 0f)
-    }
-
-    @Test fun onlyOverdriveCountsAsSmashingForMissions() {
-        val (game, _) = newGame()
-        game.entities += Entity(EntityType.HURDLE, 2, 6f, .45f)
-        game.run(1f)
-        assertEquals("se cogner n'est pas fracasser", 0, game.smashes)
-    }
-
-    @Test fun smashingAContainerTakesItsRoofWithIt() {
-        val (game, _) = newGame()
-        val roofAtom = Entity(EntityType.ATOM, 2, 12f, .4f, CosmoRunGame.CONTAINER_HEIGHT)
-        val roofHurdle = Entity(EntityType.HURDLE, 2, 14f, .45f, CosmoRunGame.CONTAINER_HEIGHT)
-        game.entities += Entity(EntityType.BOOST, 2, 1f, .5f)
-        game.entities += Entity(EntityType.CONTAINER, 2, 8f, 12f)
-        game.entities += roofAtom; game.entities += roofHurdle
-        game.run(1f)
-        assertTrue(game.boostTime > 0f)
-        assertTrue("le conteneur fracassé a perdu son toit", roofAtom.dead && roofHurdle.dead)
-        assertTrue(game.smashes >= 1)
-    }
-
-    @Test fun overdriveEndsWithAGraceInsteadOfAnInstantHit() {
-        val (game, _) = newGame()
-        game.entities += Entity(EntityType.BOOST, 2, 1f, .5f)
-        game.run(1f)
-        assertTrue(game.boostTime > 0f)
-        var grace = false
-        repeat(60 * 8) {
-            game.update(1f / 60f)
-            if (game.boostTime == 0f && game.invincibleTime > 0f) grace = true
-        }
-        assertTrue("une courte protection suit la fin de la surrégime", grace)
-    }
-
-    @Test fun walkingUnderAGateSidewaysWithoutSlidingIsAHit() {
-        val (game, events) = newGame()
-        game.entities += Entity(EntityType.LASER, 3, 1.1f, .3f)
-        game.moveRight()
-        game.run(.5f)
-        assertTrue("entrer de côté sous un portique sans se baisser touche : $events", Event.STUMBLE in events)
-        assertFalse(Event.CLEAR in events)
-    }
-
-    @Test fun slidingUnderAGateClearsItAndScoresFlux() {
-        val (game, events) = newGame()
-        game.entities += Entity(EntityType.LASER, 2, 4f, .3f)
-        game.run(.15f)
-        game.slide()
-        game.run(.6f)
-        assertTrue(Event.CLEAR in events)
-        assertFalse(Event.STUMBLE in events)
-        assertEquals(1, game.chain)
-    }
-
-    @Test fun aRampCarriesThePlayerToTheRoofAndTheCameraFollows() {
-        val (game, _) = newGame()
-        game.entities += Entity(EntityType.RAMP, 2, 6f, 8f)
-        game.entities += Entity(EntityType.CONTAINER, 2, 14f, 40f)
-        game.run(1.4f)
-        assertTrue("sur le toit : ${game.playerY}", game.playerY > 2.3f && game.onRoof)
-        game.run(.6f)
-        val lift = game.cameraLift
-        assertTrue("la caméra monte : $lift", lift > 1f)
-        // Sauter depuis le toit ne fait pas redescendre la caméra.
-        game.jump()
-        var lowest = lift
-        repeat(30) { game.update(1f / 60f); lowest = minOf(lowest, game.cameraLift) }
-        assertTrue("caméra à $lowest après le saut, était à $lift", lowest >= lift - .05f)
-    }
-
-    @Test fun leavingARoofEdgeStillAllowsALateJump() {
-        val (game, _) = newGame()
-        game.entities += Entity(EntityType.RAMP, 2, 6f, 8f)
-        game.entities += Entity(EntityType.CONTAINER, 2, 14f, 14f)
-        game.entities += Entity(EntityType.CONTAINER, 2, 34f, 20f)
-        // On court sur le toit jusqu'au bord puis on saute juste après l'avoir quitté (coyote).
-        var jumped = false
-        repeat(60 * 4) {
-            game.update(1f / 60f)
-            if (!jumped && game.onRoof.not() && game.playerY > 2.3f) { game.jump(); jumped = true }
-        }
-        assertTrue(jumped)
-        assertFalse("le saut de coyote passe la brèche", game.isGameOver)
-    }
-
-    @Test fun hangarKeepsThePerRunMissionProgress() {
-        val game = CosmoRunGame(Random(1))
-        game.missions.report(CosmoRunMissions.Kind.DISTANCE, 500f)
-        val before = game.missions.missions.map { it.progress }
-        game.enterHangar()
-        assertEquals(before, game.missions.missions.map { it.progress })
-        game.start()
-        assertTrue("une vraie course repart de zéro", game.missions.missions.filter { it.kind.perRun }.all { it.progress == 0f })
-    }
-
-    @Test fun sameSeedGivesTheSameTrack() {
-        fun layout(seed: Int): List<String> {
-            val g = CosmoRunGame(Random(seed)); g.start()
-            return g.entities.map { "${it.type}${it.lane}@${"%.2f".format(it.z)}" }
-        }
-        assertEquals(layout(5), layout(5))
-        assertTrue(layout(5) != layout(6))
-    }
-
-    @Test fun graceNeverLocksThePlayerInsideAContainer() {
-        val (game, events) = newGame()
-        // Une barrière, puis un conteneur 0,15 s derrière : la grâce du choc ne doit pas mener à une mort.
-        game.entities += Entity(EntityType.HURDLE, 2, 6f, .45f)
-        game.entities += Entity(EntityType.CONTAINER, 2, 8.6f, 20f)
-        game.run(3f)
-        assertFalse("mort injuste : $events", Event.CRASH in events)
-        assertFalse(game.isGameOver)
-        assertTrue("repoussé hors de la voie du conteneur", game.laneTarget != 2)
-    }
-
-    @Test fun aPushNeverGoesTowardAContainerAboutToArrive() {
-        val (game, events) = newGame()
-        game.entities += Entity(EntityType.CONTAINER, 2, 8f, 30f)          // de face
-        game.entities += Entity(EntityType.CONTAINER, 1, 10.5f, 30f)       // voisine gauche : arrive 2,5 m derrière
+        game.entities += power(CosmoRunGame.Power.SHIELD, 4f)
+        game.entities += Entity(EntityType.WAGON, 1, 14f, 30f)
         game.run(2f)
-        assertFalse("mort injuste : $events", Event.CRASH in events)
-        assertEquals("la seule voie libre est la droite", 3, game.laneTarget)
+        assertTrue(Event.SHIELD_BREAK in events)
+        assertFalse("la bulle a encaissé le choc", game.isGameOver)
+        assertFalse(game.shield)
+        assertTrue("poussé hors de la navette", game.laneTarget != 1)
     }
 
-    @Test fun aMeteorIsOnlySolidOnceLanded() {
+    @Test fun scrapingAShuttleStumblesAndASecondTimeIsCaught() {
         val (game, events) = newGame()
-        val meteor = Entity(EntityType.METEOR, 2, 30f, .6f)
-        game.entities += meteor
-        game.run(.5f)
-        // À plus de 20 m, il n'a pas encore touché le sol : rien ne blesse, même dans sa voie.
-        assertFalse(meteor.landed)
-        // On saute quand il arrive à ~5,5 m (à cette vitesse, le milieu du saut passe dessus).
-        var ticks = 0
-        while (meteor.z > 5.5f && ticks++ < 600) game.update(1f / 60f)
-        game.jump()
-        game.run(1.5f)
-        assertFalse("sauté à temps : $events", Event.STUMBLE in events)
-        assertTrue(Event.METEOR in events)
+        game.entities += Entity(EntityType.WAGON, 2, -8f, 200f)
+        game.moveRight()
+        game.run(.6f)
+        assertEquals(listOf(Event.STUMBLE), events.filter { it == Event.STUMBLE || it == Event.CRASH || it == Event.CAUGHT })
+        assertEquals("renvoyé sur sa voie", 1, game.laneTarget)
+        assertTrue(game.wardenTime > 0f)
+        game.run(1f)
+        game.moveRight()
+        game.run(.6f)
+        assertTrue(Event.CAUGHT in events)
+        assertTrue(game.isGameOver && game.caught)
+    }
+
+    @Test fun theWardenLeavesAfterAWhile() {
+        val (game, events) = newGame()
+        game.entities += Entity(EntityType.WAGON, 2, -8f, 400f)
+        game.moveRight()
+        game.run(CosmoRunGame.WARDEN_TIME + 1f)
+        assertEquals(0f, game.wardenTime, 0f)
+        game.moveRight()
+        game.run(.6f)
+        assertFalse("un nouvel accrochage, longtemps après, ne termine pas la course", game.isGameOver)
+        assertEquals(2, events.count { it == Event.STUMBLE })
+    }
+
+    @Test fun hurdlesAreJumpedAndGatesAreSlidUnder() {
+        val (game, events) = newGame()
+        game.entities += Entity(EntityType.LOW, 1, 9f, .5f)
+        game.run(.42f); game.jump(); game.run(1f)
+        game.entities += Entity(EntityType.HIGH, 1, 9f, .4f)
+        game.run(.45f); game.slide(); game.run(1f)
+        assertFalse("$events", game.isGameOver)
+        assertFalse(Event.STUMBLE in events)
+    }
+
+    @Test fun runningIntoAHurdleOrAGateEndsTheRun() {
+        for (type in arrayOf(EntityType.LOW, EntityType.HIGH)) {
+            val (game, events) = newGame()
+            game.entities += Entity(type, 1, 9f, .5f)
+            game.run(1f)
+            assertTrue("$type", Event.CRASH in events)
+        }
+    }
+
+    @Test fun aRampLeadsOntoTheRoof() {
+        val (game, _) = newGame()
+        game.entities += Entity(EntityType.RAMP, 1, 6f, 7f)
+        game.entities += Entity(EntityType.WAGON, 1, 13f, 30f)
+        game.run(1.2f)
+        assertFalse(game.isGameOver)
+        assertTrue(game.onRoof)
+        assertEquals(CosmoRunGame.WAGON_HEIGHT, game.playerY, .01f)
+    }
+
+    @Test fun theJetpackFliesOverEverythingAndLandsSafely() {
+        val (game, events) = newGame()
+        game.entities += power(CosmoRunGame.Power.JETPACK, 4f)
+        for (i in 0 until 12) game.entities += Entity(EntityType.WAGON, 1, 30f + i * 20f, 12f)
+        game.run(3f)
+        assertTrue(game.flying)
+        assertTrue("on vole haut", game.playerY > 5f)
+        assertTrue("des atomes attendent en l'air", game.atomsCollected > 5)
+        // Jusqu'à l'atterrissage : pendant tout le vol et la descente, rien ne touche le joueur.
+        var steps = 0
+        while ((game.flying || game.landing) && steps++ < 120 * 20) game.update(1f / 120f)
+        assertFalse(game.flying || game.landing)
+        assertTrue(game.grounded)
+        assertFalse("$events", game.isGameOver)
+        assertTrue("un instant de répit après l'atterrissage", game.invincibleTime > .5f)
+    }
+
+    @Test fun superBootsReachTheRoofs() {
+        val (game, _) = newGame()
+        game.entities += power(CosmoRunGame.Power.BOOTS, 4f)
+        game.entities += Entity(EntityType.WAGON, 1, 24f, 40f)
+        game.run(.9f); game.jump(); game.run(1.3f)
+        assertFalse(game.isGameOver)
+        assertTrue(game.onRoof)
+    }
+
+    @Test fun aLongRunWithRandomSwipesNeverBreaks() {
+        // Fumée : des gestes au hasard pendant dix minutes de jeu, relances comprises. Rien ne doit lever
+        // d'exception, et la piste doit toujours exister devant le joueur.
+        val game = CosmoRunGame(Random(5))
+        val random = Random(9)
+        game.start()
+        var farthest = 0f
+        repeat(120 * 600) {
+            if (game.isGameOver) game.start()
+            when (random.nextInt(90)) { 0 -> game.moveLeft(); 1 -> game.moveRight(); 2, 3 -> game.jump(); 4 -> game.slide() }
+            game.update(1f / 120f)
+            farthest = maxOf(farthest, game.distance)
+            assertTrue(game.entities.size < 400)
+        }
+        assertTrue("au moins un passage au-delà de 300 m : $farthest", farthest > 300f)
     }
 }

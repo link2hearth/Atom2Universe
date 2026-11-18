@@ -3,8 +3,8 @@
     android:id="@+id/cosmo_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#091124">
-    <com.Atom2Universe.app.games.cosmorun.CosmoRunView
+    android:background="#2A8FF0">
+    <com.Atom2Universe.app.games.cosmorun.CosmoRunSurface
         android:id="@+id/cosmo_run_view"
         android:layout_width="match_parent"
         android:layout_height="match_parent"

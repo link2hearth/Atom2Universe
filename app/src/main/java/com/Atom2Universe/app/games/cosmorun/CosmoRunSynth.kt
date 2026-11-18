@@ -10,7 +10,7 @@ import kotlin.random.Random
 
 /** Les bruitages du jeu. Chacun se synthétise en quelques millisecondes : aucun fichier, aucun crédit. */
 enum class CosmoSound { ATOM, JUMP, LAND, SLIDE, LANE, STUMBLE, SHIELD_GET, SHIELD_BREAK, MAGNET,
-    OVERDRIVE, JET, SMASH, SECTOR, MISSION, WARDEN, GRAZE, GAME_OVER, HUM,
+    OVERDRIVE, JET, SMASH, SECTOR, MISSION, WARDEN, GRAZE, HORN, GAME_OVER, HUM,
     MUSIC_PAD, MUSIC_DRUMS, MUSIC_BASS, MUSIC_LEAD;
     /** Les quatre couches de la musique : des boucles de même longueur, lancées ensemble. */
     val music get() = ordinal >= MUSIC_PAD.ordinal
@@ -20,7 +20,7 @@ enum class CosmoSound { ATOM, JUMP, LAND, SLIDE, LANE, STUMBLE, SHIELD_GET, SHIE
 object CosmoRunSynth {
     const val RATE = 22050
     /** Version du timbre : à incrémenter pour que les installations écartent leur cache. */
-    const val VERSION = 2
+    const val VERSION = 3
     private const val TAU = 2.0 * PI
 
     /** Gamme de do majeur en rapports de fréquence, jouée par la chaîne d'atomes. */
@@ -44,6 +44,7 @@ object CosmoRunSynth {
             CosmoSound.MISSION -> arpeggio(doubleArrayOf(523.25, 659.25, 783.99, 1046.5, 1318.5), .1, .6, .13)
             CosmoSound.WARDEN -> growl()
             CosmoSound.GRAZE -> sweep(1400.0, 2500.0, .1, .32, .04)
+            CosmoSound.HORN -> horn()
             CosmoSound.GAME_OVER -> descent(doubleArrayOf(392.0, 329.6, 261.6, 196.0))
             CosmoSound.HUM -> hum()
             CosmoSound.MUSIC_PAD -> Music.pad()
@@ -229,6 +230,20 @@ object CosmoRunSynth {
             val saw = 2.0 * ((t * 52.0) % 1.0) - 1.0
             val tremolo = .55 + .45 * sin(TAU * 13.0 * t)
             out[i] = .7 * (saw * .5 + lp * 2.0) * tremolo * sin(PI * u).coerceAtLeast(0.0)
+        }
+        return out
+    }
+
+    /** Klaxon à deux tons d'une navette qui arrive. */
+    private fun horn(): DoubleArray {
+        val out = buffer(.55)
+        for (i in out.indices) {
+            val t = i.toDouble() / RATE
+            val u = t / .55
+            val env = min(1.0, t / .02) * min(1.0, (1.0 - u) / .15)
+            var sum = 0.0
+            for (f in doubleArrayOf(349.23, 440.0)) for (h in 1..5 step 2) sum += sin(TAU * f * h * t) / h
+            out[i] = .34 * env * sum
         }
         return out
     }

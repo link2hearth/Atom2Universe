@@ -55,12 +55,31 @@ class CosmoRunGestureTest {
         assertEquals(listOf(Swipe.RIGHT), play(line(0f, 0f, 100f, 0f) + line(100f, 0f, 70f, 0f, 5)))
     }
 
-    @Test fun anExactDiagonalWaitsForTwiceTheThresholdThenPicksOne() {
+    @Test fun anExactDiagonalWaitsThenPicksOne() {
         val g = CosmoRunGesture(threshold)
         g.down(0f, 0f)
-        for (d in 1..47) assertEquals("pas de geste à $d dp en 45°", null, g.move(d.toFloat(), d.toFloat()))
-        assertEquals(Swipe.RIGHT, g.move(48f, 48f))
+        for (d in 1..59) assertEquals("pas de geste à $d dp en 45°", null, g.move(d.toFloat(), d.toFloat()))
+        assertEquals(Swipe.RIGHT, g.move(60f, 60f))
         assertEquals("un seul geste", null, g.move(120f, 120f))
+    }
+
+    @Test fun aThumbThatRollsAsItLandsDoesNotDecideTheSwipe() {
+        // Le cas rapporté : le pouce part de quelques millimètres vers le haut en se posant, puis glisse à
+        // droite. Le début ne compte pas : c'est un geste vers la droite, pas un saut.
+        assertEquals(listOf(Swipe.RIGHT), play(line(0f, 0f, 3f, -20f, 8) + line(3f, -20f, 150f, -30f)))
+        assertEquals(listOf(Swipe.LEFT), play(line(0f, 0f, -2f, 18f, 8) + line(-2f, 18f, -140f, 30f)))
+        // Et l'inverse : une dérive de côté à la pose, puis un vrai geste vers le haut.
+        assertEquals(listOf(Swipe.UP), play(line(0f, 0f, 18f, -4f, 8) + line(18f, -4f, 30f, -160f)))
+    }
+
+    @Test fun aRestingThumbThatDriftsSlowlyNeverSwipes() {
+        // Le pouce qui tient la tablette glisse de 60 dp en deux secondes : aucun geste. Puis un vrai geste part.
+        val g = CosmoRunGesture(threshold)
+        g.down(0f, 0f, 0L)
+        for (i in 1..100) assertEquals(null, g.move(i * .6f, i * .2f, i * 20L))
+        var swipe: Swipe? = null
+        for (i in 1..10) g.move(60f + i * 12f, 20f, 2000L + i * 8L)?.let { swipe = it }
+        assertEquals(Swipe.RIGHT, swipe)
     }
 
     @Test fun aTinyMovementIsNotASwipe() {
