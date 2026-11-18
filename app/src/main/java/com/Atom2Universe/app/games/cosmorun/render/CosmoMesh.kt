@@ -92,6 +92,16 @@ internal class CosmoMeshBuilder {
         return this
     }
 
+    /**
+     * Pour un modèle « à palette » : au lieu d'une couleur, la part de chacune des trois couleurs que le
+     * dessin fournira (tige, second ton, fleur...). Le même modèle se recolore ainsi à volonté.
+     */
+    fun weights(w0: Float, w1: Float, w2: Float, glow: Float = 0f): CosmoMeshBuilder {
+        r = w0; g = w1; b = w2
+        this.glow = glow; this.alpha = 1f
+        return this
+    }
+
     fun push() { stack.add(a.copyOf()); stack.add(t.copyOf()) }
     fun pop() { t = stack.removeAt(stack.size - 1); a = stack.removeAt(stack.size - 1); cofDirty = true }
     inline fun group(block: () -> Unit) { push(); block(); pop() }
@@ -257,6 +267,20 @@ internal class CosmoMeshBuilder {
         }
     }
 
+    /** Tige courbe : des tubes le long d'une courbe (départ a, point d'attraction c, arrivée b), de [r0] à [r1]. */
+    fun stalk(ax: Float, ay: Float, az: Float, cx: Float, cy: Float, cz: Float, bx: Float, by: Float, bz: Float,
+              r0: Float, r1: Float = r0, steps: Int = 6, sides: Int = 7) {
+        var px = ax; var py = ay; var pz = az
+        for (i in 1..steps) {
+            val t = i / steps.toFloat(); val u = 1f - t
+            val x = u * u * ax + 2f * u * t * cx + t * t * bx
+            val y = u * u * ay + 2f * u * t * cy + t * t * by
+            val z = u * u * az + 2f * u * t * cz + t * t * bz
+            tube(px, py, pz, x, y, z, r0 + (r1 - r0) * (i - 1) / steps, r0 + (r1 - r0) * i / steps, sides, caps = false)
+            px = x; py = y; pz = z
+        }
+    }
+
     /** Membre arrondi : un tube et une boule à chaque bout. */
     fun capsule(ax: Float, ay: Float, az: Float, bx: Float, by: Float, bz: Float, r0: Float, r1: Float = r0) {
         tube(ax, ay, az, bx, by, bz, r0, r1, 10, caps = false)
@@ -353,10 +377,26 @@ internal class CosmoShader(vertex: String, fragment: String, attributes: Array<S
         GL.glUniform3f(uniform(name), (rgb shr 16 and 255) / 255f * scale, (rgb shr 8 and 255) / 255f * scale, (rgb and 255) / 255f * scale)
     fun matrix(name: String, m: FloatArray, offset: Int = 0) = GL.glUniformMatrix4fv(uniform(name), 1, false, m, offset)
 
+    private val pal = FloatArray(9)
+    /** Une teinte : chaque couleur du modèle est multipliée par [rgb]. */
+    fun tint(name: String, rgb: Int) {
+        pal.fill(0f)
+        pal[0] = (rgb shr 16 and 255) / 255f; pal[4] = (rgb shr 8 and 255) / 255f; pal[8] = (rgb and 255) / 255f
+        GL.glUniformMatrix3fv(uniform(name), 1, false, pal, 0)
+    }
+    /** Une palette : les trois parts d'un modèle « à palette » deviennent ces trois couleurs. */
+    fun palette(name: String, c0: Int, c1: Int, c2: Int) {
+        column(0, c0); column(3, c1); column(6, c2)
+        GL.glUniformMatrix3fv(uniform(name), 1, false, pal, 0)
+    }
+    private fun column(i: Int, c: Int) {
+        pal[i] = (c shr 16 and 255) / 255f; pal[i + 1] = (c shr 8 and 255) / 255f; pal[i + 2] = (c and 255) / 255f
+    }
+
     companion object {
         const val SCENE_VERTEX = """
             uniform mat4 uVP; uniform mat4 uM;
-            uniform vec3 uNS; uniform vec2 uCurve; uniform vec3 uEye; uniform vec2 uFog;
+            uniform vec3 uNS; uniform vec2 uCurve; uniform vec3 uEye; uniform vec2 uFog; uniform mat3 uPal;
             attribute vec3 aPos; attribute vec3 aNormal; attribute vec4 aColor; attribute float aAlpha;
             varying vec3 vN; varying vec4 vColor; varying float vFog; varying vec3 vView; varying float vAlpha;
             void main() {
@@ -366,19 +406,19 @@ internal class CosmoShader(vertex: String, fragment: String, attributes: Array<S
                 w.y -= uCurve.y * d * d;
                 vN = mat3(uM[0].xyz, uM[1].xyz, uM[2].xyz) * (aNormal * uNS);
                 vView = normalize(uEye - w.xyz);
-                vColor = aColor; vAlpha = aAlpha;
+                vColor = vec4(min(uPal * aColor.rgb, vec3(1.0)), aColor.a); vAlpha = aAlpha;
                 vFog = clamp((w.z - uFog.x) * uFog.y, 0.0, 1.0);
                 gl_Position = uVP * w;
             }"""
         const val SCENE_FRAGMENT = """
             precision mediump float;
-            uniform vec3 uSun; uniform vec3 uShade; uniform vec3 uTint; uniform vec3 uFogColor;
+            uniform vec3 uSun; uniform vec3 uShade; uniform vec3 uFogColor;
             uniform vec3 uRim; uniform float uAlpha; uniform vec3 uFlash;
             varying vec3 vN; varying vec4 vColor; varying float vFog; varying vec3 vView; varying float vAlpha;
             void main() {
                 vec3 n = normalize(vN);
                 float lit = smoothstep(-0.25, 0.5, dot(n, uSun));
-                vec3 base = vColor.rgb * uTint;
+                vec3 base = vColor.rgb;
                 vec3 shaded = base * mix(uShade, vec3(1.0), lit) * (0.88 + 0.12 * n.y);
                 float rim = 1.0 - max(dot(n, normalize(vView)), 0.0);
                 shaded += uRim * rim * rim * rim * 0.25;

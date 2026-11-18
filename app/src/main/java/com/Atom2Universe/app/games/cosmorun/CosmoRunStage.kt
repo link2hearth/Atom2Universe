@@ -128,7 +128,7 @@ class CosmoRunStage(private val sfx: CosmoRunSfx) {
         val near = game.wardenTime > 0f || intro > 0f || game.caught
         val goal = when { game.caught -> -1.0f; game.wardenTime > 0f -> -2.3f - (1f - game.wardenTime / CosmoRunGame.WARDEN_TIME) * 1.2f; intro > 0f -> -3.6f; else -> -12f }
         wardenZ += (goal - wardenZ) * min(1f, dt * if (near) 5f else 1.6f)
-        val side = if (game.laneTarget == 0) 1.15f else -1.15f
+        val side = if (game.laneTarget <= 0) 1.15f else -1.15f
         wardenX += ((if (game.caught) 0f else side) - wardenX) * min(1f, dt * 3f)
 
         val travelled = if (game.isRunning && hitStop <= 0f && countdown <= 0f) game.speed * dt else 0f
@@ -222,6 +222,17 @@ class CosmoRunStage(private val sfx: CosmoRunSfx) {
             }
             CosmoRunGame.Event.SMASH -> { burst(0xFF8A2A, 14, 7f); sfx.play(CosmoSound.SMASH, .7f, cooldownMs = 40L) }
             CosmoRunGame.Event.JUMP -> sfx.play(CosmoSound.JUMP, .7f, if (game.bootsTime > 0f) 1.25f else 1f, 60L)
+            CosmoRunGame.Event.AIR_JUMP -> {
+                // Un petit nuage sous les pieds, et le saut une note plus haut.
+                emit(9, CosmoRunGame.laneX(game.laneF), game.playerY + .05f, 0f, 0xFFFFFF, 2.6f, .2f, .32f, 0f)
+                emit(4, CosmoRunGame.laneX(game.laneF), game.playerY + .05f, 0f, 0x7CF3FF, 1.8f, .14f, .4f, 0f)
+                sfx.play(CosmoSound.JUMP, .7f, 1.45f)
+            }
+            CosmoRunGame.Event.SHORTCUT -> {
+                burst(0x9DFFB0, 14, 4f)
+                sfx.play(CosmoSound.LANE, .6f); sfx.play(CosmoSound.SECTOR, .5f, 1.3f)
+                listener?.onHaptic(0)
+            }
             CosmoRunGame.Event.LAND -> {
                 emit(6, CosmoRunGame.laneX(game.laneF), game.playerY + .06f, 0f, 0xF4F7FF, 2.2f, .2f, .35f, 0f)
                 sfx.play(CosmoSound.LAND, if (value == 1) .8f else .45f, cooldownMs = 60L)

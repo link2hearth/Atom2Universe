@@ -548,19 +548,23 @@ class CosmoRunDirector(private val random: Random) {
         previous = null; recent.clear(); dangersSinceBreather = 0; dangersBeforeBreather = 2; started = false
     }
 
+    /** Le prochain motif sera une respiration. */
+    fun rest() { dangersSinceBreather = dangersBeforeBreather }
+
     /** Palier maximal à cette distance : un de plus tous les 450 m, jusqu'au 5 (à 1 800 m). */
     fun tierAt(distance: Float) = min(5, 1 + (distance / TIER_LENGTH).toInt())
 
     /**
      * [blockedLane] : voie de côté condamnée par une navette qui roule (-1 sinon) ; le motif choisi se
      * passe sans elle. [powerDue] : un bonus est attendu, la prochaine respiration en porte un.
+     * [hard] : le passage qu'un raccourci permet d'éviter : aucune respiration, un palier au-dessus.
      */
-    fun next(distance: Float, blockedLane: Int = -1, powerDue: Boolean = false): Choice {
+    fun next(distance: Float, blockedLane: Int = -1, powerDue: Boolean = false, hard: Boolean = false): Choice {
         val all = CosmoRunPatterns.all
         val prev = previous
-        val wantBreather = !started || dangersSinceBreather >= dangersBeforeBreather
+        val wantBreather = !hard && (!started || dangersSinceBreather >= dangersBeforeBreather)
         started = true
-        val tier = tierAt(distance)
+        val tier = min(5, tierAt(distance) + if (hard) 1 else 0)
         var pool = all.filter { it.breather == wantBreather && it.name !in recent && (wantBreather || it.tier <= tier) }
         if (wantBreather && powerDue && blockedLane < 0) pool.filter { it.hasPower }.takeIf { it.isNotEmpty() }?.let { pool = it }
         // Les motifs du palier courant pèsent le triple des paliers inférieurs.

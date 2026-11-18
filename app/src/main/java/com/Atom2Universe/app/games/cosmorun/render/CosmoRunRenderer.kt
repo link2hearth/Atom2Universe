@@ -26,11 +26,24 @@ import kotlin.math.tan
  */
 internal class CosmoRunRenderer(private val stage: CosmoRunStage) : GLSurfaceView.Renderer {
     /** Les trois ambiances, qui se succèdent tous les 500 m. */
-    private class Zone(val skyTop: Int, val horizon: Int, val ground: Int, val accent: Int, val planet: Int, val shade: Int)
+    private class Zone(val skyTop: Int, val horizon: Int, val ground: Int, val accent: Int, val planet: Int, val shade: Int,
+                       /** Le chemin : terre, pierre, mousse. */
+                       val earth: Int, val stone: Int, val moss: Int,
+                       /** Les plantes : des trios feuillage, second ton, fleurs ; chaque pied en tire un. */
+                       val flora: Array<IntArray>)
     private val zones = arrayOf(
-        Zone(0x2A8FF0, 0xFFDCEB, 0x3ED3C2, 0x7CF3FF, 0xFFA06B, 0x8F97DA),
-        Zone(0xFF8748, 0xFFEDC2, 0xF7C47A, 0xFFE066, 0x9274FF, 0xB98CAC),
-        Zone(0x4A3CCF, 0xFFBDEE, 0x8A6CE6, 0xFF8FE0, 0x5BE3C8, 0x8B7BDE))
+        // Lagon : chemin de sable clair dans une prairie turquoise.
+        Zone(0x2A8FF0, 0xFFDCEB, 0x3ED3C2, 0x7CF3FF, 0xFFA06B, 0x8F97DA, 0xEBCF9C, 0xFFF3D8, 0x27B79C, arrayOf(
+            intArrayOf(0x17A58C, 0x8A6FE0, 0xFF6FA8), intArrayOf(0x2E8FE0, 0x2FD6B0, 0xFFD23F),
+            intArrayOf(0x7A5CD0, 0x1FC2A0, 0xFF8A5C), intArrayOf(0x1E9E6A, 0x3FA8FF, 0xFFF07A))),
+        // Dunes : terre rouge sur du sable.
+        Zone(0xFF8748, 0xFFEDC2, 0xF7C47A, 0xFFE066, 0x9274FF, 0xB98CAC, 0xC96F4C, 0xF2A27E, 0x8FAE46, arrayOf(
+            intArrayOf(0x2FA07A, 0xE8623A, 0xFF4F7A), intArrayOf(0x6E9A3A, 0xB94FA0, 0xFFE066),
+            intArrayOf(0x1FAE98, 0x7A4FB0, 0xFF6F3F), intArrayOf(0x9A5CC0, 0x2FB07A, 0xFFB03F))),
+        // Cristal : dalles lavande dans un sous-bois violet.
+        Zone(0x4A3CCF, 0xFFBDEE, 0x8A6CE6, 0xFF8FE0, 0x5BE3C8, 0x8B7BDE, 0xCDBBFF, 0xF3EBFF, 0x5B49D0, arrayOf(
+            intArrayOf(0x4B3FC0, 0xFF6FD8, 0x6FF2FF), intArrayOf(0x3F8FD8, 0x9B5CFF, 0xFFD0F5),
+            intArrayOf(0x2E3A9A, 0x4FE3C8, 0xFF8FE0), intArrayOf(0x7A3FC8, 0x3FB8FF, 0xB8FF8A))))
 
     /** Les huit directions d'un rond (x, y), pour les particules. */
     private val ROUND = FloatArray(16) { i -> if (i and 1 == 0) cos(i / 2 * .7854f) else sin(i / 2 * .7854f) }
@@ -61,6 +74,11 @@ internal class CosmoRunRenderer(private val stage: CosmoRunStage) : GLSurfaceVie
     private var bubbleCount = 0
     private var skyTop = 0; private var horizon = 0; private var ground = 0; private var accent = 0
     private var planetTint = 0; private var shade = 0
+    private var earth = 0; private var stone = 0; private var moss = 0
+    /** Le raccourci à l'écran : son côté et son étendue le long de la piste (calée sur les tronçons du chemin). */
+    private var sideWay = 0
+    private var sideFrom = 0f
+    private var sideTo = 0f
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         val attributes = arrayOf("aPos", "aNormal", "aColor", "aAlpha")
@@ -102,9 +120,24 @@ internal class CosmoRunRenderer(private val stage: CosmoRunStage) : GLSurfaceVie
     /** Dessine avec la matrice courante. [stretch] : étirement en z déjà appliqué (pour corriger les normales). */
     private fun draw(mesh: CosmoMesh, tint: Int = 0xFFFFFF, stretch: Float = 1f) {
         scene.matrix("uM", m, top)
-        scene.color("uTint", tint)
+        scene.tint("uPal", tint)
         scene.set("uNS", 1f, 1f, 1f / (stretch * stretch))
         mesh.draw()
+    }
+
+    /** Dessine un modèle « à palette » avec ses trois couleurs. */
+    private fun drawPal(mesh: CosmoMesh, c0: Int, c1: Int, c2: Int, stretch: Float = 1f) {
+        scene.matrix("uM", m, top)
+        scene.palette("uPal", c0, c1, c2)
+        scene.set("uNS", 1f, 1f, 1f / (stretch * stretch))
+        mesh.draw()
+    }
+    private fun drawPal(mesh: CosmoMesh, palette: IntArray, stretch: Float = 1f) = drawPal(mesh, palette[0], palette[1], palette[2], stretch)
+
+    /** La palette de plantes d'un pied, tirée de sa position le long de la piste et d'un numéro. */
+    private fun flora(worldZ: Float, pick: Int): IntArray {
+        val zone = zones[(max(0f, worldZ) / CosmoRunGame.ZONE_LENGTH).toInt() % zones.size]
+        return zone.flora[(pick and 0x7FFFFFFF) % zone.flora.size]
     }
 
     private fun mix(a: Int, b: Int, t: Float): Int {
@@ -155,6 +188,15 @@ internal class CosmoRunRenderer(private val stage: CosmoRunStage) : GLSurfaceVie
         skyTop = mix(a.skyTop, b.skyTop, blend); horizon = mix(a.horizon, b.horizon, blend)
         ground = mix(a.ground, b.ground, blend); accent = mix(a.accent, b.accent, blend)
         planetTint = mix(a.planet, b.planet, blend); shade = mix(a.shade, b.shade, blend)
+        earth = mix(a.earth, b.earth, blend); stone = mix(a.stone, b.stone, blend); moss = mix(a.moss, b.moss, blend)
+        // Le raccourci, s'il y en a un : sa voie s'affiche par tronçons entiers de chemin.
+        val sc = if (hangar) null else game.shortcut
+        sideWay = sc?.side ?: 0
+        if (sc != null) {
+            val period = CosmoModels.DECK_PERIOD
+            sideFrom = floor(sc.start / period) * period
+            sideTo = (floor((sc.end + 3f) / period) + 1f) * period
+        }
 
         // Caméra.
         val px = CosmoRunGame.laneX(game.laneF)
@@ -214,12 +256,14 @@ internal class CosmoRunRenderer(private val stage: CosmoRunStage) : GLSurfaceVie
         scene.set("uFog", 55f, 1f / 95f)
 
         identity(); translate(0f, 0f, -(distance % CosmoModels.GROUND_PERIOD)); draw(models.ground, ground)
-        identity(); translate(0f, 0f, -(distance % CosmoModels.DECK_PERIOD)); draw(models.deck); draw(models.deckGlow, accent)
+        identity(); translate(0f, 0f, -(distance % CosmoModels.DECK_PERIOD)); drawPal(models.path, earth, stone, moss)
+        drawEdges(distance)
+        if (sc != null) drawShortcut(sc, game, distance, clock)
         drawScenery(distance, clock)
         if (!hangar) {
             if (game.bestDistance > 20f) {
                 val z = game.bestDistance - distance
-                if (z > -10f && z < 170f) { identity(); translate(0f, 0f, z); draw(models.arch, 0xFFD23F) }
+                if (z > -10f && z < 170f) { identity(); translate(0f, 0f, z); drawPal(models.arch, 0xE8A21F, 0xFFD23F, 0xFFF2B0) }
             }
             drawEntities(game, clock)
         }
@@ -251,34 +295,115 @@ internal class CosmoRunRenderer(private val stage: CosmoRunStage) : GLSurfaceVie
         }
     }
 
+    /** Les bordures de pierres. Du côté d'un raccourci, elles reculent d'une voie là où il passe. */
+    private fun drawEdges(distance: Float) {
+        val period = CosmoModels.DECK_PERIOD
+        val stones = mix(stone, 0xFFFFFF, .25f)
+        for (side in intArrayOf(-1, 1)) {
+            if (side != sideWay || sideTo < distance - 30f || sideFrom > distance + 210f) {
+                identity(); translate(0f, 0f, -(distance % period)); scale(side.toFloat(), 1f, 1f)
+                drawPal(models.edgeLong, stones, accent, moss)
+                continue
+            }
+            val first = floor(distance / period) * period
+            for (k in -2 until 17) {
+                val wz = first + k * period
+                val moved = wz >= sideFrom && wz < sideTo
+                identity(); translate(side * (if (moved) CosmoModels.SIDE_WIDTH else 0f), 0f, wz - distance); scale(side.toFloat(), 1f, 1f)
+                drawPal(models.edge, stones, accent, moss)
+                if (moved) {
+                    identity(); translate(0f, 0f, wz - distance); scale(side.toFloat(), 1f, 1f)
+                    drawPal(models.pathSide, earth, stone, moss)
+                }
+            }
+        }
+    }
+
+    /** Le raccourci : sa haie, ouverte en deux endroits que des flèches signalent, et un gros buisson à chaque bout. */
+    private fun drawShortcut(sc: CosmoRunGame.Shortcut, game: CosmoRunGame, distance: Float, clock: Float) {
+        val side = sc.side.toFloat()
+        val x = side * (CosmoModels.HALF_PATH - .08f)
+        // Le temps de changer de voie, on avance encore : l'ouverture se prolonge d'autant.
+        val pad = game.speed * .13f + .6f
+        val leaves = flora(sc.start, 0)
+        val closed = sc.to < Float.MAX_VALUE
+        hedge(x, sideFrom, sc.from - .7f, distance, leaves)
+        hedge(x, sc.entryEnd + pad, if (closed) sc.exitFrom - .7f else sideTo, distance, leaves)
+        if (closed) hedge(x, sc.to + pad, sideTo, distance, leaves)
+        arrows(x, side, sc.from, sc.entryEnd, distance, clock)
+        if (closed) arrows(x, -side, sc.exitFrom, sc.to, distance, clock)
+        val lane = CosmoRunGame.laneX(sc.lane.toFloat())
+        for (end in 0..1) {
+            if (end == 1 && !closed) continue
+            val z = (if (end == 0) sideFrom + 1.3f else sideTo - 1.3f) - distance
+            if (z < -14f || z > 172f) continue
+            identity(); translate(lane, 0f, z); scale(2.3f, 2.1f, 2.3f); drawPal(models.undergrowth[1], leaves)
+        }
+    }
+
+    /** Une haie entre deux points de la piste : des tronçons entiers, le dernier raccourci pour tomber juste. */
+    private fun hedge(x: Float, from: Float, to: Float, distance: Float, palette: IntArray) {
+        val step = CosmoModels.HEDGE
+        var i = max(0, floor((distance - 18f - from) / step).toInt())
+        while (true) {
+            val start = from + i * step
+            val length = min(step, to - start)
+            if (length < .9f || start - distance > 172f) break
+            identity(); translate(x, 0f, start - distance); scale(1f, 1f, length / step)
+            drawPal(models.hedge, palette, length / step)
+            i++
+        }
+    }
+
+    /** Trois flèches au sol, le long d'une ouverture ; elles s'allument l'une après l'autre. */
+    private fun arrows(x: Float, direction: Float, from: Float, to: Float, distance: Float, clock: Float) {
+        for (i in 0 until 3) {
+            val z = from + (i + .5f) * (to - from) / 3f - distance
+            if (z < -12f || z > 170f) continue
+            identity(); translate(x, 0f, z); scale(direction * 1.5f, 1f, 1.3f)
+            draw(models.chevron, mix(accent, 0xFFFFFF, .5f + .5f * sin(clock * 7f - i * 1.3f)))
+        }
+    }
+
     private fun drawScenery(distance: Float, clock: Float) {
-        // Lampadaires au bord de la piste, portails espacés, puis deux rangées de décor de chaque côté.
+        // Des tiges lumineuses au bord du chemin, des arches de lianes espacées, puis le jardin : un
+        // sous-bois tout près, les grandes plantes derrière, et quelques géantes au loin.
         var z = floor((distance - 14f) / 24f) * 24f
         while (z < distance + 165f) {
+            val palette = flora(z, (z / 24f).toInt())
             for (side in intArrayOf(-1, 1)) {
-                identity(); translate(side * 3.62f, .26f, z - distance); scale(side.toFloat(), 1f, 1f); draw(models.lamp)
+                val out = if (side == sideWay && z >= sideFrom && z < sideTo) CosmoModels.SIDE_WIDTH else 0f
+                identity(); translate(side * (CosmoModels.HALF_PATH + .62f + out), 0f, z - distance); scale(side.toFloat(), 1f, 1f)
+                rotZ(sin(clock * 1.3f + z) * 2f)
+                drawPal(models.lamp, palette[0], palette[1], mix(palette[2], 0xFFFFFF, .4f))
             }
             z += 24f
         }
         z = floor((distance - 14f) / 144f) * 144f + 72f
         while (z < distance + 168f) {
-            if (z - distance > -12f) { identity(); translate(0f, 0f, z - distance); draw(models.arch, mix(0xFFFFFF, accent, .45f)) }
+            if (z - distance > -12f) { identity(); translate(0f, 0f, z - distance); drawPal(models.arch, flora(z, (z / 144f).toInt())) }
             z += 144f
         }
-        row(distance, 16f, 9.5f, 15f, .8f, .7f, 0)
-        row(distance, 44f, 34f, 46f, 2.4f, 2.2f, 7000)
-        // Dirigeables : de temps en temps, haut dans le ciel, sur le côté.
-        var slot = floor((distance - 30f) / 210f).toInt()
-        while (slot * 210f < distance + 170f) {
+        row(distance, clock, 7f, 6.6f, 2.6f, .55f, .55f, 3000, true)
+        row(distance, clock, 12f, 10f, 14f, .8f, .7f, 0, false)
+        row(distance, clock, 40f, 32f, 44f, 2.3f, 2.2f, 7000, false)
+        // Des graines-méduses flottent haut dans le ciel, sur les côtés.
+        var slot = floor((distance - 30f) / 90f).toInt()
+        while (slot * 90f < distance + 170f) {
             val h = hash(slot + 9000)
             val side = if (h and 1 == 0) -1f else 1f
-            identity(); translate(side * (16f + h % 14), 11f + h / 5 % 8 + sin(clock * .7f + slot) * .6f, slot * 210f + 105f - distance)
-            rotY(side * 12f); scale(1.5f, 1.5f, 1.5f); draw(models.blimp)
+            val wz = slot * 90f + 45f
+            identity(); translate(side * (13f + h % 22), 10f + h / 5 % 12 + sin(clock * .7f + slot) * .7f, wz - distance)
+            rotY(clock * 9f + slot * 50f); rotZ(sin(clock * .5f + slot) * 6f)
+            val s = 1f + (h / 7 % 10) * .09f
+            scale(s, s, s); drawPal(models.floater, flora(wz, h / 3))
             slot++
         }
     }
 
-    private fun row(distance: Float, step: Float, near: Float, spread: Float, baseScale: Float, scaleSpread: Float, salt: Int) {
+    /** Une rangée de plantes de chaque côté. [under] : le sous-bois, sinon les espèces du jardin traversé. */
+    private fun row(distance: Float, clock: Float, step: Float, near: Float, spread: Float, baseScale: Float,
+                    scaleSpread: Float, salt: Int, under: Boolean) {
         var slot = floor((distance - 24f) / step).toInt()
         while (slot * step < distance + 172f) {
             for (side in 0..1) {
@@ -286,13 +411,15 @@ internal class CosmoRunRenderer(private val stage: CosmoRunStage) : GLSurfaceVie
                 if (h % 6 == 0) continue
                 val wz = slot * step + (h % 1000) / 1000f * step * .6f
                 val zone = (max(0f, wz) / CosmoRunGame.ZONE_LENGTH).toInt() % 3
-                val set = models.scenery[zone]
+                val set = if (under) models.undergrowth else models.scenery[zone]
                 identity()
                 translate((if (side == 0) -1f else 1f) * (near + (h / 13 % 100) / 100f * spread), CosmoModels.GROUND_Y, wz - distance)
                 rotY((h / 3 % 360).toFloat())
+                // Chaque pied se balance un peu, à son rythme.
+                rotZ(sin(clock * .9f + (h % 628) * .01f) * 1.8f)
                 val s = baseScale + (h / 101 % 100) / 100f * scaleSpread
                 scale(s, s, s)
-                draw(set[h / 7 % set.size])
+                drawPal(set[h / 7 % set.size], flora(wz, h / 29))
             }
             slot++
         }
@@ -334,6 +461,14 @@ internal class CosmoRunRenderer(private val stage: CosmoRunStage) : GLSurfaceVie
                 EntityType.RAMP -> {
                     identity(); translate(e.x, e.baseY, e.z); scale(1f, 1f, e.length); draw(models.ramp, 0xFFFFFF, e.length)
                     shadow(e.x, e.baseY + .045f, e.zCenter, 1.2f, e.length / 2f + .2f, .4f)
+                }
+                EntityType.WALL -> {
+                    // La plante qui ferme le raccourci : sa gueule claque en attendant le coureur.
+                    val palette = flora(game.distance + e.z, 2)
+                    identity(); translate(e.x, 0f, e.z + 2.3f); scale(1.25f, 1.25f, 1.25f)
+                    drawPal(models.chomper, palette)
+                    translate(0f, 2.5f, 1f); rotX(26f + sin(clock * 4.5f) * 16f); drawPal(models.chomperJaw, palette)
+                    shadow(e.x, .045f, e.z + 1.6f, 1.6f, 2.3f, .45f)
                 }
                 EntityType.LOW -> {
                     identity(); translate(e.x, e.baseY, e.zCenter); draw(models.low)
@@ -405,6 +540,15 @@ internal class CosmoRunRenderer(private val stage: CosmoRunStage) : GLSurfaceVie
                 pitch = 6f - rise * 6f
                 thighL = 20f + 38f * rise; thighR = -5f + 22f * rise; kneeL = 30f + 58f * rise; kneeR = 20f + 40f * rise
                 armL = 60f + 85f * rise; armR = -35f; elbowL = 25f; elbowR = 30f; armOut = 12f
+                if (game.airJumped) {
+                    // Le double saut : une pirouette en avant, en boule.
+                    val k = (game.sinceAirJump / .5f).coerceIn(0f, 1f)
+                    pitch += 360f * k * k * (3f - 2f * k)
+                    if (k < 1f) {
+                        thighL = 80f; thighR = 72f; kneeL = 105f; kneeR = 98f
+                        armL = 45f; armR = 45f; elbowL = 75f; elbowR = 75f
+                    }
+                }
             }
             else -> {
                 thighL = sin(s) * 46f; thighR = -thighL

@@ -10,9 +10,10 @@ import kotlin.random.Random
  * Simulation en mètres, indépendante du rendu et d'Android. Toutes les mutations se font sur un seul fil
  * (celui du dessin).
  *
- * Trois voies. Le monde est fait de boîtes : chaque objet occupe une voie, un intervalle en z (son bord
- * avant [Entity.z], sa [Entity.length]) et un intervalle de hauteur. Le joueur reste en z = 0 ; il saute,
- * glisse et court sur les toits des navettes, où l'on monte par une rampe.
+ * Trois voies, plus une quatrième de temps en temps sur un côté ([Shortcut]). Le monde est fait de boîtes :
+ * chaque objet occupe une voie, un intervalle en z (son bord avant [Entity.z], sa [Entity.length]) et un
+ * intervalle de hauteur. Le joueur reste en z = 0 ; il saute (deux fois de suite s'il le veut), glisse et
+ * court sur le dos des chenilles, où l'on monte par une feuille ou d'un double saut.
  *
  * Un accrochage (flanc d'une navette, barrière effleurée) fait trébucher et rapproche le gardien ; un
  * second avant qu'il ne reparte, ou un choc de face, termine la course.
@@ -28,6 +29,13 @@ class CosmoRunGame(private val random: Random = Random.Default) {
         const val GRAVITY = 34f
         const val JUMP_SPEED = 10.9f
         const val BOOTS_JUMP_SPEED = 15.8f
+        /** Le second saut, en l'air : un peu moins fort que le premier, mais il suffit pour le dos d'une chenille. */
+        const val AIR_JUMP_SPEED = 9.4f
+        /** Raccourci : rangées pendant lesquelles la haie est ouverte, à l'entrée puis à la sortie. */
+        const val SHORTCUT_ENTRY_ROWS = 3
+        const val SHORTCUT_EXIT_ROWS = 4
+        /** Longueur minimale, en rangées, du passage difficile que le raccourci évite. */
+        const val SHORTCUT_ROWS = 30
         const val DIVE_SPEED = 26f
         const val SLIDE_TIME = .52f
         const val LANE_TIME = .11f
@@ -71,6 +79,8 @@ class CosmoRunGame(private val random: Random = Random.Default) {
         WAGON(0f, 0f, WAGON_HEIGHT, solid = true),
         EXPRESS(0f, 0f, WAGON_HEIGHT, solid = true),
         RAMP(0f, 0f, WAGON_HEIGHT, solid = true),
+        /** La plante qui ferme le bout d'un raccourci : on ne passe ni dessus ni au travers. */
+        WALL(0f, 0f, 9f, solid = true),
         /** Barrière : se saute. */
         LOW(.5f, 0f, .95f, hazard = true),
         /** Portique : on glisse dessous. */
@@ -81,7 +91,23 @@ class CosmoRunGame(private val random: Random = Random.Default) {
     }
     enum class Power { MAGNET, JETPACK, BOOTS, DOUBLE, SHIELD }
     enum class Event { ATOM, POWER, POWER_END, SHIELD_BREAK, STUMBLE, CRASH, CAUGHT, SMASH,
-        JUMP, LAND, SLIDE, LANE, RECORD, ZONE, EXPRESS }
+        JUMP, AIR_JUMP, LAND, SLIDE, LANE, SHORTCUT, RECORD, ZONE, EXPRESS }
+
+    /**
+     * Un raccourci : une quatrième voie, sur un côté, le temps d'un passage difficile. Elle est vide (ni
+     * obstacle ni atome) et une haie la sépare de la piste : on n'y entre que par une ouverture étroite
+     * ([from]..[entryEnd]), on n'en sort que par une autre ([exitFrom]..[to]), et une plante la ferme au
+     * bout. Toutes les distances se mesurent le long de la piste, comme [distance].
+     */
+    class Shortcut(val side: Int, val start: Float, val from: Float, val entryEnd: Float) {
+        var exitFrom = Float.MAX_VALUE; internal set
+        var to = Float.MAX_VALUE; internal set
+        /** Jusqu'où la voie est posée : elle s'allonge tant que le passage difficile n'est pas fini. */
+        var end = entryEnd; internal set
+        val lane get() = if (side < 0) -1 else NUM_LANES
+        fun entryOpen(distance: Float) = distance in from..entryEnd
+        fun open(distance: Float) = entryOpen(distance) || distance in exitFrom..to
+    }
 
     class Entity(val type: EntityType, val lane: Int, var z: Float, val length: Float,
                  val baseY: Float = 0f, lift: Float = 0f, val variant: Int = 0) {
@@ -145,6 +171,12 @@ class CosmoRunGame(private val random: Random = Random.Default) {
     val score get() = scoreF.toInt()
     val flying get() = flyTime > 0f
     val onRoof get() = grounded && playerY > STEP
+    /** Le second saut a servi : il revient en touchant le sol. */
+    var airJumped = false; private set
+    /** Temps écoulé depuis le second saut (pour la pirouette). */
+    var sinceAirJump = 99f; private set
+    var shortcut: Shortcut? = null; private set
+    val inShortcut get() = laneTarget !in 0 until NUM_LANES
 
     private val director = CosmoRunDirector(random)
     private var scoreF = 0f
@@ -164,8 +196,23 @@ class CosmoRunGame(private val random: Random = Random.Default) {
     private var reservedUntil = 0f
     private var nextExpressAt = 0f
     private var flightRequested = false
+    private var shortcutBuilding = false
+    private var shortcutRows = 0
+    private var nextShortcutAt = 0f
     /** Pour les tests : aucune navette qui roule. */
     var expressEnabled = true
+    /** Pour les tests : aucun raccourci. */
+    var shortcutEnabled = true
+    /** Pour les tests : rien ne touche le joueur, pour dérouler la piste telle qu'elle est posée. */
+    internal var ghost = false
+
+    /** Pour les tests : un raccourci posé à la main. */
+    internal fun placeShortcut(side: Int, from: Float, entryEnd: Float, exitFrom: Float, to: Float) {
+        val sc = Shortcut(side, from - 5f, from, entryEnd)
+        sc.exitFrom = exitFrom; sc.to = to; sc.end = to + 3f
+        shortcut = sc
+        entities.add(Entity(EntityType.WALL, sc.lane, sc.end - distance, 3f))
+    }
 
     fun initBestScore(saved: Int) { bestScore = maxOf(bestScore, saved) }
 
@@ -173,7 +220,7 @@ class CosmoRunGame(private val random: Random = Random.Default) {
         entities.clear()
         laneTarget = 1; laneF = 1f
         playerY = 0f; vy = 0f; grounded = true; slideTime = 0f; coyote = 0f; jumpBuffer = 0f; diving = false
-        supportY = 0f
+        supportY = 0f; airJumped = false; sinceAirJump = 99f
         distance = 0f; speed = MIN_SPEED; atomsCollected = 0; scoreF = 0f
         recordPassed = bestDistance <= 0f
         shield = false; magnetTime = 0f; flyTime = 0f; bootsTime = 0f; doubleTime = 0f; landing = false
@@ -183,6 +230,7 @@ class CosmoRunGame(private val random: Random = Random.Default) {
         frontier = 34f
         lastPowerAt = -160f; nextPowerGap = 300f; lastPower = -1
         expressLane = -1; expressPending = false; reservedUntil = 0f; nextExpressAt = 520f + random.nextFloat() * 150f
+        shortcut = null; shortcutBuilding = false; shortcutRows = 0; nextShortcutAt = 330f + random.nextFloat() * 110f
         isRunning = true; isGameOver = false; caught = false
         spawnAhead()
     }
@@ -192,21 +240,44 @@ class CosmoRunGame(private val random: Random = Random.Default) {
         start()
         isRunning = false
         entities.clear()
+        shortcut = null; shortcutBuilding = false
     }
 
     fun moveLeft() = changeLane(-1)
     fun moveRight() = changeLane(1)
     private fun changeLane(direction: Int) {
         if (!isRunning) return
-        val next = (laneTarget + direction).coerceIn(0, NUM_LANES - 1)
-        if (next == laneTarget) return
+        val next = laneTarget + direction
+        val main = 0 until NUM_LANES
+        val sc = shortcut
+        val allowed = when {
+            // Dans le raccourci : on ne revient vers la piste que par une ouverture de la haie.
+            laneTarget !in main -> sc != null && next in main && sc.open(distance)
+            next in main -> true
+            // Vers le raccourci : seulement par son entrée, et les pieds sur terre.
+            else -> sc != null && next == sc.lane && !flying && !landing && sc.entryOpen(distance)
+        }
+        // Un geste impossible ne fait rien.
+        if (!allowed) return
+        val entering = next !in main
         laneTarget = next
-        onEvent?.invoke(Event.LANE, next)
+        onEvent?.invoke(if (entering) Event.SHORTCUT else Event.LANE, next)
     }
 
     fun jump() {
         if (!isRunning || flying) return
-        if (grounded || coyote > 0f) startJump() else jumpBuffer = JUMP_BUFFER
+        when {
+            grounded || coyote > 0f -> startJump()
+            !landing && !airJumped -> airJump()
+            else -> jumpBuffer = JUMP_BUFFER
+        }
+    }
+
+    /** Le double saut : une seconde impulsion en l'air, une seule fois avant de retoucher le sol. */
+    private fun airJump() {
+        vy = AIR_JUMP_SPEED
+        airJumped = true; diving = false; sinceAirJump = 0f; jumpBuffer = 0f
+        onEvent?.invoke(Event.AIR_JUMP, laneTarget)
     }
 
     fun slide() {
@@ -222,7 +293,7 @@ class CosmoRunGame(private val random: Random = Random.Default) {
 
     private fun startJump() {
         vy = if (bootsTime > 0f) BOOTS_JUMP_SPEED else JUMP_SPEED
-        grounded = false; slideTime = 0f; coyote = 0f; jumpBuffer = 0f
+        grounded = false; slideTime = 0f; coyote = 0f; jumpBuffer = 0f; airJumped = false
         onEvent?.invoke(Event.JUMP, laneTarget)
     }
 
@@ -256,6 +327,11 @@ class CosmoRunGame(private val random: Random = Random.Default) {
         scrapeLock = max(0f, scrapeLock - dt)
         wardenTime = max(0f, wardenTime - dt)
         sinceStumble += dt
+        sinceAirJump += dt
+        val sc = shortcut
+        // Hors de la piste sans raccourci sous les pieds (son bout est dépassé) : on y revient.
+        if (inShortcut && (sc == null || distance > sc.end + 3.5f)) laneTarget = laneTarget.coerceIn(0, NUM_LANES - 1)
+        if (sc != null && distance > sc.end + 40f) shortcut = null
         laneF += (laneTarget - laneF).coerceIn(-dt / LANE_TIME, dt / LANE_TIME)
         vertical(dt)
 
@@ -316,7 +392,7 @@ class CosmoRunGame(private val random: Random = Random.Default) {
             vy -= GRAVITY * dt * if (landing) .55f else 1f
             playerY += vy * dt
             if (playerY <= ground && vy <= 0f) {
-                playerY = ground; vy = 0f; grounded = true
+                playerY = ground; vy = 0f; grounded = true; airJumped = false
                 onEvent?.invoke(Event.LAND, if (diving) 1 else 0)
                 if (landing) { landing = false; invincibleTime = max(invincibleTime, 1f) }
                 if (diving) { diving = false; slideTime = SLIDE_TIME }
@@ -339,7 +415,7 @@ class CosmoRunGame(private val random: Random = Random.Default) {
     private fun moveEntities(travelled: Float, dt: Float): Boolean {
         val px = laneX(laneF)
         val bodyTop = playerY + playerHeight
-        val untouchable = flying || landing
+        val untouchable = flying || landing || ghost
         var removeAny = false
         for (e in entities) {
             if (e.dead) continue
@@ -492,7 +568,7 @@ class CosmoRunGame(private val random: Random = Random.Default) {
     private fun startFlight() {
         flyTime = JET_TIME; landing = false; grounded = false; slideTime = 0f; diving = false
         val reach = baseSpeed(distance) * 1.25f * JET_TIME - 22f
-        var lane = laneTarget
+        var lane = laneTarget.coerceIn(0, NUM_LANES - 1)
         var z = 24f
         var run = 0
         while (z < reach) {
@@ -510,9 +586,14 @@ class CosmoRunGame(private val random: Random = Random.Default) {
     }
 
     private fun placeNext() {
-        val rowLength = baseSpeed(frontier) * CosmoRunPatterns.ROW_TIME
+        var rowLength = baseSpeed(frontier) * CosmoRunPatterns.ROW_TIME
         if (expressLane >= 0 && !expressPending && frontier > reservedUntil) expressLane = -1
-        if (expressEnabled && expressLane < 0 && frontier >= nextExpressAt) {
+        if (shortcutEnabled && shortcut == null && expressLane < 0 && frontier >= nextShortcutAt) {
+            openShortcut(rowLength)
+            rowLength = baseSpeed(frontier) * CosmoRunPatterns.ROW_TIME
+        }
+        val hard = shortcutBuilding
+        if (expressEnabled && expressLane < 0 && !hard && frontier >= nextExpressAt) {
             // Une navette qui roule condamne une voie de côté : la piste se joue sur les deux autres tant
             // qu'elle passe, et sa voie reste vide derrière elle (elle la traverserait à l'écran).
             expressLane = if (random.nextBoolean()) 0 else NUM_LANES - 1
@@ -524,7 +605,7 @@ class CosmoRunGame(private val random: Random = Random.Default) {
             nextExpressAt = reservedUntil + 120f + random.nextFloat() * (420f - tier * 60f)
         }
         val powerDue = frontier - lastPowerAt >= nextPowerGap
-        val choice = director.next(frontier, expressLane, powerDue)
+        val choice = director.next(frontier, expressLane, powerDue, hard)
         frontier += choice.gapRows * rowLength
         val origin = frontier - distance
         for (cell in choice.pattern.cells) {
@@ -546,5 +627,38 @@ class CosmoRunGame(private val random: Random = Random.Default) {
             entities.add(Entity(type, cell.lane, z, length, baseY, lift, variant).also { it.source = choice.pattern.name })
         }
         frontier += choice.pattern.rows * rowLength
+        if (hard) {
+            shortcutRows += choice.gapRows + choice.pattern.rows
+            shortcut?.end = frontier
+            if (shortcutRows >= SHORTCUT_ROWS) closeShortcut()
+        }
+    }
+
+    /**
+     * Ouvre un raccourci sur un côté : quelques rangées de piste libre, pendant lesquelles la haie est
+     * ouverte, puis le passage difficile commence (voir [closeShortcut] pour la fin).
+     */
+    private fun openShortcut(rowLength: Float) {
+        val from = frontier + 2f * rowLength
+        val sc = Shortcut(if (random.nextBoolean()) -1 else 1, frontier, from, from + SHORTCUT_ENTRY_ROWS * rowLength)
+        frontier = sc.entryEnd + rowLength
+        sc.end = frontier
+        shortcut = sc
+        shortcutBuilding = true; shortcutRows = 0
+    }
+
+    /** Le passage difficile est posé : la sortie s'ouvre sur une piste libre, puis une plante ferme la voie. */
+    private fun closeShortcut() {
+        val sc = shortcut ?: return
+        val rowLength = baseSpeed(frontier) * CosmoRunPatterns.ROW_TIME
+        sc.exitFrom = frontier + rowLength
+        sc.to = sc.exitFrom + SHORTCUT_EXIT_ROWS * rowLength
+        sc.end = sc.to + rowLength
+        entities.add(Entity(EntityType.WALL, sc.lane, sc.end - distance, 3f).also { it.source = "raccourci" })
+        frontier = sc.end + rowLength
+        shortcutBuilding = false
+        // Qui sort au dernier moment retombe sur une respiration, jamais sur un obstacle.
+        director.rest()
+        nextShortcutAt = frontier + 380f + random.nextFloat() * 320f
     }
 }
