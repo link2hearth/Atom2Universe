@@ -39,6 +39,21 @@ object NeutrinoRewards {
         else -> MERCERIE_REPLAY
     }
 
+    /**
+     * Bulles, l'aventure : un niveau gagné la première fois paie 3 + niveau ÷ 5, plafonné à 12,
+     * puis 1 à chaque nouvelle victoire. L'arcade paie au score : le robot fait environ 50 points
+     * par tir (`BullesLevelsTest`), soit un neutrino tous les cinq tirs, le rythme des jeux payés au temps.
+     */
+    const val BULLES_FIRST_BASE = 3
+    const val BULLES_FIRST_DIVISOR = 5
+    const val BULLES_FIRST_MAX = 12
+    const val BULLES_REPLAY = 1
+    fun bulles(level: Int, firstTime: Boolean) =
+        if (firstTime) (BULLES_FIRST_BASE + level.coerceAtLeast(0) / BULLES_FIRST_DIVISOR).coerceAtMost(BULLES_FIRST_MAX)
+        else BULLES_REPLAY
+    const val BULLES_POINTS_PER_NEUTRINO = 250
+    fun bullesArcade(score: Int) = score.coerceAtLeast(0) / BULLES_POINTS_PER_NEUTRINO
+
     const val MOCHI_POINTS_PER_NEUTRINO = 100
     fun mochi(score: Int) = score.coerceAtLeast(0) / MOCHI_POINTS_PER_NEUTRINO
 
@@ -361,6 +376,9 @@ object NeutrinoRewards {
                 PAPATTES_FIRST_DIVISOR, PAPATTES_REPLAY), R.string.neutrino_info_note_level),
             Entry(R.string.mercerie_title, context.getString(R.string.mercerie_reward_rate, MERCERIE_FIRST_BASE,
                 MERCERIE_FIRST_DIVISOR, MERCERIE_REPLAY, MERCERIE_FIRST_MAX), R.string.neutrino_info_note_level),
+            Entry(R.string.bulles_title, context.getString(R.string.bulles_reward_rate, BULLES_FIRST_BASE,
+                BULLES_FIRST_DIVISOR, BULLES_REPLAY, BULLES_FIRST_MAX), R.string.neutrino_info_note_level),
+            Entry(R.string.bulles_arcade_title, "1 / $BULLES_POINTS_PER_NEUTRINO", R.string.neutrino_info_note_score),
             Entry(R.string.hex_runner_hub_title, "1 / $SECONDS_PER_NEUTRINO s", R.string.neutrino_info_note_time),
             Entry(R.string.match3_title, "1 / $SECONDS_PER_NEUTRINO s", R.string.neutrino_info_note_time),
             Entry(R.string.motocross_title, "1 / $METERS_PER_NEUTRINO m", R.string.neutrino_info_note_distance),

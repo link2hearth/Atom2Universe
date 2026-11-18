@@ -260,6 +260,10 @@ val HIGH_SCORE_KEYS = listOf(
     HighScoreKey("mercerie_save",      "stars_",          HighScoreType.INT,   H, isPrefix = true),
     HighScoreKey("mercerie_save",      "easy_best_",      HighScoreType.INT,   H, isPrefix = true),
     HighScoreKey("mercerie_save",      "easy_stars_",     HighScoreType.INT,   H, isPrefix = true),
+    // Bulles : étoiles et meilleur score de chaque niveau, record de l'arcade.
+    HighScoreKey("bulles_save",        "best_",           HighScoreType.INT,   H, isPrefix = true),
+    HighScoreKey("bulles_save",        "stars_",          HighScoreType.INT,   H, isPrefix = true),
+    HighScoreKey("bulles_save",        "arcade_best",     HighScoreType.INT),
     HighScoreKey("roulette_stats",     "best_payout",     HighScoreType.INT),
     HighScoreKey("match3_save",        "best_score",      HighScoreType.INT),
     // Durée de survie : plus c'est long, mieux c'est.

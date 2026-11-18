@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bulles_title">Bubbles</string>
+    <string name="bulles_description">Aim, match three bubbles and drop the clusters</string>
+    <string name="bulles_back">Back</string>
+    <string name="bulles_restart">Restart</string>
+    <string name="bulles_sound">Sound</string>
+    <string name="bulles_mode_adventure">Adventure</string>
+    <string name="bulles_mode_arcade">Arcade</string>
+    <string name="bulles_level">Level %1$d</string>
+    <string name="bulles_levels">Levels</string>
+    <string name="bulles_goal_clear">Bubbles: %1$d</string>
+    <string name="bulles_goal_gems">Diamonds: %1$d / %2$d</string>
+    <string name="bulles_goal_drop">Dropped: %1$d / %2$d</string>
+    <string name="bulles_score">Score: %1$d</string>
+    <string name="bulles_best">Best: %1$d</string>
+    <string name="bulles_won">Well done!</string>
+    <string name="bulles_lost">Missed</string>
+    <string name="bulles_over">Game over</string>
+    <string name="bulles_new_best">New best!</string>
+    <string name="bulles_replay">Replay</string>
+    <string name="bulles_next">Next</string>
+    <string name="bulles_arcade_title">Bubbles · arcade</string>
+    <string name="bulles_reward_rate">First win: %1$d + level ÷ %2$d (%4$d at most), then %3$d</string>
+    <string name="bulles_rules">Put your finger above the launcher to aim: the dots show the bubble\'s path, bounces off the sides included, and the ring shows the cell where it will land. Release to shoot. To cancel, bring your finger back down before releasing.\n\nThree touching bubbles of the same colour pop, and everything that no longer hangs from the ceiling falls.\n\nThe small bubble left of the launcher comes next: tap the bottom of the board to swap it with the one in hand. The game only deals colours still on the board.\n\nAdventure: each level has a goal (clear everything, drop the diamonds, or drop a number of bubbles) and a stock of bubbles, shown right of the launcher. The fewer you use, the more stars you earn. In some levels the board comes down (the ceiling lowers, or a new row arrives from the top): the dots next to the chevron count the shots left before the next step. After the last hand-made level, the adventure goes on endlessly with ever-new boards, each one checked before it reaches you.\n\nArcade: endless. A row arrives from the top every few shots, faster and faster. The game ends when a bubble crosses the bottom line.</string>
+</resources>

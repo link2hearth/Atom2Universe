@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bulles_title">Bulles</string>
+    <string name="bulles_description">Vise, réunis trois bulles et fais tomber les grappes</string>
+    <string name="bulles_back">Retour</string>
+    <string name="bulles_restart">Recommencer</string>
+    <string name="bulles_sound">Son</string>
+    <string name="bulles_mode_adventure">Aventure</string>
+    <string name="bulles_mode_arcade">Arcade</string>
+    <string name="bulles_level">Niveau %1$d</string>
+    <string name="bulles_levels">Niveaux</string>
+    <string name="bulles_goal_clear">Bulles : %1$d</string>
+    <string name="bulles_goal_gems">Losanges : %1$d / %2$d</string>
+    <string name="bulles_goal_drop">Tombées : %1$d / %2$d</string>
+    <string name="bulles_score">Score : %1$d</string>
+    <string name="bulles_best">Record : %1$d</string>
+    <string name="bulles_won">Bravo !</string>
+    <string name="bulles_lost">Perdu</string>
+    <string name="bulles_over">Partie finie</string>
+    <string name="bulles_new_best">Nouveau record !</string>
+    <string name="bulles_replay">Rejouer</string>
+    <string name="bulles_next">Suivant</string>
+    <string name="bulles_arcade_title">Bulles · arcade</string>
+    <string name="bulles_reward_rate">Première victoire : %1$d + niveau ÷ %2$d (%4$d au plus), puis %3$d</string>
+    <string name="bulles_rules">Pose le doigt au-dessus du lanceur pour viser : les points montrent le trajet de la bulle, rebonds sur les côtés compris, et l\'anneau la case où elle se posera. Lâche pour tirer. Pour annuler, ramène le doigt en bas avant de lâcher.\n\nTrois bulles de la même couleur qui se touchent éclatent, et tout ce qui ne tient plus au plafond tombe.\n\nLa petite bulle à gauche du lanceur est la suivante : touche le bas du plateau pour l\'échanger avec celle en main. Le jeu ne donne que des couleurs encore présentes au plateau.\n\nAventure : chaque niveau a un but (tout vider, faire tomber les losanges, ou faire tomber un nombre de bulles) et un stock de bulles, affiché à droite du lanceur. Moins tu en utilises, plus tu gagnes d\'étoiles. Dans certains niveaux, le plateau descend (le plafond s\'abaisse, ou une rangée neuve arrive par le haut) : les points à côté du chevron comptent les tirs qui restent avant le prochain cran. Après le dernier niveau fait main, l\'aventure continue sans fin avec des plateaux toujours nouveaux, chacun vérifié avant de t\'être proposé.\n\nArcade : sans fin. Une rangée arrive par le haut tous les quelques tirs, de plus en plus vite. La partie s\'arrête quand une bulle passe la ligne du bas.</string>
+</resources>

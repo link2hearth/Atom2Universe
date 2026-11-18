@@ -185,6 +185,7 @@
     <color name="game_tile_survivor">#0D1A0D</color>
     <color name="game_tile_bigger">#1A0D2E</color>
     <color name="game_tile_match3">#2E1A3E</color>
+    <color name="game_tile_bulles">#16324A</color>
     <color name="game_tile_hexrunner">#003D33</color>
     <color name="game_tile_cosmorun">#2A1258</color>
     <color name="game_tile_escape_labyrinth">#0A0A30</color>

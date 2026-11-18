@@ -45,10 +45,10 @@ class Celebration(private val view: View) {
     /** Vrai pendant que la fête se joue (le dessin en a besoin pour ne pas la rater). */
     val running: Boolean get() = t in 0.001f..0.999f
 
-    fun start(palette: KitPalette) {
+    fun start(palette: KitPalette, sound: Boolean = true) {
         animator?.cancel()
         view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-        KitSounds.victory(view.context)
+        if (sound) KitSounds.victory(view.context)
         if (!ValueAnimator.areAnimatorsEnabled()) return
         confetti.clear()
         val random = kotlin.random.Random(System.nanoTime())

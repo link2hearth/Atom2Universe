@@ -29,6 +29,8 @@ object HubTileArtworks {
             com.Atom2Universe.app.games.glutton.GluttonHubTileDrawable::class,
         com.Atom2Universe.app.games.mercerie.MercerieActivity::class.java.name to
             com.Atom2Universe.app.games.mercerie.MercerieHubTileDrawable::class,
+        com.Atom2Universe.app.games.bulles.BullesActivity::class.java.name to
+            com.Atom2Universe.app.games.bulles.BullesHubTileDrawable::class,
         com.Atom2Universe.app.games.papattes.PapattesActivity::class.java.name to
             com.Atom2Universe.app.games.papattes.PapattesHubTileDrawable::class,
         com.Atom2Universe.app.games.mochi.MochiActivity::class.java.name to
