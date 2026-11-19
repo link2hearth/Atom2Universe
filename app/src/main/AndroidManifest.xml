@@ -744,7 +744,7 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:theme="@style/Theme.A2U" />
         <activity
-            android:name=".games.starswar.StarsWarActivity"
+            android:name=".games.spacefight.SpaceFightActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:theme="@style/Theme.A2U" />

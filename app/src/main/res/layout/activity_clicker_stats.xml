@@ -267,14 +267,14 @@
                 <LinearLayout android:tag="extra_particules" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
             </LinearLayout>
             <LinearLayout android:tag="starswar" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-                <TextView style="@style/GameStatSection" android:text="@string/sw_brand_name" />
+                <TextView style="@style/GameStatSection" android:text="@string/space_fight_title" />
             <LinearLayout style="@style/GameStatRow">
                 <TextView style="@style/GameStatLabel" android:text="@string/stat_starswar_score" />
                 <TextView android:id="@+id/stat_starswar_score_value" style="@style/GameStatValue" tools:text="—" />
             </LinearLayout>
             <View style="@style/StatDivider" />
             <LinearLayout style="@style/GameStatRow">
-                <TextView style="@style/GameStatLabel" android:text="@string/stat_starswar_wave" />
+                <TextView style="@style/GameStatLabel" android:text="@string/stat_spacefight_missions" />
                 <TextView android:id="@+id/stat_starswar_wave_value" style="@style/GameStatValue" tools:text="—" />
             </LinearLayout>
                 <LinearLayout android:tag="extra_starswar" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />

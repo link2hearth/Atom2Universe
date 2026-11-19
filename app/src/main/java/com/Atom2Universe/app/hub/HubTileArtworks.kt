@@ -67,8 +67,8 @@ object HubTileArtworks {
         FarmActivity::class.java.name to FarmHubTileDrawable::class,
         com.Atom2Universe.app.games.match3.Match3Activity::class.java.name to
             com.Atom2Universe.app.games.match3.Match3HubTileDrawable::class,
-        com.Atom2Universe.app.games.starswar.StarsWarActivity::class.java.name to
-            com.Atom2Universe.app.games.starswar.SpaceFightHubTileDrawable::class,
+        com.Atom2Universe.app.games.spacefight.SpaceFightActivity::class.java.name to
+            com.Atom2Universe.app.games.spacefight.SpaceFightHubTileDrawable::class,
         SurvivorActivity::class.java.name to SurvivorHubTileDrawable::class,
         com.Atom2Universe.app.games.nuclea.NucleaActivity::class.java.name to
             com.Atom2Universe.app.games.nuclea.NucleaHubTileDrawable::class,

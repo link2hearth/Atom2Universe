@@ -1,0 +1,500 @@
+package com.Atom2Universe.app.games.spacefight
+
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+/** Tous les textes du jeu. Chaque nom correspond à la chaîne Android `sf_<nom en minuscules>`. */
+enum class SfText {
+    TITLE_TOP, TITLE_BOTTOM, MENU_MISSIONS, MENU_ARCADE, MENU_BEST, SELECT_TITLE, LEVEL_EASY, LEVEL_NORMAL, LEVEL_HARD,
+    MISSION_NUMBER, LAUNCH, RESUME, RESTART, QUIT, PAUSED, NEXT, RETRY, MENU, SOUND_ON, SOUND_OFF, MUSIC_ON, MUSIC_OFF,
+    MISSION_1, MISSION_2, MISSION_3, MISSION_4, MISSION_5, MISSION_6, MISSION_7, MISSION_8,
+    BRIEF_1, BRIEF_2, BRIEF_3, BRIEF_4, BRIEF_5, BRIEF_6, BRIEF_7, BRIEF_8,
+    GOAL_BOSS, GOAL_CONVOY, GOAL_RAID, GOAL_DEFEND, GOAL_RESCUE, GOAL_TIMED,
+    HUD_CONVOY, HUD_RAID, HUD_RESCUE, HUD_DEFEND, HUD_TIME,
+    BOSS_MID, BOSS_1, BOSS_2, BOSS_3, BOSS_4, BOSS_5, BOSS_6, BOSS_7, BOSS_8,
+    WARNING, OBJECTIVE_DONE, AUTO_BOMB, POP_BOMB, POP_LIFE, POP_RESCUED, WEAPON_VULCAN, WEAPON_LASER, WEAPON_HOMING,
+    CLEARED, FAILED, FAIL_SHIP, FAIL_OBJECTIVE, FAIL_LINE, FAIL_TIME,
+    TALLY_KILLS, TALLY_MEDALS, TALLY_GRAZE, TALLY_CHAIN, TALLY_NOMISS, TALLY_TOTAL, TALLY_NEUTRINOS, RANK, NEW_BEST, NUMBER, PERCENT,
+    ARCADE_ZONE, ARCADE_OVER, ARCADE_DONE,
+    HELP_TITLE, HELP_MOVE, HELP_CORE, HELP_GRAZE, HELP_POW, HELP_OPTION, HELP_BOMB, HELP_MEDAL,
+    LEVEL_CHIP, MENU_HANGAR, SKIN_1, SKIN_2, SKIN_3, SKIN_4, SKIN_5, SKIN_6, SKIN_7, SKIN_8
+}
+
+/** La progression sauvegardée. */
+class SfProgress {
+    /** Rang obtenu par mission : 0 jamais finie, puis 1 (C) à 4 (S). */
+    val rank = IntArray(SfMissions.ALL.size)
+    val best = IntArray(SfMissions.ALL.size)
+    var arcadeBest = 0
+    var level = SfLevel.NORMAL.ordinal
+    var sound = true
+    var music = true
+    /** Cristaux ramassés en mission, à dépenser au hangar. */
+    var crystals = 0
+    var skin = 0
+    /** Livrées possédées, un bit chacune ; la première est offerte. */
+    var owned = 1
+    val cleared: Int get() = rank.count { it > 0 }
+}
+
+/** L'hôte Android : sons, musique, sauvegarde, neutrinos. */
+interface SfHost : SfOut {
+    /** Piste à jouer en boucle (-1 : silence). */
+    fun music(track: Int)
+    fun save(p: SfProgress)
+    /** Une mission de campagne est réussie ; rend les neutrinos gagnés. */
+    fun missionReward(index: Int, firstTime: Boolean): Int
+    /** Une partie d'arcade se termine après [zones] zones franchies ; rend les neutrinos gagnés. */
+    fun arcadeReward(zones: Int): Int
+    fun audioChanged(p: SfProgress)
+    fun exit()
+}
+
+/** Le jeu entier : menus, mission en cours, pause, résultats. Dessine dans [screen]. */
+class SfApp(private val art: SfArt, private val font: SfFont, private val host: SfHost, val progress: SfProgress, height: Int) {
+    enum class Mode { TITLE, SELECT, BRIEF, HELP, SHOP, PLAY, PAUSE, RESULT, FAILED }
+
+    val screen = SfScreen(W, height)
+    var mode = Mode.TITLE; private set
+    var world: SfWorld? = null; private set
+    private val h get() = screen.h
+    private var clock = 0f
+    private var acc = 0f
+    private var track = -2
+    private var back = SfBackdrop(SfScene.TITLE, W, 7)
+    private var seed = 1
+
+    private var selected = 0
+    private var arcade = false
+    private var arcadeZone = 0
+    private var levelMenu = false
+    private var overlay: (() -> Unit)? = null
+
+    init { art.skin = progress.skin }
+    private var modeT = 0f
+
+    // Bilan de fin de mission.
+    private var tallyBonus = 0; private var tallyRank = 0; private var tallyNeutrinos = 0; private var tallyBest = false
+    private var tallyKills = 0; private var tallyDone = false
+
+    // Doigts.
+    private var moveId = -1; private var lastX = 0f; private var lastY = 0f
+    private var tapId = -1; private var tapX = 0f; private var tapY = 0f; private var tapT = 0f
+
+    private class Btn(val x: Int, val y: Int, val w: Int, val h: Int, val action: () -> Unit)
+    private val buttons = ArrayList<Btn>()
+
+    val shake: Float get() = if (mode == Mode.PLAY) world?.shake ?: 0f else 0f
+    /** Vrai tant qu'une mission se joue : l'hôte garde alors l'écran pour lui (pas de geste système). */
+    val playing: Boolean get() = mode == Mode.PLAY
+
+    fun resize(height: Int) { screen.resize(height); world?.resize(screen.h) }
+
+    // ═══ Boucle ═══════════════════════════════════════════════════════════════════════════════
+
+    /** Avance du temps réel écoulé, par pas fixes, puis redessine. */
+    fun frame(elapsed: Float) {
+        acc = min(acc + elapsed, STEP * 6)
+        while (acc >= STEP) { acc -= STEP; step(STEP) }
+        draw()
+    }
+
+    fun step(dt: Float) {
+        clock += dt; modeT += dt; tapT += dt
+        val w = world
+        when (mode) {
+            Mode.PLAY -> if (w != null) {
+                w.step(dt)
+                if (w.status == SfWorld.Status.CLEARED && w.ended > 2.2f) finish(w)
+                else if (w.status == SfWorld.Status.FAILED && w.ended > 1.6f) lose(w)
+                music(if (w.status != SfWorld.Status.PLAYING) -1 else if (w.script.bossFight) TRACK_BOSS else w.mission.track)
+            }
+            Mode.RESULT, Mode.FAILED -> w?.step(dt)
+            Mode.PAUSE -> Unit
+            else -> { back.update(dt); music(TRACK_TITLE) }
+        }
+    }
+
+    private fun music(t: Int) { if (t != track) { track = t; host.music(t) } }
+
+    private fun go(m: Mode) { mode = m; modeT = 0f; levelMenu = false; moveId = -1; tapId = -1 }
+
+    // ═══ Déroulement ══════════════════════════════════════════════════════════════════════════
+
+    private fun start(index: Int, carry: SfCarry?) {
+        selected = index
+        world = SfWorld(art, font, host, SfLevel.entries[progress.level], SfMissions.ALL[index], h, seed++ * 7919 + index, carry)
+        tallyDone = false
+        host.sfx(Sfx.START)
+        go(Mode.PLAY)
+    }
+
+    private fun finish(w: SfWorld) {
+        val ratio = if (w.spawned == 0) 1f else w.kills.toFloat() / w.spawned
+        tallyKills = (ratio * 100).roundToInt()
+        tallyBonus = tallyKills * 200 + (if (w.deaths == 0) 20000 else 0) + w.lives * 3000 + w.bombs * 1000
+        w.addScore(tallyBonus)
+        val points = ratio * 50f + (when (w.deaths) { 0 -> 32f; 1 -> 18f; 2 -> 8f; else -> 0f }) + min(18f, w.bestChain / 3f)
+        tallyRank = when { points >= 88f -> 4; points >= 68f -> 3; points >= 45f -> 2; else -> 1 }
+        val i = w.mission.index
+        progress.crystals += w.medals
+        if (arcade) {
+            host.save(progress)
+            arcadeZone++
+            tallyBest = false
+            tallyNeutrinos = if (arcadeZone >= SfMissions.ALL.size) endArcade(w) else 0
+        } else {
+            val first = progress.rank[i] == 0
+            tallyBest = w.score > progress.best[i]
+            progress.best[i] = max(progress.best[i], w.score); progress.rank[i] = max(progress.rank[i], tallyRank)
+            tallyNeutrinos = host.missionReward(i, first)
+            host.save(progress)
+        }
+        music(TRACK_CLEAR)
+        go(Mode.RESULT)
+    }
+
+    private fun lose(w: SfWorld) {
+        tallyNeutrinos = if (arcade) endArcade(w) else 0
+        progress.crystals += w.medals
+        host.save(progress)
+        music(TRACK_FAIL)
+        go(Mode.FAILED)
+    }
+
+    private fun endArcade(w: SfWorld): Int {
+        tallyBest = w.score > progress.arcadeBest
+        progress.arcadeBest = max(progress.arcadeBest, w.score)
+        host.save(progress)
+        return host.arcadeReward(arcadeZone)
+    }
+
+    private fun toTitle() { world = null; back = SfBackdrop(SfScene.TITLE, W, 7); go(Mode.TITLE) }
+
+    /** Bouton retour du système. */
+    fun onBack() {
+        when (mode) {
+            Mode.TITLE -> host.exit()
+            Mode.SELECT, Mode.HELP, Mode.SHOP -> go(Mode.TITLE)
+            Mode.BRIEF -> go(Mode.SELECT)
+            Mode.PLAY -> pause()
+            Mode.PAUSE -> go(Mode.PLAY)
+            Mode.RESULT, Mode.FAILED -> if (arcade) toTitle() else { world = null; go(Mode.SELECT) }
+        }
+        host.sfx(Sfx.BACK)
+    }
+
+    /** L'application passe en arrière-plan : une mission en cours se met en pause. */
+    fun pause() { if (mode == Mode.PLAY && world?.status == SfWorld.Status.PLAYING) { go(Mode.PAUSE); host.music(-1); track = -2 } }
+
+    // ═══ Doigts ═══════════════════════════════════════════════════════════════════════════════
+
+    fun pointerDown(id: Int, x: Float, y: Float) {
+        val w = world
+        if (mode == Mode.PLAY && w != null) {
+            if (x > W - 26 && y < 24) { pause(); host.sfx(Sfx.UI); return }
+            if (x < 62 && y > 12f && y < 36f) { w.bombAsked = true; return }
+            if (moveId == -1) { moveId = id; lastX = x; lastY = y }
+            else { tapId = id; tapX = x; tapY = y; tapT = 0f }
+        } else { tapId = id; tapX = x; tapY = y; tapT = 0f }
+    }
+
+    fun pointerMove(id: Int, x: Float, y: Float) {
+        val w = world ?: return
+        if (mode == Mode.PLAY && id == moveId) {
+            w.moveX += (x - lastX) * DRAG; w.moveY += (y - lastY) * DRAG
+            lastX = x; lastY = y
+        }
+    }
+
+    fun pointerUp(id: Int, x: Float, y: Float) {
+        if (id == moveId) { moveId = -1; return }
+        if (id != tapId) return
+        tapId = -1
+        if (mode == Mode.PLAY) {
+            // Un second doigt qui tapote, n'importe où : la bombe.
+            if (tapT < .35f && abs(x - tapX) < 14f && abs(y - tapY) < 14f) world?.bombAsked = true
+            return
+        }
+        if (abs(x - tapX) > 16f || abs(y - tapY) > 16f) return
+        // Le dernier bouton dessiné est au-dessus : c'est lui qui prend l'appui (liste déroulante).
+        for (b in buttons.asReversed()) if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) { b.action(); return }
+    }
+
+    // ═══ Dessin ═══════════════════════════════════════════════════════════════════════════════
+
+    fun draw() {
+        buttons.clear()
+        overlay = null
+        val s = screen
+        when (mode) {
+            Mode.SHOP -> drawShop(s)
+            Mode.TITLE -> drawTitle(s)
+            Mode.SELECT -> drawSelect(s)
+            Mode.BRIEF -> drawBrief(s)
+            Mode.HELP -> drawHelp(s)
+            Mode.PLAY -> { world?.draw(s); s.text(font, "II", W - 14, 6, SfPal.GREY, 0, 1, SfPal.BLACK) }
+            Mode.PAUSE -> { world?.draw(s); drawPause(s) }
+            Mode.RESULT -> { world?.draw(s); drawResult(s) }
+            Mode.FAILED -> { world?.draw(s); drawFailed(s) }
+        }
+        // La liste déroulante passe par-dessus tout le reste, et prend les appuis en premier.
+        overlay?.invoke()
+    }
+
+    private fun t(text: SfText, vararg args: Any) = host.text(text, *args)
+
+    /** Un bouton à sa largeur naturelle. [align] : 0 calé à gauche sur [x], 2 calé à droite. */
+    private fun button(s: SfScreen, label: String, x: Int, y: Int, align: Int = 0, primary: Boolean = false, action: () -> Unit): Int {
+        val str = font.prepare(label)
+        val bw = font.width(str) + 18; val bh = 19
+        val x0 = if (align == 2) x - bw else if (align == 1) x - bw / 2 else x
+        val face = if (primary) SfPal.ORANGE else SfPal.SLATE
+        s.rect(x0, y, bw, bh, SfPal.BLACK)
+        s.rect(x0 + 1, y + 1, bw - 2, bh - 2, face)
+        s.rect(x0 + 1, y + 1, bw - 2, 1, if (primary) SfPal.CREAM else SfPal.GREY)
+        s.rect(x0 + 1, y + 1, 1, bh - 2, if (primary) SfPal.CREAM else SfPal.GREY)
+        s.rect(x0 + 1, y + bh - 3, bw - 2, 2, if (primary) SfPal.FLAME else SfPal.NAVY)
+        s.rect(x0 + bw - 2, y + 1, 1, bh - 2, if (primary) SfPal.FLAME else SfPal.NAVY)
+        s.text(font, str, x0 + 9, y + 5, if (primary) SfPal.BLACK else SfPal.WHITE)
+        buttons.add(Btn(x0 - 4, y - 6, bw + 8, bh + 12) { host.sfx(Sfx.UI); action() })
+        return bw
+    }
+
+    private fun panel(s: SfScreen, x: Int, y: Int, w: Int, hh: Int) {
+        s.rect(x, y, w, hh, SfPal.BLACK); s.rect(x + 1, y + 1, w - 2, hh - 2, SfPal.NAVY)
+        s.frame(x + 2, y + 2, w - 4, hh - 4, SfPal.SLATE)
+    }
+
+    /** Grand titre à bandes de couleur, comme une borne d'arcade. */
+    private fun logo(s: SfScreen, text: String, cx: Int, y: Int, scale: Int, ramp: String) {
+        val str = font.prepare(text)
+        var x = cx - font.width(str) * scale / 2
+        for (ch in str) {
+            val g = font.glyph(ch)
+            for (gy in 0 until g.h) for (gx in 0 until g.w) if (g.bits[gy * g.w + gx]) {
+                s.rect(x + gx * scale + scale / 2, y + gy * scale + scale / 2, scale, scale, SfPal.BLACK)
+            }
+            for (gy in 0 until g.h) for (gx in 0 until g.w) if (g.bits[gy * g.w + gx]) {
+                s.rect(x + gx * scale, y + gy * scale, scale, scale, SfPal.of(ramp[(gy * ramp.length / g.h).coerceAtMost(ramp.length - 1)]))
+                s.rect(x + gx * scale, y + gy * scale, scale, 1, SfPal.WHITE.takeIf { gy == 0 } ?: SfPal.of(ramp[(gy * ramp.length / g.h).coerceAtMost(ramp.length - 1)]))
+            }
+            x += (g.w + 1) * scale
+        }
+    }
+
+    private fun drawTitle(s: SfScreen) {
+        back.draw(s)
+        val top = h / 7
+        logo(s, t(SfText.TITLE_TOP), W / 2, top, 7, "ccbbaa9")
+        logo(s, t(SfText.TITLE_BOTTOM), W / 2, top + 58, 7, "kkjjiih")
+        // Une petite scène : le vaisseau qui monte, deux adversaires qui passent.
+        val py = h * .56f + sin(clock * 1.7f) * 5f
+        val f = art.flame[(clock * 30f).toInt() and 1]
+        s.blit(f, W / 2 - 5, py.roundToInt() + 12); s.blit(f, W / 2 + 3, py.roundToInt() + 12)
+        s.blitC(art.ship[4], W / 2f, py)
+        s.blitC(art.sheet["grunt"], 70f + sin(clock * .9f) * 26f, h * .40f)
+        s.blitC(art.sheet["swoop"], 290f + sin(clock * 1.1f + 2f) * 22f, h * .43f)
+        val y = (h * .68f).toInt()
+        button(s, t(SfText.MENU_MISSIONS), 40, y, primary = true) { arcade = false; go(Mode.SELECT) }
+        s.text(font, t(SfText.MISSION_NUMBER, progress.cleared, SfMissions.ALL.size), 40, y + 25, SfPal.GREY)
+        button(s, t(SfText.MENU_ARCADE), 40, y + 50) { arcade = true; arcadeZone = 0; start(0, SfCarry(lives = SfLevel.entries[progress.level].lives)) }
+        if (progress.arcadeBest > 0) s.text(font, t(SfText.MENU_BEST, progress.arcadeBest), 40, y + 75, SfPal.GREY)
+        button(s, t(SfText.MENU_HANGAR), 40, y + 100) { go(Mode.SHOP) }
+        levelChip(s, W - 40, y)
+        audioButtons(s, W - 40, y + 50)
+        button(s, "◀", 12, 12) { host.exit() }
+        button(s, "?", W - 12, 12, align = 2) { go(Mode.HELP) }
+    }
+
+    /** La difficulté : un seul bouton qui montre la valeur et déroule la liste sous le doigt. */
+    private fun levelChip(s: SfScreen, right: Int, y: Int) {
+        val current = SfLevel.entries[progress.level]
+        button(s, t(SfText.LEVEL_CHIP) + " " + t(current.label) + " ▼", right, y, align = 2) { levelMenu = !levelMenu }
+        if (!levelMenu) return
+        overlay = {
+            val width = SfLevel.entries.maxOf { font.width(font.prepare(t(it.label))) } + 22
+            val x0 = right - width; val y0 = y + 22
+            // Un appui à côté referme la liste sans rien toucher d'autre.
+            buttons.add(Btn(0, 0, W, h) { levelMenu = false })
+            s.rect(x0 - 2, y0 - 2, width + 4, SfLevel.entries.size * 20 + 10, SfPal.BLACK)
+            panel(s, x0, y0, width, SfLevel.entries.size * 20 + 6)
+            for ((i, l) in SfLevel.entries.withIndex()) {
+                val yy = y0 + 4 + i * 20
+                if (l == current) s.rect(x0 + 3, yy, width - 6, 18, SfPal.SLATE)
+                s.text(font, t(l.label), x0 + 10, yy + 5, if (l == current) SfPal.YELLOW else SfPal.WHITE)
+                buttons.add(Btn(x0, yy, width, 20) { progress.level = l.ordinal; levelMenu = false; host.save(progress); host.sfx(Sfx.UI) })
+            }
+        }
+    }
+
+    /** Le hangar : les livrées du vaisseau, payées en cristaux ramassés en mission. */
+    private fun drawShop(s: SfScreen) {
+        back.draw(s)
+        button(s, "◀", 12, 12) { go(Mode.TITLE) }
+        s.text(font, t(SfText.MENU_HANGAR), W / 2, 14, SfPal.WHITE, 1, 2, SfPal.BLACK)
+        s.text(font, t(SfText.NUMBER, progress.crystals), W - 14, 18, SfPal.AQUA, 2, 1, SfPal.BLACK)
+        s.blitC(art.medal[0], W - 20f - font.width(font.prepare(t(SfText.NUMBER, progress.crystals))), 21f)
+        val rowH = min(58, (h - 60) / SfArt.SKINS.size)
+        for ((i, k) in SfArt.SKINS.withIndex()) {
+            val y = 46 + i * rowH
+            val has = progress.owned shr i and 1 == 1
+            panel(s, 12, y, W - 24, rowH - 4)
+            if (i == progress.skin) s.frame(13, y + 1, W - 26, rowH - 6, SfPal.YELLOW)
+            val mid = y + (rowH - 4) / 2
+            s.blitC(art.sheet.variant("player5", k.hull, k.accent, k.glass), 40f, mid.toFloat())
+            s.text(font, t(k.name), 72, mid - 3, if (has) SfPal.WHITE else SfPal.PALE)
+            if (i == progress.skin) { s.line(W - 38, mid, W - 35, mid + 3, SfPal.YELLOW); s.line(W - 35, mid + 3, W - 28, mid - 4, SfPal.YELLOW); s.line(W - 38, mid + 1, W - 35, mid + 4, SfPal.YELLOW); s.line(W - 35, mid + 4, W - 28, mid - 3, SfPal.YELLOW) }
+            else if (!has) {
+                val price = t(SfText.NUMBER, k.price)
+                s.text(font, price, W - 24, mid - 3, if (progress.crystals >= k.price) SfPal.AQUA else SfPal.STEEL, 2)
+                s.blitC(art.medal[0], W - 30f - font.width(font.prepare(price)), mid.toFloat())
+            }
+            buttons.add(Btn(12, y, W - 24, rowH - 4) {
+                if (!has && progress.crystals >= k.price) { progress.crystals -= k.price; progress.owned = progress.owned or (1 shl i); host.sfx(Sfx.EXTEND) }
+                if (progress.owned shr i and 1 == 1) { progress.skin = i; art.skin = i; host.sfx(Sfx.UI); host.save(progress) }
+            })
+        }
+    }
+
+    private fun audioButtons(s: SfScreen, right: Int, y: Int) {
+        button(s, t(if (progress.sound) SfText.SOUND_ON else SfText.SOUND_OFF), right, y, align = 2) { progress.sound = !progress.sound; host.save(progress); host.audioChanged(progress) }
+        button(s, t(if (progress.music) SfText.MUSIC_ON else SfText.MUSIC_OFF), right, y + 25, align = 2) { progress.music = !progress.music; host.save(progress); host.audioChanged(progress) }
+    }
+
+    private fun drawSelect(s: SfScreen) {
+        back.draw(s)
+        button(s, "◀", 12, 12) { go(Mode.TITLE) }
+        s.text(font, t(SfText.SELECT_TITLE), W / 2, 14, SfPal.WHITE, 1, 2, SfPal.BLACK)
+        val rowH = min(58, (h - 60) / SfMissions.ALL.size)
+        for ((i, m) in SfMissions.ALL.withIndex()) {
+            val y = 46 + i * rowH
+            val open = i == 0 || progress.rank[i - 1] > 0
+            panel(s, 12, y, W - 24, rowH - 4)
+            val mid = y + (rowH - 4) / 2
+            s.text(font, (i + 1).toString().padStart(2, '0'), 22, mid - 7, if (open) SfPal.YELLOW else SfPal.STEEL, 0, 2)
+            if (!open) { s.text(font, "? ? ?", 56, mid - 3, SfPal.STEEL); continue }
+            s.text(font, t(m.title), 56, mid - 9, SfPal.WHITE)
+            s.text(font, if (progress.best[i] > 0) t(SfText.NUMBER, progress.best[i]) else "-", 56, mid + 3, SfPal.GREY)
+            if (progress.rank[i] > 0) s.text(font, RANKS[progress.rank[i]].toString(), W - 34, mid - 7, RANK_COLORS[progress.rank[i]], 1, 2, SfPal.BLACK)
+            buttons.add(Btn(12, y, W - 24, rowH - 4) { selected = i; host.sfx(Sfx.UI); go(Mode.BRIEF) })
+        }
+    }
+
+    private fun drawBrief(s: SfScreen) {
+        back.draw(s)
+        val m = SfMissions.ALL[selected]
+        button(s, "◀", 12, 12) { go(Mode.SELECT) }
+        s.text(font, t(SfText.MISSION_NUMBER, selected + 1, SfMissions.ALL.size), W / 2, 50, SfPal.YELLOW, 1)
+        s.text(font, t(m.title), W / 2, 66, SfPal.WHITE, 1, 2, SfPal.BLACK)
+        panel(s, 24, 100, W - 48, 150)
+        val used = s.paragraph(font, t(m.brief), 36, 114, W - 72, SfPal.PALE)
+        s.paragraph(font, t(m.objective.goal, m.quota, m.total, m.total / 60), 36, 114 + used + 10, W - 72, SfPal.AQUA)
+        levelChip(s, W - 24, 266)
+        button(s, t(SfText.LAUNCH), W - 24, h - 60, align = 2, primary = true) { start(selected, null) }
+    }
+
+    private fun drawHelp(s: SfScreen) {
+        back.draw(s)
+        button(s, "◀", 12, 12) { go(Mode.TITLE) }
+        s.text(font, t(SfText.HELP_TITLE), W / 2, 14, SfPal.WHITE, 1, 2, SfPal.BLACK)
+        var y = 52
+        fun row(icon: SfSprite?, text: SfText) {
+            panel(s, 12, y, W - 24, 56)
+            if (icon != null) s.blitC(icon, 36f, y + 28f)
+            s.paragraph(font, t(text), 60, y + 9, W - 24 - 60, SfPal.PALE)
+            y += 60
+        }
+        row(art.ship[1], SfText.HELP_MOVE)
+        row(art.orbs[0][0], SfText.HELP_CORE)
+        row(art.orbs[2][0], SfText.HELP_GRAZE)
+        row(art.pow[(clock / 1.2f).toInt() % 3], SfText.HELP_POW)
+        row(art.itemOption, SfText.HELP_OPTION)
+        row(art.itemBomb, SfText.HELP_BOMB)
+        row(art.medal[0], SfText.HELP_MEDAL)
+    }
+
+    private fun drawPause(s: SfScreen) {
+        s.shade(0, 0, W, h, SfPal.BLACK, 2)
+        val y = h / 3
+        panel(s, 60, y, W - 120, 150)
+        s.text(font, t(SfText.PAUSED), W / 2, y + 14, SfPal.WHITE, 1, 2)
+        button(s, t(SfText.RESUME), 76, y + 44, primary = true) { go(Mode.PLAY) }
+        button(s, t(SfText.RESTART), 76, y + 69) { if (arcade) { arcadeZone = 0; start(0, SfCarry(lives = SfLevel.entries[progress.level].lives)) } else start(selected, null) }
+        button(s, t(SfText.QUIT), 76, y + 94) { if (arcade) toTitle() else { world = null; go(Mode.SELECT) } }
+        audioButtons(s, W - 76, y + 94 - 25)
+    }
+
+    private fun drawResult(s: SfScreen) {
+        val w = world ?: return
+        val y0 = h / 6
+        panel(s, 30, y0, W - 60, 300)
+        val done = arcade && arcadeZone >= SfMissions.ALL.size
+        s.text(font, t(if (done) SfText.ARCADE_DONE else if (arcade) SfText.ARCADE_ZONE else SfText.CLEARED, arcadeZone), W / 2, y0 + 14, SfPal.YELLOW, 1, 2, SfPal.BLACK)
+        var y = y0 + 50
+        var n = 0
+        fun line(label: SfText, value: String, color: Int = SfPal.WHITE) {
+            // Les lignes tombent une à une, comme un compteur de borne d'arcade.
+            if (modeT > .35f + n * .28f) { s.text(font, t(label), 46, y, SfPal.GREY); s.text(font, value, W - 46, y, color, 2) }
+            y += 17; n++
+        }
+        line(SfText.TALLY_KILLS, t(SfText.PERCENT, tallyKills))
+        line(SfText.TALLY_MEDALS, t(SfText.NUMBER, w.medals))
+        line(SfText.TALLY_GRAZE, t(SfText.NUMBER, w.grazes))
+        line(SfText.TALLY_CHAIN, t(SfText.NUMBER, w.bestChain))
+        if (w.deaths == 0) line(SfText.TALLY_NOMISS, t(SfText.NUMBER, 20000), SfPal.LIME)
+        line(SfText.TALLY_TOTAL, t(SfText.NUMBER, w.score), SfPal.YELLOW)
+        if (tallyNeutrinos > 0) line(SfText.TALLY_NEUTRINOS, t(SfText.NUMBER, tallyNeutrinos), SfPal.AQUA)
+        val shown = modeT > .35f + n * .28f
+        if (shown) {
+            if (!tallyDone) { tallyDone = true; host.sfx(Sfx.EXTEND) }
+            s.text(font, t(SfText.RANK), W / 2 - 24, y + 18, SfPal.GREY, 2)
+            s.text(font, RANKS[tallyRank].toString(), W / 2, y + 6, RANK_COLORS[tallyRank], 0, 4, SfPal.BLACK)
+            if (tallyBest && (clock * 3f).toInt() and 1 == 0) s.text(font, t(SfText.NEW_BEST), W / 2, y + 44, SfPal.PINK, 1)
+        }
+        val by = y0 + 300 - 30
+        if (arcade) {
+            if (done) button(s, t(SfText.MENU), W - 46, by, align = 2, primary = true) { toTitle() }
+            else {
+                // Quitter l'arcade en cours de route : les zones franchies sont payées.
+                button(s, t(SfText.QUIT), 46, by) { endArcade(w); toTitle() }
+                button(s, t(SfText.NEXT), W - 46, by, align = 2, primary = true) { start(arcadeZone, w.snapshot()) }
+            }
+        } else {
+            button(s, t(SfText.QUIT), 46, by) { world = null; go(Mode.SELECT) }
+            val next = w.mission.index + 1
+            if (next < SfMissions.ALL.size) button(s, t(SfText.NEXT), W - 46, by, align = 2, primary = true) { selected = next; world = null; go(Mode.BRIEF) }
+            else button(s, t(SfText.RETRY), W - 46, by, align = 2) { start(selected, null) }
+        }
+    }
+
+    private fun drawFailed(s: SfScreen) {
+        val w = world ?: return
+        s.shade(0, 0, W, h, SfPal.BLACK, 2)
+        val y0 = h / 4
+        panel(s, 30, y0, W - 60, 170)
+        s.text(font, t(if (arcade) SfText.ARCADE_OVER else SfText.FAILED), W / 2, y0 + 14, SfPal.FLAME, 1, 2, SfPal.BLACK)
+        s.paragraph(font, t(w.failReason), 46, y0 + 46, W - 92, SfPal.PALE, 1)
+        s.text(font, t(SfText.NUMBER, w.score), W / 2, y0 + 84, SfPal.YELLOW, 1, 2)
+        if (arcade && tallyBest && (clock * 3f).toInt() and 1 == 0) s.text(font, t(SfText.NEW_BEST), W / 2, y0 + 106, SfPal.PINK, 1)
+        if (tallyNeutrinos > 0) s.text(font, t(SfText.TALLY_NEUTRINOS) + "  " + t(SfText.NUMBER, tallyNeutrinos), W / 2, y0 + 120, SfPal.AQUA, 1)
+        val by = y0 + 170 - 30
+        button(s, t(SfText.MENU), 46, by) { if (arcade) toTitle() else { world = null; go(Mode.SELECT) } }
+        button(s, t(SfText.RETRY), W - 46, by, align = 2, primary = true) {
+            if (arcade) { arcadeZone = 0; start(0, SfCarry(lives = SfLevel.entries[progress.level].lives)) } else start(selected, null)
+        }
+    }
+
+    companion object {
+        const val W = SfWorld.W
+        const val STEP = 1f / 120f
+        /** Le vaisseau va un peu plus loin que le doigt : on traverse l'écran sans lever la main. */
+        const val DRAG = 1.2f
+        const val TRACK_TITLE = 0; const val TRACK_BOSS = 4; const val TRACK_CLEAR = 5; const val TRACK_FAIL = 6
+        private const val RANKS = " CBAS"
+        private val RANK_COLORS = intArrayOf(0, SfPal.GREY, SfPal.SKY, SfPal.LIME, SfPal.YELLOW)
+    }
+}

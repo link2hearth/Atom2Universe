@@ -50,7 +50,6 @@
     <string name="stat_colorstack_best_time">Hard · Best time</string>
     <string name="stat_pipetap_won">Puzzles solved (all difficulties)</string>
     <string name="stat_starswar_score">Best score</string>
-    <string name="stat_starswar_wave">Highest wave</string>
     <string name="stat_flappy_score">Best score</string>
     <string name="stat_2048_best">Best score</string>
     <string name="stat_particules_score">Best score</string>

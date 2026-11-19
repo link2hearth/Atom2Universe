@@ -13,7 +13,7 @@ import com.Atom2Universe.app.games.othello.OthelloActivity
 import com.Atom2Universe.app.games.flappycat.FlappyCatActivity
 import com.Atom2Universe.app.games.hotpotato.HotPotatoActivity
 import com.Atom2Universe.app.games.link.LinkActivity
-import com.Atom2Universe.app.games.starswar.StarsWarActivity
+import com.Atom2Universe.app.games.spacefight.SpaceFightActivity
 import com.Atom2Universe.app.games.wavesurf.WaveSurfActivity
 import com.Atom2Universe.app.games.motocross.MotocrossActivity
 import com.Atom2Universe.app.games.toyboxracers.ToyboxRacersActivity
@@ -228,11 +228,11 @@ object GamesCatalog {
         // Action, tir et espace
         HubTile(
             id = "starswar",
-            titleRes = R.string.sw_brand_name,
-            descriptionRes = R.string.stars_war_description,
+            titleRes = R.string.space_fight_title,
+            descriptionRes = R.string.space_fight_description,
             iconRes = R.drawable.ic_space_fight,
             defaultColorRes = R.color.game_tile_starswar,
-            activityClass = StarsWarActivity::class.java
+            activityClass = SpaceFightActivity::class.java
         ),
         HubTile(
             id = "nuclea",

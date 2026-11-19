@@ -1,0 +1,89 @@
+package com.Atom2Universe.app.games.spacefight
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** Garde-fous de Space Fight : images et textes complets, missions finissables, son sans saturation. */
+class SpaceFightTest {
+
+    companion object {
+        fun asset(name: String) = File("src/main/assets/spacefight/$name").readText()
+        val sheet by lazy { SfSprites(asset("sprites.txt")) }
+        val font by lazy { SfFont(asset("font.txt")) }
+        val out = object : SfOut {
+            override fun sfx(s: Sfx) {}
+            override fun text(t: SfText, vararg args: Any) = t.name + args.joinToString(" ", " ")
+        }
+
+        fun world(mission: Int, level: SfLevel = SfLevel.NORMAL, lives: Int = 99, seed: Int = 1) =
+            SfWorld(SfArt(sheet), font, out, level, SfMissions.ALL[mission], 600, seed, SfCarry(lives = lives))
+
+        /** Joue une mission au robot ; rend le monde à la fin (ou au bout de [limit] secondes). */
+        var bossAt = 0f; var peak = 0
+        fun play(w: SfWorld, limit: Float = 600f, period: Float = 0f): SfWorld {
+            val bot = SfBot(period)
+            val dt = 1f / 60f
+            bossAt = 0f; peak = 0
+            while (w.status == SfWorld.Status.PLAYING && w.time < limit) {
+                bot.act(w, dt); w.step(dt)
+                if (bossAt == 0f && w.script.bossFight) bossAt = w.time
+                if (w.bn > peak) peak = w.bn
+            }
+            return w
+        }
+    }
+
+    @Test fun everyEnemyHasItsSprite() {
+        for (k in EKind.entries) if (k.sprite.isNotEmpty()) assertTrue("Sprite manquant : ${k.sprite}", sheet.find(k.sprite) != null)
+    }
+
+    @Test fun everyTextExistsInBothLanguages() {
+        val key = Regex("<string name=\"(sf_[a-z0-9_]+)\">(.*?)</string>", RegexOption.DOT_MATCHES_ALL)
+        val en = key.findAll(File("src/main/res/values/strings_space_fight.xml").readText()).associate { it.groupValues[1] to it.groupValues[2] }
+        val fr = key.findAll(File("src/main/res/values-fr/strings_space_fight.xml").readText()).associate { it.groupValues[1] to it.groupValues[2] }
+        val arg = Regex("%\\d\\$")
+        for (t in SfText.entries) {
+            val name = "sf_" + t.name.lowercase()
+            assertTrue("$name manque en anglais", name in en); assertTrue("$name manque en français", name in fr)
+            assertEquals("$name : arguments différents", arg.findAll(en.getValue(name)).map { it.value }.toSet(), arg.findAll(fr.getValue(name)).map { it.value }.toSet())
+            // Tout ce qui s'affiche doit exister dans la police du jeu.
+            for (text in listOf(en.getValue(name), fr.getValue(name))) for (c in font.prepare(text.replace("\\'", "'").replace(Regex("%\\d\\$,?0?\\d?d"), "0").replace("%%", "%")))
+                assertTrue("$name : caractère « $c » absent de la police", font.has(c))
+        }
+        assertEquals(SfText.entries.size, en.size)
+    }
+
+    @Test fun everyMissionCanBeFinished() {
+        for (m in SfMissions.ALL.indices) {
+            val w = play(world(m))
+            println("Mission ${m + 1} : ${w.status} en ${w.time.toInt()} s (boss à ${bossAt.toInt()} s), touché ${w.deaths} fois, bombes ${w.bombsUsed}, score ${w.score}, " +
+                "détruits ${w.kills}/${w.spawned}, frôlements ${w.grazes}, balles max $peak, arme ${w.weapon} niveau ${w.power}, objectif ${w.objectiveDone}/${w.mission.quota} (perdus ${w.objectiveLost})")
+            // Le même vol avec un quart de seconde de temps de réaction : la mesure de la difficulté ressentie.
+            for (level in SfLevel.entries) {
+                val h = play(world(m, level, seed = 5), period = .25f)
+                println("    Mission ${m + 1} humain $level : ${h.status} en ${h.time.toInt()} s, touché ${h.deaths} fois, bombes ${h.bombsUsed}, frôlements ${h.grazes}, balles max $peak")
+            }
+            assertEquals("Mission ${m + 1} (${if (w.status == SfWorld.Status.FAILED) w.failReason else "trop longue"})", SfWorld.Status.CLEARED, w.status)
+        }
+    }
+
+    @Test fun musicNeverClips() {
+        val chip = SfChip(48000)
+        val block = ShortArray(480)
+        for (track in 0..6) {
+            // Les bruitages de la piste précédente doivent s'être tus avant de mesurer la musique seule.
+            chip.music(-1); repeat(300) { chip.render(block, block.size) }
+            chip.music(track)
+            var peak = 0; var sum = 0.0
+            repeat(1500) { chip.render(block, block.size); for (v in block) { peak = maxOf(peak, kotlin.math.abs(v.toInt())); sum += v.toDouble() * v } }
+            println("Piste $track : crête ${peak * 100 / 30000} %, niveau moyen ${(Math.sqrt(sum / (1500 * 480)) * 100 / 30000).toInt()} %")
+            // Avec les bruitages par-dessus, le limiteur doit tenir la sortie sous le plafond.
+            chip.music(track)
+            repeat(400) { if (it % 10 == 0) { chip.sfx(Sfx.SHOT); chip.sfx(Sfx.BOOM_L); chip.sfx(Sfx.BOMB) }; chip.render(block, block.size); for (v in block) peak = maxOf(peak, kotlin.math.abs(v.toInt())) }
+            assertTrue("Piste $track sature", peak <= 30000)
+            assertTrue("Piste $track muette", peak > 2000)
+        }
+    }
+}

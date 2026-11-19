@@ -1,0 +1,243 @@
+package com.Atom2Universe.app.games.spacefight
+
+import kotlin.random.Random
+
+/** Les décors : chacun donne son ambiance et ses couleurs à une mission. */
+enum class SfScene(val ground: Boolean) {
+    ORBIT(false), BELT(false), CONVOY(false), SURFACE(true), SWARM(false), WRECKS(false), HULL(true), CORE(false), TITLE(false)
+}
+
+/**
+ * Le fond qui défile. Une grande bande (nébuleuse tramée, terrain ou coque) est calculée une fois
+ * puis recopiée ligne à ligne ; les étoiles passent devant sur trois plans de vitesses différentes.
+ */
+class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
+    private val tile = IntArray(w * TILE)
+    private var scroll = 0f
+    /** Vitesse du sol, en pixels par seconde : les cibles au sol descendent à la même allure. */
+    val speed: Float = if (scene.ground) 42f else 9f
+    private val rnd = Random(seed)
+    private val starX = IntArray(STARS) { rnd.nextInt(w) }
+    private val starY = FloatArray(STARS) { rnd.nextFloat() * FIELD }
+    private val starLayer = IntArray(STARS) { if (it % 6 == 0) 2 else if (it % 3 == 0) 1 else 0 }
+    private val lattice = FloatArray(4096) { rnd.nextFloat() }
+    // Les astres sont des objets à part : chacun passe à son allure, les plus petits (lointains) derrière.
+    private class Body(val sprite: SfSprite, var x: Float, var y: Float, val vx: Float, val vy: Float, val gap: Float)
+    private val bodies = ArrayList<Body>()
+    // Étoiles filantes : un trait bref, de temps en temps, parfois en pluie.
+    private val shootX = FloatArray(6); private val shootY = FloatArray(6); private val shootT = FloatArray(6)
+    private var shootWait = 4f + rnd.nextFloat() * 6f
+
+    init { paint(seed) }
+
+    fun update(dt: Float) {
+        scroll = (scroll + speed * dt) % TILE
+        for (b in bodies) {
+            b.x += b.vx * dt; b.y += b.vy * dt
+            if (b.y - b.sprite.h / 2 > FIELD) { b.y = -b.sprite.h / 2f - rnd.nextFloat() * b.gap; b.x = place(b.sprite) }
+        }
+        if (!scene.ground) {
+            shootWait -= dt
+            if (shootWait <= 0f) {
+                shootWait = 5f + rnd.nextFloat() * 12f
+                val n = if (rnd.nextInt(4) == 0) 4 + rnd.nextInt(3) else 1
+                for (i in 0 until n) { shootX[i] = rnd.nextFloat() * (w + 200f); shootY[i] = -rnd.nextFloat() * 160f; shootT[i] = 1.4f + i * .12f }
+            }
+            for (i in shootT.indices) if (shootT[i] > 0f) { shootT[i] -= dt; if (shootT[i] < 1.4f) { shootX[i] -= 190f * dt; shootY[i] += 330f * dt } }
+        }
+        if (!scene.ground) for (i in 0 until STARS) {
+            starY[i] += dt * STAR_SPEED[starLayer[i]]
+            if (starY[i] >= FIELD) { starY[i] -= FIELD; starX[i] = rnd.nextInt(w) }
+        }
+    }
+
+    fun draw(s: SfScreen) {
+        val top = TILE - scroll.toInt()
+        for (y in 0 until s.h) System.arraycopy(tile, ((top + y) % TILE) * w, s.buf, y * w, w)
+        if (scene.ground) return
+        stars(s, false)
+        for (b in bodies) if (b.y - b.sprite.h / 2 < s.h) s.blitC(b.sprite, b.x, b.y)
+        for (i in shootT.indices) if (shootT[i] > 0f && shootT[i] < 1.4f) {
+            val x = shootX[i].toInt(); val y = shootY[i].toInt()
+            for (k in 0 until 9) s.px(x + k * 4 / 7, y - k, if (k < 2) SfPal.WHITE else if (k < 5) SfPal.PALE else SfPal.STEEL)
+        }
+        stars(s, true)
+    }
+
+    /** Les étoiles lointaines passent derrière les astres, la poussière proche devant. */
+    private fun stars(s: SfScreen, near: Boolean) {
+        for (i in 0 until STARS) {
+            val layer = starLayer[i]
+            if ((layer == 2) != near) continue
+            val y = starY[i].toInt(); if (y >= s.h) continue
+            s.px(starX[i], y, STAR_COLOR[layer])
+            if (layer == 2 && i % 12 == 0) { s.px(starX[i] - 1, y, SfPal.STEEL); s.px(starX[i] + 1, y, SfPal.STEEL); s.px(starX[i], y - 1, SfPal.STEEL); s.px(starX[i], y + 1, SfPal.STEEL) }
+        }
+    }
+
+    // ── Bruit périodique : la bande se raccorde à elle-même en haut et en bas ─────────────────
+
+    private fun lat(ix: Int, iy: Int, period: Int, salt: Int): Float {
+        val y = ((iy % period) + period) % period
+        return lattice[((ix * 73 + y * 151 + salt * 37) and 0x7fffffff) % lattice.size]
+    }
+
+    private fun noise(x: Float, y: Float, cell: Int, salt: Int): Float {
+        val fx = x / cell; val fy = y / cell
+        val ix = fx.toInt(); val iy = fy.toInt()
+        val tx = (fx - ix).let { it * it * (3 - 2 * it) }; val ty = (fy - iy).let { it * it * (3 - 2 * it) }
+        val period = TILE / cell
+        val a = lat(ix, iy, period, salt); val b = lat(ix + 1, iy, period, salt)
+        val c = lat(ix, iy + 1, period, salt); val d = lat(ix + 1, iy + 1, period, salt)
+        return (a + (b - a) * tx) * (1 - ty) + (c + (d - c) * tx) * ty
+    }
+
+    private fun fbm(x: Int, y: Int, salt: Int, big: Int = 128): Float =
+        noise(x.toFloat(), y.toFloat(), big, salt) * .5f + noise(x.toFloat(), y.toFloat(), big / 2, salt + 1) * .27f +
+            noise(x.toFloat(), y.toFloat(), big / 4, salt + 2) * .15f + noise(x.toFloat(), y.toFloat(), big / 8, salt + 3) * .08f
+
+    private fun bayer(x: Int, y: Int) = (BAYER[(y and 3) * 4 + (x and 3)] + .5f) / 16f
+
+    /** Choisit un ton dans un dégradé d'après une valeur 0..1, avec trame aux passages. */
+    private fun ramp(colors: String, v: Float, x: Int, y: Int): Int {
+        val f = (v.coerceIn(0f, .999f)) * (colors.length - 1)
+        val i = f.toInt()
+        return SfPal.of(colors[if (f - i > bayer(x, y)) i + 1 else i])
+    }
+
+    private fun paint(seed: Int) {
+        when (scene) {
+            SfScene.SURFACE -> surface()
+            SfScene.HULL -> hull(seed)
+            SfScene.ORBIT, SfScene.TITLE -> nebula("001h", .52f, 2.6f)
+            SfScene.BELT -> { nebula("001p", .5f, 2.4f); dust("pq2") }
+            SfScene.CONVOY -> nebula("001t", .5f, 2.8f)
+            SfScene.SWARM -> nebula("00dt", .48f, 2.2f)
+            SfScene.WRECKS -> { nebula("01lm", .46f, 2.4f); dust("23l") }
+            SfScene.CORE -> { nebula("0077", .44f, 2.6f); grid() }
+        }
+        if (!scene.ground) populate(SfSky(seed * 31 + scene.ordinal))
+    }
+
+    /** Peuple le ciel : un grand astre visible d'entrée, puis d'autres qui se relaient tout au long de la mission. */
+    private fun populate(sky: SfSky) {
+        fun size(r: Int) = (r * (.8f + rnd.nextFloat() * .4f)).toInt()
+        fun add(sprite: SfSprite, first: Boolean = false) {
+            val big = sprite.h
+            val vy = when { big > 110 -> 7.5f; big > 60 -> 5.5f; else -> 3.6f }
+            val gap = 250f + rnd.nextFloat() * 500f
+            val y = if (first) 110f + rnd.nextFloat() * 160f else FIELD - rnd.nextFloat() * (FIELD + big + gap) - 260f
+            bodies.add(Body(sprite, if (first) (if (rnd.nextBoolean()) 60f + rnd.nextFloat() * 40f else w - 60f - rnd.nextFloat() * 40f) else place(sprite), y, 0f, vy, gap))
+        }
+        fun rocks(n: Int) = repeat(n) {
+            val sp = sky.rock(3 + rnd.nextInt(if (it % 4 == 0) 14 else 6))
+            bodies.add(Body(sp, rnd.nextFloat() * w, rnd.nextFloat() * FIELD, (rnd.nextFloat() - .5f) * 14f, 12f + rnd.nextFloat() * 26f, 60f + rnd.nextFloat() * 240f))
+        }
+        when (scene) {
+            SfScene.ORBIT, SfScene.TITLE -> {
+                add(sky.planet(SfSky.ROCKY, size(80)), true); add(sky.planet(SfSky.MOON, size(18))); add(sky.planet(SfSky.GAS, size(42)))
+                add(sky.station(size(30), false)); add(sky.planet(SfSky.ICE, size(24))); add(sky.galaxy(size(34))); add(sky.star(5)); rocks(2)
+            }
+            SfScene.BELT -> {
+                add(sky.planet(SfSky.GAS, size(66)), true); add(sky.planet(SfSky.MOON, size(22))); add(sky.planet(SfSky.MOON, size(12)))
+                add(sky.planet(SfSky.ICE, size(30))); add(sky.galaxy(size(30))); rocks(10)
+            }
+            SfScene.CONVOY -> {
+                add(sky.station(size(60), false), true); add(sky.planet(SfSky.ICE, size(40))); add(sky.planet(SfSky.ROCKY, size(28)))
+                add(sky.planet(SfSky.MOON, size(14))); add(sky.planet(SfSky.GAS, size(50))); add(sky.galaxy(size(36))); add(sky.star(6)); rocks(2)
+            }
+            SfScene.SWARM -> {
+                add(sky.planet(SfSky.LAVA, size(58)), true); add(sky.planet(SfSky.GAS, size(38))); add(sky.planet(SfSky.MOON, size(18)))
+                add(sky.planet(SfSky.ROCKY, size(46))); add(sky.star(7)); add(sky.galaxy(size(40))); rocks(4)
+            }
+            SfScene.WRECKS -> {
+                add(sky.station(size(68), true), true); add(sky.planet(SfSky.MOON, size(32))); add(sky.planet(SfSky.ICE, size(22)))
+                add(sky.station(size(26), true)); add(sky.planet(SfSky.GAS, size(44))); add(sky.star(5)); rocks(9)
+            }
+            else -> {
+                add(sky.star(13), true); add(sky.planet(SfSky.LAVA, size(42))); add(sky.station(size(36), true))
+                add(sky.planet(SfSky.GAS, size(62))); add(sky.galaxy(size(44))); add(sky.planet(SfSky.MOON, size(20))); rocks(3)
+            }
+        }
+        bodies.sortBy { it.vy }
+    }
+
+    /** Une abscisse pour un astre qui entre : les gros débordent volontiers du cadre. */
+    private fun place(sprite: SfSprite): Float = if (sprite.w > 90) rnd.nextFloat() * w else 24f + rnd.nextFloat() * (w - 48f)
+
+    private fun nebula(colors: String, floor: Float, gain: Float) {
+        for (y in 0 until TILE) for (x in 0 until w) {
+            val v = (fbm(x, y, 3) - floor) * gain
+            tile[y * w + x] = if (v <= 0f) SfPal.of(colors[0]) else ramp(colors, v, x, y)
+        }
+    }
+
+    private fun dust(colors: String) {
+        val r = Random(41)
+        repeat(140) {
+            val x = r.nextInt(w); val y = r.nextInt(TILE); val size = 1 + r.nextInt(3)
+            for (dy in 0 until size) for (dx in 0 until size + r.nextInt(2))
+                if (x + dx < w) tile[((y + dy) % TILE) * w + x + dx] = SfPal.of(colors[if (dy == 0) 1 else 0].takeIf { size > 1 } ?: colors[2])
+        }
+    }
+
+    private fun grid() {
+        for (y in 0 until TILE) for (x in 0 until w) {
+            if ((y % 32 == 0 || x % 32 == 12) && (x + y) % 2 == 0) tile[y * w + x] = SfPal.MAROON
+        }
+    }
+
+    private fun surface() {
+        for (y in 0 until TILE) for (x in 0 until w) {
+            val h = fbm(x, y, 11) + (bayer(x, y) - .5f) * .035f
+            val slope = fbm(x - 1, y - 1, 11) - fbm(x + 1, y + 1, 11)
+            val c = when {
+                h < .36f -> 'h'
+                h < .43f -> 'i'
+                h < .445f -> 'k'
+                h < .49f -> if (slope > .004f) 'r' else 's'
+                h < .60f -> if (slope > .006f) 'd' else if (slope < -.006f) 'f' else 'e'
+                h < .68f -> if (slope > .004f) 't' else 'd'
+                else -> if (slope > .006f) '2' else if (slope < -.006f) '4' else '3'
+            }
+            tile[y * w + x] = SfPal.of(c)
+        }
+    }
+
+    /** La coque d'un cuirassé : plaques biseautées, tranchées sombres, grilles et feux. */
+    private fun hull(seed: Int) {
+        val r = Random(seed)
+        val p = 32
+        for (y in 0 until TILE) for (x in 0 until w) tile[y * w + x] = SfPal.SLATE
+        for (py in 0 until TILE / p) for (px in 0..w / p) {
+            val x0 = px * p - 8; val y0 = py * p
+            val kind = r.nextInt(10)
+            val base = when { kind < 2 -> SfPal.NAVY; kind < 5 -> SfPal.STEEL; else -> SfPal.SLATE }
+            for (y in 0 until p) for (x in 0 until p) {
+                val gx = x0 + x; if (gx !in 0 until w) continue
+                val c = when {
+                    x == 0 || y == 0 -> SfPal.BLACK
+                    x == 1 || y == 1 -> if (base == SfPal.NAVY) SfPal.SLATE else SfPal.GREY
+                    x == p - 1 || y == p - 1 -> SfPal.NAVY
+                    kind == 5 && y in 8..23 && x in 6..25 && y % 3 == 0 -> SfPal.NAVY
+                    kind == 6 && (x == 6 || x == 25) && (y == 6 || y == 25) -> SfPal.PALE
+                    kind == 7 && x in 13..18 && y in 13..18 -> if (x == 13 || y == 13) SfPal.FLAME else SfPal.MAROON
+                    else -> base
+                }
+                tile[(y0 + y) * w + gx] = c
+            }
+        }
+        // Deux tranchées longitudinales, comme une colonne vertébrale.
+        for (y in 0 until TILE) for (x in intArrayOf(86, 262)) for (dx in 0 until 12)
+            tile[y * w + x + dx] = if (dx == 0 || dx == 11) SfPal.BLACK else if (y % 16 < 2) SfPal.STEEL else SfPal.NAVY
+    }
+
+    private companion object {
+        const val TILE = 1024
+        const val STARS = 110
+        const val FIELD = 820f
+        val STAR_SPEED = floatArrayOf(14f, 30f, 62f)
+        val STAR_COLOR = intArrayOf(SfPal.STEEL, SfPal.GREY, SfPal.WHITE)
+        val BAYER = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
+    }
+}

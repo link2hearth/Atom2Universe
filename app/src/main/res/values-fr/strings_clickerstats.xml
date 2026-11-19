@@ -13,7 +13,6 @@
     <string name="stat_colorstack_best_time">Difficile · Meilleur temps</string>
     <string name="stat_pipetap_won">Grilles résolues (toutes difficultés)</string>
     <string name="stat_starswar_score">Meilleur score</string>
-    <string name="stat_starswar_wave">Vague maximale</string>
     <string name="stat_flappy_score">Meilleur score</string>
     <string name="stat_2048_best">Meilleur score</string>
     <string name="stat_particules_score">Meilleur score</string>

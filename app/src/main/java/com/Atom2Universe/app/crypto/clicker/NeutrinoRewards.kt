@@ -54,6 +54,16 @@ object NeutrinoRewards {
     const val BULLES_POINTS_PER_NEUTRINO = 250
     fun bullesArcade(score: Int) = score.coerceAtLeast(0) / BULLES_POINTS_PER_NEUTRINO
 
+    /**
+     * Space Fight, la campagne : une mission réussie la première fois paie 3 + son rang dans la campagne
+     * (3 pour la première, 10 pour la huitième), puis 1 à chaque nouvelle victoire. L'arcade paie 2 par zone franchie.
+     */
+    const val SPACE_FIGHT_FIRST_BASE = 3
+    const val SPACE_FIGHT_REPLAY = 1
+    const val SPACE_FIGHT_ARCADE_ZONE = 2
+    fun spaceFight(mission: Int, firstTime: Boolean) = if (firstTime) SPACE_FIGHT_FIRST_BASE + mission.coerceAtLeast(0) else SPACE_FIGHT_REPLAY
+    fun spaceFightArcade(zones: Int) = zones.coerceAtLeast(0) * SPACE_FIGHT_ARCADE_ZONE
+
     const val MOCHI_POINTS_PER_NEUTRINO = 100
     fun mochi(score: Int) = score.coerceAtLeast(0) / MOCHI_POINTS_PER_NEUTRINO
 
@@ -379,6 +389,8 @@ object NeutrinoRewards {
             Entry(R.string.bulles_title, context.getString(R.string.bulles_reward_rate, BULLES_FIRST_BASE,
                 BULLES_FIRST_DIVISOR, BULLES_REPLAY, BULLES_FIRST_MAX), R.string.neutrino_info_note_level),
             Entry(R.string.bulles_arcade_title, "1 / $BULLES_POINTS_PER_NEUTRINO", R.string.neutrino_info_note_score),
+            Entry(R.string.space_fight_title, context.getString(R.string.space_fight_reward_rate, SPACE_FIGHT_FIRST_BASE, SPACE_FIGHT_REPLAY), R.string.neutrino_info_note_level),
+            Entry(R.string.space_fight_arcade_title, context.getString(R.string.space_fight_arcade_rate, SPACE_FIGHT_ARCADE_ZONE), R.string.neutrino_info_note_level),
             Entry(R.string.hex_runner_hub_title, "1 / $SECONDS_PER_NEUTRINO s", R.string.neutrino_info_note_time),
             Entry(R.string.match3_title, "1 / $SECONDS_PER_NEUTRINO s", R.string.neutrino_info_note_time),
             Entry(R.string.motocross_title, "1 / $METERS_PER_NEUTRINO m", R.string.neutrino_info_note_distance),
