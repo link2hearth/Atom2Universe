@@ -106,7 +106,8 @@ class SfChip(private val rate: Int = 48000) {
             mixBuf.fill(0f, 0, count)
             if (song != null) {
                 stepLeft -= count
-                for (v in 0 until 3) if (voices[v].renderMono(tmp, count) && musicOn) { val g = GAIN[v]; for (k in 0 until count) mixBuf[k] += tmp[k] * g }
+                // Musique coupée : les voix ne sont même pas calculées.
+                if (musicOn) for (v in 0 until 3) if (voices[v].renderMono(tmp, count)) { val g = GAIN[v]; for (k in 0 until count) mixBuf[k] += tmp[k] * g }
                 if (musicOn) for (k in 0 until count) mixBuf[k] += drumSample()
             }
             if (soundOn) effects(count)

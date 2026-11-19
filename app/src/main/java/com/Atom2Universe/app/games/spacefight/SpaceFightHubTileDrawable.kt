@@ -16,8 +16,11 @@ class SpaceFightHubTileDrawable(private val context: Context) : com.Atom2Univers
         val art = SfArt(SfSprites(context.assets.open("spacefight/sprites.txt").bufferedReader().use { it.readText() }))
         // Une image de 120 pixels de large, comme si l'on regardait un coin de l'écran du jeu.
         val sw = 120; val sh = (sw * h / w).toInt().coerceIn(40, 240)
-        val s = SfScreen(SfWorld.W, SfScreen.MAX_H)
-        SfBackdrop(SfScene.ORBIT, SfWorld.W, 7).draw(s)
+        // Un ciel léger, fait pour la tuile : une planète et quelques étoiles, sans calculer tout un décor de mission.
+        val s = SfScreen(SfWorld.W, 300)
+        s.clear(SfPal.BLACK)
+        for (i in 0 until 60) s.px(120 + (i * 73) % 120, 40 + (i * 151) % 240, if (i % 4 == 0) SfPal.WHITE else SfPal.STEEL)
+        s.blitC(SfSky(11).planet(SfSky.GAS, 34), 120f + 96f, 40f + sh * .72f)
         val ox = 120; val oy = 40
         s.blitC(art.sheet["grunt"], ox + 22f, oy + sh * .20f)
         s.blitC(art.sheet["swoop"], ox + 92f, oy + sh * .16f)

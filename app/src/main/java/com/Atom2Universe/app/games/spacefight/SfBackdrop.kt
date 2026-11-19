@@ -32,7 +32,8 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
 
     fun update(dt: Float) {
         scroll = (scroll + speed * dt) % TILE
-        for (b in bodies) {
+        for (k in 0 until bodies.size) {
+            val b = bodies[k]
             b.x += b.vx * dt; b.y += b.vy * dt
             if (b.y - b.sprite.h / 2 > FIELD) { b.y = -b.sprite.h / 2f - rnd.nextFloat() * b.gap; b.x = place(b.sprite) }
         }
@@ -52,11 +53,14 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
     }
 
     fun draw(s: SfScreen) {
-        val top = TILE - scroll.toInt()
-        for (y in 0 until s.h) System.arraycopy(tile, ((top + y) % TILE) * w, s.buf, y * w, w)
+        // La bande et l'écran ont la même largeur : deux copies de bloc suffisent, de part et d'autre du raccord.
+        val top = (TILE - scroll.toInt()) % TILE
+        val first = minOf(s.h, TILE - top)
+        System.arraycopy(tile, top * w, s.buf, 0, first * w)
+        if (first < s.h) System.arraycopy(tile, 0, s.buf, first * w, (s.h - first) * w)
         if (scene.ground) return
         stars(s, false)
-        for (b in bodies) if (b.y - b.sprite.h / 2 < s.h) s.blitC(b.sprite, b.x, b.y)
+        for (k in 0 until bodies.size) { val b = bodies[k]; if (b.y - b.sprite.h / 2 < s.h && b.y + b.sprite.h / 2 > 0) s.blitC(b.sprite, b.x, b.y) }
         for (i in shootT.indices) if (shootT[i] > 0f && shootT[i] < 1.4f) {
             val x = shootX[i].toInt(); val y = shootY[i].toInt()
             for (k in 0 until 9) s.px(x + k * 4 / 7, y - k, if (k < 2) SfPal.WHITE else if (k < 5) SfPal.PALE else SfPal.STEEL)

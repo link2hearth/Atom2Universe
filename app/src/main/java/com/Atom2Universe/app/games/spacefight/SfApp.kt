@@ -90,6 +90,8 @@ class SfApp(private val art: SfArt, private val font: SfFont, private val host: 
     val shake: Float get() = if (mode == Mode.PLAY) world?.shake ?: 0f else 0f
     /** Vrai tant qu'une mission se joue : l'hôte garde alors l'écran pour lui (pas de geste système). */
     val playing: Boolean get() = mode == Mode.PLAY
+    /** Images par seconde utiles : 60 en mission, 30 dans les menus, presque rien en pause (rien n'y bouge). */
+    val frameRate: Int get() = when (mode) { Mode.PLAY, Mode.RESULT, Mode.FAILED -> 60; Mode.PAUSE -> 15; else -> 30 }
 
     fun resize(height: Int) { screen.resize(height); world?.resize(screen.h) }
 

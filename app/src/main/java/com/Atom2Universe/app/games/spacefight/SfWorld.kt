@@ -94,6 +94,7 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
     var banner: String? = null; private set
     private var bannerT = 0f
     private var bannerWarn = false
+    private var hudKey = Int.MIN_VALUE; private var hudText: String? = null
 
     // ── Tirs du joueur ────────────────────────────────────────────────────────────────────────
     private val sx = FloatArray(MAXS); private val sy = FloatArray(MAXS); private val svx = FloatArray(MAXS); private val svy = FloatArray(MAXS)
@@ -554,16 +555,16 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
 
     fun draw(s: SfScreen) {
         back.draw(s)
-        for (e in enemies) if (e.kind.ground) e.draw(this, s)
-        for (p in pickups) drawPickup(s, p)
-        for (e in enemies) if (!e.kind.ground) e.draw(this, s)
+        for (k in 0 until enemies.size) { val e = enemies[k]; if (e.kind.ground) e.draw(this, s) }
+        for (k in 0 until pickups.size) drawPickup(s, pickups[k])
+        for (k in 0 until enemies.size) { val e = enemies[k]; if (!e.kind.ground) e.draw(this, s) }
         for (i in 0 until sn) when (stype[i]) {
             0 -> s.blitC(art.shotVulcan, sx[i], sy[i])
             1 -> s.blitC(art.shotLaser, sx[i], sy[i])
             else -> s.blitC(art.missile[SfArt.dir16(svx[i], svy[i])], sx[i], sy[i])
         }
         drawPlayer(s)
-        for (b in booms) SfArt.explosion(s, b.x, b.y, b.r, b.t / b.life)
+        for (k in 0 until booms.size) { val b = booms[k]; SfArt.explosion(s, b.x, b.y, b.r, b.t / b.life) }
         for (i in 0 until pn) {
             val x = partX[i].roundToInt(); val y = partY[i].roundToInt()
             s.px(x, y, partC[i]); if (partT[i] > .2f) s.px(x + 1, y, partC[i])
@@ -606,7 +607,12 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
         if (p.type != P_MEDAL) {
             val ix = x.roundToInt(); val iy = y.roundToInt()
             val r = 10 + ((p.t * 3f).toInt() and 1); val c = if ((p.t * 6f).toInt() and 1 == 0) SfPal.WHITE else SfPal.AQUA
-            for (sx in intArrayOf(-1, 1)) for (sy in intArrayOf(-1, 1)) { s.rect(ix + sx * r - (if (sx > 0) 2 else 0), iy + sy * r, 3, 1, c); s.rect(ix + sx * r, iy + sy * r - (if (sy > 0) 2 else 0), 1, 3, c) }
+            var q = 0
+            while (q < 4) {
+                val sx = if (q and 1 == 0) -1 else 1; val sy = if (q < 2) -1 else 1
+                s.rect(ix + sx * r - (if (sx > 0) 2 else 0), iy + sy * r, 3, 1, c); s.rect(ix + sx * r, iy + sy * r - (if (sy > 0) 2 else 0), 1, 3, c)
+                q++
+            }
         }
         when (p.type) {
             P_MEDAL -> s.blitC(art.medal[if ((p.t * 6f).toInt() and 3 == 3) 1 else 0], x, y)
@@ -634,10 +640,17 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
     }
 
     private fun drawHud(s: SfScreen) {
-        s.text(font, score.toString().padStart(8, '0'), 6, 6, SfPal.WHITE, 0, 1, SfPal.BLACK)
-        if (mult > 1) s.text(font, "×$mult", 60, 18, if (chainT < .7f && (time * 10).toInt() and 1 == 0) SfPal.ORANGE else SfPal.YELLOW, 0, 1, SfPal.BLACK)
+        s.number(font, score, 8, 6, 6, SfPal.WHITE, SfPal.BLACK)
+        if (mult > 1) s.text(font, MULT[mult], 60, 18, if (chainT < .7f && (time * 10).toInt() and 1 == 0) SfPal.ORANGE else SfPal.YELLOW, 0, 1, SfPal.BLACK)
         for (k in 0 until min(lives, 6)) s.blit(art.iconLife, W - 30 - k * 9, 6)
-        mission.objective.hud(this)?.let { s.text(font, it, W / 2, 6, SfPal.AQUA, 1, 1, SfPal.BLACK) }
+        // La ligne d'objectif n'est recomposée que lorsqu'un de ses chiffres change.
+        val key = when (mission.objective) {
+            SfObjective.TIMED -> (mission.total - time).toInt()
+            SfObjective.DEFEND -> if (formation.running) formation.alive else -2
+            else -> objectiveDone
+        }
+        if (key != hudKey) { hudKey = key; hudText = mission.objective.hud(this) }
+        hudText?.let { s.text(font, it, W / 2, 6, SfPal.AQUA, 1, 1, SfPal.BLACK) }
         boss?.let { b ->
             val bw = 200; val x0 = (W - bw) / 2; val y0 = 34
             s.rect(x0 - 1, y0 - 1, bw + 2, 6, SfPal.BLACK)
@@ -683,6 +696,7 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
         private val LASER_SIDE = floatArrayOf(0f, 0f, .35f, .45f, .6f)
         private val MISSILES = intArrayOf(2, 2, 4, 4, 6)
         private val MISSILE_DMG = floatArrayOf(1.5f, 2.2f, 1.4f, 1.8f, 1.5f)
+        private val MULT = Array(9) { "×$it" }
         val POW_COLORS = intArrayOf(SfPal.ORANGE, SfPal.SKY, SfPal.LIME)
         val WEAPON_NAMES = arrayOf(SfText.WEAPON_VULCAN, SfText.WEAPON_LASER, SfText.WEAPON_HOMING)
     }

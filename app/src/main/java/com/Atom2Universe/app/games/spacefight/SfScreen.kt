@@ -80,6 +80,17 @@ class SfScreen(val w: Int, h: Int) {
 
     fun blit(s: SfSprite, x: Int, y: Int, flash: Int = 0, flipX: Boolean = false) {
         val x0 = max(0, x); val x1 = min(w, x + s.w); val y0 = max(0, y); val y1 = min(h, y + s.h)
+        if (x0 >= x1 || y0 >= y1) return
+        if (flash == 0 && !flipX) {
+            // Le cas de presque tous les dessins : une boucle nue, sans test par pixel autre que le vide.
+            val src = s.px
+            for (yy in y0 until y1) {
+                var i = (yy - y) * s.w + (x0 - x); var o = yy * w + x0
+                val end = o + (x1 - x0)
+                while (o < end) { val c = src[i++]; if (c != 0) buf[o] = c; o++ }
+            }
+            return
+        }
         for (yy in y0 until y1) {
             val row = (yy - y) * s.w; val out = yy * w
             for (xx in x0 until x1) {
@@ -138,6 +149,18 @@ class SfScreen(val w: Int, h: Int) {
             if (shadow != 0) glyph(g, cx + scale, y + scale, shadow, scale)
             glyph(g, cx, y, c, scale)
             cx += (g.w + 1) * scale
+        }
+    }
+
+    /** Un nombre sur [digits] chiffres, sans fabriquer de texte : pour ce qui se redessine à chaque image. */
+    fun number(font: SfFont, value: Int, digits: Int, x: Int, y: Int, c: Int, shadow: Int = 0) {
+        var div = 1; repeat(digits - 1) { div *= 10 }
+        var cx = x
+        for (i in 0 until digits) {
+            val g = font.digit((value / div) % 10)
+            if (shadow != 0) glyph(g, cx + 1, y + 1, shadow, 1)
+            glyph(g, cx, y, c, 1)
+            cx += g.w + 1; div /= 10
         }
     }
 
@@ -209,10 +232,22 @@ class SfFont(source: String) {
     }
 
     fun glyph(c: Char): Glyph = glyphs[c] ?: fallback
+    private val digits by lazy { Array(10) { glyph('0' + it) } }
+    fun digit(d: Int): Glyph = digits[d.coerceIn(0, 9)]
+    // Les mêmes textes reviennent à chaque image : on ne les remet en capitales qu'une fois.
+    private val prepared = HashMap<String, String>()
     fun has(c: Char): Boolean = c in glyphs
 
     /** Capitales et signes typographiques ramenés à ce que la police sait dessiner. */
-    fun prepare(s: String): String = buildString(s.length) {
+    fun prepare(s: String): String {
+        prepared[s]?.let { return it }
+        val out = prepareRaw(s)
+        if (prepared.size > 400) prepared.clear()
+        prepared[s] = out
+        return out
+    }
+
+    private fun prepareRaw(s: String): String = buildString(s.length) {
         for (c in s.uppercase()) append(when (c) { '’', '‘' -> '\''; '“', '”' -> '"'; ' ', ' ' -> ' '; '–', '—' -> '-'; else -> c })
     }
 

@@ -21,7 +21,7 @@ import kotlin.math.roundToInt
 
 /**
  * L'écran du jeu. Le jeu se dessine dans une petite image (360 pixels de large) que cette vue
- * agrandit d'un facteur **entier**, sans lissage : chaque pixel du jeu devient un carré net.
+ * agrandit sans lissage jusqu'à remplir la largeur de l'écran.
  * La partie tourne sur son propre fil ; les doigts lui parviennent par une file.
  */
 class SpaceFightView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
@@ -95,7 +95,8 @@ class SpaceFightView @JvmOverloads constructor(context: Context, attrs: Attribut
             last = start
             present(game)
             // La surface ne cadence pas d'elle-même : on dort jusqu'à l'image suivante de l'écran.
-            val left = frameNanos - (System.nanoTime() - start)
+            // Jamais plus vite que nécessaire : c'est ce qui garde l'appareil froid, même sur un écran à 120 Hz.
+            val left = maxOf(frameNanos, 1_000_000_000L / game.frameRate) - (System.nanoTime() - start)
             if (left > 200_000L) LockSupport.parkNanos(left - 150_000L)
         }
     }
