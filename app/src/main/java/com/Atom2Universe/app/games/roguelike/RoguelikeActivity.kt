@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.MotionEvent
 import android.view.View
 import android.widget.*
 import androidx.lifecycle.lifecycleScope
@@ -21,10 +20,6 @@ open class RoguelikeActivity : ThemedActivity() {
 
     private lateinit var gameView:     RoguelikeView
     private lateinit var combatView:   CombatView
-    private lateinit var btnBack:      ImageButton
-    private lateinit var btnMusic:     ImageButton
-    private lateinit var tvFloorLevel: TextView
-    private lateinit var btnInventory: Button
     private lateinit var inventory:    InventoryPanel
     private lateinit var lexicon:      LexiconPanel
     private lateinit var forge:        ForgePanel
@@ -35,13 +30,6 @@ open class RoguelikeActivity : ThemedActivity() {
     /** Une sauvegarde complète est déjà demandée pour la fin de ce geste. */
     private var savePosted = false
     private val postedSave = Runnable { writeSave() }
-
-    // Accès testeur caché : appui long de 3s sur le bouton retour ouvre le mode test.
-    // Le joueur lambda n'a aucune raison de maintenir ce bouton.
-    private val secretTestHandler = Handler(Looper.getMainLooper())
-    private val openSecretTestMode = Runnable {
-        startActivity(Intent(this, DungeonArtDemoActivity::class.java))
-    }
 
     private val sfx   by lazy { RoguelikeSoundEngine(lifecycleScope) }
     private val music by lazy { DungeonProceduralMusic(lifecycleScope) }
@@ -55,14 +43,9 @@ open class RoguelikeActivity : ThemedActivity() {
 
         gameView     = findViewById(R.id.roguelike_view)
         combatView   = findViewById(R.id.roguelike_combat_view)
-        btnBack      = findViewById(R.id.roguelike_btn_back)
-        btnMusic     = findViewById(R.id.roguelike_btn_music)
-        tvFloorLevel = findViewById(R.id.roguelike_tv_floorlevel)
-        btnInventory = findViewById(R.id.roguelike_btn_inventory)
-
         musicEnabled = audioPrefs.getBoolean("music_enabled", true)
-        updateMusicButton()
-        btnMusic.setOnClickListener {
+        gameView.musicOn = musicEnabled
+        gameView.onToggleMusic = {
             musicEnabled = !musicEnabled
             audioPrefs.edit { putBoolean("music_enabled", musicEnabled) }
             if (musicEnabled) {
@@ -72,7 +55,8 @@ open class RoguelikeActivity : ThemedActivity() {
                 music.stop()
                 syncMusic()
             }
-            updateMusicButton()
+            gameView.musicOn = musicEnabled
+            gameView.invalidate()
         }
 
         lexicon      = LexiconPanel(findViewById(R.id.roguelike_lexicon)) { game }
@@ -85,18 +69,11 @@ open class RoguelikeActivity : ThemedActivity() {
         // Sous un panneau opaque, la carte ne se redessine plus
         gameView.isCovered = { inventory.isOpen || lexicon.isOpen || forge.isOpen }
 
-        btnBack.setOnClickListener { goBack() }
-        if (!testMode) {
-            btnBack.setOnTouchListener { _, event ->
-                when (event.action) {
-                    MotionEvent.ACTION_DOWN -> secretTestHandler.postDelayed(openSecretTestMode, 3000)
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
-                        secretTestHandler.removeCallbacks(openSecretTestMode)
-                }
-                false
-            }
-        }
-        btnInventory.setOnClickListener {
+        gameView.onBack = { goBack() }
+        // Accès testeur caché : Retour tenu trois secondes ouvre le mode d'essai.
+        // Le joueur lambda n'a aucune raison de maintenir ce bouton.
+        if (!testMode) gameView.onSecret = { startActivity(Intent(this, DungeonArtDemoActivity::class.java)) }
+        gameView.onOpenInventory = {
             if (game.isExploring && !lexicon.isOpen) {
                 if (inventory.isOpen) {
                     inventory.back()
@@ -152,7 +129,6 @@ open class RoguelikeActivity : ThemedActivity() {
         super.onDestroy()
         saveHandler.removeCallbacks(deferredSave)
         saveHandler.removeCallbacks(postedSave)
-        secretTestHandler.removeCallbacks(openSecretTestMode)
         music.stop()
         sfx.stop()
     }
@@ -193,43 +169,18 @@ open class RoguelikeActivity : ThemedActivity() {
             saveNow()
             refresh()
         }
-        gameView.onCampfireTapped = {
-            // Le sélecteur d'étage : tous les étages déjà découverts, l'étage actuel au départ
-            val picker = NumberPicker(this).apply {
-                minValue = 1
-                maxValue = g.hero.deepestFloor.coerceAtLeast(g.floor)
-                value = g.floor
-                wrapSelectorWheel = false
+        // Le menu du feu de camp : tous les étages déjà découverts, ou refaire l'étage
+        gameView.onTravel = { floor ->
+            if (floor != g.floor) {
+                g.travelFromCamp(floor)
+                saveNow()
+                refresh()
             }
-            val label = TextView(this).apply {
-                setText(R.string.roguelike_camp_menu_floor)
-                gravity = android.view.Gravity.CENTER
-            }
-            val content = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = android.view.Gravity.CENTER_HORIZONTAL
-                val pad = (16 * resources.displayMetrics.density).toInt()
-                setPadding(pad, pad, pad, 0)
-                addView(label)
-                addView(picker)
-            }
-            com.Atom2Universe.app.util.ImmersivePlatformAlertDialogBuilder(this, R.style.Theme_Dungeon_Dialog)
-                .setTitle(R.string.roguelike_camp_menu_title)
-                .setView(content)
-                .setPositiveButton(R.string.roguelike_camp_menu_travel) { _, _ ->
-                    if (picker.value != g.floor) {
-                        g.travelFromCamp(picker.value)
-                        saveNow()
-                        refresh()
-                    }
-                }
-                .setNeutralButton(getString(R.string.roguelike_camp_menu_regenerate, g.floor)) { _, _ ->
-                    g.regenerateCurrentFloor()
-                    saveNow()
-                    refresh()
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
+        }
+        gameView.onRegenerate = {
+            g.regenerateCurrentFloor()
+            saveNow()
+            refresh()
         }
 
         combatView.onStrike    = { crit -> sfx.onPlayerAttack(crit) }
@@ -294,13 +245,6 @@ open class RoguelikeActivity : ThemedActivity() {
         syncMusic()
     }
 
-    private fun updateMusicButton() {
-        btnMusic.setImageResource(if (musicEnabled) R.drawable.ic_volume_up_24 else R.drawable.ic_volume_off)
-        val action = getString(if (musicEnabled) R.string.roguelike_music_mute else R.string.roguelike_music_unmute)
-        btnMusic.contentDescription = action
-        btnMusic.tooltipText = action
-    }
-
     private fun syncMusic() {
         val c = game.combat
         // Musique coupée : le moteur de sons ne tourne que le temps d'un combat
@@ -325,14 +269,5 @@ open class RoguelikeActivity : ThemedActivity() {
         else if (!game.forgeOpen && forge.isOpen) forge.hide()
         testButton?.isEnabled = game.isExploring
         gameView.invalidate()
-        val h = game.hero
-        tvFloorLevel.text = getString(R.string.roguelike_banner_floor,
-            getString(R.string.roguelike_region_floor, game.floor,
-                getString(game.level.themeAt(game.playerPos.x, game.playerPos.y).label)),
-            getString(R.string.roguelike_map_format, getString(game.level.format.label), game.level.w, game.level.h))
-        btnInventory.text = getString(R.string.roguelike_banner_health,
-            h.archetype?.let { getString(it.labelRes) } ?: getString(R.string.inv_no_class),
-            DungeonNumbers.format(this, h.hp), DungeonNumbers.format(this, h.maxHp))
-        btnInventory.isEnabled = game.isExploring
     }
 }

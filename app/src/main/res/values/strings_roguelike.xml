@@ -692,6 +692,7 @@
     <string name="inv_filter_class">Class</string>
     <string name="inv_filter_value">%1$s: %2$s</string>
     <string name="inv_rating">Score %1$s</string>
+    <string name="inv_total_score">Total score</string>
     <string name="roguelike_set_bastion">Bastion</string>
     <string name="roguelike_set_shadow">Shadow</string>
     <string name="roguelike_set_mirage">Mirage</string>

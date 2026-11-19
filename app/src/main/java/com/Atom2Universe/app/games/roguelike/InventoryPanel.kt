@@ -16,6 +16,7 @@ import android.widget.*
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.Atom2Universe.app.R
@@ -35,6 +36,10 @@ class InventoryPanel(
     private var page = Page.CHARACTER
     private val ctx: Context = root.context
     private val density = ctx.resources.displayMetrics.density
+    /** Grand écran (tablette) : deux colonnes, et des textes un peu plus gros. */
+    private val wide = ctx.resources.configuration.smallestScreenWidthDp >= 600
+    private val columns = if (wide) 2 else 1
+    private val textScale = if (wide) 1.2f else 1f
     private val palette = com.Atom2Universe.app.games.kit.KitPalette.from(ctx)
     private val ink = palette.text
     private val muted = palette.secondary
@@ -69,8 +74,23 @@ class InventoryPanel(
     private val selectionBar = column()
     private val selectionCount = text("", 14f, ink, true)
     private val sellSelection = button("") { confirmSellSelection() }
-    /** Character page portrait art, kept across page rebuilds. */
-    private val characterArt by lazy { DungeonCombatArt() }
+    /** Le portrait du héros sur la page Personnage : refait quand l'équipement change. */
+    private var portrait: android.graphics.Bitmap? = null
+    private var portraitLook: DgArt.HeroLook? = null
+    private val portraitPaint = android.graphics.Paint()
+
+    private fun heroPortrait(hero: Hero): android.graphics.Bitmap {
+        val art = DgArt.current
+        val known = portraitLook
+        portrait?.let { if (known != null && known.matches(hero)) return it }
+        val look = art.HeroLook(hero, 2).also { portraitLook = it }
+        val screen = com.Atom2Universe.app.games.spacefight.SfScreen(72, 72)
+        screen.clear(0)
+        art.hero(screen, look, 36f, 66f, DgArt.HeroPose.IDLE, 0f, 0f, false)
+        return android.graphics.Bitmap.createBitmap(72, 72, android.graphics.Bitmap.Config.ARGB_8888).also {
+            it.setPixels(screen.buf, 0, 72, 0, 0, 72, 72); portrait = it
+        }
+    }
     val isOpen get() = root.visibility == View.VISIBLE
 
     private open class Holder(v: View) : RecyclerView.ViewHolder(v)
@@ -153,8 +173,8 @@ class InventoryPanel(
         override fun getItemViewType(position: Int) = if (position == 0) 0 else if (page == Page.RELICS) 2 else 1
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder = when (viewType) {
             0 -> Holder(header)
-            1 -> ItemHolder(column().apply { layoutParams = RecyclerView.LayoutParams(-1, -2) })
-            else -> Holder(column().apply { layoutParams = RecyclerView.LayoutParams(-1, -2) })
+            1 -> ItemHolder(column().apply { layoutParams = RecyclerView.LayoutParams(-1, -2); if (wide) setPadding(dp(3), 0, dp(3), 0) })
+            else -> Holder(column().apply { layoutParams = RecyclerView.LayoutParams(-1, -2); if (wide) setPadding(dp(3), 0, dp(3), 0) })
         }
         override fun onBindViewHolder(holder: Holder, position: Int) {
             if (position == 0) return
@@ -175,13 +195,26 @@ class InventoryPanel(
         container.setBackgroundColor(palette.background)
         container.setPadding(dp(12), dp(10), dp(12), dp(8))
         val navigation = row()
+        // Le bandeau du jeu est sous le panneau : le retour se fait d'ici.
+        navigation.addView(android.widget.ImageButton(ctx).apply {
+            setImageResource(R.drawable.ic_arrow_back)
+            background = null
+            setColorFilter(ink)
+            contentDescription = ctx.getString(R.string.back)
+            setOnClickListener { back() }
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
         Page.entries.forEach { target ->
             val tab = button(ctx.getString(target.label), target == page) { openPage(target) }
             tabs[target] = tab
             navigation.addView(tab, LinearLayout.LayoutParams(0, -2, 1f))
         }
         container.addView(navigation)
-        list.layoutManager = LinearLayoutManager(ctx)
+        list.layoutManager = GridLayoutManager(ctx, columns).apply {
+            // La fiche du haut prend toute la largeur ; objets et reliques se rangent en colonnes.
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int) = if (position == 0) columns else 1
+            }
+        }
         list.adapter = adapter
         list.itemAnimator = null
         list.addOnScrollListener(object : RecyclerView.OnScrollListener() {
@@ -371,68 +404,110 @@ class InventoryPanel(
         bagCount?.text = ctx.getString(R.string.inv_page_count, items.size, pager?.total ?: 0, game?.hero?.bag?.size ?: 0)
     }
 
+    /**
+     * La fiche du héros : à gauche son portrait, sa classe et ses chiffres clés ; à droite ses sept
+     * emplacements sur deux colonnes (armes, puis armure face aux bijoux). Sur un écran étroit, le
+     * portrait passe au-dessus.
+     */
     private fun buildCharacter(hero: Hero) {
-        val area = column()
-        val frame = FrameLayout(ctx)
-        characterArea = frame
-        frame.addView(area, FrameLayout.LayoutParams(-1, -2))
-        header.addView(frame, LinearLayout.LayoutParams(-1, -2))
-        val dollRow = row()
-        val left = column()
-        val right = column()
-        listOf(EquipSlot.HELMET, EquipSlot.CHEST).forEach { left.addView(slotCard(hero, it)) }
-        listOf(EquipSlot.AMULET, EquipSlot.RING).forEach { right.addView(slotCard(hero, it)) }
-        dollRow.addView(left, LinearLayout.LayoutParams(0, -2, 1f))
-        val art = characterArt
-        dollRow.addView(object : View(ctx) {
+        val holder = FrameLayout(ctx)
+        characterArea = holder
+        header.addView(holder, LinearLayout.LayoutParams(-1, -2))
+        val area = if (wide) row().apply { gravity = Gravity.TOP } else column()
+        holder.addView(area, FrameLayout.LayoutParams(-1, -2))
+
+        val tint = hero.archetype?.color ?: palette.outline
+        val card = column().apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            background = frame(tint)
+            setPadding(dp(10), dp(8), dp(10), dp(10))
+        }
+        card.addView(object : View(ctx) {
             private val bounds = RectF()
             init { contentDescription = ctx.getString(R.string.inv_character_preview) }
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
-                val width = minOf(width, height) * .8f
-                val left = (getWidth() - width) / 2
-                bounds.set(left, height / 2f - width / 2, left + width, height / 2f + width / 2)
-                art.drawHero(canvas, bounds, hero)
+                bounds.set(0f, 0f, width.toFloat(), height.toFloat())
+                PixelArtIcon.draw(canvas, heroPortrait(hero), bounds, portraitPaint)
             }
-        }, LinearLayout.LayoutParams(0, dp(160), 1f))
-        dollRow.addView(right, LinearLayout.LayoutParams(0, -2, 1f))
-        area.addView(dollRow)
-        val bottomRow = row().apply { gravity = Gravity.TOP }
-        listOf(EquipSlot.BOOTS, EquipSlot.WEAPON, EquipSlot.OFFHAND).forEachIndexed { index, slot ->
-            bottomRow.addView(slotCard(hero, slot),
-                LinearLayout.LayoutParams(0, -2, 1f).apply {
-                    topMargin = dp(6)
-                    if (index == 1) {
-                        marginStart = dp(4)
-                        marginEnd = dp(4)
-                    }
-                })
+        }, LinearLayout.LayoutParams(-1, dp(if (wide) 230 else 150)))
+        card.addView(text(className(hero), 17f, if (hero.archetype != null) tint else ink, true).apply { gravity = Gravity.CENTER })
+        hero.setArchetype?.let {
+            card.addView(text(ctx.getString(R.string.inv_set_active, ctx.getString(it.labelRes)), 12f, EquipmentArt.LEGENDARY).apply { gravity = Gravity.CENTER })
         }
-        area.addView(bottomRow)
-        hero.setArchetype?.let { header.addView(text(ctx.getString(R.string.inv_set_active, ctx.getString(it.labelRes)), 13f, EquipmentArt.LEGENDARY)) }
+        // Les quatre chiffres qu'on regarde tout le temps, deux par ligne.
+        val keys = listOf(
+            R.string.roguelike_stattype_maxhp to ctx.getString(R.string.roguelike_combat_hp, DungeonNumbers.format(ctx, hero.hp), DungeonNumbers.format(ctx, hero.maxHp)),
+            R.string.roguelike_stattype_armor to number.format(hero.armor),
+            R.string.roguelike_stattype_weapon_dmg to ctx.getString(R.string.inv_range, number.format(hero.weaponMin), number.format(hero.weaponMax)),
+            R.string.roguelike_stattype_speed to ctx.getString(R.string.inv_percent, number.format(hero.speed * 100)))
+        for (pair in keys.chunked(2)) {
+            val line = row().apply { gravity = Gravity.TOP }
+            for ((label, value) in pair) line.addView(column().apply {
+                gravity = Gravity.CENTER
+                addView(text(ctx.getString(label), 11f, muted).apply { gravity = Gravity.CENTER })
+                addView(text(value, 16f, ink, true).apply { gravity = Gravity.CENTER })
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            card.addView(line, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        }
+
+        val slots = column()
+        val pairs = listOf(EquipSlot.WEAPON to EquipSlot.OFFHAND, EquipSlot.HELMET to EquipSlot.AMULET,
+            EquipSlot.CHEST to EquipSlot.RING, EquipSlot.BOOTS to null)
+        for ((first, second) in pairs) {
+            val line = row().apply { gravity = Gravity.TOP }
+            line.addView(slotCard(hero, first), LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(3) })
+            line.addView(if (second != null) slotCard(hero, second) else totalCard(hero), LinearLayout.LayoutParams(0, -1, 1f).apply { marginStart = dp(3) })
+            slots.addView(line, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        }
+        if (wide) {
+            area.addView(card, LinearLayout.LayoutParams(dp(250), -1).apply { bottomMargin = dp(6) })
+            area.addView(slots, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
+        } else {
+            area.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            area.addView(slots, LinearLayout.LayoutParams(-1, -2))
+        }
     }
 
+    /** La dernière case de la grille : le score de tout ce que porte le héros. */
+    private fun totalCard(hero: Hero): View = column().apply {
+        gravity = Gravity.CENTER
+        background = frame(palette.outline)
+        setPadding(dp(8), dp(8), dp(8), dp(8))
+        minimumHeight = dp(if (wide) 86 else 72)
+        val total = hero.equipped.values.sumOf { LootSystem.rating(it, hero.archetype) }
+        addView(text(ctx.getString(R.string.inv_total_score), 11f, muted).apply { gravity = Gravity.CENTER })
+        addView(text(number.format(total), 18f, ink, true).apply { gravity = Gravity.CENTER })
+    }
+
+    /** Un emplacement : l'image de l'objet dans son cadre, son nom à la couleur de sa rareté, son score. */
     private fun slotCard(hero: Hero, slot: EquipSlot): View {
         val item = hero.equipped[slot]
-        return column().apply {
+        return row().apply {
             background = frame(item?.inventoryColor ?: palette.outline)
             if (page == Page.EQUIPMENT && this@InventoryPanel.slot == slot) {
                 (background as GradientDrawable).setStroke(dp(3), accent)
                 isSelected = true
             }
-            setPadding(dp(6), dp(6), dp(6), dp(6))
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) }
-            val line = row()
-            line.addView(if (item != null) icon(item) else ImageView(ctx).apply {
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            minimumHeight = dp(if (wide) 86 else 72)
+            val picture = if (item != null) icon(item) else ImageView(ctx).apply {
                 setImageDrawable(PixelArtIcon(EquipmentArt.empty(slot)))
                 scaleType = ImageView.ScaleType.FIT_XY
-                alpha = .4f
-            }, LinearLayout.LayoutParams(dp(32), dp(36)))
-            line.addView(text(ctx.getString(slot.labelRes), 11f, muted), LinearLayout.LayoutParams(0, -2, 1f))
-            addView(line)
-            addView(text(item?.let { LootSystem.displayName(ctx, it) } ?: ctx.getString(R.string.inv_slot_empty), 12f,
-                item?.inventoryColor ?: muted, true))
-            if (item != null) addView(scoreLabel(item, hero.archetype))
+                alpha = .3f
+            }
+            addView(FrameLayout(ctx).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = com.Atom2Universe.app.AppearanceStyle.corner(ctx, 8f); setColor(palette.background)
+                }
+                addView(picture, FrameLayout.LayoutParams(-1, -1).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
+            }, LinearLayout.LayoutParams(dp(if (wide) 64 else 52), dp(if (wide) 64 else 52)))
+            val words = column()
+            words.addView(text(ctx.getString(slot.labelRes), 11f, muted).apply { setPadding(0, 0, 0, 0) })
+            words.addView(text(item?.let { LootSystem.displayName(ctx, it) } ?: ctx.getString(R.string.inv_slot_empty), 14f,
+                item?.inventoryColor ?: muted, item != null).apply { setPadding(0, dp(1), 0, dp(1)); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+            if (item != null) words.addView(scoreLabel(item, hero.archetype).apply { setPadding(0, 0, 0, 0) })
+            addView(words, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(10) })
             setOnClickListener {
                 if (page == Page.EQUIPMENT) {
                     this@InventoryPanel.slot = if (this@InventoryPanel.slot == slot) null else slot
@@ -448,38 +523,35 @@ class InventoryPanel(
     }
 
     private fun buildStats(hero: Hero) {
-        val summary = row()
-        for ((label, value) in listOf(
-            R.string.roguelike_stattype_armor to number.format(hero.armor),
-            R.string.roguelike_stattype_weapon_dmg to ctx.getString(R.string.inv_range, number.format(hero.weaponMin), number.format(hero.weaponMax)),
-            R.string.roguelike_stattype_speed to ctx.getString(R.string.inv_percent, number.format(hero.speed * 100)))) {
-            summary.addView(column().apply {
-                gravity = Gravity.CENTER
-                addView(text(ctx.getString(label), 11f, muted))
-                addView(text(value, 16f, ink, true))
-            }, LinearLayout.LayoutParams(0, -2, 1f))
-        }
-        header.addView(summary)
         // Le bouton des statistiques détaillées, et à côté le Lexique, ouvert sur les statistiques
         val toggle = button(ctx.getString(if (expandedStats) R.string.inv_stats_less else R.string.inv_stats_more)) {
             expandedStats = !expandedStats; refresh()
         }
         val buttons = row()
-        buttons.addView(toggle, LinearLayout.LayoutParams(0, -2, 1f))
+        buttons.addView(toggle, LinearLayout.LayoutParams(-2, -2))
+        buttons.addView(View(ctx), LinearLayout.LayoutParams(0, 0, 1f))
         buttons.addView(button(ctx.getString(R.string.lex_button)) { lexicon.open("cat:STATS") },
             LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
-        header.addView(buttons)
+        header.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         if (!expandedStats) return
         header.addView(text(ctx.getString(R.string.inv_floor_stats, hero.floor), 12f, muted))
-        val stats = column().apply { background = frame(palette.outline); setPadding(dp(10), dp(8), dp(10), dp(8)) }
-        InventoryStats.values(hero).forEach { stat ->
-            val line = row()
-            line.addView(text(label(stat), 13f, muted), LinearLayout.LayoutParams(0, -2, 1f))
-            line.addView(text(value(stat), 14f, ink, true))
-            line.setPadding(0, dp(5), 0, dp(5))
-            stats.addView(line)
+        // Deux colonnes sur un grand écran : la liste tient alors sans défiler.
+        val values = InventoryStats.values(hero)
+        val perColumn = (values.size + columns - 1) / columns
+        val table = row().apply { gravity = Gravity.TOP }
+        values.chunked(perColumn.coerceAtLeast(1)).forEachIndexed { index, chunk ->
+            val stats = column().apply { background = frame(palette.outline); setPadding(dp(12), dp(6), dp(12), dp(6)) }
+            chunk.forEachIndexed { i, stat ->
+                val line = row()
+                line.addView(text(label(stat), 14f, muted), LinearLayout.LayoutParams(0, -2, 1f))
+                line.addView(text(value(stat), 15f, ink, true))
+                line.setPadding(0, dp(4), 0, dp(4))
+                stats.addView(line)
+                if (i < chunk.lastIndex) stats.addView(View(ctx).apply { setBackgroundColor(palette.outline); alpha = .5f }, LinearLayout.LayoutParams(-1, dp(1).coerceAtLeast(1)))
+            }
+            table.addView(stats, LinearLayout.LayoutParams(0, -2, 1f).apply { if (index > 0) marginStart = dp(8) })
         }
-        header.addView(stats)
+        header.addView(table)
     }
 
     private fun buildRelics(hero: Hero) {
@@ -782,7 +854,7 @@ class InventoryPanel(
     private fun row() = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
     private fun readable(color: Int) = com.Atom2Universe.app.games.kit.KitPalette.ensureContrast(color, palette.surface, 4.5)
     private fun text(value: String, size: Float, color: Int, bold: Boolean = false) = TextView(ctx).apply {
-        text = value; textSize = size; setTextColor(readable(color))
+        text = value; textSize = size * textScale; setTextColor(readable(color))
         if (bold) setTypeface(typeface, Typeface.BOLD)
         setPadding(0, dp(3), 0, dp(3))
     }

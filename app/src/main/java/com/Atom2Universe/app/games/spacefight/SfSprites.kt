@@ -68,6 +68,23 @@ class SfSprites(source: String) {
         flush()
     }
 
+    /**
+     * Le même dessin agrandi [scale] fois (1 à 4) **avant** le liseré et l'ombrage, qui restent donc
+     * en pixels fins, et sous d'autres couleurs au besoin (null : celles de l'en-tête). Pour un
+     * sprite `rot16`, rend l'image pointe en haut : [rotations16] en tire les seize orientations.
+     */
+    fun custom(name: String, scale: Int = 1, hull: String? = null, accent: String? = null, glass: String? = null): SfSprite {
+        val (words, rows) = sources[name] ?: error("Sprite inconnu : $name")
+        fun ramp(key: String, wanted: String?, default: String) =
+            SfPal.RAMPS[wanted ?: words.firstOrNull { it.startsWith("$key=") }?.substringAfter('=') ?: default] ?: error("$name : dégradé inconnu")
+        return render(words, rows, ramp("hull", hull, "steel"), ramp("accent", accent, "red"), ramp("glass", glass, "blue"), scale)
+    }
+
+    fun has(name: String): Boolean = name in sources
+
+    /** Les seize orientations d'une image dessinée pointe en haut (0 = vers le haut, sens horaire). */
+    fun rotations16(s: SfSprite): Array<SfSprite> = Array(16) { rotate(s, it * (Math.PI / 8).toFloat()) }
+
     private fun build(header: String, source: List<String>) {
         val words = header.split(' ').filter { it.isNotEmpty() }
         val name = words[0]
@@ -81,7 +98,7 @@ class SfSprites(source: String) {
         else map[name] = sprite
     }
 
-    private fun render(words: List<String>, source: List<String>, hull: String, accent: String, glass: String): SfSprite {
+    private fun render(words: List<String>, source: List<String>, hull: String, accent: String, glass: String, scale: Int = 1): SfSprite {
         val half = source.maxOf { it.length }
         var grid = source.map { row ->
             val r = row.padEnd(half, '.')
@@ -94,6 +111,7 @@ class SfSprites(source: String) {
         if ("quad" in words) grid = grid + grid.dropLast(1).reversed()
         if ("flipv" in words) grid = grid.reversed()
         if ("x2" in words) grid = scale2x(grid)
+        when (scale) { 2 -> grid = scale2x(grid); 3 -> grid = scale3x(grid); 4 -> grid = scale2x(scale2x(grid)) }
         val usesMaterials = grid.any { row -> row.any { it.isUpperCase() } }
         if (usesMaterials && "flat" !in words) grid = outline(grid)
         return shade(grid, hull, accent, glass)
@@ -112,6 +130,28 @@ class SfSprites(source: String) {
                 bottom.append(if (d == c && d != b && c != a) c else p).append(if (b == d && b != a && d != c) d else p)
             }
             out.add(top.toString()); out.add(bottom.toString())
+        }
+        return out
+    }
+
+    /** Triplement « Scale3x » : même idée que [scale2x], pour les chefs. */
+    private fun scale3x(g: List<String>): List<String> {
+        val h = g.size; val w = g[0].length
+        fun at(x: Int, y: Int) = if (x in 0 until w && y in 0 until h) g[y][x] else '.'
+        val out = ArrayList<String>()
+        for (y in 0 until h) {
+            val r0 = StringBuilder(); val r1 = StringBuilder(); val r2 = StringBuilder()
+            for (x in 0 until w) {
+                val a = at(x - 1, y - 1); val b = at(x, y - 1); val c = at(x + 1, y - 1)
+                val d = at(x - 1, y); val e = at(x, y); val f = at(x + 1, y)
+                val k = at(x - 1, y + 1); val l = at(x, y + 1); val m = at(x + 1, y + 1)
+                if (b != l && d != f) {
+                    r0.append(if (d == b) d else e).append(if ((d == b && e != c) || (b == f && e != a)) b else e).append(if (b == f) f else e)
+                    r1.append(if ((d == b && e != k) || (d == l && e != a)) d else e).append(e).append(if ((b == f && e != m) || (l == f && e != c)) f else e)
+                    r2.append(if (d == l) d else e).append(if ((d == l && e != m) || (l == f && e != k)) l else e).append(if (l == f) f else e)
+                } else { repeat(3) { r0.append(e); r1.append(e); r2.append(e) } }
+            }
+            out.add(r0.toString()); out.add(r1.toString()); out.add(r2.toString())
         }
         return out
     }

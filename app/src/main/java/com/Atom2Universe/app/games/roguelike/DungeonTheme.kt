@@ -33,11 +33,16 @@ enum class DungeonTheme(val label: Int, val ground: Int, val stone: Int,
     fun backdropAt(x: Int, y: Int): DungeonBackdrop {
         if (this != FOREST) return backdrop(x + y)
         val night = (x + y) % 2 != 0
-        return if (ForestTileArt.isJungle(x, y)) {
+        return if (isJungle(x, y)) {
             if (night) DungeonBackdrop.JUNGLE_NIGHT else DungeonBackdrop.JUNGLE_DAY
         } else if (night) DungeonBackdrop.MEADOW_NIGHT else DungeonBackdrop.MEADOW_DAY
     }
     companion object {
+        /** Les nappes de jungle au milieu de la forêt : une fonction douce de la position. */
+        fun isJungle(x: Int, y: Int): Boolean {
+            val cx = x + .5; val cy = y + .5
+            return ((kotlin.math.sin(cx * .24) + kotlin.math.cos(cy * .27) + kotlin.math.sin((cx + cy) * .14)) / 3.0 * .9 + .5) > .55
+        }
         private val floorThemes = entries.take(11)
         fun forFloor(floor: Int) = floorThemes[(floor.coerceAtLeast(1) - 1) % floorThemes.size]
     }

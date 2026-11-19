@@ -1,30 +1,39 @@
 package com.Atom2Universe.app.games.roguelike
 
 import android.content.Context
-import android.graphics.*
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.RectF
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.MotionEvent
-import android.view.View
 import com.Atom2Universe.app.R
+import com.Atom2Universe.app.games.spacefight.SfPal
+import com.Atom2Universe.app.games.spacefight.SfScreen
+import com.Atom2Universe.app.games.spacefight.SfSprite
+import com.Atom2Universe.app.games.survivor.SvBody
+import com.Atom2Universe.app.games.survivor.SvPose
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * L'écran de combat façon FF / Pokémon : les ennemis en haut, le héros en bas, les
- * actions en dessous — quatre boutons comme les quatre attaques d'un Pokémon (l'attaque
- * à l'arme, deux reliques, le Spécial de l'archétype). Il mesure les deux gestes en rythme et les transmet au [Combat] :
- *  - pendant sa propre attaque, un swipe quand le curseur traverse la zone dorée ;
+ * L'écran de combat façon FF / Pokémon : les ennemis à gauche, le héros à droite, les actions
+ * en dessous — six boutons (l'attaque à l'arme, le Spécial de l'archétype, quatre reliques).
+ * Il mesure les gestes en rythme et les transmet au [Combat] :
+ *  - pendant sa propre attaque, un glisser quand le curseur traverse la zone dorée ;
  *  - pendant l'attaque d'un ennemi, une touche au moment où l'anneau se referme.
- * En paysage, la scène prend toute la largeur (ennemis à gauche, héros à droite avec ses
- * pantins ou doubles) et les six boutons s'alignent en une rangée dessous.
+ * Depuis la refonte du 19/11/2026, tout est dessiné en pixel art dans l'écran virtuel de
+ * [DgView] ; les règles et le déroulement des tours n'ont pas changé, seuls les temps morts
+ * entre deux actions ont été raccourcis.
  */
-class CombatView @JvmOverloads constructor(
+internal class CombatView @JvmOverloads constructor(
     ctx: Context, attrs: AttributeSet? = null
-) : View(ctx, attrs) {
+) : DgView(ctx, attrs) {
 
     var onFinished:   (() -> Unit)? = null
     var onOutcomeShown: (() -> Unit)? = null
@@ -34,15 +43,14 @@ class CombatView @JvmOverloads constructor(
     var onParry:      ((perfect: Boolean) -> Unit)? = null
 
     private var combat: Combat? = null
-    private var heroSpritePath: String? = null
 
     companion object {
-        private const val INTRO_MS   = 700L
-        private const val HIT_MS     = 550L
-        private const val STATUS_MS  = 600L
-        private const val PAUSE_MS   = 450L
-        private const val IMPACT_MS  = 500L
-        private const val FLOAT_MS   = 900L
+        private const val INTRO_MS   = 450L
+        private const val HIT_MS     = 380L
+        private const val STATUS_MS  = 420L
+        private const val PAUSE_MS   = 250L
+        private const val IMPACT_MS  = 340L
+        private const val FLOAT_MS   = 850L
 
         // Zone de la frappe, en fraction de la barre
         private const val STRIKE_CENTER  = 0.72f
@@ -70,31 +78,27 @@ class CombatView @JvmOverloads constructor(
         private const val DIAL_MIN_GAP = 120f
         private const val DIAL_MAX_GAP = 270f
 
-        // Fenêtre de parade autour de l'impact
-
         // Couleurs des états du grimoire (celles des éléments sont dans elementColor)
-        private const val FRACTURED_COLOR = 0xFFBCAAA4.toInt()
-        private const val WEAKENED_COLOR  = 0xFFB0BEC5.toInt()
-        private const val BLINDED_COLOR   = 0xFF9E9E9E.toInt()
-        private const val MARKED_COLOR    = 0xFFFFD54F.toInt()
-        private const val RAGE_COLOR      = 0xFFFF5252.toInt()
-        private const val EMPOWERED_COLOR = 0xFFFF8A65.toInt()
-        private const val BLEED_COLOR     = 0xFFE53935.toInt()
-        private const val CHARMED_COLOR   = 0xFFF48FB1.toInt()
-        private const val BARRIER_COLOR   = 0xFF90CAF9.toInt()
-        private const val STONESKIN_COLOR = 0xFFBDBDBD.toInt()
-        private const val SLOWED_COLOR    = 0xFF9FA8DA.toInt()
-        private const val HASTE_COLOR     = 0xFF80CBC4.toInt()
-        private const val HOURGLASS_COLOR = 0xFFE6C75A.toInt()
-        private const val PUPPET_COLOR    = 0xFF80CBC4.toInt()
-        private const val ROLL_COLOR      = 0xFFAED581.toInt()
+        private val FRACTURED_COLOR = SfPal.of('s')
+        private val WEAKENED_COLOR  = SfPal.PALE
+        private val BLINDED_COLOR   = SfPal.GREY
+        private val MARKED_COLOR    = SfPal.YELLOW
+        private val RAGE_COLOR      = SfPal.FLAME
+        private val EMPOWERED_COLOR = SfPal.ORANGE
+        private val BLEED_COLOR     = SfPal.RED
+        private val CHARMED_COLOR   = SfPal.PINK
+        private val BARRIER_COLOR   = SfPal.SKY
+        private val STONESKIN_COLOR = SfPal.PALE
+        private val SLOWED_COLOR    = SfPal.VIOLET
+        private val HASTE_COLOR     = SfPal.AQUA
+        private val HOURGLASS_COLOR = SfPal.YELLOW
+        private val PUPPET_COLOR    = SfPal.AQUA
+        private val ROLL_COLOR      = SfPal.LIME
 
-        // Les portraits identifient les combattants ; seul le tour actif est doré.
-        private const val HERO_MARK    = 0xFFE0E0E0.toInt()
-        private const val CURRENT_MARK = 0xFFFFD54F.toInt()
-        private const val FROZEN_VEIL  = 0x6681D4FA
-        /** Les valeurs d'un ennemi que montrent ses effets (voir drawStatuses). */
-        private const val STATUS_FIELDS = 18
+        /** Le côté de l'image de travail où un personnage est dessiné avant d'être fondu dans la scène. */
+        private const val STAGE = 240
+        private const val STAGE_FOOT = 200
+        private const val ORDER_H = 30
     }
 
     private enum class Stage { INTRO, CHOOSE, STRIKE_TIMING, PLAYER_APPROACH, PLAYER_HIT, HERO_STATUS, ENEMY_STATUS, ENEMY_PAUSE, ENEMY_WINDUP, ENEMY_IMPACT, END_PANEL }
@@ -113,7 +117,7 @@ class CombatView @JvmOverloads constructor(
     private var pendingAction: Action? = null
     private var visualAction: Action? = null
     private var strikeTiming = Timing.MISS
-    private val approachMs get() = if (visualAction is Action.Cast) 580f else 220f
+    private val approachMs get() = if (visualAction is Action.Cast) 380f else 160f
     /** Vagabond : le geste du premier coup de l'Enchaînement, en attendant celui du second. */
     private var chainFirst: Timing? = null
     private val attackers = ArrayDeque<Int>()
@@ -128,7 +132,6 @@ class CombatView @JvmOverloads constructor(
     /** Les ennemis touchés par la dernière action : ils tremblent, et ceux qui meurent s'effacent. */
     private var hitTargets = emptySet<Int>()
     private var spellTargets = emptyList<Int>()
-    private val relicArt = RelicCombatArt()
 
     private data class Floater(val text: String, val x: Float, val y: Float, val color: Int, val big: Boolean, val start: Long)
     private val floaters = mutableListOf<Floater>()
@@ -136,37 +139,33 @@ class CombatView @JvmOverloads constructor(
     private var bannerColor = Color.WHITE
     private var bannerStart = 0L
 
-    // ── Géométrie ───────────────────────────────────────────────────────────────
-    private val density get() = resources.displayMetrics.density
-    private val sp get() = density * resources.configuration.fontScale
+    // ── Géométrie (pixels du jeu) ───────────────────────────────────────────────
+    /** Un seuil de geste se pense en dp : c'est le nombre de pixels du jeu par dp. */
+    private val density get() = dp
+    /** Interligne des textes qui s'envolent, en pixels du jeu. */
+    private val sp = .5f
 
     /** PV, dégâts, soins, or : abrégés au-delà de 100 000 (« 290k »). */
     private fun num(v: Int) = DungeonNumbers.format(context, v)
+    /** La boîte de chaque ennemi au repos : ses pieds sont au milieu du bord bas. */
     private val enemyRects = mutableListOf<RectF>()
     private var heroRect = RectF()
-    /** Partie « scène » : même repère 240 px et même miroir que la démo artistique. */
-    private var sceneRect = RectF()
-    /**
-     * Taille d'un pixel des personnages à l'écran. En portrait c'est celle du décor ; en
-     * paysage le décor remplit la largeur, mais les personnages se règlent sur la hauteur du sol.
-     */
-    private var sceneUnit = 1f
+    private var sceneTop = ORDER_H
+    private var sceneBottom = 0
+    /** La ligne d'horizon : le sol commence là. */
+    private var floorY = 0
     /** Écran plus large que haut : la scène sur toute la largeur, les boutons en une rangée dessous. */
     private var landscape = false
-    /** En paysage, la bande sous la scène : consigne et boutons. */
-    private var panelRect = RectF()
-    /** Là où s'écrivent les PV et les effets du héros : sous lui en portrait, dans le panneau en paysage. */
-    private var statsRect = RectF()
-    private var hintX = 0f
-    private var hintY = 0f
-    private var hintRoom = 1f
+    private var hintX = 0
+    private var hintY = 0
+    private var hintRoom = 1
+    private var hpBarY = 0
     private var ringX = 0f
     private var ringY = 0f
     private var attackBtn = RectF()
     private val relicBtns = Array(Hero.RELIC_SLOTS) { RectF() }
     private var specialBtn = RectF()
     private var strikeBar = RectF()
-    private var orderBar = RectF()
     /**
      * Le coût de l'action que le doigt touche (ou qu'on est en train de jouer) : la barre
      * d'ordre montre alors où tomberait le prochain tour du héros. Null : aucune action visée.
@@ -174,30 +173,16 @@ class CombatView @JvmOverloads constructor(
     private var previewCost: Double? = null
     private enum class SwipeDirection(val dx: Int, val dy: Int) { UP(0, -1), DOWN(0, 1), LEFT(-1, 0), RIGHT(1, 0) }
     private var swipeDirection = SwipeDirection.UP
-    /** Attaque spéciale en deux swipes d'affilée ; [swipeFirst] : note du premier. */
+    /** Attaque spéciale en deux glissers d'affilée ; [swipeFirst] : note du premier. */
     private var doubleSwipe = false
     private var swipeFirst: Timing? = null
     /** Le geste de la relique qu'on lance ; null, c'est la barre de frappe. */
     private var relicGesture: TouchGesture? = null
-    private val gestureArt = RelicGestureArt()
-    /** Le chemin de l'éclair du dernier dessin, en pixels d'écran, du héros à la cible. */
+    /** Le chemin de l'éclair du dernier dessin, en pixels du jeu, du héros à la cible. */
     private var boltPath = FloatArray(0)
     private var boltCount = 0
     private var boltTiming = Timing.MISS
 
-    // ── Peintures ───────────────────────────────────────────────────────────────
-    private val pBg      = Paint()
-    private val pSprite  = Paint(Paint.FILTER_BITMAP_FLAG)
-    private val pText    = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
-    private val pFill    = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val pStroke  = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val pIcon    = Paint().apply { isFilterBitmap = false }
-    private val iconBounds = RectF()
-    private val iconDst = Rect()
-    private val pOverlay = Paint().apply { color = 0xCC000000.toInt() }
-    /** Rendu pixel-art partagé avec la démo, sans aucun bouton ni geste de celle-ci. */
-    private val dungeonArt = DungeonCombatArt()
-    private val puppetArt = DungeonPuppetArt()
     private var puppetAttackTargets = emptyList<Int>()
     private var commandedPuppetAttack = false
     private var visualPuppetTarget = -1
@@ -205,63 +190,9 @@ class CombatView @JvmOverloads constructor(
     private var heroHurtImpact = false
     private var puppetHpBeforeImpact = emptyList<Int>()
 
-    // Rectangles de travail du dessin : Canvas recopie leurs valeurs, aucun n'est gardé
-    private val actorRect = RectF()
-    private val companionRect = RectF()
-    private val destinationRect = RectF()
-    private val layerRect = RectF()
-    private val barRect = RectF()
-    private val innerRect = RectF()
-    private val orderRect = RectF()
-    private val orderInner = RectF()
-    private val heroBar = RectF()
-
-    /**
-     * Des textes refaits seulement quand les valeurs qu'ils montrent changent ([update] avec
-     * leur signature), avec leur couleur et leur largeur au corps courant.
-     */
-    private inner class TextLines(fields: Int) {
-        private val shown = IntArray(fields)
-        var valid = false
-        var texts = emptyList<String>(); private set
-        var colors = IntArray(0); private set
-        var widths = FloatArray(0); private set
-        /** Vrai si [signature] diffère de ce qui est affiché : il faut alors appeler [set]. */
-        fun update(signature: IntArray): Boolean {
-            var same = valid
-            if (same) for (k in shown.indices) if (shown[k] != signature[k]) { same = false; break }
-            if (same) return false
-            signature.copyInto(shown, 0, 0, shown.size)
-            valid = true
-            return true
-        }
-        fun set(parts: List<Pair<String, Int>>) {
-            texts = parts.map { it.first }
-            colors = IntArray(parts.size) { parts[it].second }
-            widths = FloatArray(parts.size) { pText.measureText(parts[it].first) }
-        }
-    }
-    private val signature = IntArray(STATUS_FIELDS)
-    private var enemyStatuses = emptyArray<TextLines>()
-    private val heroLines = TextLines(15)
-    private val buttonLines = TextLines(12)
-    private var enemyHpText = arrayOfNulls<String>(0)
-    private var enemyHpShown = LongArray(0)
-    private var hintRes = 0
-    private var hintLines = emptyList<String>()
-
-    /** « PV : 12/40 » d'un ennemi, refait quand ses PV changent. */
-    private fun enemyHp(i: Int, e: Enemy): String {
-        val key = (e.hp.toLong() shl 32) or (e.maxHp.toLong() and 0xFFFFFFFFL)
-        val cached = enemyHpText.getOrNull(i)
-        if (cached != null && enemyHpShown[i] == key) return cached
-        val text = context.getString(R.string.roguelike_combat_hp, num(e.hp), num(e.maxHp))
-        if (i < enemyHpText.size) { enemyHpText[i] = text; enemyHpShown[i] = key }
-        return text
-    }
-
     // ── Démarrage ───────────────────────────────────────────────────────────────
 
+    @Suppress("UNUSED_PARAMETER")
     fun start(c: Combat, heroSprite: String) {
         combat = c
         puppetAttackTargets = emptyList()
@@ -270,20 +201,15 @@ class CombatView @JvmOverloads constructor(
         brokenMirror = -1
         heroHurtImpact = false
         puppetHpBeforeImpact = emptyList()
-        dungeonArt.prepareCombat(c)
         visualAction = null
         spellTargets = emptyList()
         strikeTiming = Timing.MISS
-        heroSpritePath = heroSprite
         target = c.aliveIndices().firstOrNull() ?: 0
         attackers.clear(); attacker = -1; parry = null; pendingAction = null; chainFirst = null; hitTargets = emptySet(); previewCost = null
         relicGesture = null; boltCount = 0
         floaters.clear(); banner = null
-        enemyHpText = arrayOfNulls(c.enemies.size)
-        enemyHpShown = LongArray(c.enemies.size)
-        enemyStatuses = Array(c.enemies.size) { TextLines(STATUS_FIELDS) }
-        heroLines.valid = false
-        buttonLines.valid = false
+        particles.clear(); rings.clear()
+        heroLook = null
         layoutRects()
         enter(Stage.INTRO)
     }
@@ -330,118 +256,72 @@ class CombatView @JvmOverloads constructor(
         // Tout ce qui est daté glisse de la durée de la pause
         stageStart += pause
         bannerStart += pause
+        lastFrame += pause
         for (i in floaters.indices) floaters[i] = floaters[i].let { it.copy(start = it.start + pause) }
         postInvalidateOnAnimation()
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        pBg.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), 0xFF1B1420.toInt(), 0xFF0A0A0F.toInt(), Shader.TileMode.CLAMP)
-        layoutRects()
-    }
+    override fun resized() = layoutRects()
+
+    /** L'échelle d'un ennemi : un chef est plus grand que sa garde. */
+    private fun enemyScale(c: Combat, i: Int) = if (c.enemies[i].isBoss) 3 else 2
+
+    private fun enemyBody(c: Combat, i: Int): SvBody = art.body(c.enemies[i].type, enemyScale(c, i))
 
     private fun layoutRects() {
         val c = combat ?: return
-        if (width == 0) return
-        val w = width.toFloat(); val h = height.toFloat()
-        landscape = w > h
-        val m = 10f * density
-        orderBar = RectF(m, 6f * density, w - m, 6f * density + 36f * density)
-        enemyRects.clear()
-        if (landscape) {
-            // Les six boutons sur une rangée en bas, la consigne juste au-dessus.
-            val bh = min(64f * density, h * .14f)
-            val buttonsTop = h - m - bh
-            val sceneBottom = buttonsTop - 30f * sp
-            sceneRect = RectF(0f, 0f, w, sceneBottom)
-            panelRect = RectF(0f, sceneBottom, w, h)
-            // Le décor (240 px de large) remplit toute la largeur : il est simplement rogné
-            // en hauteur, et montre moins de mur. Les personnages, eux, se règlent sur la
-            // hauteur du sol, sinon ils deviendraient énormes.
-            val backdropScale = w / 240f
-            val floor = min(84f, sceneBottom / backdropScale * .28f) * backdropScale
-            val u = min((sceneBottom - floor) / 150f, w / 300f)
-            sceneUnit = u
-            fun monster(left: Float, top: Float) = RectF(left, top, left + 46f * u, top + 44f * u)
-            // Les ennemis à gauche, en formation : une colonne de front (côté héros), en
-            // haut et en bas, et le chef derrière elle, au milieu, protégé par les deux
-            // autres. Sous chacun, la place de sa barre de vie et de ses effets.
-            val upper = floor + 2f * u
-            val lower = sceneBottom - (44f + 30f) * u
-            val mid = (upper + lower) / 2f
-            val back = 24f * u
-            val front = back + 74f * u
-            val types = c.enemies.map { it.type }
-            val boss = c.enemies.indices.firstOrNull { Encounters.isBoss(types, it) }
-            val guards = c.enemies.indices.filter { it != boss }
-            val spots = arrayOfNulls<Pair<Float, Float>>(c.enemies.size)
-            when (guards.size) {
-                0 -> {}
-                1 -> spots[guards[0]] = front to mid
-                else -> {
-                    spots[guards[0]] = front to upper
-                    spots[guards[1]] = front to lower
-                    for (extra in guards.drop(2)) spots[extra] = back to mid
-                }
+        val w = vw.toFloat(); val h = vh
+        landscape = vw > vh
+        val m = 4
+        val bh = if (landscape) 44 else 46
+        val panelH = if (landscape) bh + 2 * m + 28 else 2 * bh + 3 * m + 40
+        sceneTop = ORDER_H
+        sceneBottom = h - panelH
+        val sceneH = sceneBottom - sceneTop
+        floorY = sceneTop + (sceneH * if (landscape) .34f else .40f).toInt()
+        val depth = (sceneBottom - floorY).toFloat()
+        // Les ennemis à gauche, en formation : une colonne de front (côté héros), en haut et en
+        // bas, et le chef derrière elle, au milieu, protégé par les deux autres.
+        val front = w * (if (landscape) .36f else .40f); val back = w * (if (landscape) .16f else .18f)
+        val upper = floorY + depth * .30f; val lower = floorY + depth * (if (landscape) .78f else .84f); val mid = floorY + depth * .56f
+        val types = c.enemies.map { it.type }
+        val boss = c.enemies.indices.firstOrNull { Encounters.isBoss(types, it) }
+        val guards = c.enemies.indices.filter { it != boss }
+        val spots = arrayOfNulls<Pair<Float, Float>>(c.enemies.size)
+        when (guards.size) {
+            0 -> {}
+            1 -> spots[guards[0]] = front to mid
+            else -> {
+                spots[guards[0]] = front to upper
+                spots[guards[1]] = front to lower
+                for (extra in guards.drop(2)) spots[extra] = back to mid
             }
-            if (boss != null) spots[boss] = if (guards.isEmpty()) front to mid else back to mid
-            for (spot in spots) {
-                val (x, y) = spot ?: (front to mid)
-                enemyRects += monster(x, y)
-            }
-            // Le héros à droite, sans coller au bord, à mi-hauteur du sol : ses pantins ou
-            // doubles se placent devant lui, au-dessus et en dessous.
-            val heroTop = (floor + sceneBottom) / 2f - 22f * u
-            val heroRight = w - maxOf(60f * u, w * .12f)
-            heroRect = RectF(heroRight - 36f * u, heroTop, heroRight, heroTop + 36f * u)
-        } else {
-            val scale = w / 240f
-            sceneUnit = scale
-            sceneRect = RectF(0f, 0f, w, h * .79f)
-            val worldHeight = sceneRect.height() / scale
-            val floorY = min(84f, worldHeight * .28f)
-            fun monster(left: Float, top: Float) = RectF(
-                sceneRect.left + left * scale, sceneRect.top + top * scale,
-                sceneRect.left + (left + 46f) * scale, sceneRect.top + (top + 44f) * scale)
-            // Même composition que la démo : le chef (index 0) occupe toujours le coin bas gauche.
-            val rawXs = floatArrayOf(178f, 178f, 99f)
-            val rawYs = floatArrayOf(worldHeight - 45f, floorY + (worldHeight - floorY) * .40f, worldHeight - 45f)
-            for (i in c.enemies.indices) {
-                val rawX = rawXs[i.coerceAtMost(rawXs.lastIndex)]
-                val rawY = rawYs[i.coerceAtMost(rawYs.lastIndex)]
-                enemyRects += monster(240f - rawX - 46f, rawY - 18f)
-            }
-            val heroLeft = sceneRect.left + (240f - 38f - 36f) * scale
-            val heroTop = sceneRect.top + (floorY + 16f) * scale
-            heroRect = RectF(heroLeft, heroTop, heroLeft + 36f * scale, heroTop + 36f * scale)
         }
+        if (boss != null) spots[boss] = if (guards.isEmpty()) front to mid else back to mid
+        enemyRects.clear()
+        for (i in c.enemies.indices) {
+            val (x, y) = spots[i] ?: (front to mid)
+            val body = enemyBody(c, i)
+            val half = maxOf(body.halfWidth + 4f, 20f)
+            enemyRects += RectF(x - half, y - maxOf(art.height(body), 30f), x + half, y)
+        }
+        val hx = w * (if (landscape) .78f else .80f); val hy = floorY + depth * .52f
+        heroRect = RectF(hx - 16f, hy - 54f, hx + 16f, hy)
 
         if (landscape) {
             // Une rangée : Attaque, Spécial, puis les quatre reliques.
-            val bh = min(64f * density, h * .14f)
             val cellW = (w - 7 * m) / 6f
-            val top = h - m - bh
+            val top = (h - m - bh).toFloat()
             fun cell(col: Int) = RectF(m + col * (cellW + m), top, m + col * (cellW + m) + cellW, top + bh)
             attackBtn = cell(0)
             specialBtn = cell(1)
             for (i in relicBtns.indices) relicBtns[i] = cell(2 + i)
-            // La fiche du héros sous lui, comme en portrait : dans le mur, le décor la cachait.
-            val statsRight = min(w - 16f * density, heroRect.centerX() + 110f * density)
-            statsRect = RectF(statsRight - 220f * density, heroRect.bottom, statsRight, sceneRect.bottom)
-            hintX = w / 2f
-            hintY = top - 8f * density
-            hintRoom = w - 2 * m
-            val length = min(sceneRect.width() * .5f, sceneRect.height() * .7f)
-            strikeBar = RectF(sceneRect.centerX() - length / 2f, sceneRect.centerY() - 11f * density,
-                sceneRect.centerX() + length / 2f, sceneRect.centerY() + 11f * density)
-            ringX = sceneRect.centerX(); ringY = sceneRect.centerY()
+            hpBarY = sceneBottom + 3
+            hintX = vw / 2; hintY = sceneBottom + 16; hintRoom = vw - 2 * m
         } else {
-            panelRect = RectF()
             // Grille 3 × 2 : l'attaque et le Spécial à gauche, les quatre reliques à droite
             val cellW = (w - 4 * m) / 3f
-            val bh = h * 0.075f
-            val row1 = h * 0.81f
-            val row2 = row1 + bh + m
+            val row2 = (h - m - bh).toFloat(); val row1 = row2 - m - bh
             fun cell(col: Int, top: Float) = RectF(m + col * (cellW + m), top, m + col * (cellW + m) + cellW, top + bh)
             attackBtn    = cell(0, row1)
             specialBtn   = cell(0, row2)
@@ -449,13 +329,13 @@ class CombatView @JvmOverloads constructor(
             relicBtns[1] = cell(2, row1)
             relicBtns[2] = cell(1, row2)
             relicBtns[3] = cell(2, row2)
-            statsRect = RectF(heroRect.left - 12f * density, heroRect.bottom, w - 16f * density, h)
-            hintX = w / 2f
-            hintY = h * 0.78f
-            hintRoom = w - 20f * density
-            strikeBar = RectF(w * 0.16f, h * .5f - 11f * density, w * 0.84f, h * .5f + 11f * density)
-            ringX = w / 2f; ringY = h / 2f
+            hpBarY = sceneBottom + 3
+            hintX = vw / 2; hintY = sceneBottom + 17; hintRoom = vw - 12
         }
+        val cy = sceneTop + sceneH * .5f
+        val length = min(w * .66f, sceneH * .8f)
+        strikeBar = RectF(w / 2f - length / 2f, cy - 7f, w / 2f + length / 2f, cy + 7f)
+        ringX = w / 2f; ringY = cy
     }
 
     // ── Boucle d'animation ──────────────────────────────────────────────────────
@@ -578,8 +458,8 @@ class CombatView @JvmOverloads constructor(
             RelicGesture.WAVE -> WaveGesture(cx, cy, heroRect.width() * .75f,
                 fillMs = CHARGE_FILL_MS * pace, center = STRIKE_CENTER, good = strikeGood(),
                 perfect = strikePerfect(), limitMs = limit)
-            RelicGesture.HOURGLASS -> HourglassGesture(width / 2f, height * .45f,
-                radius = min(width * .32f, height * .22f), limitMs = limit * 2f)
+            RelicGesture.HOURGLASS -> HourglassGesture(vw / 2f, (sceneTop + sceneBottom) / 2f,
+                radius = min(vw * .3f, (sceneBottom - sceneTop) * .3f), limitMs = limit * 2f)
             RelicGesture.FREEZE -> FreezeGesture(gx, gy, gr, stillRadius = FREEZE_STILL_DP * density,
                 fillMs = FREEZE_FILL_MS * pace, center = STRIKE_CENTER, good = strikeGood(), perfect = strikePerfect(),
                 limitMs = limit, onHero = self)
@@ -649,6 +529,7 @@ class CombatView @JvmOverloads constructor(
         spellTargets = hits.map { it.target }
         hitTargets = hits.filter { !it.noDamage && it.damage > 0 }.map { it.target }.toSet()
         floatHits(hits)
+        impact(hits, (visualAction as? Action.Cast)?.relic?.element ?: Element.PHYSICAL)
         if (hits.any { !it.noDamage && it.damage > 0 }) onStrike?.invoke(hits.any { it.crit })
         if (hits.any { it.killed }) onEnemyDied?.invoke()
         enter(Stage.PLAYER_HIT)
@@ -719,6 +600,7 @@ class CombatView @JvmOverloads constructor(
         if (end.meteor.isNotEmpty()) {
             showBanner(context.getString(R.string.roguelike_combat_meteor_impact), Relic.METEOR.color or 0xFF303030.toInt())
             floatHits(end.meteor)
+            impact(end.meteor, Element.FIRE)
             if (end.meteor.any { it.killed }) onEnemyDied?.invoke()
         }
         if (end.healed > 0)
@@ -832,6 +714,7 @@ class CombatView @JvmOverloads constructor(
         puppetHpBeforeImpact = c.puppetHp.toList()
         val strike = c.resolveStrike(attacker, timing)
         heroHurtImpact = strike.damage > 0
+        if (heroHurtImpact) heroStruck(timing)
         brokenMirror = if (strike.imageHit) c.mirrorImages else -1
         if (strike.charmed || strike.bledOut) visualPuppetTarget = -1
         val ar = enemyRects[attacker]
@@ -905,243 +788,455 @@ class CombatView @JvmOverloads constructor(
         floaters += Floater(text, x, y, color, big, now())
     }
 
+    // ── Sensations : éclats, ondes, secousses ───────────────────────────────────
+
+    private class Particle(var x: Float, var y: Float, var vx: Float, var vy: Float, var life: Float, val color: Int, val size: Int, val gravity: Float)
+    private val particles = ArrayList<Particle>()
+    private class Ring(val x: Float, val y: Float, val color: Int, val start: Long, val reach: Float)
+    private val rings = ArrayList<Ring>()
+
+    private fun burst(x: Float, y: Float, colors: IntArray, count: Int, speed: Float, gravity: Float = 180f) {
+        repeat(count) { i ->
+            val a = Random.nextFloat() * 6.2831855f; val v = speed * (.35f + Random.nextFloat() * .65f)
+            particles += Particle(x, y, cos(a) * v, sin(a) * v - speed * .25f, .25f + Random.nextFloat() * .35f,
+                colors[i % colors.size], if (i % 3 == 0) 3 else 2, gravity)
+        }
+    }
+
+    /** Une action vient de toucher : éclats aux couleurs de la cible et de l'élément, onde, secousse. */
+    private fun impact(hits: List<HitResult>, element: Element) {
+        val c = combat ?: return
+        var strongest = 0f
+        for (hit in hits) {
+            if (hit.noDamage || hit.damage <= 0) continue
+            val r = enemyRects.getOrNull(hit.target) ?: continue
+            val tint = art.tint(enemyBody(c, hit.target))
+            val glow = DgArt.element(element)
+            burst(r.centerX(), r.centerY(), intArrayOf(glow, tint[0], SfPal.WHITE, tint[1]), if (hit.crit) 26 else 14, if (hit.crit) 170f else 120f)
+            rings += Ring(r.centerX(), r.centerY(), if (hit.crit) SfPal.YELLOW else glow, now(), if (hit.crit) 40f else 26f)
+            if (hit.killed) burst(r.centerX(), r.centerY(), tint, 24, 150f)
+            strongest = maxOf(strongest, if (hit.crit) 5f else if (hit.killed) 4f else 2.5f)
+        }
+        if (strongest > 0f) shake(strongest)
+    }
+
+    /** Le héros vient d'encaisser. */
+    private fun heroStruck(timing: Timing) {
+        shake(if (timing == Timing.MISS) 5f else 2f)
+        burst(heroRect.centerX(), heroRect.centerY(), intArrayOf(SfPal.RED, SfPal.FLAME, SfPal.WHITE), if (timing == Timing.MISS) 16 else 6, 110f)
+    }
+
+    private fun stepParticles(s: SfScreen, dt: Float) {
+        val it = particles.iterator()
+        while (it.hasNext()) {
+            val p = it.next()
+            p.life -= dt
+            if (p.life <= 0f) { it.remove(); continue }
+            p.vy += p.gravity * dt; p.x += p.vx * dt; p.y += p.vy * dt
+            s.rect(p.x.roundToInt(), p.y.roundToInt(), p.size, p.size, p.color)
+        }
+    }
+
+    private fun drawRings(s: SfScreen, time: Long) {
+        val it = rings.iterator()
+        while (it.hasNext()) {
+            val r = it.next()
+            val k = (time - r.start) / 260f
+            if (k >= 1f) { it.remove(); continue }
+            val radius = 6f + r.reach * k
+            s.ring(r.x, r.y, radius, r.color); if (k < .6f) s.ring(r.x, r.y, radius - 1.5f, SfPal.WHITE)
+        }
+    }
+
     // ── Dessin ──────────────────────────────────────────────────────────────────
+
+    private val clockOrigin = SystemClock.uptimeMillis()
+    private var lastFrame = 0L
+    private val pose = SvPose()
+    private var heroLook: DgArt.HeroLook? = null
+    private var portraitLook: DgArt.HeroLook? = null
+    private val backdrop = DgBackdrop(art)
+    private val stageScreen = SfScreen(STAGE, STAGE)
+    private val companionRect = RectF()
+    private val destinationRect = RectF()
+    private val depthOrder = ArrayList<Pair<Float, () -> Unit>>()
 
     override fun onDraw(canvas: Canvas) {
         val c = combat ?: return
         if (pausedAt == 0L) tick()
         if (combat == null) return
-        canvas.drawColor(0xFF161F30.toInt())
-        dungeonArt.drawBackdrop(canvas, sceneRect)
-        if (landscape) canvas.drawRect(panelRect, pBg)
+        val s = screen
+        val time = now()
+        val dt = if (lastFrame == 0L) 0f else ((time - lastFrame) / 1000f).coerceIn(0f, .05f)
+        lastFrame = time
+        val t = (time - clockOrigin) / 1000f
+        s.clear(SfPal.BLACK)
+        backdrop.draw(s, c.backdrop, sceneTop, sceneBottom - sceneTop, floorY - sceneTop, c.visualSeed, t)
 
-        drawOrderBar(canvas, c)
-        drawPuppets(canvas, c)
-        drawMirrorImages(canvas, c)
-        drawEnemies(canvas, c)
-        drawHero(canvas, c)
-        val casting = visualAction as? Action.Cast
-        if (casting != null && (stage == Stage.PLAYER_APPROACH || stage == Stage.PLAYER_HIT)) {
-            val impact = stage == Stage.PLAYER_HIT
-            val progress = elapsed() / if (impact) HIT_MS.toFloat() else approachMs
-            if (RelicGesture.of(casting.relic) == RelicGesture.DRAW_BOLT && boltCount >= 2) {
-                val weapon = casting.relic == Relic.MARTEAU_FOUDRE || casting.relic == Relic.THUNDER_CLUB
-                relicArt.drawTracedBolt(canvas, sceneRect, boltPath, boltCount, casting.relic, progress, impact,
-                    boltTiming, sceneUnit, if (weapon) RelicArt.icon(casting.relic) else null)
-            } else relicArt.draw(canvas, sceneRect, heroRect, enemyRects, spellTargets,
-                casting.relic, progress, impact, pixel = sceneUnit)
-        }
-        if (stage == Stage.HERO_STATUS && c.lastHeroTurnEnd.meteor.isNotEmpty()) {
-            relicArt.draw(canvas, sceneRect, heroRect, enemyRects, c.lastHeroTurnEnd.meteor.map { it.target },
-                Relic.METEOR, elapsed() / STATUS_MS.toFloat(), true, meteorFall = true, pixel = sceneUnit)
-        }
-        drawButtons(canvas, c)
-        drawHint(canvas)
-        if (stage == Stage.STRIKE_TIMING) relicGesture?.let { gestureArt.draw(canvas, it, elapsed().toFloat(), density) } ?: drawStrikeBar(canvas)
-        if (stage == Stage.ENEMY_WINDUP) drawParryRing(canvas)
-        drawFloaters(canvas)
-        drawBanner(canvas)
-        if (stage == Stage.INTRO) drawIntro(canvas)
-        if (stage == Stage.END_PANEL) drawEndPanel(canvas, c)
+        // Les combattants, du fond vers l'avant.
+        depthOrder.clear()
+        for (i in c.enemies.indices) depthOrder += (enemyRects[i].bottom) to { drawEnemy(s, c, i, t) }
+        for (i in c.puppetHp.indices) depthOrder += companionBounds(i).bottom to { drawPuppet(s, c, i, t) }
+        val breaking = stage == Stage.ENEMY_IMPACT && brokenMirror >= 0
+        for (i in 0 until c.mirrorImages + if (breaking) 1 else 0) depthOrder += companionBounds(i).bottom to { drawMirrorImage(s, c, i, t, breaking) }
+        depthOrder += heroRect.bottom + .5f to { drawHero(s, c, t) }
+        depthOrder.sortBy { it.first }
+        for (actor in depthOrder) actor.second()
+        for (i in c.enemies.indices) drawEnemyHud(s, c, i, time)
+        drawHeroStatuses(s, c)
+        drawSpell(s, c)
+        stepParticles(s, dt)
+        drawRings(s, time)
+
+        // L'interface : barre d'ordre en haut, vie, consigne et boutons en bas.
+        s.rect(0, 0, vw, ORDER_H, SfPal.NAVY); s.rect(0, ORDER_H - 1, vw, 1, SfPal.BLACK)
+        drawOrderBar(s, c, time)
+        s.rect(0, sceneBottom, vw, vh - sceneBottom, SfPal.NAVY); s.rect(0, sceneBottom, vw, 1, SfPal.BLACK)
+        val hero = c.hero
+        val ratio = hero.hp.toFloat() / hero.maxHp.coerceAtLeast(1)
+        art.bar(s, 4, hpBarY, vw - 8, 11, ratio, if (ratio > .5f) SfPal.GREEN else if (ratio > .25f) SfPal.ORANGE else SfPal.RED)
+        art.text(s, context.getString(R.string.roguelike_combat_hp, num(hero.hp), num(hero.maxHp)), vw / 2, hpBarY + 2, SfPal.WHITE, 1)
+        drawButtons(s, c)
+        drawHint(s, c)
+        if (stage == Stage.STRIKE_TIMING) relicGesture?.let { drawGesture(s, it, elapsed().toFloat()) } ?: drawStrikeBar(s)
+        if (stage == Stage.ENEMY_WINDUP) drawParryRing(s)
+        drawFloaters(s, time)
+        drawBanner(s, time)
+        if (stage == Stage.INTRO) drawIntro(s)
+        if (stage == Stage.END_PANEL) drawEndPanel(s, c, time)
+        present(canvas)
 
         if (isShown && windowVisibility == VISIBLE && pausedAt == 0L) {
-            val fading = floaters.isNotEmpty() || banner != null
-            when {
-                // Le panneau de fin attend un toucher : plus rien ne bouge une fois les textes éteints
-                stage == Stage.END_PANEL -> if (fading) postInvalidateOnAnimation()
-                stage != Stage.CHOOSE || fading || previewCost != null -> postInvalidateOnAnimation()
-                else -> postInvalidateDelayed(100L)
+            val busy = floaters.isNotEmpty() || banner != null || particles.isNotEmpty() || rings.isNotEmpty() || previewCost != null
+            if ((stage == Stage.CHOOSE || stage == Stage.END_PANEL) && !busy) postInvalidateDelayed(40L) else postInvalidateOnAnimation()
+        }
+    }
+
+    private fun mix(a: Int, b: Int, k: Float): Int {
+        val j = 1f - k
+        return (0xFF shl 24) or (((a shr 16 and 255) * j + (b shr 16 and 255) * k).toInt() shl 16) or
+            (((a shr 8 and 255) * j + (b shr 8 and 255) * k).toInt() shl 8) or ((a and 255) * j + (b and 255) * k).toInt()
+    }
+
+    /**
+     * Dessine un personnage à part puis le fond dans la scène, les pieds en ([footX], [footY]) :
+     * [alpha] le rend translucide, [tintK] le teinte vers [tint] (la glace), et rien ne sort du
+     * rectangle de découpe (les portraits de la barre d'ordre).
+     */
+    private fun staged(s: SfScreen, footX: Float, footY: Float, alpha: Float = 1f, tint: Int = 0, tintK: Float = 0f,
+        clipX0: Int = 0, clipY0: Int = 0, clipX1: Int = s.w, clipY1: Int = s.h, draw: (SfScreen, Float, Float) -> Unit) {
+        val st = stageScreen
+        st.clear(0)
+        draw(st, STAGE / 2f, STAGE_FOOT.toFloat())
+        val ox = footX.roundToInt() - STAGE / 2; val oy = footY.roundToInt() - STAGE_FOOT
+        val x0 = maxOf(0, clipX0 - ox); val x1 = minOf(STAGE, clipX1 - ox)
+        for (y in maxOf(0, clipY0 - oy) until minOf(STAGE, clipY1 - oy)) {
+            val row = y * STAGE; val out = (oy + y) * s.w + ox
+            for (x in x0 until x1) {
+                var col = st.buf[row + x]
+                if (col == 0) continue
+                if (tintK > 0f) col = mix(col, tint, tintK)
+                s.buf[out + x] = if (alpha < 1f) mix(s.buf[out + x], col, alpha) else col
             }
         }
     }
 
     private fun companionBounds(index: Int, out: RectF = RectF()): RectF {
-        val unit = sceneUnit
-        val size = 32f * unit
-        val top = heroRect.top
-        val cx: Float
-        val y: Float
-        if (landscape) {
-            // En paysage, un carré de deux sur deux devant le héros (côté ennemis) : le
-            // dessous du héros reste libre pour sa fiche.
-            cx = heroRect.centerX() - (if (index <= 1) 48f else 92f) * unit
-            y = top + (if (index % 2 == 0) -28f else 28f) * unit
-        } else {
-            cx = if (index == 0 || index == 2) heroRect.centerX() - 53f * unit else heroRect.centerX()
-            y = when (index) { 0 -> top; 3 -> top - 43f * unit; else -> top + 57f * unit }
-        }
-        out.set(cx - size / 2f, y, cx + size / 2f, y + 36f * unit)
+        val near = if (landscape) 50f else 46f; val far = if (landscape) 96f else 88f
+        val cx = heroRect.centerX() - if (index <= 1) near else far
+        val fy = heroRect.bottom + if (index % 2 == 0) -32f else 36f
+        out.set(cx - 14f, fy - 44f, cx + 14f, fy)
         return out
     }
 
-    private fun drawMirrorImages(canvas: Canvas, c: Combat) {
-        val breaking = stage == Stage.ENEMY_IMPACT && brokenMirror >= 0
-        val count = c.mirrorImages + if (breaking) 1 else 0
-        for (i in 0 until count) {
-            val bounds = companionBounds(i, companionRect)
-            val shatter = if (breaking && i == brokenMirror)
-                ((elapsed() / IMPACT_MS.toFloat() - .25f) / .75f).coerceIn(0f, 1f) else 0f
-            val unit = sceneUnit
-            bounds.offset(sin(now() / 520.0 + i * 1.7).toFloat() * unit, -shatter * 8f * unit)
-            val alpha = (145 * (1f - shatter)).toInt()
-            // Le double et son anneau ne se chevauchent pas : l'opacité passe par la peinture,
-            // sans calque hors écran ; le découpage reste celui de la scène.
-            canvas.save()
-            canvas.clipRect(sceneRect)
-            dungeonArt.drawHero(canvas, bounds, c.hero, actorKey = DungeonCombatArt.mirrorKey(i),
-                casting = stage == Stage.PLAYER_APPROACH && visualAction is Action.Cast,
-                swing = stage == Stage.PLAYER_HIT && visualAction == Action.Attack && elapsed() < 220L,
-                alpha = alpha)
-            pStroke.color = 0xFFB39DDB.toInt()
-            pStroke.alpha = alpha
-            pStroke.strokeWidth = unit
-            canvas.drawOval(bounds.left + 6f * unit, bounds.bottom,
-                bounds.right - 6f * unit, bounds.bottom + 3f * unit, pStroke)
-            pStroke.alpha = 255
-            canvas.restore()
-            if (shatter > 0f) dungeonArt.drawImpact(canvas, bounds, shatter, true, false, 100 + i)
+    private fun drawMirrorImage(s: SfScreen, c: Combat, i: Int, t: Float, breaking: Boolean) {
+        val bounds = companionBounds(i, companionRect)
+        val shatter = if (breaking && i == brokenMirror) ((elapsed() / IMPACT_MS.toFloat() - .25f) / .75f).coerceIn(0f, 1f) else 0f
+        val look = heroLook?.takeIf { it.matches(c.hero) } ?: art.HeroLook(c.hero, 2).also { heroLook = it }
+        val fx = bounds.centerX() + sin(t * 1.9f + i * 1.7f) * 2f; val fy = bounds.bottom - shatter * 10f
+        val casting = stage == Stage.PLAYER_APPROACH && visualAction is Action.Cast
+        staged(s, fx, fy, alpha = .55f * (1f - shatter), tint = SfPal.VIOLET, tintK = .35f) { st, x, y ->
+            art.hero(st, look, x, y, if (casting) DgArt.HeroPose.CAST else DgArt.HeroPose.IDLE, t + i, 0f, true)
         }
+        if (shatter > 0f && shatter < .15f) burst(fx, fy - 24f, intArrayOf(SfPal.VIOLET, SfPal.PINK, SfPal.WHITE), 4, 90f)
     }
 
-    private fun drawPuppets(canvas: Canvas, c: Combat) {
-        val unit = sceneUnit
-        for ((i, hp) in c.puppetHp.withIndex()) {
-            val hurt = stage == Stage.ENEMY_IMPACT && hp < puppetHpBeforeImpact.getOrElse(i) { hp }
-            if (hp <= 0 && !hurt) continue
-            val bounds = companionBounds(i, companionRect)
-            val attacking = commandedPuppetAttack &&
-                (stage == Stage.PLAYER_APPROACH || stage == Stage.PLAYER_HIT)
-            if (attacking) {
-                val destination = enemyRects.getOrNull(target)
-                val progress = if (stage == Stage.PLAYER_APPROACH) (elapsed() / approachMs).coerceIn(0f, 1f)
-                    else (1f - elapsed() / HIT_MS.toFloat()).coerceIn(0f, 1f)
-                if (destination != null) bounds.offset(
-                    (destination.centerX() - bounds.centerX()) * progress * .55f,
-                    (destination.centerY() - bounds.centerY()) * progress * .55f)
-            }
-            if (hurt) bounds.offset(sin(elapsed() / 25.0).toFloat() * 2f * unit, 0f)
-            val fade = if (hp <= 0) (1f - elapsed() / IMPACT_MS.toFloat()).coerceIn(0f, 1f) else 1f
-            // Un calque seulement pour le pantin qui s'efface, et grand comme lui (éclats compris)
-            val saved = if (fade < 1f) {
-                layerRect.set(bounds.left - bounds.width() * .5f, bounds.top - bounds.height() * .25f,
-                    bounds.right + bounds.width() * .5f, bounds.bottom + bounds.height() * .5f)
-                if (!layerRect.intersect(sceneRect)) layerRect.setEmpty()
-                canvas.saveLayerAlpha(layerRect, (255 * fade).toInt())
-            } else canvas.save().also { canvas.clipRect(sceneRect) }
-            puppetArt.draw(canvas, bounds,
-                now(), i, hp.toFloat() / c.puppetMaxHp)
-            if (hurt) dungeonArt.drawImpact(canvas, bounds, elapsed() / IMPACT_MS.toFloat(), false, false, 200 + i)
-            canvas.restoreToCount(saved)
-            if (stage == Stage.PLAYER_HIT && puppetAttackTargets.isNotEmpty()) {
-                val destination = enemyRects.getOrNull(puppetAttackTargets[i % puppetAttackTargets.size])
-                if (destination != null) puppetArt.drawBolt(canvas, bounds, destination,
-                    (elapsed() / HIT_MS.toFloat()).coerceIn(0f, 1f))
+    private fun drawPuppet(s: SfScreen, c: Combat, i: Int, t: Float) {
+        val hp = c.puppetHp[i]
+        val hurt = stage == Stage.ENEMY_IMPACT && hp < puppetHpBeforeImpact.getOrElse(i) { hp }
+        if (hp <= 0 && !hurt) return
+        val bounds = companionBounds(i, companionRect)
+        var fx = bounds.centerX(); var fy = bounds.bottom
+        val attacking = commandedPuppetAttack && (stage == Stage.PLAYER_APPROACH || stage == Stage.PLAYER_HIT)
+        if (attacking) {
+            val destination = enemyRects.getOrNull(target)
+            val progress = if (stage == Stage.PLAYER_APPROACH) (elapsed() / approachMs).coerceIn(0f, 1f)
+                else (1f - elapsed() / HIT_MS.toFloat()).coerceIn(0f, 1f)
+            if (destination != null) { fx += (destination.right + 14f - fx) * progress * .7f; fy += (destination.bottom - fy) * progress * .7f }
+        }
+        val k = if (hurt) (1f - elapsed() / IMPACT_MS.toFloat()).coerceIn(0f, 1f) else 0f
+        if (hurt) fx += sin(elapsed() / 20.0).toFloat() * 3f * k
+        val body = art.body("puppet", 2)
+        pose.t = t; pose.seed = i * 7 + 3; pose.stride = 0f; pose.windup = 0f; pose.aimX = 1f; pose.aimY = 0f; pose.mode = 0
+        pose.strike = if (attacking && stage == Stage.PLAYER_HIT) k else 0f
+        pose.hurt = k; pose.hp = hp.toFloat() / c.puppetMaxHp.coerceAtLeast(1)
+        val fade = if (hp <= 0) (1f - elapsed() / IMPACT_MS.toFloat()).coerceIn(0f, 1f) else 1f
+        art.shadow(s, fx, fy, body.halfWidth)
+        if (fade < 1f) staged(s, fx, fy, alpha = fade) { st, x, y -> art.creature(st, body, x, y, pose, true) }
+        else art.creature(s, body, fx, fy, pose, true, if (hurt && elapsed() < 70L) SfPal.WHITE else 0)
+        if (hp > 0) art.bar(s, bounds.centerX().roundToInt() - 11, bounds.bottom.roundToInt() + 3, 22, 4, pose.hp, PUPPET_COLOR)
+        // L'écho des pantins : un trait d'âme file vers la cible.
+        if (stage == Stage.PLAYER_HIT && puppetAttackTargets.isNotEmpty() && hp > 0) {
+            val destination = enemyRects.getOrNull(puppetAttackTargets[i % puppetAttackTargets.size])
+            if (destination != null) {
+                val p = (elapsed() / (HIT_MS * .6f)).coerceIn(0f, 1f)
+                if (p < 1f) orb(s, fx + (destination.centerX() - fx) * p, fy - 24f + (destination.centerY() - fy + 24f) * p, PUPPET_COLOR, 3f)
             }
         }
     }
 
-    private fun drawEnemies(canvas: Canvas, c: Combat) {
-        for ((i, e) in c.enemies.withIndex()) {
-            val base = enemyRects.getOrNull(i) ?: continue
-            if (!e.alive && !((stage == Stage.PLAYER_HIT || stage == Stage.HERO_STATUS) && i in hitTargets)) continue
-            val r = actorRect.apply { set(base) }
+    private fun drawEnemy(s: SfScreen, c: Combat, i: Int, t: Float) {
+        val e = c.enemies[i]
+        val base = enemyRects.getOrNull(i) ?: return
+        val struck = (stage == Stage.PLAYER_HIT || stage == Stage.HERO_STATUS) && i in hitTargets
+        if (!e.alive && !struck) return
+        val body = enemyBody(c, i)
+        var fx = base.centerX(); var fy = base.bottom
+        pose.t = if (e.frozen) 0f else t
+        pose.seed = c.visualSeed * 31 + i * 7; pose.stride = 0f; pose.aimX = 1f; pose.aimY = 0f; pose.mode = 0
+        pose.windup = 0f; pose.strike = 0f; pose.hurt = 0f; pose.hp = e.hp.toFloat() / e.maxHp.coerceAtLeast(1)
 
-            // L'attaquant s'avance pendant son élan
-            if (attacker == i && (stage == Stage.ENEMY_WINDUP || stage == Stage.ENEMY_IMPACT)) {
-                val progress = if (stage == Stage.ENEMY_WINDUP)
-                    ((elapsed() - windupMs() + 400f) / 400f).coerceIn(0f, 1f)
-                else if (brokenMirror >= 0)
-                    (1f - (elapsed() / IMPACT_MS.toFloat() - .3f) / .7f).coerceIn(0f, 1f)
+        // L'attaquant se ramasse pendant son élan, puis bondit sur sa cible.
+        if (attacker == i && (stage == Stage.ENEMY_WINDUP || stage == Stage.ENEMY_IMPACT)) {
+            val progress = if (stage == Stage.ENEMY_WINDUP) ((elapsed() - windupMs() + 260f) / 260f).coerceIn(0f, 1f)
+                else if (brokenMirror >= 0) (1f - (elapsed() / IMPACT_MS.toFloat() - .3f) / .7f).coerceIn(0f, 1f)
                 else (1f - elapsed() / IMPACT_MS.toFloat()).coerceIn(0f, 1f)
-                val unit = sceneUnit
-                val destination = if (visualPuppetTarget >= 0) companionBounds(visualPuppetTarget, destinationRect)
-                    else destinationRect.apply { set(heroRect) }
-                if (stage == Stage.ENEMY_IMPACT && brokenMirror >= 0) {
-                    // Le résultat du jet est connu à l'impact : le dernier mouvement révèle le double frappé.
-                    val mirror = companionBounds(brokenMirror, companionRect)
-                    val redirect = (elapsed() / (IMPACT_MS * .25f)).coerceIn(0f, 1f)
-                    destination.offset((mirror.left - destination.left) * redirect, (mirror.top - destination.top) * redirect)
-                }
-                r.offset((destination.left - 27f * unit - base.left) * progress,
-                    (destination.top - base.top) * progress)
+            val destination = if (visualPuppetTarget >= 0) companionBounds(visualPuppetTarget, destinationRect)
+                else destinationRect.apply { set(heroRect) }
+            if (stage == Stage.ENEMY_IMPACT && brokenMirror >= 0) {
+                // Le résultat du jet est connu à l'impact : le dernier mouvement révèle le double frappé.
+                val mirror = companionBounds(brokenMirror, companionRect)
+                val redirect = (elapsed() / (IMPACT_MS * .25f)).coerceIn(0f, 1f)
+                destination.offset((mirror.left - destination.left) * redirect, (mirror.top - destination.top) * redirect)
             }
-            // Recul quand on le touche
-            val hitNow = (stage == Stage.PLAYER_HIT || stage == Stage.HERO_STATUS) && i in hitTargets
-            if (hitNow) r.offset(sin(elapsed() / 30.0).toFloat() * 6f * density, 0f)
+            fx += (destination.left - body.halfWidth - 6f - fx) * progress
+            fy += (destination.bottom - fy) * progress
+            if (stage == Stage.ENEMY_WINDUP) pose.windup = (elapsed().toFloat() / windupMs()).coerceIn(0f, 1f)
+            else pose.strike = (1f - elapsed() / IMPACT_MS.toFloat()).coerceIn(0f, 1f)
+        }
+        // Recul et frisson quand on le touche.
+        var flash = 0
+        if (struck) {
+            val k = (1f - elapsed() / HIT_MS.toFloat()).coerceIn(0f, 1f)
+            fx += sin(elapsed() / 18.0).toFloat() * 4f * k - 5f * k
+            pose.hurt = k
+            if (elapsed() < 70L) flash = SfPal.WHITE
+        }
+        if (e.alive) art.shadow(s, fx, fy, body.halfWidth)
+        val alpha = if (!e.alive) (1f - elapsed().toFloat() / HIT_MS).coerceIn(0f, 1f) else 1f
+        if (alpha < 1f || e.frozen) staged(s, fx, fy, alpha = alpha, tint = SfPal.CYAN, tintK = if (e.frozen) .5f else 0f) { st, x, y ->
+            art.creature(st, body, x, y, pose, false, flash)
+        } else art.creature(s, body, fx, fy, pose, false, flash)
 
-            dungeonArt.drawShadow(canvas, r)
-            val spriteAlpha = if (!e.alive) ((1f - elapsed().toFloat() / HIT_MS).coerceIn(0f, 1f) * 255).toInt() else 255
-            dungeonArt.drawMonster(canvas, r, e.type, spriteAlpha, icy = e.frozen, hurt = hitNow, index = i)
-            if (hitNow && visualAction !is Action.Cast && stage == Stage.PLAYER_HIT) dungeonArt.drawImpact(canvas, r, elapsed() / HIT_MS.toFloat(), e.frozen, visualAction !is Action.Cast, i)
-            pSprite.alpha = 255
+        // Le coup d'arme : un croissant blanc qui balaie la cible.
+        val melee = visualAction !is Action.Cast && stage == Stage.PLAYER_HIT
+        if (struck && melee && elapsed() < 170L) {
+            val k = elapsed() / 170f
+            val r = maxOf(18f, art.height(body) * .45f)
+            arc(s, base.centerX(), base.centerY(), r, -70f + k * 60f, 110f, SfPal.WHITE, 3)
+            arc(s, base.centerX(), base.centerY(), r - 3f, -50f + k * 60f, 70f, SfPal.CREAM, 2)
+        }
+    }
 
-            val barTop = base.bottom + 4f * density
-            // Même barre pixel-art que la démo : le cadre clair désigne la cible.
-            val unit = sceneUnit
-            val bar = barRect.apply { set(base.centerX() - 26f * unit, barTop, base.centerX() + 26f * unit, barTop + 6f * unit) }
-            pFill.color = if (target == i && e.alive) 0xFF91A9B5.toInt() else 0xFF111729.toInt()
-            canvas.drawRect(bar, pFill)
-            val inner = innerRect.apply { set(bar); inset(unit, unit) }
-            pFill.color = 0xFF111729.toInt(); canvas.drawRect(inner, pFill)
-            val filledRight = inner.left + inner.width() * (e.hp.toFloat() / e.maxHp).coerceIn(0f, 1f)
-            pFill.color = 0xFFAA505D.toInt()
-            canvas.drawRect(inner.left, inner.top, filledRight, inner.bottom, pFill)
-            pFill.color = 0xFFDD897D.toInt()
-            canvas.drawRect(inner.left, inner.top, filledRight, inner.top + unit, pFill)
-            pText.textSize = 12f * sp
-            val hp = enemyHp(i, e)
-            val textRoom = inner.width() - 2f * unit
-            val measured = pText.measureText(hp)
-            if (measured > textRoom) pText.textSize *= textRoom / measured
-            val textY = bar.bottom + 3f * density - pText.ascent()
-            val halfText = pText.measureText(hp) / 2f + 3f * density
-            pFill.color = 0xFF111729.toInt()
-            canvas.drawRect(base.centerX() - halfText, textY + pText.ascent() - density,
-                base.centerX() + halfText, textY + pText.descent() + density, pFill)
-            pText.color = Color.WHITE
-            canvas.drawText(hp, base.centerX(), textY, pText)
+    /** La vie et les états d'un ennemi, sous lui ; une flèche au-dessus de la cible. */
+    private fun drawEnemyHud(s: SfScreen, c: Combat, i: Int, time: Long) {
+        val e = c.enemies[i]
+        val base = enemyRects.getOrNull(i) ?: return
+        if (!e.alive) return
+        val cx = base.centerX().roundToInt(); val y = base.bottom.roundToInt() + 4
+        val targeted = target == i && (stage == Stage.CHOOSE || stage == Stage.STRIKE_TIMING)
+        art.bar(s, cx - 23, y, 46, 6, e.hp.toFloat() / e.maxHp.coerceAtLeast(1), SfPal.RED, if (targeted) SfPal.YELLOW else SfPal.BLACK)
+        art.text(s, num(e.hp), cx, y + 8, SfPal.WHITE, 1)
+        if (targeted) {
+            val bob = if ((time / 260) % 2 == 0L) 0 else 2
+            art.text(s, "▼", cx, base.top.roundToInt() - 12 + bob, SfPal.YELLOW, 1)
+        }
+        // Les états, quatre par rangée.
+        var x = cx - 26; var row = y + 18; var n = 0
+        fun icon(name: String, turns: Int = -1, accent: String? = null) {
+            if (n == 4) { n = 0; x = cx - 26; row += 12 }
+            x += statusIcon(s, x, row, name, turns, accent); n++
+        }
+        if (e.burnTurns > 0) icon("st_burn", e.burnTurns)
+        if (e.poisonTurns > 0) icon("st_poison", e.poisonTurns)
+        if (e.frozen) icon("st_frozen")
+        if (e.paralyzedTurns > 0) icon("st_paralyzed", e.paralyzedTurns)
+        if (e.breachedTurns > 0) icon("st_breached", e.breachedTurns)
+        if (e.fracturedTurns > 0) icon("st_fractured", e.fracturedTurns)
+        if (e.weakenedTurns > 0) icon("st_weakened", e.weakenedTurns)
+        if (e.blindedTurns > 0) icon("st_blinded", e.blindedTurns)
+        if (e.marked) icon("st_marked")
+        if (e.bleedTurns > 0) icon("st_bleeding", e.bleedTurns)
+        if (e.charmed) icon("st_charmed")
+        if (e.enraged) icon("st_enraged", e.rageTurns)
+        if (e.frightened) icon("st_frightened")
+        if (e.fragile) icon("st_fragile")
+        e.elementMark?.let { icon("st_rune", accent = DgArt.elementRamp(it)) }
+        if (e.slowed) icon("st_slowed", kotlin.math.ceil(e.slowTime).toInt())
+    }
 
-            if (e.alive) {
-                drawStatuses(canvas, e, enemyStatuses[i], base.centerX(), textY + pText.descent() + 14f * sp)
+    /** Une icône d'état sur sa pastille, suivie de son nombre de tours ; rend la place prise. */
+    private fun statusIcon(s: SfScreen, x: Int, y: Int, name: String, turns: Int, accent: String? = null): Int {
+        s.rect(x, y, 11, 11, SfPal.BLACK)
+        s.blitC(art.sprite(name, accent = accent), x + 5.5f, y + 5.5f)
+        if (turns <= 0) return 13
+        val text = turns.toString()
+        art.text(s, text, x + 12, y + 2, SfPal.WHITE)
+        return 14 + art.width(text)
+    }
+
+    private fun drawHeroStatuses(s: SfScreen, c: Combat) {
+        var alivePuppets = 0
+        for (hp in c.puppetHp) if (hp > 0) alivePuppets++
+        val left = heroRect.centerX().roundToInt() - 30
+        var x = left; val top = heroRect.bottom.roundToInt() + 6; var row = top; var n = 0
+        fun icon(name: String, turns: Int = -1) {
+            if (n == 4) { n = 0; x = left; row += 12 }
+            x += statusIcon(s, x, row, name, turns); n++
+        }
+        if (c.guardTurns > 0) icon("st_guard", c.guardTurns)
+        if (c.mirrorImages > 0) icon("st_images", c.mirrorImages)
+        if (c.rollReady) icon("st_roll")
+        if (c.puppetHp.isNotEmpty()) icon("st_puppets", alivePuppets)
+        if (c.empoweredAttacks > 0) icon("st_empowered", c.empoweredAttacks)
+        if (c.poisonedBlades > 0) icon("st_blades", c.poisonedBlades)
+        if (c.ambushReady) icon("st_ambush")
+        if (c.barrier > 0) icon("st_barrier")
+        if (c.stoneskinTurns > 0) icon("st_stoneskin", c.stoneskinTurns)
+        if (c.hasteTurns > 0) icon("st_haste", c.hasteTurns)
+        if (c.hourglassStrikes > 0) icon("st_hourglass", c.hourglassStrikes)
+        if (c.meteorTurns > 0) icon("st_meteor", c.meteorTurns)
+    }
+
+    private fun drawHero(s: SfScreen, c: Combat, t: Float) {
+        val look = heroLook?.takeIf { it.matches(c.hero) } ?: art.HeroLook(c.hero, 2).also { heroLook = it }
+        var fx = heroRect.centerX(); var fy = heroRect.bottom
+        val melee = (visualAction == Action.Attack && !commandedPuppetAttack) || visualAction == Action.Deadly
+        if (melee && (stage == Stage.PLAYER_APPROACH || stage == Stage.PLAYER_HIT)) {
+            val destination = enemyRects.getOrNull(target)
+            val progress = if (stage == Stage.PLAYER_APPROACH) (elapsed() / approachMs).coerceIn(0f, 1f)
+                else (1f - (elapsed() - 90f) / (HIT_MS - 90f)).coerceIn(0f, 1f)
+            if (destination != null) { fx += (destination.right + 18f - fx) * progress; fy += (destination.bottom - fy) * progress }
+        }
+        val blocking = c.guardTurns > 0 || (stage == Stage.ENEMY_IMPACT && parry != null && parry != Timing.MISS)
+        val hurtNow = stage == Stage.ENEMY_IMPACT && !blocking && heroHurtImpact
+        val hurt = if (hurtNow) (1f - elapsed() / IMPACT_MS.toFloat()).coerceIn(0f, 1f) else 0f
+        if (hurtNow) fx += sin(elapsed() / 18.0).toFloat() * 4f * hurt
+        val windup = (stage == Stage.STRIKE_TIMING && pendingAction !is Action.Cast &&
+            !(pendingAction == Action.Attack && c.puppetsAttack)) || (stage == Stage.PLAYER_APPROACH && melee)
+        val swing = stage == Stage.PLAYER_HIT && melee && elapsed() < 200L
+        val casting = (stage == Stage.STRIKE_TIMING && pendingAction is Action.Cast) ||
+            (commandedPuppetAttack && (stage == Stage.PLAYER_APPROACH || stage == Stage.PLAYER_HIT)) ||
+            ((stage == Stage.PLAYER_APPROACH || stage == Stage.PLAYER_HIT) && visualAction is Action.Cast)
+        val heroPose = when {
+            swing -> DgArt.HeroPose.SWING
+            windup -> DgArt.HeroPose.WINDUP
+            casting -> DgArt.HeroPose.CAST
+            blocking -> DgArt.HeroPose.BLOCK
+            else -> DgArt.HeroPose.IDLE
+        }
+        val k = when (heroPose) {
+            DgArt.HeroPose.SWING -> elapsed() / 200f
+            DgArt.HeroPose.WINDUP -> if (stage == Stage.STRIKE_TIMING) (elapsed() / (strikeMs() * STRIKE_CENTER)).coerceIn(0f, 1f) else 1f
+            else -> 0f
+        }
+        art.shadow(s, fx, fy, 12f)
+        art.hero(s, look, fx, fy, heroPose, t, 0f, true, k, hurt, if (hurtNow && elapsed() < 70L) SfPal.RED else 0)
+        // La garde et la barrière se voient : un arc devant le héros.
+        if (c.barrier > 0) arc(s, fx, fy - 26f, 30f, 110f, 140f, BARRIER_COLOR, 2)
+    }
+
+    private fun orb(s: SfScreen, x: Float, y: Float, color: Int, r: Float) {
+        s.disc(x, y, r + 1f, SfPal.BLACK); s.disc(x, y, r, color); s.disc(x - 1f, y - 1f, r * .45f, DgArt.lighten(color))
+    }
+
+    /** Le sort en vol : un orbe et sa traînée du héros vers chaque cible, ou l'éclair tel qu'on l'a dessiné. */
+    private fun drawSpell(s: SfScreen, c: Combat) {
+        val casting = visualAction as? Action.Cast
+        if (casting != null && (stage == Stage.PLAYER_APPROACH || stage == Stage.PLAYER_HIT)) {
+            val hit = stage == Stage.PLAYER_HIT
+            val progress = (elapsed() / if (hit) HIT_MS.toFloat() else approachMs).coerceIn(0f, 1f)
+            val color = DgArt.element(casting.relic.element)
+            val hx = heroRect.left - 4f; val hy = heroRect.centerY() - 8f
+            if (RelicGesture.of(casting.relic) == RelicGesture.DRAW_BOLT && boltCount >= 2) {
+                if (!hit || progress < .55f) {
+                    val frame = (elapsed() / 45L).toInt()
+                    fun jx(i: Int) = boltPath[i * 2] + if (i == 0) 0f else sin(i * 12.9898f + frame * 7.13f) * 2.5f
+                    fun jy(i: Int) = boltPath[i * 2 + 1] + if (i == 0) 0f else cos(i * 4.1414f + frame * 3.71f) * 2.5f
+                    val shown = if (hit) boltCount else (2 + (boltCount - 2) * progress).toInt().coerceAtMost(boltCount)
+                    for (i in 1 until shown) {
+                        val x0 = jx(i - 1).roundToInt(); val y0 = jy(i - 1).roundToInt(); val x1 = jx(i).roundToInt(); val y1 = jy(i).roundToInt()
+                        s.line(x0, y0 - 1, x1, y1 - 1, color); s.line(x0, y0 + 1, x1, y1 + 1, color); s.line(x0 - 1, y0, x1 - 1, y1, color)
+                        s.line(x0, y0, x1, y1, if (boltTiming == Timing.MISS) SfPal.PALE else SfPal.WHITE)
+                    }
+                }
+            } else if (!hit) {
+                if (casting.relic.target == RelicTarget.SELF || spellTargets.isEmpty()) {
+                    // Un sort sur soi : des étincelles montent autour du héros.
+                    for (i in 0 until 6) {
+                        val a = i * 1.047f + progress * 5f
+                        orb(s, heroRect.centerX() + cos(a) * 20f, heroRect.bottom - 6f - progress * 44f + sin(a) * 5f, color, 2f)
+                    }
+                } else for (ti in spellTargets) {
+                    val r = enemyRects.getOrNull(ti) ?: continue
+                    for (trail in 3 downTo 0) {
+                        val p = (progress - trail * .07f).coerceIn(0f, 1f)
+                        orb(s, hx + (r.centerX() - hx) * p, hy + (r.centerY() - hy) * p - sin(p * Math.PI.toFloat()) * 26f,
+                            color, if (trail == 0) 5f else 3.5f - trail * .7f)
+                    }
+                }
+            }
+        }
+        // Le Météore tombe du ciel sur chacun.
+        if (stage == Stage.HERO_STATUS && c.lastHeroTurnEnd.meteor.isNotEmpty()) {
+            val p = (elapsed() / (STATUS_MS * .45f)).coerceIn(0f, 1f)
+            if (p < 1f) for (hit in c.lastHeroTurnEnd.meteor) {
+                val r = enemyRects.getOrNull(hit.target) ?: continue
+                val x = r.centerX() + (1f - p) * 70f; val y = sceneTop - 20f + (r.centerY() - sceneTop + 20f) * p
+                orb(s, x + 8f, y - 12f, SfPal.FLAME, 4f); orb(s, x + 4f, y - 6f, SfPal.ORANGE, 6f); orb(s, x, y, SfPal.YELLOW, 8f)
             }
         }
     }
+
+    // ── Barre d'ordre ───────────────────────────────────────────────────────────
 
     /**
      * La barre d'ordre des tours, façon FFX : à gauche celui qui a la main (cadre doré), puis
-     * les tours à venir tels que la jauge les prévoit ([Combat.forecast]). Chaque ennemi garde
-     * son apparence dans les portraits ; un ennemi gelé est voilé de glace (il perdra ce
-     * tour) ; le Météore a sa case là où il tombe. Quand le doigt vise une action, la case du
-     * prochain tour du héros s'allume : c'est là qu'il tomberait.
+     * les tours à venir tels que la jauge les prévoit ([Combat.forecast]). Un ennemi gelé est
+     * voilé de glace (il perdra ce tour) ; le Météore a sa case là où il tombe. Quand le doigt
+     * vise une action, la case du prochain tour du héros se soulève : c'est là qu'il tomberait.
      */
-    private fun drawOrderBar(canvas: Canvas, c: Combat) {
+    private fun drawOrderBar(s: SfScreen, c: Combat, time: Long) {
         val current = when (c.phase) {
             CombatPhase.PLAYER_TURN -> Combat.HERO
             CombatPhase.ENEMY_TURN  -> c.actingEnemy
             else -> return
         }
-        val b = orderBar
-        val cell = b.height()
-        val gap = 5f * density
-        val afterCurrent = 8f * density
-        val count = ((b.width() - afterCurrent + gap) / (cell + gap)).toInt()
+        val cell = 24; val gap = 3; val afterCurrent = 6
+        val count = (vw - 8 - afterCurrent + gap) / (cell + gap)
         if (count < 2) return
         val upcoming = forecast(c, count - 1, previewCost ?: c.attackCost())
         val preview = previewCost != null
         var previewDone = false
-        var x = b.left
+        var x = 4
         for (k in 0..upcoming.size) {
             val actor = if (k == 0) current else upcoming[k - 1].actor
             val frozen = if (k == 0) current >= 0 && c.enemies[current].frozen else upcoming[k - 1].frozen
-            val r = orderRect.apply { set(x, b.top, x + cell, b.bottom) }
             val lit = preview && k > 0 && actor == Combat.HERO && !previewDone
-            if (lit) {
-                previewDone = true
-                // Le prochain tour du héros, si l'action visée part : il pulse
-                r.offset(0f, -2f * density * (1f + sin(now() / 120.0).toFloat()))
-            }
-            drawOrderCell(canvas, c, actor, frozen, r, current = k == 0, lit = lit)
-            x += cell + gap + if (k == 0) afterCurrent else 0f
+            var y = 3
+            if (lit) { previewDone = true; y -= if ((time / 140) % 2 == 0L) 2 else 0 }
+            drawOrderCell(s, c, actor, frozen, x, y, cell, current = k == 0, lit = lit)
+            x += cell + gap + if (k == 0) afterCurrent else 0
         }
     }
 
@@ -1165,436 +1260,477 @@ class CombatView @JvmOverloads constructor(
         return forecastSlots
     }
 
-    private fun drawOrderCell(canvas: Canvas, c: Combat, actor: Int, frozen: Boolean, r: RectF, current: Boolean, lit: Boolean) {
-        val corner = 6f * density
-        pFill.color = 0xFF263238.toInt()
-        canvas.drawRoundRect(r, corner, corner, pFill)
-        val inner = orderInner.apply { set(r); inset(3f * density, 3f * density) }
-        val mark = when (actor) {
-            Combat.METEOR -> {
-                // Le Météore : une boule de feu, pas un portrait
-                pFill.color = Relic.METEOR.color
-                canvas.drawCircle(inner.centerX(), inner.centerY(), inner.width() * 0.42f, pFill)
-                pFill.color = elementColor(Element.FIRE)
-                canvas.drawCircle(inner.centerX() - inner.width() * 0.1f, inner.centerY() - inner.width() * 0.1f, inner.width() * 0.2f, pFill)
-                Relic.METEOR.color
-            }
+    private fun drawOrderCell(s: SfScreen, c: Combat, actor: Int, frozen: Boolean, x: Int, y: Int, cell: Int, current: Boolean, lit: Boolean) {
+        val frame = if (current || lit) SfPal.YELLOW else if (actor == Combat.HERO) SfPal.PALE else SfPal.STEEL
+        s.rect(x, y, cell, cell, SfPal.BLACK); s.rect(x + 1, y + 1, cell - 2, cell - 2, frame)
+        s.rect(x + 2, y + 2, cell - 4, cell - 4, if (actor == Combat.HERO) SfPal.of('h') else SfPal.SLATE)
+        val inner = cell - 4
+        val cx = x + cell / 2f
+        when (actor) {
+            Combat.METEOR -> s.blitC(art.sprite("st_meteor"), cx, y + cell / 2f)
             Combat.HERO -> {
-                dungeonArt.drawHero(canvas, inner, c.hero, portrait = true)
-                HERO_MARK
-            }
-            else -> {
-                dungeonArt.drawMonster(canvas, inner, c.enemies[actor].type, index = actor, portrait = true)
-                0xFF42566B.toInt()
-            }
-        }
-        if (frozen) { pFill.color = FROZEN_VEIL; canvas.drawRoundRect(r, corner, corner, pFill) }
-        pStroke.color = if (current || lit) CURRENT_MARK else mark
-        pStroke.strokeWidth = (if (current || lit) 3f else 2f) * density
-        canvas.drawRoundRect(r, corner, corner, pStroke)
-    }
-
-    /** Les effets en cours sous la barre de vie, chacun à sa couleur. */
-    private fun drawStatuses(canvas: Canvas, e: Enemy, lines: TextLines, cx: Float, y: Float) {
-        pText.textSize = 11f * sp
-        val s = signature
-        s[0] = e.burnTurns; s[1] = e.poisonTurns; s[2] = if (e.frozen) 1 else 0; s[3] = e.paralyzedTurns
-        s[4] = e.breachedTurns; s[5] = e.fracturedTurns; s[6] = e.weakenedTurns; s[7] = e.blindedTurns
-        s[8] = if (e.marked) 1 else 0; s[9] = e.bleedTurns; s[10] = if (e.charmed) 1 else 0
-        s[11] = if (e.enraged) 1 else 0; s[12] = e.rageTurns; s[13] = if (e.frightened) 1 else 0
-        s[14] = if (e.fragile) 1 else 0; s[15] = e.elementMark?.ordinal ?: -1
-        s[16] = if (e.slowed) 1 else 0; s[17] = kotlin.math.ceil(e.slowTime).toInt()
-        if (lines.update(s)) lines.set(statusParts(e))
-        pText.textAlign = Paint.Align.LEFT
-        // Deux effets par ligne au plus : trois ennemis côte à côte laissent peu de place
-        val gap = 8f * density
-        var start = 0
-        var line = 0
-        while (start < lines.texts.size) {
-            val end = minOf(start + 2, lines.texts.size)
-            var sum = 0f
-            for (k in start until end) sum += lines.widths[k]
-            var x = cx - (sum + gap * (end - start - 1)) / 2f
-            for (k in start until end) {
-                pText.color = lines.colors[k]
-                canvas.drawText(lines.texts[k], x, y + line * 13f * sp, pText)
-                x += lines.widths[k] + gap
-            }
-            start = end
-            line++
-        }
-        pText.textAlign = Paint.Align.CENTER
-    }
-
-    private fun statusParts(e: Enemy): List<Pair<String, Int>> {
-        return buildList<Pair<String, Int>> {
-            if (e.burnTurns > 0) add(context.getString(R.string.roguelike_combat_burning, e.burnTurns) to elementColor(Element.FIRE))
-            if (e.poisonTurns > 0) add(context.getString(R.string.roguelike_combat_poisoned, e.poisonTurns) to elementColor(Element.POISON))
-            if (e.frozen) add(context.getString(R.string.roguelike_combat_frozen) to elementColor(Element.ICE))
-            if (e.paralyzedTurns > 0) add(context.getString(R.string.roguelike_combat_paralyzed, e.paralyzedTurns) to elementColor(Element.LIGHTNING))
-            if (e.breachedTurns > 0) add(context.getString(R.string.roguelike_combat_breached, e.breachedTurns) to FRACTURED_COLOR)
-            if (e.fracturedTurns > 0) add(context.getString(R.string.roguelike_combat_fractured, e.fracturedTurns) to FRACTURED_COLOR)
-            if (e.weakenedTurns > 0) add(context.getString(R.string.roguelike_combat_weakened, e.weakenedTurns) to WEAKENED_COLOR)
-            if (e.blindedTurns > 0) add(context.getString(R.string.roguelike_combat_blinded, e.blindedTurns) to BLINDED_COLOR)
-            if (e.marked) add(context.getString(R.string.roguelike_combat_marked) to MARKED_COLOR)
-            if (e.bleedTurns > 0) add(context.getString(R.string.roguelike_combat_bleeding, e.bleedTurns) to BLEED_COLOR)
-            if (e.charmed) add(context.getString(R.string.roguelike_combat_charmed) to CHARMED_COLOR)
-            if (e.enraged) add(context.getString(R.string.roguelike_combat_rage_status, e.rageTurns) to RAGE_COLOR)
-            if (e.frightened) add(context.getString(R.string.roguelike_combat_frightened) to FRACTURED_COLOR)
-            if (e.fragile) add(context.getString(R.string.roguelike_combat_fragile) to elementColor(Element.ICE))
-            when (e.elementMark) {
-                Element.FIRE -> add(context.getString(R.string.roguelike_combat_mark_fire) to elementColor(Element.FIRE))
-                Element.ICE -> add(context.getString(R.string.roguelike_combat_mark_ice) to elementColor(Element.ICE))
-                Element.LIGHTNING -> add(context.getString(R.string.roguelike_combat_mark_lightning) to elementColor(Element.LIGHTNING))
-                else -> {}
-            }
-            if (e.slowed) add(context.getString(R.string.roguelike_combat_slowed, kotlin.math.ceil(e.slowTime).toInt()) to SLOWED_COLOR)
-        }
-    }
-
-    private fun drawHero(canvas: Canvas, c: Combat) {
-        val r = actorRect.apply { set(heroRect) }
-        val melee = (visualAction == Action.Attack && !commandedPuppetAttack) || visualAction == Action.Deadly
-        if (melee && (stage == Stage.PLAYER_APPROACH || stage == Stage.PLAYER_HIT)) {
-            val destination = enemyRects.getOrNull(target)
-            val progress = if (stage == Stage.PLAYER_APPROACH) (elapsed() / 220f).coerceIn(0f, 1f)
-                else (1f - (elapsed() - 100f) / (HIT_MS - 100f)).coerceIn(0f, 1f)
-            val unit = sceneUnit
-            if (destination != null) r.offset((destination.left + 36f * unit - heroRect.left) * progress,
-                (destination.top + 8f * unit - heroRect.top) * progress)
-        }
-        val blocking = c.guardTurns > 0 || (stage == Stage.ENEMY_IMPACT && parry != null && parry != Timing.MISS)
-        if (stage == Stage.ENEMY_IMPACT && !blocking && heroHurtImpact) r.offset(sin(elapsed() / 25.0).toFloat() * 7f * density, 0f)
-        dungeonArt.drawShadow(canvas, r, hero = true)
-        dungeonArt.drawHero(canvas, r, c.hero,
-            windup = (stage == Stage.STRIKE_TIMING && pendingAction !is Action.Cast &&
-                !(pendingAction == Action.Attack && c.puppetsAttack)) || (stage == Stage.PLAYER_APPROACH && melee),
-            swing = stage == Stage.PLAYER_HIT && melee && elapsed() < 220L,
-            casting = (stage == Stage.STRIKE_TIMING && pendingAction is Action.Cast) ||
-                (commandedPuppetAttack && (stage == Stage.PLAYER_APPROACH || stage == Stage.PLAYER_HIT)) ||
-                ((stage == Stage.PLAYER_APPROACH || stage == Stage.PLAYER_HIT) && visualAction is Action.Cast),
-            blocking = blocking,
-            invocation = (visualAction as? Action.Cast)?.relic == Relic.METEOR &&
-                (stage == Stage.PLAYER_APPROACH || stage == Stage.PLAYER_HIT),
-            castProgress = if (stage == Stage.PLAYER_APPROACH) elapsed() / approachMs else 1f - elapsed() / HIT_MS.toFloat())
-
-        drawHeroStats(canvas, c)
-    }
-
-    /** PV, barre de vie et effets du héros, dans [statsRect]. */
-    private fun drawHeroStats(canvas: Canvas, c: Combat) {
-        val hero = c.hero
-        val left = statsRect.left
-        val right = statsRect.right
-        val top = statsRect.top
-        var alivePuppets = 0
-        for (hp in c.puppetHp) if (hp > 0) alivePuppets++
-        val s = signature
-        s[0] = hero.hp; s[1] = hero.maxHp; s[2] = c.guardTurns; s[3] = c.mirrorImages; s[4] = if (c.rollReady) 1 else 0
-        s[5] = alivePuppets; s[6] = c.puppetHp.size; s[7] = c.empoweredAttacks; s[8] = c.poisonedBlades
-        s[9] = if (c.ambushReady) 1 else 0; s[10] = c.barrier; s[11] = c.stoneskinTurns; s[12] = c.hasteTurns
-        s[13] = c.hourglassStrikes; s[14] = c.meteorTurns
-        if (heroLines.update(s)) heroLines.set(heroStatLines(c, alivePuppets))
-        pText.textAlign = Paint.Align.LEFT
-        pText.textSize = 15f * sp; pText.color = Color.WHITE
-        canvas.drawText(heroLines.texts[0], left, top + 18f * density, pText)
-        val bar = heroBar.apply { set(left, top + 24f * density, right, top + 30f * density) }
-        pFill.color = 0xFF333333.toInt(); canvas.drawRect(bar, pFill)
-        val ratio = (hero.hp.toFloat() / hero.maxHp).coerceIn(0f, 1f)
-        pFill.color = when { ratio > 0.5f -> 0xFF43A047.toInt(); ratio > 0.25f -> 0xFFFB8C00.toInt(); else -> 0xFFE53935.toInt() }
-        canvas.drawRect(bar.left, bar.top, bar.left + bar.width() * ratio, bar.bottom, pFill)
-        // Garde, doubles, puis les autres effets sous la barre de vie
-        pText.textSize = 12f * sp
-        var y = bar.bottom + 16f * sp
-        for (k in 1 until heroLines.texts.size) {
-            pText.color = heroLines.colors[k]
-            canvas.drawText(heroLines.texts[k], left, y, pText)
-            y += 15f * sp
-        }
-        pText.textAlign = Paint.Align.CENTER
-    }
-
-    /** La ligne des PV, puis chaque effet du héros avec sa couleur, dans l'ordre d'affichage. */
-    private fun heroStatLines(c: Combat, alivePuppets: Int): List<Pair<String, Int>> {
-        val hero = c.hero
-        return buildList<Pair<String, Int>> {
-            add(context.getString(R.string.roguelike_combat_hp, num(hero.hp), num(hero.maxHp)) to Color.WHITE)
-            if (c.guardTurns > 0) add(context.getString(R.string.roguelike_combat_guarding, c.guardTurns) to 0xFFBCAAA4.toInt())
-            if (c.mirrorImages > 0) add(context.getString(R.string.roguelike_combat_images, c.mirrorImages) to 0xFFB39DDB.toInt())
-            if (c.rollReady) add(context.getString(R.string.roguelike_combat_roll_ready) to ROLL_COLOR)
-            if (c.puppetHp.isNotEmpty()) add(context.getString(R.string.roguelike_combat_puppets_line, alivePuppets, c.puppetHp.size) to PUPPET_COLOR)
-            if (c.empoweredAttacks > 0) add(context.getString(R.string.roguelike_combat_empowered, c.empoweredAttacks) to EMPOWERED_COLOR)
-            if (c.poisonedBlades > 0) add(context.getString(R.string.roguelike_combat_poisoned_blades, c.poisonedBlades) to elementColor(Element.POISON))
-            if (c.ambushReady) add(context.getString(R.string.roguelike_combat_ambush_ready) to MARKED_COLOR)
-            if (c.barrier > 0) add(context.getString(R.string.roguelike_combat_barrier, num(c.barrier)) to BARRIER_COLOR)
-            if (c.stoneskinTurns > 0) add(context.getString(R.string.roguelike_combat_stoneskin, c.stoneskinTurns) to STONESKIN_COLOR)
-            if (c.hasteTurns > 0) add(context.getString(R.string.roguelike_combat_haste, c.hasteTurns) to HASTE_COLOR)
-            if (c.hourglassStrikes > 0) add(context.getString(R.string.roguelike_combat_hourglass, c.hourglassStrikes) to HOURGLASS_COLOR)
-            if (c.meteorTurns > 0) add(context.getString(R.string.roguelike_combat_meteor_incoming, c.meteorTurns) to elementColor(Element.FIRE))
-        }
-    }
-
-    private fun drawButtons(canvas: Canvas, c: Combat) {
-        val active = stage == Stage.CHOOSE
-        val hero = c.hero
-        val unlocked = hero.unlockedRelicSlots
-        val archetype = hero.archetype
-        val s = signature
-        for (i in relicBtns.indices) {
-            val relic = hero.relicSlots[i]
-            s[i * 2] = relic?.ordinal ?: -1
-            s[i * 2 + 1] = relic?.let { c.relicCooldowns[it] } ?: 0
-        }
-        s[8] = unlocked; s[9] = archetype?.ordinal ?: -1; s[10] = hero.specialCooldown
-        s[11] = if (archetype == Archetype.NECROMANCER) c.puppetRecallHpCost else 0
-        if (buttonLines.update(s)) buttonLines.set(buttonTexts(c))
-        // Les textes : l'attaque, puis chaque relique (nom, sous-titre), puis le Spécial
-        val texts = buttonLines.texts
-        drawButton(canvas, attackBtn, texts[0], null, active, 0xFF8D2B2B.toInt())
-        for ((i, r) in relicBtns.withIndex()) {
-            val label = texts[1 + i * 2]
-            val sub = texts[2 + i * 2].ifEmpty { null }
-            val relic = hero.relicSlots[i]
-            if (i >= unlocked || relic == null) {
-                drawButton(canvas, r, label, sub, false, 0)
-                continue
-            }
-            val castable = active && c.canCast(relic)
-            drawButton(canvas, r, label, sub, castable, relic.color, RelicArt.icon(relic))
-            gestureArt.drawGlyph(canvas, RelicGesture.of(relic), r, castable, density)
-        }
-        val special = 1 + relicBtns.size * 2
-        drawButton(canvas, specialBtn, texts[special], texts[special + 1],
-            archetype != null && active && c.canUseSpecial(), archetype?.color ?: 0)
-    }
-
-    /** Les libellés des boutons ; un sous-titre vide veut dire « pas de sous-titre ». */
-    private fun buttonTexts(c: Combat): List<Pair<String, Int>> {
-        val hero = c.hero
-        return buildList<Pair<String, Int>> {
-            add(context.getString(R.string.roguelike_combat_attack) to 0)
-            for (i in relicBtns.indices) {
-                val relic = hero.relicSlots[i]
-                when {
-                    // Pas encore ouvert : l'étage qui l'ouvrira
-                    i >= hero.unlockedRelicSlots -> {
-                        add(context.getString(R.string.roguelike_combat_relic_locked) to 0)
-                        add(context.getString(R.string.roguelike_combat_relic_unlock_floor, Hero.RELIC_SLOT_FLOORS[i - 1]) to 0)
-                    }
-                    relic == null -> {
-                        add(context.getString(R.string.roguelike_combat_relic_empty) to 0)
-                        add("" to 0)
-                    }
-                    else -> {
-                        val cd = c.relicCooldowns[relic] ?: 0
-                        add(context.getString(relic.labelRes) to 0)
-                        add((if (cd > 0) context.getString(R.string.roguelike_combat_cooldown, cd) else "") to 0)
-                    }
+                val look = portraitLook?.takeIf { it.matches(c.hero) } ?: art.HeroLook(c.hero, 1).also { portraitLook = it }
+                staged(s, cx + 2f, y + 2f + 28f, clipX0 = x + 2, clipY0 = y + 2, clipX1 = x + cell - 2, clipY1 = y + cell - 2) { st, px, py ->
+                    art.hero(st, look, px, py, DgArt.HeroPose.IDLE, 0f, 0f, true)
                 }
             }
-            val archetype = hero.archetype
-            if (archetype == null) {
-                add(context.getString(R.string.roguelike_combat_special) to 0)
-                add(context.getString(R.string.roguelike_combat_special_locked) to 0)
-            } else {
-                val cd = hero.specialCooldown
-                add(context.getString(archetype.specialRes) to 0)
-                add((if (cd > 0) context.getString(R.string.roguelike_combat_cooldown, cd)
-                    else if (archetype == Archetype.NECROMANCER)
-                        context.getString(R.string.roguelike_combat_puppet_hp_cost, num(c.puppetRecallHpCost))
-                    else context.getString(archetype.labelRes)) to 0)
+            else -> {
+                val body = art.body(c.enemies[actor].type, 1)
+                val h = art.height(body)
+                val foot = if (h >= inner) y + 2f + h + 1f else y + cell - 2f - (inner - h) / 2f
+                pose.t = 0f; pose.seed = 0; pose.stride = 0f; pose.windup = 0f; pose.strike = 0f; pose.hurt = 0f; pose.hp = 1f; pose.mode = 0
+                staged(s, cx, foot, tint = SfPal.CYAN, tintK = if (frozen) .55f else 0f,
+                    clipX0 = x + 2, clipY0 = y + 2, clipX1 = x + cell - 2, clipY1 = y + cell - 2) { st, px, py ->
+                    art.creature(st, body, px, py, pose, false)
+                }
             }
         }
     }
 
-    private fun drawButton(canvas: Canvas, r: RectF, label: String, sub: String?, enabled: Boolean, color: Int,
-        icon: Bitmap? = null) {
-        pFill.color = if (enabled) color else 0xFF2A2A2A.toInt()
-        canvas.drawRoundRect(r, 12f * density, 12f * density, pFill)
-        // L'icône de la relique à gauche ; le texte se centre dans la place qui reste
-        var left = r.left
-        if (icon != null) {
-            val side = min(r.height() * .72f, r.width() * .34f)
-            val pad = (r.height() - side) / 2f
-            iconBounds.set(r.left + pad, r.top + pad, r.left + pad + side, r.top + pad + side)
-            pIcon.alpha = if (enabled) 255 else 110
-            PixelArtIcon.draw(canvas, icon, iconBounds, pIcon, iconDst)
-            left = iconBounds.right
+    // ── Boutons et consigne ─────────────────────────────────────────────────────
+
+    private var attackIcon: SfSprite? = null
+    private var attackIconFor: Equipment? = null
+
+    private fun weaponIcon(hero: Hero): SfSprite {
+        val weapon = hero.equipped[EquipSlot.WEAPON]
+        if (attackIcon == null || attackIconFor !== weapon) {
+            attackIconFor = weapon
+            val name = weapon?.let { "w_${it.base.name.lowercase()}" } ?: "w_sword"
+            attackIcon = if (art.has(name)) art.sheet.rotations16(art.sheet.custom(name, 1))[2] else art.sprite(name)
         }
-        val cx = (left + r.right) / 2f
-        pText.color = if (enabled) Color.WHITE else 0xFF777777.toInt()
-        pText.textSize = 15f * sp
-        // Un nom long rétrécit plutôt que de déborder du bouton
-        val room = r.right - left - 12f * density
-        val tw = pText.measureText(label)
-        if (tw > room) pText.textSize *= room / tw
-        val y = if (sub == null) r.centerY() + 5f * sp else r.centerY() - 2f * sp
-        canvas.drawText(label, cx, y, pText)
-        if (sub != null) {
-            pText.textSize = 11f * sp
-            canvas.drawText(sub, cx, r.centerY() + 15f * sp, pText)
+        return attackIcon!!
+    }
+
+    private fun drawButtons(s: SfScreen, c: Combat) {
+        val active = stage == Stage.CHOOSE
+        val hero = c.hero
+        val archetype = hero.archetype
+        drawButton(s, attackBtn, context.getString(R.string.roguelike_combat_attack), null, active, DANGER, weaponIcon(hero))
+        for ((i, r) in relicBtns.withIndex()) {
+            val relic = hero.relicSlots[i]
+            when {
+                // Pas encore ouvert : l'étage qui l'ouvrira
+                i >= hero.unlockedRelicSlots -> drawButton(s, r, context.getString(R.string.roguelike_combat_relic_locked),
+                    context.getString(R.string.roguelike_combat_relic_unlock_floor, Hero.RELIC_SLOT_FLOORS[i - 1]), false, 0, art.sprite("icon_lock"))
+                relic == null -> drawButton(s, r, context.getString(R.string.roguelike_combat_relic_empty), null, false, 0, null)
+                else -> drawButton(s, r, context.getString(relic.labelRes), null, active && c.canCast(relic),
+                    DgArt.snap(relic.color), art.relicBig(relic), c.relicCooldowns[relic] ?: 0)
+            }
+        }
+        if (archetype == null) drawButton(s, specialBtn, context.getString(R.string.roguelike_combat_special),
+            context.getString(R.string.roguelike_combat_special_locked), false, 0, art.sprite("icon_lock"))
+        else {
+            val sub = if (hero.specialCooldown == 0 && archetype == Archetype.NECROMANCER)
+                context.getString(R.string.roguelike_combat_puppet_hp_cost, num(c.puppetRecallHpCost)) else null
+            drawButton(s, specialBtn, context.getString(archetype.specialRes), sub, active && c.canUseSpecial(),
+                DgArt.snap(archetype.color), art.sprite("icon_star"), hero.specialCooldown)
         }
     }
 
-    private fun drawHint(canvas: Canvas) {
-        val res = when (stage) {
-            Stage.CHOOSE        -> R.string.roguelike_combat_hint_choose
+    /** Un bouton d'action : son icône à gauche (le nombre de tours de recharge par-dessus), son nom à droite. */
+    private fun drawButton(s: SfScreen, r: RectF, label: String, sub: String?, enabled: Boolean, color: Int, icon: SfSprite?, cooldown: Int = 0) {
+        val x = r.left.roundToInt(); val y = r.top.roundToInt(); val w = r.width().roundToInt(); val h = r.height().roundToInt()
+        art.button(s, x, y, w, h, color, enabled)
+        val iconW = if (icon != null) minOf(36, w / 3) else 0
+        if (icon != null) {
+            s.blitC(icon, x + 2 + iconW / 2f, y + h / 2f - 1f)
+            if (!enabled) DgGround.darken(s, x + 2, y + 2, iconW, h - 5, .45f)
+            if (cooldown > 0) art.text(s, cooldown.toString(), x + 2 + iconW / 2, y + h / 2 - 8, SfPal.WHITE, 1, 2)
+        }
+        val room = w - iconW - 8
+        val lines = art.font.wrap(art.clean(label), room).take(2)
+        val ink = if (enabled) SfPal.WHITE else SfPal.GREY
+        val textH = lines.size * 11 + if (sub != null) 11 else 0
+        var ty = y + (h - 3 - textH) / 2 + 1
+        val cx = x + iconW + 4 + room / 2
+        for (line in lines) { s.text(art.font, line, cx, ty, ink, 1, 1, SfPal.BLACK); ty += 11 }
+        if (sub != null) art.text(s, sub, cx, ty, if (enabled) SfPal.CREAM else SfPal.STEEL, 1)
+    }
+
+    private fun drawHint(s: SfScreen, c: Combat) {
+        val text: String
+        var color = SfPal.PALE
+        when (stage) {
+            Stage.CHOOSE -> {
+                // Les états de la cible, en toutes lettres : c'est là qu'on apprend ce que disent les icônes.
+                val e = c.enemies.getOrNull(target)
+                val states = if (e != null && e.alive) statusText(e) else ""
+                if (states.isNotEmpty()) { text = states; color = SfPal.CREAM } else text = context.getString(R.string.roguelike_combat_hint_choose)
+            }
             // Les gestes de reliques se lisent tout seuls : pas de consigne écrite
-            Stage.STRIKE_TIMING -> if (relicGesture != null) return else R.string.roguelike_combat_hint_strike
-            Stage.ENEMY_WINDUP  -> R.string.roguelike_combat_hint_parry
+            Stage.STRIKE_TIMING -> if (relicGesture != null) return else text = context.getString(R.string.roguelike_combat_hint_strike)
+            Stage.ENEMY_WINDUP  -> text = context.getString(R.string.roguelike_combat_hint_parry)
             else -> return
         }
-        if (res != hintRes) { hintRes = res; hintLines = context.getString(res).split('\n') }
-        val lines = hintLines
-        pText.color = 0xFFB0BEC5.toInt()
-        lines.forEachIndexed { index, text ->
-            pText.textSize = 14f * sp
-            val room = hintRoom.coerceAtLeast(1f)
-            val textWidth = pText.measureText(text)
-            if (textWidth > room) pText.textSize *= room / textWidth
-            canvas.drawText(text, hintX, hintY - (lines.lastIndex - index) * 17f * sp, pText)
-        }
+        val single = text.replace('\n', ' ')
+        if (art.width(single) <= hintRoom) art.text(s, single, hintX, hintY + if (landscape) 0 else 5, color, 1)
+        else art.paragraph(s, single, hintX - hintRoom / 2, hintY, hintRoom, color, 1)
     }
 
-    private fun drawStrikeBar(canvas: Canvas) {
+    private fun statusText(e: Enemy): String = buildList {
+        add(context.getString(e.type.labelRes))
+        if (e.burnTurns > 0) add(context.getString(R.string.roguelike_combat_burning, e.burnTurns))
+        if (e.poisonTurns > 0) add(context.getString(R.string.roguelike_combat_poisoned, e.poisonTurns))
+        if (e.frozen) add(context.getString(R.string.roguelike_combat_frozen))
+        if (e.paralyzedTurns > 0) add(context.getString(R.string.roguelike_combat_paralyzed, e.paralyzedTurns))
+        if (e.breachedTurns > 0) add(context.getString(R.string.roguelike_combat_breached, e.breachedTurns))
+        if (e.fracturedTurns > 0) add(context.getString(R.string.roguelike_combat_fractured, e.fracturedTurns))
+        if (e.weakenedTurns > 0) add(context.getString(R.string.roguelike_combat_weakened, e.weakenedTurns))
+        if (e.blindedTurns > 0) add(context.getString(R.string.roguelike_combat_blinded, e.blindedTurns))
+        if (e.marked) add(context.getString(R.string.roguelike_combat_marked))
+        if (e.bleedTurns > 0) add(context.getString(R.string.roguelike_combat_bleeding, e.bleedTurns))
+        if (e.charmed) add(context.getString(R.string.roguelike_combat_charmed))
+        if (e.enraged) add(context.getString(R.string.roguelike_combat_rage_status, e.rageTurns))
+        if (e.frightened) add(context.getString(R.string.roguelike_combat_frightened))
+        if (e.fragile) add(context.getString(R.string.roguelike_combat_fragile))
+        when (e.elementMark) {
+            Element.FIRE -> add(context.getString(R.string.roguelike_combat_mark_fire))
+            Element.ICE -> add(context.getString(R.string.roguelike_combat_mark_ice))
+            Element.LIGHTNING -> add(context.getString(R.string.roguelike_combat_mark_lightning))
+            else -> {}
+        }
+        if (e.slowed) add(context.getString(R.string.roguelike_combat_slowed, kotlin.math.ceil(e.slowTime).toInt()))
+    }.let { if (it.size <= 1) "" else it.joinToString(" • ") }
+
+    // ── Barre de frappe et anneau de parade ─────────────────────────────────────
+
+    private fun drawStrikeBar(s: SfScreen) {
         val horizontal = swipeDirection.dy != 0
-        val b = if (horizontal) strikeBar else actorRect.apply { set(
-            strikeBar.centerX() - strikeBar.height() / 2f,
-            strikeBar.centerY() - strikeBar.width() / 2f,
-            strikeBar.centerX() + strikeBar.height() / 2f,
-            strikeBar.centerY() + strikeBar.width() / 2f,
-        ) }
-        val cr = min(b.width(), b.height()) / 2f
-        DungeonTimingShadow.draw(canvas, b.left, b.top, b.right, b.bottom, cr, density)
-        pFill.color = 0xFF263238.toInt(); canvas.drawRoundRect(b, cr, cr, pFill)
-        fun along(p: Float) = if (horizontal) b.left + b.width() * p else b.top + b.height() * p
-        val goodL = along(STRIKE_CENTER - strikeGood())
-        val goodR = along(STRIKE_CENTER + strikeGood())
-        pFill.color = 0xFF7CB342.toInt()
-        if (horizontal) canvas.drawRoundRect(goodL, b.top, goodR, b.bottom, cr, cr, pFill)
-        else canvas.drawRoundRect(b.left, goodL, b.right, goodR, cr, cr, pFill)
-        val perfL = along(STRIKE_CENTER - strikePerfect())
-        val perfR = along(STRIKE_CENTER + strikePerfect())
-        if (horizontal) DungeonTimingShadow.draw(canvas, perfL, b.top - 3f * density, perfR, b.bottom + 3f * density, cr, density)
-        else DungeonTimingShadow.draw(canvas, b.left - 3f * density, perfL, b.right + 3f * density, perfR, cr, density)
-        pFill.color = 0xFFE53935.toInt()
-        if (horizontal) canvas.drawRoundRect(perfL, b.top - 3f * density, perfR, b.bottom + 3f * density, cr, cr, pFill)
-        else canvas.drawRoundRect(b.left - 3f * density, perfL, b.right + 3f * density, perfR, cr, cr, pFill)
-        val cursor = along((elapsed().toFloat() / strikeMs()).coerceIn(0f, 1f))
-        if (horizontal) DungeonTimingShadow.draw(canvas, cursor - 3f * density, b.top - 8f * density, cursor + 3f * density, b.bottom + 8f * density, 0f, density)
-        else DungeonTimingShadow.draw(canvas, b.left - 8f * density, cursor - 3f * density, b.right + 8f * density, cursor + 3f * density, 0f, density)
-        pFill.color = Color.WHITE
-        if (horizontal) canvas.drawRect(cursor - 3f * density, b.top - 8f * density, cursor + 3f * density, b.bottom + 8f * density, pFill)
-        else canvas.drawRect(b.left - 8f * density, cursor - 3f * density, b.right + 8f * density, cursor + 3f * density, pFill)
-        drawSwipeArrow(canvas, if (horizontal) along(STRIKE_CENTER) else b.centerX(), if (horizontal) b.centerY() else along(STRIKE_CENTER))
-    }
-
-    /** Flèche positionnée sur la fenêtre de timing : verticale ou pivotée comme le croquis. */
-    private fun drawSwipeArrow(canvas: Canvas, x: Float, y: Float) {
-        val d = 26f * density
-        val head = 11f * density
-        val dx = swipeDirection.dx.toFloat(); val dy = swipeDirection.dy.toFloat()
-        pStroke.strokeCap = Paint.Cap.ROUND; pStroke.strokeJoin = Paint.Join.ROUND
-        fun drawArrow() {
-            canvas.drawLine(x - dx * d, y - dy * d, x + dx * d, y + dy * d, pStroke)
-            canvas.drawLine(x + dx * d, y + dy * d, x + dx * (d - head) - dy * head, y + dy * (d - head) + dx * head, pStroke)
-            canvas.drawLine(x + dx * d, y + dy * d, x + dx * (d - head) + dy * head, y + dy * (d - head) - dx * head, pStroke)
+        val cx = strikeBar.centerX(); val cy = strikeBar.centerY()
+        val length = strikeBar.width(); val thick = 14
+        val x0 = (if (horizontal) cx - length / 2f else cx - thick / 2f).roundToInt()
+        val y0 = (if (horizontal) cy - thick / 2f else cy - length / 2f).roundToInt()
+        fun span(from: Float, to: Float, grow: Int, color: Int) {
+            val a = (length * from).roundToInt(); val b = (length * to).roundToInt()
+            if (horizontal) s.rect(x0 + a, y0 - grow, b - a, thick + grow * 2, color) else s.rect(x0 - grow, y0 + a, thick + grow * 2, b - a, color)
         }
-        // Dessiner tout le contour avant le vert évite les raccords sombres dans la pointe.
-        pStroke.color = 0xFF111729.toInt(); pStroke.strokeWidth = 8f * density
-        drawArrow()
-        pStroke.color = 0xFF43C06B.toInt(); pStroke.strokeWidth = 4f * density
-        drawArrow()
-        pStroke.strokeCap = Paint.Cap.BUTT; pStroke.strokeJoin = Paint.Join.MITER
+        span(-.012f, 1.012f, 2, SfPal.BLACK)
+        span(0f, 1f, 0, SfPal.SLATE)
+        span(STRIKE_CENTER - strikeGood(), STRIKE_CENTER + strikeGood(), 0, SfPal.GREEN)
+        span(STRIKE_CENTER - strikePerfect(), STRIKE_CENTER + strikePerfect(), 3, SfPal.BLACK)
+        span(STRIKE_CENTER - strikePerfect(), STRIKE_CENTER + strikePerfect(), 2, SfPal.YELLOW)
+        val p = (elapsed().toFloat() / strikeMs()).coerceIn(0f, 1f)
+        span(p - .012f, p + .012f, 6, SfPal.BLACK)
+        span(p - .006f, p + .006f, 5, SfPal.WHITE)
+        // La flèche du glisser, posée sur la zone.
+        val ax = if (horizontal) x0 + length * STRIKE_CENTER else cx
+        val ay = if (horizontal) cy else y0 + length * STRIKE_CENTER
+        arrow(s, ax, ay, swipeDirection.dx, swipeDirection.dy, 26, SfPal.LIME)
     }
 
-    /** Geste de parade d'origine : toucher quand les deux cercles coïncident. */
-    private fun drawParryRing(canvas: Canvas) {
+    /** Une grosse flèche en pixels, centrée, qui pointe dans une des quatre directions. */
+    private fun arrow(s: SfScreen, cx: Float, cy: Float, dx: Int, dy: Int, length: Int, color: Int) {
+        for (pass in 0..1) {
+            val grow = if (pass == 0) 1 else 0; val col = if (pass == 0) SfPal.BLACK else color
+            for (i in -length / 2..length / 2) {
+                // La hampe, puis la tête qui s'élargit vers l'arrière.
+                val head = length / 2 - i
+                val half = if (head < 9) head else 2
+                val x = cx + dx * i; val y = cy + dy * i
+                if (dx != 0) s.rect(x.roundToInt() - grow, (y - half).roundToInt() - grow, 1 + grow * 2, half * 2 + 1 + grow * 2, col)
+                else s.rect((x - half).roundToInt() - grow, y.roundToInt() - grow, half * 2 + 1 + grow * 2, 1 + grow * 2, col)
+            }
+        }
+    }
+
+    private fun arc(s: SfScreen, cx: Float, cy: Float, r: Float, startDeg: Float, sweepDeg: Float, color: Int, thick: Int = 2) {
+        if (sweepDeg <= 0f || r <= 0f) return
+        val steps = (r * Math.toRadians(sweepDeg.toDouble()) * 1.4).toInt().coerceAtLeast(1)
+        for (i in 0..steps) {
+            val a = Math.toRadians((startDeg + sweepDeg * i / steps).toDouble())
+            val x = cx + cos(a).toFloat() * r; val y = cy + sin(a).toFloat() * r
+            if (thick <= 1) s.px(x.roundToInt(), y.roundToInt(), color)
+            else s.rect((x - thick / 2f).roundToInt(), (y - thick / 2f).roundToInt(), thick, thick, color)
+        }
+    }
+
+    /** Geste de parade : toucher quand le cercle qui se referme rejoint le cercle blanc. */
+    private fun drawParryRing(s: SfScreen) {
         val cx = ringX; val cy = ringY
-        val inner = heroRect.width() * 0.62f
+        val inner = 24f
         val p = elapsed().toFloat() / windupMs()
-        // Même taille et approche qu'à l'origine. Après la cible, le cercle continue
-        // sans rayon négatif ni arrêt, même avec une fenêtre de parade très longue.
-        val radius = inner * if (p <= 1f) 1f + 2.2f * (1f - p)
-            else kotlin.math.exp(-2.2f * (p - 1f))
+        // Après la cible, le cercle continue de se refermer, sans rayon négatif ni arrêt.
+        val radius = inner * if (p <= 1f) 1f + 2.2f * (1f - p) else kotlin.math.exp(-2.2f * (p - 1f))
         // Les bandes montrent les mêmes tolérances que la reconnaissance du geste.
         fun band(window: Int, color: Int) {
             val fraction = window.toFloat() / windupMs()
-            val outer = inner * (1f + 2.2f * fraction)
-            val inside = inner * kotlin.math.exp(-2.2f * fraction)
-            pStroke.color = color
-            pStroke.strokeWidth = outer - inside
-            canvas.drawCircle(cx, cy, (outer + inside) / 2f, pStroke)
+            val outer = inner * (1f + 2.2f * fraction); val inside = inner * kotlin.math.exp(-2.2f * fraction)
+            var r = inside
+            while (r <= outer) { s.ring(cx, cy, r, color, dotted = true); r += 2f }
         }
-        band(goodWindow(), 0x304CAF50)
-        band(perfectWindow(), 0x50FFD54F)
-        // Sous le blanc, un trait plus large laisse 1 dp de noir de chaque côté.
-        pStroke.strokeWidth = 5f * density
-        pStroke.color = Color.BLACK
-        canvas.drawCircle(cx, cy, inner, pStroke)
-        pStroke.strokeWidth = 3f * density
-        pStroke.color = Color.WHITE
-        canvas.drawCircle(cx, cy, inner, pStroke)
-        pStroke.strokeWidth = 5f * density
-        pStroke.color = when (parry) { Timing.PERFECT -> 0xFFFFD54F.toInt(); Timing.GOOD -> 0xFF81D4FA.toInt(); Timing.MISS -> 0xFF616161.toInt(); null -> 0xFFEF5350.toInt() }
-        canvas.drawCircle(cx, cy, radius, pStroke)
+        band(goodWindow(), SfPal.of('e'))
+        band(perfectWindow(), SfPal.YELLOW)
+        arc(s, cx, cy, inner, 0f, 360f, SfPal.BLACK, 4)
+        arc(s, cx, cy, inner, 0f, 360f, SfPal.WHITE, 2)
+        val color = when (parry) { Timing.PERFECT -> SfPal.YELLOW; Timing.GOOD -> SfPal.SKY; Timing.MISS -> SfPal.GREY; null -> SfPal.FLAME }
+        arc(s, cx, cy, radius, 0f, 360f, SfPal.BLACK, 5)
+        arc(s, cx, cy, radius, 0f, 360f, color, 3)
     }
 
-    private fun drawFloaters(canvas: Canvas) {
-        val now = now()
-        floaters.removeAll { now - it.start > FLOAT_MS }
+    // ── Gestes de reliques ──────────────────────────────────────────────────────
+
+    /** La couleur de ce qu'on fabrique, selon la jauge : [weak] tant qu'on n'est pas dans la zone. */
+    private fun levelColor(level: Float, center: Float, good: Float, perfect: Float, weak: Int): Int = when {
+        level > center + good -> SfPal.FLAME
+        perfect > 0f && level >= center - perfect -> SfPal.WHITE
+        level >= center - good -> SfPal.YELLOW
+        else -> weak
+    }
+
+    /**
+     * La jauge autour d'un viseur de rayon [r] : piste sombre, zone verte, zone dorée (si
+     * [perfect] > 0), le remplissage depuis midi, et le trait blanc au milieu de la zone.
+     */
+    private fun gaugeRing(s: SfScreen, x: Float, y: Float, r: Float, level: Float, center: Float, good: Float, perfect: Float, color: Int) {
+        val gr = r + 6f
+        fun angle(f: Float) = -90f + 360f * f
+        arc(s, x, y, gr, 0f, 360f, SfPal.BLACK, 7)
+        arc(s, x, y, gr, 0f, 360f, SfPal.SLATE, 5)
+        arc(s, x, y, gr, angle(center - good), 720f * good, SfPal.GREEN, 5)
+        if (perfect > 0f) arc(s, x, y, gr, angle(center - perfect), 720f * perfect, SfPal.YELLOW, 5)
+        if (level > 0f) arc(s, x, y, gr, -90f, 360f * level.coerceAtMost(1f), color, 2)
+        val mid = Math.toRadians(angle(center).toDouble())
+        val mx = cos(mid).toFloat(); val my = sin(mid).toFloat()
+        s.line((x + mx * (gr - 5f)).roundToInt(), (y + my * (gr - 5f)).roundToInt(), (x + mx * (gr + 5f)).roundToInt(), (y + my * (gr + 5f)).roundToInt(), SfPal.WHITE)
+    }
+
+    /** Le cercle du viseur : blanc, ou allumé (jaune, plus épais). */
+    private fun reticle(s: SfScreen, x: Float, y: Float, r: Float, lit: Boolean) {
+        arc(s, x, y, r, 0f, 360f, SfPal.BLACK, if (lit) 4 else 3)
+        arc(s, x, y, r, 0f, 360f, if (lit) SfPal.YELLOW else SfPal.WHITE, if (lit) 2 else 1)
+    }
+
+    /** Là où poser le doigt : un cercle blanc qui bat, un point au milieu. */
+    private fun beacon(s: SfScreen, x: Float, y: Float, t: Float, dot: Int = SfPal.YELLOW) {
+        val beat = 10f + 2f * sin(t / 120f)
+        arc(s, x, y, beat, 0f, 360f, SfPal.BLACK, 3); arc(s, x, y, beat, 0f, 360f, SfPal.WHITE, 1)
+        s.disc(x, y, 4f, SfPal.BLACK); s.disc(x, y, 3f, dot)
+    }
+
+    private fun drawGesture(s: SfScreen, gesture: TouchGesture, t: Float) {
+        when (gesture) {
+            is DrawGesture -> {
+                // L'éclair dessiné crépite et change de couleur avec la jauge.
+                val color = levelColor(gesture.gauge, gesture.center, gesture.good, gesture.perfect, SfPal.SKY)
+                gaugeRing(s, gesture.targetX, gesture.targetY, gesture.targetRadius, gesture.gauge, gesture.center, gesture.good, gesture.perfect, color)
+                reticle(s, gesture.targetX, gesture.targetY, gesture.targetRadius, gesture.onTarget)
+                if (!gesture.started) { beacon(s, gesture.startX, gesture.startY, t); return }
+                val frame = (t / 55f).toInt()
+                val count = gesture.tracedCount
+                fun x(i: Int) = gesture.traced[i * 2] + if (i == 0) 0f else sin(i * 12.9898f + frame * 7.13f) * 1.5f
+                fun y(i: Int) = gesture.traced[i * 2 + 1] + if (i == 0) 0f else cos(i * 4.1414f + frame * 3.71f) * 1.5f
+                for (i in 1..count) {
+                    val x0 = x(i - 1).roundToInt(); val y0 = y(i - 1).roundToInt()
+                    // Le dernier bout rejoint le doigt, qui a pu bouger depuis le dernier point gardé
+                    val x1 = (if (i == count) gesture.fingerX else x(i)).roundToInt(); val y1 = (if (i == count) gesture.fingerY else y(i)).roundToInt()
+                    s.line(x0, y0 - 1, x1, y1 - 1, color); s.line(x0, y0 + 1, x1, y1 + 1, color); s.line(x0, y0, x1, y1, SfPal.WHITE)
+                }
+                s.disc(gesture.fingerX, gesture.fingerY, 4f, color)
+            }
+            is ChargeGesture -> {
+                // La flamme monte sur le héros tant que le doigt tient ; chaque cible porte la jauge.
+                val level = gesture.gauge(t)
+                val color = levelColor(level, gesture.center, gesture.good, gesture.perfect, SfPal.ORANGE)
+                val ready = level >= gesture.center - gesture.good && level <= gesture.center + gesture.good
+                for (i in 0 until gesture.targets.size / 3) {
+                    val x = gesture.targets[i * 3]; val y = gesture.targets[i * 3 + 1]; val r = gesture.targets[i * 3 + 2]
+                    gaugeRing(s, x, y, r, level, gesture.center, gesture.good, gesture.perfect, color)
+                    reticle(s, x, y, r, ready)
+                }
+                if (!gesture.holding) { beacon(s, gesture.heroX, gesture.heroY, t, SfPal.ORANGE); return }
+                val wild = level > gesture.center + gesture.good
+                val flicker = sin(t / (if (wild) 35f else 70f)) * (if (wild) 2f else 1f)
+                val size = 6f + 16f * level.coerceAtMost(1f) + flicker
+                s.disc(gesture.heroX, gesture.heroY, size + 1f, SfPal.BLACK)
+                s.disc(gesture.heroX, gesture.heroY, size, if (wild) SfPal.RED else SfPal.FLAME)
+                s.disc(gesture.heroX, gesture.heroY - size * .15f, size * .66f, if (wild) SfPal.FLAME else SfPal.ORANGE)
+                s.disc(gesture.heroX, gesture.heroY - size * .25f, size * .33f, SfPal.CREAM)
+                if (ready && gesture.targets.size >= 2) {
+                    // La flèche du lancer, du héros vers la (première) cible
+                    val dx = gesture.targets[0] - gesture.heroX; val dy = gesture.targets[1] - gesture.heroY
+                    val len = hypot(dx, dy).coerceAtLeast(1f)
+                    val ux = dx / len; val uy = dy / len
+                    for (i in 0 until 5) orb(s, gesture.heroX + ux * (size + 8f + i * 7f), gesture.heroY + uy * (size + 8f + i * 7f), SfPal.YELLOW, if (i == 4) 3.5f else 2f)
+                }
+            }
+            is FreezeGesture -> {
+                // Le givre pousse autour du doigt immobile ; quand il bouge, un anneau s'échappe : ça a fondu.
+                val level = gesture.gauge(t)
+                val color = levelColor(level, gesture.center, gesture.good, gesture.perfect, SfPal.SKY)
+                gaugeRing(s, gesture.targetX, gesture.targetY, gesture.targetRadius, level, gesture.center, gesture.good, gesture.perfect, color)
+                reticle(s, gesture.targetX, gesture.targetY, gesture.targetRadius, gesture.pressed)
+                if (!gesture.pressed) { beacon(s, gesture.targetX, gesture.targetY, t, SfPal.SKY); return }
+                val melt = t - gesture.meltedAt
+                if (gesture.meltedAt >= 0f && melt in 0f..300f) s.ring(gesture.anchorX, gesture.anchorY, 8f + melt / 12f, SfPal.SKY)
+                if (level <= 0f) return
+                val x = if (gesture.onHero) gesture.targetX else gesture.anchorX
+                val y = if (gesture.onHero) gesture.targetY else gesture.anchorY
+                val needles = (level.coerceAtMost(1f) * 12f).toInt()
+                for (i in 0 until needles) {
+                    val a = i * 2.39996f   // l'angle d'or : les aiguilles se répartissent sans se chevaucher
+                    val outer = 9f + 14f * level.coerceAtMost(1f) + (i % 3) * 2f
+                    s.line((x + cos(a) * 5f).roundToInt(), (y + sin(a) * 5f).roundToInt(), (x + cos(a) * outer).roundToInt(), (y + sin(a) * outer).roundToInt(), color)
+                }
+                s.disc(x, y, 4f, SfPal.CYAN); s.disc(x, y, 2f, SfPal.WHITE)
+            }
+            is DoseGesture -> {
+                // La jauge monte à chaque dose et redescend seule ; seule la zone verte compte.
+                val level = gesture.gauge(t)
+                val inZone = level >= gesture.center - gesture.good && level <= gesture.center + gesture.good
+                val color = if (level > gesture.center + gesture.good) SfPal.FLAME else if (inZone) SfPal.WHITE else SfPal.GREY
+                gaugeRing(s, gesture.targetX, gesture.targetY, gesture.targetRadius, level, gesture.center, gesture.good, 0f, color)
+                reticle(s, gesture.targetX, gesture.targetY, gesture.targetRadius, inZone)
+                if (gesture.firstAt < 0f) { beacon(s, gesture.targetX, gesture.targetY, t, SfPal.LIME); return }
+                // Le temps compté, qui fond à l'intérieur du viseur
+                val counting = (t - gesture.firstAt - gesture.warmupMs) / (gesture.durationMs - gesture.warmupMs)
+                arc(s, gesture.targetX, gesture.targetY, gesture.targetRadius - 4f, -90f, 360f * (1f - counting.coerceIn(0f, 1f)),
+                    if (counting < 0f) SfPal.GREY else SfPal.WHITE, 2)
+                // Les bulles des dernières doses
+                for (i in gesture.doseTimes.indices) {
+                    val age = t - gesture.doseTimes[i]
+                    if (gesture.doseTimes[i] < 0f || age !in 0f..600f) continue
+                    val k = age / 600f
+                    orb(s, gesture.targetX + sin(i * 2.3f) * gesture.targetRadius * .5f, gesture.targetY - k * 24f, SfPal.LIME, 2f + k * 2f)
+                }
+            }
+            is DialGesture -> {
+                // Le cadran : la zone à toucher et l'aiguille qui tourne vers elle.
+                val x = gesture.targetX; val y = gesture.targetY
+                val gr = gesture.targetRadius + 6f
+                arc(s, x, y, gr, 0f, 360f, SfPal.BLACK, 7); arc(s, x, y, gr, 0f, 360f, SfPal.SLATE, 5)
+                val needle = gesture.needle(t)
+                val playing = gesture.result == null && gesture.zone < gesture.grades.size
+                // Deux ou trois petits repères annoncent le nombre de touches, même avant la première.
+                for (i in gesture.grades.indices) {
+                    val col = when (gesture.grades[i]) { Timing.PERFECT -> SfPal.YELLOW; Timing.GOOD -> SfPal.LIME; Timing.MISS -> SfPal.FLAME; null -> SfPal.PALE }
+                    val px = x + (i - (gesture.grades.size - 1) / 2f) * 9f
+                    s.disc(px, y + gr + 10f, 3f, SfPal.BLACK); s.disc(px, y + gr + 10f, 2f, col)
+                }
+                if (playing) {
+                    arc(s, x, y, gr, gesture.zoneAngle - gesture.goodDeg, 2f * gesture.goodDeg, SfPal.GREEN, 5)
+                    arc(s, x, y, gr, gesture.zoneAngle - gesture.perfectDeg, 2f * gesture.perfectDeg, SfPal.YELLOW, 5)
+                }
+                // Les marques des zones jouées
+                for (i in 0 until gesture.zone) {
+                    val a = Math.toRadians(gesture.playedAt[i].toDouble())
+                    s.disc(x + cos(a).toFloat() * gr, y + sin(a).toFloat() * gr, 2.5f,
+                        when (gesture.grades[i]) { Timing.PERFECT -> SfPal.YELLOW; Timing.GOOD -> SfPal.LIME; else -> SfPal.GREY })
+                }
+                val inZone = playing && abs(needle - gesture.zoneAngle) <= gesture.goodDeg
+                reticle(s, x, y, gesture.targetRadius, inZone)
+                if (!playing) return
+                // La traînée, derrière l'aiguille
+                arc(s, x, y, gr, if (gesture.direction > 0f) needle - 28f else needle, 28f, SfPal.CREAM, 2)
+                val a = Math.toRadians(needle.toDouble())
+                orb(s, x + cos(a).toFloat() * gr, y + sin(a).toFloat() * gr, if (inZone) SfPal.WHITE else SfPal.YELLOW, 4f)
+            }
+            is WaveGesture -> {
+                // Une onde s'élargit sur le héros ; relâcher dans la zone verte ou dorée du cercle.
+                val level = gesture.gauge(t)
+                val color = levelColor(level, gesture.center, gesture.good, gesture.perfect, SfPal.ORANGE)
+                gaugeRing(s, gesture.heroX, gesture.heroY, gesture.radius, level, gesture.center, gesture.good, gesture.perfect, color)
+                if (!gesture.holding) { beacon(s, gesture.heroX, gesture.heroY, t); return }
+                val reach = gesture.radius * (level / gesture.center).coerceAtMost(1.4f)
+                arc(s, gesture.heroX, gesture.heroY, reach, 0f, 360f, color, 2)
+                s.ring(gesture.heroX, gesture.heroY, reach * .65f, color, dotted = true)
+            }
+            is HourglassGesture -> drawHourglass(s, gesture, t)
+        }
+    }
+
+    /** Grand sablier à retourner : armature, verre, et le sable qui coule une fois retourné. */
+    private fun drawHourglass(s: SfScreen, g: HourglassGesture, t: Float) {
+        DgGround.darken(s, 0, sceneTop, vw, sceneBottom - sceneTop, .4f)
+        val x = g.centerX; val y = g.centerY; val r = g.radius
+        val a = Math.toRadians(g.displayedRotation(t).toDouble())
+        val ca = cos(a).toFloat(); val sa = sin(a).toFloat()
+        val w = r * .5f; val h = r * .85f
+        fun px(u: Float, v: Float) = (x + u * ca - v * sa).roundToInt()
+        fun py(u: Float, v: Float) = (y + u * sa + v * ca).roundToInt()
+        fun seg(u0: Float, v0: Float, u1: Float, v1: Float, color: Int) {
+            s.line(px(u0, v0), py(u0, v0), px(u1, v1), py(u1, v1), color)
+            s.line(px(u0, v0) + 1, py(u0, v0), px(u1, v1) + 1, py(u1, v1), color)
+        }
+        // Le sable : un tas en bas (dans le repère du sablier), qui passe en haut après le retournement.
+        val drained = (g.sandTime(t) / 5000f).coerceIn(0f, 1f)
+        var v = h * (.45f + .55f * drained)
+        while (v < h) { val half = w * (v / h); seg(-half + 2f, v, half - 2f, v, SfPal.YELLOW); v += 1.5f }
+        if (g.sandTime(t) > 0f) {
+            var u = -h
+            while (u < -h + h * .55f * drained) { val half = w * (-u / h); seg(-half + 2f, u, half - 2f, u, SfPal.YELLOW); u += 1.5f }
+            for (i in 0 until 8) { val fall = (g.sandTime(t) / 600f + i / 8f) % 1f; s.px(px(0f, h * .4f - fall * h * 1.3f), py(0f, h * .4f - fall * h * 1.3f), SfPal.CREAM) }
+        }
+        // Le verre et l'armature.
+        seg(-w, -h, 0f, 0f, SfPal.CYAN); seg(w, -h, 0f, 0f, SfPal.CYAN); seg(-w, h, 0f, 0f, SfPal.CYAN); seg(w, h, 0f, 0f, SfPal.CYAN)
+        for (k in 0..3) { seg(-w - 5f, -h - k, w + 5f, -h - k, SfPal.of('q')); seg(-w - 5f, h + k, w + 5f, h + k, SfPal.of('q')) }
+        if (!g.flipped) {
+            // Flèche courbe autour du sablier : tourner, dans l'un ou l'autre sens.
+            arc(s, x, y, r * 1.15f, -55f, 230f, SfPal.YELLOW, 2)
+            beacon(s, x + r * 1.15f, y, t)
+        }
+    }
+
+    // ── Textes qui s'envolent, bandeau, début et fin ────────────────────────────
+
+    private fun drawFloaters(s: SfScreen, time: Long) {
+        floaters.removeAll { time - it.start > FLOAT_MS }
         for (f in floaters) {
-            val p = (now - f.start).toFloat() / FLOAT_MS
-            pText.textSize = (if (f.big) 30f else 22f) * sp
-            pText.color = f.color
-            pText.alpha = ((1f - p) * 255).toInt().coerceIn(0, 255)
-            canvas.drawText(f.text, f.x, f.y - p * 50f * density, pText)
-            pText.alpha = 255
+            val p = (time - f.start).toFloat() / FLOAT_MS
+            // Les dernières images clignotent : le texte s'efface sans fondu.
+            if (p > .85f && (time / 40) % 2 == 0L) continue
+            val number = f.text.firstOrNull()?.let { it.isDigit() || it == '-' || it == '+' || it == '−' } == true
+            var scale = if (number) (if (f.big) 3 else 2) else (if (f.big) 2 else 1)
+            while (scale > 1 && art.width(f.text, scale) > vw - 8) scale--
+            val half = art.width(f.text, scale) / 2
+            // Un petit rebond au départ, puis la montée.
+            val pop = if (p < .12f) (1f - p / .12f) * 6f else 0f
+            val x = f.x.roundToInt().coerceIn(half + 3, vw - half - 3)
+            art.text(s, f.text, x, (f.y - p * 26f + pop).roundToInt() - 4 * scale, DgArt.snap(f.color), 1, scale)
         }
     }
 
-    private fun drawBanner(canvas: Canvas) {
+    private fun drawBanner(s: SfScreen, time: Long) {
         val text = banner ?: return
-        val age = now() - bannerStart
+        val age = time - bannerStart
         if (age > FLOAT_MS) { banner = null; return }
-        pText.textSize = 26f * sp; pText.color = bannerColor
-        pText.alpha = ((1f - age.toFloat() / FLOAT_MS) * 255).toInt().coerceIn(0, 255)
-        canvas.drawText(text, sceneRect.centerX(), height * 0.42f, pText)
-        pText.alpha = 255
+        if (age > FLOAT_MS * .85f && (time / 40) % 2 == 0L) return
+        art.fit(s, text, vw / 2, sceneTop + 14, vw - 12, DgArt.snap(bannerColor))
     }
 
-    private fun drawIntro(canvas: Canvas) {
+    private fun drawIntro(s: SfScreen) {
         val p = (elapsed().toFloat() / INTRO_MS).coerceIn(0f, 1f)
-        pOverlay.alpha = ((1f - p) * 204).toInt()
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), pOverlay)
-        pOverlay.alpha = 204
-        pText.textSize = 32f * sp; pText.color = 0xFFFF7043.toInt()
+        DgGround.darken(s, 0, 0, vw, vh, .25f + .75f * p)
         val c = combat
         val res = if (c != null && c.ambush) R.string.roguelike_combat_ambush else R.string.roguelike_combat_start
-        canvas.drawText(context.getString(res), width / 2f, height * 0.40f, pText)
+        val text = context.getString(res)
+        val scale = if (art.width(text, 3) <= vw - 12) 3 else 2
+        art.text(s, text, vw / 2 + ((1f - p) * (1f - p) * -vw * .5f).toInt(), (sceneTop + sceneBottom) / 2 - 12, SfPal.FLAME, 1, scale)
     }
 
-    private fun drawEndPanel(canvas: Canvas, c: Combat) {
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), pOverlay)
-        val cx = width / 2f; var y = height * 0.35f
+    private fun drawEndPanel(s: SfScreen, c: Combat, time: Long) {
+        DgGround.darken(s, 0, 0, vw, vh, .3f)
+        val cx = vw / 2; var y = (vh * .26f).toInt()
         if (c.phase == CombatPhase.VICTORY) {
             val r = c.rewards ?: return
-            pText.textSize = 34f * sp; pText.color = 0xFFFFD54F.toInt()
-            canvas.drawText(context.getString(R.string.roguelike_combat_victory), cx, y, pText)
-            pText.textSize = 18f * sp; pText.color = Color.WHITE
-            y += 50f * sp
-            canvas.drawText(context.getString(R.string.roguelike_combat_reward_gold, num(r.gold)), cx, y, pText)
+            art.fit(s, context.getString(R.string.roguelike_combat_victory), cx, y, vw - 16, SfPal.YELLOW, 3)
+            y += 44
+            art.fit(s, context.getString(R.string.roguelike_combat_reward_gold, num(r.gold)), cx, y, vw - 16, SfPal.WHITE)
+            y += 26
             if (r.equipment.isNotEmpty()) {
-                y += 30f * sp
-                pText.color = 0xFF81D4FA.toInt()
-                canvas.drawText(context.resources.getQuantityString(R.plurals.roguelike_combat_reward_items, r.equipment.size, r.equipment.size), cx, y, pText)
+                art.text(s, context.resources.getQuantityString(R.plurals.roguelike_combat_reward_items, r.equipment.size, r.equipment.size), cx, y, SfPal.SKY, 1)
+                y += 16
+                // Le butin, en images.
+                val shown = r.equipment.take(6)
+                var x = cx - shown.size * 28 + 2
+                for (item in shown) {
+                    art.panel(s, x, y, 52, 52, DgArt.rarity(item), SfPal.BLACK)
+                    s.blitC(art.itemSprite(item, 2), x + 26f, y + 26f)
+                    x += 56
+                }
             }
-        } else {
-            pText.textSize = 34f * sp; pText.color = 0xFFEF5350.toInt()
-            canvas.drawText(context.getString(R.string.roguelike_death_title), cx, y, pText)
-        }
-        pText.textSize = 14f * sp; pText.color = 0xFFB0BEC5.toInt()
-        canvas.drawText(context.getString(R.string.roguelike_combat_tap_continue), cx, height * 0.70f, pText)
+        } else art.fit(s, context.getString(R.string.roguelike_death_title), cx, y, vw - 16, SfPal.RED, 3)
+        if ((time / 450) % 2 == 0L) art.text(s, context.getString(R.string.roguelike_combat_tap_continue), cx, (vh * .74f).toInt(), SfPal.PALE, 1)
     }
 
     // ── Toucher ─────────────────────────────────────────────────────────────────
@@ -1620,12 +1756,12 @@ class CombatView @JvmOverloads constructor(
             else -> Timing.MISS
         }
         if (doubleSwipe && swipeFirst == null) {
-            // Premier swipe noté : la barre repart aussitôt dans une autre direction ; il faut lever le doigt (gestureConsumed reste vrai jusqu'au prochain appui)
+            // Premier glisser noté : la barre repart aussitôt dans une autre direction ; il faut lever le doigt (gestureConsumed reste vrai jusqu'au prochain appui)
             swipeFirst = timing
             enter(Stage.STRIKE_TIMING)
             return
         }
-        // Les deux swipes comptent : le moins bon donne la note
+        // Les deux glissers comptent : le moins bon donne la note
         val first = swipeFirst
         swipeFirst = null
         resolveStrike(if (first != null) minOf(first, timing) else timing)
@@ -1638,12 +1774,13 @@ class CombatView @JvmOverloads constructor(
             relicGestureTouch(gesture, event)
             return true
         }
+        val x = vx(event.x); val y = vy(event.y)
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                downX = event.x; downY = event.y
+                downX = x; downY = y
                 gestureConsumed = false
                 gestureStage = stage
-                if (stage == Stage.CHOOSE) setPreview(previewAt(c, event.x, event.y))
+                if (stage == Stage.CHOOSE) setPreview(previewAt(c, x, y))
                 // La parade se joue à l'appui : c'est le geste le plus précis
                 if (stage == Stage.ENEMY_WINDUP && parry == null) {
                     gestureConsumed = true
@@ -1654,17 +1791,17 @@ class CombatView @JvmOverloads constructor(
                         else                     -> Timing.MISS   // trop tôt ou trop tard, pas de second essai
                     }
                     when (parry) {
-                        Timing.PERFECT -> showBanner(context.getString(R.string.roguelike_combat_parry_perfect), 0xFFFFD54F.toInt())
-                        Timing.GOOD -> showBanner(context.getString(R.string.roguelike_combat_parry_good), 0xFF81D4FA.toInt())
-                        else -> showBanner(context.getString(R.string.roguelike_combat_parry_miss), 0xFFEF5350.toInt())
+                        Timing.PERFECT -> showBanner(context.getString(R.string.roguelike_combat_parry_perfect), SfPal.YELLOW)
+                        Timing.GOOD -> showBanner(context.getString(R.string.roguelike_combat_parry_good), SfPal.SKY)
+                        else -> showBanner(context.getString(R.string.roguelike_combat_parry_miss), SfPal.FLAME)
                     }
                     postInvalidateOnAnimation()
                 }
             }
             MotionEvent.ACTION_MOVE -> if (!gestureConsumed) {
-                for (i in 0 until event.historySize) recognizeStrike(event.getHistoricalX(i), event.getHistoricalY(i), event.getHistoricalEventTime(i))
-                recognizeStrike(event.x, event.y, event.eventTime)
-                if (stage == Stage.CHOOSE && gestureStage == stage) setPreview(previewAt(c, event.x, event.y))
+                for (i in 0 until event.historySize) recognizeStrike(vx(event.getHistoricalX(i)), vy(event.getHistoricalY(i)), event.getHistoricalEventTime(i))
+                recognizeStrike(x, y, event.eventTime)
+                if (stage == Stage.CHOOSE && gestureStage == stage) setPreview(previewAt(c, x, y))
             }
             MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> {
                 gestureConsumed = true
@@ -1672,10 +1809,9 @@ class CombatView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_UP -> {
                 if (stage == Stage.CHOOSE) setPreview(null)
-                recognizeStrike(event.x, event.y, event.eventTime)
+                recognizeStrike(x, y, event.eventTime)
                 if (gestureConsumed || gestureStage != stage) return true
-                val dist = hypot(event.x - downX, event.y - downY)
-                val swipe = dist > 24f * density
+                val swipe = hypot(x - downX, y - downY) > 24f * density
                 when (stage) {
                     Stage.CHOOSE -> if (!swipe) handleChooseTap(c, downX, downY)
                     Stage.END_PANEL -> if (!swipe) {
@@ -1690,8 +1826,8 @@ class CombatView @JvmOverloads constructor(
     }
 
     /**
-     * Le geste de la relique reçoit tous les doigts (le feu en demande deux), chacun avec son
-     * identifiant ; tout ce qui suit ce toucher est ignoré par le reste de l'écran.
+     * Le geste de la relique reçoit tous les doigts, chacun avec son identifiant ; tout ce qui
+     * suit ce toucher est ignoré par le reste de l'écran.
      */
     private fun relicGestureTouch(gesture: TouchGesture, event: MotionEvent) {
         fun at(time: Long) = (time - stageStart).toFloat()
@@ -1700,20 +1836,20 @@ class CombatView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 gestureConsumed = true
                 gestureStage = stage
-                gesture.down(event.getPointerId(0), event.x, event.y, at(event.eventTime))
+                gesture.down(event.getPointerId(0), vx(event.x), vy(event.y), at(event.eventTime))
             }
             MotionEvent.ACTION_POINTER_DOWN ->
-                gesture.down(event.getPointerId(index), event.getX(index), event.getY(index), at(event.eventTime))
+                gesture.down(event.getPointerId(index), vx(event.getX(index)), vy(event.getY(index)), at(event.eventTime))
             MotionEvent.ACTION_MOVE -> {
                 for (h in 0 until event.historySize) for (p in 0 until event.pointerCount)
-                    gesture.move(event.getPointerId(p), event.getHistoricalX(p, h), event.getHistoricalY(p, h), at(event.getHistoricalEventTime(h)))
+                    gesture.move(event.getPointerId(p), vx(event.getHistoricalX(p, h)), vy(event.getHistoricalY(p, h)), at(event.getHistoricalEventTime(h)))
                 for (p in 0 until event.pointerCount)
-                    gesture.move(event.getPointerId(p), event.getX(p), event.getY(p), at(event.eventTime))
+                    gesture.move(event.getPointerId(p), vx(event.getX(p)), vy(event.getY(p)), at(event.eventTime))
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP ->
-                gesture.up(event.getPointerId(index), event.getX(index), event.getY(index), at(event.eventTime))
+                gesture.up(event.getPointerId(index), vx(event.getX(index)), vy(event.getY(index)), at(event.eventTime))
             MotionEvent.ACTION_CANCEL -> for (p in 0 until event.pointerCount)
-                gesture.up(event.getPointerId(p), event.getX(p), event.getY(p), at(event.eventTime))
+                gesture.up(event.getPointerId(p), vx(event.getX(p)), vy(event.getY(p)), at(event.eventTime))
         }
         gesture.result?.let { finishRelicGesture(gesture, it) }
         postInvalidateOnAnimation()
@@ -1738,9 +1874,13 @@ class CombatView @JvmOverloads constructor(
     }
 
     private fun handleChooseTap(c: Combat, x: Float, y: Float) {
-        val tappedEnemy = enemyRects.indexOfFirst { it.contains(x, y) }
+        // Un ennemi se vise en touchant sa silhouette ou sa barre de vie.
+        val tappedEnemy = enemyRects.indices.firstOrNull { i ->
+            val r = enemyRects[i]
+            c.enemies[i].alive && x >= r.left - 6f && x <= r.right + 6f && y >= r.top - 6f && y <= r.bottom + 22f
+        } ?: -1
         when {
-            tappedEnemy >= 0 && c.enemies[tappedEnemy].alive -> { target = tappedEnemy; invalidate() }
+            tappedEnemy >= 0 -> { target = tappedEnemy; invalidate() }
             attackBtn.contains(x, y) -> choose(Action.Attack)
             specialBtn.contains(x, y) && c.canUseSpecial() ->
                 if (c.hero.archetype == Archetype.ROGUE || c.hero.archetype == Archetype.VAGABOND || c.hero.archetype == Archetype.BARBARIAN) choose(Action.Deadly) else useInstantSpecial(c)

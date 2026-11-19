@@ -1,67 +1,54 @@
 package com.Atom2Universe.app.games.roguelike
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import com.Atom2Universe.app.games.spacefight.SfScreen
+import com.Atom2Universe.app.games.survivor.SvPose
 import com.Atom2Universe.app.hub.CachedHubArtworkDrawable
 
-/** Décor de tuile composé avec les mêmes arts de sol et d'acteurs que la carte du jeu. */
+/** La tuile du Donjon dans le hub : une salle, l'escalier, le héros entre un squelette et un gobelin, dessinés comme en jeu. */
 class DungeonHubTileDrawable(context: Context) : CachedHubArtworkDrawable() {
-    private val mapArt = DungeonMapArt()
-    private val actors = DungeonCombatArt()
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val rect = RectF()
-    private val hero = Hero()
+    private val art = DgArt.get(context)
+    private val paint = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
+    private val shade = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val dst = RectF()
 
     override fun render(canvas: Canvas, w: Float, h: Float) {
-        canvas.drawColor(0xFF101820.toInt())
-        val tile = h / 4f
-        val columns = (w / tile).toInt() + 2
-        val rows = 5
-        for (row in 0 until rows) for (col in 0 until columns) {
-            val x = (col - .5f) * tile
-            val y = row * tile
-            rect.set(x, y, x + tile, y + tile)
-            val wall = row == 0 || col == 0 || col == columns - 1
-            mapArt.tile(canvas, rect, DungeonTheme.DUNGEON,
-                if (wall) TileType.WALL else TileType.FLOOR, col, row, 15)
+        if (w <= 0f || h <= 0f) return
+        val tile = DgGround.TILE
+        val sh = tile * 3
+        val sw = (sh * w / h).toInt().coerceIn(tile, 600)
+        val s = SfScreen(sw, sh)
+        val ground = DgGround.of(DungeonTheme.DUNGEON)
+        var x = 0
+        while (x < sw) {
+            DgGround.blit(s, ground.face[(x / tile) % DgGround.VARIANTS], tile, 0, 0, x, 0, tile, tile)
+            for (row in 1..2) DgGround.blit(s, ground.floor, DgGround.FLOOR, x % DgGround.FLOOR, row * tile, x, row * tile, minOf(tile, sw - x), tile)
+            x += tile
         }
-
-        // Torches use the same wall tile art as an in-game dungeon level.
-        val torchY = tile * .08f
-        for (x in listOf(w * .22f, w * .78f)) {
-            rect.set(x - tile * .45f, torchY, x + tile * .45f, torchY + tile * .9f)
-            mapArt.tile(canvas, rect, DungeonTheme.DUNGEON, TileType.WALL,
-                (x / tile).toInt(), 0, 15)
-        }
-
-        // Stairs are a real dungeon floor tile, and the actors use the in-game sprite renderer.
-        rect.set(w * .40f, h * .55f, w * .60f, h * .77f)
-        mapArt.tile(canvas, rect, DungeonTheme.DUNGEON, TileType.STAIRS_DOWN, 4, 3, 15)
-
-        val heroRect = RectF(w * .45f, h * .40f, w * .55f, h * .62f)
-        actors.drawShadow(canvas, heroRect, hero = true)
-        actors.drawHero(canvas, heroRect, hero)
-
-        drawMonster(canvas, RectF(w * .24f, h * .43f, w * .35f, h * .65f), MonsterType.SKELETON, 0)
-        drawMonster(canvas, RectF(w * .65f, h * .41f, w * .77f, h * .65f), MonsterType.GOBLIN, 1)
-
+        DgGround.darken(s, 0, tile, sw, 5, .68f)
+        val cx = sw / 2f
+        val stairs = art.sprite("sc_stairs")
+        s.blit(stairs, (cx - stairs.w / 2f).toInt(), tile + 4)
+        val pose = SvPose()
+        val foot = sh - 10f
+        art.shadow(s, cx - sw * .26f, foot, 10f)
+        art.creature(s, art.body(MonsterType.SKELETON, 2), cx - sw * .26f, foot, pose, false)
+        art.shadow(s, cx + sw * .26f, foot, 10f)
+        art.creature(s, art.body(MonsterType.GOBLIN, 2), cx + sw * .26f, foot, pose, true)
+        art.shadow(s, cx, foot + 2f, 12f)
+        art.hero(s, art.HeroLook(Hero.starter(), 2), cx, foot + 2f, DgArt.HeroPose.IDLE, 0f, 0f, false)
+        val bitmap = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
+        bitmap.setPixels(s.buf, 0, sw, 0, 0, sw, sh)
+        dst.set(0f, 0f, w, h)
+        canvas.drawBitmap(bitmap, null, dst, paint)
         // Assombrit la bande de titre comme les autres tuiles illustrées du hub.
-        paint.shader = android.graphics.LinearGradient(0f, h * .55f, 0f, h,
+        shade.shader = android.graphics.LinearGradient(0f, h * .6f, 0f, h,
             0x00101820, 0xD9101820.toInt(), android.graphics.Shader.TileMode.CLAMP)
-        canvas.drawRect(0f, h * .55f, w, h, paint)
-        paint.shader = null
-        // Redraw actors above the title shade to retain sprite contrast.
-        actors.drawShadow(canvas, heroRect, hero = true)
-        actors.drawHero(canvas, heroRect, hero)
-        drawMonster(canvas, RectF(w * .24f, h * .43f, w * .35f, h * .65f), MonsterType.SKELETON, 0)
-        drawMonster(canvas, RectF(w * .65f, h * .41f, w * .77f, h * .65f), MonsterType.GOBLIN, 1)
-    }
-
-    private fun drawMonster(canvas: Canvas, bounds: RectF, type: MonsterType, index: Int) {
-        actors.prepareMapPack(MonsterPack(listOf(type), Pos(index + 2, 1)))
-        actors.drawShadow(canvas, bounds)
-        actors.drawMonster(canvas, bounds, type, actorIndex = index)
+        canvas.drawRect(0f, h * .6f, w, h, shade)
+        shade.shader = null
     }
 }
