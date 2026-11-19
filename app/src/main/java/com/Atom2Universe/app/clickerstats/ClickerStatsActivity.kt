@@ -294,11 +294,10 @@ class ClickerStatsActivity : ThemedActivity() {
             if (wsAlt > 0) getString(R.string.game_stat_meters, fmt.format(wsAlt)) else empty
 
         val sv = getSharedPreferences("survivor_save", MODE_PRIVATE)
-        val svTime  = sv.getFloat("best_time", 0f)
+        val svLoops = sv.getInt("loops", 0)
         val svKills = sv.getInt("best_kills", 0)
-        val svTimeSec = svTime.toInt()
         findViewById<TextView>(R.id.stat_survivor_time_value).text =
-            if (svTime > 0f) minSec(svTimeSec) else empty
+            if (svLoops > 0) fmt.format(svLoops) else empty
         findViewById<TextView>(R.id.stat_survivor_kills_value).text =
             if (svKills > 0) fmt.format(svKills) else empty
 
@@ -447,7 +446,7 @@ class ClickerStatsActivity : ThemedActivity() {
             R.id.stat_2048_best_value to listOf(SyncedStat("game2048_save", "best_score")),
             R.id.stat_wavesurf_speed_value to listOf(SyncedStat("wave_surf_save", "best_speed")),
             R.id.stat_wavesurf_altitude_value to listOf(SyncedStat("wave_surf_save", "best_altitude")),
-            R.id.stat_survivor_time_value to listOf(SyncedStat("survivor_save", "best_time")),
+            R.id.stat_survivor_time_value to listOf(SyncedStat("survivor_save", "loops")),
             R.id.stat_survivor_kills_value to listOf(SyncedStat("survivor_save", "best_kills")),
             R.id.stat_match3_best_value to listOf(SyncedStat("match3_save", "best_score")),
             R.id.stat_match3_best_time_value to listOf(SyncedStat("match3_save", "best_time_ms")),

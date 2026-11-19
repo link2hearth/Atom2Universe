@@ -285,7 +285,7 @@ val HIGH_SCORE_KEYS = listOf(
     HighScoreKey("stars_war_save",     "best_score",      HighScoreType.INT),
     HighScoreKey("stars_war_save",     "best_wave",       HighScoreType.INT),
     HighScoreKey("survivor_save",      "best_kills",      HighScoreType.INT),
-    HighScoreKey("survivor_save",      "best_time",       HighScoreType.FLOAT),
+    HighScoreKey("survivor_save",      "loops",           HighScoreType.INT),
     HighScoreKey("toybox_racers_save", "best_time_",      HighScoreType.FLOAT, L, isPrefix = true),
     HighScoreKey("trebuchet_game",     "best_distance",   HighScoreType.FLOAT),
     // Nombre de tirs pour raser un site : moins, c'est mieux.

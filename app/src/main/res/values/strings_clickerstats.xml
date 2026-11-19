@@ -2,7 +2,7 @@
 <resources>
     <string name="stat_wavesurf_speed">Top speed</string>
     <string name="stat_wavesurf_altitude">Maximum altitude</string>
-    <string name="stat_survivor_time">Longest survival</string>
+    <string name="stat_survivor_time">Loops completed</string>
     <string name="stat_survivor_level">Most enemies defeated</string>
     <string name="stat_match3_best">Overheat · Best score</string>
     <string name="stat_match3_best_time">Overheat · Longest survival</string>

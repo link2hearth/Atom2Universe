@@ -19,7 +19,7 @@
     <string name="stat_particules_level">Niveau maximal</string>
     <string name="stat_wavesurf_speed">Vitesse maximale</string>
     <string name="stat_wavesurf_altitude">Altitude maximale</string>
-    <string name="stat_survivor_time">Plus longue survie</string>
+    <string name="stat_survivor_time">Boucles terminées</string>
     <string name="stat_survivor_level">Record d’ennemis éliminés</string>
     <string name="stat_match3_best">Surchauffe · Meilleur score</string>
     <string name="stat_match3_best_time">Surchauffe · Plus longue survie</string>

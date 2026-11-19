@@ -64,6 +64,18 @@ object NeutrinoRewards {
     fun spaceFight(mission: Int, firstTime: Boolean) = if (firstTime) SPACE_FIGHT_FIRST_BASE + mission.coerceAtLeast(0) else SPACE_FIGHT_REPLAY
     fun spaceFightArcade(zones: Int) = zones.coerceAtLeast(0) * SPACE_FIGHT_ARCADE_ZONE
 
+    /**
+     * Survivor : une boucle de cinq minutes terminée pour la première fois à un rang donné paie
+     * 5 + sa place (0 pour la première boucle) + 2 par rang (« +1 », « +2 »…), plafonné à 15 ;
+     * la refaire au même rang paie 2.
+     */
+    const val SURVIVOR_FIRST_BASE = 5
+    const val SURVIVOR_PER_RANK = 2
+    const val SURVIVOR_FIRST_MAX = 15
+    const val SURVIVOR_REPLAY = 2
+    fun survivor(loop: Int, rank: Int, firstTime: Boolean) =
+        if (firstTime) (SURVIVOR_FIRST_BASE + loop.coerceAtLeast(0) + SURVIVOR_PER_RANK * rank.coerceAtLeast(0)).coerceAtMost(SURVIVOR_FIRST_MAX) else SURVIVOR_REPLAY
+
     const val MOCHI_POINTS_PER_NEUTRINO = 100
     fun mochi(score: Int) = score.coerceAtLeast(0) / MOCHI_POINTS_PER_NEUTRINO
 
@@ -391,6 +403,7 @@ object NeutrinoRewards {
             Entry(R.string.bulles_arcade_title, "1 / $BULLES_POINTS_PER_NEUTRINO", R.string.neutrino_info_note_score),
             Entry(R.string.space_fight_title, context.getString(R.string.space_fight_reward_rate, SPACE_FIGHT_FIRST_BASE, SPACE_FIGHT_REPLAY), R.string.neutrino_info_note_level),
             Entry(R.string.space_fight_arcade_title, context.getString(R.string.space_fight_arcade_rate, SPACE_FIGHT_ARCADE_ZONE), R.string.neutrino_info_note_level),
+            Entry(R.string.survivor_title, context.getString(R.string.survivor_reward_rate, SURVIVOR_FIRST_BASE, SURVIVOR_REPLAY, SURVIVOR_FIRST_MAX), R.string.neutrino_info_note_level),
             Entry(R.string.hex_runner_hub_title, "1 / $SECONDS_PER_NEUTRINO s", R.string.neutrino_info_note_time),
             Entry(R.string.match3_title, "1 / $SECONDS_PER_NEUTRINO s", R.string.neutrino_info_note_time),
             Entry(R.string.motocross_title, "1 / $METERS_PER_NEUTRINO m", R.string.neutrino_info_note_distance),
