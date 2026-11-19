@@ -93,8 +93,9 @@ class GaugeTest {
 
     @Test
     fun leGelRalentitTresFort() {
-        val c = slowFoe(Relic.ICE_SHARD)                        // il devait jouer à 0,5, puis tous les 2 tours
-        c.castRelic(Relic.ICE_SHARD, 0, Timing.MISS)
+        // La Pluie glacée : un tour de gel (l'Éclat de glace en pose deux depuis que son coup ne rebondit plus, 19/11/2026)
+        val c = slowFoe(Relic.FREEZING_RAIN)                    // il devait jouer à 0,5, puis tous les 2 tours
+        c.castRelic(Relic.FREEZING_RAIN, 0, Timing.MISS)
         assertTrue("sa jauge est au ralenti : il ne joue pas encore", c.passEnemyTurns().attackers.isEmpty())
         assertTrue(c.enemies[0].frozen)
         // Un tour et demi à ×0,25 : il joue à 1,625 au lieu de 0,5

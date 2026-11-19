@@ -277,14 +277,23 @@ class Hero {
      * pour le mage, DEX pour le Venin du voleur) ajoute 5 % par point, puis les bonus
      * « dégâts des sorts » des objets.
      */
-    fun relicMult(relic: Relic) = (1f + RELIC_DAMAGE_PER_POINT * effective(relic.attribute)) * (1f + spellBonus + if (specialBoosted(Archetype.MAGE)) IsotopeSets.SPELL_SHARE else 0f)
+    fun relicMult(relic: Relic) = (1f + RELIC_DAMAGE_PER_POINT * effective(relic.attribute)) * spellMult
 
     /**
      * La puissance d'une relique : l'épée de référence de la puissance de l'arme portée,
      * multipliée par [relicMult]. Un coefficient de relique de 1 frappe donc comme une épée
      * normale : le sort suit l'équipement sans table à part.
+     *
+     * **Jamais moins que le coup de l'arme portée** (19/11/2026) : une relique d'une autre classe (le Fer rouge
+     * du guerrier chez un mage) ne profitait d'aucune caractéristique et frappait 0,3 à 0,7 attaque. Sa
+     * caractéristique ne compte donc que si elle fait mieux que l'arme.
      */
-    fun relicPower(relic: Relic) = AffixBudget.refWeaponDamage(equipped[EquipSlot.WEAPON]?.power ?: 1) * relicMult(relic)
+    fun relicPower(relic: Relic) = maxOf(
+        AffixBudget.refWeaponDamage(equipped[EquipSlot.WEAPON]?.power ?: 1) * relicMult(relic),
+        (weaponMin + weaponMax) / 2f * spellMult)
+
+    /** Les « dégâts des sorts » de l'équipement et du set du mage, en multiplicateur. */
+    private val spellMult get() = 1f + spellBonus + if (specialBoosted(Archetype.MAGE)) IsotopeSets.SPELL_SHARE else 0f
 
     /**
      * Le DD d'une relique, façon D&D : 11 + modificateur de **sa** caractéristique

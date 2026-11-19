@@ -41,8 +41,9 @@ class GrimoireTest {
 
     @Test
     fun unGelDUnTourLaisseUneCibleFigeePourLeHeros() {
-        val c = fight(Relic.ICE_SHARD)
-        castAndPass(c, Relic.ICE_SHARD)
+        // La Pluie glacée gèle un tour (l'Éclat de glace en gèle deux depuis que son coup ne rebondit plus, 19/11/2026)
+        val c = fight(Relic.FREEZING_RAIN)
+        castAndPass(c, Relic.FREEZING_RAIN)
         val e = c.enemies[0]
         assertEquals("un tour et demi de gel, un tour du héros est passé", 0.5, e.frozenTime, 1e-9)
         assertTrue("mais la glace est encore là pendant le tour du héros", e.frozen)

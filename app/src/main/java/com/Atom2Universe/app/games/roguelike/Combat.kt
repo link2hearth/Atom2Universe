@@ -707,9 +707,9 @@ enum class Resonance(
  * Ce que vaut un sort, et **pourquoi** : même démarche que [AffixBudget].
  *
  * > L'unité, c'est le **tour** : un coup d'épée de référence vaut 1. Un sort remplace un
- * > coup d'épée, il doit donc valoir ce coup **plus une prime** de [SHARE_PER_TURN] par
- * > tour de recharge — soit, en moyenne sur le combat, +12 % de ce que fait le héros pour
- * > chaque relique portée : **une relique vaut un affixe plein**.
+ * > coup d'épée et doit se sentir : il vaut [BASE_VALUE] coup **plus une prime** de
+ * > [SHARE_PER_TURN] par tour de recharge (depuis le 19/11/2026 ; avant : 1 coup + 0,12 par tour,
+ * > « une relique vaut un affixe plein », et la plupart frappaient moins fort que l'attaque).
  *
  * Un sort de zone partage sa valeur entre les cibles d'un groupe moyen ([REF_GROUP],
  * [REF_CHAIN]). Sur chaque cible, l'effet se paie sur les dégâts directs :
@@ -733,8 +733,17 @@ enum class Resonance(
  */
 object RelicBudget {
 
-    /** La prime d'un sort, par tour de recharge, en coups d'épée : l'équivalent d'un affixe plein. */
-    const val SHARE_PER_TURN = 0.12f
+    /**
+     * Ce que vaut un lancer avant sa prime de recharge, en coups d'épée. 1 jusqu'au 19/11/2026 : l'effet se payait
+     * alors sur le coup, et la plupart des reliques frappaient **moins fort** qu'une attaque de base (le
+     * propriétaire : « elle est moins bien que juste l'attaque de base, c'est nul »). À 1,5, le coup direct d'une
+     * relique à cible unique dépasse toujours l'attaque (1,25 au moins), effet en plus.
+     */
+    const val BASE_VALUE = 1.5f
+    /** La prime d'un sort, par tour de recharge, en coups d'épée (0,12 avant le 19/11/2026). */
+    const val SHARE_PER_TURN = 0.2f
+    /** Un sort de zone frappe chaque cible au moins comme un coup d'épée : seul face à un ennemi, il reste un bon choix. */
+    const val MIN_ZONE_HIT = 1f
     const val FREEZE_TURN_VALUE = 1.0f
     const val PARALYSIS_TURN_VALUE = 0.8f
     /** Un gel prend une fois sur deux contre un monstre normal, à équipement de l'étage. */
@@ -783,7 +792,7 @@ object RelicBudget {
     const val SPREAD_MAX = 1.25f
 
     /** Ce que vaut un lancer, en coups d'épée. */
-    fun value(r: Relic) = 1f + SHARE_PER_TURN * r.cooldown
+    fun value(r: Relic) = BASE_VALUE + SHARE_PER_TURN * r.cooldown
 
     /** Le nombre de cibles d'un lancer moyen, en « cibles pleines ». Les traits se partagent un lancer. */
     fun targets(r: Relic) = when (r.target) {
@@ -825,11 +834,14 @@ object RelicBudget {
     }
 
     /** Coup direct moyen sur chaque cible, en coups d'épée. */
-    fun hitCoef(r: Relic): Float = when {
-        !r.hits -> 0f
-        r.effect == RelicEffect.BURN   -> share(r) / (1f + Relic.BURN_SHARE * r.effectTurns)
-        else -> share(r) - effectValue(r)
+    fun hitCoef(r: Relic): Float {
+        if (!r.hits) return 0f
+        val paid = if (r.effect == RelicEffect.BURN) share(r) / (1f + Relic.BURN_SHARE * r.effectTurns) else share(r) - effectValue(r)
+        return if (zone(r)) paid.coerceAtLeast(MIN_ZONE_HIT) else paid
     }
+
+    /** Un sort qui frappe tous les ennemis à pleine force (la Frappe sismique, elle, partage son coup). */
+    fun zone(r: Relic) = r.target == RelicTarget.ALL && r != Relic.SEISMIC_STRIKE
 
     /** Ce qu'une dose ronge par tour, en coups d'épée. */
     fun doseCoef(r: Relic): Float = when (r.effect) {

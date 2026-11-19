@@ -398,11 +398,39 @@ class RelicTest {
                 RelicEffect.FEAR      -> RelicBudget.FEAR_VALUE
                 RelicEffect.PUSH      -> RelicBudget.PUSH_VALUE
             }
-            assertEquals("$r : (coup + effet) × cibles = 1 épée + la prime",
-                1f + RelicBudget.SHARE_PER_TURN * r.cooldown, (hit + effect) * targets, 1e-4f)
-            // Un sort qui ne frappe presque plus n'est pas un sort : l'effet coûte trop cher
-            if (r.hits) assertTrue("$r frappe encore ($hit)", hit >= 0.3f) else assertEquals(0f, hit)
+            val budget = RelicBudget.BASE_VALUE + RelicBudget.SHARE_PER_TURN * r.cooldown
+            // Un sort de zone relevé au plancher d'un coup d'épée par cible dépasse son budget : c'est voulu
+            if (RelicBudget.zone(r) && hit == RelicBudget.MIN_ZONE_HIT)
+                assertTrue("$r : au plancher, il vaut au moins son budget", (hit + effect) * targets >= budget - 1e-4f)
+            else assertEquals("$r : (coup + effet) × cibles = la base + la prime", budget, (hit + effect) * targets, 1e-4f)
+            if (!r.hits) assertEquals(0f, hit)
         }
+    }
+
+    /** Le propriétaire, 19/11/2026 : « une relique moins bien que l'attaque de base, c'est nul ». */
+    @Test
+    fun uneReliqueFrappePlusFortQuUneAttaque() {
+        for (r in Relic.entries.filter { it.hits }) {
+            val hit = RelicBudget.hitCoef(r)
+            when {
+                // Trois traits, ou un coup partagé entre les ennemis : c'est le lancer entier qui compte
+                r.target == RelicTarget.MISSILES || r == Relic.SEISMIC_STRIKE -> assertTrue("$r ($hit)", hit >= 2f)
+                RelicBudget.zone(r) -> assertTrue("$r frappe chaque cible comme une attaque ($hit)", hit >= 1f)
+                else -> assertTrue("$r frappe plus fort qu'une attaque ($hit)", hit >= 1.25f)
+            }
+        }
+    }
+
+    @Test
+    fun uneReliqueDUneAutreClasseVautAuMoinsLArme() {
+        // Un mage (INT) qui porte le Fer rouge du guerrier (CON) : sa relique suit son arme, pas une CON qu'il n'a pas
+        val mage = heroWith(StatType.INT, 20).apply {
+            equipped[EquipSlot.WEAPON] = LootSystem.create(ItemBase.STAFF, 5, Rarity.COMMON, 0, Random(0))
+        }
+        val blow = (mage.weaponMin + mage.weaponMax) / 2f
+        assertTrue(mage.relicPower(Relic.FER_ROUGE) >= blow)
+        val (lo, hi) = mage.relicDamage(Relic.FER_ROUGE)
+        assertTrue("le coup direct moyen dépasse l'attaque (${(lo + hi) / 2f} contre $blow)", (lo + hi) / 2f > blow * 1.2f)
     }
 
     @Test

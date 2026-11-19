@@ -7,11 +7,11 @@ import kotlin.math.roundToInt
 class HitPointBalanceTest {
     @Test fun starterAndEquipmentHpAreMultiplied() {
         val hero = Hero.starter()
-        assertEquals(45, hero.maxHp)
+        assertEquals(23, hero.maxHp)
         assertEquals(hero.maxHp, hero.hp)
         val sword = hero.equipped.getValue(EquipSlot.WEAPON)
         hero.equipped[EquipSlot.WEAPON] = sword.copy(affixes = listOf(StatRoll(StatType.MAX_HP, 10f)))
-        assertEquals(58, hero.maxHp)
+        assertEquals(29, hero.maxHp)
     }
 
     @Test fun ordinaryEnemiesAndBossesFollowTheCurveWithoutChangingDamageOrCadence() {
@@ -30,16 +30,16 @@ class HitPointBalanceTest {
     }
 
     @Test fun curvesAreLinearAndStopAtFloor250() {
-        assertEquals(1.25, HitPointBalance.playerMultiplier(1), 0.0)
-        assertEquals(1.25, HitPointBalance.enemyMultiplier(1), 0.0)
-        assertEquals(1.5, HitPointBalance.playerMultiplier(84), 1e-9)
-        assertEquals(1.25 + 1.25 / 3, HitPointBalance.enemyMultiplier(84), 1e-9)
+        assertEquals(0.625, HitPointBalance.playerMultiplier(1), 0.0)
+        assertEquals(0.625, HitPointBalance.enemyMultiplier(1), 0.0)
+        assertEquals(0.75, HitPointBalance.playerMultiplier(84), 1e-9)
+        assertEquals(0.625 + 0.625 / 3, HitPointBalance.enemyMultiplier(84), 1e-9)
         for (floor in listOf(250, 500, 1000)) {
-            assertEquals(2.0, HitPointBalance.playerMultiplier(floor), 0.0)
-            assertEquals(2.5, HitPointBalance.enemyMultiplier(floor), 0.0)
+            assertEquals(1.0, HitPointBalance.playerMultiplier(floor), 0.0)
+            assertEquals(1.25, HitPointBalance.enemyMultiplier(floor), 0.0)
         }
         val hero = Hero.starter()
         hero.floor = 250
-        assertEquals(72, hero.maxHp)
+        assertEquals(36, hero.maxHp)
     }
 }

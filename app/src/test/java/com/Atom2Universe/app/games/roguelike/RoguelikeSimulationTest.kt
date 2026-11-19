@@ -775,6 +775,167 @@ class RoguelikeSimulationTest {
         println(out)
     }
 
+    /**
+     * Le héros d'un vrai joueur à cet étage (19/11/2026) : à l'étage 1, celui du départ (une épée, rien d'autre) ;
+     * plus bas, le meilleur de 15 butins ordinaires de l'étage, l'armure du poids de sa classe et une arme qui lui va,
+     * **un seul tirage par pièce** et aucun set. C'est bien moins fort que les héros de [combatPaceByGroup].
+     */
+    private fun realHero(floor: Int, a: Archetype, i: Int): Hero {
+        if (floor == 1) return Hero.starter()
+        val rng = Random(floor * 7919L + a.ordinal * 31L + i)
+        val hero = geared(floor, rng)
+        hero.deepestFloor = floor
+        for (slot in IsotopeSets.SLOTS) hero.equipped[slot] = classicPiece(floor, slot, a.weight, rng, tries = 1)
+        if (hero.equipped[EquipSlot.WEAPON]?.let { a.accepts(it.base) } != true) {
+            var weapon: Equipment
+            do weapon = LootSystem.generate(floor, 0, rng) while (weapon.slot != EquipSlot.WEAPON || weapon.isotopeZ != null || !a.accepts(weapon.base))
+            hero.equipped[EquipSlot.WEAPON] = weapon
+        }
+        hero.healFull()
+        return hero
+    }
+
+    /** Le temps d'écran d'un combat, d'après les étapes de `CombatView` (19/11/2026) et un joueur qui choisit en une seconde. */
+    private object ScreenTime {
+        const val INTRO = 0.45
+        /** Choix (1 s), barre de frappe jusqu'à sa zone (0,72 × 1,2 s), approche (0,16 s), coup (0,38 s). */
+        const val ATTACK = 1.0 + 0.86 + 0.16 + 0.38
+        /** Un geste de relique dure un peu plus que la barre (1,1 à 2,4 s selon la relique). */
+        const val RELIC = 1.0 + 1.4 + 0.16 + 0.38
+        /** Pause (0,25 s), élan (0,85 s), impact (0,34 s). */
+        const val ENEMY_ATTACK = 0.25 + 0.85 + 0.34
+    }
+
+    /**
+     * Durée des combats **avec l'équipement d'un vrai joueur** ([realHero]), en tours et en secondes d'écran.
+     * Une relique trouvée au hasard par emplacement ouvert (pas forcément de sa classe), lancée dès qu'elle est prête.
+     * SIM_SERIES=200, SIM_FLOORS=1,5,25,100,500, SIM_SKILL, SIM_OUT. Écrit build/roguelike-pace-real$SIM_OUT.txt.
+     */
+    @Test
+    fun combatPaceRealGear() {
+        val samples = System.getenv("SIM_SERIES")?.toInt() ?: 200
+        val floors = System.getenv("SIM_FLOORS")?.split(",")?.map { it.trim().toInt() } ?: listOf(1, 5, 25, 100, 500)
+        val skill = System.getenv("SIM_SKILL")?.let(Skill::valueOf) ?: Skill.CORRECT
+        val suffix = System.getenv("SIM_OUT") ?: ""
+        val out = StringBuilder("Durée des combats, équipement d'un vrai joueur : $samples essais/case, $skill\n")
+        out.appendLine("tours = actions du joueur ; s = secondes d'écran estimées ; PV = héros / ennemis (total) ; coup = attaque de base moyenne")
+        val saved = IsotopeSets.dropShare
+        IsotopeSets.dropShare = 0f
+        try {
+            for (floor in floors) {
+                val total = Array(4) { DoubleArray(5) }   // [taille] : tours, secondes, victoires, essais, coups ennemis
+                for (a in Archetype.entries) {
+                    val line = StringBuilder(String.format(java.util.Locale.US, "  %-11s", a))
+                    for (count in 1..3) {
+                        var turns = 0.0; var seconds = 0.0; var wins = 0; var heroHp = 0L; var enemyHp = 0L; var blow = 0.0
+                        repeat(samples) { i ->
+                            val hero = realHero(floor, a, i % 12)
+                            if (floor > 1) {
+                                val found = Relic.entries.filter { it != Relic.HOURGLASS }.shuffled(Random(floor * 131L + i % 12))
+                                hero.relicSlots.fill(null); hero.relics.clear()
+                                found.take(hero.unlockedRelicSlots).forEach { hero.addRelic(it) }
+                            }
+                            hero.healFull()
+                            heroHp += hero.maxHp
+                            blow += (hero.weaponMin + hero.weaponMax) / 2.0
+                            val family = Encounters.roll(floor, Random(floor * 524287L + i)).first()
+                            val enemies = Encounters.build(List(count) { family }, floor)
+                            enemyHp += enemies.sumOf { it.maxHp.toLong() }
+                            val stat = FloorStat(); val cs = CombatStat()
+                            val combat = Combat(hero, floor, enemies, ambush = false, rng = Random(floor * 65537L + i))
+                            playCombat(combat, skill, stat, Random(floor * 8191L + i), combos = false, cs = cs)
+                            if (combat.phase == CombatPhase.VICTORY) {
+                                wins++
+                                turns += stat.turnsInFight
+                                val casts = cs.actionsBy["relique"] ?: 0
+                                val s = ScreenTime.INTRO + casts * ScreenTime.RELIC + (stat.turnsInFight - casts) * ScreenTime.ATTACK +
+                                    cs.enemyAttacks * ScreenTime.ENEMY_ATTACK
+                                seconds += s
+                                total[count][4] += cs.enemyAttacks.toDouble()
+                            }
+                        }
+                        val w = wins.coerceAtLeast(1)
+                        total[count][0] += turns; total[count][1] += seconds; total[count][2] += wins.toDouble(); total[count][3] += samples.toDouble()
+                        line.append(String.format(java.util.Locale.US, " | %d : %5.1f tours %5.1f s %5.1f %% (PV %d / %d, coup %.0f)",
+                            count, turns / w, seconds / w, 100.0 * wins / samples, heroHp / samples, enemyHp / samples, blow / samples))
+                    }
+                    out.appendLine(line)
+                }
+                out.appendLine("ÉTAGE $floor, toutes classes : " + (1..3).joinToString(" | ") { n ->
+                    val w = total[n][2].coerceAtLeast(1.0)
+                    String.format(java.util.Locale.US, "%d : %.1f tours, %.0f s, %.1f coups reçus ou parés, %.1f %% de victoires",
+                        n, total[n][0] / w, total[n][1] / w, total[n][4] / w, 100.0 * total[n][2] / total[n][3])
+                })
+                out.appendLine()
+            }
+        } finally { IsotopeSets.dropShare = saved }
+        File("build/roguelike-pace-real$suffix.txt").writeText(out.toString())
+        println(out)
+    }
+
+    /**
+     * Ce que vaut un lancer de chaque relique face à **une attaque de base** du même héros, sur un ennemi neutre
+     * qui ne meurt pas : coup direct, puis coup + brûlure ou poison qu'il laisse. Deux héros de [realHero] : celui de
+     * la classe de la relique, et un héros d'une autre classe (le mage, ou le guerrier pour une relique de mage).
+     * SIM_FLOORS=5,25,100,500, SIM_OUT. Écrit build/roguelike-relic-value$SIM_OUT.txt.
+     */
+    @Test
+    fun relicValueVsAttack() {
+        val floors = System.getenv("SIM_FLOORS")?.split(",")?.map { it.trim().toInt() } ?: listOf(5, 25, 100, 500)
+        val suffix = System.getenv("SIM_OUT") ?: ""
+        val trials = 400
+        val out = StringBuilder("Un lancer de relique face à une attaque de base (= 1,00) : coup direct / coup + brûlure ou poison. $trials essais, joueur CORRECT\n")
+        out.appendLine("Sur un seul ennemi neutre. « classe » : le héros de la classe de la relique ; « autre » : un héros d'une autre classe.")
+        out.appendLine(String.format("%-16s %-9s", "relique", "") + floors.joinToString("") { String.format("%26s", "étage $it : classe · autre") })
+        val saved = IsotopeSets.dropShare
+        IsotopeSets.dropShare = 0f
+        try {
+            for (relic in Relic.entries) {
+                if (!relic.hits) { out.appendLine(String.format("%-16s soutien (ne frappe pas, demi-action)", relic.name)); continue }
+                val own = Archetype.entries.first { preferredStat(it) == relic.attribute }
+                val other = if (own == Archetype.MAGE) Archetype.WARRIOR else Archetype.MAGE
+                val cells = floors.map { floor ->
+                    listOf(own, other).joinToString(" · ") { a ->
+                        var attack = 0.0; var direct = 0.0; var withDot = 0.0
+                        repeat(trials) { i ->
+                            val hero = realHero(floor.coerceAtLeast(2), a, i % 12)
+                            hero.deepestFloor = floor
+                            hero.relicSlots.fill(null); hero.relics.clear(); hero.addRelic(relic)
+                            val neutral = MonsterType.entries.first { t ->
+                                t.affinity(relic.element) == Affinity.NORMAL && (hero.attackElement?.let { t.affinity(it) == Affinity.NORMAL } ?: true)
+                            }
+                            fun dummy() = Enemy(neutral, 10_000_000, 1, 3, 3)
+                            val rng = Random(floor * 8191L + i)
+                            val c1 = Combat(hero, floor, listOf(dummy()), ambush = false, rng = Random(i.toLong()))
+                            attack += c1.attack(0, strike(Skill.CORRECT, rng, hero)).damage
+                            hero.relicCooldowns.clear()
+                            val foe = dummy()
+                            val c2 = Combat(hero, floor, listOf(foe), ambush = false, rng = Random(i.toLong()))
+                            c2.castRelic(relic, 0, strike(Skill.CORRECT, rng, hero))
+                            // Le Météore tombe deux tours plus tard : on attend sa chute
+                            var guard = 0; var filler = 0
+                            while (relic.effect == RelicEffect.DELAYED && c2.meteorTurns > 0 && guard++ < 20) {
+                                if (c2.phase == CombatPhase.PLAYER_TURN) filler += c2.attack(0, Timing.GOOD).let { it.damage + it.echo }
+                                else {
+                                    for (attacker in c2.startEnemyTurn().attackers) c2.resolveStrike(attacker, Timing.PERFECT)
+                                    c2.endEnemyTurn()
+                                }
+                            }
+                            val dealt = 10_000_000 - foe.hp - filler
+                            direct += dealt
+                            withDot += dealt + foe.burnDamage * foe.burnTurns + foe.poisonDamage * foe.poisonTurns
+                            hero.relicCooldowns.clear()
+                        }
+                        String.format(java.util.Locale.US, "%.2f/%.2f", direct / attack, withDot / attack)
+                    }
+                }
+                out.appendLine(String.format("%-16s %-9s", relic.name, own.name.take(9)) + cells.joinToString("") { String.format("%26s", it) })
+            }
+        } finally { IsotopeSets.dropShare = saved }
+        File("build/roguelike-relic-value$suffix.txt").writeText(out.toString())
+        println(out)
+    }
+
     private fun armorRating(hero: Hero) = IsotopeSets.SLOTS.sumOf { slot -> hero.equipped[slot]?.let { LootSystem.rating(it) } ?: 0 }
 
     /** Victoires sur [chain] combats enchaînés, PV perdus par combat (en %), note de l'armure. */
