@@ -138,16 +138,18 @@ internal class DgArt(read: (String) -> String) {
         fun put(sp: SfSprite, x: Float, y: Float, flip: Boolean = false) =
             s.blitC(sp, cx + x * sign * sc, cy + y * sc, flash, mirror != flip)
         val blocking = pose == HeroPose.BLOCK
-        // La main gauche derrière le corps, sauf le bouclier levé.
+        // La main gauche derrière le corps ; le bouclier, lui, se porte devant, au bras.
         val off = look.offhand
+        val shield = look.offhandBase == ItemBase.SHIELD
         val offY = if (look.offhandBase == ItemBase.ORB) -4f + sin(t * 2.4f) * 1.5f else 2f
-        if (off != null && !blocking) put(off, -6f, offY - bob)
+        if (off != null && !blocking && !shield) put(off, -6f, offY - bob)
         val legs = if (pose != HeroPose.WALK || abs(step) <= .4f) look.legs[0] else if (step > 0) look.legs[1] else look.legs[2]
         put(legs, 0f, 9f)
         look.skirt?.let { put(it, 0f, 7f - lift) }
         put(look.chest, 0f, 0f - bob - lift)
         put(look.head, 1f, -8f - bob - lift)
         look.helm?.let { put(it, 1f, -9f - bob - lift) }
+        if (off != null && !blocking && shield) put(off, -1f, 4.5f - bob)
         // L'arme : son angle et la place de la main dépendent de la pose.
         var dir = 1; var hx = 6f; var hy = 3f
         when (pose) {
