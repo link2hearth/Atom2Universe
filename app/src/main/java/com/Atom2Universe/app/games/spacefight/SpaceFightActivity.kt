@@ -74,6 +74,7 @@ class SpaceFightActivity : ThemedActivity(), SfHost {
             // Les deux clés lues par l'écran des statistiques et la synchronisation.
             .putInt("best_score", p.arcadeBest).putInt("best_wave", p.cleared)
             .putInt("crystals", p.crystals).putInt("skin", p.skin).putInt("owned", p.owned)
+            .putInt("hull", p.hull).putInt("owned_hulls", p.ownedHulls).putInt("fps", p.fps)
             .putInt("level", p.level).putBoolean("sound", p.sound).putBoolean("music", p.music).apply()
     }
 
@@ -87,6 +88,8 @@ class SpaceFightActivity : ThemedActivity(), SfHost {
         p.level = prefs.getInt("level", SfLevel.NORMAL.ordinal).coerceIn(0, SfLevel.entries.size - 1)
         p.crystals = prefs.getInt("crystals", 0); p.owned = prefs.getInt("owned", 1) or 1
         p.skin = prefs.getInt("skin", 0).coerceIn(0, SfArt.SKINS.size - 1)
+        p.hull = prefs.getInt("hull", 0).coerceIn(0, SfArt.HULLS.size - 1); p.ownedHulls = prefs.getInt("owned_hulls", 1) or 1
+        p.fps = prefs.getInt("fps", 0).coerceIn(0, 2)
         p.sound = prefs.getBoolean("sound", true); p.music = prefs.getBoolean("music", true)
         return p
     }

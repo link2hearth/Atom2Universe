@@ -38,7 +38,18 @@ enum class SfObjective(val goal: SfText) {
  * secondes pour une mission chronométrée) et le déroulé écrit dans [build].
  */
 class SfMission(val index: Int, val title: SfText, val brief: SfText, val scene: SfScene, val objective: SfObjective,
-                val quota: Int, val total: Int, val track: Int, val build: SfScript.Builder.() -> Unit)
+                val quota: Int, val total: Int, val track: Int, val build: SfScript.Builder.() -> Unit) {
+    /** Part des ennemis qu'un excellent pilote parvient à détruire ici : la référence du rang. */
+    val par: Float get() = PAR[index]
+    /** La chaîne qu'un excellent pilote parvient à tenir ici. */
+    val parChain: Int get() = PAR_CHAIN[index]
+
+    // Mesurées au robot (SpaceFightTest) : le meilleur de ses vols, arrondi un peu au-dessus.
+    private companion object {
+        val PAR = floatArrayOf(.9f, .7f, .85f, .75f, .95f, .85f, .7f, .7f)
+        val PAR_CHAIN = intArrayOf(20, 40, 8, 16, 60, 12, 10, 16)
+    }
+}
 
 /** Le déroulé d'une mission : une suite d'étapes (attendre, faire entrer une vague, boss…). */
 class SfScript(private val w: SfWorld, private val m: SfMission) {

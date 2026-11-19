@@ -81,7 +81,23 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
     var grazes = 0; private set
     var deaths = 0; private set
     var bombsUsed = 0; private set
+    /** Bombes parties toutes seules pour sauver le vaisseau. */
+    var rescues = 0; private set
     val mult: Int get() = min(8, 1 + chain / 6)
+
+    /** Part des ennemis détruits, de 0 à 1. */
+    val killRatio: Float get() = if (spawned == 0) 1f else kills.toFloat() / spawned
+
+    /**
+     * Les points de rang, sur 100. Jusqu'à 50 pour les ennemis détruits et 18 pour la plus longue
+     * chaîne, tous deux mesurés contre la référence de la mission ; 32 pour être resté intact, moins
+     * 14 par vaisseau perdu et 4 par bombe de secours. La difficulté choisie n'y change rien.
+     */
+    fun rankPoints(): Float = min(1f, killRatio / mission.par) * 50f + min(1f, bestChain.toFloat() / mission.parChain) * 18f +
+        max(0f, 32f - deaths * 14f - rescues * 4f)
+
+    /** Le rang : 1 (C) à 4 (S). */
+    fun rank(): Int { val p = rankPoints(); return when { p >= RANK_S -> 4; p >= RANK_A -> 3; p >= RANK_B -> 2; else -> 1 } }
 
     // ── Objectif de mission ───────────────────────────────────────────────────────────────────
     var objectiveDone = 0
@@ -239,7 +255,7 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
     /** La bombe : une onde efface les balles, blesse tout l'écran et protège quelques secondes. */
     private fun useBomb(auto: Boolean): Boolean {
         if (bombs <= 0 || bombT > 0f) return false
-        bombs--; bombsUsed++
+        bombs--; bombsUsed++; if (auto) rescues++
         bombT = if (auto) .8f else 1.15f; bombX = px; bombY = py
         invuln = max(invuln, if (auto) 1.8f else 2.6f)
         flash = .12f; shake = 5f
@@ -592,10 +608,13 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
         if (blink) return
         val x = px.roundToInt(); val y = py.roundToInt()
         val f = art.flame[(time * 30f).toInt() and 1]
-        s.blit(f, x - 5, y + 12); s.blit(f, x + 3, y + 12)
-        // Les nacelles des niveaux 4 et 5 ont leurs propres réacteurs.
-        if (power >= 4) { val o = if (power == 5) 9 else 10; val g = art.flame[(time * 30f).toInt() + 1 and 1]; s.blit(g, x - o - 1, y + 13); s.blit(g, x + o - 1, y + 13) }
-        s.blitC(art.ship[power - 1], px, py)
+        val ship = art.shipAt(power, time)
+        val fy = y + (ship.h + 1) / 2 - 1
+        s.blit(f, x - 5, fy); s.blit(f, x + 3, fy)
+        // Les nacelles des plus gros niveaux ont leurs propres réacteurs.
+        val o = art.pods(power)
+        if (o > 0) { val g = art.flame[(time * 30f).toInt() + 1 and 1]; s.blit(g, x - o - 1, fy + 1); s.blit(g, x + o - 1, fy + 1) }
+        s.blitC(ship, px, py)
         // Le point vulnérable : tout le reste du vaisseau traverse les balles.
         val core = if ((time * 8f).toInt() and 1 == 0) SfPal.WHITE else SfPal.PINK
         s.rect(x - 1, y - 1, 3, 3, SfPal.RED); s.px(x, y, core)
@@ -674,6 +693,7 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
 
     companion object {
         const val W = 360
+        const val RANK_S = 88f; const val RANK_A = 68f; const val RANK_B = 45f
         const val MAXB = 900; const val MAXS = 200; const val MAXP = 500
         const val HIT_R = 1.6f
         const val GRAZE_R = 15f

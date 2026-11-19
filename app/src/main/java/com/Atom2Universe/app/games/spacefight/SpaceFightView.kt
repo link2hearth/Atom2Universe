@@ -96,7 +96,8 @@ class SpaceFightView @JvmOverloads constructor(context: Context, attrs: Attribut
             present(game)
             // La surface ne cadence pas d'elle-même : on dort jusqu'à l'image suivante de l'écran.
             // Jamais plus vite que nécessaire : c'est ce qui garde l'appareil froid, même sur un écran à 120 Hz.
-            val left = maxOf(frameNanos, 1_000_000_000L / game.frameRate) - (System.nanoTime() - start)
+            val rate = game.frameRate
+            val left = (if (rate == 0) 0L else maxOf(frameNanos, 1_000_000_000L / rate)) - (System.nanoTime() - start)
             if (left > 200_000L) LockSupport.parkNanos(left - 150_000L)
         }
     }

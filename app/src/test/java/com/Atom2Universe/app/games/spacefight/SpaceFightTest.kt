@@ -59,11 +59,12 @@ class SpaceFightTest {
         for (m in SfMissions.ALL.indices) {
             val w = play(world(m))
             println("Mission ${m + 1} : ${w.status} en ${w.time.toInt()} s (boss à ${bossAt.toInt()} s), touché ${w.deaths} fois, bombes ${w.bombsUsed}, score ${w.score}, " +
-                "détruits ${w.kills}/${w.spawned}, frôlements ${w.grazes}, balles max $peak, arme ${w.weapon} niveau ${w.power}, objectif ${w.objectiveDone}/${w.mission.quota} (perdus ${w.objectiveLost})")
+                "détruits ${w.kills}/${w.spawned}, chaîne ${w.bestChain}, points ${w.rankPoints().toInt()} rang ${" CBAS"[w.rank()]}, frôlements ${w.grazes}, balles max $peak, arme ${w.weapon} niveau ${w.power}, objectif ${w.objectiveDone}/${w.mission.quota} (perdus ${w.objectiveLost})")
             // Le même vol avec un quart de seconde de temps de réaction : la mesure de la difficulté ressentie.
             for (level in SfLevel.entries) {
                 val h = play(world(m, level, seed = 5), period = .25f)
-                println("    Mission ${m + 1} humain $level : ${h.status} en ${h.time.toInt()} s, touché ${h.deaths} fois, bombes ${h.bombsUsed}, frôlements ${h.grazes}, balles max $peak")
+                println("    Mission ${m + 1} humain $level : ${h.status} en ${h.time.toInt()} s, touché ${h.deaths} fois, bombes ${h.bombsUsed}, frôlements ${h.grazes}, balles max $peak, " +
+                    "détruits ${h.kills}/${h.spawned}, chaîne ${h.bestChain}, points ${h.rankPoints().toInt()} rang ${" CBAS"[h.rank()]}")
             }
             assertEquals("Mission ${m + 1} (${if (w.status == SfWorld.Status.FAILED) w.failReason else "trop longue"})", SfWorld.Status.CLEARED, w.status)
         }

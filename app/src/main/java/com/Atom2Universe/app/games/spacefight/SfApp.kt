@@ -20,7 +20,9 @@ enum class SfText {
     TALLY_KILLS, TALLY_MEDALS, TALLY_GRAZE, TALLY_CHAIN, TALLY_NOMISS, TALLY_TOTAL, TALLY_NEUTRINOS, RANK, NEW_BEST, NUMBER, PERCENT,
     ARCADE_ZONE, ARCADE_OVER, ARCADE_DONE,
     HELP_TITLE, HELP_MOVE, HELP_CORE, HELP_GRAZE, HELP_POW, HELP_OPTION, HELP_BOMB, HELP_MEDAL,
-    LEVEL_CHIP, MENU_HANGAR, SKIN_1, SKIN_2, SKIN_3, SKIN_4, SKIN_5, SKIN_6, SKIN_7, SKIN_8
+    LEVEL_CHIP, MENU_HANGAR, SKIN_1, SKIN_2, SKIN_3, SKIN_4, SKIN_5, SKIN_6, SKIN_7, SKIN_8,
+    SKIN_9, SKIN_10, SKIN_11, SKIN_12, SKIN_13, HULL_1, HULL_2, HULL_3, HULL_4, HULL_5,
+    SHOP_SHIPS, SHOP_COLORS, OPTIONS, FPS, FPS_60, FPS_120, FPS_MAX
 }
 
 /** La progression sauvegardée. */
@@ -35,6 +37,11 @@ class SfProgress {
     /** Cristaux ramassés en mission, à dépenser au hangar. */
     var crystals = 0
     var skin = 0
+    var hull = 0
+    /** Coques possédées, un bit chacune. */
+    var ownedHulls = 1
+    /** Cadence d'affichage en mission : 0 pour 60 images par seconde, 1 pour 120, 2 sans limite. */
+    var fps = 0
     /** Livrées possédées, un bit chacune ; la première est offerte. */
     var owned = 1
     val cleared: Int get() = rank.count { it > 0 }
@@ -55,7 +62,7 @@ interface SfHost : SfOut {
 
 /** Le jeu entier : menus, mission en cours, pause, résultats. Dessine dans [screen]. */
 class SfApp(private val art: SfArt, private val font: SfFont, private val host: SfHost, val progress: SfProgress, height: Int) {
-    enum class Mode { TITLE, SELECT, BRIEF, HELP, SHOP, PLAY, PAUSE, RESULT, FAILED }
+    enum class Mode { TITLE, SELECT, BRIEF, HELP, SHOP, OPTIONS, PLAY, PAUSE, RESULT, FAILED }
 
     val screen = SfScreen(W, height)
     var mode = Mode.TITLE; private set
@@ -70,10 +77,12 @@ class SfApp(private val art: SfArt, private val font: SfFont, private val host: 
     private var selected = 0
     private var arcade = false
     private var arcadeZone = 0
-    private var levelMenu = false
+    /** La liste déroulante ouverte (0 : aucune). */
+    private var openMenu = 0
+    private var shopTab = 0; private var shopPick = -1
     private var overlay: (() -> Unit)? = null
 
-    init { art.skin = progress.skin }
+    init { art.dress(progress.hull, progress.skin) }
     private var modeT = 0f
 
     // Bilan de fin de mission.
@@ -90,8 +99,12 @@ class SfApp(private val art: SfArt, private val font: SfFont, private val host: 
     val shake: Float get() = if (mode == Mode.PLAY) world?.shake ?: 0f else 0f
     /** Vrai tant qu'une mission se joue : l'hôte garde alors l'écran pour lui (pas de geste système). */
     val playing: Boolean get() = mode == Mode.PLAY
-    /** Images par seconde utiles : 60 en mission, 30 dans les menus, presque rien en pause (rien n'y bouge). */
-    val frameRate: Int get() = when (mode) { Mode.PLAY, Mode.RESULT, Mode.FAILED -> 60; Mode.PAUSE -> 15; else -> 30 }
+    /** Images par seconde utiles : le choix du joueur en mission (0 = sans limite), 30 dans les menus, presque rien en pause. */
+    val frameRate: Int get() = when (mode) {
+        Mode.PLAY, Mode.RESULT, Mode.FAILED -> when (progress.fps) { 0 -> 60; 1 -> 120; else -> 0 }
+        Mode.PAUSE -> 15
+        else -> 30
+    }
 
     fun resize(height: Int) { screen.resize(height); world?.resize(screen.h) }
 
@@ -122,7 +135,7 @@ class SfApp(private val art: SfArt, private val font: SfFont, private val host: 
 
     private fun music(t: Int) { if (t != track) { track = t; host.music(t) } }
 
-    private fun go(m: Mode) { mode = m; modeT = 0f; levelMenu = false; moveId = -1; tapId = -1 }
+    private fun go(m: Mode) { mode = m; modeT = 0f; openMenu = 0; shopPick = -1; moveId = -1; tapId = -1 }
 
     // ═══ Déroulement ══════════════════════════════════════════════════════════════════════════
 
@@ -135,12 +148,10 @@ class SfApp(private val art: SfArt, private val font: SfFont, private val host: 
     }
 
     private fun finish(w: SfWorld) {
-        val ratio = if (w.spawned == 0) 1f else w.kills.toFloat() / w.spawned
-        tallyKills = (ratio * 100).roundToInt()
+        tallyKills = (w.killRatio * 100).roundToInt()
         tallyBonus = tallyKills * 200 + (if (w.deaths == 0) 20000 else 0) + w.lives * 3000 + w.bombs * 1000
         w.addScore(tallyBonus)
-        val points = ratio * 50f + (when (w.deaths) { 0 -> 32f; 1 -> 18f; 2 -> 8f; else -> 0f }) + min(18f, w.bestChain / 3f)
-        tallyRank = when { points >= 88f -> 4; points >= 68f -> 3; points >= 45f -> 2; else -> 1 }
+        tallyRank = w.rank()
         val i = w.mission.index
         progress.crystals += w.medals
         if (arcade) {
@@ -180,7 +191,7 @@ class SfApp(private val art: SfArt, private val font: SfFont, private val host: 
     fun onBack() {
         when (mode) {
             Mode.TITLE -> host.exit()
-            Mode.SELECT, Mode.HELP, Mode.SHOP -> go(Mode.TITLE)
+            Mode.SELECT, Mode.HELP, Mode.SHOP, Mode.OPTIONS -> go(Mode.TITLE)
             Mode.BRIEF -> go(Mode.SELECT)
             Mode.PLAY -> pause()
             Mode.PAUSE -> go(Mode.PLAY)
@@ -234,6 +245,7 @@ class SfApp(private val art: SfArt, private val font: SfFont, private val host: 
         val s = screen
         when (mode) {
             Mode.SHOP -> drawShop(s)
+            Mode.OPTIONS -> drawOptions(s)
             Mode.TITLE -> drawTitle(s)
             Mode.SELECT -> drawSelect(s)
             Mode.BRIEF -> drawBrief(s)
@@ -305,60 +317,114 @@ class SfApp(private val art: SfArt, private val font: SfFont, private val host: 
         s.text(font, t(SfText.MISSION_NUMBER, progress.cleared, SfMissions.ALL.size), 40, y + 25, SfPal.GREY)
         button(s, t(SfText.MENU_ARCADE), 40, y + 50) { arcade = true; arcadeZone = 0; start(0, SfCarry(lives = SfLevel.entries[progress.level].lives)) }
         if (progress.arcadeBest > 0) s.text(font, t(SfText.MENU_BEST, progress.arcadeBest), 40, y + 75, SfPal.GREY)
-        button(s, t(SfText.MENU_HANGAR), 40, y + 100) { go(Mode.SHOP) }
+        button(s, t(SfText.MENU_HANGAR), W - 40, y + 50, align = 2) { go(Mode.SHOP) }
         levelChip(s, W - 40, y)
-        audioButtons(s, W - 40, y + 50)
         button(s, "◀", 12, 12) { host.exit() }
-        button(s, "?", W - 12, 12, align = 2) { go(Mode.HELP) }
+        val bw = button(s, "?", W - 12, 12, align = 2) { go(Mode.HELP) }
+        gearButton(s, W - 12 - bw - 6, 12) { go(Mode.OPTIONS) }
     }
 
     /** La difficulté : un seul bouton qui montre la valeur et déroule la liste sous le doigt. */
-    private fun levelChip(s: SfScreen, right: Int, y: Int) {
-        val current = SfLevel.entries[progress.level]
-        button(s, t(SfText.LEVEL_CHIP) + " " + t(current.label) + " ▼", right, y, align = 2) { levelMenu = !levelMenu }
-        if (!levelMenu) return
+    private fun levelChip(s: SfScreen, right: Int, y: Int) =
+        dropdown(s, 1, t(SfText.LEVEL_CHIP) + " ", SfLevel.entries.map { t(it.label) }, progress.level, right, y) { progress.level = it; host.save(progress) }
+
+    /** Un choix à plusieurs valeurs : un bouton qui montre la valeur, et sa liste qui passe par-dessus tout. */
+    private fun dropdown(s: SfScreen, id: Int, prefix: String, options: List<String>, current: Int, right: Int, y: Int, pick: (Int) -> Unit) {
+        button(s, prefix + options[current] + " ▼", right, y, align = 2) { openMenu = if (openMenu == id) 0 else id }
+        if (openMenu != id) return
         overlay = {
-            val width = SfLevel.entries.maxOf { font.width(font.prepare(t(it.label))) } + 22
+            val width = options.maxOf { font.width(font.prepare(it)) } + 22
             val x0 = right - width; val y0 = y + 22
             // Un appui à côté referme la liste sans rien toucher d'autre.
-            buttons.add(Btn(0, 0, W, h) { levelMenu = false })
-            s.rect(x0 - 2, y0 - 2, width + 4, SfLevel.entries.size * 20 + 10, SfPal.BLACK)
-            panel(s, x0, y0, width, SfLevel.entries.size * 20 + 6)
-            for ((i, l) in SfLevel.entries.withIndex()) {
+            buttons.add(Btn(0, 0, W, h) { openMenu = 0 })
+            s.rect(x0 - 2, y0 - 2, width + 4, options.size * 20 + 10, SfPal.BLACK)
+            panel(s, x0, y0, width, options.size * 20 + 6)
+            for ((i, label) in options.withIndex()) {
                 val yy = y0 + 4 + i * 20
-                if (l == current) s.rect(x0 + 3, yy, width - 6, 18, SfPal.SLATE)
-                s.text(font, t(l.label), x0 + 10, yy + 5, if (l == current) SfPal.YELLOW else SfPal.WHITE)
-                buttons.add(Btn(x0, yy, width, 20) { progress.level = l.ordinal; levelMenu = false; host.save(progress); host.sfx(Sfx.UI) })
+                if (i == current) s.rect(x0 + 3, yy, width - 6, 18, SfPal.SLATE)
+                s.text(font, label, x0 + 10, yy + 5, if (i == current) SfPal.YELLOW else SfPal.WHITE)
+                buttons.add(Btn(x0, yy, width, 20) { pick(i); openMenu = 0; host.sfx(Sfx.UI) })
             }
         }
     }
 
-    /** Le hangar : les livrées du vaisseau, payées en cristaux ramassés en mission. */
+    /** Le bouton des options : une roue crantée. */
+    private fun gearButton(s: SfScreen, right: Int, y: Int, action: () -> Unit) {
+        val bw = 21; val bh = 19; val x0 = right - bw
+        s.rect(x0, y, bw, bh, SfPal.BLACK)
+        s.rect(x0 + 1, y + 1, bw - 2, bh - 2, SfPal.SLATE)
+        s.rect(x0 + 1, y + 1, bw - 2, 1, SfPal.GREY); s.rect(x0 + 1, y + 1, 1, bh - 2, SfPal.GREY)
+        s.rect(x0 + 1, y + bh - 3, bw - 2, 2, SfPal.NAVY); s.rect(x0 + bw - 2, y + 1, 1, bh - 2, SfPal.NAVY)
+        for ((gy, row) in GEAR.withIndex()) for ((gx, c) in row.withIndex()) if (c == '#') s.px(x0 + 5 + gx, y + 4 + gy, SfPal.WHITE)
+        buttons.add(Btn(x0 - 4, y - 6, bw + 8, bh + 12) { host.sfx(Sfx.UI); action() })
+    }
+
+    private fun drawOptions(s: SfScreen) {
+        back.draw(s)
+        button(s, "◀", 12, 12) { go(Mode.TITLE) }
+        s.text(font, t(SfText.OPTIONS), W / 2, 14, SfPal.WHITE, 1, 2, SfPal.BLACK)
+        panel(s, 24, 60, W - 48, 106)
+        audioButtons(s, W - 40, 74)
+        s.text(font, t(SfText.FPS), 40, 130, SfPal.PALE)
+        dropdown(s, 2, "", listOf(t(SfText.FPS_60), t(SfText.FPS_120), t(SfText.FPS_MAX)), progress.fps.coerceIn(0, 2), W - 40, 124) { progress.fps = it; host.save(progress) }
+    }
+
+    private fun unlocked(lock: Int) = when (lock) {
+        SfArt.LOCK_CLEAR -> progress.cleared == SfMissions.ALL.size
+        SfArt.LOCK_RANK -> progress.rank.all { it >= 3 }
+        else -> true
+    }
+
+    /** Le hangar : des coques et des livrées, payées en cristaux ramassés en mission. */
     private fun drawShop(s: SfScreen) {
         back.draw(s)
         button(s, "◀", 12, 12) { go(Mode.TITLE) }
         s.text(font, t(SfText.MENU_HANGAR), W / 2, 14, SfPal.WHITE, 1, 2, SfPal.BLACK)
-        s.text(font, t(SfText.NUMBER, progress.crystals), W - 14, 18, SfPal.AQUA, 2, 1, SfPal.BLACK)
-        s.blitC(art.medal[0], W - 20f - font.width(font.prepare(t(SfText.NUMBER, progress.crystals))), 21f)
-        val rowH = min(58, (h - 60) / SfArt.SKINS.size)
-        for ((i, k) in SfArt.SKINS.withIndex()) {
-            val y = 46 + i * rowH
-            val has = progress.owned shr i and 1 == 1
-            panel(s, 12, y, W - 24, rowH - 4)
-            if (i == progress.skin) s.frame(13, y + 1, W - 26, rowH - 6, SfPal.YELLOW)
-            val mid = y + (rowH - 4) / 2
-            s.blitC(art.sheet.variant("player5", k.hull, k.accent, k.glass), 40f, mid.toFloat())
-            s.text(font, t(k.name), 72, mid - 3, if (has) SfPal.WHITE else SfPal.PALE)
-            if (i == progress.skin) { s.line(W - 38, mid, W - 35, mid + 3, SfPal.YELLOW); s.line(W - 35, mid + 3, W - 28, mid - 4, SfPal.YELLOW); s.line(W - 38, mid + 1, W - 35, mid + 4, SfPal.YELLOW); s.line(W - 35, mid + 4, W - 28, mid - 3, SfPal.YELLOW) }
-            else if (!has) {
-                val price = t(SfText.NUMBER, k.price)
-                s.text(font, price, W - 24, mid - 3, if (progress.crystals >= k.price) SfPal.AQUA else SfPal.STEEL, 2)
-                s.blitC(art.medal[0], W - 30f - font.width(font.prepare(price)), mid.toFloat())
-            }
-            buttons.add(Btn(12, y, W - 24, rowH - 4) {
-                if (!has && progress.crystals >= k.price) { progress.crystals -= k.price; progress.owned = progress.owned or (1 shl i); host.sfx(Sfx.EXTEND) }
-                if (progress.owned shr i and 1 == 1) { progress.skin = i; art.skin = i; host.sfx(Sfx.UI); host.save(progress) }
+        val purse = t(SfText.NUMBER, progress.crystals)
+        s.text(font, purse, W - 14, 18, SfPal.AQUA, 2, 1, SfPal.BLACK)
+        s.blitC(art.medal[0], W - 20f - font.width(font.prepare(purse)), 21f)
+        val tabW = button(s, t(SfText.SHOP_SHIPS), 12, 40, primary = shopTab == 0) { shopTab = 0; shopPick = -1 }
+        button(s, t(SfText.SHOP_COLORS), 12 + tabW + 6, 40, primary = shopTab == 1) { shopTab = 1; shopPick = -1 }
+        val ships = shopTab == 0
+        // Ce qui se mérite par un exploit n'apparaît même pas tant que l'exploit n'est pas fait.
+        val shown = (0 until if (ships) SfArt.HULLS.size else SfArt.SKINS.size).filter { unlocked(if (ships) SfArt.HULLS[it].lock else SfArt.SKINS[it].lock) }
+        val top = 66
+        val rowH = min(46, (h - top - 4) / shown.size)
+        for ((row, i) in shown.withIndex()) {
+            val y = top + row * rowH
+            val name = if (ships) SfArt.HULLS[i].name else SfArt.SKINS[i].name
+            val price = if (ships) SfArt.HULLS[i].price else SfArt.SKINS[i].price
+            val has = (if (ships) progress.ownedHulls else progress.owned) shr i and 1 == 1
+            val worn = i == (if (ships) progress.hull else progress.skin)
+            panel(s, 12, y, W - 24, rowH - 3)
+            if (worn) s.frame(13, y + 1, W - 26, rowH - 5, SfPal.YELLOW)
+            val mid = y + (rowH - 3) / 2
+            s.blitC(art.preview(if (ships) i else progress.hull, if (ships) progress.skin else i, clock), 40f, mid.toFloat())
+            s.text(font, t(name), 72, mid - 3, if (has) SfPal.WHITE else SfPal.PALE)
+            buttons.add(Btn(12, y, W - 24, rowH - 3) {
+                if (has) {
+                    if (ships) progress.hull = i else progress.skin = i
+                    art.dress(progress.hull, progress.skin); host.sfx(Sfx.UI); host.save(progress)
+                } else { shopPick = i; host.sfx(Sfx.UI) }
             })
+            when {
+                worn -> { s.line(W - 38, mid, W - 35, mid + 3, SfPal.YELLOW); s.line(W - 35, mid + 3, W - 28, mid - 4, SfPal.YELLOW); s.line(W - 38, mid + 1, W - 35, mid + 4, SfPal.YELLOW); s.line(W - 35, mid + 4, W - 28, mid - 3, SfPal.YELLOW) }
+                has -> Unit
+                shopPick == i && progress.crystals >= price -> {
+                    // Deuxième appui, sur le prix cette fois : l'achat est fait.
+                    val bw = button(s, t(SfText.NUMBER, price), W - 22, mid - 9, align = 2, primary = true) {
+                        progress.crystals -= price
+                        if (ships) { progress.ownedHulls = progress.ownedHulls or (1 shl i); progress.hull = i } else { progress.owned = progress.owned or (1 shl i); progress.skin = i }
+                        art.dress(progress.hull, progress.skin); shopPick = -1; host.sfx(Sfx.EXTEND); host.save(progress)
+                    }
+                    s.blitC(art.medal[0], W - 30f - bw, mid.toFloat())
+                }
+                else -> {
+                    val label = t(SfText.NUMBER, price)
+                    s.text(font, label, W - 24, mid - 3, if (progress.crystals >= price) SfPal.AQUA else SfPal.STEEL, 2)
+                    s.blitC(art.medal[0], W - 30f - font.width(font.prepare(label)), mid.toFloat())
+                }
+            }
         }
     }
 
@@ -497,6 +563,7 @@ class SfApp(private val art: SfArt, private val font: SfFont, private val host: 
         const val DRAG = 1.2f
         const val TRACK_TITLE = 0; const val TRACK_BOSS = 4; const val TRACK_CLEAR = 5; const val TRACK_FAIL = 6
         private const val RANKS = " CBAS"
+        private val GEAR = arrayOf("....#.#....", ".#.#####.#.", "..#######..", ".###...###.", "####...####", ".###...###.", "####...####", ".###...###.", "..#######..", ".#.#####.#.", "....#.#....")
         private val RANK_COLORS = intArrayOf(0, SfPal.GREY, SfPal.SKY, SfPal.LIME, SfPal.YELLOW)
     }
 }

@@ -116,4 +116,21 @@
     <string name="sf_skin_6">Frost</string>
     <string name="sf_skin_7">Handheld</string>
     <string name="sf_skin_8">Gold</string>
+    <string name="sf_skin_9">Sand</string>
+    <string name="sf_skin_10">Abyss</string>
+    <string name="sf_skin_11">Orchid</string>
+    <string name="sf_skin_12">Shadow</string>
+    <string name="sf_skin_13">Rainbow</string>
+    <string name="sf_hull_1">Arrow</string>
+    <string name="sf_hull_2">Raptor</string>
+    <string name="sf_hull_3">Lance</string>
+    <string name="sf_hull_4">Bastion</string>
+    <string name="sf_hull_5">Saucer</string>
+    <string name="sf_shop_ships">Ships</string>
+    <string name="sf_shop_colors">Colours</string>
+    <string name="sf_options">Options</string>
+    <string name="sf_fps">Frames per second</string>
+    <string name="sf_fps_60">60</string>
+    <string name="sf_fps_120">120</string>
+    <string name="sf_fps_max">Unlimited</string>
 </resources>

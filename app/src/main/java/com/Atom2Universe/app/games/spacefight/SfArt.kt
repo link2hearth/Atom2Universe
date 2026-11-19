@@ -10,15 +10,40 @@ import kotlin.random.Random
 
 /** Toutes les images du jeu, prêtes à l'emploi : celles de la planche et celles qui se calculent. */
 class SfArt(val sheet: SfSprites) {
-    /** Le vaisseau du joueur, du plus nu (arme au niveau 1) au plus armé (niveau 5), dans la livrée choisie. */
-    var ship: Array<SfSprite> = Array(5) { sheet["player${it + 1}"] }; private set
-    var skin = 0
-        set(value) {
-            field = value.coerceIn(0, SKINS.size - 1)
-            val k = SKINS[field]
-            ship = Array(5) { sheet.variant("player${it + 1}", k.hull, k.accent, k.glass) }
-            flame = arrayOf(flame(5, k.flame), flame(3, k.flame))
+    // Le vaisseau du joueur : une coque (sa forme) et une livrée (ses couleurs), choisies au hangar.
+    // Une livrée animée a plusieurs jeux d'images qui se relaient.
+    private var frames: Array<Array<SfSprite>> = arrayOf(Array(5) { sheet["player${it + 1}"] })
+    private var hull = 0
+    private val previews = HashMap<Int, SfSprite>()
+
+    /** Le vaisseau du plus nu (arme au niveau 1) au plus armé (niveau 5). */
+    val ship: Array<SfSprite> get() = frames[0]
+
+    /** L'image du vaisseau pour un niveau d'arme, à l'instant [t] (les livrées animées changent de teinte). */
+    fun shipAt(power: Int, t: Float): SfSprite = frames[if (frames.size == 1) 0 else (t * 8f).toInt().mod(frames.size)][power - 1]
+
+    /** Écart des réacteurs de nacelle par rapport à l'axe, 0 si ce niveau n'en a pas. */
+    fun pods(power: Int): Int = HULLS[hull].pods[power - 1]
+
+    /** Habille le vaisseau : [hullIndex] dans [HULLS], [skinIndex] dans [SKINS]. */
+    fun dress(hullIndex: Int, skinIndex: Int) {
+        hull = hullIndex.coerceIn(0, HULLS.size - 1)
+        val k = SKINS[skinIndex.coerceIn(0, SKINS.size - 1)]
+        val names = HULLS[hull].sprites
+        frames = if (k.rainbow) Array(RAINBOW.size) { c -> Array(5) { sheet.variant(names[it], k.hull, RAINBOW[c], k.glass) } }
+        else arrayOf(Array(5) { sheet.variant(names[it], k.hull, k.accent, k.glass) })
+        flame = arrayOf(flame(5, k.flame), flame(3, k.flame))
+    }
+
+    /** Une coque dans une livrée, à sa plus belle taille, pour la vitrine du hangar. */
+    fun preview(hullIndex: Int, skinIndex: Int, t: Float): SfSprite {
+        val k = SKINS[skinIndex]
+        val c = if (k.rainbow) (t * 8f).toInt().mod(RAINBOW.size) else 0
+        return previews.getOrPut(hullIndex * 1000 + skinIndex * 10 + c) {
+            sheet.variant(HULLS[hullIndex].sprites[4], k.hull, if (k.rainbow) RAINBOW[c] else k.accent, k.glass)
         }
+    }
+
     val player: SfSprite get() = ship[2]
     /** Le peuple de la mission en cours : suffixe des sprites d'ennemis (« _steam »…), « * » pour un mélange. */
     var faction = ""
@@ -116,23 +141,46 @@ class SfArt(val sheet: SfSprites) {
         return SfSprite(3, 6, px)
     }
 
-    /** Une livrée : couleurs de coque, d'accent, de verrière et de flamme, et son prix en cristaux. */
-    class Skin(val name: SfText, val hull: String, val accent: String, val glass: String, val flame: String, val price: Int)
+    /** Une forme de vaisseau : ses cinq images par niveau d'arme, ses nacelles, son prix, sa condition. */
+    class Hull(val name: SfText, val sprites: Array<String>, val pods: IntArray, val price: Int, val lock: Int = 0)
+
+    /** Une livrée : couleurs de coque, d'accent, de verrière et de flamme, son prix en cristaux, sa condition. */
+    class Skin(val name: SfText, val hull: String, val accent: String, val glass: String, val flame: String, val price: Int,
+               val lock: Int = 0, val rainbow: Boolean = false)
 
     companion object {
         val FACTIONS = arrayOf("", "_steam", "_flora", "_bio", "_hell", "_cyber")
         /** Le peuple de chaque mission, dans l'ordre. */
         val MISSION_FACTIONS = arrayOf("", "_steam", "*", "_flora", "_bio", "_hell", "_cyber", "*")
 
+        /** Ce qui reste caché au hangar tant que toutes les missions ne sont pas finies, ou toutes au rang A. */
+        const val LOCK_CLEAR = 1; const val LOCK_RANK = 2
+        private val RAINBOW = arrayOf("red", "fire", "gold", "green", "teal", "blue", "purple", "rose")
+        private fun three(n: String) = arrayOf(n + "1", n + "1", n + "2", n + "2", n + "3")
+        private val NO_PODS = IntArray(5)
+
+        val HULLS = arrayOf(
+            Hull(SfText.HULL_1, Array(5) { "player${it + 1}" }, intArrayOf(0, 0, 0, 10, 9), 0),
+            Hull(SfText.HULL_2, three("raptor"), intArrayOf(0, 0, 0, 0, 10), 4000),
+            Hull(SfText.HULL_3, three("lance"), NO_PODS, 6000),
+            Hull(SfText.HULL_4, three("bastion"), intArrayOf(0, 0, 0, 0, 13), 9000),
+            Hull(SfText.HULL_5, three("saucer"), NO_PODS, 15000, LOCK_CLEAR)
+        )
+
         val SKINS = arrayOf(
             Skin(SfText.SKIN_1, "white", "blue", "teal", "hjk", 0),
-            Skin(SfText.SKIN_2, "red", "gold", "teal", "9ab", 150),
-            Skin(SfText.SKIN_3, "green", "gold", "red", "efg", 150),
-            Skin(SfText.SKIN_4, "purple", "teal", "gold", "nov", 300),
-            Skin(SfText.SKIN_5, "steel", "red", "fire", "89a", 300),
-            Skin(SfText.SKIN_6, "ice", "purple", "white", "jk6", 500),
-            Skin(SfText.SKIN_7, "moss", "green", "green", "efg", 500),
-            Skin(SfText.SKIN_8, "gold", "white", "blue", "abc", 1000)
+            Skin(SfText.SKIN_2, "red", "gold", "teal", "9ab", 600),
+            Skin(SfText.SKIN_3, "green", "gold", "red", "efg", 600),
+            Skin(SfText.SKIN_9, "brown", "gold", "teal", "9ab", 600),
+            Skin(SfText.SKIN_4, "purple", "teal", "gold", "nov", 2000),
+            Skin(SfText.SKIN_5, "steel", "red", "fire", "89a", 2000),
+            Skin(SfText.SKIN_10, "blue", "teal", "gold", "uvk", 2000),
+            Skin(SfText.SKIN_6, "ice", "purple", "white", "jk6", 2000),
+            Skin(SfText.SKIN_7, "moss", "green", "green", "efg", 2000),
+            Skin(SfText.SKIN_11, "rose", "purple", "gold", "mno", 2000),
+            Skin(SfText.SKIN_12, "dark", "purple", "fire", "lmn", 10000),
+            Skin(SfText.SKIN_8, "gold", "white", "blue", "abc", 10000),
+            Skin(SfText.SKIN_13, "white", "red", "teal", "k6c", 10000, LOCK_RANK, true)
         )
 
         /** Indice (0 à 15) de l'image tournée la plus proche d'une direction de déplacement. */

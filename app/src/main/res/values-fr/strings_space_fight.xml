@@ -116,4 +116,21 @@
     <string name="sf_skin_6">Givre</string>
     <string name="sf_skin_7">Console</string>
     <string name="sf_skin_8">Or</string>
+    <string name="sf_skin_9">Sable</string>
+    <string name="sf_skin_10">Abysse</string>
+    <string name="sf_skin_11">Orchidée</string>
+    <string name="sf_skin_12">Ombre</string>
+    <string name="sf_skin_13">Arc-en-ciel</string>
+    <string name="sf_hull_1">Flèche</string>
+    <string name="sf_hull_2">Rapace</string>
+    <string name="sf_hull_3">Lance</string>
+    <string name="sf_hull_4">Bastion</string>
+    <string name="sf_hull_5">Soucoupe</string>
+    <string name="sf_shop_ships">Vaisseaux</string>
+    <string name="sf_shop_colors">Couleurs</string>
+    <string name="sf_options">Options</string>
+    <string name="sf_fps">Images par seconde</string>
+    <string name="sf_fps_60">60</string>
+    <string name="sf_fps_120">120</string>
+    <string name="sf_fps_max">Illimité</string>
 </resources>
