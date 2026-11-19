@@ -247,7 +247,7 @@ internal class DgArt(read: (String) -> String) {
     }
 
     companion object {
-        private val SHEETS = listOf("hero.txt", "foes_a.txt", "foes_b.txt", "props.txt", "scenery.txt", "ui.txt")
+        private val SHEETS = listOf("hero.txt", "foes_a.txt", "foes_b.txt", "props.txt", "scenery.txt", "ui.txt", "scenes_a.txt", "scenes_b.txt", "scenes_c.txt", "scenes_d.txt", "scenery_big.txt")
         private val SLOTS = EquipSlot.entries
         /** Distance du centre d'une arme à sa poignée, le long de la lame. */
         private const val GRIP = 6.5f

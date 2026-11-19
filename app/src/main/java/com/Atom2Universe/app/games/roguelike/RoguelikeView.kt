@@ -243,12 +243,13 @@ internal class RoguelikeView @JvmOverloads constructor(ctx: Context, attrs: Attr
         when {
             water != null -> DgGround.water(s, sx, sy, tx, ty, t, water.horizontalFlow, dim)
             cellKind[i] == KIND_FACE -> {
-                val v = DgGround.hash(tx, ty, 7) % DgGround.VARIANTS
+                val v = ground.faceIndex(DgGround.hash(tx, ty, 7))
                 DgGround.blit(s, if (dim) ground.faceDim[v] else ground.face[v], tile, 0, 0, sx, sy, tile, tile)
             }
             cellKind[i] == KIND_ROOF -> {
                 val k = if (dim) DgGround.DIM else 1f
-                s.rect(sx, sy, tile, tile, DgGround.scale(ground.roof, k))
+                if (ground.roofs.isEmpty()) s.rect(sx, sy, tile, tile, DgGround.scale(ground.roof, k))
+                else { val v = ground.roofIndex(DgGround.hash(tx, ty, 11)); DgGround.blit(s, if (dim) ground.roofsDim[v] else ground.roofs[v], tile, 0, 0, sx, sy, tile, tile) }
                 val rim = DgGround.scale(ground.roofRim, k)
                 if (kindAt(lv, tx - 1, ty) == KIND_FLOOR) s.rect(sx, sy, 2, tile, rim)
                 if (kindAt(lv, tx + 1, ty) == KIND_FLOOR) s.rect(sx + tile - 2, sy, 2, tile, rim)
@@ -325,7 +326,11 @@ internal class RoguelikeView @JvmOverloads constructor(ctx: Context, attrs: Attr
                 SceneryKind.CLIFF -> put("sc_cliff_${sc.variant % 2}")
                 else -> if (sc.kind.span == 1) put("sc_${sc.kind.name.lowercase()}")
                     // Un grand décor : dessiné d'un bloc quand on arrive à son coin bas gauche.
-                    else if (sc.column == 0 && sc.row == sc.kind.span - 1) put("sc_${sc.kind.name.lowercase()}", centerX = sx + tile)
+                    else if (sc.column == 0 && sc.row == sc.kind.span - 1) {
+                        // Avec son dessus, il monte d'une case : le dessin en pixels fins, s'il existe.
+                        val big = "big_${sc.kind.name.lowercase()}"
+                        put(if (art.has(big)) big else "sc_${sc.kind.name.lowercase()}", centerX = sx + tile)
+                    }
             }
         }
         if (lv.forge?.let { it.x == tx && it.y == ty } == true) put("sc_forge")
