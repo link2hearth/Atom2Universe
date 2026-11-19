@@ -143,6 +143,30 @@ object GamesCatalog {
             activityClass = com.Atom2Universe.app.games.glutton.GluttonActivity::class.java
         ),
         HubTile(
+            id = "nuclea",
+            titleRes = R.string.nuclea_title,
+            descriptionRes = R.string.nuclea_description,
+            iconRes = android.R.drawable.ic_menu_rotate,
+            defaultColorRes = R.color.game_tile_nuclea,
+            activityClass = NucleaActivity::class.java
+        ),
+        HubTile(
+            id = "orbite",
+            titleRes = R.string.orbite_title,
+            descriptionRes = R.string.orbite_description,
+            iconRes = android.R.drawable.ic_menu_rotate,
+            defaultColorRes = R.color.game_tile_orbite,
+            activityClass = OrbiteActivity::class.java
+        ),
+        HubTile(
+            id = "reflex",
+            titleRes = R.string.reflex_title,
+            descriptionRes = R.string.reflex_description,
+            iconRes = android.R.drawable.ic_menu_view,
+            defaultColorRes = R.color.game_tile_reflex,
+            activityClass = ReflexActivity::class.java
+        ),
+        HubTile(
             id = "trebuchet",
             titleRes = R.string.trebuchet_title,
             descriptionRes = R.string.trebuchet_description,
@@ -277,30 +301,6 @@ object GamesCatalog {
             iconRes = android.R.drawable.ic_menu_gallery,
             defaultColorRes = R.color.game_tile_caves,
             activityClass = com.Atom2Universe.app.games.farm.FarmActivity::class.java
-        ),
-        HubTile(
-            id = "nuclea",
-            titleRes = R.string.nuclea_title,
-            descriptionRes = R.string.nuclea_description,
-            iconRes = android.R.drawable.ic_menu_rotate,
-            defaultColorRes = R.color.game_tile_nuclea,
-            activityClass = NucleaActivity::class.java
-        ),
-        HubTile(
-            id = "orbite",
-            titleRes = R.string.orbite_title,
-            descriptionRes = R.string.orbite_description,
-            iconRes = android.R.drawable.ic_menu_rotate,
-            defaultColorRes = R.color.game_tile_orbite,
-            activityClass = OrbiteActivity::class.java
-        ),
-        HubTile(
-            id = "reflex",
-            titleRes = R.string.reflex_title,
-            descriptionRes = R.string.reflex_description,
-            iconRes = android.R.drawable.ic_menu_view,
-            defaultColorRes = R.color.game_tile_reflex,
-            activityClass = ReflexActivity::class.java
         ),
         HubTile(
             id = "hexrunner",
