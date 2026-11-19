@@ -4,6 +4,8 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -11,6 +13,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.animation.OvershootInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
@@ -58,6 +61,7 @@ class BullesActivity : ThemedActivity() {
     /** Les réglages des niveaux fabriqués, à part de la progression (ils se refont à l'identique). */
     private val made by lazy { getSharedPreferences(PREFS_MADE, MODE_PRIVATE) }
     private val handler = Handler(Looper.getMainLooper())
+    private lateinit var skin: BullesSkin
     private lateinit var palette: KitPalette
     private val sound by lazy { BullesSound(this) }
 
@@ -66,6 +70,9 @@ class BullesActivity : ThemedActivity() {
     private lateinit var modeSpinner: Spinner
     private lateinit var levelButton: TextView
     private lateinit var goalText: TextView
+    private lateinit var goalIcon: BullesFace
+    private lateinit var goalRow: LinearLayout
+    private lateinit var progress: BullesProgress
     private lateinit var scoreText: TextView
     private lateinit var bestText: TextView
     private lateinit var stars: BullesStars
@@ -85,6 +92,8 @@ class BullesActivity : ThemedActivity() {
     /** Arcade : neutrinos déjà versés pour la partie en cours, et record à battre à son début. */
     private var arcadePaid = 0
     private var arcadeBestBefore = 0
+    /** Bulles de couleur au plateau en début de niveau : la mesure de la barre du but « tout vider ». */
+    private var startCount = 1
 
     private val big get() = resources.configuration.smallestScreenWidthDp >= 600
     private fun dp(value: Float) = (value * resources.displayMetrics.density + .5f).toInt()
@@ -92,7 +101,8 @@ class BullesActivity : ThemedActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        palette = KitPalette.from(this)
+        skin = BullesSkin.from(this)
+        palette = skin.palette
         enableImmersiveMode()
         sound.muted = prefs.getBoolean(KEY_MUTED, false)
 
@@ -100,7 +110,7 @@ class BullesActivity : ThemedActivity() {
         levelNumber = prefs.getInt(KEY_LEVEL, 1).coerceAtLeast(1)
         if (!playable(levelNumber)) levelNumber = 1
 
-        board = BullesView(this, palette).also {
+        board = BullesView(this, skin).also {
             it.sound = sound
             it.onChanged = { refresh() }
             it.onFinished = { onFinished() }
@@ -140,15 +150,21 @@ class BullesActivity : ThemedActivity() {
         if (bold) typeface = Typeface.DEFAULT_BOLD
     }
 
+    private fun round(color: Int, edge: Int, radius: Float = 999f) = GradientDrawable().apply {
+        cornerRadius = dp(radius).toFloat()
+        setColor(color)
+        setStroke(dp(1.5f), edge)
+    }
+
+    /** Une action de la bande : une icône sur une pastille ronde. */
     private fun icon(drawable: Int, description: Int, tint: Int, onClick: () -> Unit) = ImageButton(this).apply {
         setImageResource(drawable)
         imageTintList = ColorStateList.valueOf(tint)
         contentDescription = getString(description)
         scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
-        setPadding(dp(10f), dp(10f), dp(10f), dp(10f))
-        val ripple = TypedValue()
-        theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, ripple, true)
-        setBackgroundResource(ripple.resourceId)
+        setPadding(dp(9f), dp(9f), dp(9f), dp(9f))
+        background = RippleDrawable(ColorStateList.valueOf(palette.withAlpha(skin.accent, 0.35f)),
+            round(skin.card, skin.outline), null)
         setOnClickListener { onClick() }
     }
 
@@ -158,15 +174,21 @@ class BullesActivity : ThemedActivity() {
         setStroke(dp(1f), palette.outline)
     }
 
-    /** Un bouton à sa largeur naturelle ; [main] = l'action attendue, en couleur du thème. */
+    /**
+     * Un bouton à sa largeur naturelle, bombé comme un bonbon (une tranche plus sombre dessous) ;
+     * [main] = l'action attendue, en rose.
+     */
     private fun button(textRes: Int, main: Boolean, onClick: () -> Unit) = TextView(this).apply {
         setText(textRes)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp(16f))
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, sp(17f))
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
-        setTextColor(if (main) palette.onAccent else palette.text)
-        background = chip(if (main) palette.accent else palette.raised)
-        setPadding(dp(20f), dp(10f), dp(20f), dp(10f))
+        setTextColor(if (main) 0xFFFFFFFF.toInt() else skin.ink)
+        val under = if (main) skin.accentDeep else skin.outline
+        background = LayerDrawable(arrayOf(round(under, under), round(if (main) skin.accent else skin.card, under))).apply {
+            setLayerInset(1, 0, 0, 0, dp(4f))
+        }
+        setPadding(dp(26f), dp(10f), dp(26f), dp(14f))
         setOnClickListener { onClick() }
     }
 
@@ -175,22 +197,27 @@ class BullesActivity : ThemedActivity() {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8f), dp(4f), dp(8f), dp(4f))
+            setPadding(dp(12f), dp(8f), dp(12f), dp(6f))
         }
-        val side = dp(44f)
-        row.addView(icon(R.drawable.ic_app_back, R.string.bulles_back, palette.secondary) { finish() }, side, side)
-        row.addView(label(18f, palette.text).apply { setText(R.string.bulles_title); setPadding(dp(8f), 0, 0, 0) })
+        val side = dp(42f)
+        fun spaced() = LinearLayout.LayoutParams(side, side).apply { marginStart = dp(8f) }
+        row.addView(icon(R.drawable.ic_app_back, R.string.bulles_back, skin.soft) { finish() }, side, side)
+        row.addView(BullesFace(this, dp(if (big) 40f else 34f)).apply { kind = BullesPainter.CAT },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(10f)
+            })
+        row.addView(label(21f, skin.ink, bold = true).apply { setText(R.string.bulles_title); setPadding(dp(6f), 0, 0, 0) })
         row.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
-        row.addView(icon(R.drawable.ic_restart, R.string.bulles_restart, palette.text) { start() }, side, side)
-        soundButton = icon(R.drawable.ic_volume_up_24, R.string.bulles_sound, palette.text) {
+        row.addView(icon(R.drawable.ic_restart, R.string.bulles_restart, skin.ink) { start() }, spaced())
+        soundButton = icon(R.drawable.ic_volume_up_24, R.string.bulles_sound, skin.ink) {
             sound.muted = !sound.muted
             prefs.edit { putBoolean(KEY_MUTED, sound.muted) }
             showSound()
         }
-        row.addView(soundButton, side, side)
-        row.addView(icon(R.drawable.ic_info, R.string.kit_rules, palette.accent) {
+        row.addView(soundButton, spaced())
+        row.addView(icon(R.drawable.ic_info, R.string.kit_rules, skin.accent) {
             showGameRules(R.string.bulles_title, R.string.bulles_rules)
-        }, side, side)
+        }, spaced())
         band = FitRow(this).apply { addView(row, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT) }
         showSound()
 
@@ -201,30 +228,35 @@ class BullesActivity : ThemedActivity() {
             prefs.edit { putInt(KEY_MODE, mode) }
             start()
         }
-        levelButton = label(14f, palette.text).apply {
+        levelButton = label(14f, skin.ink).apply {
             // Même taille que le bouton déroulant voisin, qui ne grossit pas sur tablette.
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            background = chip(palette.raised)
+            background = chip(skin.card)
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14f), dp(6f), dp(14f), dp(6f))
             setOnClickListener { showLevelPicker() }
         }
-        goalText = label(16f, palette.text, bold = true)
-        scoreText = label(15f, palette.secondary)
-        bestText = label(15f, palette.accent)
-        stars = BullesStars(this, dp(if (big) 26f else 20f), palette.gridLine)
+        goalIcon = BullesFace(this, dp(if (big) 36f else 30f))
+        goalText = label(17f, skin.ink, bold = true)
+        goalRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(goalIcon)
+            addView(goalText, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(6f) })
+        }
+        progress = BullesProgress(this, skin)
+        scoreText = label(15f, skin.soft, bold = true)
+        bestText = label(15f, skin.accentDeep.takeIf { !skin.night } ?: skin.accent, bold = true)
+        stars = BullesStars(this, dp(if (big) 30f else 24f), starDim)
         endCard = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             visibility = View.GONE
             isClickable = true
-            setPadding(dp(24f), dp(18f), dp(24f), dp(18f))
-            background = GradientDrawable().apply {
-                cornerRadius = AppearanceStyle.corner(this@BullesActivity, 20f)
-                setColor(palette.surface)
-                setStroke(dp(1.5f), palette.gridBold)
-            }
-            elevation = dp(8f).toFloat()
+            setPadding(dp(30f), dp(14f), dp(30f), dp(22f))
+            background = round(skin.card, skin.outline, 30f)
+            elevation = dp(10f).toFloat()
         }
         frame = FrameLayout(this)
         frame.addView(board, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -232,40 +264,54 @@ class BullesActivity : ThemedActivity() {
             ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         loading = ProgressBar(this).apply {
             visibility = View.GONE
-            indeterminateTintList = ColorStateList.valueOf(palette.accent)
+            indeterminateTintList = ColorStateList.valueOf(skin.accent)
         }
         frame.addView(loading, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))
     }
 
+    /** Une étoile éteinte : à peine marquée sur la fiche. */
+    private val starDim get() = palette.blend(skin.card, skin.soft, if (skin.night) 0.45f else 0.3f)
+
     private fun showSound() {
         soundButton.setImageResource(if (sound.muted) R.drawable.ic_volume_off else R.drawable.ic_volume_up_24)
-        soundButton.alpha = if (sound.muted) 0.55f else 1f
+        soundButton.imageAlpha = if (sound.muted) 120 else 255
     }
 
     /**
-     * Debout : la bande, les réglages, les compteurs, puis le plateau. Couché : le plateau au
-     * milieu, les réglages à gauche et les compteurs à droite.
+     * Debout : la bande, les réglages, la fiche des compteurs, puis le plateau. Couché : le plateau
+     * au milieu, les réglages et le but à gauche, les compteurs à droite.
      */
     private fun arrange() {
-        for (view in listOf(band, modeSpinner, levelButton, goalText, scoreText, bestText, stars, frame)) Landscape.detach(view)
+        for (view in listOf(band, modeSpinner, levelButton, goalRow, progress, scoreText, bestText, stars, frame)) {
+            Landscape.detach(view)
+        }
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+        val match = ViewGroup.LayoutParams.MATCH_PARENT
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(palette.background)
+            background = skin.sky()
         }
-        root.addView(band, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap))
+        root.addView(band, LinearLayout.LayoutParams(match, wrap))
         val chipHeight = dp(40f)
+        val barHeight = dp(if (big) 10f else 8f)
         if (Landscape.isLandscape(this)) {
             val body = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            val column = dp((resources.configuration.screenWidthDp * 0.22f).coerceIn(130f, 220f))
+            val column = dp((resources.configuration.screenWidthDp * 0.22f).coerceIn(130f, 230f))
             val leftColumn = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12f), dp(4f), dp(4f), dp(4f))
             }
             leftColumn.addView(modeSpinner, LinearLayout.LayoutParams(wrap, chipHeight))
             leftColumn.addView(levelButton, LinearLayout.LayoutParams(wrap, chipHeight).apply { topMargin = dp(8f) })
-            leftColumn.addView(goalText, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(14f) })
+            val goalCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = round(skin.card, skin.outline, 18f)
+                setPadding(dp(10f), dp(8f), dp(12f), dp(10f))
+            }
+            goalCard.addView(goalRow, LinearLayout.LayoutParams(wrap, wrap))
+            goalCard.addView(progress, LinearLayout.LayoutParams(match, barHeight).apply { topMargin = dp(6f) })
+            leftColumn.addView(goalCard, LinearLayout.LayoutParams(match, wrap).apply { topMargin = dp(14f) })
             val rightColumn = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.END
@@ -274,32 +320,45 @@ class BullesActivity : ThemedActivity() {
             rightColumn.addView(stars, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(6f) })
             rightColumn.addView(scoreText, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(10f) })
             rightColumn.addView(bestText, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(6f) })
-            body.addView(leftColumn, LinearLayout.LayoutParams(column, ViewGroup.LayoutParams.MATCH_PARENT))
-            body.addView(frame, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-            body.addView(rightColumn, LinearLayout.LayoutParams(column, ViewGroup.LayoutParams.MATCH_PARENT))
-            root.addView(body, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            body.addView(leftColumn, LinearLayout.LayoutParams(column, match))
+            body.addView(frame, LinearLayout.LayoutParams(0, match, 1f))
+            body.addView(rightColumn, LinearLayout.LayoutParams(column, match))
+            root.addView(body, LinearLayout.LayoutParams(match, 0, 1f))
         } else {
             val settings = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(16f), 0, dp(16f), dp(4f))
+                setPadding(dp(14f), 0, dp(16f), dp(6f))
             }
             settings.addView(modeSpinner, LinearLayout.LayoutParams(wrap, chipHeight))
             settings.addView(levelButton, LinearLayout.LayoutParams(wrap, chipHeight).apply { marginStart = dp(8f) })
             settings.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f))
             settings.addView(stars)
             settings.addView(bestText)
-            root.addView(FitRow(this).apply { addView(settings, ViewGroup.LayoutParams.MATCH_PARENT, wrap) },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap))
+            root.addView(FitRow(this).apply { addView(settings, match, wrap) }, LinearLayout.LayoutParams(match, wrap))
+            // La fiche des compteurs : le but et son avancement, le score à droite.
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = round(skin.card, skin.outline, 20f)
+                setPadding(dp(12f), dp(7f), dp(16f), dp(10f))
+            }
             val counters = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(18f), dp(4f), dp(18f), dp(2f))
             }
-            counters.addView(goalText, LinearLayout.LayoutParams(0, wrap, 1f))
+            counters.addView(goalRow, LinearLayout.LayoutParams(0, wrap, 1f))
             counters.addView(scoreText)
-            root.addView(counters, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap))
-            root.addView(frame, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            card.addView(counters, LinearLayout.LayoutParams(match, wrap))
+            card.addView(progress, LinearLayout.LayoutParams(match, barHeight).apply {
+                topMargin = dp(5f)
+                marginStart = dp(4f)
+            })
+            root.addView(card, LinearLayout.LayoutParams(match, wrap).apply {
+                marginStart = dp(14f)
+                marginEnd = dp(14f)
+                bottomMargin = dp(2f)
+            })
+            root.addView(frame, LinearLayout.LayoutParams(match, 0, 1f))
         }
         setContentView(root)
     }
@@ -349,6 +408,7 @@ class BullesActivity : ThemedActivity() {
         handler.removeCallbacksAndMessages(null)
         settleArcade()
         makeJob?.cancel()
+        endCard.animate().cancel()
         endCard.visibility = View.GONE
         loading.visibility = View.GONE
         val adventure = mode == 0
@@ -369,6 +429,8 @@ class BullesActivity : ThemedActivity() {
         // Un niveau sans fin pas encore réglé : le robot le joue d'abord, le temps d'un instant.
         board.unload()
         goalText.text = ""
+        goalIcon.visibility = View.INVISIBLE
+        progress.fraction = 0f
         scoreText.text = ""
         stars.lit = 0
         loading.visibility = View.VISIBLE
@@ -385,6 +447,7 @@ class BullesActivity : ThemedActivity() {
         arcadePaid = 0
         arcadeBestBefore = prefs.getInt(KEY_ARCADE_BEST, 0)
         game = fresh
+        startCount = fresh.remaining().coerceAtLeast(1)
         board.load(fresh)
         refresh()
         if (!fresh.arcade) prepare(levelNumber + 1)
@@ -404,6 +467,22 @@ class BullesActivity : ThemedActivity() {
             BullesGoal.DROP -> getString(R.string.bulles_goal_drop, game.fallen.coerceAtMost(level.target), level.target)
         }
         scoreText.text = if (level != null) getString(R.string.bulles_score, game.score) else ""
+        // La petite bête du but, et la barre qui se remplit à mesure qu'on s'en approche.
+        goalIcon.visibility = if (level == null) View.GONE else View.VISIBLE
+        progress.visibility = if (level == null) View.GONE else View.VISIBLE
+        if (level != null) {
+            goalIcon.kind = when (level.goal) {
+                BullesGoal.CLEAR -> BullesPainter.CAT
+                BullesGoal.GEMS -> BullesBoard.GEM
+                BullesGoal.DROP -> BullesPainter.CHICK
+            }
+            goalIcon.mood = if (game.status == BullesStatus.WON) BullesPainter.HAPPY else BullesPainter.OPEN
+            progress.fraction = when (level.goal) {
+                BullesGoal.CLEAR -> 1f - game.remaining().toFloat() / startCount
+                BullesGoal.GEMS -> game.freed.toFloat() / game.gems.coerceAtLeast(1)
+                BullesGoal.DROP -> game.fallen.toFloat() / level.target.coerceAtLeast(1)
+            }
+        }
         // Les étoiles encore à portée : elles s'éteignent à mesure que les tirs partent.
         stars.lit = if (level == null) 0 else if (game.status == BullesStatus.WON) game.stars() else game.stars(game.shots + 1)
         bestText.text = getString(R.string.bulles_best, maxOf(prefs.getInt(KEY_ARCADE_BEST, 0), if (game.arcade) game.score else 0))
@@ -445,25 +524,34 @@ class BullesActivity : ThemedActivity() {
         handler.postDelayed({ showEnd(record) }, END_DELAY_MS)
     }
 
-    /** La fiche de fin, par-dessus le plateau : Rejouer à gauche, Suivant à droite. */
+    /**
+     * La fiche de fin, par-dessus le plateau : une petite bête (ravie si c'est gagné), les étoiles
+     * qui arrivent une à une, puis Rejouer à gauche et Suivant à droite.
+     */
     private fun showEnd(record: Boolean) {
         val level = game.level
         val won = game.status == BullesStatus.WON
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
         endCard.removeAllViews()
-        endCard.addView(label(24f, palette.text, bold = true).apply {
+        endCard.addView(BullesFace(this, dp(if (big) 112f else 88f)).apply {
+            kind = Math.floorMod(level?.number ?: game.score, BullesBoard.COLORS)
+            mood = if (won || record) BullesPainter.HAPPY else BullesPainter.BLINK
+        })
+        endCard.addView(label(26f, skin.ink, bold = true).apply {
             setText(when {
                 won -> R.string.bulles_won
                 level == null -> if (record) R.string.bulles_new_best else R.string.bulles_over
                 else -> R.string.bulles_lost
             })
-        }, LinearLayout.LayoutParams(wrap, wrap))
+        }, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(2f) })
         if (won) {
-            endCard.addView(BullesStars(this, dp(if (big) 44f else 34f), palette.gridLine).apply { lit = game.stars() },
-                LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(10f) })
+            endCard.addView(BullesStars(this, dp(if (big) 56f else 44f), starDim).apply {
+                lit = game.stars()
+                popIn()
+            }, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(10f) })
         }
         if (won || level == null) {
-            endCard.addView(label(17f, palette.secondary).apply { text = getString(R.string.bulles_score, game.score) },
+            endCard.addView(label(17f, skin.soft, bold = true).apply { text = getString(R.string.bulles_score, game.score) },
                 LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(8f) })
         }
         val buttons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -473,10 +561,14 @@ class BullesActivity : ThemedActivity() {
             buttons.addView(button(R.string.bulles_next, main = true) { openLevel(levelNumber + 1) },
                 LinearLayout.LayoutParams(wrap, wrap).apply { marginStart = dp(14f) })
         }
-        endCard.addView(buttons, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(16f) })
+        endCard.addView(buttons, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(18f) })
+        board.dimmed = true
         endCard.alpha = 0f
+        endCard.scaleX = 0.8f
+        endCard.scaleY = 0.8f
         endCard.visibility = View.VISIBLE
-        endCard.animate().alpha(1f).setDuration(180L).start()
+        endCard.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(320L)
+            .setInterpolator(OvershootInterpolator(1.6f)).start()
     }
 
     // ── Choix du niveau ──────────────────────────────────────────────────────
@@ -484,24 +576,37 @@ class BullesActivity : ThemedActivity() {
     private class LevelTile(val root: LinearLayout, val number: TextView, val stars: BullesStars) : RecyclerView.ViewHolder(root)
 
     /**
-     * Les niveaux en tuiles, avec leurs étoiles ; estompée = pas encore ouverte. La liste va
-     * jusqu'aux niveaux ouverts d'avance, aussi loin que soit le joueur, et s'ouvre sur le niveau en cours.
+     * Les niveaux en bulles rondes, avec leurs étoiles : teintée = gagnée (une couleur par série
+     * de cinq), cerclée de rose = en cours, estompée = pas encore ouverte. La liste va jusqu'aux
+     * niveaux ouverts d'avance, aussi loin que soit le joueur, et s'ouvre sur le niveau en cours.
      */
     private fun showLevelPicker() {
         val sheet = ImmersiveBottomSheetDialog(this)
-        val tile = dp(if (big) 76f else 62f)
+        val tile = dp(if (big) 80f else 64f)
         val gap = dp(if (big) 6f else 4f)
         // Une feuille du bas ne dépasse pas 640 dp de large, même sur tablette.
         val usable = minOf(resources.displayMetrics.widthPixels, dp(640f)) - dp(40f)
         val columns = (usable / (tile + 2 * gap)).coerceIn(3, 8)
         val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
         val count = maxOf(BullesLevels.all.size, lastWon() + LOOKAHEAD)
+        val painter = BullesPainter()
+        val backdrop = GradientDrawable().apply {
+            val r = dp(28f).toFloat()
+            cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            setColor(skin.card)
+        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20f), dp(18f), dp(20f), dp(20f))
-            setBackgroundColor(palette.surface)
+            setPadding(dp(20f), dp(14f), dp(20f), dp(20f))
+            background = backdrop
         }
-        root.addView(label(21f, palette.text, bold = true).apply { setText(R.string.bulles_levels) })
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(BullesFace(this, dp(if (big) 46f else 38f)).apply { kind = BullesPainter.BUNNY })
+        header.addView(label(21f, skin.ink, bold = true).apply { setText(R.string.bulles_levels); setPadding(dp(8f), 0, 0, 0) })
+        root.addView(header)
         val list = RecyclerView(this)
         val grid = GridLayoutManager(this, columns)
         list.layoutManager = grid
@@ -514,10 +619,10 @@ class BullesActivity : ThemedActivity() {
                     gravity = Gravity.CENTER
                     layoutParams = RecyclerView.LayoutParams(tile, tile).apply { setMargins(gap, gap, gap, gap) }
                 }
-                val number = label(18f, palette.text)
-                val stars = BullesStars(this@BullesActivity, dp(if (big) 15f else 12f), palette.gridLine)
+                val number = label(18f, skin.ink, bold = true)
+                val stars = BullesStars(this@BullesActivity, dp(if (big) 15f else 12f), starDim)
                 cell.addView(number, LinearLayout.LayoutParams(wrap, wrap))
-                cell.addView(stars, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(3f) })
+                cell.addView(stars, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = dp(1f) })
                 return LevelTile(cell, number, stars)
             }
 
@@ -525,15 +630,21 @@ class BullesActivity : ThemedActivity() {
                 val n = position + 1
                 val open = playable(n)
                 val current = n == levelNumber && mode == 0
+                val won = starsOf(n) > 0
+                val hue = painter.color(Math.floorMod(position / 5, BullesBoard.COLORS))
                 holder.number.text = n.toString()
-                holder.number.typeface = if (current) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
                 holder.stars.lit = starsOf(n)
+                holder.stars.visibility = if (won) View.VISIBLE else View.INVISIBLE
                 holder.root.background = GradientDrawable().apply {
-                    cornerRadius = AppearanceStyle.corner(this@BullesActivity, 12f)
-                    setColor(if (starsOf(n) > 0) palette.blend(palette.raised, palette.accent, .28f) else palette.raised)
-                    if (current) setStroke(dp(2.5f), palette.text) else setStroke(dp(1f), palette.outline)
+                    shape = GradientDrawable.OVAL
+                    setColor(if (won) palette.blend(skin.card, hue, if (skin.night) 0.5f else 0.38f) else skin.raised)
+                    when {
+                        current -> setStroke(dp(3f), skin.accent)
+                        won -> setStroke(dp(1.5f), palette.blend(skin.card, hue, 0.8f))
+                        else -> setStroke(dp(1.5f), skin.outline)
+                    }
                 }
-                holder.root.alpha = if (open) 1f else .32f
+                holder.root.alpha = if (open) 1f else .38f
                 holder.root.setOnClickListener(if (open) View.OnClickListener { sheet.dismiss(); openLevel(n) } else null)
                 holder.root.isClickable = open
             }
@@ -541,13 +652,13 @@ class BullesActivity : ThemedActivity() {
         // Le niveau en cours au milieu de la liste, pas tout en haut.
         grid.scrollToPositionWithOffset((levelNumber - 1).coerceIn(0, count - 1), tile * 2)
         root.addView(list, LinearLayout.LayoutParams(columns * (tile + 2 * gap), wrap).apply {
-            topMargin = dp(12f)
+            topMargin = dp(10f)
             gravity = Gravity.CENTER_HORIZONTAL
         })
         sheet.setContentView(root)
         sheet.setOnShowListener {
             sheet.findViewById<FrameLayout>(com.google.android.material.R.id.design_bottom_sheet)?.let {
-                it.setBackgroundColor(palette.surface)
+                it.setBackgroundColor(0)
                 BottomSheetBehavior.from(it).apply {
                     state = BottomSheetBehavior.STATE_EXPANDED
                     skipCollapsed = true

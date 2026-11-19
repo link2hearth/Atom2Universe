@@ -9,12 +9,20 @@ import android.graphics.Shader
 import com.Atom2Universe.app.games.kit.KitPalette
 import com.Atom2Universe.app.hub.CachedHubArtworkDrawable
 
-/** La tuile du hub : un coin de plateau, avec les vraies bulles du jeu et une bulle en vol. */
+/** La tuile du hub : un coin de plateau au crépuscule, avec les vraies bêtes du jeu et une bulle en vol. */
 class BullesHubTileDrawable(@Suppress("UNUSED_PARAMETER") context: Context) : CachedHubArtworkDrawable() {
     override fun render(canvas: Canvas, w: Float, h: Float) {
-        val palette = KitPalette.artwork(0xFF5AA9FF.toInt())
-        val painter = BullesPainter(palette)
-        canvas.drawColor(palette.background)
+        val palette = KitPalette.artwork(0xFFFF8FBE.toInt())
+        val skin = BullesSkin(night = true)
+        val painter = BullesPainter()
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.shader = LinearGradient(0f, 0f, 0f, h, skin.skyTop, skin.skyBottom, Shader.TileMode.CLAMP)
+        canvas.drawRect(0f, 0f, w, h, paint)
+        paint.shader = null
+        paint.color = skin.cloud
+        BullesSkin.cloud(canvas, w * 0.2f, h * 0.78f, w * 0.42f, paint)
+        BullesSkin.cloud(canvas, w * 0.86f, h * 0.9f, w * 0.5f, paint)
+
         val board = BullesBoard().apply {
             load(listOf(
                 "aabbccddaa",
@@ -33,9 +41,15 @@ class BullesHubTileDrawable(@Suppress("UNUSED_PARAMETER") context: Context) : Ca
             if (kind != BullesBoard.EMPTY) painter.draw(canvas, left + board.x(row, col) * cell, top + board.y(row) * cell, cell / 2f, kind)
         }
         // La bulle tirée et son sillage de points.
-        val dots = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = palette.withAlpha(painter.color(1), 0.8f) }
-        for (i in 1..3) canvas.drawCircle(w * (0.5f + 0.035f * i), h * (0.86f - 0.075f * i), cell * 0.07f, dots)
-        painter.draw(canvas, w * 0.66f, h * 0.56f, cell / 2f, 1)
+        for (i in 1..3) {
+            val x = w * (0.5f + 0.035f * i)
+            val y = h * (0.86f - 0.075f * i)
+            paint.color = 0xE6FFFFFF.toInt()
+            canvas.drawCircle(x, y, cell * 0.1f, paint)
+            paint.color = painter.color(BullesPainter.BUNNY)
+            canvas.drawCircle(x, y, cell * 0.07f, paint)
+        }
+        painter.draw(canvas, w * 0.66f, h * 0.56f, cell / 2f, BullesPainter.BUNNY, mood = BullesPainter.HAPPY)
 
         // Même réserve sombre sous le titre que les autres tuiles illustrées.
         val shade = Paint().apply {

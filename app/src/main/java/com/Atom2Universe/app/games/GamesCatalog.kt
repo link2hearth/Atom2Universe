@@ -137,14 +137,6 @@ object GamesCatalog {
             activityClass = com.Atom2Universe.app.games.mercerie.MercerieActivity::class.java
         ),
         HubTile(
-            id = "bulles",
-            titleRes = R.string.bulles_title,
-            descriptionRes = R.string.bulles_description,
-            iconRes = android.R.drawable.btn_star_big_on,
-            defaultColorRes = R.color.game_tile_bulles,
-            activityClass = com.Atom2Universe.app.games.bulles.BullesActivity::class.java
-        ),
-        HubTile(
             id = "mahjong",
             titleRes = R.string.mj_title,
             descriptionRes = R.string.mj_description,
@@ -159,6 +151,14 @@ object GamesCatalog {
             iconRes = android.R.drawable.ic_menu_slideshow,
             defaultColorRes = R.color.game_tile_match3,
             activityClass = com.Atom2Universe.app.games.atomblocks.AtomBlocksActivity::class.java
+        ),
+        HubTile(
+            id = "bulles",
+            titleRes = R.string.bulles_title,
+            descriptionRes = R.string.bulles_description,
+            iconRes = android.R.drawable.btn_star_big_on,
+            defaultColorRes = R.color.game_tile_bulles,
+            activityClass = com.Atom2Universe.app.games.bulles.BullesActivity::class.java
         ),
         HubTile(
             id = "memory",
