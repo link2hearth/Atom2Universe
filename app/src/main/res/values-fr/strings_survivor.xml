@@ -11,6 +11,7 @@
     <string name="sv_loop_rank">Boucle %1$d +%2$d</string>
     <string name="sv_rank">+%1$d</string>
     <string name="sv_number">%1$d</string>
+    <string name="sv_count">%1$d / %2$d</string>
     <string name="sv_level">Niv. %1$d</string>
     <string name="sv_time">%1$d:%2$02d</string>
 

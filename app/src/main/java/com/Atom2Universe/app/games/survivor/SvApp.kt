@@ -610,9 +610,15 @@ class SvApp(private val art: SvArt, private val font: SfFont, private val host: 
         val now = progress.bonus[endLoop]
         s.text(font, if (now > endFrom) t(SvText.LEVEL, endFrom) + " ▶ " + t(SvText.LEVEL, now) else t(SvText.LEVEL, now), x + 52, b0 + 18,
             if (now > endFrom && (clock * 4f).toInt() and 1 == 0) SfPal.WHITE else SfPal.YELLOW)
-        s.text(font, "+" + t(SvText.NUMBER, endPoints), x + pw - 18, b0 + 4, SfPal.LIME, 2)
+        s.text(font, t(SvText.RANK, endPoints), x + pw - 18, b0 + 4, SfPal.LIME, 2)
+        // Où en est le niveau suivant : « 8 / 12 », et sur la jauge, en clair, la part gagnée à l'instant.
+        val have = progress.bonusPoints[endLoop]; val need = SvBonus.cost(now)
+        s.text(font, t(SvText.COUNT, have, need), x + pw - 18, b0 + 18, SfPal.GREY, 2)
+        val before = if (now > endFrom) 0 else (have - endPoints).coerceAtLeast(0)
+        fun span(points: Int) = ((pw - 34) * min(1f, points / need.toFloat())).roundToInt()
         s.rect(x + 16, b0 + 34, pw - 32, 6, SfPal.BLACK)
-        s.rect(x + 17, b0 + 35, ((pw - 34) * min(1f, progress.bonusPoints[endLoop] / SvBonus.cost(now).toFloat())).roundToInt(), 4, SfPal.LIME)
+        s.rect(x + 17, b0 + 35, span(have), 4, if ((clock * 4f).toInt() and 1 == 0) SfPal.WHITE else SfPal.LIME)
+        s.rect(x + 17, b0 + 35, span(before), 4, SfPal.GREEN)
         val by = y0 + ph - 30
         button(s, t(SvText.MENU), x + 16, by) { toHome() }
         button(s, t(if (endCleared) SvText.CONTINUE else SvText.RETRY), x + pw - 16, by, align = 2, primary = true) { if (endCleared) toHome() else { progress.selected = endLoop; start() } }

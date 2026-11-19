@@ -5,7 +5,7 @@ import kotlin.math.roundToInt
 
 /** Tous les textes du jeu. Chaque nom correspond à la chaîne Android `sv_<nom en minuscules>`. */
 enum class SvText {
-    TITLE, GO, BAG, LOOP, LOOP_RANK, RANK, NUMBER, LEVEL, TIME,
+    TITLE, GO, BAG, LOOP, LOOP_RANK, RANK, NUMBER, COUNT, LEVEL, TIME,
     THEME_1, THEME_2, THEME_3, THEME_4, THEME_5, THEME_6, THEME_7, THEME_8,
     WEAPON_1, WEAPON_2, WEAPON_3, WEAPON_4, WEAPON_5, WEAPON_6,
     PERK_1_1, PERK_1_2, PERK_1_3, PERK_2_1, PERK_2_2, PERK_2_3, PERK_3_1, PERK_3_2, PERK_3_3,
@@ -42,7 +42,7 @@ class SvWeapon(val index: Int, val element: SvElement, val name: SvText, val per
 
         /** Éclats à payer pour passer du niveau [level] au suivant. */
         fun cost(level: Int): Int = ((COST_BASE * COST_GROWTH.pow(level - 1)) / 5f).roundToInt() * 5
-        const val COST_BASE = 150f
+        const val COST_BASE = 300f
         const val COST_GROWTH = 1.28f
     }
 }
@@ -58,7 +58,8 @@ enum class SvBonus(val label: SvText) {
     companion object {
         /** Points à réunir pour passer du niveau [level] au suivant. */
         fun cost(level: Int): Int = (COST_BASE * COST_GROWTH.pow(level)).roundToInt()
-        const val COST_BASE = 12f
+        /** Vingt points : ce que paie une boucle finie au rang 0, qui offre donc tout juste le premier niveau. */
+        const val COST_BASE = 20f
         const val COST_GROWTH = 1.3f
 
         /** Points gagnés par une partie de [seconds] secondes au rang [rank] : un toutes les 20 secondes, 5 de plus pour la boucle finie. */
