@@ -271,7 +271,9 @@ val HIGH_SCORE_KEYS = listOf(
     HighScoreKey("memory_save",        "best_time_",      HighScoreType.INT,   L, isPrefix = true),
     HighScoreKey("memory_save",        "best_moves_",     HighScoreType.INT,   L, isPrefix = true),
     HighScoreKey("minesweeper_prefs",  "best_",           HighScoreType.INT,   L, isPrefix = true),
-    HighScoreKey("motocross_save",     "trial_best",      HighScoreType.INT),
+    // Motocross : médaille (0 à 3) et meilleur temps en dixièmes de chaque piste.
+    HighScoreKey("motocross_save",     "medal_",          HighScoreType.INT,   H, isPrefix = true),
+    HighScoreKey("motocross_save",     "time_",           HighScoreType.INT,   L, isPrefix = true),
     HighScoreKey("nuclea_save",        "best_wave",       HighScoreType.INT),
     HighScoreKey("orbite_save",        "best",            HighScoreType.INT),
     // Pas des préférences : la base Room de Particules, traduite par ParticulesRecords.

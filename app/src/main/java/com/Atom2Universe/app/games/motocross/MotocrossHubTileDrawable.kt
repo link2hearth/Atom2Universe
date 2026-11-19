@@ -36,18 +36,13 @@ class MotocrossHubTileDrawable(@Suppress("UNUSED_PARAMETER") context: Context) :
         canvas.drawPath(path, paint)
 
         // Pose de saut fixe : aucun circuit généré et aucune mise à jour de la physique.
-        val bike = MotocrossBike()
-        bike.rear.x = bike.x - MotocrossBike.HALF_BASE
-        bike.front.x = bike.x + MotocrossBike.HALF_BASE
-        bike.rear.y = bike.y - MotocrossBike.REST
-        bike.front.y = bike.y - MotocrossBike.REST
+        val pose = MotoPose().apply { rest() }
         canvas.save()
-        canvas.translate(w * .49f, h * .37f)
+        canvas.translate(w * .49f, h * .40f)
         canvas.rotate(-12f)
         val scale = min(w * .26f, h * .235f)
         canvas.scale(scale, -scale)
-        canvas.translate(-bike.x, -bike.y)
-        MotocrossArt().draw(canvas, bike)
+        MotocrossArt().draw(canvas, pose)
         canvas.restore()
         paint.shader = LinearGradient(0f, h * .58f, 0f, h,
             Color.TRANSPARENT, 0xE0111B27.toInt(), Shader.TileMode.CLAMP)

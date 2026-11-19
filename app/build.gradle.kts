@@ -168,6 +168,7 @@ val bancsDeMesure = listOf(
     "*.mycology.FungusPlateApercuTest",
     "*.mercerie.MercerieBalanceTest",
     "*.sokoban.SokobanForgeBench",
+    "*.motocross.MotoRobotBench",
 )
 if (!providers.gradleProperty("bancsMesure").isPresent) {
     tasks.withType<Test>().configureEach {

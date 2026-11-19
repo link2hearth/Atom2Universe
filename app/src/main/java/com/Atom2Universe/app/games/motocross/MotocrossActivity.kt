@@ -1,22 +1,29 @@
 package com.Atom2Universe.app.games.motocross
 
+import android.content.Context
 import android.os.Bundle
-import android.view.MotionEvent
-import android.view.View
-import android.widget.Button
+import android.widget.ArrayAdapter
+import android.widget.FrameLayout
 import android.widget.ImageButton
+import android.widget.Spinner
 import android.widget.TextView
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.ThemedActivity
 import com.Atom2Universe.app.crypto.clicker.NeutrinoRepository
+import com.Atom2Universe.app.crypto.clicker.NeutrinoRewards
+import com.Atom2Universe.app.games.kit.KitDropdown
+import com.Atom2Universe.app.games.kit.KitPalette
 import com.Atom2Universe.app.util.enableImmersiveMode
 import com.Atom2Universe.app.util.showGameRules
 
+/** L'écran du motocross : la piste et ses boutons sont dans [MotocrossView], ici le bandeau. */
 class MotocrossActivity : ThemedActivity() {
 
     private lateinit var gameView: MotocrossView
-    private val controls = ArrayList<View>()
+    private lateinit var trackPicker: Spinner
+    private val trackLabels = ArrayList<String>()
     private var resumed = false
+    private val prefs by lazy { getSharedPreferences("motocross_save", Context.MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -25,91 +32,63 @@ class MotocrossActivity : ThemedActivity() {
         // L'écran reste allumé pendant une course seulement (MotocrossView.keepScreenOn).
 
         gameView = findViewById(R.id.motocross_view)
-        val tvDist  = findViewById<TextView>(R.id.motocross_hud_distance)
-        val tvSpeed = findViewById<TextView>(R.id.motocross_hud_speed)
         val tvRun = findViewById<TextView>(R.id.motocross_hud_run)
-        val tvTrack = findViewById<TextView>(R.id.motocross_hud_track)
 
-        // Chaque texte n'est réécrit que s'il change : un TextView en wrap_content relance la mise en page.
+        // Le texte n'est réécrit que s'il change : un TextView relance la mise en page.
         var last: MotocrossView.Stats? = null
         gameView.onStats = { stats ->
-            val old = last
-            last = stats
-            if (old == null || old.distance != stats.distance || old.length != stats.length)
-                tvDist.text = getString(R.string.motocross_progress, stats.distance, stats.length)
-            if (old == null || old.speed != stats.speed)
-                tvSpeed.text = getString(R.string.motocross_hud_speed, stats.speed)
-            if (old == null || old.seconds != stats.seconds || old.faults != stats.faults)
-                tvRun.text = getString(R.string.motocross_run_summary, stats.seconds / 60, stats.seconds % 60, stats.faults)
-            if (old == null || old.seed != stats.seed || old.checkpoint != stats.checkpoint ||
-                old.checkpointCount != stats.checkpointCount)
-                tvTrack.text = getString(R.string.motocross_track_info, stats.seed, stats.checkpoint, stats.checkpointCount)
+            if (stats != last) {
+                last = stats
+                tvRun.text = getString(R.string.motocross_run_summary, stats.tenths / 600, stats.tenths / 10 % 60, stats.tenths % 10, stats.faults)
+            }
         }
 
         val neutrinos = NeutrinoRepository(this)
-        gameView.onReward = { reward ->
-            if (reward > 0) neutrinos.addBalance(reward)
+        gameView.onFinish = { index, seconds, faults ->
+            val entry = MotoCatalog.tracks[index]
+            val medal = MotoCatalog.medal(entry, seconds, faults)
+            val before = prefs.getInt("medal_${entry.id}", 0)
+            val tenths = (seconds * 10f).toInt()
+            val bestTime = prefs.getInt("time_${entry.id}", Int.MAX_VALUE)
+            prefs.edit().putInt("medal_${entry.id}", maxOf(before, medal)).putInt("time_${entry.id}", minOf(bestTime, tenths)).apply()
+            neutrinos.addBalance(NeutrinoRewards.motocross(before == 0, medal - before))
+            refreshLabels()
+            medal
         }
-        gameView.onControlsCleared = { controls.forEach { it.isPressed = false; it.isSelected = false } }
+        gameView.onTrackChanged = { index -> trackPicker.setSelection(index, false) }
+
+        // Le choix de la piste : un seul bouton, qui déroule la liste avec les médailles gagnées.
+        refreshLabels()
+        trackPicker = KitDropdown.create(this, KitPalette.from(this), trackLabels, { gameView.trackIndex }) { pick ->
+            gameView.loadTrack(pick)
+        }
+        findViewById<FrameLayout>(R.id.motocross_track_slot).addView(trackPicker)
 
         findViewById<ImageButton>(R.id.motocross_btn_back).setOnClickListener { finish() }
-        findViewById<ImageButton>(R.id.motocross_btn_restart).setOnClickListener { releaseControls(); gameView.resetGame() }
-        findViewById<ImageButton>(R.id.motocross_btn_restart).setOnLongClickListener {
-            releaseControls(); gameView.restartTrack(); true
-        }
-        findViewById<ImageButton>(R.id.motocross_btn_new).setOnClickListener { releaseControls(); gameView.newTrack() }
+        findViewById<ImageButton>(R.id.motocross_btn_restart).setOnClickListener { gameView.retry() }
+        findViewById<ImageButton>(R.id.motocross_btn_restart).setOnLongClickListener { gameView.restartTrack(); true }
         // La fenêtre de règles prend le focus : le jeu se met en pause tout seul (voir onWindowFocusChanged).
         findViewById<ImageButton>(R.id.motocross_btn_info).setOnClickListener {
             showGameRules(R.string.motocross_title, R.string.motocross_rules)
         }
-        bindControl(R.id.motocross_lean_back, 0)
-        bindControl(R.id.motocross_lean_forward, 1)
-        bindControl(R.id.motocross_brake, 2)
-        bindControl(R.id.motocross_throttle, 3)
     }
 
-    private fun bindControl(id: Int, control: Int) {
-        val button = findViewById<Button>(id)
-        controls.add(button)
-        var pointerClick = false
-        button.setOnTouchListener { view, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                    view.isSelected = false
-                    val inside = event.x >= 0f && event.x < view.width && event.y >= 0f && event.y < view.height
-                    view.isPressed = inside
-                    gameView.setControl(control, inside)
-                }
-                MotionEvent.ACTION_UP -> {
-                    view.isPressed = false; gameView.setControl(control, false)
-                    pointerClick = true
-                    view.performClick()
-                    pointerClick = false
-                }
-                MotionEvent.ACTION_CANCEL -> {
-                    view.isPressed = false; view.isSelected = false; gameView.setControl(control, false)
-                }
-            }
-            true
+    /** « Les Collines ★★☆ » : le nom de chaque piste suivi de ses médailles. */
+    private fun refreshLabels() {
+        val on = getString(R.string.motocross_medal_on)
+        val off = getString(R.string.motocross_medal_off)
+        trackLabels.clear()
+        for (entry in MotoCatalog.tracks) {
+            val medal = prefs.getInt("medal_${entry.id}", 0)
+            trackLabels.add(getString(R.string.motocross_track_label, getString(entry.nameRes), on.repeat(medal) + off.repeat(3 - medal)))
         }
-        // Avec un lecteur d'écran ou un clavier, clic = maintien / relâchement.
-        button.setOnClickListener {
-            if (!pointerClick) {
-                button.isSelected = !button.isSelected
-                gameView.setControl(control, button.isSelected)
-            }
-        }
-    }
-
-    private fun releaseControls() {
-        gameView.clearControls()
-        controls.forEach { it.isPressed = false; it.isSelected = false }
+        if (::trackPicker.isInitialized) (trackPicker.adapter as? ArrayAdapter<*>)?.notifyDataSetChanged()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (::gameView.isInitialized) {
-            if (hasFocus && resumed) gameView.resume() else { releaseControls(); gameView.pause() }
+            if (hasFocus && resumed) gameView.resume() else gameView.pause()
         }
     }
 
@@ -121,7 +100,6 @@ class MotocrossActivity : ThemedActivity() {
 
     override fun onPause() {
         resumed = false
-        releaseControls()
         super.onPause()
         gameView.pause()
     }
