@@ -46,7 +46,6 @@ import com.Atom2Universe.app.hub.HubTile
 /** Catalogue partagé par le hub et les statistiques. */
 object GamesCatalog {
     val tiles: List<HubTile> = listOf(
-        // En tête
         HubTile(
             id = "clicker",
             titleRes = R.string.hub_clicker_title,
@@ -55,7 +54,6 @@ object GamesCatalog {
             defaultColorRes = R.color.audio_hub_tile_clicker,
             activityClass = MainClickerActivity::class.java
         ),
-        // Simulations et physique
         HubTile(
             id = "billiards",
             titleRes = R.string.billiard_title,
@@ -73,12 +71,92 @@ object GamesCatalog {
             activityClass = com.Atom2Universe.app.games.golf.classic.ClassicGolfActivity::class.java
         ),
         HubTile(
+            id = "survivor",
+            titleRes = R.string.survivor_title,
+            descriptionRes = R.string.survivor_description,
+            iconRes = android.R.drawable.ic_menu_compass,
+            defaultColorRes = R.color.game_tile_survivor,
+            activityClass = SurvivorActivity::class.java
+        ),
+        HubTile(
+            id = "roguelike",
+            titleRes = R.string.roguelike_title,
+            descriptionRes = R.string.roguelike_description,
+            iconRes = android.R.drawable.ic_menu_mapmode,
+            defaultColorRes = R.color.game_tile_roguelike,
+            activityClass = RoguelikeActivity::class.java
+        ),
+        HubTile(
+            id = "starswar",
+            titleRes = R.string.space_fight_title,
+            descriptionRes = R.string.space_fight_description,
+            iconRes = R.drawable.ic_space_fight,
+            defaultColorRes = R.color.game_tile_starswar,
+            activityClass = SpaceFightActivity::class.java
+        ),
+        HubTile(
+            id = "particules",
+            titleRes = R.string.particules_title,
+            descriptionRes = R.string.particules_description,
+            iconRes = android.R.drawable.ic_menu_rotate,
+            defaultColorRes = R.color.game_tile_particules,
+            activityClass = ParticulesActivity::class.java
+        ),
+        HubTile(
+            id = "motocross",
+            titleRes = R.string.motocross_title,
+            descriptionRes = R.string.motocross_description,
+            iconRes = android.R.drawable.ic_menu_directions,
+            defaultColorRes = R.color.game_tile_motocross,
+            activityClass = MotocrossActivity::class.java
+        ),
+        HubTile(
+            id = "cosmorun",
+            titleRes = R.string.cosmo_run_hub_title,
+            descriptionRes = R.string.cosmo_run_hub_desc,
+            iconRes = android.R.drawable.ic_menu_directions,
+            defaultColorRes = R.color.game_tile_cosmorun,
+            activityClass = CosmoRunActivity::class.java
+        ),
+        HubTile(
+            id = "papattes",
+            titleRes = R.string.papattes_title,
+            descriptionRes = R.string.papattes_description,
+            iconRes = android.R.drawable.btn_star_big_on,
+            defaultColorRes = R.color.game_tile_orbite,
+            activityClass = com.Atom2Universe.app.games.papattes.PapattesActivity::class.java
+        ),
+        HubTile(
+            id = "mochi",
+            titleRes = R.string.mochi_title,
+            descriptionRes = R.string.mochi_description,
+            iconRes = android.R.drawable.btn_star_big_on,
+            defaultColorRes = R.color.game_tile_orbite,
+            activityClass = com.Atom2Universe.app.games.mochi.MochiActivity::class.java
+        ),
+        HubTile(
+            id = "glutton",
+            titleRes = R.string.glutton_title,
+            descriptionRes = R.string.glutton_description,
+            iconRes = android.R.drawable.btn_star_big_on,
+            defaultColorRes = R.color.game_tile_orbite,
+            activityClass = com.Atom2Universe.app.games.glutton.GluttonActivity::class.java
+        ),
+        HubTile(
             id = "trebuchet",
             titleRes = R.string.trebuchet_title,
             descriptionRes = R.string.trebuchet_description,
             iconRes = android.R.drawable.ic_menu_send,
             defaultColorRes = R.color.game_tile_trebuchet,
             activityClass = TrebuchetActivity::class.java
+        ),
+        HubTile(
+            id = "toybox_racers",
+            titleRes = R.string.toybox_racers_title,
+            descriptionRes = R.string.toybox_racers_description,
+            iconRes = R.drawable.ic_toybox_racers,
+            defaultColorRes = R.color.game_tile_toybox_racers,
+            activityClass = ToyboxRacersActivity::class.java
         ),
         HubTile(
             id = "infernale",
@@ -95,14 +173,6 @@ object GamesCatalog {
             iconRes = android.R.drawable.ic_menu_sort_by_size,
             defaultColorRes = R.color.game_tile_balance,
             activityClass = BalanceMenuActivity::class.java
-        ),
-        HubTile(
-            id = "toybox_racers",
-            titleRes = R.string.toybox_racers_title,
-            descriptionRes = R.string.toybox_racers_description,
-            iconRes = R.drawable.ic_toybox_racers,
-            defaultColorRes = R.color.game_tile_toybox_racers,
-            activityClass = ToyboxRacersActivity::class.java
         ),
         HubTile(
             id = "bigger",
@@ -192,7 +262,6 @@ object GamesCatalog {
             defaultColorRes = R.color.game_tile_link,
             activityClass = LinkActivity::class.java
         ),
-        // Mondes et aventure
         HubTile(
             id = "caves",
             titleRes = R.string.cave_title,
@@ -210,61 +279,12 @@ object GamesCatalog {
             activityClass = com.Atom2Universe.app.games.farm.FarmActivity::class.java
         ),
         HubTile(
-            id = "roguelike",
-            titleRes = R.string.roguelike_title,
-            descriptionRes = R.string.roguelike_description,
-            iconRes = android.R.drawable.ic_menu_mapmode,
-            defaultColorRes = R.color.game_tile_roguelike,
-            activityClass = RoguelikeActivity::class.java
-        ),
-        HubTile(
-            id = "survivor",
-            titleRes = R.string.survivor_title,
-            descriptionRes = R.string.survivor_description,
-            iconRes = android.R.drawable.ic_menu_compass,
-            defaultColorRes = R.color.game_tile_survivor,
-            activityClass = SurvivorActivity::class.java
-        ),
-        // Action, tir et espace
-        HubTile(
-            id = "starswar",
-            titleRes = R.string.space_fight_title,
-            descriptionRes = R.string.space_fight_description,
-            iconRes = R.drawable.ic_space_fight,
-            defaultColorRes = R.color.game_tile_starswar,
-            activityClass = SpaceFightActivity::class.java
-        ),
-        HubTile(
             id = "nuclea",
             titleRes = R.string.nuclea_title,
             descriptionRes = R.string.nuclea_description,
             iconRes = android.R.drawable.ic_menu_rotate,
             defaultColorRes = R.color.game_tile_nuclea,
             activityClass = NucleaActivity::class.java
-        ),
-        HubTile(
-            id = "glutton",
-            titleRes = R.string.glutton_title,
-            descriptionRes = R.string.glutton_description,
-            iconRes = android.R.drawable.btn_star_big_on,
-            defaultColorRes = R.color.game_tile_orbite,
-            activityClass = com.Atom2Universe.app.games.glutton.GluttonActivity::class.java
-        ),
-        HubTile(
-            id = "papattes",
-            titleRes = R.string.papattes_title,
-            descriptionRes = R.string.papattes_description,
-            iconRes = android.R.drawable.btn_star_big_on,
-            defaultColorRes = R.color.game_tile_orbite,
-            activityClass = com.Atom2Universe.app.games.papattes.PapattesActivity::class.java
-        ),
-        HubTile(
-            id = "mochi",
-            titleRes = R.string.mochi_title,
-            descriptionRes = R.string.mochi_description,
-            iconRes = android.R.drawable.btn_star_big_on,
-            defaultColorRes = R.color.game_tile_orbite,
-            activityClass = com.Atom2Universe.app.games.mochi.MochiActivity::class.java
         ),
         HubTile(
             id = "orbite",
@@ -281,31 +301,6 @@ object GamesCatalog {
             iconRes = android.R.drawable.ic_menu_view,
             defaultColorRes = R.color.game_tile_reflex,
             activityClass = ReflexActivity::class.java
-        ),
-        HubTile(
-            id = "particules",
-            titleRes = R.string.particules_title,
-            descriptionRes = R.string.particules_description,
-            iconRes = android.R.drawable.ic_menu_rotate,
-            defaultColorRes = R.color.game_tile_particules,
-            activityClass = ParticulesActivity::class.java
-        ),
-        // Courses et runners
-        HubTile(
-            id = "motocross",
-            titleRes = R.string.motocross_title,
-            descriptionRes = R.string.motocross_description,
-            iconRes = android.R.drawable.ic_menu_directions,
-            defaultColorRes = R.color.game_tile_motocross,
-            activityClass = MotocrossActivity::class.java
-        ),
-        HubTile(
-            id = "cosmorun",
-            titleRes = R.string.cosmo_run_hub_title,
-            descriptionRes = R.string.cosmo_run_hub_desc,
-            iconRes = android.R.drawable.ic_menu_directions,
-            defaultColorRes = R.color.game_tile_cosmorun,
-            activityClass = CosmoRunActivity::class.java
         ),
         HubTile(
             id = "hexrunner",
@@ -339,7 +334,6 @@ object GamesCatalog {
             defaultColorRes = R.color.game_tile_hotpotato,
             activityClass = HotPotatoActivity::class.java
         ),
-        // Jeux de plateau
         HubTile(
             id = "chess",
             titleRes = R.string.chess_title,
@@ -364,7 +358,6 @@ object GamesCatalog {
             defaultColorRes = R.color.game_tile_othello,
             activityClass = OthelloActivity::class.java
         ),
-        // Cartes et casino
         HubTile(
             id = "solitaire",
             titleRes = R.string.solitaire_title,
@@ -389,7 +382,6 @@ object GamesCatalog {
             defaultColorRes = R.color.game_tile_roulette,
             activityClass = RouletteActivity::class.java
         ),
-        // Puzzles classiques
         HubTile(
             id = "game2048",
             titleRes = R.string.game2048_title,
@@ -422,7 +414,6 @@ object GamesCatalog {
             defaultColorRes = R.color.game_tile_match3,
             activityClass = Match3Activity::class.java
         ),
-        // Puzzles de logique et de tracé
         HubTile(
             id = "circles",
             titleRes = R.string.circles_hub_title,
