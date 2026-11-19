@@ -464,7 +464,8 @@ class InventoryPanel(
             area.addView(card, LinearLayout.LayoutParams(dp(250), -1).apply { bottomMargin = dp(6) })
             area.addView(slots, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(8) })
         } else {
-            area.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            // Sur un petit écran, la page Équipement garde la place pour le sac : pas de portrait.
+            if (page == Page.CHARACTER) area.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
             area.addView(slots, LinearLayout.LayoutParams(-1, -2))
         }
     }
@@ -505,7 +506,7 @@ class InventoryPanel(
             val words = column()
             words.addView(text(ctx.getString(slot.labelRes), 11f, muted).apply { setPadding(0, 0, 0, 0) })
             words.addView(text(item?.let { LootSystem.displayName(ctx, it) } ?: ctx.getString(R.string.inv_slot_empty), 14f,
-                item?.inventoryColor ?: muted, item != null).apply { setPadding(0, dp(1), 0, dp(1)); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+                item?.inventoryColor ?: muted, item != null).apply { setPadding(0, dp(1), 0, dp(1)); maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END })
             if (item != null) words.addView(scoreLabel(item, hero.archetype).apply { setPadding(0, 0, 0, 0) })
             addView(words, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(10) })
             setOnClickListener {

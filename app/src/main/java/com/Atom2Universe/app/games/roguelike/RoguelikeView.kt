@@ -317,7 +317,8 @@ internal class RoguelikeView @JvmOverloads constructor(ctx: Context, attrs: Attr
         }
         cellScenery[i]?.let { sc ->
             when (sc.kind) {
-                SceneryKind.BONFIRE -> put("sc_bonfire_$frame", bottomY = sy + tile - 8)
+                // Le feu un peu à gauche de sa case : le héros s'assoit à côté, pas dedans.
+                SceneryKind.BONFIRE -> put("sc_bonfire_$frame", bottomY = sy + tile - 5, centerX = sx + 9)
                 SceneryKind.CAMPFIRE -> put("sc_campfire_$frame")
                 SceneryKind.RAIL -> put(railName(sc.connections))
                 SceneryKind.MARSH -> put("sc_marsh_${sc.variant % 2}")
@@ -380,7 +381,8 @@ internal class RoguelikeView @JvmOverloads constructor(ctx: Context, attrs: Attr
         val tile = DgGround.TILE
         val look = heroLook?.takeIf { it.matches(g.hero) } ?: art.HeroLook(g.hero, 1).also { heroLook = it }
         val moving = time - moveAt < STEP_MS
-        val footX = hx * tile - camX + tile / 2f; val footY = hy * tile - camY + tile - 5f
+        val footX = hx * tile - camX + tile / 2f + if (g.onCampTile() && !moving) 9f else 0f
+        val footY = hy * tile - camY + tile - 5f
         val stride = heroStride - if (moving) tile * (1f - (time - moveAt) / STEP_MS.toFloat()) else 0f
         art.shadow(s, footX, footY, 7f)
         art.hero(s, look, footX, footY, if (moving) DgArt.HeroPose.WALK else DgArt.HeroPose.IDLE, t, stride, facingLeft)
@@ -483,7 +485,7 @@ internal class RoguelikeView @JvmOverloads constructor(ctx: Context, attrs: Attr
         val equip = g.pendingEquipDrop ?: return
         val current = g.hero.equipped[equip.slot]
         veil(s)
-        val pw = minOf(vw - 12, 400); val ph = minOf(vh - BANNER - 24, 420)
+        val pw = minOf(vw - 12, 400); val ph = minOf(vh - BANNER - 24, 330)
         val px = (vw - pw) / 2; val py = BANNER + (vh - BANNER - ph) / 2
         art.panel(s, px, py, pw, ph, DgArt.rarity(equip))
         art.text(s, context.getString(R.string.roguelike_loot_found_title, context.getString(equip.slot.labelRes)), vw / 2, py + 8, SfPal.PALE, 1)

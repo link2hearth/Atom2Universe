@@ -70,7 +70,7 @@ class DgArtTest {
             names += "sc_${kind.name.lowercase()}"
         for (state in listOf("burn", "poison", "frozen", "paralyzed", "breached", "fractured", "weakened", "blinded", "marked", "bleeding",
             "charmed", "enraged", "frightened", "fragile", "slowed", "rune", "guard", "images", "roll", "puppets", "empowered", "blades",
-            "ambush", "barrier", "stoneskin", "haste", "hourglass", "meteor")) names += "st_$state"
+            "ambush", "barrier", "stoneskin", "haste", "hourglass", "meteor", "mark_fire", "mark_ice", "mark_lightning")) names += "st_$state"
         for (theme in DungeonTheme.entries) names += DgGround.of(theme).obstacles
         names += "ob_forest_3"
         val missing = names.filterNot { art.has(it) }

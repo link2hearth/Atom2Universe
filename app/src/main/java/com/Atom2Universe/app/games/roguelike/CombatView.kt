@@ -99,6 +99,10 @@ internal class CombatView @JvmOverloads constructor(
         private const val STAGE = 240
         private const val STAGE_FOOT = 200
         private const val ORDER_H = 30
+        /** Le plus de doubles ou de pantins qu'on place. */
+        private const val COMPANIONS = 8
+        /** Sous un ennemi : sa barre de vie et une rangée d'états. */
+        private const val ENEMY_HUD = 26f
     }
 
     private enum class Stage { INTRO, CHOOSE, STRIKE_TIMING, PLAYER_APPROACH, PLAYER_HIT, HERO_STATUS, ENEMY_STATUS, ENEMY_PAUSE, ENEMY_WINDUP, ENEMY_IMPACT, END_PANEL }
@@ -162,6 +166,20 @@ internal class CombatView @JvmOverloads constructor(
     private var hpBarY = 0
     private var ringX = 0f
     private var ringY = 0f
+    private var ringInner = 24f
+    /** La mise en scène : les zones de la scène, puis qui se tient où (voir [DgFormation]). */
+    private var formation: DgFormation.Stage? = null
+    /** La barre de frappe couchée (glisser vers le haut ou le bas) et debout (vers la gauche ou la droite). */
+    private var strikeUpright = RectF()
+    /** Les pieds au repos des doubles et des pantins (NaN : absent), et de quoi ils sont encore décalés. */
+    private val mirrorX = FloatArray(COMPANIONS) { Float.NaN }
+    private val mirrorY = FloatArray(COMPANIONS)
+    private val puppetX = FloatArray(COMPANIONS) { Float.NaN }
+    private val puppetY = FloatArray(COMPANIONS)
+    private val mirrorShift = FloatArray(COMPANIONS * 2)
+    private val puppetShift = FloatArray(COMPANIONS * 2)
+    private val heroShift = FloatArray(2)
+    private var allyKey = -1
     private var attackBtn = RectF()
     private val relicBtns = Array(Hero.RELIC_SLOTS) { RectF() }
     private var specialBtn = RectF()
@@ -277,36 +295,23 @@ internal class CombatView @JvmOverloads constructor(
         val panelH = if (landscape) bh + 2 * m + 28 else 2 * bh + 3 * m + 40
         sceneTop = ORDER_H
         sceneBottom = h - panelH
-        val sceneH = sceneBottom - sceneTop
-        floorY = sceneTop + (sceneH * if (landscape) .34f else .40f).toInt()
-        val depth = (sceneBottom - floorY).toFloat()
-        // Les ennemis à gauche, en formation : une colonne de front (côté héros), en haut et en
-        // bas, et le chef derrière elle, au milieu, protégé par les deux autres.
-        val front = w * (if (landscape) .36f else .40f); val back = w * (if (landscape) .16f else .18f)
-        val upper = floorY + depth * .30f; val lower = floorY + depth * (if (landscape) .78f else .84f); val mid = floorY + depth * .56f
+        // Une scène par type de combat : les ennemis à gauche selon leur nombre, le héros et ses
+        // compagnons à droite, et les jauges dans leur zone à elles, où personne ne se tient.
+        val st = DgFormation.Stage(vw, sceneTop, sceneBottom, landscape)
+        formation = st
+        floorY = st.floorY
         val types = c.enemies.map { it.type }
-        val boss = c.enemies.indices.firstOrNull { Encounters.isBoss(types, it) }
-        val guards = c.enemies.indices.filter { it != boss }
-        val spots = arrayOfNulls<Pair<Float, Float>>(c.enemies.size)
-        when (guards.size) {
-            0 -> {}
-            1 -> spots[guards[0]] = front to mid
-            else -> {
-                spots[guards[0]] = front to upper
-                spots[guards[1]] = front to lower
-                for (extra in guards.drop(2)) spots[extra] = back to mid
-            }
-        }
-        if (boss != null) spots[boss] = if (guards.isEmpty()) front to mid else back to mid
+        val bodies = c.enemies.indices.map { enemyBody(c, it) }
+        val spots = DgFormation.enemies(st, bodies.map { DgFormation.Size(maxOf(it.halfWidth + 4f, 25f), maxOf(art.height(it), 30f), ENEMY_HUD) },
+            c.enemies.indices.firstOrNull { Encounters.isBoss(types, it) })
         enemyRects.clear()
         for (i in c.enemies.indices) {
-            val (x, y) = spots[i] ?: (front to mid)
-            val body = enemyBody(c, i)
-            val half = maxOf(body.halfWidth + 4f, 20f)
-            enemyRects += RectF(x - half, y - maxOf(art.height(body), 30f), x + half, y)
+            val half = maxOf(bodies[i].halfWidth + 4f, 20f)
+            enemyRects += RectF(spots[i].x - half, spots[i].y - maxOf(art.height(bodies[i]), 30f), spots[i].x + half, spots[i].y)
         }
-        val hx = w * (if (landscape) .78f else .80f); val hy = floorY + depth * .52f
-        heroRect = RectF(hx - 16f, hy - 54f, hx + 16f, hy)
+        mirrorX.fill(Float.NaN); puppetX.fill(Float.NaN)
+        allyKey = -1
+        placeAllies(c, false)
 
         if (landscape) {
             // Une rangée : Attaque, Spécial, puis les quatre reliques.
@@ -332,10 +337,51 @@ internal class CombatView @JvmOverloads constructor(
             hpBarY = sceneBottom + 3
             hintX = vw / 2; hintY = sceneBottom + 17; hintRoom = vw - 12
         }
-        val cy = sceneTop + sceneH * .5f
-        val length = min(w * .66f, sceneH * .8f)
-        strikeBar = RectF(w / 2f - length / 2f, cy - 7f, w / 2f + length / 2f, cy + 7f)
-        ringX = w / 2f; ringY = cy
+        val gx = st.gaugeX; val gy = st.gaugeY
+        strikeBar = RectF(gx - st.barAcross / 2f, gy - 7f, gx + st.barAcross / 2f, gy + 7f)
+        strikeUpright = RectF(gx - 7f, gy - st.barUpright / 2f, gx + 7f, gy + st.barUpright / 2f)
+        ringX = gx; ringY = gy; ringInner = st.ringInner
+    }
+
+    /** Un pantin tient sa place tant qu'il vit, et le temps de tomber. */
+    private fun puppetPresent(c: Combat, i: Int): Boolean {
+        val hp = c.puppetHp[i]
+        return hp > 0 || (stage == Stage.ENEMY_IMPACT && hp < puppetHpBeforeImpact.getOrElse(i) { hp })
+    }
+
+    /**
+     * Range le héros et ses compagnons du moment. Quand leur nombre change (doubles appelés ou
+     * brisés, pantin tombé), chacun glisse ([glide]) de son ancienne place à la nouvelle ; un
+     * nouveau venu sort du héros.
+     */
+    private fun placeAllies(c: Combat, glide: Boolean) {
+        val st = formation ?: return
+        val breaking = stage == Stage.ENEMY_IMPACT && brokenMirror >= 0
+        val mirrors = (c.mirrorImages + if (breaking) 1 else 0).coerceIn(0, COMPANIONS)
+        val puppets = minOf(c.puppetHp.size, COMPANIONS)
+        var key = mirrors
+        for (i in 0 until puppets) if (puppetPresent(c, i)) key = key or (256 shl i)
+        if (key == allyKey) return
+        allyKey = key
+        val companions = ArrayList<DgFormation.Size>()
+        repeat(mirrors) { companions += DgFormation.Size(15f, 44f, 0f) }
+        for (i in 0 until puppets) if (puppetPresent(c, i)) companions += DgFormation.Size(15f, 44f, 8f)
+        val spots = DgFormation.allies(st, DgFormation.Size(17f, 54f, 0f), companions)
+        val fromX = heroRect.centerX(); val fromY = heroRect.bottom
+        val known = glide && !heroRect.isEmpty
+        if (known) { heroShift[0] += fromX - spots[0].x; heroShift[1] += fromY - spots[0].y } else heroShift.fill(0f)
+        heroRect = RectF(spots[0].x - 16f, spots[0].y - 54f, spots[0].x + 16f, spots[0].y)
+        var rank = 1
+        fun seat(xs: FloatArray, ys: FloatArray, shift: FloatArray, i: Int, present: Boolean) {
+            if (!present) { xs[i] = Float.NaN; return }
+            val spot = spots[rank++]
+            if (!known) { shift[i * 2] = 0f; shift[i * 2 + 1] = 0f }
+            else if (xs[i].isNaN()) { shift[i * 2] = fromX - spot.x; shift[i * 2 + 1] = fromY - spot.y }
+            else { shift[i * 2] += xs[i] - spot.x; shift[i * 2 + 1] += ys[i] - spot.y }
+            xs[i] = spot.x; ys[i] = spot.y
+        }
+        for (i in 0 until COMPANIONS) seat(mirrorX, mirrorY, mirrorShift, i, i < mirrors)
+        for (i in 0 until COMPANIONS) seat(puppetX, puppetY, puppetShift, i, i < puppets && puppetPresent(c, i))
     }
 
     // ── Boucle d'animation ──────────────────────────────────────────────────────
@@ -739,7 +785,7 @@ internal class CombatView @JvmOverloads constructor(
         if (strike.absorbed > 0)
             floatText(context.getString(R.string.roguelike_combat_absorbed, num(strike.absorbed)), heroRect.centerX(), heroRect.bottom, BARRIER_COLOR, false)
         if (strike.puppetAbsorbed > 0) {
-            val defender = if (visualPuppetTarget >= 0) companionBounds(visualPuppetTarget) else heroRect
+            val defender = if (visualPuppetTarget >= 0) puppetBounds(visualPuppetTarget) else heroRect
             floatText(context.getString(R.string.roguelike_combat_puppet_absorbed, num(strike.puppetAbsorbed)), defender.centerX(), defender.top, PUPPET_COLOR, false)
         }
         if (strike.recovered)
@@ -756,7 +802,7 @@ internal class CombatView @JvmOverloads constructor(
             return
         }
         if (strike.imageHit) {
-            val image = companionBounds(brokenMirror)
+            val image = mirrorBounds(brokenMirror)
             floatText(context.getString(R.string.roguelike_combat_image_hit), image.centerX(), image.top, 0xFFB39DDB.toInt(), true)
             enter(Stage.ENEMY_IMPACT)
             return
@@ -870,15 +916,19 @@ internal class CombatView @JvmOverloads constructor(
         val dt = if (lastFrame == 0L) 0f else ((time - lastFrame) / 1000f).coerceIn(0f, .05f)
         lastFrame = time
         val t = (time - clockOrigin) / 1000f
+        placeAllies(c, true)
+        val keep = kotlin.math.exp(-dt * 12f)
+        heroShift[0] *= keep; heroShift[1] *= keep
+        for (i in mirrorShift.indices) { mirrorShift[i] *= keep; puppetShift[i] *= keep }
         s.clear(SfPal.BLACK)
         backdrop.draw(s, c.backdrop, sceneTop, sceneBottom - sceneTop, floorY - sceneTop, c.visualSeed, t)
 
         // Les combattants, du fond vers l'avant.
         depthOrder.clear()
         for (i in c.enemies.indices) depthOrder += (enemyRects[i].bottom) to { drawEnemy(s, c, i, t) }
-        for (i in c.puppetHp.indices) depthOrder += companionBounds(i).bottom to { drawPuppet(s, c, i, t) }
+        for (i in c.puppetHp.indices) depthOrder += puppetBounds(i).bottom to { drawPuppet(s, c, i, t) }
         val breaking = stage == Stage.ENEMY_IMPACT && brokenMirror >= 0
-        for (i in 0 until c.mirrorImages + if (breaking) 1 else 0) depthOrder += companionBounds(i).bottom to { drawMirrorImage(s, c, i, t, breaking) }
+        for (i in 0 until c.mirrorImages + if (breaking) 1 else 0) depthOrder += mirrorBounds(i).bottom to { drawMirrorImage(s, c, i, t, breaking) }
         depthOrder += heroRect.bottom + .5f to { drawHero(s, c, t) }
         depthOrder.sortBy { it.first }
         for (actor in depthOrder) actor.second()
@@ -941,16 +991,21 @@ internal class CombatView @JvmOverloads constructor(
         }
     }
 
-    private fun companionBounds(index: Int, out: RectF = RectF()): RectF {
-        val near = if (landscape) 50f else 46f; val far = if (landscape) 96f else 88f
-        val cx = heroRect.centerX() - if (index <= 1) near else far
-        val fy = heroRect.bottom + if (index % 2 == 0) -32f else 36f
+    private fun mirrorBounds(index: Int, out: RectF = RectF()) = allyBounds(mirrorX, mirrorY, mirrorShift, index, out)
+
+    private fun puppetBounds(index: Int, out: RectF = RectF()) = allyBounds(puppetX, puppetY, puppetShift, index, out)
+
+    /** La boîte d'un compagnon, là où il est en ce moment ; un absent est rangé dans le héros. */
+    private fun allyBounds(xs: FloatArray, ys: FloatArray, shift: FloatArray, index: Int, out: RectF): RectF {
+        val seated = index in xs.indices && !xs[index].isNaN()
+        val cx = if (seated) xs[index] + shift[index * 2] else heroRect.centerX()
+        val fy = if (seated) ys[index] + shift[index * 2 + 1] else heroRect.bottom
         out.set(cx - 14f, fy - 44f, cx + 14f, fy)
         return out
     }
 
     private fun drawMirrorImage(s: SfScreen, c: Combat, i: Int, t: Float, breaking: Boolean) {
-        val bounds = companionBounds(i, companionRect)
+        val bounds = mirrorBounds(i, companionRect)
         val shatter = if (breaking && i == brokenMirror) ((elapsed() / IMPACT_MS.toFloat() - .25f) / .75f).coerceIn(0f, 1f) else 0f
         val look = heroLook?.takeIf { it.matches(c.hero) } ?: art.HeroLook(c.hero, 2).also { heroLook = it }
         val fx = bounds.centerX() + sin(t * 1.9f + i * 1.7f) * 2f; val fy = bounds.bottom - shatter * 10f
@@ -965,7 +1020,7 @@ internal class CombatView @JvmOverloads constructor(
         val hp = c.puppetHp[i]
         val hurt = stage == Stage.ENEMY_IMPACT && hp < puppetHpBeforeImpact.getOrElse(i) { hp }
         if (hp <= 0 && !hurt) return
-        val bounds = companionBounds(i, companionRect)
+        val bounds = puppetBounds(i, companionRect)
         var fx = bounds.centerX(); var fy = bounds.bottom
         val attacking = commandedPuppetAttack && (stage == Stage.PLAYER_APPROACH || stage == Stage.PLAYER_HIT)
         if (attacking) {
@@ -1011,11 +1066,11 @@ internal class CombatView @JvmOverloads constructor(
             val progress = if (stage == Stage.ENEMY_WINDUP) ((elapsed() - windupMs() + 260f) / 260f).coerceIn(0f, 1f)
                 else if (brokenMirror >= 0) (1f - (elapsed() / IMPACT_MS.toFloat() - .3f) / .7f).coerceIn(0f, 1f)
                 else (1f - elapsed() / IMPACT_MS.toFloat()).coerceIn(0f, 1f)
-            val destination = if (visualPuppetTarget >= 0) companionBounds(visualPuppetTarget, destinationRect)
+            val destination = if (visualPuppetTarget >= 0) puppetBounds(visualPuppetTarget, destinationRect)
                 else destinationRect.apply { set(heroRect) }
             if (stage == Stage.ENEMY_IMPACT && brokenMirror >= 0) {
                 // Le résultat du jet est connu à l'impact : le dernier mouvement révèle le double frappé.
-                val mirror = companionBounds(brokenMirror, companionRect)
+                val mirror = mirrorBounds(brokenMirror, companionRect)
                 val redirect = (elapsed() / (IMPACT_MS * .25f)).coerceIn(0f, 1f)
                 destination.offset((mirror.left - destination.left) * redirect, (mirror.top - destination.top) * redirect)
             }
@@ -1048,6 +1103,24 @@ internal class CombatView @JvmOverloads constructor(
         }
     }
 
+    /** Un état à dessiner : son icône, son nombre de tours (−1 : aucun), sa teinte. */
+    private class Badge(val name: String, val turns: Int, val accent: String?)
+    private val badges = ArrayList<Badge>()
+
+    private fun badgeWidth(b: Badge) = if (b.turns <= 0) 13 else 14 + art.width(b.turns.toString())
+
+    /** Les états en rangées centrées sur [cx], d'au plus [room] de large ; [grow] : −1, les rangées suivantes montent. */
+    private fun drawBadges(s: SfScreen, cx: Int, top: Int, room: Int, grow: Int = 1) {
+        var from = 0; var y = top
+        while (from < badges.size) {
+            var to = from; var width = 0
+            while (to < badges.size && (to == from || width + badgeWidth(badges[to]) <= room)) { width += badgeWidth(badges[to]); to++ }
+            var x = (cx - (width - 2) / 2).coerceIn(2, maxOf(2, vw - width))
+            for (i in from until to) x += statusIcon(s, x, y, badges[i].name, badges[i].turns, badges[i].accent)
+            from = to; y += 12 * grow
+        }
+    }
+
     /** La vie et les états d'un ennemi, sous lui ; une flèche au-dessus de la cible. */
     private fun drawEnemyHud(s: SfScreen, c: Combat, i: Int, time: Long) {
         val e = c.enemies[i]
@@ -1055,18 +1128,14 @@ internal class CombatView @JvmOverloads constructor(
         if (!e.alive) return
         val cx = base.centerX().roundToInt(); val y = base.bottom.roundToInt() + 4
         val targeted = target == i && (stage == Stage.CHOOSE || stage == Stage.STRIKE_TIMING)
-        art.bar(s, cx - 23, y, 46, 6, e.hp.toFloat() / e.maxHp.coerceAtLeast(1), SfPal.RED, if (targeted) SfPal.YELLOW else SfPal.BLACK)
-        art.text(s, num(e.hp), cx, y + 8, SfPal.WHITE, 1)
+        art.bar(s, cx - 23, y, 46, 9, e.hp.toFloat() / e.maxHp.coerceAtLeast(1), SfPal.RED, if (targeted) SfPal.YELLOW else SfPal.BLACK)
+        art.text(s, num(e.hp), cx, y + 1, SfPal.WHITE, 1)
         if (targeted) {
             val bob = if ((time / 260) % 2 == 0L) 0 else 2
             art.text(s, "▼", cx, base.top.roundToInt() - 12 + bob, SfPal.YELLOW, 1)
         }
-        // Les états, quatre par rangée.
-        var x = cx - 26; var row = y + 18; var n = 0
-        fun icon(name: String, turns: Int = -1, accent: String? = null) {
-            if (n == 4) { n = 0; x = cx - 26; row += 12 }
-            x += statusIcon(s, x, row, name, turns, accent); n++
-        }
+        badges.clear()
+        fun icon(name: String, turns: Int = -1, accent: String? = null) { badges += Badge(name, turns, accent) }
         if (e.burnTurns > 0) icon("st_burn", e.burnTurns)
         if (e.poisonTurns > 0) icon("st_poison", e.poisonTurns)
         if (e.frozen) icon("st_frozen")
@@ -1081,8 +1150,14 @@ internal class CombatView @JvmOverloads constructor(
         if (e.enraged) icon("st_enraged", e.rageTurns)
         if (e.frightened) icon("st_frightened")
         if (e.fragile) icon("st_fragile")
-        e.elementMark?.let { icon("st_rune", accent = DgArt.elementRamp(it)) }
+        e.elementMark?.let {
+            when (it) {
+                Element.FIRE -> icon("st_mark_fire"); Element.ICE -> icon("st_mark_ice"); Element.LIGHTNING -> icon("st_mark_lightning")
+                else -> icon("st_rune", accent = DgArt.elementRamp(it))
+            }
+        }
         if (e.slowed) icon("st_slowed", kotlin.math.ceil(e.slowTime).toInt())
+        drawBadges(s, cx, y + 12, 58)
     }
 
     /** Une icône d'état sur sa pastille, suivie de son nombre de tours ; rend la place prise. */
@@ -1095,15 +1170,12 @@ internal class CombatView @JvmOverloads constructor(
         return 14 + art.width(text)
     }
 
+    /** Les états du héros : une rangée au pied de la scène, juste au-dessus de sa vie, loin des combattants. */
     private fun drawHeroStatuses(s: SfScreen, c: Combat) {
         var alivePuppets = 0
         for (hp in c.puppetHp) if (hp > 0) alivePuppets++
-        val left = heroRect.centerX().roundToInt() - 30
-        var x = left; val top = heroRect.bottom.roundToInt() + 6; var row = top; var n = 0
-        fun icon(name: String, turns: Int = -1) {
-            if (n == 4) { n = 0; x = left; row += 12 }
-            x += statusIcon(s, x, row, name, turns); n++
-        }
+        badges.clear()
+        fun icon(name: String, turns: Int = -1) { badges += Badge(name, turns, null) }
         if (c.guardTurns > 0) icon("st_guard", c.guardTurns)
         if (c.mirrorImages > 0) icon("st_images", c.mirrorImages)
         if (c.rollReady) icon("st_roll")
@@ -1116,11 +1188,12 @@ internal class CombatView @JvmOverloads constructor(
         if (c.hasteTurns > 0) icon("st_haste", c.hasteTurns)
         if (c.hourglassStrikes > 0) icon("st_hourglass", c.hourglassStrikes)
         if (c.meteorTurns > 0) icon("st_meteor", c.meteorTurns)
+        drawBadges(s, vw / 2, sceneBottom - 13, vw - 8, -1)
     }
 
     private fun drawHero(s: SfScreen, c: Combat, t: Float) {
         val look = heroLook?.takeIf { it.matches(c.hero) } ?: art.HeroLook(c.hero, 2).also { heroLook = it }
-        var fx = heroRect.centerX(); var fy = heroRect.bottom
+        var fx = heroRect.centerX() + heroShift[0]; var fy = heroRect.bottom + heroShift[1]
         val melee = (visualAction == Action.Attack && !commandedPuppetAttack) || visualAction == Action.Deadly
         if (melee && (stage == Stage.PLAYER_APPROACH || stage == Stage.PLAYER_HIT)) {
             val destination = enemyRects.getOrNull(target)
@@ -1223,7 +1296,7 @@ internal class CombatView @JvmOverloads constructor(
             else -> return
         }
         val cell = 24; val gap = 3; val afterCurrent = 6
-        val count = (vw - 8 - afterCurrent + gap) / (cell + gap)
+        val count = minOf(12, (vw - 8 - afterCurrent + gap) / (cell + gap))
         if (count < 2) return
         val upcoming = forecast(c, count - 1, previewCost ?: c.attackCost())
         val preview = previewCost != null
@@ -1332,20 +1405,33 @@ internal class CombatView @JvmOverloads constructor(
     private fun drawButton(s: SfScreen, r: RectF, label: String, sub: String?, enabled: Boolean, color: Int, icon: SfSprite?, cooldown: Int = 0) {
         val x = r.left.roundToInt(); val y = r.top.roundToInt(); val w = r.width().roundToInt(); val h = r.height().roundToInt()
         art.button(s, x, y, w, h, color, enabled)
-        val iconW = if (icon != null) minOf(36, w / 3) else 0
+        val iconW = if (icon != null) minOf(32, w / 3) else 0
         if (icon != null) {
             s.blitC(icon, x + 2 + iconW / 2f, y + h / 2f - 1f)
             if (!enabled) DgGround.darken(s, x + 2, y + 2, iconW, h - 5, .45f)
             if (cooldown > 0) art.text(s, cooldown.toString(), x + 2 + iconW / 2, y + h / 2 - 8, SfPal.WHITE, 1, 2)
         }
-        val room = w - iconW - 8
-        val lines = art.font.wrap(art.clean(label), room).take(2)
+        val room = w - iconW - 6
+        val lines = wrapLabel(label, room)
         val ink = if (enabled) SfPal.WHITE else SfPal.GREY
         val textH = lines.size * 11 + if (sub != null) 11 else 0
         var ty = y + (h - 3 - textH) / 2 + 1
-        val cx = x + iconW + 4 + room / 2
-        for (line in lines) { s.text(art.font, line, cx, ty, ink, 1, 1, SfPal.BLACK); ty += 11 }
+        val cx = x + iconW + 3 + room / 2
+        for (line in lines) { art.text(s, line, cx, ty, ink, 1); ty += 11 }
         if (sub != null) art.text(s, sub, cx, ty, if (enabled) SfPal.CREAM else SfPal.STEEL, 1)
+    }
+
+    /** Coupe un nom sur deux lignes au plus, aux espaces et après les traits d'union. */
+    private fun wrapLabel(label: String, room: Int): List<String> {
+        val lines = ArrayList<String>()
+        var line = ""
+        for (word in art.clean(label).replace("-", "- ").split(' ')) {
+            if (word.isEmpty()) continue
+            val trial = if (line.isEmpty()) word else if (line.endsWith("-")) line + word else "$line $word"
+            if (line.isEmpty() || art.width(trial) <= room) line = trial else { lines.add(line); line = word }
+        }
+        if (line.isNotEmpty()) lines.add(line)
+        return lines.take(2)
     }
 
     private fun drawHint(s: SfScreen, c: Combat) {
@@ -1398,7 +1484,7 @@ internal class CombatView @JvmOverloads constructor(
     private fun drawStrikeBar(s: SfScreen) {
         val horizontal = swipeDirection.dy != 0
         val cx = strikeBar.centerX(); val cy = strikeBar.centerY()
-        val length = strikeBar.width(); val thick = 14
+        val length = if (horizontal) strikeBar.width() else strikeUpright.height(); val thick = 14
         val x0 = (if (horizontal) cx - length / 2f else cx - thick / 2f).roundToInt()
         val y0 = (if (horizontal) cy - thick / 2f else cy - length / 2f).roundToInt()
         fun span(from: Float, to: Float, grow: Int, color: Int) {
@@ -1409,11 +1495,11 @@ internal class CombatView @JvmOverloads constructor(
         span(0f, 1f, 0, SfPal.SLATE)
         span(STRIKE_CENTER - strikeGood(), STRIKE_CENTER + strikeGood(), 0, SfPal.GREEN)
         span(STRIKE_CENTER - strikePerfect(), STRIKE_CENTER + strikePerfect(), 3, SfPal.BLACK)
-        span(STRIKE_CENTER - strikePerfect(), STRIKE_CENTER + strikePerfect(), 2, SfPal.YELLOW)
+        span(STRIKE_CENTER - strikePerfect(), STRIKE_CENTER + strikePerfect(), 2, SfPal.RED)
         val p = (elapsed().toFloat() / strikeMs()).coerceIn(0f, 1f)
         span(p - .012f, p + .012f, 6, SfPal.BLACK)
         span(p - .006f, p + .006f, 5, SfPal.WHITE)
-        // La flèche du glisser, posée sur la zone.
+        // La flèche du glisser traverse la barre, sur la zone à viser.
         val ax = if (horizontal) x0 + length * STRIKE_CENTER else cx
         val ay = if (horizontal) cy else y0 + length * STRIKE_CENTER
         arrow(s, ax, ay, swipeDirection.dx, swipeDirection.dy, 26, SfPal.LIME)
@@ -1448,7 +1534,7 @@ internal class CombatView @JvmOverloads constructor(
     /** Geste de parade : toucher quand le cercle qui se referme rejoint le cercle blanc. */
     private fun drawParryRing(s: SfScreen) {
         val cx = ringX; val cy = ringY
-        val inner = 24f
+        val inner = ringInner
         val p = elapsed().toFloat() / windupMs()
         // Après la cible, le cercle continue de se refermer, sans rayon négatif ni arrêt.
         val radius = inner * if (p <= 1f) 1f + 2.2f * (1f - p) else kotlin.math.exp(-2.2f * (p - 1f))

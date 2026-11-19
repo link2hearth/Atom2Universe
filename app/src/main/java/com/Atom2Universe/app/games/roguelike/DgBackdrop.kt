@@ -84,7 +84,12 @@ internal class DgBackdrop(private val art: DgArt) {
             var y = floorY - rows; var band = 0
             while (y > -rows) {
                 var x = -((band * 13) % tile)
-                while (x < w) { val v = DgGround.hash(x / tile, band, seed) % DgGround.VARIANTS; DgGround.blit(s, wallTheme.face[v], tile, 0, DgGround.CAP, x, y, tile, rows); x += tile }
+                while (x < w) {
+                    // Les variantes décorées (fenêtre, fissure, mousse) seulement sur la rangée du bas, et rarement ailleurs.
+                    val roll = DgGround.hash(x / tile, band, seed)
+                    val v = if (band == 0) (if (roll % 3 == 0) roll / 3 % DgGround.VARIANTS else 0) else if (roll % 9 == 0) 1 else 0
+                    DgGround.blit(s, wallTheme.face[v], tile, 0, DgGround.CAP, x, y, tile, rows); x += tile
+                }
                 y -= rows; band++
             }
             for (yy in 0 until floorY) DgGround.darken(s, 0, yy, w, 1, .38f + .62f * yy / floorY.coerceAtLeast(1))
