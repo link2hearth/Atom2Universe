@@ -87,9 +87,9 @@
     <string name="sv_help_move">Left thumb: move. The stick appears under the thumb.</string>
     <string name="sv_help_aim">Right thumb: aim and shoot. Thumb lifted, the hero aims at the nearest enemy.</string>
     <string name="sv_help_dash">The dash cuts through the crowd: nothing can hurt the hero while it lasts.</string>
-    <string name="sv_help_special">Every kill charges the weapon\'s power. Unleash it when the button flashes.</string>
+    <string name="sv_help_special">Shards picked up charge the weapon\'s power. Unleash it when the button flashes.</string>
     <string name="sv_help_loop">Hold out for five minutes to finish a loop and open the next one.</string>
     <string name="sv_help_bag">Shards upgrade the weapons in the bag. Each weapon grows on its own.</string>
-    <string name="sv_help_immune">Each loop ignores one kind of damage (crossed out) and fears another (star).</string>
+    <string name="sv_help_immune">Any weapon works in every loop. Each loop fears one kind of damage (star): that weapon hits twice as hard there.</string>
     <string name="sv_help_bonus">Each loop trains its own bonus, more slowly every time. Finishing a loop opens its next rank: tougher, and better paid.</string>
 </resources>

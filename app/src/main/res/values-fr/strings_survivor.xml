@@ -87,9 +87,9 @@
     <string name="sv_help_move">Pouce gauche : se déplacer. Le stick apparaît sous le pouce.</string>
     <string name="sv_help_aim">Pouce droit : viser et tirer. Pouce levé, le héros vise seul le plus proche.</string>
     <string name="sv_help_dash">La ruée traverse la foule : rien ne touche le héros pendant qu\'elle dure.</string>
-    <string name="sv_help_special">Chaque ennemi vaincu charge le pouvoir de l\'arme. À déclencher quand le bouton clignote.</string>
+    <string name="sv_help_special">Les éclats ramassés chargent le pouvoir de l\'arme. À déclencher quand le bouton clignote.</string>
     <string name="sv_help_loop">Tenir cinq minutes pour finir une boucle et ouvrir la suivante.</string>
     <string name="sv_help_bag">Les éclats améliorent les armes du sac. Chaque arme progresse à part.</string>
-    <string name="sv_help_immune">Chaque boucle ignore une nature de dégâts (barrée) et en craint une autre (étoile).</string>
+    <string name="sv_help_immune">Toute arme sert dans toutes les boucles. Chaque boucle craint une nature de dégâts (étoile) : cette arme y frappe deux fois plus fort.</string>
     <string name="sv_help_bonus">Chaque boucle entraîne son propre bonus, de plus en plus lentement. Finir une boucle ouvre son rang suivant : plus dur, et mieux payé.</string>
 </resources>

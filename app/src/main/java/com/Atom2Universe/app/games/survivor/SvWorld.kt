@@ -64,6 +64,8 @@ class SvWorld(private val art: SvArt, private val font: SfFont, private val out:
     var kills = 0; private set
     var shardsGot = 0; private set
     var hits = 0; private set
+    /** Dégâts reçus selon ce qui les a portés : une case par façon de se battre ([SvAi]), la dernière pour les projectiles. */
+    val hurtBy = FloatArray(SvAi.entries.size + 1)
     var bossDown = false; private set
     var shake = 0f; private set
     private var clock = 0f
@@ -106,7 +108,7 @@ class SvWorld(private val art: SvArt, private val font: SfFont, private val out:
     private class Shot { var kind = 0; var x = 0f; var y = 0f; var vx = 0f; var vy = 0f; var life = 0f; var max = 0f; var damage = 0f
         var radius = 2f; var pierce = 0; var hits = 0; val hit = IntArray(10); var fromX = 0f; var fromY = 0f; var toX = 0f; var toY = 0f }
     class Orb { var x = 0f; var y = 0f; var vx = 0f; var vy = 0f; var life = 0f; var damage = 0f; var big = false }
-    class Pick { var x = 0f; var y = 0f; var vx = 0f; var vy = 0f; var value = 0; var heart = false; var t = 0f }
+    class Pick { var x = 0f; var y = 0f; var vx = 0f; var vy = 0f; var value = 0; var heart = false; var t = 0f; var charge = 0f }
     private class Pool { var x = 0f; var y = 0f; var r = 0f; var life = 0f }
     private class Flame { var x = 0f; var y = 0f; var vx = 0f; var vy = 0f; var life = 0f; var max = 0f }
     private class Fx { var kind = 0; var x = 0f; var y = 0f; var x2 = 0f; var y2 = 0f; var r = 0f; var t = 0f; var dur = 0f; var color = 0; var delay = 0f }
@@ -128,6 +130,7 @@ class SvWorld(private val art: SvArt, private val font: SfFont, private val out:
     private var spawnAcc = 0f
     private var hitSfx = 0f; private var killSfx = 0f; private var pickSfx = 0f; private var immuneSfx = 0f
     private var readySaid = false
+    private var shardFlash = 0f
 
     private val tile = art.ground(theme)
     /** Le même sol dans l'ombre, autour de l'arène. */
@@ -136,7 +139,7 @@ class SvWorld(private val art: SvArt, private val font: SfFont, private val out:
     private val shadowColor = darker(theme.ground[1])
     private val pen = SvPen()
     private val pose = SvPose()
-    private val hpMul = SvThemes.hp(loop, rank) * theme.tough; private val dmgMul = SvThemes.damage(loop, rank)
+    private val hpMul = SvThemes.hp(loop, rank); private val dmgMul = SvThemes.damage(loop, rank)
     private val speedMul = SvThemes.speed(loop, rank); private val shardMul = SvThemes.shards(loop, rank) * stats.greed
     private var timeText = ""; private var timeShown = -1
     private var shardText = ""; private var shardShown = -1
@@ -201,7 +204,8 @@ class SvWorld(private val art: SvArt, private val font: SfFont, private val out:
         }
         px = px.coerceIn(-ARENA + 6f, ARENA - 6f); py = py.coerceIn(-ARENA + 8f, ARENA - 8f)
         if (stats.regen > 0f) hp = min(stats.maxHp, hp + stats.regen * dt)
-        addCharge(dt / 100f)
+        addCharge(dt / 150f)
+        shardFlash -= dt
 
         // Visée : le stick de droite commande ; lâché, le héros vise seul le plus proche.
         var shooting: Boolean
@@ -262,9 +266,10 @@ class SvWorld(private val art: SvArt, private val font: SfFont, private val out:
         return null
     }
 
-    fun hurtHero(amount: Float) {
+    fun hurtHero(amount: Float, by: Int = SvAi.entries.size) {
         if (invuln > 0f || status != Status.PLAYING) return
         hp -= amount * stats.taken
+        hurtBy[by] += amount * stats.taken
         hits++
         invuln = .6f; hurtT = .35f; shake = max(shake, 6f); stop(.09f, true)
         out.sfx(SvSfx.HURT)
@@ -347,13 +352,13 @@ class SvWorld(private val art: SvArt, private val font: SfFont, private val out:
                 val n = if (stats.perk(1)) 7 else 5
                 for (k in 0 until n) {
                     val aa = a + (k - (n - 1) / 2f) * (.7f / (n - 1)) + (rnd.nextFloat() - .5f) * .05f
-                    shot(SHOT_SHARD, mx, my, aa, 215f + rnd.nextFloat() * 30f, .62f, 11f * d, 2.5f, 0)
+                    shot(SHOT_SHARD, mx, my, aa, 250f + rnd.nextFloat() * 30f, .55f, 11f * d, 2.5f, 2)
                 }
                 recoil = 1.6f; out.sfx(SvSfx.FROST)
             }
             3 -> if (!zap(mx, my, d)) interval = .08f else { recoil = .8f; out.sfx(SvSfx.ZAP) }
             4 -> {
-                shot(SHOT_BALL, mx, my, a, 210f, .7f, 52f * d, 5f, 99)
+                shot(SHOT_BALL, mx, my, a, 230f, .7f, 40f * d, 5f, 0)
                 recoil = 2.6f; shake = max(shake, 1.6f); out.sfx(SvSfx.CANNON)
                 spark(mx, my, SfPal.PALE, 4, 50f)
             }
@@ -451,7 +456,7 @@ class SvWorld(private val art: SvArt, private val font: SfFont, private val out:
 
     private fun poisonArea(x: Float, y: Float, r: Float, dt: Float) {
         val d = stats.damage
-        val dps = 12f * d * if (stats.perk(3)) 2f else 1f
+        val dps = 14f * d * if (stats.perk(3)) 2f else 1f
         for (i in foes.indices) {
             val f = foes[i]; if (f.dead) continue
             val dx = f.x - x; val dy = f.y - y; val rr = r + f.body.radius
@@ -503,10 +508,11 @@ class SvWorld(private val art: SvArt, private val font: SfFont, private val out:
         fx(FX_POP, f.x, f.y, f.body.radius + 3f, .1f, SfPal.WHITE)
         burst(f.x, f.y, if (f.boss) 40 else if (big) 14 else 6, tint, if (big) 110f else 80f)
         val value = (f.shards * shardMul).roundToInt().coerceAtLeast(1)
-        if (f.boss || f.elite) { val n = if (f.boss) 14 else 5; for (k in 0 until n) pick(f.x, f.y, value / n + 1, false, 90f) }
-        else pick(f.x, f.y, value, false, 30f)
-        if (rnd.nextFloat() < (if (hp < stats.maxHp * .35f) .035f else .012f) || f.elite) pick(f.x, f.y, 0, true, 40f)
-        addCharge(.0085f * min(8, f.kind.shards) * if (f.elite) 3f else 1f)
+        // Chaque éclat porte un peu de charge pour le pouvoir de l'arme : il faut aller le chercher.
+        val power = CHARGE_PER_SHARD * min(8, f.kind.shards) * if (f.elite) 3f else 1f
+        if (f.boss || f.elite) { val n = if (f.boss) 14 else 5; for (k in 0 until n) pick(f.x, f.y, value / n + 1, false, 90f, power / n) }
+        else pick(f.x, f.y, value, false, 30f, power)
+        if (rnd.nextFloat() < (if (hp < stats.maxHp * .35f) .035f else .012f) || f.elite) pick(f.x, f.y, 0, true, 40f, 0f)
         when {
             f.boss -> { bossDown = true; boss = null; shake = 12f; stop(.35f, true); out.sfx(SvSfx.BOOM)
                 for (k in 0 until 7) fx(FX_BOOM, f.x + rnd.nextInt(-22, 23), f.y + rnd.nextInt(-22, 23), 16f + rnd.nextInt(14), .5f, 0, delay = k * .09f)
@@ -658,7 +664,7 @@ class SvWorld(private val art: SvArt, private val font: SfFont, private val out:
                     f.kx += dx / d * 260f / f.mass; f.ky += dy / d * 260f / f.mass
                     if (!f.boss) f.stun = max(f.stun, .35f)
                     f.flash = .06f
-                } else hurtHero(f.damage)
+                } else hurtHero(f.damage, f.kind.ai.ordinal)
             }
         }
         // Les créatures ne s'empilent pas : elles se poussent, les lourdes bougent moins.
@@ -723,7 +729,7 @@ class SvWorld(private val art: SvArt, private val font: SfFont, private val out:
                 if (f.stateT >= .8f) {
                     f.dead = true
                     fx(FX_BOOM, f.x, f.y, 36f, .4f, 0); shake = max(shake, 3f); out.sfx(SvSfx.BOOM)
-                    if (dist < 36f + HERO_R) hurtHero(f.damage)
+                    if (dist < 36f + HERO_R) hurtHero(f.damage, SvAi.BOMB.ordinal)
                 } }
             SvAi.LEAP -> when (f.state) {
                 0 -> { f.stateT -= dt; if (f.stateT <= 0f) { f.state = 1; f.stateT = 0f } }
@@ -801,7 +807,7 @@ class SvWorld(private val art: SvArt, private val font: SfFont, private val out:
             if (s.kind == SHOT_BLOB) {
                 val u = 1f - (s.life / s.max).coerceIn(0f, 1f)
                 s.x = s.fromX + (s.toX - s.fromX) * u; s.y = s.fromY + (s.toY - s.fromY) * u
-                if (gone) { pool(s.toX, s.toY, if (stats.perk(1)) 36f else 28f, 4.2f); spark(s.toX, s.toY, SfPal.LIME, 6, 60f) }
+                if (gone) { val r = if (stats.perk(1)) 44f else 34f; pool(s.toX, s.toY, r, 4.2f); spark(s.toX, s.toY, SfPal.LIME, 6, 60f); splash(s.toX, s.toY, r, 26f * stats.damage) }
             } else {
                 s.x += s.vx * dt; s.y += s.vy * dt
                 for (j in foes.indices) {
@@ -822,9 +828,20 @@ class SvWorld(private val art: SvArt, private val font: SfFont, private val out:
                     if (s.pierce <= 0) { gone = true; break }
                     s.pierce--
                 }
-                if (gone && s.kind == SHOT_BALL) blast(s.x, s.y, if (stats.perk(1)) 56f else 42f, 44f * stats.damage, stats.perk(3))
+                if (gone && s.kind == SHOT_BALL) blast(s.x, s.y, if (stats.perk(1)) 60f else 46f, 48f * stats.damage, stats.perk(3))
             }
             if (gone) { shots[i] = shots[shots.size - 1]; shots.removeAt(shots.size - 1); spareShots.add(s) }
+        }
+    }
+
+    /** L'éclaboussure d'une spore qui tombe : des dégâts de poison immédiats, dans tout le rayon. */
+    private fun splash(x: Float, y: Float, radius: Float, damage: Float) {
+        ring(x, y, 3f, radius, .18f, SfPal.LIME)
+        for (i in foes.size - 1 downTo 0) {
+            if (i >= foes.size) continue
+            val f = foes[i]; if (f.dead) continue
+            val dx = f.x - x; val dy = f.y - y; val r = radius + f.body.radius
+            if (dx * dx + dy * dy < r * r) hurt(f, damage, SvElement.TOXIC, x, y, 40f)
         }
     }
 
@@ -902,15 +919,15 @@ class SvWorld(private val art: SvArt, private val font: SfFont, private val out:
 
     // ═══ Ce qui se ramasse ════════════════════════════════════════════════════════════════════
 
-    private fun pick(x: Float, y: Float, value: Int, heart: Boolean, scatter: Float) {
+    private fun pick(x: Float, y: Float, value: Int, heart: Boolean, scatter: Float, charge: Float) {
         if (!heart && picks.size >= 150) {
             // Trop d'éclats au sol : celui-ci grossit un éclat déjà là.
             val p = picks[rnd.nextInt(picks.size)]
-            if (!p.heart) { p.value += value; return }
+            if (!p.heart) { p.value += value; p.charge += charge; return }
         }
         val p = if (sparePicks.isEmpty()) Pick() else sparePicks.removeAt(sparePicks.size - 1)
         val a = rnd.nextFloat() * 6.283f; val s = rnd.nextFloat() * scatter
-        p.x = x; p.y = y; p.vx = cos(a) * s; p.vy = sin(a) * s; p.value = value; p.heart = heart; p.t = 0f
+        p.x = x; p.y = y; p.vx = cos(a) * s; p.vy = sin(a) * s; p.value = value; p.heart = heart; p.t = 0f; p.charge = charge
         picks.add(p)
     }
 
@@ -928,7 +945,7 @@ class SvWorld(private val art: SvArt, private val font: SfFont, private val out:
             p.x += p.vx * dt; p.y += p.vy * dt
             if (p.t > .25f && d2 < 9f * 9f) {
                 if (p.heart) { hp = min(stats.maxHp, hp + stats.maxHp * .22f); out.sfx(SvSfx.HEART); ring(px, py, 3f, 16f, .25f, SfPal.PINK) }
-                else { shardsGot += p.value; sound(SvSfx.PICK, 2) }
+                else { shardsGot += p.value; addCharge(p.charge); shardFlash = .12f; sound(SvSfx.PICK, 2) }
                 picks[i] = picks[picks.size - 1]; picks.removeAt(picks.size - 1); sparePicks.add(p)
             }
         }
@@ -1181,10 +1198,8 @@ class SvWorld(private val art: SvArt, private val font: SfFont, private val out:
     }
 
     private fun hud(s: SfScreen) {
-        // Le temps : une barre fine tout en haut, le compte à rebours dessous.
+        // Le temps qu'il reste à tenir : un compte à rebours, rien d'autre (une barre se lirait comme une jauge d'expérience).
         val left = max(0f, SvThemes.LENGTH - time)
-        s.rect(0, 0, w, 3, SfPal.BLACK)
-        s.rect(0, 0, (w * min(1f, time / SvThemes.LENGTH)).toInt(), 2, if (left < 30f) SfPal.YELLOW else SfPal.AQUA)
         val sec = kotlin.math.ceil(left).toInt()
         if (sec != timeShown) { timeShown = sec; timeText = out.text(SvText.TIME, sec / 60, sec % 60) }
         s.text(font, timeText, w / 2, 8, if (left < 30f) SfPal.YELLOW else SfPal.WHITE, 1, 2, SfPal.BLACK)
@@ -1195,7 +1210,7 @@ class SvWorld(private val art: SvArt, private val font: SfFont, private val out:
         val hc = if (ratio < .3f && (clock * 6f).toInt() and 1 == 0) SfPal.WHITE else if (ratio < .3f) SfPal.RED else SfPal.FLAME
         s.rect(11, 11, (barW * ratio).roundToInt(), 5, hc); s.rect(11, 11, (barW * ratio).roundToInt(), 1, SfPal.ORANGE)
         if (shardsGot != shardShown) { shardShown = shardsGot; shardText = out.text(SvText.NUMBER, shardsGot) }
-        s.blit(art.shard, 10, 21); s.text(font, shardText, 18, 21, SfPal.AQUA, 0, 1, SfPal.BLACK)
+        s.blit(art.shard, 10, 21, if (shardFlash > 0f) SfPal.WHITE else 0); s.text(font, shardText, 18, 21, if (shardFlash > 0f) SfPal.WHITE else SfPal.AQUA, 0, 1, SfPal.BLACK)
         if (ratio < 1f && status == Status.PLAYING) {
             val x = (px - camX).roundToInt() - 7; val y = (py - camY + art.hero.foot + 3f).roundToInt()
             s.rect(x - 1, y - 1, 16, 4, SfPal.BLACK); s.rect(x, y, (14 * ratio).roundToInt(), 2, if (ratio < .3f) SfPal.RED else SfPal.LIME)
@@ -1228,6 +1243,8 @@ class SvWorld(private val art: SvArt, private val font: SfFont, private val out:
         const val DASH_TIME = .16f
         const val DASH_SPEED = 520f
         const val AUTO_RANGE = 185f
+        /** Part du pouvoir que rend un éclat de la plus petite créature. */
+        const val CHARGE_PER_SHARD = .012f
         const val MAX_FOES = 190
         // La montée d'une boucle, du début (u = 0) à la fin (u = 1) : vie des créatures, naissances par seconde, foule permise.
         const val HP_RAMP = 4f
@@ -1240,7 +1257,7 @@ class SvWorld(private val art: SvArt, private val font: SfFont, private val out:
         private const val PARTS = 420
         private const val AT = SvArt.TILE
         private const val CELL = 72
-        private val INTERVAL = floatArrayOf(.17f, .05f, .5f, .33f, .72f, .6f)
+        private val INTERVAL = floatArrayOf(.17f, .05f, .45f, .33f, .72f, .45f)
         private const val SHOT_BULLET = 0; private const val SHOT_SHARD = 1; private const val SHOT_BALL = 2; private const val SHOT_BLOB = 3
         private const val FX_RING = 0; private const val FX_POP = 1; private const val FX_BOOM = 2; private const val FX_BOLT = 3; private const val FX_GHOST = 4; private const val FX_BLAST = 5
         private const val EV_RUSH = 0; private const val EV_RING = 1; private const val EV_ELITE = 2; private const val EV_WARN = 3; private const val EV_BOSS = 4

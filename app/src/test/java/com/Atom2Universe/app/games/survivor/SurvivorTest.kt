@@ -89,9 +89,12 @@ class SurvivorTest {
                 .maxByOrNull { it.power(p.weaponLevel[it.index]) * theme.factor(it.element) }?.index ?: 0
         }
 
-        /** Joue une partie comme le jeu la compte : éclats, bonus de la boucle, rang ouvert, arme offerte, puis achats. */
-        fun session(p: SvProgress, loop: Int, rank: Int, seed: Int): SvWorld {
-            p.weapon = bestWeapon(p, loop)
+        /**
+         * Joue une partie comme le jeu la compte : éclats, bonus de la boucle, rang ouvert, arme offerte, puis achats.
+         * [only] : le joueur ne jure que par cette arme (toute la partie avec la même) ; -1 : il prend celle que la boucle craint.
+         */
+        fun session(p: SvProgress, loop: Int, rank: Int, seed: Int, only: Int = -1): SvWorld {
+            p.weapon = if (only >= 0) only else bestWeapon(p, loop)
             val w = play(loop, rank, p, seed = seed)
             p.shards += w.shardsGot
             val cleared = w.status == SvWorld.Status.CLEARED
@@ -100,12 +103,37 @@ class SurvivorTest {
                 if (rank == 0 && loop + 1 < SvWeapon.ALL.size && !p.owns(loop + 1)) p.weaponLevel[loop + 1] = 1
             }
             p.addBonus(loop, SvBonus.points(w.time, cleared, rank))
-            // Les éclats vont à l'arme qui servira à la prochaine boucle à vaincre.
+            // Les éclats vont à l'arme qui servira à la prochaine boucle à vaincre
             // (celle que cette boucle craint, dès qu'on l'a : c'est ce que montre l'étoile de l'accueil).
             val front = SvThemes.of(p.open - 1)
-            val target = SvWeapon.ALL.firstOrNull { it.element == front.weak && p.owns(it.index) }?.index ?: bestWeapon(p, p.open - 1)
+            val target = if (only >= 0) only else SvWeapon.ALL.firstOrNull { it.element == front.weak && p.owns(it.index) }?.index ?: bestWeapon(p, p.open - 1)
             while (p.shards >= SvWeapon.cost(p.weaponLevel[target])) { p.shards -= SvWeapon.cost(p.weaponLevel[target]); p.weaponLevel[target]++ }
             return w
+        }
+
+        /**
+         * La carrière d'un joueur : il s'attaque toujours à la boucle la plus avancée ; après trois échecs de suite,
+         * il retourne entraîner son bonus le plus bas, au rang le plus haut ouvert. Rend le journal des boucles vaincues.
+         */
+        fun career(only: Int, limit: Int): Pair<SvProgress, String> {
+            val p = SvProgress()
+            var runs = 0; var fails = 0
+            val log = StringBuilder()
+            while (runs < limit && p.ranks[SvThemes.COUNT - 1] == 0) {
+                val front = p.open - 1
+                var loop = front; var rank = 0
+                if (fails >= 3) {
+                    loop = (0 until front).minByOrNull { p.bonus[it] } ?: front
+                    rank = if (loop == front) 0 else p.ranks[loop]
+                    fails = 0
+                }
+                val was = p.ranks[front]
+                val w = session(p, loop, rank, 500 + runs, only); runs++
+                if (loop == front && rank == 0) { if (w.status == SvWorld.Status.CLEARED) fails = 0 else fails++ }
+                if (p.ranks[front] > was && loop == front) log.append("  boucle ${front + 1} vaincue à la partie $runs ; armes ${p.weaponLevel.joinToString("/")} ; bonus ${p.bonus.joinToString("/")} ; rangs ${p.ranks.joinToString("/")}\n")
+            }
+            log.append("  après $runs parties : ${p.ranks.count { it > 0 }} boucles vaincues, armes ${p.weaponLevel.joinToString("/")}, bonus ${p.bonus.joinToString("/")}, rangs ${p.ranks.joinToString("/")}\n")
+            return p to log.toString()
         }
     }
 
@@ -181,44 +209,52 @@ class SurvivorTest {
         assertTrue("La première boucle ne doit pas tomber avant la quatrième partie", runs >= 4)
     }
 
-    /** Chaque arme fait son travail, et celle que la boucle ignore ne sert à rien. */
-    @Test fun everyWeaponWorksAndImmunityBites() {
+    /** Chaque arme fait son travail dans la première boucle. */
+    @Test fun everyWeaponWorks() {
         for (wp in SvWeapon.ALL) {
             val p = SvProgress().also { it.weapon = wp.index; it.weaponLevel[wp.index] = 8; it.bonus[0] = 6 }
             val w = play(0, 0, p)
             println("Boucle 1, ${wp.element} niveau 8 : ${w.status} à ${w.time.toInt()} s, ${w.kills} ennemis, ${w.shardsGot} éclats")
             assertTrue("${wp.element} ne tue presque rien", w.kills > 150)
         }
-        val p = SvProgress().also { it.weaponLevel[0] = 12; it.bonus[0] = 10 }
-        val blocked = play(1, 0, p)
-        println("Boucle 2 au blaster (ignoré) : ${blocked.status} à ${blocked.time.toInt()} s, ${blocked.kills} ennemis")
-        assertTrue("Une arme ignorée ne doit pas suffire", blocked.status != SvWorld.Status.CLEARED)
     }
 
-    /**
-     * La carrière d'un joueur, pour régler : il s'attaque toujours à la boucle la plus avancée ; après trois
-     * échecs de suite, il retourne entraîner un bonus là où c'est le plus payant, en montant les rangs.
-     */
-    @Test fun career() {
-        val p = SvProgress()
-        var runs = 0; var fails = 0
-        val log = StringBuilder()
-        while (runs < 150 && p.ranks[SvThemes.COUNT - 1] == 0) {
-            val front = p.open - 1
-            var loop = front; var rank = 0
-            if (fails >= 3) {
-                // L'entraînement : le rang le plus haut déjà vaincu de la boucle dont le bonus est le plus bas.
-                loop = (0 until front).minByOrNull { p.bonus[it] } ?: front
-                rank = if (loop == front) 0 else p.ranks[loop]
-                fails = 0
+    /** Diagnostic : ce qu'il faut pour finir les boucles 4, 5 et 6, et ce qui tue le héros. */
+    @Test fun wall() {
+        fun who(w: SvWorld) = (SvAi.entries.map { it.name } + "TIRS").zip(w.hurtBy.toList()).filter { it.second > 0f }
+            .sortedByDescending { it.second }.joinToString(" ") { "${it.first}=${it.second.toInt()}" }
+        for (loop in 1..6) {
+            val theme = SvThemes.of(loop)
+            val weak = SvWeapon.ALL.first { it.element == theme.weak }.index
+            for (level in listOf(10, 14, 18, 22)) for (bonus in listOf(4, 8)) {
+                var time = 0f; var won = 0; var last: SvWorld? = null
+                for (seed in 1..3) {
+                    val p = SvProgress().also { it.weapon = weak; it.weaponLevel[weak] = level; for (i in 0 until loop) it.bonus[i] = bonus }
+                    val w = play(loop, 0, p, seed = seed); time += w.time; if (w.status == SvWorld.Status.CLEARED) won++; last = w
+                }
+                println("${theme.id} arme forte niv $level, bonus $bonus : ${(time / 3).toInt()} s, $won/3 gagnées ; tué par ${who(last!!)}")
             }
-            val was = p.open
-            val w = session(p, loop, rank, 500 + runs); runs++
-            if (loop == front && rank == 0) { if (w.status == SvWorld.Status.CLEARED) fails = 0 else fails++ }
-            if (p.open > was) log.append("Boucle ${front + 1} vaincue à la partie $runs ; armes ${p.weaponLevel.joinToString("/")} ; bonus ${p.bonus.joinToString("/")} ; rangs ${p.ranks.joinToString("/")}\n")
         }
-        print(log)
-        println("Après $runs parties : ${p.open} boucles ouvertes, armes ${p.weaponLevel.joinToString("/")}, bonus ${p.bonus.joinToString("/")}, rangs ${p.ranks.joinToString("/")}")
-        assertTrue("La carrière doit avancer", p.open >= 3)
+        // La même boucle avec les armes qu'elle n'ignore ni ne craint, au même niveau : celle qu'elle craint (2,5 fois plus forte) doit faire mieux.
+        for (loop in 1..6) for (wp in SvWeapon.ALL) {
+            val theme = SvThemes.of(loop)
+            if (wp.element in theme.immune) continue
+            var time = 0f; var won = 0
+            for (seed in 1..3) {
+                val p = SvProgress().also { it.weapon = wp.index; it.weaponLevel[wp.index] = 18; for (i in 0 until loop) it.bonus[i] = 6 }
+                val w = play(loop, 0, p, seed = seed); time += w.time; if (w.status == SvWorld.Status.CLEARED) won++
+            }
+            println("${theme.id} avec ${wp.element}${if (wp.element == theme.weak) " (crainte)" else ""} niv 18 : ${(time / 3).toInt()} s, $won/3")
+        }
+    }
+
+    /** La carrière, pour régler : avec l'arme que chaque boucle craint, puis avec le seul blaster du début à la fin. */
+    @Test fun careers() {
+        val (smart, a) = career(-1, 150)
+        println("Carrière en changeant d'arme :"); print(a)
+        val (mono, b) = career(0, 150)
+        println("Carrière au seul blaster :"); print(b)
+        assertTrue("La carrière doit avancer", smart.open >= 4)
+        assertTrue("On doit pouvoir tout jouer avec la même arme", mono.open >= 4)
     }
 }
