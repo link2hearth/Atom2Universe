@@ -1,5 +1,7 @@
 package com.Atom2Universe.app.games.spacefight
 
+import com.Atom2Universe.app.games.pixel.PxFont
+import com.Atom2Universe.app.games.pixel.PxSheet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -10,8 +12,8 @@ class SpaceFightTest {
 
     companion object {
         fun asset(name: String) = File("src/main/assets/spacefight/$name").readText()
-        val sheet by lazy { SfSprites(asset("sprites.txt")) }
-        val font by lazy { SfFont(asset("font.txt")) }
+        val sheet by lazy { PxSheet(asset("sprites.txt")) }
+        val font by lazy { PxFont(File("src/main/assets/" + PxFont.ASSET).readText()) }
         val out = object : SfOut {
             override fun sfx(s: Sfx) {}
             override fun text(t: SfText, vararg args: Any) = t.name + args.joinToString(" ", " ")

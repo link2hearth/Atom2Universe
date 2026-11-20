@@ -1,0 +1,174 @@
+package com.Atom2Universe.app.games.pixel
+
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/** Une image en pixels : couleurs ARGB, 0 pour le vide. */
+class PxSprite(val w: Int, val h: Int, val px: IntArray)
+
+/**
+ * L'écran d'un jeu en pixel art : un tableau de pixels de basse définition. Tout y est dessiné point par
+ * point, puis l'image entière est agrandie d'un facteur entier vers l'écran réel.
+ */
+class PxScreen(val w: Int, h: Int) {
+    var h: Int = h
+        private set
+    val buf = IntArray(w * MAX_H)
+
+    fun resize(height: Int) { h = height.coerceIn(1, MAX_H) }
+
+    fun clear(color: Int) = java.util.Arrays.fill(buf, 0, w * h, color)
+
+    fun px(x: Int, y: Int, c: Int) { if (x in 0 until w && y in 0 until h) buf[y * w + x] = c }
+
+    fun rect(x: Int, y: Int, rw: Int, rh: Int, c: Int) {
+        val x0 = max(0, x); val x1 = min(w, x + rw); if (x0 >= x1) return
+        for (yy in max(0, y) until min(h, y + rh)) java.util.Arrays.fill(buf, yy * w + x0, yy * w + x1, c)
+    }
+
+    fun frame(x: Int, y: Int, rw: Int, rh: Int, c: Int) {
+        rect(x, y, rw, 1, c); rect(x, y + rh - 1, rw, 1, c); rect(x, y, 1, rh, c); rect(x + rw - 1, y, 1, rh, c)
+    }
+
+    /** Assombrit une zone un pixel sur deux (ou trois sur quatre) : le fondu des vieilles consoles. */
+    fun shade(x: Int, y: Int, rw: Int, rh: Int, c: Int, level: Int = 2) {
+        for (yy in max(0, y) until min(h, y + rh)) for (xx in max(0, x) until min(w, x + rw)) {
+            val on = when (level) { 1 -> (xx and 1 == 0) && (yy and 1 == 0); 2 -> (xx + yy) and 1 == 0
+                3 -> !((xx and 1 == 0) && (yy and 1 == 0)); else -> true }
+            if (on) buf[yy * w + xx] = c
+        }
+    }
+
+    fun blit(s: PxSprite, x: Int, y: Int, flash: Int = 0, flipX: Boolean = false) {
+        val x0 = max(0, x); val x1 = min(w, x + s.w); val y0 = max(0, y); val y1 = min(h, y + s.h)
+        if (x0 >= x1 || y0 >= y1) return
+        if (flash == 0 && !flipX) {
+            // Le cas de presque tous les dessins : une boucle nue, sans test par pixel autre que le vide.
+            val src = s.px
+            for (yy in y0 until y1) {
+                var i = (yy - y) * s.w + (x0 - x); var o = yy * w + x0
+                val end = o + (x1 - x0)
+                while (o < end) { val c = src[i++]; if (c != 0) buf[o] = c; o++ }
+            }
+            return
+        }
+        for (yy in y0 until y1) {
+            val row = (yy - y) * s.w; val out = yy * w
+            for (xx in x0 until x1) {
+                val c = s.px[row + if (flipX) s.w - 1 - (xx - x) else xx - x]
+                if (c != 0) buf[out + xx] = if (flash != 0) flash else c
+            }
+        }
+    }
+
+    /** Centré sur un point du jeu (coordonnées flottantes, arrondies au pixel). */
+    fun blitC(s: PxSprite, cx: Float, cy: Float, flash: Int = 0, flipX: Boolean = false) =
+        blit(s, (cx - s.w / 2f).roundToInt(), (cy - s.h / 2f).roundToInt(), flash, flipX)
+
+    fun disc(cx: Float, cy: Float, r: Float, c: Int) {
+        val ix = cx.roundToInt(); val iy = cy.roundToInt(); val ir = r.toInt(); val r2 = r * r
+        for (dy in -ir..ir) {
+            val yy = iy + dy; if (yy < 0 || yy >= h) continue
+            var half = 0
+            while ((half + 1) * (half + 1) + dy * dy <= r2) half++
+            val x0 = max(0, ix - half); val x1 = min(w, ix + half + 1)
+            if (x0 < x1) java.util.Arrays.fill(buf, yy * w + x0, yy * w + x1, c)
+        }
+    }
+
+    fun ring(cx: Float, cy: Float, r: Float, c: Int, dotted: Boolean = false) {
+        val n = max(8, (r * 6.3f).toInt())
+        for (i in 0 until n) {
+            if (dotted && i % 2 == 1) continue
+            val a = i * 6.2831855f / n
+            px((cx + cos(a) * r).roundToInt(), (cy + sin(a) * r).roundToInt(), c)
+        }
+    }
+
+    fun line(x0: Int, y0: Int, x1: Int, y1: Int, c: Int) {
+        var x = x0; var y = y0
+        val dx = abs(x1 - x0); val dy = -abs(y1 - y0)
+        val sx = if (x0 < x1) 1 else -1; val sy = if (y0 < y1) 1 else -1
+        var err = dx + dy
+        while (true) {
+            px(x, y, c)
+            if (x == x1 && y == y1) break
+            val e2 = 2 * err
+            if (e2 >= dy) { err += dy; x += sx }
+            if (e2 <= dx) { err += dx; y += sy }
+        }
+    }
+
+    /**
+     * Une explosion en pixels : un disque qui gonfle en passant du blanc au rouge, puis se creuse
+     * depuis un bord. [t] va de 0 à 1.
+     */
+    fun explosion(x: Float, y: Float, radius: Float, t: Float) {
+        val r = radius * (.35f + .65f * sqrt(t.coerceIn(0f, 1f)))
+        val color = when { t < .12f -> PxPal.WHITE; t < .3f -> PxPal.CREAM; t < .48f -> PxPal.YELLOW
+            t < .66f -> PxPal.ORANGE; t < .82f -> PxPal.FLAME; else -> PxPal.MAROON }
+        val core = when { t < .12f -> PxPal.WHITE; t < .3f -> PxPal.WHITE; t < .6f -> PxPal.CREAM; else -> color }
+        // Le trou part d'en bas à droite et mange le disque : la fumée qui se dissipe.
+        val k = ((t - .4f) / .6f).coerceIn(0f, 1f)
+        val hole = if (t > .4f) r * (.15f + 1.1f * k) else 0f
+        val hx = r * .35f * (1 - k); val hy = r * .35f * (1 - k)
+        val ix = x.roundToInt(); val iy = y.roundToInt(); val ir = r.toInt() + 1
+        for (dy in -ir..ir) for (dx in -ir..ir) {
+            val d2 = dx * dx + dy * dy
+            if (d2 > r * r) continue
+            if (hole > 0f && (dx - hx) * (dx - hx) + (dy - hy) * (dy - hy) < hole * hole) continue
+            val inner = (dx + r * .12f) * (dx + r * .12f) + (dy + r * .12f) * (dy + r * .12f) < r * r * .3f
+            px(ix + dx, iy + dy, if (inner) core else color)
+        }
+    }
+
+    // ── Texte ─────────────────────────────────────────────────────────────────────────────────
+
+    /** Écrit en capitales, à l'échelle voulue. [align] : 0 gauche, 1 centré sur [x], 2 droite. */
+    fun text(font: PxFont, s: String, x: Int, y: Int, c: Int, align: Int = 0, scale: Int = 1, shadow: Int = 0) {
+        val str = font.prepare(s)
+        var cx = when (align) { 1 -> x - font.width(str) * scale / 2; 2 -> x - font.width(str) * scale; else -> x }
+        for (ch in str) {
+            val g = font.glyph(ch)
+            if (shadow != 0) glyph(g, cx + scale, y + scale, shadow, scale)
+            glyph(g, cx, y, c, scale)
+            cx += (g.w + 1) * scale
+        }
+    }
+
+    /** Un nombre sur [digits] chiffres, sans fabriquer de texte : pour ce qui se redessine à chaque image. */
+    fun number(font: PxFont, value: Int, digits: Int, x: Int, y: Int, c: Int, shadow: Int = 0) {
+        var div = 1; repeat(digits - 1) { div *= 10 }
+        var cx = x
+        for (i in 0 until digits) {
+            val g = font.digit((value / div) % 10)
+            if (shadow != 0) glyph(g, cx + 1, y + 1, shadow, 1)
+            glyph(g, cx, y, c, 1)
+            cx += g.w + 1; div /= 10
+        }
+    }
+
+    private fun glyph(g: PxFont.Glyph, x: Int, y: Int, c: Int, scale: Int) {
+        for (gy in 0 until g.h) for (gx in 0 until g.w) {
+            if (!g.bits[gy * g.w + gx]) continue
+            if (scale == 1) px(x + gx, y + gy + g.dy, c) else rect(x + gx * scale, y + (gy + g.dy) * scale, scale, scale, c)
+        }
+    }
+
+    /** Texte sur plusieurs lignes, coupé aux espaces ; rend la hauteur occupée. */
+    fun paragraph(font: PxFont, s: String, x: Int, y: Int, width: Int, c: Int, align: Int = 0, shadow: Int = 0): Int {
+        var yy = y
+        for (line in font.wrap(s, width)) {
+            text(font, line, if (align == 1) x + width / 2 else x, yy, c, align, 1, shadow)
+            yy += PxFont.LINE
+        }
+        return yy - y
+    }
+
+    companion object { const val MAX_H = 800 }
+}

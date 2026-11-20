@@ -6,8 +6,8 @@ import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.MotionEvent
 import com.Atom2Universe.app.R
-import com.Atom2Universe.app.games.spacefight.SfPal
-import com.Atom2Universe.app.games.spacefight.SfScreen
+import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxScreen
 import com.Atom2Universe.app.games.survivor.SvPose
 import java.util.IdentityHashMap
 import kotlin.math.PI
@@ -146,7 +146,7 @@ internal class RoguelikeView @JvmOverloads constructor(ctx: Context, attrs: Attr
         prepareCells(g.level)
         trackHero(g, time)
         buttons.clear()
-        s.clear(SfPal.BLACK)
+        s.clear(PxPal.BLACK)
         if (mapOpen) drawMiniMap(s, g, time) else drawWorld(s, g, time)
         drawBanner(s, g)
         if (!mapOpen) drawLog(s, g)
@@ -191,7 +191,7 @@ internal class RoguelikeView @JvmOverloads constructor(ctx: Context, attrs: Attr
 
     private var camX = 0; private var camY = 0
 
-    private fun drawWorld(s: SfScreen, g: RoguelikeGame, time: Long) {
+    private fun drawWorld(s: PxScreen, g: RoguelikeGame, time: Long) {
         val lv = g.level
         val t = (time - clockOrigin) / 1000f
         val tile = DgGround.TILE
@@ -225,17 +225,17 @@ internal class RoguelikeView @JvmOverloads constructor(ctx: Context, attrs: Attr
             val (px, py) = packAt(v, pack, time)
             val cx = (px * tile - camX + tile / 2f).roundToInt(); val footY = (py * tile - camY + tile - 5f).roundToInt()
             val body = art.body(pack.types.first(), 1)
-            if (pack.types.size > 1) art.text(s, context.getString(R.string.roguelike_pack_size, pack.types.size), cx + 15, footY - 5, SfPal.WHITE, 2)
+            if (pack.types.size > 1) art.text(s, context.getString(R.string.roguelike_pack_size, pack.types.size), cx + 15, footY - 5, PxPal.WHITE, 2)
             if (pack.state == PackState.CHASING) {
                 val by = footY - art.height(body).roundToInt() - 13 + if ((time / 220) % 2 == 0L) 0 else 1
-                s.disc(cx.toFloat(), by + 4f, 6f, SfPal.BLACK); s.disc(cx.toFloat(), by + 4f, 5f, SfPal.RED)
-                art.text(s, context.getString(R.string.roguelike_chase_mark), cx + 1, by + 1, SfPal.WHITE, 1, shadow = 0)
+                s.disc(cx.toFloat(), by + 4f, 6f, PxPal.BLACK); s.disc(cx.toFloat(), by + 4f, 5f, PxPal.RED)
+                art.text(s, context.getString(R.string.roguelike_chase_mark), cx + 1, by + 1, PxPal.WHITE, 1, shadow = 0)
             }
         }
-        if (g.isExploring && g.isChased) art.text(s, context.getString(R.string.roguelike_hint_chased), vw / 2, vh - LOG - 13, SfPal.FLAME, 1)
+        if (g.isExploring && g.isChased) art.text(s, context.getString(R.string.roguelike_hint_chased), vw / 2, vh - LOG - 13, PxPal.FLAME, 1)
     }
 
-    private fun drawGround(s: SfScreen, lv: DungeonLevel, tx: Int, ty: Int, sx: Int, sy: Int, dim: Boolean, t: Float) {
+    private fun drawGround(s: PxScreen, lv: DungeonLevel, tx: Int, ty: Int, sx: Int, sy: Int, dim: Boolean, t: Float) {
         val tile = DgGround.TILE
         val i = ty * lv.w + tx
         val ground = DgGround.of(lv.themeAt(tx, ty))
@@ -266,9 +266,9 @@ internal class RoguelikeView @JvmOverloads constructor(ctx: Context, attrs: Attr
     }
 
     /** Un chemin de terre : une pastille au milieu de la case, reliée aux côtés qui continuent. */
-    private fun drawPath(s: SfScreen, sx: Int, sy: Int, bits: Int, dim: Boolean) {
+    private fun drawPath(s: PxScreen, sx: Int, sy: Int, bits: Int, dim: Boolean) {
         val k = if (dim) DgGround.DIM else 1f
-        val soil = DgGround.scale(SfPal.of('r'), k); val edge = DgGround.scale(SfPal.of('q'), k)
+        val soil = DgGround.scale(PxPal.of('r'), k); val edge = DgGround.scale(PxPal.of('q'), k)
         fun slab(x: Int, y: Int, w: Int, h: Int) { s.rect(sx + x - 1, sy + y - 1, w + 2, h + 2, edge); s.rect(sx + x, sy + y, w, h, soil) }
         slab(10, 10, 12, 12)
         if (bits and 1 != 0) slab(11, 0, 10, 12)
@@ -278,7 +278,7 @@ internal class RoguelikeView @JvmOverloads constructor(ctx: Context, attrs: Attr
         s.rect(sx + 11, sy + 11, 10, 10, soil)
     }
 
-    private fun drawObjects(s: SfScreen, g: RoguelikeGame, tx: Int, ty: Int, sx: Int, sy: Int, dim: Boolean, t: Float) {
+    private fun drawObjects(s: PxScreen, g: RoguelikeGame, tx: Int, ty: Int, sx: Int, sy: Int, dim: Boolean, t: Float) {
         val lv = g.level
         val tile = DgGround.TILE
         val i = ty * lv.w + tx
@@ -356,7 +356,7 @@ internal class RoguelikeView @JvmOverloads constructor(ctx: Context, attrs: Attr
         return (v.fromX + (pack.pos.x - v.fromX) * k) to (v.fromY + (pack.pos.y - v.fromY) * k)
     }
 
-    private fun drawPack(s: SfScreen, g: RoguelikeGame, pack: MonsterPack, row: Int, time: Long, t: Float) {
+    private fun drawPack(s: PxScreen, g: RoguelikeGame, pack: MonsterPack, row: Int, time: Long, t: Float) {
         val lv = g.level
         val tile = DgGround.TILE
         val v = packViews.getOrPut(pack) { PackView(pack.pos.x, pack.pos.y) }
@@ -382,7 +382,7 @@ internal class RoguelikeView @JvmOverloads constructor(ctx: Context, attrs: Attr
         art.creature(s, body, footX, footY, pose, left)
     }
 
-    private fun drawHero(s: SfScreen, g: RoguelikeGame, hx: Float, hy: Float, time: Long, t: Float) {
+    private fun drawHero(s: PxScreen, g: RoguelikeGame, hx: Float, hy: Float, time: Long, t: Float) {
         val tile = DgGround.TILE
         val look = heroLook?.takeIf { it.matches(g.hero) } ?: art.HeroLook(g.hero, 1).also { heroLook = it }
         val moving = time - moveAt < STEP_MS
@@ -395,42 +395,42 @@ internal class RoguelikeView @JvmOverloads constructor(ctx: Context, attrs: Attr
 
     // ── Bandeau et journal ──────────────────────────────────────────────────────
 
-    private fun drawBanner(s: SfScreen, g: RoguelikeGame) {
-        s.rect(0, 0, vw, BANNER, SfPal.NAVY); s.rect(0, BANNER - 1, vw, 1, SfPal.BLACK); s.rect(0, BANNER - 2, vw, 1, SfPal.SLATE)
+    private fun drawBanner(s: PxScreen, g: RoguelikeGame) {
+        s.rect(0, 0, vw, BANNER, PxPal.NAVY); s.rect(0, BANNER - 1, vw, 1, PxPal.BLACK); s.rect(0, BANNER - 2, vw, 1, PxPal.SLATE)
         iconButton("icon_back", 2, 1) { onBack?.invoke() }
         iconButton(if (musicOn) "icon_music_on" else "icon_music_off", 26, 1) { onToggleMusic?.invoke() }
-        iconButton("icon_map", 50, 1, face = if (mapOpen) ACTION else SfPal.SLATE) { if (g.isExploring) { mapOpen = !mapOpen; stopHold() } }
+        iconButton("icon_map", 50, 1, face = if (mapOpen) ACTION else PxPal.SLATE) { if (g.isExploring) { mapOpen = !mapOpen; stopHold() } }
         // Le héros : sa vie, et le sac derrière.
         val h = g.hero
         val bw = 92; val bx = vw - bw - 2
-        art.button(s, bx, 1, bw, 22, if (g.isExploring) SfPal.SLATE else SfPal.NAVY)
+        art.button(s, bx, 1, bw, 22, if (g.isExploring) PxPal.SLATE else PxPal.NAVY)
         s.blitC(art.sprite("icon_bag"), bx + 11f, 11f)
         val ratio = h.hp.toFloat() / h.maxHp.coerceAtLeast(1)
-        art.bar(s, bx + 22, 5, bw - 26, 13, ratio, if (ratio > .5f) SfPal.GREEN else if (ratio > .25f) SfPal.ORANGE else SfPal.RED)
-        art.text(s, DungeonNumbers.format(context, h.hp) + "/" + DungeonNumbers.format(context, h.maxHp), bx + 22 + (bw - 26) / 2, 8, SfPal.WHITE, 1)
+        art.bar(s, bx + 22, 5, bw - 26, 13, ratio, if (ratio > .5f) PxPal.GREEN else if (ratio > .25f) PxPal.ORANGE else PxPal.RED)
+        art.text(s, DungeonNumbers.format(context, h.hp) + "/" + DungeonNumbers.format(context, h.maxHp), bx + 22 + (bw - 26) / 2, 8, PxPal.WHITE, 1)
         buttons.add(Btn(bx, 1, bw, 22) { onOpenInventory?.invoke() })
         val title = context.getString(R.string.roguelike_region_floor, g.floor,
             context.getString(g.level.themeAt(g.playerPos.x, g.playerPos.y).label))
         val room = bx - 78
-        if (art.width(title) <= room) art.text(s, title, 76 + room / 2, 8, SfPal.CREAM, 1)
-        else art.paragraph(s, title, 76, 2, room, SfPal.CREAM, 1)
+        if (art.width(title) <= room) art.text(s, title, 76 + room / 2, 8, PxPal.CREAM, 1)
+        else art.paragraph(s, title, 76, 2, room, PxPal.CREAM, 1)
     }
 
-    private fun drawLog(s: SfScreen, g: RoguelikeGame) {
+    private fun drawLog(s: PxScreen, g: RoguelikeGame) {
         val count = minOf(3, g.log.size)
         DgGround.darken(s, 0, vh - LOG, vw, LOG, .35f)
-        s.rect(0, vh - LOG, vw, 1, SfPal.BLACK)
+        s.rect(0, vh - LOG, vw, 1, PxPal.BLACK)
         for (i in 0 until count) {
             val entry = g.log[g.log.size - count + i]
             if (hudEntries[i] !== entry) { hudEntries[i] = entry; hudLines[i] = entry.resolve(context) }
             val line = hudLines[i] ?: continue
-            art.text(s, line, 5, vh - LOG + 4 + i * 11, if (i == count - 1) SfPal.WHITE else SfPal.GREY)
+            art.text(s, line, 5, vh - LOG + 4 + i * 11, if (i == count - 1) PxPal.WHITE else PxPal.GREY)
         }
     }
 
     // ── Mini-carte ──────────────────────────────────────────────────────────────
 
-    private fun drawMiniMap(s: SfScreen, g: RoguelikeGame, time: Long) {
+    private fun drawMiniMap(s: PxScreen, g: RoguelikeGame, time: Long) {
         val lv = g.level
         val areaH = vh - BANNER - 8
         val cell = minOf((vw - 8) / lv.w, areaH / lv.h).coerceIn(2, 12)
@@ -440,114 +440,114 @@ internal class RoguelikeView @JvmOverloads constructor(ctx: Context, attrs: Attr
             val ground = DgGround.of(lv.themeAt(x, y))
             val kind = cellKind[y * lv.w + x]
             val color = when {
-                lv.tiles[y][x] == TileType.STAIRS_DOWN -> SfPal.YELLOW
-                cellWaterway[y * lv.w + x] != null -> SfPal.BLUE
+                lv.tiles[y][x] == TileType.STAIRS_DOWN -> PxPal.YELLOW
+                cellWaterway[y * lv.w + x] != null -> PxPal.BLUE
                 kind == KIND_FLOOR && lv.walkable(x, y) -> DgGround.scale(ground.floor[0], .8f)
                 kind == KIND_OBSTACLE -> DgGround.scale(ground.floor[0], .4f)
-                else -> SfPal.SLATE
+                else -> PxPal.SLATE
             }
             s.rect(ox + x * cell, oy + y * cell, cell, cell, color)
         }
         fun dot(p: Pos, color: Int) = s.rect(ox + p.x * cell - 1, oy + p.y * cell - 1, cell + 2, cell + 2, color)
-        dot(lv.start, SfPal.ORANGE)
-        lv.forge?.let { if (lv.explored[it.y][it.x]) dot(it, SfPal.PALE) }
-        for (item in lv.items) if (lv.visible[item.pos.y][item.pos.x]) dot(item.pos, if (item.type == ItemType.GOLD) SfPal.YELLOW else SfPal.AQUA)
-        for (pack in lv.packs) if (pack.alive && lv.visible[pack.pos.y][pack.pos.x]) dot(pack.pos, SfPal.RED)
-        if ((time / 300) % 2 == 0L) dot(g.playerPos, SfPal.WHITE) else dot(g.playerPos, SfPal.SKY)
+        dot(lv.start, PxPal.ORANGE)
+        lv.forge?.let { if (lv.explored[it.y][it.x]) dot(it, PxPal.PALE) }
+        for (item in lv.items) if (lv.visible[item.pos.y][item.pos.x]) dot(item.pos, if (item.type == ItemType.GOLD) PxPal.YELLOW else PxPal.AQUA)
+        for (pack in lv.packs) if (pack.alive && lv.visible[pack.pos.y][pack.pos.x]) dot(pack.pos, PxPal.RED)
+        if ((time / 300) % 2 == 0L) dot(g.playerPos, PxPal.WHITE) else dot(g.playerPos, PxPal.SKY)
         buttons.add(0, Btn(0, BANNER, vw, vh - BANNER) { mapOpen = false })
     }
 
     // ── Fenêtres ────────────────────────────────────────────────────────────────
 
-    private fun veil(s: SfScreen) {
+    private fun veil(s: PxScreen) {
         DgGround.darken(s, 0, BANNER, vw, vh - BANNER, .3f)
         // Derrière une fenêtre, seul le bandeau répond encore.
         buttons.removeAll { it.y >= BANNER }
     }
 
-    private fun drawDeath(s: SfScreen, g: RoguelikeGame) {
+    private fun drawDeath(s: PxScreen, g: RoguelikeGame) {
         val report = g.deathReport ?: return
         veil(s)
         val cy = vh / 2
-        art.text(s, context.getString(R.string.roguelike_death_title), vw / 2, cy - 70, SfPal.RED, 1, 3)
+        art.text(s, context.getString(R.string.roguelike_death_title), vw / 2, cy - 70, PxPal.RED, 1, 3)
         art.paragraph(s, context.getString(R.string.roguelike_death_summary, report.floor, DungeonNumbers.format(context, report.goldLost)),
-            20, cy - 30, vw - 40, SfPal.PALE, 1)
+            20, cy - 30, vw - 40, PxPal.PALE, 1)
         textButton(context.getString(R.string.roguelike_death_restart_floor, report.floor), vw / 2, cy + 10, GO, 1, height = 26) { onRestartAfterDeath?.invoke() }
     }
 
-    private fun drawStairs(s: SfScreen, g: RoguelikeGame) {
+    private fun drawStairs(s: PxScreen, g: RoguelikeGame) {
         veil(s)
         val pw = minOf(vw - 24, 260); val ph = 96
         val px = (vw - pw) / 2; val py = (vh - ph) / 2
         art.panel(s, px, py, pw, ph)
-        art.fit(s, context.getString(R.string.roguelike_stairs_title), vw / 2, py + 10, pw - 16, SfPal.YELLOW)
-        art.text(s, context.getString(R.string.roguelike_stairs_next, g.floor + 1), vw / 2, py + 36, SfPal.PALE, 1)
+        art.fit(s, context.getString(R.string.roguelike_stairs_title), vw / 2, py + 10, pw - 16, PxPal.YELLOW)
+        art.text(s, context.getString(R.string.roguelike_stairs_next, g.floor + 1), vw / 2, py + 36, PxPal.PALE, 1)
         textButton(context.getString(R.string.roguelike_stairs_descend), px + 10, py + ph - 34, GO, height = 24) { onDescend?.invoke() }
         textButton(context.getString(R.string.roguelike_stairs_stay), px + pw - 10, py + ph - 34, CALM, 2, height = 24) { onCloseStairs?.invoke() }
     }
 
-    private fun drawLoot(s: SfScreen, g: RoguelikeGame) {
+    private fun drawLoot(s: PxScreen, g: RoguelikeGame) {
         val equip = g.pendingEquipDrop ?: return
         val current = g.hero.equipped[equip.slot]
         veil(s)
         val pw = minOf(vw - 12, 400); val ph = minOf(vh - BANNER - 24, 330)
         val px = (vw - pw) / 2; val py = BANNER + (vh - BANNER - ph) / 2
         art.panel(s, px, py, pw, ph, DgArt.rarity(equip))
-        art.text(s, context.getString(R.string.roguelike_loot_found_title, context.getString(equip.slot.labelRes)), vw / 2, py + 8, SfPal.PALE, 1)
+        art.text(s, context.getString(R.string.roguelike_loot_found_title, context.getString(equip.slot.labelRes)), vw / 2, py + 8, PxPal.PALE, 1)
         val colW = (pw - 16) / 2
-        s.rect(vw / 2, py + 24, 1, ph - 66, SfPal.SLATE)
+        s.rect(vw / 2, py + 24, 1, ph - 66, PxPal.SLATE)
         val archetype = g.hero.archetype
         val delta = LootSystem.rating(equip, archetype) - (current?.let { LootSystem.rating(it, archetype) } ?: 0)
         drawItemColumn(s, g, equip, px + 6, py + 26, colW, true, delta)
         if (current != null) drawItemColumn(s, g, current, px + 10 + colW, py + 26, colW, false, null)
-        else art.paragraph(s, context.getString(R.string.roguelike_loot_nothing_equipped), px + 10 + colW, py + ph / 2 - 20, colW, SfPal.STEEL, 1)
+        else art.paragraph(s, context.getString(R.string.roguelike_loot_nothing_equipped), px + 10 + colW, py + ph / 2 - 20, colW, PxPal.STEEL, 1)
         textButton(context.getString(R.string.roguelike_loot_equip_btn), px + 10, py + ph - 34, ACTION, height = 24) { onEquipItem?.invoke() }
         textButton(context.getString(R.string.roguelike_loot_stash_btn), px + pw - 10, py + ph - 34, CALM, 2, height = 24) { onStashDrop?.invoke() }
     }
 
     /** Une colonne de la fenêtre de butin : icône, nom (couleur de rareté), note, puis les caractéristiques. */
-    private fun drawItemColumn(s: SfScreen, g: RoguelikeGame, equip: Equipment, x: Int, top: Int, w: Int, isNew: Boolean, delta: Int?) {
+    private fun drawItemColumn(s: PxScreen, g: RoguelikeGame, equip: Equipment, x: Int, top: Int, w: Int, isNew: Boolean, delta: Int?) {
         val cx = x + w / 2
         var y = top
-        art.panel(s, cx - 26, y, 52, 52, DgArt.rarity(equip), SfPal.BLACK)
+        art.panel(s, cx - 26, y, 52, 52, DgArt.rarity(equip), PxPal.BLACK)
         s.blitC(art.itemSprite(equip, 2), cx.toFloat(), y + 26f)
         y += 58
         art.text(s, context.getString(if (isNew) R.string.roguelike_loot_new_badge else R.string.roguelike_loot_equipped_badge),
-            cx, y, if (isNew) SfPal.YELLOW else SfPal.GREY, 1)
+            cx, y, if (isNew) PxPal.YELLOW else PxPal.GREY, 1)
         y += 13
         y += art.paragraph(s, LootSystem.displayName(context, equip), x, y, w, DgArt.rarity(equip), 1) + 2
         y += art.paragraph(s, context.getString(R.string.roguelike_item_subtitle,
             context.getString(if (equip.isotopeZ != null) R.string.inv_legendary else equip.rarity.labelRes),
-            context.getString(R.string.roguelike_rating, DungeonNumbers.format(context, LootSystem.rating(equip, g.hero.archetype)))), x, y, w, SfPal.GREY, 1) + 2
+            context.getString(R.string.roguelike_rating, DungeonNumbers.format(context, LootSystem.rating(equip, g.hero.archetype)))), x, y, w, PxPal.GREY, 1) + 2
         if (delta != null) {
             val text = when {
                 delta > 0 -> context.getString(R.string.roguelike_delta_up, DungeonNumbers.format(context, delta))
                 delta < 0 -> context.getString(R.string.roguelike_delta_down, DungeonNumbers.format(context, -delta))
                 else      -> context.getString(R.string.roguelike_delta_equal)
             }
-            art.text(s, text, cx, y, if (delta > 0) SfPal.LIME else if (delta < 0) SfPal.FLAME else SfPal.GREY, 1)
+            art.text(s, text, cx, y, if (delta > 0) PxPal.LIME else if (delta < 0) PxPal.FLAME else PxPal.GREY, 1)
             y += 14
         }
         y += 4
         for (line in LootSystem.describe(context, equip, archetype = g.hero.archetype))
-            y += art.paragraph(s, line, x, y, w, if (isNew) SfPal.WHITE else SfPal.PALE, 1) + 1
+            y += art.paragraph(s, line, x, y, w, if (isNew) PxPal.WHITE else PxPal.PALE, 1) + 1
     }
 
-    private fun drawCamp(s: SfScreen, g: RoguelikeGame) {
+    private fun drawCamp(s: PxScreen, g: RoguelikeGame) {
         veil(s)
         val deepest = g.hero.deepestFloor.coerceAtLeast(g.floor)
         campFloor = campFloor.coerceIn(1, deepest)
         val pw = minOf(vw - 24, 300); val ph = 150
         val px = (vw - pw) / 2; val py = (vh - ph) / 2
-        art.panel(s, px, py, pw, ph, SfPal.ORANGE)
-        art.fit(s, context.getString(R.string.roguelike_camp_menu_title), vw / 2, py + 10, pw - 50, SfPal.YELLOW)
+        art.panel(s, px, py, pw, ph, PxPal.ORANGE)
+        art.fit(s, context.getString(R.string.roguelike_camp_menu_title), vw / 2, py + 10, pw - 50, PxPal.YELLOW)
         iconButton("icon_close", px + pw - 26, py + 4, face = CALM) { campOpen = false }
-        art.text(s, context.getString(R.string.roguelike_camp_menu_floor), vw / 2, py + 38, SfPal.PALE, 1)
+        art.text(s, context.getString(R.string.roguelike_camp_menu_floor), vw / 2, py + 38, PxPal.PALE, 1)
         // Le choix de l'étage : un pas ou dix à la fois.
         val row = py + 54
         fun step(label: String, x: Int, by: Int) = textButton(label, x, row, CALM, 1, minWidth = 30, height = 24) { campFloor = (campFloor + by).coerceIn(1, deepest) }
         step("◀◀", vw / 2 - 96, -10); step("◀", vw / 2 - 58, -1); step("▶", vw / 2 + 58, 1); step("▶▶", vw / 2 + 96, 10)
-        art.text(s, campFloor.toString(), vw / 2, row + 4, SfPal.WHITE, 1, 2)
+        art.text(s, campFloor.toString(), vw / 2, row + 4, PxPal.WHITE, 1, 2)
         textButton(context.getString(R.string.roguelike_camp_menu_travel), px + 10, py + ph - 34, GO, enabled = campFloor != g.floor, height = 24) {
             campOpen = false; onTravel?.invoke(campFloor)
         }
@@ -558,18 +558,18 @@ internal class RoguelikeView @JvmOverloads constructor(ctx: Context, attrs: Attr
 
     // ── Glisser visuel ───────────────────────────────────────────────────────────
 
-    private fun drawSwipe(s: SfScreen) {
+    private fun drawSwipe(s: PxScreen) {
         if (!touching) return
         val x0 = vx(touchDownX); val y0 = vy(touchDownY)
         val dx = touchCurrX - touchDownX; val dy = touchCurrY - touchDownY
-        s.ring(x0, y0, 7f, SfPal.WHITE, dotted = true)
+        s.ring(x0, y0, 7f, PxPal.WHITE, dotted = true)
         if (sqrt(dx * dx + dy * dy) < swipeMinPx * .5f) return
         // La flèche montre la direction réellement jouée (8 secteurs), pas le doigt exact
         val (mx, my) = sectorDir(dx, dy)
         val len = if (mx != 0 && my != 0) 13 else 18
         val x1 = (x0 + mx * len).roundToInt(); val y1 = (y0 + my * len).roundToInt()
-        s.line(x0.roundToInt(), y0.roundToInt(), x1, y1, SfPal.WHITE)
-        s.disc(x1.toFloat(), y1.toFloat(), 3f, SfPal.BLACK); s.disc(x1.toFloat(), y1.toFloat(), 2f, SfPal.YELLOW)
+        s.line(x0.roundToInt(), y0.roundToInt(), x1, y1, PxPal.WHITE)
+        s.disc(x1.toFloat(), y1.toFloat(), 3f, PxPal.BLACK); s.disc(x1.toFloat(), y1.toFloat(), 2f, PxPal.YELLOW)
     }
 
     // ── Cases ───────────────────────────────────────────────────────────────────

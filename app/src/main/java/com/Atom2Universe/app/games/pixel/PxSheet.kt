@@ -1,4 +1,4 @@
-package com.Atom2Universe.app.games.spacefight
+package com.Atom2Universe.app.games.pixel
 
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -7,10 +7,10 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * La planche de sprites du jeu, écrite en texte (`assets/spacefight/sprites.txt`).
+ * Une planche de sprites écrite en texte (par exemple `assets/spacefight/sprites.txt`).
  *
  * Deux façons de dessiner cohabitent dans une même image :
- * - les lettres minuscules et les chiffres sont des couleurs de [SfPal], posées telles quelles ;
+ * - les lettres minuscules et les chiffres sont des couleurs de [PxPal], posées telles quelles ;
  * - les capitales sont des **matières**, que la planche ombre elle-même : `H` coque, `D` coque
  *   en creux, `A` coque de la couleur d'accent, `G` verrière, `M` métal, `N` métal sombre,
  *   `K` trait noir. La lumière vient d'en haut : arêtes hautes claires, dessous sombres.
@@ -21,31 +21,31 @@ import kotlin.math.sqrt
  * `x2` double la taille en arrondissant les diagonales, `rot16` produit `nom#0`…`nom#15`
  * (0 = vers le haut, sens horaire), `flat` retire le liseré sombre autour des matières.
  */
-class SfSprites(source: String) {
-    private val map = HashMap<String, SfSprite>()
+class PxSheet(source: String) {
+    private val map = HashMap<String, PxSprite>()
     private val sources = HashMap<String, Pair<List<String>, List<String>>>()
 
-    operator fun get(name: String): SfSprite = map[name] ?: error("Sprite inconnu : $name")
-    fun find(name: String): SfSprite? = map[name]
+    operator fun get(name: String): PxSprite = map[name] ?: error("Sprite inconnu : $name")
+    fun find(name: String): PxSprite? = map[name]
     val names: Collection<String> get() = map.keys
 
     /** Les 16 orientations d'un sprite `rot16`. */
-    fun rotations(name: String): Array<SfSprite> = Array(16) { get("$name#$it") }
+    fun rotations(name: String): Array<PxSprite> = Array(16) { get("$name#$it") }
 
     /** Une variante recolorée d'une image déjà chargée (élites, équipes). */
-    fun tinted(name: String, from: String, to: String): SfSprite {
+    fun tinted(name: String, from: String, to: String): PxSprite {
         val s = get(name)
-        val a = SfPal.RAMPS.getValue(from); val b = SfPal.RAMPS.getValue(to)
-        return SfSprite(s.w, s.h, IntArray(s.px.size) { i ->
-            val k = a.indexOfFirst { SfPal.of(it) == s.px[i] }
-            if (k >= 0) SfPal.of(b[k]) else s.px[i]
+        val a = PxPal.RAMPS.getValue(from); val b = PxPal.RAMPS.getValue(to)
+        return PxSprite(s.w, s.h, IntArray(s.px.size) { i ->
+            val k = a.indexOfFirst { PxPal.of(it) == s.px[i] }
+            if (k >= 0) PxPal.of(b[k]) else s.px[i]
         })
     }
 
     /** Le même dessin sous d'autres couleurs de coque, d'accent et de verrière (les livrées du hangar). */
-    fun variant(name: String, hull: String, accent: String, glass: String): SfSprite {
+    fun variant(name: String, hull: String, accent: String, glass: String): PxSprite {
         val (words, rows) = sources[name] ?: error("Sprite inconnu : $name")
-        return render(words, rows, SfPal.RAMPS.getValue(hull), SfPal.RAMPS.getValue(accent), SfPal.RAMPS.getValue(glass))
+        return render(words, rows, PxPal.RAMPS.getValue(hull), PxPal.RAMPS.getValue(accent), PxPal.RAMPS.getValue(glass))
     }
 
     init {
@@ -73,32 +73,32 @@ class SfSprites(source: String) {
      * en pixels fins, et sous d'autres couleurs au besoin (null : celles de l'en-tête). Pour un
      * sprite `rot16`, rend l'image pointe en haut : [rotations16] en tire les seize orientations.
      */
-    fun custom(name: String, scale: Int = 1, hull: String? = null, accent: String? = null, glass: String? = null): SfSprite {
+    fun custom(name: String, scale: Int = 1, hull: String? = null, accent: String? = null, glass: String? = null): PxSprite {
         val (words, rows) = sources[name] ?: error("Sprite inconnu : $name")
         fun ramp(key: String, wanted: String?, default: String) =
-            SfPal.RAMPS[wanted ?: words.firstOrNull { it.startsWith("$key=") }?.substringAfter('=') ?: default] ?: error("$name : dégradé inconnu")
+            PxPal.RAMPS[wanted ?: words.firstOrNull { it.startsWith("$key=") }?.substringAfter('=') ?: default] ?: error("$name : dégradé inconnu")
         return render(words, rows, ramp("hull", hull, "steel"), ramp("accent", accent, "red"), ramp("glass", glass, "blue"), scale)
     }
 
     fun has(name: String): Boolean = name in sources
 
     /** Les seize orientations d'une image dessinée pointe en haut (0 = vers le haut, sens horaire). */
-    fun rotations16(s: SfSprite): Array<SfSprite> = Array(16) { rotate(s, it * (Math.PI / 8).toFloat()) }
+    fun rotations16(s: PxSprite): Array<PxSprite> = Array(16) { rotate(s, it * (Math.PI / 8).toFloat()) }
 
     private fun build(header: String, source: List<String>) {
         val words = header.split(' ').filter { it.isNotEmpty() }
         val name = words[0]
         fun opt(key: String, default: String) = words.firstOrNull { it.startsWith("$key=") }?.substringAfter('=') ?: default
-        val hull = SfPal.RAMPS[opt("hull", "steel")] ?: error("$name : dégradé inconnu")
-        val accent = SfPal.RAMPS[opt("accent", "red")] ?: error("$name : dégradé inconnu")
-        val glass = SfPal.RAMPS[opt("glass", "blue")] ?: error("$name : dégradé inconnu")
+        val hull = PxPal.RAMPS[opt("hull", "steel")] ?: error("$name : dégradé inconnu")
+        val accent = PxPal.RAMPS[opt("accent", "red")] ?: error("$name : dégradé inconnu")
+        val glass = PxPal.RAMPS[opt("glass", "blue")] ?: error("$name : dégradé inconnu")
         sources[name] = words to ArrayList(source)
         val sprite = render(words, source, hull, accent, glass)
         if ("rot16" in words) for (i in 0 until 16) map["$name#$i"] = rotate(sprite, i * (Math.PI / 8).toFloat())
         else map[name] = sprite
     }
 
-    private fun render(words: List<String>, source: List<String>, hull: String, accent: String, glass: String, scale: Int = 1): SfSprite {
+    private fun render(words: List<String>, source: List<String>, hull: String, accent: String, glass: String, scale: Int = 1): PxSprite {
         val half = source.maxOf { it.length }
         var grid = source.map { row ->
             val r = row.padEnd(half, '.')
@@ -167,7 +167,7 @@ class SfSprites(source: String) {
         }) }
     }
 
-    private fun shade(g: List<String>, hull: String, accent: String, glass: String): SfSprite {
+    private fun shade(g: List<String>, hull: String, accent: String, glass: String): PxSprite {
         val h = g.size; val w = g[0].length
         fun at(x: Int, y: Int) = if (x in 0 until w && y in 0 until h) g[y][x] else '.'
         fun solid(x: Int, y: Int) = at(x, y).let { it != '.' && it != 'K' }
@@ -176,7 +176,7 @@ class SfSprites(source: String) {
             val c = at(x, y)
             px[y * w + x] = when (c) {
                 '.' -> 0
-                'K' -> SfPal.BLACK
+                'K' -> PxPal.BLACK
                 'H', 'A', 'D' -> {
                     // Ton d'après la silhouette : dessous sombre, arête haute claire, flancs moyens.
                     var tone = when {
@@ -187,23 +187,23 @@ class SfSprites(source: String) {
                         else -> 2
                     }
                     if (c == 'D') tone = (tone - 1).coerceAtLeast(0)
-                    SfPal.of((if (c == 'A') accent else hull)[tone])
+                    PxPal.of((if (c == 'A') accent else hull)[tone])
                 }
-                'G' -> SfPal.of(glass[when {
+                'G' -> PxPal.of(glass[when {
                     at(x, y - 1) != 'G' && at(x - 1, y) != 'G' -> 3
                     at(x, y - 1) != 'G' -> 2
                     at(x, y + 1) != 'G' -> 0
                     else -> 1
                 }])
-                'M' -> if (at(x, y - 1) != 'M') SfPal.PALE else SfPal.GREY
-                'N' -> if (at(x, y - 1) != 'N') SfPal.STEEL else SfPal.SLATE
-                else -> SfPal.of(c).also { require(it != 0) { "Lettre de sprite inconnue : $c" } }
+                'M' -> if (at(x, y - 1) != 'M') PxPal.PALE else PxPal.GREY
+                'N' -> if (at(x, y - 1) != 'N') PxPal.STEEL else PxPal.SLATE
+                else -> PxPal.of(c).also { require(it != 0) { "Lettre de sprite inconnue : $c" } }
             }
         }
-        return SfSprite(w, h, px)
+        return PxSprite(w, h, px)
     }
 
-    private fun rotate(s: SfSprite, angle: Float): SfSprite {
+    private fun rotate(s: PxSprite, angle: Float): PxSprite {
         val size = ceil(sqrt((s.w * s.w + s.h * s.h).toFloat())).toInt().let { if ((it - s.w) % 2 != 0) it + 1 else it }
         val px = IntArray(size * size)
         val ca = cos(angle); val sa = sin(angle)
@@ -213,6 +213,6 @@ class SfSprites(source: String) {
             val u = floor(dx * ca + dy * sa + sx + .5f).toInt(); val v = floor(-dx * sa + dy * ca + sy + .5f).toInt()
             if (u in 0 until s.w && v in 0 until s.h) px[y * size + x] = s.px[v * s.w + u]
         }
-        return SfSprite(size, size, px)
+        return PxSprite(size, size, px)
     }
 }

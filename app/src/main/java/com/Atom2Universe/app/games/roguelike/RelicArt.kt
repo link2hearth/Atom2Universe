@@ -1,12 +1,12 @@
 package com.Atom2Universe.app.games.roguelike
 
 import android.graphics.Bitmap
-import com.Atom2Universe.app.games.spacefight.SfPal
+import com.Atom2Universe.app.games.pixel.PxPal
 
 /**
  * Les icônes des reliques, une par relique, dessinées à la main en 16 × 16 (elles remplacent
  * la planche 64x64.png, retirée le 03/10/2026). Depuis la refonte du 19/11/2026,
- * leurs couleurs sont celles de la palette commune ([SfPal]).
+ * leurs couleurs sont celles de la palette commune ([PxPal]).
  *
  * Chaque icône est une grille de lettres : une lettre = une couleur de [palette], le point est
  * transparent. Le contour sombre n'est pas dessiné : il s'ajoute tout seul autour de la
@@ -17,25 +17,25 @@ import com.Atom2Universe.app.games.spacefight.SfPal
  */
 internal object RelicArt {
     const val SIZE = 16
-    private val OUTLINE = SfPal.BLACK
+    private val OUTLINE = PxPal.BLACK
 
     val palette: Map<Char, Int> = mapOf(
         'k' to OUTLINE,
         // Neutres : métal, or, bois, os, pierre
-        'w' to SfPal.of('6'), 'l' to SfPal.of('5'), 'm' to SfPal.of('4'), 'M' to SfPal.of('3'),
-        'g' to SfPal.of('b'), 'G' to SfPal.of('r'), 'b' to SfPal.of('q'), 'B' to SfPal.of('p'),
-        'h' to SfPal.of('s'), 's' to SfPal.of('4'), 'S' to SfPal.of('3'),
+        'w' to PxPal.of('6'), 'l' to PxPal.of('5'), 'm' to PxPal.of('4'), 'M' to PxPal.of('3'),
+        'g' to PxPal.of('b'), 'G' to PxPal.of('r'), 'b' to PxPal.of('q'), 'B' to PxPal.of('p'),
+        'h' to PxPal.of('s'), 's' to PxPal.of('4'), 'S' to PxPal.of('3'),
         // Feu
-        'y' to SfPal.of('c'), 'o' to SfPal.of('a'), 'r' to SfPal.of('9'), 'R' to SfPal.of('8'),
+        'y' to PxPal.of('c'), 'o' to PxPal.of('a'), 'r' to PxPal.of('9'), 'R' to PxPal.of('8'),
         // Glace
-        'c' to SfPal.of('k'), 'i' to SfPal.of('j'), 'I' to SfPal.of('i'),
+        'c' to PxPal.of('k'), 'i' to PxPal.of('j'), 'I' to PxPal.of('i'),
         // Foudre (le jaune clair est celui du feu)
-        'Y' to SfPal.of('a'),
+        'Y' to PxPal.of('a'),
         // Poison et ténèbres
-        'p' to SfPal.of('f'), 'P' to SfPal.of('e'), 'q' to SfPal.of('d'),
-        'v' to SfPal.of('n'), 'V' to SfPal.of('m'),
+        'p' to PxPal.of('f'), 'P' to PxPal.of('e'), 'q' to PxPal.of('d'),
+        'v' to PxPal.of('n'), 'V' to PxPal.of('m'),
         // Sang
-        'd' to SfPal.of('8'), 'D' to SfPal.of('7'), 'n' to SfPal.of('o'),
+        'd' to PxPal.of('8'), 'D' to PxPal.of('7'), 'n' to PxPal.of('o'),
     )
 
     /** Les pixels ARGB de l'icône, ligne par ligne, contour compris. */

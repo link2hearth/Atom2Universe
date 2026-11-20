@@ -1,8 +1,8 @@
 package com.Atom2Universe.app.games.roguelike
 
-import com.Atom2Universe.app.games.spacefight.SfPal
-import com.Atom2Universe.app.games.spacefight.SfScreen
-import com.Atom2Universe.app.games.spacefight.SfSprite
+import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxScreen
+import com.Atom2Universe.app.games.pixel.PxSprite
 import kotlin.math.sin
 
 /**
@@ -31,12 +31,12 @@ internal class DgBackdrop(private val art: DgArt) {
     private var key = ""
     private var image = IntArray(0)
     private var iw = 0; private var ih = 0
-    private var scratch: SfScreen? = null
+    private var scratch: PxScreen? = null
     /** Les flammes à animer : x, y. */
     private val torches = ArrayList<Int>()
     private val stars = ArrayList<Int>()
     /** Les petits vivants du décor : deux poses qui alternent (un lapin remue l'oreille, un oiseau la queue). */
-    private class Twitch(val rest: SfSprite, val move: SfSprite, val x: Int, val y: Int)
+    private class Twitch(val rest: PxSprite, val move: PxSprite, val x: Int, val y: Int)
     private val twitches = ArrayList<Twitch>()
     /** Les feux de cheminée : x, y du bas du foyer, largeur. */
     private val hearths = ArrayList<Int>()
@@ -59,7 +59,7 @@ internal class DgBackdrop(private val art: DgArt) {
     }
 
     /** Dessine le fond dans la bande [top, top + height) de l'écran ; [floorY] : la ligne d'horizon, comptée depuis [top]. */
-    fun draw(s: SfScreen, b: DungeonBackdrop, top: Int, height: Int, floorY: Int, seed: Int, t: Float) {
+    fun draw(s: PxScreen, b: DungeonBackdrop, top: Int, height: Int, floorY: Int, seed: Int, t: Float) {
         val k = "$b#${s.w}#$height#$floorY#$seed"
         if (k != key) { build(b, s.w, height, floorY, seed); key = k }
         DgGround.blit(s, image, iw, 0, 0, 0, top, iw, ih)
@@ -68,20 +68,20 @@ internal class DgBackdrop(private val art: DgArt) {
         while (i < torches.size) {
             val x = torches[i]; val y = top + torches[i + 1]
             val f = ((t * 9f).toInt() + i) % 3
-            s.rect(x - 2, y - 5 - f, 5, 6 + f, SfPal.FLAME); s.rect(x - 1, y - 4 - f, 3, 5 + f, SfPal.ORANGE)
-            s.rect(x, y - 2, 1, 3, SfPal.CREAM); s.px(x + if (f == 1) 1 else -1, y - 7 - f, SfPal.ORANGE)
+            s.rect(x - 2, y - 5 - f, 5, 6 + f, PxPal.FLAME); s.rect(x - 1, y - 4 - f, 3, 5 + f, PxPal.ORANGE)
+            s.rect(x, y - 2, 1, 3, PxPal.CREAM); s.px(x + if (f == 1) 1 else -1, y - 7 - f, PxPal.ORANGE)
             i += 2
         }
         // Les feux de cheminée : des langues de flamme qui montent et retombent, des braises dessous.
         i = 0
         while (i < hearths.size) {
             val x = hearths[i]; val y = top + hearths[i + 1]; val width = hearths[i + 2]
-            s.rect(x - width / 2, y - 3, width, 3, SfPal.RED)
+            s.rect(x - width / 2, y - 3, width, 3, PxPal.RED)
             var n = 0; var fx = x - width / 2 + 1
             while (fx < x + width / 2 - 1) {
                 val lick = 6 + ((t * 8f).toInt() * 7 + n * 5) % 9 + if (n % 2 == 0) 3 else 0
-                s.rect(fx, y - 2 - lick, 3, lick, SfPal.FLAME); s.rect(fx + 1, y - 2 - lick * 2 / 3, 2, lick * 2 / 3, SfPal.ORANGE)
-                if (n % 2 == 0) s.rect(fx + 1, y - 2 - lick / 3, 1, lick / 3, SfPal.CREAM)
+                s.rect(fx, y - 2 - lick, 3, lick, PxPal.FLAME); s.rect(fx + 1, y - 2 - lick * 2 / 3, 2, lick * 2 / 3, PxPal.ORANGE)
+                if (n % 2 == 0) s.rect(fx + 1, y - 2 - lick / 3, 1, lick / 3, PxPal.CREAM)
                 fx += 3; n++
             }
             i += 3
@@ -93,7 +93,7 @@ internal class DgBackdrop(private val art: DgArt) {
         // Les étoiles : une sur trois s'éteint un instant.
         i = 0
         while (i < stars.size) {
-            if (((t * 2f).toInt() + i) % 5 != 0) s.px(stars[i], top + stars[i + 1], if (i % 6 == 0) SfPal.CREAM else SfPal.PALE)
+            if (((t * 2f).toInt() + i) % 5 != 0) s.px(stars[i], top + stars[i + 1], if (i % 6 == 0) PxPal.CREAM else PxPal.PALE)
             i += 2
         }
         // Poussières, braises, lucioles.
@@ -106,14 +106,14 @@ internal class DgBackdrop(private val art: DgArt) {
     }
 
     private fun build(b: DungeonBackdrop, w: Int, h: Int, floorY: Int, seed: Int) {
-        val s = scratch?.takeIf { it.w == w } ?: SfScreen(w, h).also { scratch = it }
+        val s = scratch?.takeIf { it.w == w } ?: PxScreen(w, h).also { scratch = it }
         s.resize(h)
         torches.clear(); stars.clear(); twitches.clear(); hearths.clear()
         val theme = themeOf(b)
         val ground = DgGround.of(theme)
         val tile = DgGround.TILE
-        s.clear(SfPal.BLACK)
-        moteColor = SfPal.GREY
+        s.clear(PxPal.BLACK)
+        moteColor = PxPal.GREY
 
         val wallTheme = when (b) {
             DungeonBackdrop.PIRATE_DECK_DAY, DungeonBackdrop.PIRATE_DECK_NIGHT -> null
@@ -124,7 +124,7 @@ internal class DgBackdrop(private val art: DgArt) {
         if (wallTheme != null && furnished) {
             if (b == DungeonBackdrop.INN) innWall(s, w, floorY) else plainWall(s, w, floorY, wallTheme, b, seed)
             roomScene(s, w, floorY, prefix, b)
-            moteColor = when (b) { DungeonBackdrop.INN -> SfPal.ORANGE; DungeonBackdrop.SPACESHIP -> SfPal.TEAL; DungeonBackdrop.MINE -> SfPal.of('r'); else -> SfPal.GREY }
+            moteColor = when (b) { DungeonBackdrop.INN -> PxPal.ORANGE; DungeonBackdrop.SPACESHIP -> PxPal.TEAL; DungeonBackdrop.MINE -> PxPal.of('r'); else -> PxPal.GREY }
         } else if (wallTheme != null) {
             // Le mur : la paroi de la région, répétée, de plus en plus sombre vers le plafond.
             val rows = tile - DgGround.CAP
@@ -148,18 +148,18 @@ internal class DgBackdrop(private val art: DgArt) {
                 }
                 DungeonBackdrop.SPACESHIP -> {
                     val wy = (floorY - 70).coerceAtLeast(6); val wh = (floorY - wy - 26).coerceIn(14, 40)
-                    s.rect(18, wy - 2, w - 36, wh + 4, SfPal.BLACK); s.rect(20, wy, w - 40, wh, SfPal.of('0'))
+                    s.rect(18, wy - 2, w - 36, wh + 4, PxPal.BLACK); s.rect(20, wy, w - 40, wh, PxPal.of('0'))
                     for (i in 0 until 40) stars.add(22 + DgGround.hash(i, 1, seed) % (w - 44)).also { stars.add(wy + 1 + DgGround.hash(i, 2, seed) % (wh - 2)) }
                     var x = 20 + 60
-                    while (x < w - 30) { s.rect(x, wy - 2, 4, wh + 4, SfPal.STEEL); x += 64 }
-                    moteColor = SfPal.TEAL
+                    while (x < w - 30) { s.rect(x, wy - 2, 4, wh + 4, PxPal.STEEL); x += 64 }
+                    moteColor = PxPal.TEAL
                 }
                 DungeonBackdrop.CAPTAIN_CABIN -> {
                     var x = 50
                     while (x < w - 30) {
                         val cy = (floorY - 44).coerceAtLeast(16).toFloat()
-                        s.disc(x.toFloat(), cy, 13f, SfPal.BLACK); s.disc(x.toFloat(), cy, 11f, SfPal.YELLOW); s.disc(x.toFloat(), cy, 9f, SfPal.of('i'))
-                        s.rect(x - 9, cy.toInt() + 3, 19, 1, SfPal.of('j')); s.rect(x - 6, cy.toInt() - 4, 4, 1, SfPal.WHITE)
+                        s.disc(x.toFloat(), cy, 13f, PxPal.BLACK); s.disc(x.toFloat(), cy, 11f, PxPal.YELLOW); s.disc(x.toFloat(), cy, 9f, PxPal.of('i'))
+                        s.rect(x - 9, cy.toInt() + 3, 19, 1, PxPal.of('j')); s.rect(x - 6, cy.toInt() - 4, 4, 1, PxPal.WHITE)
                         x += 110
                     }
                 }
@@ -169,11 +169,11 @@ internal class DgBackdrop(private val art: DgArt) {
                     var x = 46
                     while (x < w - 20) {
                         val ty = (floorY - 38).coerceAtLeast(12)
-                        s.rect(x - 1, ty, 3, 9, SfPal.of('p')); s.rect(x - 3, ty, 7, 2, SfPal.STEEL)
+                        s.rect(x - 1, ty, 3, 9, PxPal.of('p')); s.rect(x - 3, ty, 7, 2, PxPal.STEEL)
                         torches.add(x); torches.add(ty - 1)
                         x += 128
                     }
-                    if (b == DungeonBackdrop.MINE) moteColor = SfPal.of('r')
+                    if (b == DungeonBackdrop.MINE) moteColor = PxPal.of('r')
                 }
             }
         } else {
@@ -181,26 +181,26 @@ internal class DgBackdrop(private val art: DgArt) {
             if (b == DungeonBackdrop.PIRATE_DECK_DAY || b == DungeonBackdrop.PIRATE_DECK_NIGHT) {
                 // La mer jusqu'à l'horizon, puis le bastingage.
                 val sea = (floorY - 46).coerceAtLeast(floorY / 2)
-                val deep = if (b.night) SfPal.of('h') else SfPal.of('i'); val light = if (b.night) SfPal.of('i') else SfPal.of('j')
+                val deep = if (b.night) PxPal.of('h') else PxPal.of('i'); val light = if (b.night) PxPal.of('i') else PxPal.of('j')
                 s.rect(0, sea, w, floorY - sea, deep)
                 for (i in 0 until 60) { val x = DgGround.hash(i, 3, seed) % w; val y = sea + 2 + DgGround.hash(i, 4, seed) % (floorY - sea - 16).coerceAtLeast(1); s.rect(x, y, 5 + i % 6, 1, light) }
                 val wood = DgGround.of(DungeonTheme.PIRATE)
                 var x = 0
                 while (x < w) { DgGround.blit(s, wood.face[(x / tile) % DgGround.PLAIN], tile, 0, DgGround.CAP, x, floorY - 14, tile, 14); x += tile }
-                s.rect(0, floorY - 16, w, 3, SfPal.of('s')); s.rect(0, floorY - 13, w, 1, SfPal.BLACK)
+                s.rect(0, floorY - 16, w, 3, PxPal.of('s')); s.rect(0, floorY - 13, w, 1, PxPal.BLACK)
                 // Un mât et ses haubans.
                 val mx = w * 2 / 3
-                s.rect(mx - 4, 0, 9, floorY - 14, SfPal.of('p')); s.rect(mx - 3, 0, 3, floorY - 14, SfPal.of('q'))
-                for (i in 0 until 40) { s.px(mx - 5 - i, floorY - 16 - i * 2, SfPal.of('r')); s.px(mx + 5 + i, floorY - 16 - i * 2, SfPal.of('r')) }
+                s.rect(mx - 4, 0, 9, floorY - 14, PxPal.of('p')); s.rect(mx - 3, 0, 3, floorY - 14, PxPal.of('q'))
+                for (i in 0 until 40) { s.px(mx - 5 - i, floorY - 16 - i * 2, PxPal.of('r')); s.px(mx + 5 + i, floorY - 16 - i * 2, PxPal.of('r')) }
                 if (furnished) fieldScene(s, w, floorY, prefix, b.night, seed, deck = true)
             } else {
                 hills(s, w, floorY, b, seed)
                 if (furnished) fieldScene(s, w, floorY, prefix, b.night, seed, deck = false) else horizonProps(s, w, floorY, theme, b, seed)
             }
             moteColor = when {
-                theme == DungeonTheme.BATTLEFIELD -> SfPal.ORANGE
-                b.night -> SfPal.LIME
-                else -> SfPal.CREAM
+                theme == DungeonTheme.BATTLEFIELD -> PxPal.ORANGE
+                b.night -> PxPal.LIME
+                else -> PxPal.CREAM
             }
         }
 
@@ -214,7 +214,7 @@ internal class DgBackdrop(private val art: DgArt) {
         }
         if (b.night) DgGround.darken(s, 0, floorY, w, h - floorY, .7f)
         for (yy in 0 until 26) if (floorY + yy < h) DgGround.darken(s, 0, floorY + yy, w, 1, .5f + .5f * yy / 26f)
-        s.rect(0, floorY, w, 2, SfPal.BLACK)
+        s.rect(0, floorY, w, 2, PxPal.BLACK)
         // Ce qui est posé au sol contre le fond passe devant la ligne d'horizon.
         for (prop in standing) prop()
         standing.clear()
@@ -228,7 +228,7 @@ internal class DgBackdrop(private val art: DgArt) {
     private val standing = ArrayList<() -> Unit>()
 
     /** Pose un sprite doublé, centré sur [cx], le pied en [footY] ; rend son bord haut. */
-    private fun put(s: SfScreen, name: String, cx: Int, footY: Int, night: Boolean = false): Int {
+    private fun put(s: PxScreen, name: String, cx: Int, footY: Int, night: Boolean = false): Int {
         if (!art.has(name)) return footY
         val sp = art.sprite(name, 2)
         s.blit(if (night) art.dim(sp) else sp, cx - sp.w / 2, footY - sp.h)
@@ -260,8 +260,8 @@ internal class DgBackdrop(private val art: DgArt) {
     }
 
     /** Le mur de l'auberge : torchis à colombages, soubassement de planches, poutre et plafond dans l'ombre. */
-    private fun innWall(s: SfScreen, w: Int, floorY: Int) {
-        val plaster = SfPal.of('s'); val grain = SfPal.of('r'); val wood = SfPal.of('q'); val deep = SfPal.of('p')
+    private fun innWall(s: PxScreen, w: Int, floorY: Int) {
+        val plaster = PxPal.of('s'); val grain = PxPal.of('r'); val wood = PxPal.of('q'); val deep = PxPal.of('p')
         s.rect(0, 0, w, floorY, plaster)
         for (i in 0 until w * floorY / 90) { val x = DgGround.hash(i, 31, 5) % w; val y = DgGround.hash(i, 32, 5) % floorY.coerceAtLeast(1); s.rect(x, y, 2, 1, grain) }
         var post = w / 2 - 36 * ((w / 2) / 72 + 1) - 36
@@ -270,8 +270,8 @@ internal class DgBackdrop(private val art: DgArt) {
         if (beam > 6) {
             s.rect(0, 0, w, beam, deep)
             var x = 0
-            while (x < w) { s.rect(x, 0, 1, beam, SfPal.BLACK); x += 18 }
-            s.rect(0, beam, w, 10, deep); s.rect(0, beam, w, 2, wood); s.rect(0, beam + 10, w, 1, SfPal.BLACK)
+            while (x < w) { s.rect(x, 0, 1, beam, PxPal.BLACK); x += 18 }
+            s.rect(0, beam, w, 10, deep); s.rect(0, beam, w, 2, wood); s.rect(0, beam + 10, w, 1, PxPal.BLACK)
         }
         val base = floorY - 28
         s.rect(0, base, w, 28, wood)
@@ -285,7 +285,7 @@ internal class DgBackdrop(private val art: DgArt) {
      * Le mur d'un lieu fermé : la paroi de la région, d'un seul tenant (la bande qui se répète
      * sans raccord), une plinthe sombre au pied, une corniche et le plafond dans l'ombre en haut.
      */
-    private fun plainWall(s: SfScreen, w: Int, floorY: Int, ground: DgGround, b: DungeonBackdrop, seed: Int) {
+    private fun plainWall(s: PxScreen, w: Int, floorY: Int, ground: DgGround, b: DungeonBackdrop, seed: Int) {
         val tile = DgGround.TILE; val rows = ground.bandRows
         var y = floorY - rows
         while (y > -rows) {
@@ -301,9 +301,9 @@ internal class DgBackdrop(private val art: DgArt) {
         val ceiling = floorY - CEILING
         if (ceiling > 6) {
             DgGround.darken(s, 0, 0, w, ceiling, .45f)
-            s.rect(0, ceiling, w, 6, ground.roofRim); s.rect(0, ceiling, w, 1, SfPal.of('5')); s.rect(0, ceiling + 6, w, 1, SfPal.BLACK)
+            s.rect(0, ceiling, w, 6, ground.roofRim); s.rect(0, ceiling, w, 1, PxPal.of('5')); s.rect(0, ceiling + 6, w, 1, PxPal.BLACK)
         }
-        s.rect(0, floorY - 7, w, 7, ground.roofRim); s.rect(0, floorY - 8, w, 1, SfPal.BLACK)
+        s.rect(0, floorY - 7, w, 7, ground.roofRim); s.rect(0, floorY - 8, w, 1, PxPal.BLACK)
         for (yy in 0 until floorY) DgGround.darken(s, 0, yy, w, 1, .5f + .5f * yy / floorY.coerceAtLeast(1))
         if (b.night) DgGround.darken(s, 0, 0, w, floorY, .8f)
     }
@@ -313,7 +313,7 @@ internal class DgBackdrop(private val art: DgArt) {
      * son meuble dessous, de petits éléments entre eux, des objets dans les coins ; sur un mur
      * haut, des consoles sous la corniche et quelque chose qui pend du plafond.
      */
-    private fun roomScene(s: SfScreen, w: Int, floorY: Int, prefix: String, b: DungeonBackdrop) {
+    private fun roomScene(s: PxScreen, w: Int, floorY: Int, prefix: String, b: DungeonBackdrop) {
         fun r(name: String) = role(prefix, name)
         val mid = w / 2
         val side = (w * .29f).toInt().coerceIn(104, 190)
@@ -348,7 +348,7 @@ internal class DgBackdrop(private val art: DgArt) {
      * le long de l'horizon avec son passage au milieu, des objets bas, et deux petits vivants.
      * Sur le pont du navire ([deck]), pas de clôture : le bastingage en tient lieu.
      */
-    private fun fieldScene(s: SfScreen, w: Int, floorY: Int, prefix: String, night: Boolean, seed: Int, deck: Boolean) {
+    private fun fieldScene(s: PxScreen, w: Int, floorY: Int, prefix: String, night: Boolean, seed: Int, deck: Boolean) {
         fun r(name: String) = role(prefix, name)
         val mid = w / 2
         put(s, r("center"), if (deck) (w * .40f).toInt() else mid, floorY + 2, night)
@@ -378,27 +378,27 @@ internal class DgBackdrop(private val art: DgArt) {
         }
     }
 
-    private fun sky(s: SfScreen, w: Int, floorY: Int, night: Boolean, seed: Int) {
+    private fun sky(s: PxScreen, w: Int, floorY: Int, night: Boolean, seed: Int) {
         val bands = if (night) "001hh" else "ijjkk"
         val bh = (floorY / bands.length).coerceAtLeast(1)
-        for (i in bands.indices) s.rect(0, i * bh, w, if (i == bands.lastIndex) floorY - i * bh else bh, SfPal.of(bands[i]))
+        for (i in bands.indices) s.rect(0, i * bh, w, if (i == bands.lastIndex) floorY - i * bh else bh, PxPal.of(bands[i]))
         if (night) {
             for (i in 0 until 46) { stars.add(DgGround.hash(i, 5, seed) % w); stars.add(DgGround.hash(i, 6, seed) % (floorY * 2 / 3).coerceAtLeast(1)) }
             val mx = w * 3 / 4f; val my = floorY * .26f
-            s.disc(mx, my, 13f, SfPal.PALE); s.disc(mx - 3f, my - 2f, 11f, SfPal.WHITE); s.disc(mx + 4f, my + 3f, 3f, SfPal.PALE)
+            s.disc(mx, my, 13f, PxPal.PALE); s.disc(mx - 3f, my - 2f, 11f, PxPal.WHITE); s.disc(mx + 4f, my + 3f, 3f, PxPal.PALE)
         } else {
             // Quelques nuages plats.
             for (i in 0 until 4) {
                 val cx = DgGround.hash(i, 7, seed) % w; val cy = 10 + DgGround.hash(i, 8, seed) % (floorY / 2).coerceAtLeast(1)
-                s.rect(cx - 16, cy, 34, 6, SfPal.WHITE); s.rect(cx - 8, cy - 4, 20, 5, SfPal.WHITE); s.rect(cx - 12, cy + 6, 24, 2, SfPal.PALE)
+                s.rect(cx - 16, cy, 34, 6, PxPal.WHITE); s.rect(cx - 8, cy - 4, 20, 5, PxPal.WHITE); s.rect(cx - 12, cy + 6, 24, 2, PxPal.PALE)
             }
         }
     }
 
     /** Deux lignes de collines au loin. */
-    private fun hills(s: SfScreen, w: Int, floorY: Int, b: DungeonBackdrop, seed: Int) {
-        val far = SfPal.of(if (b.night) '1' else if (b == DungeonBackdrop.WHEAT_DAY) 'a' else 'u')
-        val near = SfPal.of(if (b.night) 'd' else if (b == DungeonBackdrop.WHEAT_DAY) 'b' else if (b == DungeonBackdrop.BATTLEFIELD_DAY) 'q' else 'e')
+    private fun hills(s: PxScreen, w: Int, floorY: Int, b: DungeonBackdrop, seed: Int) {
+        val far = PxPal.of(if (b.night) '1' else if (b == DungeonBackdrop.WHEAT_DAY) 'a' else 'u')
+        val near = PxPal.of(if (b.night) 'd' else if (b == DungeonBackdrop.WHEAT_DAY) 'b' else if (b == DungeonBackdrop.BATTLEFIELD_DAY) 'q' else 'e')
         for (x in 0 until w) {
             val a = (sin(x * .021f + seed) * 14f + sin(x * .05f + seed * 2f) * 6f + 34f).toInt()
             s.rect(x, floorY - a, 1, a, far)
@@ -408,7 +408,7 @@ internal class DgBackdrop(private val art: DgArt) {
     }
 
     /** Des arbres, des tombes, des gerbes : les obstacles de la région, en grand, plantés sur l'horizon. */
-    private fun horizonProps(s: SfScreen, w: Int, floorY: Int, theme: DungeonTheme, b: DungeonBackdrop, seed: Int) {
+    private fun horizonProps(s: PxScreen, w: Int, floorY: Int, theme: DungeonTheme, b: DungeonBackdrop, seed: Int) {
         val names = when {
             b.jungle -> listOf("ob_forest_3", "ob_forest_3", "ob_forest_2")
             theme == DungeonTheme.FOREST -> listOf("ob_forest_0", "ob_forest_1", "ob_forest_2")
@@ -428,14 +428,14 @@ internal class DgBackdrop(private val art: DgArt) {
     }
 
     /** Une fenêtre en arc : le ciel du jour ou de la nuit, un montant au milieu. */
-    private fun window(s: SfScreen, cx: Int, bottom: Int, width: Int, height: Int, night: Boolean, seed: Int) {
+    private fun window(s: PxScreen, cx: Int, bottom: Int, width: Int, height: Int, night: Boolean, seed: Int) {
         val x = cx - width / 2; val top = bottom - height
-        val glass = SfPal.of(if (night) 'h' else 'k')
-        s.rect(x - 2, top + width / 2, width + 4, height - width / 2 + 2, SfPal.BLACK)
-        s.disc(cx.toFloat(), (top + width / 2).toFloat(), width / 2f + 2f, SfPal.BLACK)
+        val glass = PxPal.of(if (night) 'h' else 'k')
+        s.rect(x - 2, top + width / 2, width + 4, height - width / 2 + 2, PxPal.BLACK)
+        s.disc(cx.toFloat(), (top + width / 2).toFloat(), width / 2f + 2f, PxPal.BLACK)
         s.rect(x, top + width / 2, width, height - width / 2, glass)
         s.disc(cx.toFloat(), (top + width / 2).toFloat(), width / 2f, glass)
-        s.rect(cx, top, 1, height, SfPal.BLACK); s.rect(x, top + height / 2, width, 1, SfPal.BLACK)
+        s.rect(cx, top, 1, height, PxPal.BLACK); s.rect(x, top + height / 2, width, 1, PxPal.BLACK)
         if (night) for (i in 0 until 4) { stars.add(x + 2 + DgGround.hash(i, 12, seed) % (width - 4)); stars.add(top + width / 2 + DgGround.hash(i, 13, seed) % (height - width / 2 - 2).coerceAtLeast(1)) }
     }
 }

@@ -1,8 +1,9 @@
 package com.Atom2Universe.app.games.jackpot
 
-import com.Atom2Universe.app.games.spacefight.SfFont
-import com.Atom2Universe.app.games.spacefight.SfPal
-import com.Atom2Universe.app.games.spacefight.SfScreen
+import com.Atom2Universe.app.games.pixel.PxFont
+import com.Atom2Universe.app.games.pixel.PxGame
+import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxScreen
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -28,10 +29,10 @@ class JpProgress {
 }
 
 /** Le jeu entier : accueil, aide, partie, pause, bilan. Dessine dans [screen]. */
-class JpApp(private val font: SfFont, private val host: JpHost, val progress: JpProgress, width: Int, height: Int) {
+class JpApp(private val font: PxFont, private val host: JpHost, val progress: JpProgress, width: Int, height: Int) : PxGame {
     enum class Mode { HOME, HELP, PLAY, PAUSE, RESULT }
 
-    var screen = SfScreen(width, height); private set
+    override var screen = PxScreen(width, height); private set
     var mode = Mode.HOME; private set
     var world: JpWorld? = null; private set
     private var demo: JpWorld? = null
@@ -62,20 +63,20 @@ class JpApp(private val font: SfFont, private val host: JpHost, val progress: Jp
     // Bilan.
     private var endScore = 0; private var endBest = false; private var endLines = 0; private var endBonus = 0; private var endTime = 0
 
-    val shake: Float get() = if (mode == Mode.PLAY) world?.shake ?: 0f else 0f
+    override val shake: Float get() = if (mode == Mode.PLAY) world?.shake ?: 0f else 0f
     /** Images par seconde utiles : 60 en partie, moins dans les menus. */
-    val frameRate: Int get() = when (mode) { Mode.PLAY -> 60; Mode.PAUSE, Mode.RESULT -> 15; else -> 30 }
+    override val frameRate: Int get() = when (mode) { Mode.PLAY -> 60; Mode.PAUSE, Mode.RESULT -> 15; else -> 30 }
 
     private val ox get() = (w - Jp.W) / 2
     private fun oy(wd: JpWorld) = max(0, (h - wd.h) / 2)
 
-    fun resize(width: Int, height: Int) {
-        if (width != screen.w) screen = SfScreen(width, height) else screen.resize(height)
+    override fun resize(width: Int, height: Int) {
+        if (width != screen.w) screen = PxScreen(width, height) else screen.resize(height)
     }
 
     // ═══ Boucle ═══════════════════════════════════════════════════════════════════════════════
 
-    fun frame(elapsed: Float) {
+    override fun frame(elapsed: Float) {
         acc = min(acc + elapsed, STEP * 6)
         while (acc >= STEP) { acc -= STEP; step(STEP) }
         draw()
@@ -168,11 +169,11 @@ class JpApp(private val font: SfFont, private val host: JpHost, val progress: Jp
     }
 
     /** L'application passe en arrière-plan : une partie en cours se met en pause. */
-    fun pause() { if (mode == Mode.PLAY && world?.over == false) { go(Mode.PAUSE); keep(); host.music(-1); track = -2 } }
+    override fun pause() { if (mode == Mode.PLAY && world?.over == false) { go(Mode.PAUSE); keep(); host.music(-1); track = -2 } }
 
     // ═══ Doigts ═══════════════════════════════════════════════════════════════════════════════
 
-    fun pointerDown(id: Int, x: Float, y: Float) {
+    override fun pointerDown(id: Int, x: Float, y: Float) {
         val wd = world
         if (mode != Mode.PLAY || wd == null) { tapId = id; tapX = x; tapY = y; return }
         val fx = x - ox; val fy = y - oy(wd)
@@ -200,7 +201,7 @@ class JpApp(private val font: SfFont, private val host: JpHost, val progress: Jp
 
     private fun slide(wd: JpWorld, fx: Float) { wd.tick = Jp.tickOf((fx - Jp.SLIDER_X0) / Jp.SLIDER_W) }
 
-    fun pointerMove(id: Int, x: Float, y: Float) {
+    override fun pointerMove(id: Int, x: Float, y: Float) {
         val wd = world
         if (mode != Mode.PLAY || wd == null) return
         val fx = x - ox
@@ -208,7 +209,7 @@ class JpApp(private val font: SfFont, private val host: JpHost, val progress: Jp
         for (i in holders.indices) if (holders[i] == id) wd.aim(i, fx)
     }
 
-    fun pointerUp(id: Int, x: Float, y: Float) {
+    override fun pointerUp(id: Int, x: Float, y: Float) {
         if (id == sliderId) sliderId = -1
         for (i in holders.indices) if (holders[i] == id) { holders[i] = -1; world?.release() }
         if (id != tapId) return
@@ -223,7 +224,7 @@ class JpApp(private val font: SfFont, private val host: JpHost, val progress: Jp
     fun draw() {
         buttons.clear()
         val s = screen
-        s.clear(SfPal.BLACK)
+        s.clear(PxPal.BLACK)
         when (mode) {
             Mode.HOME -> drawHome(s)
             Mode.HELP -> drawHelp(s)
@@ -237,55 +238,55 @@ class JpApp(private val font: SfFont, private val host: JpHost, val progress: Jp
     private fun clockText(seconds: Int) = t(JpText.TIME, seconds / 60, seconds % 60)
 
     /** Un bouton à sa largeur naturelle. [align] : 0 calé à gauche sur [x], 1 centré, 2 calé à droite. */
-    private fun button(s: SfScreen, label: String, x: Int, y: Int, align: Int = 0, primary: Boolean = false, scale: Int = 1, action: () -> Unit): Int {
+    private fun button(s: PxScreen, label: String, x: Int, y: Int, align: Int = 0, primary: Boolean = false, scale: Int = 1, action: () -> Unit): Int {
         val str = font.prepare(label)
         val bw = font.width(str) * scale + 18; val bh = 7 * scale + 12
         val x0 = if (align == 2) x - bw else if (align == 1) x - bw / 2 else x
-        val f = if (primary) SfPal.ORANGE else SfPal.SLATE
-        s.rect(x0, y, bw, bh, SfPal.BLACK)
+        val f = if (primary) PxPal.ORANGE else PxPal.SLATE
+        s.rect(x0, y, bw, bh, PxPal.BLACK)
         s.rect(x0 + 1, y + 1, bw - 2, bh - 2, f)
-        s.rect(x0 + 1, y + 1, bw - 2, 1, if (primary) SfPal.CREAM else SfPal.GREY)
-        s.rect(x0 + 1, y + 1, 1, bh - 2, if (primary) SfPal.CREAM else SfPal.GREY)
-        s.rect(x0 + 1, y + bh - 3, bw - 2, 2, if (primary) SfPal.FLAME else SfPal.NAVY)
-        s.rect(x0 + bw - 2, y + 1, 1, bh - 2, if (primary) SfPal.FLAME else SfPal.NAVY)
-        s.text(font, str, x0 + 9, y + 5, if (primary) SfPal.BLACK else SfPal.WHITE, 0, scale)
+        s.rect(x0 + 1, y + 1, bw - 2, 1, if (primary) PxPal.CREAM else PxPal.GREY)
+        s.rect(x0 + 1, y + 1, 1, bh - 2, if (primary) PxPal.CREAM else PxPal.GREY)
+        s.rect(x0 + 1, y + bh - 3, bw - 2, 2, if (primary) PxPal.FLAME else PxPal.NAVY)
+        s.rect(x0 + bw - 2, y + 1, 1, bh - 2, if (primary) PxPal.FLAME else PxPal.NAVY)
+        s.text(font, str, x0 + 9, y + 5, if (primary) PxPal.BLACK else PxPal.WHITE, 0, scale)
         buttons.add(Btn(x0 - 4, y - 6, bw + 8, bh + 12) { host.sfx(JpSfx.UI); action() })
         return bw
     }
 
-    private fun panel(s: SfScreen, x: Int, y: Int, pw: Int, ph: Int, edge: Int = SfPal.SLATE) {
-        s.rect(x - 2, y - 2, pw + 4, ph + 4, SfPal.BLACK)
-        s.rect(x, y, pw, ph, SfPal.NAVY)
+    private fun panel(s: PxScreen, x: Int, y: Int, pw: Int, ph: Int, edge: Int = PxPal.SLATE) {
+        s.rect(x - 2, y - 2, pw + 4, ph + 4, PxPal.BLACK)
+        s.rect(x, y, pw, ph, PxPal.NAVY)
         s.frame(x + 2, y + 2, pw - 4, ph - 4, edge)
     }
 
     /** Grand titre à bandes de couleur. */
-    private fun logo(s: SfScreen, text: String, cx: Int, y: Int, scale: Int, ramp: String) {
+    private fun logo(s: PxScreen, text: String, cx: Int, y: Int, scale: Int, ramp: String) {
         val str = font.prepare(text)
         var x = cx - font.width(str) * scale / 2
         for (ch in str) {
             val g = font.glyph(ch)
-            for (gy in 0 until g.h) for (gx in 0 until g.w) if (g.bits[gy * g.w + gx]) s.rect(x + gx * scale + scale / 2, y + gy * scale + scale / 2, scale, scale, SfPal.BLACK)
+            for (gy in 0 until g.h) for (gx in 0 until g.w) if (g.bits[gy * g.w + gx]) s.rect(x + gx * scale + scale / 2, y + gy * scale + scale / 2, scale, scale, PxPal.BLACK)
             for (gy in 0 until g.h) for (gx in 0 until g.w) if (g.bits[gy * g.w + gx]) {
-                s.rect(x + gx * scale, y + gy * scale, scale, scale, SfPal.of(ramp[(gy * ramp.length / g.h).coerceAtMost(ramp.length - 1)]))
-                if (gy == 0) s.rect(x + gx * scale, y, scale, 1, SfPal.WHITE)
+                s.rect(x + gx * scale, y + gy * scale, scale, scale, PxPal.of(ramp[(gy * ramp.length / g.h).coerceAtMost(ramp.length - 1)]))
+                if (gy == 0) s.rect(x + gx * scale, y, scale, 1, PxPal.WHITE)
             }
             x += (g.w + 1) * scale
         }
     }
 
-    private fun backdrop(s: SfScreen) {
+    private fun backdrop(s: PxScreen) {
         val d = demoWorld()
         painter.draw(s, d, ox, oy(d), clock)
-        s.shade(0, 0, w, h, SfPal.BLACK, 2)
+        s.shade(0, 0, w, h, PxPal.BLACK, 2)
     }
 
-    private fun audioButtons(s: SfScreen, right: Int, y: Int) {
+    private fun audioButtons(s: PxScreen, right: Int, y: Int) {
         button(s, t(if (progress.sound) JpText.SOUND_ON else JpText.SOUND_OFF), right, y, align = 2) { progress.sound = !progress.sound; host.save(progress); host.audioChanged(progress) }
         button(s, t(if (progress.music) JpText.MUSIC_ON else JpText.MUSIC_OFF), right, y + 25, align = 2) { progress.music = !progress.music; host.save(progress); host.audioChanged(progress) }
     }
 
-    private fun drawHome(s: SfScreen) {
+    private fun drawHome(s: PxScreen) {
         backdrop(s)
         button(s, "◀", 12, 12) { host.exit() }
         button(s, "?", w - 12, 12, align = 2) { go(Mode.HELP) }
@@ -295,8 +296,8 @@ class JpApp(private val font: SfFont, private val host: JpHost, val progress: Jp
         for (i in 0 until 3) s.blit(JpArt.symbols[6], w / 2 - 44 + i * 33, 124)
         val pw = min(w - 48, 280); val x = (w - pw) / 2; val y = 176
         panel(s, x, y, pw, 92)
-        s.text(font, t(JpText.BEST), x + 16, y + 16, SfPal.GREY)
-        s.text(font, progress.bestScore.toString(), x + 16, y + 30, SfPal.YELLOW, 0, 3, SfPal.BLACK)
+        s.text(font, t(JpText.BEST), x + 16, y + 16, PxPal.GREY)
+        s.text(font, progress.bestScore.toString(), x + 16, y + 30, PxPal.YELLOW, 0, 3, PxPal.BLACK)
         if (progress.game.isEmpty()) button(s, t(JpText.PLAY), x + pw - 16, y + 56, align = 2, primary = true, scale = 2) { start() }
         else {
             // Une partie attend : la reprendre d'abord, en recommencer une ensuite.
@@ -306,10 +307,10 @@ class JpApp(private val font: SfFont, private val host: JpHost, val progress: Jp
         audioButtons(s, x + pw, y + 112)
     }
 
-    private fun drawHelp(s: SfScreen) {
+    private fun drawHelp(s: PxScreen) {
         backdrop(s)
         button(s, "◀", 12, 12) { go(Mode.HOME) }
-        s.text(font, t(JpText.HELP_TITLE), w / 2, 14, SfPal.WHITE, 1, 2, SfPal.BLACK)
+        s.text(font, t(JpText.HELP_TITLE), w / 2, 14, PxPal.WHITE, 1, 2, PxPal.BLACK)
         val pw = min(w - 24, 336); val x = (w - pw) / 2
         val texts = arrayOf(JpText.HELP_DROP, JpText.HELP_HOLES, JpText.HELP_SPIN, JpText.HELP_WIN, JpText.HELP_BONUS, JpText.HELP_BUMPER)
         val rowH = min(92, (h - 50) / texts.size)
@@ -317,50 +318,50 @@ class JpApp(private val font: SfFont, private val host: JpHost, val progress: Jp
             val y = 46 + i * rowH
             panel(s, x, y, pw, rowH - 6)
             helpIcon(s, i, x + 24, y + (rowH - 6) / 2)
-            s.paragraph(font, t(text), x + 50, y + 9, pw - 60, SfPal.PALE)
+            s.paragraph(font, t(text), x + 50, y + 9, pw - 60, PxPal.PALE)
         }
     }
 
-    private fun helpIcon(s: SfScreen, i: Int, cx: Int, cy: Int) {
+    private fun helpIcon(s: PxScreen, i: Int, cx: Int, cy: Int) {
         when (i) {
             0 -> { s.blitC(JpArt.droppers[0], cx.toFloat(), cy - 6f); s.blitC(JpArt.ball, cx.toFloat(), cy + 8f + (clock * 12f).toInt() % 6) }
-            1 -> s.text(font, t(JpText.MULT, 2 + (clock * 2f).toInt() % 4), cx, cy - 7, SfPal.YELLOW, 1, 2)
-            2 -> { s.ring(cx.toFloat(), cy.toFloat(), 9f + (clock * 4f).toInt() % 2, SfPal.YELLOW, dotted = true); s.blitC(JpArt.gems[0], cx.toFloat(), cy.toFloat()) }
+            1 -> s.text(font, t(JpText.MULT, 2 + (clock * 2f).toInt() % 4), cx, cy - 7, PxPal.YELLOW, 1, 2)
+            2 -> { s.ring(cx.toFloat(), cy.toFloat(), 9f + (clock * 4f).toInt() % 2, PxPal.YELLOW, dotted = true); s.blitC(JpArt.gems[0], cx.toFloat(), cy.toFloat()) }
             3 -> { s.blitC(JpArt.symbols[Jp.CHERRY], cx.toFloat(), cy.toFloat()) }
             4 -> { s.blitC(JpArt.gems[1], cx - 8f, cy - 7f); s.blitC(JpArt.gems[2], cx + 8f, cy - 7f); s.blitC(JpArt.gems[3], cx - 8f, cy + 8f); s.blitC(JpArt.gems[4], cx + 8f, cy + 8f) }
             else -> {
                 val lit = (clock * 4f).toInt() and 1 == 0
-                s.disc(cx.toFloat(), cy.toFloat(), 11f, SfPal.BLACK); s.disc(cx.toFloat(), cy.toFloat(), 10f, if (lit) SfPal.YELLOW else SfPal.PINK)
-                s.disc(cx.toFloat(), cy.toFloat(), 7f, SfPal.BLACK); s.disc(cx.toFloat(), cy.toFloat(), 6f, if (lit) SfPal.WHITE else SfPal.PURPLE)
+                s.disc(cx.toFloat(), cy.toFloat(), 11f, PxPal.BLACK); s.disc(cx.toFloat(), cy.toFloat(), 10f, if (lit) PxPal.YELLOW else PxPal.PINK)
+                s.disc(cx.toFloat(), cy.toFloat(), 7f, PxPal.BLACK); s.disc(cx.toFloat(), cy.toFloat(), 6f, if (lit) PxPal.WHITE else PxPal.PURPLE)
             }
         }
     }
 
-    private fun drawPause(s: SfScreen) {
-        s.shade(0, 0, w, h, SfPal.BLACK, 2)
+    private fun drawPause(s: PxScreen) {
+        s.shade(0, 0, w, h, PxPal.BLACK, 2)
         val pw = min(w - 80, 260); val x = (w - pw) / 2; val y = max(20, h / 2 - 80)
         panel(s, x, y, pw, 132)
-        s.text(font, t(JpText.PAUSED), w / 2, y + 14, SfPal.WHITE, 1, 2)
+        s.text(font, t(JpText.PAUSED), w / 2, y + 14, PxPal.WHITE, 1, 2)
         button(s, t(JpText.RESUME), x + 16, y + 44, primary = true) { go(Mode.PLAY) }
         button(s, t(JpText.RETRY), x + 16, y + 69) { start() }
         button(s, t(JpText.QUIT), x + 16, y + 94) { toHome() }
         audioButtons(s, x + pw - 16, y + 69)
     }
 
-    private fun drawResult(s: SfScreen) {
-        s.shade(0, 0, w, h, SfPal.BLACK, 2)
+    private fun drawResult(s: PxScreen) {
+        s.shade(0, 0, w, h, PxPal.BLACK, 2)
         val pw = min(w - 40, 300); val x = (w - pw) / 2
         val ph = 190; val y0 = max(Jp.HUD + 8, h / 2 - 130)
         panel(s, x, y0, pw, ph)
-        s.text(font, t(JpText.OVER), w / 2, y0 + 14, SfPal.FLAME, 1, 2, SfPal.BLACK)
+        s.text(font, t(JpText.OVER), w / 2, y0 + 14, PxPal.FLAME, 1, 2, PxPal.BLACK)
         val blink = endBest && (clock * 4f).toInt() and 1 == 0
-        s.text(font, t(JpText.SCORE), w / 2, y0 + 33, SfPal.GREY, 1)
-        s.text(font, endScore.toString(), w / 2, y0 + 44, if (blink) SfPal.WHITE else SfPal.YELLOW, 1, 4, SfPal.BLACK)
+        s.text(font, t(JpText.SCORE), w / 2, y0 + 33, PxPal.GREY, 1)
+        s.text(font, endScore.toString(), w / 2, y0 + 44, if (blink) PxPal.WHITE else PxPal.YELLOW, 1, 4, PxPal.BLACK)
         var y = y0 + 92
-        fun line(label: String, value: String, color: Int = SfPal.WHITE) {
-            s.text(font, label, x + 18, y, SfPal.GREY); s.text(font, value, x + pw - 18, y, color, 2); y += 16
+        fun line(label: String, value: String, color: Int = PxPal.WHITE) {
+            s.text(font, label, x + 18, y, PxPal.GREY); s.text(font, value, x + pw - 18, y, color, 2); y += 16
         }
-        line(t(JpText.BEST), progress.bestScore.toString(), SfPal.PALE)
+        line(t(JpText.BEST), progress.bestScore.toString(), PxPal.PALE)
         line(t(JpText.STAT_LINES), endLines.toString())
         line(t(JpText.STAT_BONUS), endBonus.toString())
         line(t(JpText.STAT_TIME), clockText(endTime))

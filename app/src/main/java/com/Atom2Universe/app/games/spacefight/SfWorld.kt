@@ -1,5 +1,8 @@
 package com.Atom2Universe.app.games.spacefight
 
+import com.Atom2Universe.app.games.pixel.PxFont
+import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxScreen
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -35,7 +38,7 @@ class SfCarry(var score: Int = 0, var lives: Int = 3, var bombs: Int = 3, var we
  * Une mission en cours : le vaisseau, les ennemis, les tirs et tout ce qui se passe à l'écran.
  * Aucune dépendance Android ; le temps avance par pas fixes, donc une même graine rejoue la même partie.
  */
-class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val level: SfLevel, val mission: SfMission,
+class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val level: SfLevel, val mission: SfMission,
               height: Int, seed: Int, carry: SfCarry? = null) {
 
     enum class Status { PLAYING, CLEARED, FAILED }
@@ -325,7 +328,7 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
             hit.add(e)
             bolts.add(Bolt(fx, fy, e.x, e.y, rnd.nextInt(1000)))
             hurt(e, if (k == 0) dmg else dmg * .8f)
-            if ((zapT++ and 3) == 0) spark(e.x, e.y, SfPal.CYAN, 2)
+            if ((zapT++ and 3) == 0) spark(e.x, e.y, PxPal.CYAN, 2)
             fx = e.x; fy = e.y
             var next: SfEnemy? = null; var nd = 90f * 90f
             for (o in enemies) {
@@ -347,14 +350,14 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
             for (q in 0 until enemies.size) {
                 val e = enemies[q]
                 if (e.dead || e.y < -e.hh) continue
-                if (abs(e.x - x) < e.hw + 4f && abs(e.y - y) < e.hh + 4f) { hurt(e, 60f * dt); if (rnd.nextInt(8) == 0) spark(x, y, SfPal.WHITE, 1) }
+                if (abs(e.x - x) < e.hw + 4f && abs(e.y - y) < e.hh + 4f) { hurt(e, 60f * dt); if (rnd.nextInt(8) == 0) spark(x, y, PxPal.WHITE, 1) }
             }
             bladeCd[k] -= dt
             if (bladeCd[k] > 0f) continue
             var i = 0
             while (i < bn) {
                 val dx = bx[i] - x; val dy = by[i] - y; val rr = B_RADIUS[bkind[i]] + 4f
-                if (dx * dx + dy * dy < rr * rr) { spark(bx[i], by[i], SfPal.WHITE, 2); removeBullet(i); bladeCd[k] = .28f; addScore(10); out.sfx(Sfx.TINK); break }
+                if (dx * dx + dy * dy < rr * rr) { spark(bx[i], by[i], PxPal.WHITE, 2); removeBullet(i); bladeCd[k] = .28f; addScore(10); out.sfx(Sfx.TINK); break }
                 i++
             }
         }
@@ -379,7 +382,7 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
         var i = 0
         while (i < bn) {
             val dx = bx[i] - bombX; val dy = by[i] - bombY
-            if (dx * dx + dy * dy < r * r) { spark(bx[i], by[i], SfPal.CYAN, 1); removeBullet(i) } else i++
+            if (dx * dx + dy * dy < r * r) { spark(bx[i], by[i], PxPal.CYAN, 1); removeBullet(i) } else i++
         }
         beams.clear()
         for (k in 0 until enemies.size) { val e = enemies[k]; if (!e.dead && e.y > -10f) { hurt(e, 60f * dt); e.fenceOn = false } }
@@ -392,7 +395,7 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
         if (!alive || invuln > 0f || status != Status.PLAYING) return
         if (level.autoBomb && useBomb(true)) { say(out.text(SfText.AUTO_BOMB), false, 1.2f); return }
         alive = false; respawn = 1.1f; deaths++; chain = 0
-        boom(px, py, 22f); debris(px, py, 26, SfPal.CYAN); debris(px, py, 14, SfPal.WHITE)
+        boom(px, py, 22f); debris(px, py, 26, PxPal.CYAN); debris(px, py, 14, PxPal.WHITE)
         shake = 7f; freeze = .12f
         out.sfx(Sfx.DIE)
         cancelBullets(false)
@@ -427,7 +430,7 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
                     if (e.dead || e.y < -e.hh) continue
                     if (abs(sx[i] - e.x) >= e.hw + reach || abs(sy[i] - e.y) >= e.hh + 5f) continue
                     if (type == T_WAVE && (e.id == shitA[i] || e.id == shitB[i])) continue
-                    if (type != T_NOVA && blocked(e, i)) { spark(sx[i], sy[i] - 2f, SfPal.PALE, 2); out.sfx(Sfx.TINK); gone = true; break }
+                    if (type != T_NOVA && blocked(e, i)) { spark(sx[i], sy[i] - 2f, PxPal.PALE, 2); out.sfx(Sfx.TINK); gone = true; break }
                     struck = true
                     when (type) {
                         T_LASER -> {
@@ -445,7 +448,7 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
                         T_PRISM, T_NOVA -> { if (type == T_PRISM) hurt(e, sdmg[i]); gone = true; break }
                         else -> {
                             hurt(e, sdmg[i])
-                            if (type != T_MISSILE && (i + kills) % 3 == 0) spark(sx[i], e.y + e.hh * .6f, SfPal.CREAM, 1)
+                            if (type != T_MISSILE && (i + kills) % 3 == 0) spark(sx[i], e.y + e.hh * .6f, PxPal.CREAM, 1)
                             gone = true; break
                         }
                     }
@@ -471,7 +474,7 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
             val a = -spread / 2 + spread * k / (n - 1)
             shot(x, y, sin(a) * 620f, -cos(a) * 620f, PRISM_DMG[power - 1], T_SHARD, (k * 7 / n).toFloat())
         }
-        spark(x, y, SfPal.WHITE, 2)
+        spark(x, y, PxPal.WHITE, 2)
     }
 
     /** La nova éclate : elle blesse tout ce qui est autour et dissout les balles proches. */
@@ -485,9 +488,9 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
         var i = 0; val rr = r * .9f
         while (i < bn) {
             val dx = bx[i] - x; val dy = by[i] - y
-            if (dx * dx + dy * dy < rr * rr) { spark(bx[i], by[i], SfPal.YELLOW, 1); removeBullet(i); addScore(10) } else i++
+            if (dx * dx + dy * dy < rr * rr) { spark(bx[i], by[i], PxPal.YELLOW, 1); removeBullet(i); addScore(10) } else i++
         }
-        rings.add(Ring(x, y, r, SfPal.YELLOW, .22f))
+        rings.add(Ring(x, y, r, PxPal.YELLOW, .22f))
         out.sfx(Sfx.NOVA)
     }
 
@@ -577,7 +580,7 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
         chain++; chainT = CHAIN_TIME; bestChain = max(bestChain, chain)
         addScore(k.score * mult)
         boom(e.x, e.y, k.boom)
-        debris(e.x, e.y, (k.boom * .6f).toInt(), SfPal.ORANGE)
+        debris(e.x, e.y, (k.boom * .6f).toInt(), PxPal.ORANGE)
         if (k.boom >= 24f) { shake = max(shake, 4f); freeze = .04f; after(.12f) { boom(e.x - 9f, e.y + 5f, k.boom * .6f) }; after(.22f) { boom(e.x + 8f, e.y - 6f, k.boom * .7f) } }
         out.sfx(if (k.boom >= 24f) Sfx.BOOM_L else if (k.boom >= 15f) Sfx.BOOM_M else Sfx.BOOM_S)
         repeat(k.medals) { drop(P_MEDAL, e.x + rnd.nextFloat() * e.hw * 2 - e.hw, e.y + rnd.nextFloat() * e.hh - e.hh / 2) }
@@ -596,8 +599,8 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
         squads++
         addScore(g.size * 250 * mult)
         out.sfx(Sfx.SQUAD)
-        rings.add(Ring(e.x, e.y, 30f, if (g.gem >= 0) POW_COLORS[g.gem] else SfPal.WHITE, .3f))
-        pop(e.x, e.y - 14f, out.text(SfText.POP_SQUAD), if (g.gem >= 0) POW_COLORS[g.gem] else SfPal.WHITE)
+        rings.add(Ring(e.x, e.y, 30f, if (g.gem >= 0) POW_COLORS[g.gem] else PxPal.WHITE, .3f))
+        pop(e.x, e.y - 14f, out.text(SfText.POP_SQUAD), if (g.gem >= 0) POW_COLORS[g.gem] else PxPal.WHITE)
         if (g.gem >= 0) drop(P_GEM, e.x, e.y).value = g.gem
         if (mission.objective == SfObjective.SQUADS) { objectiveDone++; script.objectiveChanged() }
     }
@@ -645,7 +648,7 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
     /** Efface toutes les balles ; [reward] les change en médailles (boss vaincu, palier franchi). */
     fun cancelBullets(reward: Boolean) {
         for (i in 0 until bn) {
-            if (reward && i % 3 == 0 && pickups.size < 90) drop(P_MEDAL, bx[i], by[i]).pull = true else spark(bx[i], by[i], SfPal.CYAN, 1)
+            if (reward && i % 3 == 0 && pickups.size < 90) drop(P_MEDAL, bx[i], by[i]).pull = true else spark(bx[i], by[i], PxPal.CYAN, 1)
         }
         bn = 0; beams.clear()
         if (reward) out.sfx(Sfx.CANCEL)
@@ -679,7 +682,7 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
                 else if (!bgrazed[i] && d2 < GRAZE_R * GRAZE_R && invuln <= 0f) {
                     bgrazed[i] = true; grazes++
                     addScore(20 * mult); charge(1f / 36f)
-                    spark(px + dx * .5f, py + dy * .5f, SfPal.WHITE, 2)
+                    spark(px + dx * .5f, py + dy * .5f, PxPal.WHITE, 2)
                     out.sfx(Sfx.GRAZE)
                 }
             }
@@ -690,7 +693,7 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
     private fun charge(amount: Float) {
         if (bombs >= MAX_BOMBS) { gauge = 0f; return }
         gauge += amount
-        if (gauge >= 1f) { gauge = 0f; bombs++; out.sfx(Sfx.EXTEND); pop(px, py - 20f, out.text(SfText.POP_BOMB), SfPal.VIOLET) }
+        if (gauge >= 1f) { gauge = 0f; bombs++; out.sfx(Sfx.EXTEND); pop(px, py - 20f, out.text(SfText.POP_BOMB), PxPal.VIOLET) }
     }
 
     /** Un rayon vertical, annoncé par une bande rouge et un son de charge. */
@@ -764,9 +767,9 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
                 pop(p.x, p.y, out.text(WEAPON_NAMES[weapon]), POW_COLORS[weapon]); out.sfx(Sfx.POWER)
             }
             P_BOMB -> { if (bombs < MAX_BOMBS) bombs++ else addScore(3000); out.sfx(Sfx.PICK) }
-            P_LIFE -> { lives++; out.sfx(Sfx.EXTEND); pop(p.x, p.y, out.text(SfText.POP_LIFE), SfPal.LIME) }
+            P_LIFE -> { lives++; out.sfx(Sfx.EXTEND); pop(p.x, p.y, out.text(SfText.POP_LIFE), PxPal.LIME) }
             P_OPTION -> { if (options < 2) { options++; optX[options - 1] = px; optY[options - 1] = py } else addScore(3000); out.sfx(Sfx.POWER) }
-            P_POD -> { objectiveDone++; addScore(1500); out.sfx(Sfx.PICK); pop(p.x, p.y, out.text(SfText.POP_RESCUED), SfPal.AQUA); script.objectiveChanged() }
+            P_POD -> { objectiveDone++; addScore(1500); out.sfx(Sfx.PICK); pop(p.x, p.y, out.text(SfText.POP_RESCUED), PxPal.AQUA); script.objectiveChanged() }
         }
     }
 
@@ -775,7 +778,7 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
 
     fun addScore(points: Int) {
         score += points
-        if (score >= nextExtend) { nextExtend += EXTEND_EVERY; lives++; out.sfx(Sfx.EXTEND); pop(px, py - 20f, out.text(SfText.POP_LIFE), SfPal.LIME) }
+        if (score >= nextExtend) { nextExtend += EXTEND_EVERY; lives++; out.sfx(Sfx.EXTEND); pop(px, py - 20f, out.text(SfText.POP_LIFE), PxPal.LIME) }
     }
 
     // ═══ Effets ═══════════════════════════════════════════════════════════════════════════════
@@ -788,7 +791,7 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
 
     fun debris(x: Float, y: Float, n: Int, color: Int) = repeat(n) {
         val a = rnd.nextFloat() * 6.283f; val v = 30f + rnd.nextFloat() * 150f
-        particle(x, y, cos(a) * v, sin(a) * v, .25f + rnd.nextFloat() * .45f, if (it % 3 == 0) SfPal.CREAM else color)
+        particle(x, y, cos(a) * v, sin(a) * v, .25f + rnd.nextFloat() * .45f, if (it % 3 == 0) PxPal.CREAM else color)
     }
 
     fun particle(x: Float, y: Float, vx: Float, vy: Float, life: Float, color: Int) {
@@ -811,7 +814,7 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
 
     // ═══ Dessin ═══════════════════════════════════════════════════════════════════════════════
 
-    fun draw(s: SfScreen) {
+    fun draw(s: PxScreen) {
         back.draw(s)
         for (k in 0 until enemies.size) { val e = enemies[k]; if (e.kind.ground) e.draw(this, s) }
         // L'annonce d'un rayon passe sous les ennemis et les balles : elle ne cache rien, mais se voit partout.
@@ -820,7 +823,7 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
         for (k in 0 until enemies.size) { val e = enemies[k]; if (!e.kind.ground) e.draw(this, s) }
         drawShots(s)
         drawPlayer(s)
-        for (k in 0 until booms.size) { val b = booms[k]; SfArt.explosion(s, b.x, b.y, b.r, b.t / b.life) }
+        for (k in 0 until booms.size) { val b = booms[k]; s.explosion(b.x, b.y, b.r, b.t / b.life) }
         for (r in rings) drawRing(s, r)
         for (i in 0 until pn) {
             val x = partX[i].roundToInt(); val y = partY[i].roundToInt()
@@ -836,14 +839,14 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
         }
         if (bombT > 0f) {
             val r = (1.15f - bombT) * 560f
-            s.ring(bombX, bombY, r, SfPal.WHITE); s.ring(bombX, bombY, r - 3f, SfPal.CYAN); s.ring(bombX, bombY, r - 7f, SfPal.SKY, true)
+            s.ring(bombX, bombY, r, PxPal.WHITE); s.ring(bombX, bombY, r - 3f, PxPal.CYAN); s.ring(bombX, bombY, r - 7f, PxPal.SKY, true)
         }
-        for (p in pops) s.text(font, p.text, p.x.roundToInt(), p.y.roundToInt(), if ((p.t * 16).toInt() and 1 == 0) p.color else SfPal.WHITE, 1, 1, SfPal.BLACK)
-        if (flash > 0f) s.shade(0, 0, W, h, SfPal.WHITE, if (flash > .1f) 3 else 1)
+        for (p in pops) s.text(font, p.text, p.x.roundToInt(), p.y.roundToInt(), if ((p.t * 16).toInt() and 1 == 0) p.color else PxPal.WHITE, 1, 1, PxPal.BLACK)
+        if (flash > 0f) s.shade(0, 0, W, h, PxPal.WHITE, if (flash > .1f) 3 else 1)
         drawHud(s)
     }
 
-    private fun drawShots(s: SfScreen) {
+    private fun drawShots(s: PxScreen) {
         val frame = (time * 12f).toInt() and 1
         for (i in 0 until sn) {
             val x = sx[i].roundToInt(); val y = sy[i].roundToInt()
@@ -857,19 +860,19 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
                     for (dx in -half..half) {
                         val yy = y + (dx * dx / bend).toInt()
                         val edge = abs(dx) > half - 2
-                        s.px(x + dx, yy, if (edge) SfPal.TEAL else if (abs(dx) < half / 3 + 1) SfPal.WHITE else SfPal.AQUA)
-                        s.px(x + dx, yy + 1, if (edge) SfPal.of('t') else SfPal.TEAL)
+                        s.px(x + dx, yy, if (edge) PxPal.TEAL else if (abs(dx) < half / 3 + 1) PxPal.WHITE else PxPal.AQUA)
+                        s.px(x + dx, yy + 1, if (edge) PxPal.of('t') else PxPal.TEAL)
                     }
                 }
                 T_PRISM -> s.blitC(art.prismCore[frame], sx[i], sy[i])
-                T_SHARD -> { val c = SfArt.RAINBOW_COLORS[sval[i].toInt().coerceIn(0, 6)]; s.px(x, y - 2, SfPal.WHITE); s.rect(x, y - 1, 1, 4, c); s.px(x + 1, y, c) }
+                T_SHARD -> { val c = SfArt.RAINBOW_COLORS[sval[i].toInt().coerceIn(0, 6)]; s.px(x, y - 2, PxPal.WHITE); s.rect(x, y - 1, 1, 4, c); s.px(x + 1, y, c) }
                 T_NOVA -> s.blitC(art.novaStar[frame], sx[i], sy[i])
-                else -> { val c = POW_COLORS[sval[i].toInt().coerceIn(0, WEAPONS - 1)]; s.px(x, y - 2, SfPal.WHITE); s.rect(x, y - 1, 1, 4, c) }
+                else -> { val c = POW_COLORS[sval[i].toInt().coerceIn(0, WEAPONS - 1)]; s.px(x, y - 2, PxPal.WHITE); s.rect(x, y - 1, 1, 4, c) }
             }
         }
     }
 
-    private fun drawPlayer(s: SfScreen) {
+    private fun drawPlayer(s: PxScreen) {
         if (!alive) return
         val blink = invuln > 0f && status == Status.PLAYING && ((time * 14f).toInt() and 1) == 0
         for (k in 0 until options) s.blitC(art.option, optX[k], optY[k])
@@ -885,31 +888,31 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
         if (o > 0) { val g = art.flame[(time * 30f).toInt() + 1 and 1]; s.blit(g, x - o - 1, fy + 1); s.blit(g, x + o - 1, fy + 1) }
         s.blitC(ship, px, py)
         // Le point vulnérable : tout le reste du vaisseau traverse les balles.
-        val core = if ((time * 8f).toInt() and 1 == 0) SfPal.WHITE else SfPal.PINK
-        s.rect(x - 1, y - 1, 3, 3, SfPal.RED); s.px(x, y, core)
+        val core = if ((time * 8f).toInt() and 1 == 0) PxPal.WHITE else PxPal.PINK
+        s.rect(x - 1, y - 1, 3, 3, PxPal.RED); s.px(x, y, core)
     }
 
     /** Chaque lame : un croissant d'acier qui laisse une traînée derrière lui. */
-    private fun drawBlades(s: SfScreen) {
+    private fun drawBlades(s: PxScreen) {
         val n = BLADE_N[power - 1]; val r = BLADE_R[power - 1]
         for (k in 0 until n) {
             val a = bladeA + k * 6.2831855f / n
             val dim = bladeCd[k] > .1f
             for (j in -3..2) {
                 val q = a + j * .075f
-                val c = when { j <= -2 -> SfPal.STEEL; j == -1 -> SfPal.GREY; j == 0 -> if (dim) SfPal.PALE else SfPal.WHITE; else -> SfPal.PALE }
+                val c = when { j <= -2 -> PxPal.STEEL; j == -1 -> PxPal.GREY; j == 0 -> if (dim) PxPal.PALE else PxPal.WHITE; else -> PxPal.PALE }
                 s.px((px + cos(q) * r).roundToInt(), (py + sin(q) * r * .9f).roundToInt(), c)
-                if (j in -1..1) s.px((px + cos(q) * (r - 1.6f)).roundToInt(), (py + sin(q) * (r - 1.6f) * .9f).roundToInt(), if (j == 0) SfPal.CYAN else SfPal.GREY)
+                if (j in -1..1) s.px((px + cos(q) * (r - 1.6f)).roundToInt(), (py + sin(q) * (r - 1.6f) * .9f).roundToInt(), if (j == 0) PxPal.CYAN else PxPal.GREY)
             }
         }
     }
 
-    private fun drawPickup(s: SfScreen, p: Pickup) {
+    private fun drawPickup(s: PxScreen, p: Pickup) {
         val x = p.x; val y = p.y
         // Tout ce qui se ramasse (hors cristaux) porte quatre équerres blanches qui battent : aucune balle n'en a.
         if (p.type != P_MEDAL) {
             val ix = x.roundToInt(); val iy = y.roundToInt()
-            val r = 10 + ((p.t * 3f).toInt() and 1); val c = if ((p.t * 6f).toInt() and 1 == 0) SfPal.WHITE else if (p.type == P_GEM) POW_COLORS[p.value] else SfPal.AQUA
+            val r = 10 + ((p.t * 3f).toInt() and 1); val c = if ((p.t * 6f).toInt() and 1 == 0) PxPal.WHITE else if (p.type == P_GEM) POW_COLORS[p.value] else PxPal.AQUA
             var q = 0
             while (q < 4) {
                 val sx = if (q and 1 == 0) -1 else 1; val sy = if (q < 2) -1 else 1
@@ -919,12 +922,12 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
         }
         when (p.type) {
             P_MEDAL -> s.blitC(art.medal[if ((p.t * 6f).toInt() and 3 == 3) 1 else 0], x, y)
-            P_POW -> { val t = powType(p); s.blitC(art.pow[t], x, y + sin(p.t * 5f) * 1.5f, if (p.t % 2.5f > 2.2f) SfPal.WHITE else 0) }
-            P_GEM -> s.blitC(art.gems[p.value], x, y + sin(p.t * 4f) * 1.5f, if ((p.t * 5f).toInt() % 6 == 0) SfPal.WHITE else 0)
+            P_POW -> { val t = powType(p); s.blitC(art.pow[t], x, y + sin(p.t * 5f) * 1.5f, if (p.t % 2.5f > 2.2f) PxPal.WHITE else 0) }
+            P_GEM -> s.blitC(art.gems[p.value], x, y + sin(p.t * 4f) * 1.5f, if ((p.t * 5f).toInt() % 6 == 0) PxPal.WHITE else 0)
             P_BOMB -> s.blitC(art.itemBomb, x, y)
             P_LIFE -> s.blitC(art.itemLife, x, y)
             P_OPTION -> s.blitC(art.itemOption, x, y)
-            P_POD -> { s.blitC(art.pod, x, y); if ((p.t * 4f).toInt() and 1 == 0) s.ring(x, y, 11f, SfPal.AQUA, true) }
+            P_POD -> { s.blitC(art.pod, x, y); if ((p.t * 4f).toInt() and 1 == 0) s.ring(x, y, 11f, PxPal.AQUA, true) }
         }
     }
 
@@ -934,15 +937,15 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
      * traits pleins qui ne s'éteignent jamais, avec des chevrons qui coulent vers le bas. Elle se
      * remplit à mesure que le tir approche, et vire au jaune dans son dernier tiers de seconde.
      */
-    private fun drawBeamWarn(s: SfScreen, b: SfBeam) {
+    private fun drawBeamWarn(s: PxScreen, b: SfBeam) {
         val x = b.x.roundToInt(); val y0 = b.y.roundToInt().coerceAtLeast(0); val half = b.half.toInt()
         val k = 1f - b.warn / b.warnMax
         val late = b.warn < .3f
         val span = h - y0
-        s.shade(x - half, y0, half * 2 + 1, span, if (late) SfPal.RED else SfPal.MAROON, if (late || k > .55f) 2 else 1)
-        val edge = if (late) (if ((time * 20f).toInt() and 1 == 0) SfPal.YELLOW else SfPal.WHITE) else if ((time * 8f).toInt() and 1 == 0) SfPal.RED else SfPal.FLAME
+        s.shade(x - half, y0, half * 2 + 1, span, if (late) PxPal.RED else PxPal.MAROON, if (late || k > .55f) 2 else 1)
+        val edge = if (late) (if ((time * 20f).toInt() and 1 == 0) PxPal.YELLOW else PxPal.WHITE) else if ((time * 8f).toInt() and 1 == 0) PxPal.RED else PxPal.FLAME
         s.rect(x - half - 1, y0, 1, span, edge); s.rect(x + half + 1, y0, 1, span, edge)
-        val c = if (late) SfPal.WHITE else SfPal.YELLOW
+        val c = if (late) PxPal.WHITE else PxPal.YELLOW
         val w = min(half - 1, 4)
         var y = y0 + ((time * 140f).toInt() % 22)
         while (y < h) {
@@ -950,29 +953,29 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
             y += 22
         }
         // La bouche du rayon se charge.
-        s.disc(x.toFloat(), y0 + 3f, 1.5f + k * 4.5f, if (late) SfPal.WHITE else SfPal.YELLOW)
-        s.ring(x.toFloat(), y0 + 3f, 3f + k * 7f, SfPal.FLAME, true)
+        s.disc(x.toFloat(), y0 + 3f, 1.5f + k * 4.5f, if (late) PxPal.WHITE else PxPal.YELLOW)
+        s.ring(x.toFloat(), y0 + 3f, 3f + k * 7f, PxPal.FLAME, true)
     }
 
     /** Le rayon lui-même, en couleurs chaudes comme toutes les balles ennemies ; il s'ouvre en un éclair. */
-    private fun drawBeam(s: SfScreen, b: SfBeam) {
+    private fun drawBeam(s: PxScreen, b: SfBeam) {
         val x = b.x.roundToInt(); val y0 = b.y.roundToInt().coerceAtLeast(0); val half = b.half
         val g = if (b.grow > 0f) 1f - b.grow / SfBeam.GROW else 1f
         var hw = (half * (.25f + .75f * g)).toInt().coerceAtLeast(1)
         if (b.life < .1f) hw = (hw / 2).coerceAtLeast(1)
         val span = h - y0
-        s.rect(x - hw - 1, y0, hw * 2 + 3, span, SfPal.MAROON)
-        s.rect(x - hw, y0, hw * 2 + 1, span, SfPal.RED)
-        s.rect(x - hw * 3 / 4, y0, hw * 3 / 2 + 1, span, SfPal.ORANGE)
-        s.rect(x - hw / 2, y0, hw + 1, span, SfPal.YELLOW)
-        s.rect(x - hw / 4, y0, hw / 2 + 1, span, SfPal.WHITE)
+        s.rect(x - hw - 1, y0, hw * 2 + 3, span, PxPal.MAROON)
+        s.rect(x - hw, y0, hw * 2 + 1, span, PxPal.RED)
+        s.rect(x - hw * 3 / 4, y0, hw * 3 / 2 + 1, span, PxPal.ORANGE)
+        s.rect(x - hw / 2, y0, hw + 1, span, PxPal.YELLOW)
+        s.rect(x - hw / 4, y0, hw / 2 + 1, span, PxPal.WHITE)
         // Le bord frémit : quelques pixels qui débordent, tirés au hasard à chaque image.
         var y = y0 + rnd.nextInt(6)
-        while (y < h) { s.px(x + (if (rnd.nextBoolean()) hw + 2 else -hw - 2), y, SfPal.FLAME); y += 3 + rnd.nextInt(6) }
-        s.disc(x.toFloat(), y0 + 2f, hw + 3f, SfPal.YELLOW); s.disc(x.toFloat(), y0 + 2f, hw + 1f, SfPal.WHITE)
+        while (y < h) { s.px(x + (if (rnd.nextBoolean()) hw + 2 else -hw - 2), y, PxPal.FLAME); y += 3 + rnd.nextInt(6) }
+        s.disc(x.toFloat(), y0 + 2f, hw + 3f, PxPal.YELLOW); s.disc(x.toFloat(), y0 + 2f, hw + 1f, PxPal.WHITE)
     }
 
-    private fun drawBolt(s: SfScreen, b: Bolt) {
+    private fun drawBolt(s: PxScreen, b: Bolt) {
         // Un éclair en zigzag, retiré au sort à chaque image : il crépite.
         val r = Random(b.seed + (time * 40f).toInt())
         val n = 6
@@ -982,24 +985,24 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
             val u = k.toFloat() / n
             val off = if (k == n) 0f else (r.nextFloat() - .5f) * 14f
             val x = (b.x0 + (b.x1 - b.x0) * u + nx / len * off).roundToInt(); val y = (b.y0 + (b.y1 - b.y0) * u + ny / len * off).roundToInt()
-            s.line(lx + 1, ly, x + 1, y, SfPal.SKY)
-            s.line(lx, ly, x, y, if (b.t < .035f) SfPal.WHITE else SfPal.CYAN)
+            s.line(lx + 1, ly, x + 1, y, PxPal.SKY)
+            s.line(lx, ly, x, y, if (b.t < .035f) PxPal.WHITE else PxPal.CYAN)
             lx = x; ly = y
         }
-        s.disc(b.x1, b.y1, 2.5f, SfPal.WHITE)
+        s.disc(b.x1, b.y1, 2.5f, PxPal.WHITE)
     }
 
-    private fun drawRing(s: SfScreen, r: Ring) {
+    private fun drawRing(s: PxScreen, r: Ring) {
         val u = r.t / r.life
         val rad = r.r * (.35f + .65f * sqrt(u))
-        s.ring(r.x, r.y, rad, if (u < .4f) SfPal.WHITE else r.color)
+        s.ring(r.x, r.y, rad, if (u < .4f) PxPal.WHITE else r.color)
         s.ring(r.x, r.y, rad - 2f, r.color, true)
-        if (u < .3f) s.disc(r.x, r.y, rad * .4f, SfPal.CREAM)
+        if (u < .3f) s.disc(r.x, r.y, rad * .4f, PxPal.CREAM)
     }
 
-    private fun drawHud(s: SfScreen) {
-        s.number(font, score, 8, 6, 6, SfPal.WHITE, SfPal.BLACK)
-        if (mult > 1) s.text(font, MULT[mult], 60, 18, if (chainT < .7f && (time * 10).toInt() and 1 == 0) SfPal.ORANGE else SfPal.YELLOW, 0, 1, SfPal.BLACK)
+    private fun drawHud(s: PxScreen) {
+        s.number(font, score, 8, 6, 6, PxPal.WHITE, PxPal.BLACK)
+        if (mult > 1) s.text(font, MULT[mult], 60, 18, if (chainT < .7f && (time * 10).toInt() and 1 == 0) PxPal.ORANGE else PxPal.YELLOW, 0, 1, PxPal.BLACK)
         for (k in 0 until min(lives, 6)) s.blit(art.iconLife, W - 30 - k * 9, 6)
         // La ligne d'objectif n'est recomposée que lorsqu'un de ses chiffres change.
         val key = when (mission.objective) {
@@ -1008,26 +1011,26 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
             else -> objectiveDone
         }
         if (key != hudKey) { hudKey = key; hudText = mission.objective.hud(this) }
-        hudText?.let { s.text(font, it, W / 2, 6, SfPal.AQUA, 1, 1, SfPal.BLACK) }
+        hudText?.let { s.text(font, it, W / 2, 6, PxPal.AQUA, 1, 1, PxPal.BLACK) }
         boss?.let { b ->
             val bw = 200; val x0 = (W - bw) / 2; val y0 = 34
-            s.rect(x0 - 1, y0 - 1, bw + 2, 6, SfPal.BLACK)
-            s.rect(x0, y0, bw, 4, SfPal.MAROON)
-            s.rect(x0, y0, (bw * (b.hp / b.maxHp).coerceIn(0f, 1f)).toInt(), 4, if (b.flash > 0f) SfPal.WHITE else SfPal.FLAME)
-            b.brain?.let { br -> for (cut in br.cuts) s.rect(x0 + (bw * cut).toInt(), y0 - 1, 1, 6, SfPal.CREAM) }
+            s.rect(x0 - 1, y0 - 1, bw + 2, 6, PxPal.BLACK)
+            s.rect(x0, y0, bw, 4, PxPal.MAROON)
+            s.rect(x0, y0, (bw * (b.hp / b.maxHp).coerceIn(0f, 1f)).toInt(), 4, if (b.flash > 0f) PxPal.WHITE else PxPal.FLAME)
+            b.brain?.let { br -> for (cut in br.cuts) s.rect(x0 + (bw * cut).toInt(), y0 - 1, 1, 6, PxPal.CREAM) }
         }
         // Tout l'affichage tient en haut : en bas, la main du joueur le cacherait.
         // À gauche sous le score : les bombes en réserve, et la jauge de frôlement qui en prépare une autre.
-        for (k in 0 until MAX_BOMBS) if (k < bombs) s.blit(art.iconBomb, 6 + k * 9, 18) else s.rect(8 + k * 9, 21, 3, 2, SfPal.STEEL)
-        s.rect(5, 27, 46, 4, SfPal.BLACK); s.rect(6, 28, 44, 2, SfPal.NAVY); s.rect(6, 28, (44 * gauge).toInt(), 2, SfPal.VIOLET)
+        for (k in 0 until MAX_BOMBS) if (k < bombs) s.blit(art.iconBomb, 6 + k * 9, 18) else s.rect(8 + k * 9, 21, 3, 2, PxPal.STEEL)
+        s.rect(5, 27, 46, 4, PxPal.BLACK); s.rect(6, 28, 44, 2, PxPal.NAVY); s.rect(6, 28, (44 * gauge).toInt(), 2, PxPal.VIOLET)
         // À droite sous les vies : l'icône de l'arme, puis son niveau de 1 à 5, dans sa couleur.
         val wx = W - 6 - 5 * 7
-        s.rect(wx - 1, 17, 36, 9, SfPal.BLACK)
-        for (k in 0 until 5) s.rect(wx + k * 7, 18, 6, 7, if (k < power) POW_COLORS[weapon] else SfPal.NAVY)
+        s.rect(wx - 1, 17, 36, 9, PxPal.BLACK)
+        for (k in 0 until 5) s.rect(wx + k * 7, 18, 6, 7, if (k < power) POW_COLORS[weapon] else PxPal.NAVY)
         s.blitC(art.weaponIcons[weapon], wx - 8f, 21.5f)
         banner?.let {
             val blinkOff = bannerWarn && (time * 6f).toInt() and 1 == 0
-            if (!blinkOff) s.text(font, it, W / 2, h / 3, if (bannerWarn) SfPal.FLAME else SfPal.WHITE, 1, if (bannerWarn) 2 else 1, SfPal.BLACK)
+            if (!blinkOff) s.text(font, it, W / 2, h / 3, if (bannerWarn) PxPal.FLAME else PxPal.WHITE, 1, if (bannerWarn) 2 else 1, PxPal.BLACK)
         }
     }
 
@@ -1076,7 +1079,7 @@ class SfWorld(val art: SfArt, private val font: SfFont, val out: SfOut, val leve
         private val BLADE_R = floatArrayOf(20f, 22f, 22f, 24f, 25f)
         private val BLADE_SHOTS = intArrayOf(2, 3, 3, 4, 4)
         private val MULT = Array(9) { "×$it" }
-        val POW_COLORS = intArrayOf(SfPal.ORANGE, SfPal.SKY, SfPal.LIME, SfPal.AQUA, SfPal.CYAN, SfPal.VIOLET, SfPal.YELLOW, SfPal.PALE)
+        val POW_COLORS = intArrayOf(PxPal.ORANGE, PxPal.SKY, PxPal.LIME, PxPal.AQUA, PxPal.CYAN, PxPal.VIOLET, PxPal.YELLOW, PxPal.PALE)
         val WEAPON_NAMES = arrayOf(SfText.WEAPON_VULCAN, SfText.WEAPON_LASER, SfText.WEAPON_HOMING, SfText.WEAPON_WAVE,
             SfText.WEAPON_SPARK, SfText.WEAPON_PRISM, SfText.WEAPON_NOVA, SfText.WEAPON_BLADE)
     }

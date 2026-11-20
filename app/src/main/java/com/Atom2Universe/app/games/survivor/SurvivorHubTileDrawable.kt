@@ -1,15 +1,10 @@
 package com.Atom2Universe.app.games.survivor
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.Shader
-import com.Atom2Universe.app.games.spacefight.SfPal
-import com.Atom2Universe.app.games.spacefight.SfScreen
+import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxScreen
+import com.Atom2Universe.app.games.pixel.PxTile
 import com.Atom2Universe.app.hub.CachedHubArtworkDrawable
 
 /** La tuile du hub : une scène du jeu, dessinée par le jeu lui-même puis agrandie sans lissage. */
@@ -20,7 +15,7 @@ class SurvivorHubTileDrawable(private val context: Context) : CachedHubArtworkDr
         val theme = SvThemes.ALL[0]
         // Une image de 120 pixels de large : le héros au milieu de la prairie, cerné.
         val sw = 120; val sh = (sw * h / w).toInt().coerceIn(40, 240)
-        val s = SfScreen(sw, sh)
+        val s = PxScreen(sw, sh)
         val tile = art.ground(theme)
         for (y in 0 until sh) for (x in 0 until sw) s.buf[y * sw + x] = tile[(y % SvArt.TILE) * SvArt.TILE + x % SvArt.TILE]
         val pen = SvPen(); val pose = SvPose()
@@ -39,15 +34,8 @@ class SurvivorHubTileDrawable(private val context: Context) : CachedHubArtworkDr
         pose.t = 0f; pose.stride = 4f; pose.mode = 1
         pen.reset(); art.hero.look.anim(pen, pose); pen.paint(s, art.hero, 60f, hy, false, 0)
         s.blitC(art.weapons[0][4], 68f, hy + 1f)
-        for (i in 0 until 3) { s.rect(76 + i * 7, hy.toInt(), 3, 1, SfPal.CREAM); s.px(79 + i * 7, hy.toInt(), SfPal.WHITE) }
-        val bmp = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
-        bmp.setPixels(s.buf, 0, sw, 0, 0, sw, sh)
-        val paint = Paint().apply { isFilterBitmap = false }
-        canvas.drawBitmap(bmp, null, RectF(0f, 0f, w, h), paint)
-        bmp.recycle()
-        // Bande douce derrière le libellé : aucun texte n'est intégré à l'image.
-        paint.shader = LinearGradient(0f, h * .4f, 0f, h, intArrayOf(Color.TRANSPARENT, 0xC00B0B14.toInt(), 0xE60B0B14.toInt()),
-            floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP)
-        canvas.drawRect(0f, h * .4f, w, h, paint)
+        for (i in 0 until 3) { s.rect(76 + i * 7, hy.toInt(), 3, 1, PxPal.CREAM); s.px(79 + i * 7, hy.toInt(), PxPal.WHITE) }
+        PxTile.draw(canvas, s, w, h)
+        PxTile.labelBand(canvas, w, h, .4f)
     }
 }

@@ -1,8 +1,8 @@
 package com.Atom2Universe.app.games.particules
 
-import com.Atom2Universe.app.games.spacefight.SfFont
-import com.Atom2Universe.app.games.spacefight.SfPal
-import com.Atom2Universe.app.games.spacefight.SfScreen
+import com.Atom2Universe.app.games.pixel.PxFont
+import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxScreen
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -45,7 +45,7 @@ object PaEssence {
     private val OF_TINT = intArrayOf(FIRE, FIRE, POWDER, ACID, ICE, ICE, PLASMA, PLASMA, ICE, POWDER, PLASMA, ICE, ACID, POWDER, FIRE, POWDER, POWDER, PLASMA)
     fun of(tint: Int): Int = if (tint in OF_TINT.indices) OF_TINT[tint] else POWDER
 
-    val COLOR = intArrayOf(SfPal.FLAME, SfPal.CYAN, SfPal.LIME, SfPal.YELLOW, SfPal.PINK)
+    val COLOR = intArrayOf(PxPal.FLAME, PxPal.CYAN, PxPal.LIME, PxPal.YELLOW, PxPal.PINK)
 }
 
 /** Une pièce solide du niveau. */
@@ -103,7 +103,7 @@ class PaCapsule(var x: Float, var y: Float, val type: Int)
  * Une partie : un niveau, une raquette, des balles, et la matière qui change d'état.
  * Ne connaît ni Android ni l'écran réel : le robot de test la joue telle quelle.
  */
-class PaWorld(val level: PaLevel, private val font: SfFont, private val out: PaOut, seed: Int, paddle: PaPad = PaPad.CLASSIC) {
+class PaWorld(val level: PaLevel, private val font: PxFont, private val out: PaOut, seed: Int, paddle: PaPad = PaPad.CLASSIC) {
     enum class Status { PLAYING, CLEARED, FAILED }
 
     val pieces = ArrayList<PaPiece>()
@@ -520,7 +520,7 @@ class PaWorld(val level: PaLevel, private val font: SfFont, private val out: PaO
                 out.sfx(PaSfx.PLASMA); plasmaWait = .18f; shake = max(shake, 2.5f)
                 fx.explosion(cx, cy, min(2f, .8f + matter.plasmaMade / 200f))
             } else {
-                if (fx.rnd() < .5f) fx.spark(cx + (fx.rnd() - .5f) * 16f, cy + (fx.rnd() - .5f) * 10f, SfPal.WHITE, 1, 70f)
+                if (fx.rnd() < .5f) fx.spark(cx + (fx.rnd() - .5f) * 16f, cy + (fx.rnd() - .5f) * 10f, PxPal.WHITE, 1, 70f)
                 if (crackleWait <= 0f) { out.sfx(PaSfx.CRACKLE); crackleWait = .09f + fx.rnd() * .2f }
             }
         }
@@ -583,7 +583,7 @@ class PaWorld(val level: PaLevel, private val font: SfFont, private val out: PaO
             P_PLASMA -> fx.flame(b.x, b.y, 1, 3f, PaFx.PLASMA, .5f)
             P_FROST -> fx.fleck(b.x, b.y, PaFx.FROST)
             P_ACID -> fx.fleck(b.x, b.y, PaFx.ACID)
-            else -> fx.spark(b.x, b.y, SfPal.YELLOW, 1, 50f)
+            else -> fx.spark(b.x, b.y, PxPal.YELLOW, 1, 50f)
         }
     }
 
@@ -661,7 +661,7 @@ class PaWorld(val level: PaLevel, private val font: SfFont, private val out: PaO
                 4 -> {
                     // Le bouclier a servi : il s'éteint.
                     shield = false
-                    fx.ring(b.x, SHIELD_Y, 16f, PaFx.FROST); fx.spark(b.x, SHIELD_Y, SfPal.CYAN, 12, 140f)
+                    fx.ring(b.x, SHIELD_Y, 16f, PaFx.FROST); fx.spark(b.x, SHIELD_Y, PxPal.CYAN, 12, 140f)
                     shake = max(shake, 3f)
                     out.sfx(PaSfx.BONUS)
                 }
@@ -898,7 +898,7 @@ class PaWorld(val level: PaLevel, private val font: SfFont, private val out: PaO
             p.fuse -= dt
             if (p.type == PaCode.B_BOMB) {
                 if ((stepNo / 5) and 1 == 0) p.flash = .03f
-                if (stepNo % 6 == 0) fx.spark((p.shape.minX + p.shape.maxX) / 2f, p.shape.minY, SfPal.YELLOW, 1, 70f)
+                if (stepNo % 6 == 0) fx.spark((p.shape.minX + p.shape.maxX) / 2f, p.shape.minY, PxPal.YELLOW, 1, 70f)
             }
             if (p.fuse <= 0f) {
                 // Une bombe explose ; une bulle gagnée par sa voisine éclate à son tour.
@@ -1229,7 +1229,7 @@ class PaWorld(val level: PaLevel, private val font: SfFont, private val out: PaO
                 val sh = p.shape
                 if (!p.alive || x < sh.minX || x > sh.maxX || y < sh.minY || y > sh.maxY || !sh.contains(x, y)) continue
                 shotOn[k] = false
-                fx.spark(x, y, if (shotFrag[k]) SfPal.WHITE else SfPal.YELLOW, 3, 90f)
+                fx.spark(x, y, if (shotFrag[k]) PxPal.WHITE else PxPal.YELLOW, 3, 90f)
                 heat(p, if (shotFrag[k]) CRUSH else BALL)
                 if (status != Status.PLAYING) return
                 break
@@ -1399,8 +1399,8 @@ class PaWorld(val level: PaLevel, private val font: SfFont, private val out: PaO
     fun originX(w: Int) = (w - Pa.FW) / 2
     fun originY(h: Int) = Pa.HUD + max(0, (h - Pa.HUD - Pa.FH) / 5)
 
-    fun draw(s: SfScreen) {
-        s.clear(SfPal.BLACK)
+    fun draw(s: PxScreen) {
+        s.clear(PxPal.BLACK)
         if (s.w < Pa.FW) return
         val ox = originX(s.w); val oy = originY(s.h)
         val frame = stepNo / 8
@@ -1418,46 +1418,46 @@ class PaWorld(val level: PaLevel, private val font: SfFont, private val out: PaO
             val sy = oy + SHIELD_Y.toInt()
             if (sy in 0 until s.h - 1) for (x in 0 until Pa.FW) {
                 val glint = (x + frame * 3) % 12
-                s.buf[sy * s.w + ox + x] = if (glint < 2) SfPal.WHITE else SfPal.CYAN
-                if (glint < 6) s.buf[(sy + 1) * s.w + ox + x] = SfPal.SKY
+                s.buf[sy * s.w + ox + x] = if (glint < 2) PxPal.WHITE else PxPal.CYAN
+                if (glint < 6) s.buf[(sy + 1) * s.w + ox + x] = PxPal.SKY
             }
         }
         drawMatter(s, ox, oy, frame)
         for (k in 0 until SHOTS) if (shotOn[k]) {
             val x = ox + shotX[k].toInt(); val y = oy + shotY[k].toInt()
-            if (shotFrag[k]) { s.rect(x - 1, y - 1, 3, 3, SfPal.CYAN); s.rect(x, y, 1, 1, SfPal.WHITE) }
-            else { s.rect(x, y, 1, 6, SfPal.YELLOW); s.rect(x, y, 1, 2, SfPal.WHITE) }
+            if (shotFrag[k]) { s.rect(x - 1, y - 1, 3, 3, PxPal.CYAN); s.rect(x, y, 1, 1, PxPal.WHITE) }
+            else { s.rect(x, y, 1, 6, PxPal.YELLOW); s.rect(x, y, 1, 2, PxPal.WHITE) }
         }
         // Les éclats : deux pixels vifs, qui scintillent.
         for (i in 0 until SHARDS) if (shLife[i] > 0f) {
             val ramp = PaArt.RAMP[shTint[i].toInt()]
-            s.rect(ox + shX[i].toInt(), oy + shY[i].toInt(), 2, 2, if ((i + frame) and 3 == 0) SfPal.WHITE else ramp[3])
+            s.rect(ox + shX[i].toInt(), oy + shY[i].toInt(), 2, 2, if ((i + frame) and 3 == 0) PxPal.WHITE else ramp[3])
             s.px(ox + shX[i].toInt(), oy + shY[i].toInt() + 1, ramp[2])
         }
         for (c in capsules) drawCapsule(s, ox + c.x.roundToInt(), oy + c.y.roundToInt(), c.type, frame)
-        for (i in 0..2) { vialFill[i] = vial[i] / VIAL_MAX.toFloat(); vialColor[i] = vialEssence(i).let { if (it < 0) SfPal.SLATE else PaEssence.COLOR[it] } }
+        for (i in 0..2) { vialFill[i] = vial[i] / VIAL_MAX.toFloat(); vialColor[i] = vialEssence(i).let { if (it < 0) PxPal.SLATE else PaEssence.COLOR[it] } }
         pad.draw(s, ox, oy, vialFill, vialColor, energyFull, wideT > 0f, frame)
         for (b in balls) drawBall(s, ox, oy, b, frame)
         fx.draw(s, ox, oy)
         // Sans fin : le numéro de la vague qui arrive, un instant.
-        if (endless && banner > 0f && (banner > .5f || (stepNo / 8) and 1 == 0)) s.text(font, waveText, ox + Pa.FW / 2, oy + 330, SfPal.YELLOW, 1, 3, SfPal.BLACK)
+        if (endless && banner > 0f && (banner > .5f || (stepNo / 8) and 1 == 0)) s.text(font, waveText, ox + Pa.FW / 2, oy + 330, PxPal.YELLOW, 1, 3, PxPal.BLACK)
         for (k in 0 until POPUPS) {
             if (popLife[k] <= 0f) continue
             val v = popValue[k]
             val text = multLabels[v] ?: out.text(PaText.MULT, v).also { multLabels[v] = it }
             val rise = ((POPUP_TIME - popLife[k]) * 26f).toInt()
-            s.text(font, text, ox + popX[k].toInt(), oy + popY[k].toInt() - 4 - rise, if (v >= 10) SfPal.PINK else if (v >= 5) SfPal.ORANGE else SfPal.YELLOW, 1, if (v >= 5) 2 else 1, SfPal.BLACK)
+            s.text(font, text, ox + popX[k].toInt(), oy + popY[k].toInt() - 4 - rise, if (v >= 10) PxPal.PINK else if (v >= 5) PxPal.ORANGE else PxPal.YELLOW, 1, if (v >= 5) 2 else 1, PxPal.BLACK)
         }
         // Hors du terrain : le noir, et un liseré le long des murs.
-        if (ox > 0) { s.rect(0, Pa.HUD, ox, s.h - Pa.HUD, SfPal.BLACK); s.rect(ox + Pa.FW, Pa.HUD, s.w - ox - Pa.FW, s.h - Pa.HUD, SfPal.BLACK); s.rect(ox - 2, oy, 2, Pa.FH, SfPal.SLATE); s.rect(ox + Pa.FW, oy, 2, Pa.FH, SfPal.SLATE) }
-        if (oy + Pa.FH < s.h) s.rect(0, oy + Pa.FH, s.w, s.h - oy - Pa.FH, SfPal.BLACK)
+        if (ox > 0) { s.rect(0, Pa.HUD, ox, s.h - Pa.HUD, PxPal.BLACK); s.rect(ox + Pa.FW, Pa.HUD, s.w - ox - Pa.FW, s.h - Pa.HUD, PxPal.BLACK); s.rect(ox - 2, oy, 2, Pa.FH, PxPal.SLATE); s.rect(ox + Pa.FW, oy, 2, Pa.FH, PxPal.SLATE) }
+        if (oy + Pa.FH < s.h) s.rect(0, oy + Pa.FH, s.w, s.h - oy - Pa.FH, PxPal.BLACK)
         drawHud(s, ox)
     }
 
     /** Les briques des bandes sont toutes droites et de la même taille : chacune est peinte une fois par espèce, puis recopiée. */
     private val brickArt = arrayOfNulls<IntArray>(16 * 32 * 4)
 
-    private fun drawBandBrick(s: SfScreen, ox: Int, oy: Int, p: PaPiece) {
+    private fun drawBandBrick(s: PxScreen, ox: Int, oy: Int, p: PaPiece) {
         val key = (p.type * 32 + p.tint) * 4 + p.hp.coerceIn(0, 3)
         val img = brickArt[key] ?: IntArray(Pa.BW * Pa.BH).also {
             val model = PaPiece(0, PaShape.box(0f, 0f, Pa.BW.toFloat(), Pa.BH.toFloat()), p.type, p.tint)
@@ -1475,15 +1475,15 @@ class PaWorld(val level: PaLevel, private val font: SfFont, private val out: PaO
         }
     }
 
-    private fun flash(s: SfScreen, ox: Int, oy: Int, p: PaPiece) {
+    private fun flash(s: PxScreen, ox: Int, oy: Int, p: PaPiece) {
         val sh = p.shape; val mine = (p.id + 1).toShort()
         val x0 = max(0, floor(sh.minX).toInt()); val x1 = min(Pa.FW - 1, ceil(sh.maxX).toInt())
         val y0 = max(0, floor(sh.minY).toInt()); val y1 = min(Pa.FH - 1, ceil(sh.maxY).toInt())
-        for (y in y0..y1) for (x in x0..x1) if (matter.owner[y * Pa.FW + x] == mine) s.px(ox + x, oy + y, SfPal.WHITE)
+        for (y in y0..y1) for (x in x0..x1) if (matter.owner[y * Pa.FW + x] == mine) s.px(ox + x, oy + y, PxPal.WHITE)
     }
 
     /** La fournaise : une ligne de braises tout en bas du terrain, là où finit ce qui tombe. */
-    private fun drawFurnace(s: SfScreen, ox: Int, oy: Int, frame: Int) {
+    private fun drawFurnace(s: PxScreen, ox: Int, oy: Int, frame: Int) {
         for (r in 0..3) {
             val sy = oy + Pa.FH - 1 - r
             if (sy < 0 || sy >= s.h) continue
@@ -1491,16 +1491,16 @@ class PaWorld(val level: PaLevel, private val font: SfFont, private val out: PaO
             for (x in 0 until Pa.FW) {
                 val glow = (x * 13 + (frame + r * 3) * 7 + (x / 5) * 11) and 15
                 s.buf[o + x] = when (r) {
-                    0 -> if (glow < 3) SfPal.YELLOW else if (glow < 9) SfPal.ORANGE else SfPal.FLAME
-                    1 -> if (glow < 2) SfPal.ORANGE else if (glow < 8) SfPal.FLAME else SfPal.RED
-                    2 -> if (glow < 5) SfPal.RED else SfPal.MAROON
-                    else -> if (glow < 3) SfPal.MAROON else continue
+                    0 -> if (glow < 3) PxPal.YELLOW else if (glow < 9) PxPal.ORANGE else PxPal.FLAME
+                    1 -> if (glow < 2) PxPal.ORANGE else if (glow < 8) PxPal.FLAME else PxPal.RED
+                    2 -> if (glow < 5) PxPal.RED else PxPal.MAROON
+                    else -> if (glow < 3) PxPal.MAROON else continue
                 }
             }
         }
     }
 
-    private fun drawMatter(s: SfScreen, ox: Int, oy: Int, frame: Int) {
+    private fun drawMatter(s: PxScreen, ox: Int, oy: Int, frame: Int) {
         val kind = matter.kind; val tint = matter.tint; val life = matter.life
         // De temps en temps, la matière lâche un effet : une bulle, une braise, une fumerolle.
         val emit = emitFx; emitFx = false
@@ -1525,72 +1525,72 @@ class PaWorld(val level: PaLevel, private val font: SfFont, private val out: PaO
                     }
                 }
                 s.buf[o + x] = when (k) {
-                    PaMatter.ICE -> if ((x * 5 + y * 3) and 7 == 0) SfPal.WHITE else ramp[2]
+                    PaMatter.ICE -> if ((x * 5 + y * 3) and 7 == 0) PxPal.WHITE else ramp[2]
                     PaMatter.STONE -> if ((x * 3 + y * 7) and 3 == 0) ramp[2] else ramp[1]
                     PaMatter.POWDER -> if ((x * 5 + y * 11) and 3 == 0) ramp[3] else ramp[2]
                     PaMatter.LIQUID -> if (y == 0 || kind[row + x - Pa.FW] != PaMatter.LIQUID) ramp[3] else ramp[2]
                     // La lave luit : une croûte claire en surface, des braises qui passent dessous.
                     PaMatter.LAVA -> if (y == 0 || kind[row + x - Pa.FW] != PaMatter.LAVA) ramp[3] else if (shimmer < 2) ramp[1] else ramp[2]
                     PaMatter.ACID -> if (y == 0 || kind[row + x - Pa.FW] != PaMatter.ACID || shimmer == 0) ramp[3] else ramp[1]
-                    PaMatter.CLOUD -> if (y < skyRows && (skyFlash > 0f || (charging && (x * 31 + y * 17 + stepNo * 7) % 67 == 0))) SfPal.WHITE else if (life[row + x] > 0) { if (shimmer == 0) SfPal.PALE else SfPal.WHITE } else if (shimmer < 3) ramp[3] else ramp[2]
+                    PaMatter.CLOUD -> if (y < skyRows && (skyFlash > 0f || (charging && (x * 31 + y * 17 + stepNo * 7) % 67 == 0))) PxPal.WHITE else if (life[row + x] > 0) { if (shimmer == 0) PxPal.PALE else PxPal.WHITE } else if (shimmer < 3) ramp[3] else ramp[2]
                     else -> PaArt.PLASMA[min(6, (life[row + x] + ((x + y + frame) and 3) * 4) / 8)]
                 }
             }
         }
     }
 
-    private fun drawCapsule(s: SfScreen, cx: Int, cy: Int, type: Int, frame: Int) {
-        val body = when (type) { PaCode.MULTI -> SfPal.SKY; PaCode.WIDE -> SfPal.LIME; PaCode.B_SHIELD -> SfPal.CYAN; else -> SfPal.ORANGE }
-        val dark = when (type) { PaCode.MULTI -> SfPal.BLUE; PaCode.WIDE -> SfPal.GREEN; PaCode.B_SHIELD -> SfPal.BLUE; else -> SfPal.RED }
-        s.rect(cx - 6, cy - 4, 12, 8, SfPal.BLACK); s.rect(cx - 7, cy - 3, 14, 6, SfPal.BLACK)
+    private fun drawCapsule(s: PxScreen, cx: Int, cy: Int, type: Int, frame: Int) {
+        val body = when (type) { PaCode.MULTI -> PxPal.SKY; PaCode.WIDE -> PxPal.LIME; PaCode.B_SHIELD -> PxPal.CYAN; else -> PxPal.ORANGE }
+        val dark = when (type) { PaCode.MULTI -> PxPal.BLUE; PaCode.WIDE -> PxPal.GREEN; PaCode.B_SHIELD -> PxPal.BLUE; else -> PxPal.RED }
+        s.rect(cx - 6, cy - 4, 12, 8, PxPal.BLACK); s.rect(cx - 7, cy - 3, 14, 6, PxPal.BLACK)
         s.rect(cx - 6, cy - 3, 12, 6, body); s.rect(cx - 6, cy + 1, 12, 2, dark)
-        s.rect(cx - 5, cy - 3, 10, 1, if (frame and 1 == 0) SfPal.WHITE else SfPal.CREAM)
+        s.rect(cx - 5, cy - 3, 10, 1, if (frame and 1 == 0) PxPal.WHITE else PxPal.CREAM)
         when (type) {
-            PaCode.MULTI -> { s.rect(cx - 1, cy - 2, 2, 2, SfPal.WHITE); s.rect(cx - 4, cy, 2, 2, SfPal.WHITE); s.rect(cx + 2, cy, 2, 2, SfPal.WHITE) }
-            PaCode.WIDE -> { s.rect(cx - 4, cy - 1, 8, 2, SfPal.WHITE); s.px(cx - 5, cy - 1, SfPal.WHITE); s.px(cx + 4, cy, SfPal.WHITE) }
+            PaCode.MULTI -> { s.rect(cx - 1, cy - 2, 2, 2, PxPal.WHITE); s.rect(cx - 4, cy, 2, 2, PxPal.WHITE); s.rect(cx + 2, cy, 2, 2, PxPal.WHITE) }
+            PaCode.WIDE -> { s.rect(cx - 4, cy - 1, 8, 2, PxPal.WHITE); s.px(cx - 5, cy - 1, PxPal.WHITE); s.px(cx + 4, cy, PxPal.WHITE) }
             // Bouclier : une barre. Tir : deux traits.
-            PaCode.B_SHIELD -> { s.rect(cx - 4, cy, 8, 2, SfPal.WHITE); s.px(cx - 4, cy - 1, SfPal.WHITE); s.px(cx + 3, cy - 1, SfPal.WHITE) }
-            else -> { s.rect(cx - 3, cy - 2, 1, 4, SfPal.WHITE); s.rect(cx + 2, cy - 2, 1, 4, SfPal.WHITE) }
+            PaCode.B_SHIELD -> { s.rect(cx - 4, cy, 8, 2, PxPal.WHITE); s.px(cx - 4, cy - 1, PxPal.WHITE); s.px(cx + 3, cy - 1, PxPal.WHITE) }
+            else -> { s.rect(cx - 3, cy - 2, 1, 4, PxPal.WHITE); s.rect(cx + 2, cy - 2, 1, 4, PxPal.WHITE) }
         }
     }
 
-    private fun drawBall(s: SfScreen, ox: Int, oy: Int, b: PaBall, frame: Int) {
+    private fun drawBall(s: PxScreen, ox: Int, oy: Int, b: PaBall, frame: Int) {
         val hot = b.charged > 0f
-        val a = if (hot) BALL_A[b.power] else SfPal.PALE
-        val c2 = if (hot) BALL_B[b.power] else SfPal.GREY
-        if (!b.stuck) for (k in b.trailN - 1 downTo 1) s.disc(ox + b.trailX[k], oy + b.trailY[k], if (k < 3) 1.6f else 1f, if (k < 3) (if (hot) a else SfPal.GREY) else if (hot) c2 else SfPal.STEEL)
+        val a = if (hot) BALL_A[b.power] else PxPal.PALE
+        val c2 = if (hot) BALL_B[b.power] else PxPal.GREY
+        if (!b.stuck) for (k in b.trailN - 1 downTo 1) s.disc(ox + b.trailX[k], oy + b.trailY[k], if (k < 3) 1.6f else 1f, if (k < 3) (if (hot) a else PxPal.GREY) else if (hot) c2 else PxPal.STEEL)
         val x = ox + b.x; val y = oy + b.y
-        s.disc(x, y, Pa.R + 1f, SfPal.BLACK)
+        s.disc(x, y, Pa.R + 1f, PxPal.BLACK)
         s.disc(x, y, Pa.R, if (hot && frame and 1 == 0) c2 else a)
-        s.disc(x - 1f, y - 1f, 1.2f, SfPal.WHITE)
+        s.disc(x - 1f, y - 1f, 1.2f, PxPal.WHITE)
     }
 
-    private fun drawHud(s: SfScreen, ox: Int) {
-        s.rect(0, 0, s.w, Pa.HUD, SfPal.BLACK)
-        s.rect(0, Pa.HUD - 1, s.w, 1, SfPal.SLATE)
-        for (i in 0 until 3) { s.disc(ox + 12f + i * 11f, 11f, 3.4f, if (i < lives) SfPal.PALE else SfPal.SLATE); if (i < lives) s.disc(ox + 11f + i * 11f, 10f, 1.2f, SfPal.WHITE) }
+    private fun drawHud(s: PxScreen, ox: Int) {
+        s.rect(0, 0, s.w, Pa.HUD, PxPal.BLACK)
+        s.rect(0, Pa.HUD - 1, s.w, 1, PxPal.SLATE)
+        for (i in 0 until 3) { s.disc(ox + 12f + i * 11f, 11f, 3.4f, if (i < lives) PxPal.PALE else PxPal.SLATE); if (i < lives) s.disc(ox + 11f + i * 11f, 10f, 1.2f, PxPal.WHITE) }
         // Les trois fioles : un goulot, un ventre qui se remplit de la couleur de son essence.
         val full = energyFull && (stepNo / 12) and 1 == 0
         for (i in 0..2) {
             val x = ox + 50 + i * 14
-            val glass = if (full) SfPal.WHITE else SfPal.GREY
+            val glass = if (full) PxPal.WHITE else PxPal.GREY
             s.rect(x + 3, 3, 4, 1, glass); s.rect(x + 3, 4, 1, 3, glass); s.rect(x + 6, 4, 1, 3, glass)
             s.frame(x, 7, 10, 12, glass)
             val level = (10 * vial[i] / VIAL_MAX).coerceIn(0, 10)
             if (level > 0) {
                 val color = PaEssence.COLOR[vialEssence(i).coerceAtLeast(0)]
                 s.rect(x + 1, 18 - level, 8, level, color)
-                s.rect(x + 1, 18 - level, 8, 1, SfPal.WHITE)
+                s.rect(x + 1, 18 - level, 8, 1, PxPal.WHITE)
             }
         }
-        s.text(font, if (endless) waveText else label, ox + Pa.FW / 2, 8, SfPal.YELLOW, 1)
+        s.text(font, if (endless) waveText else label, ox + Pa.FW / 2, 8, PxPal.YELLOW, 1)
         // L'ébullition, tant qu'elle multiplie quelque chose.
         val k = boilLevel
         if (k >= 2) {
             val text = multLabels[k] ?: out.text(PaText.MULT, k).also { multLabels[k] = it }
-            s.text(font, text, ox + Pa.FW - 72, 5, if (k >= 7) SfPal.PINK else if (k >= 4) SfPal.ORANGE else SfPal.YELLOW, 2, 2, SfPal.MAROON)
+            s.text(font, text, ox + Pa.FW - 72, 5, if (k >= 7) PxPal.PINK else if (k >= 4) PxPal.ORANGE else PxPal.YELLOW, 2, 2, PxPal.MAROON)
         }
-        s.number(font, min(score, 999999), 6, ox + Pa.FW - 30 - 36, 8, SfPal.WHITE)
+        s.number(font, min(score, 999999), 6, ox + Pa.FW - 30 - 36, 8, PxPal.WHITE)
     }
 
     companion object {
@@ -1618,8 +1618,8 @@ class PaWorld(val level: PaLevel, private val font: SfFont, private val out: PaO
         const val P_BLAST = 5
         /** Le pouvoir donné par trois fioles de chaque essence, dans l'ordre de [PaEssence]. */
         private val TRIPLE = intArrayOf(P_LAVA, P_FROST, P_ACID, P_BLAST, P_PLASMA)
-        private val BALL_A = intArrayOf(SfPal.YELLOW, SfPal.PINK, SfPal.ORANGE, SfPal.CYAN, SfPal.LIME, SfPal.YELLOW)
-        private val BALL_B = intArrayOf(SfPal.ORANGE, SfPal.WHITE, SfPal.RED, SfPal.WHITE, SfPal.GREEN, SfPal.CREAM)
+        private val BALL_A = intArrayOf(PxPal.YELLOW, PxPal.PINK, PxPal.ORANGE, PxPal.CYAN, PxPal.LIME, PxPal.YELLOW)
+        private val BALL_B = intArrayOf(PxPal.ORANGE, PxPal.WHITE, PxPal.RED, PxPal.WHITE, PxPal.GREEN, PxPal.CREAM)
         /** L'ébullition tient [BOIL_HOLD] secondes sans réaction, puis retombe de [BOIL_DECAY] cran par seconde. */
         const val BOIL_HOLD = 1.5f
         const val BOIL_DECAY = .5f

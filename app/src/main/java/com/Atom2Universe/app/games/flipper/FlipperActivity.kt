@@ -6,14 +6,17 @@ import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
 import com.Atom2Universe.app.ThemedActivity
-import com.Atom2Universe.app.games.spacefight.SfFont
+import com.Atom2Universe.app.games.pixel.PxAudio
+import com.Atom2Universe.app.games.pixel.PxFit
+import com.Atom2Universe.app.games.pixel.PxFont
+import com.Atom2Universe.app.games.pixel.PxView
 import com.Atom2Universe.app.util.enableImmersiveMode
 import java.util.Locale
 
 /** Flipper : l'activité ne fait que relier le jeu ([FlApp]) à Android — écran, son, vibration, textes, sauvegarde. */
 class FlipperActivity : ThemedActivity(), FlHost {
-    private lateinit var view: FlipperView
-    private val audio = FlAudio()
+    private lateinit var view: PxView<FlApp>
+    private val audio = PxAudio(FlChip(), "Flipper")
     private lateinit var texts: Array<String>
     private lateinit var locale: Locale
     private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
@@ -27,11 +30,10 @@ class FlipperActivity : ThemedActivity(), FlHost {
             val id = resources.getIdentifier("fl_" + FlText.entries[i].name.lowercase(Locale.ROOT), "string", packageName)
             if (id != 0) resources.getString(id) else FlText.entries[i].name
         }
-        // La police est celle de Space Fight : les jeux en pixel art partagent le même moteur d'image.
-        val font = SfFont(assets.open("spacefight/font.txt").bufferedReader().use { it.readText() })
+        val font = PxFont.load(assets)
         val progress = load()
         audioChanged(progress)
-        view = FlipperView(this)
+        view = PxView(this, "Flipper", PxFit.board(Fl.W, Fl.MIN_H))
         view.attach { width, height -> FlApp(font, this, progress, width, height) }
         setContentView(view)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

@@ -1,7 +1,7 @@
 package com.Atom2Universe.app.games.particules
 
-import com.Atom2Universe.app.games.spacefight.SfPal
-import com.Atom2Universe.app.games.spacefight.SfScreen
+import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxScreen
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -77,7 +77,7 @@ class PaFx {
         if (force > 1.2f) ring(px, py, 20f * force, palette)
         flame(px, py, (10 * force).toInt(), 6f * force, palette, 1.3f)
         smoke(px, py - 2f, (4 * force).toInt(), 6f * force)
-        spark(px, py, SfPal.YELLOW, (8 * force).toInt(), 160f)
+        spark(px, py, PxPal.YELLOW, (8 * force).toInt(), 160f)
     }
 
     /** Un éclair le long des [n] points donnés (x dans [xs], y dans [ys]). */
@@ -105,7 +105,7 @@ class PaFx {
         }
     }
 
-    fun draw(s: SfScreen, ox: Int, oy: Int) {
+    fun draw(s: PxScreen, ox: Int, oy: Int) {
         for (i in 0 until MAX) {
             if (life[i] <= 0f) continue
             val px = ox + x[i]; val py = oy + y[i]
@@ -128,8 +128,8 @@ class PaFx {
             for (k in 0 until boltN[b] - 1) {
                 val x0 = ox + boltX[b][k].roundToInt(); val y0 = oy + boltY[b][k].roundToInt()
                 val x1 = ox + boltX[b][k + 1].roundToInt(); val y1 = oy + boltY[b][k + 1].roundToInt()
-                if (fresh) { s.line(x0 - 1, y0, x1 - 1, y1, SfPal.CYAN); s.line(x0 + 1, y0, x1 + 1, y1, SfPal.YELLOW) }
-                s.line(x0, y0, x1, y1, if (fresh) SfPal.WHITE else SfPal.CYAN)
+                if (fresh) { s.line(x0 - 1, y0, x1 - 1, y1, PxPal.CYAN); s.line(x0 + 1, y0, x1 + 1, y1, PxPal.YELLOW) }
+                s.line(x0, y0, x1, y1, if (fresh) PxPal.WHITE else PxPal.CYAN)
             }
         }
     }
@@ -154,12 +154,12 @@ class PaFx {
         const val SMOKE = 4
         const val STEAM = 5
         private val PALETTES = arrayOf(
-            intArrayOf(SfPal.WHITE, SfPal.YELLOW, SfPal.ORANGE, SfPal.FLAME, SfPal.RED, SfPal.MAROON),
-            intArrayOf(SfPal.CREAM, SfPal.of('g'), SfPal.LIME, SfPal.GREEN, SfPal.of('d')),
-            intArrayOf(SfPal.WHITE, SfPal.CYAN, SfPal.SKY, SfPal.BLUE, SfPal.DEEP),
-            intArrayOf(SfPal.WHITE, SfPal.PINK, SfPal.VIOLET, SfPal.PURPLE, SfPal.of('l')),
-            intArrayOf(SfPal.GREY, SfPal.STEEL, SfPal.STEEL, SfPal.SLATE, SfPal.NAVY),
-            intArrayOf(SfPal.WHITE, SfPal.PALE, SfPal.GREY, SfPal.STEEL, SfPal.SLATE)
+            intArrayOf(PxPal.WHITE, PxPal.YELLOW, PxPal.ORANGE, PxPal.FLAME, PxPal.RED, PxPal.MAROON),
+            intArrayOf(PxPal.CREAM, PxPal.of('g'), PxPal.LIME, PxPal.GREEN, PxPal.of('d')),
+            intArrayOf(PxPal.WHITE, PxPal.CYAN, PxPal.SKY, PxPal.BLUE, PxPal.DEEP),
+            intArrayOf(PxPal.WHITE, PxPal.PINK, PxPal.VIOLET, PxPal.PURPLE, PxPal.of('l')),
+            intArrayOf(PxPal.GREY, PxPal.STEEL, PxPal.STEEL, PxPal.SLATE, PxPal.NAVY),
+            intArrayOf(PxPal.WHITE, PxPal.PALE, PxPal.GREY, PxPal.STEEL, PxPal.SLATE)
         )
     }
 }

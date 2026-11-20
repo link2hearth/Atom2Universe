@@ -1,7 +1,7 @@
 package com.Atom2Universe.app.games.survivor
 
-import com.Atom2Universe.app.games.spacefight.SfFont
-import com.Atom2Universe.app.games.spacefight.SfScreen
+import com.Atom2Universe.app.games.pixel.PxFont
+import com.Atom2Universe.app.games.pixel.PxScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -68,7 +68,7 @@ class SurvivorTest {
 
     companion object {
         val art by lazy { SvArt.load { File("src/main/assets/$it").readText() } }
-        val font by lazy { SfFont(File("src/main/assets/spacefight/font.txt").readText()) }
+        val font by lazy { PxFont(File("src/main/assets/" + PxFont.ASSET).readText()) }
         val out = object : SvOut {
             override fun sfx(s: SvSfx) {}
             override fun text(t: SvText, vararg args: Any) = t.name + args.joinToString(" ", " ")
@@ -144,7 +144,7 @@ class SurvivorTest {
     }
 
     @Test fun everyAnimationDraws() {
-        val s = SfScreen(200, 200)
+        val s = PxScreen(200, 200)
         val pen = SvPen(); val pose = SvPose()
         for (theme in SvThemes.ALL) for (kind in theme.kinds) for (scale in 1..2) {
             val body = art.body(kind.look, scale)

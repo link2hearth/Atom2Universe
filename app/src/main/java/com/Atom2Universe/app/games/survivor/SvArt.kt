@@ -1,9 +1,9 @@
 package com.Atom2Universe.app.games.survivor
 
-import com.Atom2Universe.app.games.spacefight.SfPal
-import com.Atom2Universe.app.games.spacefight.SfScreen
-import com.Atom2Universe.app.games.spacefight.SfSprite
-import com.Atom2Universe.app.games.spacefight.SfSprites
+import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxScreen
+import com.Atom2Universe.app.games.pixel.PxSprite
+import com.Atom2Universe.app.games.pixel.PxSheet
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -14,25 +14,25 @@ import kotlin.math.sin
  * Toutes les images du jeu : la planche ([sheet] réunit le héros, ses armes et le bestiaire),
  * les corps prêts à dessiner, le sol de chaque boucle.
  */
-class SvArt(val sheet: SfSprites, looks: List<SvLook>, private val propNames: Map<String, List<String>>) {
+class SvArt(val sheet: PxSheet, looks: List<SvLook>, private val propNames: Map<String, List<String>>) {
     private val looks = looks.associateBy { it.id }
     private val bodies = HashMap<String, SvBody>()
     private val tints = HashMap<SvBody, IntArray>()
 
     val hero = SvBody(HERO, Array(HERO.parts.size) { sheet[HERO.parts[it].sprite] })
-    val weapons: Array<Array<SfSprite>> = Array(SvWeapon.ALL.size) { sheet.rotations(WEAPON_SPRITES[it]) }
+    val weapons: Array<Array<PxSprite>> = Array(SvWeapon.ALL.size) { sheet.rotations(WEAPON_SPRITES[it]) }
     /** L'arme pointée vers le haut, pour les menus. */
-    val weaponIcon: Array<SfSprite> = Array(SvWeapon.ALL.size) { double(weapons[it][0]) }
-    val elements: Array<SfSprite> = Array(SvElement.entries.size) { sheet["el_" + SvElement.entries[it].name.lowercase()] }
-    val bonuses: Array<SfSprite> = Array(SvBonus.entries.size) { sheet["bonus_" + SvBonus.entries[it].name.lowercase()] }
+    val weaponIcon: Array<PxSprite> = Array(SvWeapon.ALL.size) { double(weapons[it][0]) }
+    val elements: Array<PxSprite> = Array(SvElement.entries.size) { sheet["el_" + SvElement.entries[it].name.lowercase()] }
+    val bonuses: Array<PxSprite> = Array(SvBonus.entries.size) { sheet["bonus_" + SvBonus.entries[it].name.lowercase()] }
     val shard = sheet["shard"]
     val shardBig = sheet["shard_big"]
     val heart = sheet["heart"]
     val iconDash = sheet["icon_dash"]
 
     /** Les projectiles ennemis : un disque à liseré sombre et cœur blanc, en deux images qui pulsent. */
-    val orbs: Array<SfSprite> = arrayOf(orb(7, 0f), orb(7, .8f))
-    val orbsBig: Array<SfSprite> = arrayOf(orb(11, 0f), orb(11, .8f))
+    val orbs: Array<PxSprite> = arrayOf(orb(7, 0f), orb(7, .8f))
+    val orbsBig: Array<PxSprite> = arrayOf(orb(11, 0f), orb(11, .8f))
 
     /** Vrai si l'espèce existe dans le bestiaire avec tous ses sprites. */
     fun has(id: String): Boolean = looks[id]?.parts?.all { sheet.find(it.sprite) != null } == true
@@ -44,18 +44,18 @@ class SvArt(val sheet: SfSprites, looks: List<SvLook>, private val propNames: Ma
         SvBody(look, sprites, scale)
     }
 
-    private val blob: SfSprite = orb(13, 0f)
+    private val blob: PxSprite = orb(13, 0f)
 
     /** Trois couleurs prises sur le corps : celles des éclats qui volent quand la créature meurt. */
     fun tint(body: SvBody): IntArray = tints.getOrPut(body) {
         val count = HashMap<Int, Int>()
-        for (s in body.sprites) for (c in s.px) if (c != 0 && c != SfPal.BLACK) count[c] = (count[c] ?: 0) + 1
+        for (s in body.sprites) for (c in s.px) if (c != 0 && c != PxPal.BLACK) count[c] = (count[c] ?: 0) + 1
         val top = count.entries.sortedByDescending { it.value }.map { it.key }
-        IntArray(3) { top.getOrElse(it) { top.firstOrNull() ?: SfPal.WHITE } }
+        IntArray(3) { top.getOrElse(it) { top.firstOrNull() ?: PxPal.WHITE } }
     }
 
     /** Le décor au sol d'une boucle. */
-    fun props(theme: SvTheme): Array<SfSprite> = (propNames[theme.id] ?: emptyList()).mapNotNull { sheet.find(it) }.toTypedArray()
+    fun props(theme: SvTheme): Array<PxSprite> = (propNames[theme.id] ?: emptyList()).mapNotNull { sheet.find(it) }.toTypedArray()
 
     // ── Sol ──────────────────────────────────────────────────────────────────────────────────
 
@@ -94,8 +94,8 @@ class SvArt(val sheet: SfSprites, looks: List<SvLook>, private val propNames: Ma
                 1 -> if (k < 3) { put(x, y, dark); put(x + 1, y + 1, dark); put(x + 2, y + 1, dark) }
                 2 -> if (k < 2) put(x, y, detail)
                 3 -> if (k < 3) { put(x, y, detail); put(x + 1, y, light) } else put(x, y, light)
-                5 -> { val c = intArrayOf(detail, SfPal.WHITE, SfPal.YELLOW, SfPal.SKY, SfPal.PURPLE, SfPal.CREAM)[k]; put(x, y, c); put(x + 1, y + if (k % 2 == 0) 0 else 1, c) }
-                6 -> put(x, y, if (k == 0) SfPal.WHITE else if (k < 3) detail else light)
+                5 -> { val c = intArrayOf(detail, PxPal.WHITE, PxPal.YELLOW, PxPal.SKY, PxPal.PURPLE, PxPal.CREAM)[k]; put(x, y, c); put(x + 1, y + if (k % 2 == 0) 0 else 1, c) }
+                6 -> put(x, y, if (k == 0) PxPal.WHITE else if (k < 3) detail else light)
             }
         }
         return t
@@ -119,20 +119,20 @@ class SvArt(val sheet: SfSprites, looks: List<SvLook>, private val propNames: Ma
         return a + (b - a) * uy
     }
 
-    private fun orb(size: Int, pulse: Float): SfSprite {
+    private fun orb(size: Int, pulse: Float): PxSprite {
         val px = IntArray(size * size)
         val c = (size - 1) / 2f; val r = size / 2f
         for (y in 0 until size) for (x in 0 until size) {
             val d = kotlin.math.sqrt((x - c) * (x - c) + (y - c) * (y - c))
             px[y * size + x] = when {
                 d > r - .2f -> 0
-                d > r - 1.3f -> SfPal.BLACK
-                d > r - 2.4f - pulse -> SfPal.RED
-                d > r - 3.3f - pulse -> SfPal.PINK
-                else -> SfPal.WHITE
+                d > r - 1.3f -> PxPal.BLACK
+                d > r - 2.4f - pulse -> PxPal.RED
+                d > r - 3.3f - pulse -> PxPal.PINK
+                else -> PxPal.WHITE
             }
         }
-        return SfSprite(size, size, px)
+        return PxSprite(size, size, px)
     }
 
     companion object {
@@ -141,7 +141,7 @@ class SvArt(val sheet: SfSprites, looks: List<SvLook>, private val propNames: Ma
         /** Charge la planche entière ; [read] rend le texte d'un fichier d'`assets`. */
         fun load(read: (String) -> String): SvArt {
             val text = listOf("hero.txt", "foes_a.txt", "foes_b.txt").joinToString("\n\n") { read("survivor/$it") }
-            return SvArt(SfSprites(text), SvFoesA.looks + SvFoesB.looks, SvFoesA.props + SvFoesB.props)
+            return SvArt(PxSheet(text), SvFoesA.looks + SvFoesB.looks, SvFoesA.props + SvFoesB.props)
         }
         private val WEAPON_SPRITES = arrayOf("w_blaster", "w_flame", "w_frost", "w_arc", "w_cannon", "w_spore")
 
@@ -163,7 +163,7 @@ class SvArt(val sheet: SfSprites, looks: List<SvLook>, private val propNames: Ma
         fun dir16(vx: Float, vy: Float): Int = (((atan2(vx, -vy) / (PI / 8)).roundToInt() % 16) + 16) % 16
 
         /** Double une image en arrondissant ses diagonales (« EPX ») : c'est ainsi que naissent les élites. */
-        fun double(s: SfSprite): SfSprite {
+        fun double(s: PxSprite): PxSprite {
             val w = s.w; val h = s.h
             val out = IntArray(w * 2 * h * 2)
             fun at(x: Int, y: Int) = if (x in 0 until w && y in 0 until h) s.px[y * w + x] else 0
@@ -175,7 +175,7 @@ class SvArt(val sheet: SfSprites, looks: List<SvLook>, private val propNames: Ma
                 out[o + w * 2] = if (d == c && d != b && c != a) c else p
                 out[o + w * 2 + 1] = if (b == d && b != a && d != c) d else p
             }
-            return SfSprite(w * 2, h * 2, out)
+            return PxSprite(w * 2, h * 2, out)
         }
 
         /** La même dalle, assombrie : couleurs multipliées par [k] (de 0 à 1). */
@@ -188,7 +188,7 @@ class SvArt(val sheet: SfSprites, looks: List<SvLook>, private val propNames: Ma
          * Une ombre tramée posée au sol : une ellipse dont un pixel sur deux est assombri.
          * [phase] : parité de la caméra, pour que la trame reste collée au sol quand l'écran défile.
          */
-        fun shadow(s: SfScreen, cx: Float, cy: Float, halfW: Float, color: Int, phase: Int = 0) {
+        fun shadow(s: PxScreen, cx: Float, cy: Float, halfW: Float, color: Int, phase: Int = 0) {
             val hw = halfW.roundToInt().coerceAtLeast(2); val hh = (hw / 2.6f).roundToInt().coerceAtLeast(1)
             val ix = cx.roundToInt(); val iy = cy.roundToInt()
             for (dy in -hh..hh) {

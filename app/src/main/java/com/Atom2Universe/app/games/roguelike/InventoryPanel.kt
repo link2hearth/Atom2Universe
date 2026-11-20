@@ -20,6 +20,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.Atom2Universe.app.R
+import com.Atom2Universe.app.games.pixel.PxScreen
 import com.Atom2Universe.app.util.followImmersiveMode
 import java.text.NumberFormat
 
@@ -84,7 +85,7 @@ class InventoryPanel(
         val known = portraitLook
         portrait?.let { if (known != null && known.matches(hero)) return it }
         val look = art.HeroLook(hero, 2).also { portraitLook = it }
-        val screen = com.Atom2Universe.app.games.spacefight.SfScreen(72, 72)
+        val screen = com.Atom2Universe.app.games.pixel.PxScreen(72, 72)
         screen.clear(0)
         art.hero(screen, look, 36f, 66f, DgArt.HeroPose.IDLE, 0f, 0f, false)
         return android.graphics.Bitmap.createBitmap(72, 72, android.graphics.Bitmap.Config.ARGB_8888).also {

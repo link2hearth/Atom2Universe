@@ -1,5 +1,10 @@
 package com.Atom2Universe.app.games.particules
 
+import com.Atom2Universe.app.games.pixel.PxAudio
+import com.Atom2Universe.app.games.pixel.PxChip
+import com.Atom2Universe.app.games.pixel.PxNoise
+import com.Atom2Universe.app.games.pixel.PxSfx
+import com.Atom2Universe.app.games.pixel.PxSound
 import com.Atom2Universe.app.studio.dsp.GxSynth
 import kotlin.math.PI
 import kotlin.math.pow
@@ -15,13 +20,12 @@ import kotlin.math.sin
  * Chaque morceau est une suite de sections, mise à plat en tableaux à la construction : le fil audio
  * ne fait que les lire, un pas (une triple croche) à la fois.
  */
-class PaChip(private val rate: Int = 48000) {
+class PaChip(private val rate: Int = PxAudio.RATE) : PxChip {
     @Volatile var soundOn = true
     @Volatile var musicOn = true
     @Volatile private var wantedTrack = -1
-    private val pending = BooleanArray(PaSfx.entries.size)
 
-    fun sfx(s: PaSfx) { pending[s.ordinal] = true }
+    fun sfx(s: PaSfx) = fx.trigger(s.ordinal)
 
     /** Change de morceau ([PaApp.TRACK_HOME]…, -1 = silence). Après un silence, le même morceau reprend où il en était. */
     fun music(track: Int) { wantedTrack = track }
@@ -220,7 +224,8 @@ class PaChip(private val rate: Int = 48000) {
     // Batterie : un coup de triangle qui chute (grosse caisse, toms, corps de la caisse claire) et un coup de bruit.
     private var toneKind = 0; private var toneT = 0f; private var tonePhase = 0f
     private var hissKind = 0; private var hissT = 0f; private var hissPhase = 0f; private var hissHold = 0f
-    private var lfsr = 0x4a3f
+    private val noise = PxNoise()
+    private val fx = PxSfx(rate, FX, noise)
 
     private fun startTrack(t: Int) {
         val before = track
@@ -265,16 +270,9 @@ class PaChip(private val rate: Int = 48000) {
         tick++
     }
 
-    /** Un morceau de bruitage : une onde ([wave] 0 carrée, 1 triangle, 2 bruit) qui glisse de [f0] à [f1]. */
-    private class Part(val at: Float, val wave: Int, val f0: Float, val f1: Float, val dur: Float, val vol: Float, val duty: Float = .5f)
-
-    private val fxT = FloatArray(PaSfx.entries.size) { 99f }
-    private val fxPhase = Array(PaSfx.entries.size) { FloatArray(6) }
-    private val fxHold = Array(PaSfx.entries.size) { FloatArray(6) }
-
-    fun render(out: ShortArray, n: Int) {
+    override fun render(out: ShortArray, n: Int) {
         if (wantedTrack != track) startTrack(wantedTrack)
-        for (i in pending.indices) if (pending[i]) { pending[i] = false; if (soundOn) { fxT[i] = 0f; fxPhase[i].fill(0f) } }
+        fx.start(soundOn)
         var done = 0
         while (done < n) {
             var s = song
@@ -283,13 +281,8 @@ class PaChip(private val rate: Int = 48000) {
             if (s != null) { val left = tickLeft.toInt() + 1; if (left < count) count = left; tickLeft -= count }
             mixBuf.fill(0f, 0, count)
             if (musicOn) musicBus(count)
-            if (soundOn) effects(count)
-            for (k in 0 until count) {
-                // Limiteur doux : au-delà de 70 %, la crête s'arrondit au lieu de s'écraser.
-                val x = mixBuf[k]; val a = if (x < 0f) -x else x
-                val y = if (a < .7f) a else .7f + .3f * kotlin.math.tanh((a - .7f) / .3f)
-                out[done + k] = ((if (x < 0f) -y else y) * 30000f).toInt().toShort()
-            }
+            if (soundOn) fx.mix(mixBuf, count)
+            for (k in 0 until count) out[done + k] = PxSound.pcm(mixBuf[k])
             done += count
         }
     }
@@ -321,35 +314,6 @@ class PaChip(private val rate: Int = 48000) {
         dcIn = x1; dcOut = y1
     }
 
-    private fun effects(count: Int) {
-        for (id in fxT.indices) {
-            if (fxT[id] > 4f) continue
-            val parts = FX[id]; val ph = fxPhase[id]; val hold = fxHold[id]
-            var t = fxT[id]
-            for (k in 0 until count) {
-                var live = false
-                var v = 0f
-                for (p in parts.indices) {
-                    val part = parts[p]; val u = (t - part.at) / part.dur
-                    if (u < 0f) { live = true; continue }
-                    if (u >= 1f) continue
-                    live = true
-                    ph[p] += part.f0 * (part.f1 / part.f0).pow(u) * dt
-                    val x = when (part.wave) {
-                        0 -> if (ph[p] % 1f < part.duty) 1f else -1f
-                        1 -> tri(ph[p])
-                        else -> { if (ph[p] >= 1f) { ph[p] -= 1f; hold[p] = noise() }; hold[p] }
-                    }
-                    v += x * part.vol * (if (u > .7f) (1f - u) / .3f else 1f)
-                }
-                mixBuf[k] += v
-                t += dt
-                if (!live) { t = 99f; break }
-            }
-            fxT[id] = t
-        }
-    }
-
     private fun drumSample(): Float {
         var v = 0f
         if (toneKind != 0) {
@@ -357,7 +321,7 @@ class PaChip(private val rate: Int = 48000) {
             val e = 1f - toneT / TONE_TIME[k]
             if (e <= 0f) toneKind = 0 else {
                 tonePhase += (TONE_LOW[k] + (TONE_HIGH[k] - TONE_LOW[k]) * e * e) * dt
-                v += tri(tonePhase) * e * TONE_GAIN[k]
+                v += PxSound.tri(tonePhase) * e * TONE_GAIN[k]
                 toneT += dt
             }
         }
@@ -366,25 +330,12 @@ class PaChip(private val rate: Int = 48000) {
             val e = 1f - hissT / HISS_TIME[k]
             if (e <= 0f) hissKind = 0 else {
                 hissPhase += HISS_RATE[k] * dt
-                if (hissPhase >= 1f) { hissPhase -= 1f; hissHold = noise() }
+                if (hissPhase >= 1f) { hissPhase -= 1f; hissHold = noise.next() }
                 v += hissHold * e * e * HISS_GAIN[k]
                 hissT += dt
             }
         }
         return v
-    }
-
-    /** Le triangle de la console : seize paliers. */
-    private fun tri(p: Float): Float {
-        val x = p % 1f
-        val v = if (x < .5f) x * 4f - 1f else 3f - x * 4f
-        return (v * 7.5f).toInt() / 7.5f
-    }
-
-    private fun noise(): Float {
-        val bit = (lfsr xor (lfsr shr 1)) and 1
-        lfsr = (lfsr shr 1) or (bit shl 14)
-        return if (lfsr and 1 == 0) 1f else -1f
     }
 
     companion object {
@@ -607,10 +558,10 @@ class PaChip(private val rate: Int = 48000) {
             ))
         )
 
-        private fun p(at: Float, wave: Int, f0: Float, f1: Float, dur: Float, vol: Float, duty: Float = .5f) = Part(at, wave, f0, f1, dur, vol, duty)
+        private fun p(at: Float, wave: Int, f0: Float, f1: Float, dur: Float, vol: Float, duty: Float = .5f) = PxSfx.Part(at, wave, f0, f1, dur, vol, duty)
 
         /** Dans l'ordre de [PaSfx]. */
-        private val FX: Array<Array<Part>> = arrayOf(
+        private val FX: Array<Array<PxSfx.Part>> = arrayOf(
             /* WALL */ arrayOf(p(0f, 1, 520f, 470f, .03f, .1f)),
             /* PADDLE */ arrayOf(p(0f, 0, 330f, 440f, .05f, .1f, .25f)),
             /* MELT */ arrayOf(p(0f, 1, 700f, 240f, .09f, .14f), p(0f, 2, 3000f, 900f, .06f, .05f)),

@@ -1,5 +1,8 @@
 package com.Atom2Universe.app.games.spacefight
 
+import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxScreen
+import com.Atom2Universe.app.games.pixel.PxSprite
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -53,7 +56,7 @@ enum class EKind(val sprite: String, val hp: Int, val score: Int, val medals: In
     LUMEN("lumen", 45, 5000, 6, 20f, counts = false) {
         override fun onKill(w: SfWorld, e: SfEnemy) {
             w.cancelBullets(true)
-            w.pop(e.x, e.y - 16f, w.out.text(SfText.POP_GOLD), SfPal.YELLOW)
+            w.pop(e.x, e.y - 16f, w.out.text(SfText.POP_GOLD), PxPal.YELLOW)
             if (w.mission.objective == SfObjective.GOLD) { w.objectiveDone++; w.script.objectiveChanged() }
         }
         override fun onEscape(w: SfWorld, e: SfEnemy) { if (w.mission.objective == SfObjective.GOLD) { w.objectiveLost++; w.script.objectiveChanged() } }
@@ -103,7 +106,7 @@ class SfEnemy(val kind: EKind, private val art: SfArt, var x: Float, var y: Floa
     var mate: SfEnemy? = null
     var fenceOn = false
     var fenceT = 0f
-    private val frames: Array<SfSprite> = when (kind) {
+    private val frames: Array<PxSprite> = when (kind) {
         EKind.ROCK_L -> arrayOf(art.rocks[0][salt and 1]); EKind.ROCK_M -> arrayOf(art.rocks[1][salt and 1]); EKind.ROCK_S -> arrayOf(art.rocks[2][salt and 1])
         EKind.INVADER_A -> arrayOf(art.sheet["invader_a1"], art.sheet["invader_a2"])
         EKind.INVADER_B -> arrayOf(art.sheet["invader_b1"], art.sheet["invader_b2"])
@@ -159,7 +162,7 @@ class SfEnemy(val kind: EKind, private val art: SfArt, var x: Float, var y: Floa
                 if (t < c) { y += (b - y) * min(1f, dt * 1.4f); x = (a + sin(t * .8f) * 50f).coerceIn(24f, SfWorld.W - 24f) }
                 else { y -= 80f * dt; if (y < -hh - 10f) { w.escape(this); return } }
                 vx = (x - ox) / dt
-                if (w.rnd.nextInt(5) == 0) w.particle(x + (w.rnd.nextFloat() - .5f) * hw * 2f, y + (w.rnd.nextFloat() - .5f) * hh * 2f, 0f, 22f, .35f, if (w.rnd.nextBoolean()) SfPal.YELLOW else SfPal.CREAM)
+                if (w.rnd.nextInt(5) == 0) w.particle(x + (w.rnd.nextFloat() - .5f) * hw * 2f, y + (w.rnd.nextFloat() - .5f) * hh * 2f, 0f, 22f, .35f, if (w.rnd.nextBoolean()) PxPal.YELLOW else PxPal.CREAM)
             }
         }
         if (y > w.h + hh + 14f || x < -70f || x > SfWorld.W + 70f) { w.escape(this); return }
@@ -205,11 +208,11 @@ class SfEnemy(val kind: EKind, private val art: SfArt, var x: Float, var y: Floa
         }
     }
 
-    fun draw(w: SfWorld, s: SfScreen) {
+    fun draw(w: SfWorld, s: PxScreen) {
         val raw = frames[if (frames.size > 1) ((w.formation.beat + salt) and 1) else 0]
         // Une escadrille qui porte une gemme est bordée de la couleur de l'arme.
         val f = if (tint > 0) art.rim(raw, tint - 1) else raw
-        val white = if (flash > 0f) SfPal.WHITE else 0
+        val white = if (flash > 0f) PxPal.WHITE else 0
         if (kind == EKind.PYLON) drawFence(w, s)
         s.blitC(f, x, y, white)
         when (kind) {
@@ -217,18 +220,18 @@ class SfEnemy(val kind: EKind, private val art: SfArt, var x: Float, var y: Floa
             EKind.TURRET -> {
                 val a = w.aim(x, y)
                 val ix = x.roundToInt(); val iy = y.roundToInt()
-                s.line(ix, iy, ix + (cos(a) * 9f).roundToInt(), iy + (sin(a) * 9f).roundToInt(), SfPal.BLACK)
-                s.line(ix + 1, iy, ix + 1 + (cos(a) * 9f).roundToInt(), iy + (sin(a) * 9f).roundToInt(), SfPal.PALE)
+                s.line(ix, iy, ix + (cos(a) * 9f).roundToInt(), iy + (sin(a) * 9f).roundToInt(), PxPal.BLACK)
+                s.line(ix + 1, iy, ix + 1 + (cos(a) * 9f).roundToInt(), iy + (sin(a) * 9f).roundToInt(), PxPal.PALE)
             }
-            EKind.CARRIER -> if ((t * 5f).toInt() and 1 == 0) s.rect(x.roundToInt() - 1, y.roundToInt() - 1, 3, 3, SfPal.WHITE)
+            EKind.CARRIER -> if ((t * 5f).toInt() and 1 == 0) s.rect(x.roundToInt() - 1, y.roundToInt() - 1, 3, 3, PxPal.WHITE)
             EKind.SHIELDER -> drawShield(s)
-            EKind.LUMEN -> { val r = 13f + ((t * 6f).toInt() and 1); s.ring(x, y, r, SfPal.YELLOW, true); s.ring(x, y, r + 3f, SfPal.CREAM, (t * 3f).toInt() and 1 == 0) }
+            EKind.LUMEN -> { val r = 13f + ((t * 6f).toInt() and 1); s.ring(x, y, r, PxPal.YELLOW, true); s.ring(x, y, r + 3f, PxPal.CREAM, (t * 3f).toInt() and 1 == 0) }
             else -> Unit
         }
     }
 
     /** Le bouclier : un arc épais sous l'appareil quand il est fermé, relevé au-dessus quand il tire. */
-    private fun drawShield(s: SfScreen) {
+    private fun drawShield(s: PxScreen) {
         val half = (hw + 4f).toInt()
         val ix = x.roundToInt()
         val base = if (guard) (y + hh + 3f).roundToInt() else (y - hh - 2f).roundToInt()
@@ -236,9 +239,9 @@ class SfEnemy(val kind: EKind, private val art: SfArt, var x: Float, var y: Floa
             val bend = (dx * dx) / (half * 2.2f)
             val yy = if (guard) base - bend.toInt() else base + bend.toInt()
             val edge = abs(dx) >= half - 1
-            s.px(ix + dx, yy, if (guard) (if (edge) SfPal.STEEL else SfPal.WHITE) else SfPal.STEEL)
-            s.px(ix + dx, yy + 1, if (guard) SfPal.PALE else SfPal.SLATE)
-            if (guard) s.px(ix + dx, yy + 2, SfPal.STEEL)
+            s.px(ix + dx, yy, if (guard) (if (edge) PxPal.STEEL else PxPal.WHITE) else PxPal.STEEL)
+            s.px(ix + dx, yy + 1, if (guard) PxPal.PALE else PxPal.SLATE)
+            if (guard) s.px(ix + dx, yy + 2, PxPal.STEEL)
         }
     }
 
@@ -246,25 +249,25 @@ class SfEnemy(val kind: EKind, private val art: SfArt, var x: Float, var y: Floa
      * La barrière, dessinée par le pylône de gauche : un pointillé qui relie la paire, puis l'annonce
      * (bande tramée de rouge entre deux traits pleins), puis le rayon lui-même.
      */
-    private fun drawFence(w: SfWorld, s: SfScreen) {
+    private fun drawFence(w: SfWorld, s: PxScreen) {
         val m = mate ?: return
         if (c <= 0f || m.dead) return
         val x0 = x.roundToInt() + 5; val x1 = m.x.roundToInt() - 5; val iy = y.roundToInt()
         if (x1 <= x0) return
         when {
             fenceOn -> {
-                s.rect(x0, iy - 3, x1 - x0, 7, SfPal.MAROON); s.rect(x0, iy - 2, x1 - x0, 5, SfPal.RED)
-                s.rect(x0, iy - 1, x1 - x0, 3, SfPal.YELLOW); s.rect(x0, iy, x1 - x0, 1, SfPal.WHITE)
+                s.rect(x0, iy - 3, x1 - x0, 7, PxPal.MAROON); s.rect(x0, iy - 2, x1 - x0, 5, PxPal.RED)
+                s.rect(x0, iy - 1, x1 - x0, 3, PxPal.YELLOW); s.rect(x0, iy, x1 - x0, 1, PxPal.WHITE)
                 var xx = x0 + w.rnd.nextInt(5)
-                while (xx < x1) { s.px(xx, iy + if (w.rnd.nextBoolean()) 4 else -4, SfPal.FLAME); xx += 3 + w.rnd.nextInt(5) }
+                while (xx < x1) { s.px(xx, iy + if (w.rnd.nextBoolean()) 4 else -4, PxPal.FLAME); xx += 3 + w.rnd.nextInt(5) }
             }
             fenceT < 1.05f -> {
                 val late = fenceT < .3f
-                s.shade(x0, iy - 3, x1 - x0, 7, if (late) SfPal.RED else SfPal.MAROON, 2)
-                val edge = if (late) (if ((w.time * 20f).toInt() and 1 == 0) SfPal.YELLOW else SfPal.WHITE) else if ((w.time * 8f).toInt() and 1 == 0) SfPal.RED else SfPal.FLAME
+                s.shade(x0, iy - 3, x1 - x0, 7, if (late) PxPal.RED else PxPal.MAROON, 2)
+                val edge = if (late) (if ((w.time * 20f).toInt() and 1 == 0) PxPal.YELLOW else PxPal.WHITE) else if ((w.time * 8f).toInt() and 1 == 0) PxPal.RED else PxPal.FLAME
                 s.rect(x0, iy - 4, x1 - x0, 1, edge); s.rect(x0, iy + 4, x1 - x0, 1, edge)
             }
-            else -> { var xx = x0; while (xx < x1) { s.px(xx, iy, SfPal.STEEL); xx += 4 } }
+            else -> { var xx = x0; while (xx < x1) { s.px(xx, iy, PxPal.STEEL); xx += 4 } }
         }
     }
 

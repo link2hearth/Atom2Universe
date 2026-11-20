@@ -1,8 +1,9 @@
 package com.Atom2Universe.app.games.survivor
 
-import com.Atom2Universe.app.games.spacefight.SfPal
-import com.Atom2Universe.app.games.spacefight.SfScreen
-import com.Atom2Universe.app.games.spacefight.SfSprite
+import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxScreen
+import com.Atom2Universe.app.games.pixel.PxSheet
+import com.Atom2Universe.app.games.pixel.PxSprite
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -10,7 +11,7 @@ import kotlin.math.sin
 /*
  * Le kit des créatures de Survivor.
  *
- * Une créature est faite de MORCEAUX (des sprites de la planche, au format de SfSprites) posés
+ * Une créature est faite de MORCEAUX (des sprites de la planche, au format de PxSheet) posés
  * autour de son centre, et d'une ANIMATION écrite en code : à chaque image, le jeu remet les
  * morceaux à leur place de repos, appelle l'animation, qui les décale, les cache ou les retourne,
  * puis dessine le tout. Aucune image d'animation n'est dessinée à la main, sauf les variantes
@@ -112,7 +113,7 @@ class SvPen {
     /** Pose un pixel d'une couleur de la palette par-dessus la créature (étincelle, larme, reflet), par rapport à son centre. */
     fun dot(x: Float, y: Float, color: Char) {
         if (dotCount >= MAX_DOTS) return
-        dots[dotCount * 2] = x; dots[dotCount * 2 + 1] = y; dotColor[dotCount++] = SfPal.of(color)
+        dots[dotCount * 2] = x; dots[dotCount * 2 + 1] = y; dotColor[dotCount++] = PxPal.of(color)
     }
 
     // ── Réservé au jeu ───────────────────────────────────────────────────────────────────────
@@ -127,7 +128,7 @@ class SvPen {
     }
 
     /** Dessine le corps centré en ([cx], [cy]) ; [mirror] quand la créature regarde à gauche, [flash] pour la peindre d'une seule couleur. */
-    internal fun paint(s: SfScreen, body: SvBody, cx: Float, cy: Float, mirror: Boolean, flash: Int) {
+    internal fun paint(s: PxScreen, body: SvBody, cx: Float, cy: Float, mirror: Boolean, flash: Int) {
         val k = body.scale; val sign = if (mirror) -1f else 1f
         val ox = cx + allX * sign * k; val oy = cy + (allY - lifted) * k
         for (i in body.sprites.indices) {
@@ -164,7 +165,7 @@ fun look(id: String, radius: Float, vararg parts: String, anim: (p: SvPen, a: Sv
 }
 
 /** Une espèce prête à dessiner : son apparence et ses sprites, à l'échelle 1 ou 2 (les élites sont doublées). */
-class SvBody(val look: SvLook, val sprites: Array<SfSprite>, val scale: Int = 1) {
+class SvBody(val look: SvLook, val sprites: Array<PxSprite>, val scale: Int = 1) {
     val radius = look.radius * scale
     /** Distance du centre au bas de la créature au repos : là où se pose son ombre. */
     val foot: Float = look.parts.indices.maxOf { look.parts[it].y * scale + sprites[it].h / 2f }

@@ -8,7 +8,10 @@ import androidx.lifecycle.lifecycleScope
 import com.Atom2Universe.app.ThemedActivity
 import com.Atom2Universe.app.games.particules.data.ParticulesDatabase
 import com.Atom2Universe.app.games.particules.data.ParticulesMetaEntity
-import com.Atom2Universe.app.games.spacefight.SfFont
+import com.Atom2Universe.app.games.pixel.PxAudio
+import com.Atom2Universe.app.games.pixel.PxFit
+import com.Atom2Universe.app.games.pixel.PxFont
+import com.Atom2Universe.app.games.pixel.PxView
 import com.Atom2Universe.app.util.enableImmersiveMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -17,8 +20,8 @@ import kotlin.math.max
 
 /** Particules : l'activité ne fait que relier le jeu ([PaApp]) à Android — écran, son, textes, sauvegarde. */
 class ParticulesActivity : ThemedActivity(), PaHost {
-    private lateinit var view: ParticulesView
-    private val audio = PaAudio()
+    private lateinit var view: PxView<PaApp>
+    private val audio = PxAudio(PaChip(), "Particules")
     private lateinit var texts: Array<String>
     /** Le nom de chaque niveau (« monde-numéro ») : la sauvegarde range les étoiles sous ce nom. */
     private lateinit var ids: List<String>
@@ -35,12 +38,11 @@ class ParticulesActivity : ThemedActivity(), PaHost {
             if (id != 0) resources.getString(id) else PaText.entries[i].name
         }
         val levels = PaLevels.parse(assets.open("particules/levels.txt").bufferedReader().use { it.readText() })
-        // La police est celle de Space Fight : les jeux en pixel art partagent le même moteur d'image.
-        val font = SfFont(assets.open("spacefight/font.txt").bufferedReader().use { it.readText() })
+        val font = PxFont.load(assets)
         ids = levels.map { "${it.world}-${it.number}" }
         val progress = load(levels.size)
         audioChanged(progress)
-        view = ParticulesView(this)
+        view = PxView(this, "Particules", PxFit.board(Pa.FW, Pa.HUD + Pa.FH))
         view.attach { width, height -> PaApp(levels, font, this, progress, width, height) }
         setContentView(view)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

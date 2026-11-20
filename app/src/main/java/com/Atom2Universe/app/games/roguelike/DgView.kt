@@ -1,16 +1,16 @@
 package com.Atom2Universe.app.games.roguelike
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.Rect
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.View
-import com.Atom2Universe.app.games.spacefight.SfPal
-import com.Atom2Universe.app.games.spacefight.SfScreen
+import com.Atom2Universe.app.games.pixel.PxFit
+import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxPresenter
+import com.Atom2Universe.app.games.pixel.PxScreen
+import com.Atom2Universe.app.games.pixel.PxViewport
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -22,13 +22,10 @@ import kotlin.math.sin
  */
 internal abstract class DgView(ctx: Context, attrs: AttributeSet?) : View(ctx, attrs) {
     protected val art: DgArt = DgArt.get(ctx)
-    protected var screen = SfScreen(SHORT_SIDE, SHORT_SIDE)
-    protected var scale = 1f
-    private var offX = 0
-    private var offY = 0
-    private var bitmap: Bitmap? = null
-    private val paint = Paint().apply { isFilterBitmap = false; isAntiAlias = false; isDither = false }
-    private val src = Rect(); private val dst = Rect()
+    protected var screen = PxScreen(SHORT_SIDE, SHORT_SIDE)
+    private val view = PxViewport()
+    private val presenter = PxPresenter()
+    protected val scale get() = view.scale
     /** Secousse de l'image, en pixels du jeu ; elle retombe toute seule. */
     protected var shake = 0f
     private var shakeAt = 0L
@@ -48,27 +45,21 @@ internal abstract class DgView(ctx: Context, attrs: AttributeSet?) : View(ctx, a
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w <= 0 || h <= 0) return
-        scale = (minOf(w, h) / SHORT_SIDE.toFloat()).coerceAtLeast(1f)
-        val sw = (w / scale).toInt().coerceIn(1, SfScreen.MAX_H); val sh = (h / scale).toInt().coerceIn(1, SfScreen.MAX_H)
-        offX = ((w - sw * scale) / 2).toInt(); offY = ((h - sh * scale) / 2).toInt()
-        if (sw != screen.w) screen = SfScreen(sw, sh) else screen.resize(sh)
+        FIT.place(w, h, view)
+        if (view.w != screen.w) screen = PxScreen(view.w, view.h) else screen.resize(view.h)
         resized()
     }
 
     /** L'écran virtuel a changé de taille. */
     protected open fun resized() {}
 
-    protected fun vx(px: Float) = (px - offX) / scale
-    protected fun vy(py: Float) = (py - offY) / scale
+    protected fun vx(px: Float) = (px - view.offX) / scale
+    protected fun vy(py: Float) = (py - view.offY) / scale
 
     protected fun shake(amount: Float) { if (amount > shake) shake = amount; shakeAt = SystemClock.uptimeMillis() }
 
     /** Pousse l'image du jeu à l'écran. */
     protected fun present(canvas: Canvas) {
-        val s = screen
-        var bmp = bitmap
-        if (bmp == null || bmp.width != s.w || bmp.height != s.h) { bmp = Bitmap.createBitmap(s.w, s.h, Bitmap.Config.ARGB_8888); bitmap = bmp }
-        bmp!!.setPixels(s.buf, 0, s.w, 0, 0, s.w, s.h)
         canvas.drawColor(Color.BLACK)
         var sx = 0; var sy = 0
         if (shake > 0f) {
@@ -80,9 +71,7 @@ internal abstract class DgView(ctx: Context, attrs: AttributeSet?) : View(ctx, a
                 sy = ((cos(now / 9.0) * k).roundToInt() * scale).toInt()
             }
         }
-        src.set(0, 0, s.w, s.h)
-        dst.set(offX + sx, offY + sy, offX + sx + (s.w * scale).roundToInt(), offY + sy + (s.h * scale).roundToInt())
-        canvas.drawBitmap(bmp, src, dst, paint)
+        presenter.draw(canvas, screen, view.offX + sx, view.offY + sy, scale)
     }
 
     // ── Petits outils d'interface communs ────────────────────────────────────────────────────
@@ -94,13 +83,13 @@ internal abstract class DgView(ctx: Context, attrs: AttributeSet?) : View(ctx, a
         val w = maxOf(minWidth, art.width(label) + 16)
         val x0 = when (align) { 1 -> x - w / 2; 2 -> x - w; else -> x }
         art.button(s, x0, y, w, height, face, enabled)
-        art.text(s, label, x0 + w / 2, y + (height - 9) / 2, if (enabled) SfPal.WHITE else SfPal.GREY, 1)
+        art.text(s, label, x0 + w / 2, y + (height - 9) / 2, if (enabled) PxPal.WHITE else PxPal.GREY, 1)
         if (enabled) buttons.add(Btn(x0, y, w, height, action))
         return w
     }
 
     /** Un bouton carré portant une icône de la planche. */
-    protected fun iconButton(icon: String, x: Int, y: Int, size: Int = 22, face: Int = SfPal.SLATE, action: () -> Unit) {
+    protected fun iconButton(icon: String, x: Int, y: Int, size: Int = 22, face: Int = PxPal.SLATE, action: () -> Unit) {
         val s = screen
         art.button(s, x, y, size, size, face)
         s.blitC(art.sprite(icon), x + size / 2f, y + size / 2f - 1f)
@@ -109,9 +98,10 @@ internal abstract class DgView(ctx: Context, attrs: AttributeSet?) : View(ctx, a
 
     companion object {
         const val SHORT_SIDE = 360
-        val GO = SfPal.of('e')
-        val CALM = SfPal.of('3')
-        val DANGER = SfPal.of('8')
-        val ACTION = SfPal.of('i')
+        private val FIT = PxFit.shortSide(SHORT_SIDE)
+        val GO = PxPal.of('e')
+        val CALM = PxPal.of('3')
+        val DANGER = PxPal.of('8')
+        val ACTION = PxPal.of('i')
     }
 }

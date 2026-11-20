@@ -1,6 +1,7 @@
 package com.Atom2Universe.app.games.roguelike
 
-import com.Atom2Universe.app.games.spacefight.SfScreen
+import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxScreen
 import com.Atom2Universe.app.games.survivor.SvPose
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -13,7 +14,7 @@ import java.io.File
  */
 class DgArtTest {
     private val art = DgArt { path -> File("src/main/assets/$path").takeIf { it.exists() }?.readText() ?: "" }
-    private val screen = SfScreen(360, 480)
+    private val screen = PxScreen(360, 480)
 
     @Test fun everyMonsterHasItsOwnAnimatedBody() {
         val pose = SvPose()
@@ -88,7 +89,7 @@ class DgArtTest {
         }
         val backdrop = DgBackdrop(art)
         for (place in DungeonBackdrop.entries) for ((w, h) in listOf(360 to 420, 640 to 250)) {
-            val wide = SfScreen(w, 480)
+            val wide = PxScreen(w, 480)
             backdrop.draw(wide, place, 30, h, h * 2 / 5, 7, 1.5f)
             assertTrue("$place : fond vide", (0 until w).any { wide.buf[(30 + h - 1) * w + it] != 0 })
         }
@@ -97,6 +98,6 @@ class DgArtTest {
     @Test fun pixelFontWritesTheDungeonTexts() {
         assertEquals("ÉTAGE 3 • CRYPTE", art.font.prepare(art.clean("Étage 3 · Crypte")))
         assertTrue(art.width("−12") > 0)
-        assertEquals(DgArt.snap(0xFFFFFFFF.toInt()), com.Atom2Universe.app.games.spacefight.SfPal.WHITE)
+        assertEquals(DgArt.snap(0xFFFFFFFF.toInt()), com.Atom2Universe.app.games.pixel.PxPal.WHITE)
     }
 }

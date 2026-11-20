@@ -7,13 +7,18 @@ import androidx.activity.OnBackPressedCallback
 import com.Atom2Universe.app.ThemedActivity
 import com.Atom2Universe.app.crypto.clicker.NeutrinoRepository
 import com.Atom2Universe.app.crypto.clicker.NeutrinoRewards
+import com.Atom2Universe.app.games.pixel.PxAudio
+import com.Atom2Universe.app.games.pixel.PxFit
+import com.Atom2Universe.app.games.pixel.PxFont
+import com.Atom2Universe.app.games.pixel.PxSheet
+import com.Atom2Universe.app.games.pixel.PxView
 import com.Atom2Universe.app.util.enableImmersiveMode
 import java.util.Locale
 
 /** Space Fight : l'activité ne fait que relier le jeu ([SfApp]) à Android — écran, son, textes, sauvegarde. */
 class SpaceFightActivity : ThemedActivity(), SfHost {
-    private lateinit var view: SpaceFightView
-    private val audio = SfAudio()
+    private lateinit var view: PxView<SfApp>
+    private val audio = PxAudio(SfChip(), "SpaceFight")
     private lateinit var texts: Array<String>
     private lateinit var locale: Locale
     private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
@@ -27,12 +32,12 @@ class SpaceFightActivity : ThemedActivity(), SfHost {
             val id = resources.getIdentifier("sf_" + SfText.entries[i].name.lowercase(Locale.ROOT), "string", packageName)
             if (id != 0) resources.getString(id) else SfText.entries[i].name
         }
-        val sheet = SfSprites(assets.open("spacefight/sprites.txt").bufferedReader().use { it.readText() })
-        val font = SfFont(assets.open("spacefight/font.txt").bufferedReader().use { it.readText() })
+        val sheet = PxSheet(assets.open("spacefight/sprites.txt").bufferedReader().use { it.readText() })
+        val font = PxFont.load(assets)
         val progress = load()
         audioChanged(progress)
-        view = SpaceFightView(this)
-        view.attach { height -> SfApp(SfArt(sheet), font, this, progress, height) }
+        view = PxView(this, "SpaceFight", PxFit.column(SfApp.W, 480))
+        view.attach { _, height -> SfApp(SfArt(sheet), font, this, progress, height) }
         setContentView(view)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = view.send { it.onBack() }

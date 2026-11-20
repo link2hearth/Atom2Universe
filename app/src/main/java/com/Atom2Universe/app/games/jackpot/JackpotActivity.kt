@@ -5,14 +5,17 @@ import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.OnBackPressedCallback
 import com.Atom2Universe.app.ThemedActivity
-import com.Atom2Universe.app.games.spacefight.SfFont
+import com.Atom2Universe.app.games.pixel.PxAudio
+import com.Atom2Universe.app.games.pixel.PxFit
+import com.Atom2Universe.app.games.pixel.PxFont
+import com.Atom2Universe.app.games.pixel.PxView
 import com.Atom2Universe.app.util.enableImmersiveMode
 import java.util.Locale
 
 /** Jackpot : l'activité ne fait que relier le jeu ([JpApp]) à Android — écran, son, textes, sauvegarde. */
 class JackpotActivity : ThemedActivity(), JpHost {
-    private lateinit var view: JackpotView
-    private val audio = JpAudio()
+    private lateinit var view: PxView<JpApp>
+    private val audio = PxAudio(JpChip(), "Jackpot")
     private lateinit var texts: Array<String>
     private lateinit var locale: Locale
     private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
@@ -26,11 +29,10 @@ class JackpotActivity : ThemedActivity(), JpHost {
             val id = resources.getIdentifier("jp_" + JpText.entries[i].name.lowercase(Locale.ROOT), "string", packageName)
             if (id != 0) resources.getString(id) else JpText.entries[i].name
         }
-        // La police est celle de Space Fight : les jeux en pixel art partagent le même moteur d'image.
-        val font = SfFont(assets.open("spacefight/font.txt").bufferedReader().use { it.readText() })
+        val font = PxFont.load(assets)
         val progress = load()
         audioChanged(progress)
-        view = JackpotView(this)
+        view = PxView(this, "Jackpot", PxFit.board(Jp.W, Jp.MIN_H))
         view.attach { width, height -> JpApp(font, this, progress, width, height) }
         setContentView(view)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

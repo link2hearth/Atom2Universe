@@ -1,5 +1,7 @@
 package com.Atom2Universe.app.games.spacefight
 
+import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxSprite
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -45,7 +47,7 @@ class SfSky(seed: Int) {
     private fun tone(ramp: String, v: Float, x: Int, y: Int): Int {
         val f = v.coerceIn(0f, .999f) * (ramp.length - 1)
         val i = f.toInt()
-        return SfPal.of(ramp[if (f - i > bayer(x, y)) i + 1 else i])
+        return PxPal.of(ramp[if (f - i > bayer(x, y)) i + 1 else i])
     }
 
     private fun <T> pick(vararg options: T): T = options[rnd.nextInt(options.size)]
@@ -53,7 +55,7 @@ class SfSky(seed: Int) {
     // ── Planètes ──────────────────────────────────────────────────────────────────────────────
 
     /** Une planète de rayon [r]. [kind] : [ROCKY], [GAS], [LAVA], [ICE] ou [MOON]. */
-    fun planet(kind: Int, r: Int): SfSprite {
+    fun planet(kind: Int, r: Int): PxSprite {
         val salt = rnd.nextInt(900)
         val ringed = (kind == GAS && rnd.nextInt(5) < 3) || (kind == ICE && rnd.nextInt(3) == 0) || (kind == ROCKY && rnd.nextInt(6) == 0)
         val outer = if (ringed) r * (1.7f + rnd.nextFloat() * .5f) else 0f
@@ -90,7 +92,7 @@ class SfSky(seed: Int) {
                     val cloud = clouds && fbm(u + 40f, v * 1.7f, r * .5f, salt + 3) > .62f
                     val cap = abs(ny) > .82f + (h - .5f) * .35f
                     when {
-                        dark -> SfPal.BLACK
+                        dark -> PxPal.BLACK
                         cap || cloud -> tone("3456", lit * .9f, x, y)
                         h > .52f -> tone(rampB, lit * .85f, x, y)
                         else -> tone(rampA, lit * .8f, x, y)
@@ -101,7 +103,7 @@ class SfSky(seed: Int) {
                     val i = floor(b + 100f).toInt()
                     val spot = ((nx - spotX) / .3f).let { it * it } + ((ny - spotY) / .13f).let { it * it } < 1f
                     when {
-                        dark -> SfPal.BLACK
+                        dark -> PxPal.BLACK
                         spot -> tone(rampB, lit * .95f, x, y)
                         else -> tone(if (i % 3 == 0) rampB else rampA, lit * (.6f + .14f * (i * 7 % 3)), x, y)
                     }
@@ -109,8 +111,8 @@ class SfSky(seed: Int) {
                 ICE -> {
                     val h = fbm(u, v, r * .7f, salt)
                     when {
-                        dark -> SfPal.BLACK
-                        abs(h - .5f) < .018f -> SfPal.WHITE
+                        dark -> PxPal.BLACK
+                        abs(h - .5f) < .018f -> PxPal.WHITE
                         else -> tone(if (h > .56f) rampB else rampA, lit * .85f, x, y)
                     }
                 }
@@ -120,22 +122,22 @@ class SfSky(seed: Int) {
                         val q = sqrt((nx - cx) * (nx - cx) + (ny - cy) * (ny - cy))
                         if (q < cr) m -= .22f else if (q < cr + .05f && (nx - cx) + (ny - cy) > 0f) m += .2f
                     }
-                    if (dark) SfPal.BLACK else tone(rampA, lit * .8f + m, x, y)
+                    if (dark) PxPal.BLACK else tone(rampA, lit * .8f + m, x, y)
                 }
                 else -> {
                     // Planète de lave : croûte sombre, failles qui luisent même côté nuit.
                     val c = abs(fbm(u, v, r * .6f, salt) - .5f)
                     when {
-                        c < .014f -> SfPal.of(rampB[if (dark) 0 else 2])
-                        c < .034f && !dark -> SfPal.of(rampB[if (lit > .5f) 1 else 0])
-                        dark -> SfPal.BLACK
+                        c < .014f -> PxPal.of(rampB[if (dark) 0 else 2])
+                        c < .034f && !dark -> PxPal.of(rampB[if (lit > .5f) 1 else 0])
+                        dark -> PxPal.BLACK
                         else -> tone(rampA, lit * .75f, x, y)
                     }
                 }
             }
         }
         if (ringed) ring(px, size, half, r, outer, tilt, flat, ringRamp, salt, true)
-        return SfSprite(size, size, px)
+        return PxSprite(size, size, px)
     }
 
     /** Des anneaux tramés : la moitié arrière passe derrière la planète, l'avant devant. */
@@ -159,14 +161,14 @@ class SfSky(seed: Int) {
     // ── Station de combat ─────────────────────────────────────────────────────────────────────
 
     /** Une lune d'acier : tranchée à l'équateur, grande parabole, hublots. [broken] : il en manque un morceau. */
-    fun station(r: Int, broken: Boolean): SfSprite {
+    fun station(r: Int, broken: Boolean): PxSprite {
         val salt = rnd.nextInt(900)
         val size = 2 * r + 3; val half = r + 1
         val px = IntArray(size * size)
         val ramp = pick("1234", "1234", "2345", "0123")
         val dishX = pick(-.38f, .36f); val dishY = -.4f; val dishR = .25f + rnd.nextFloat() * .06f
         val trench = .05f + rnd.nextFloat() * .06f
-        val lamp = pick(SfPal.YELLOW, SfPal.CYAN, SfPal.FLAME)
+        val lamp = pick(PxPal.YELLOW, PxPal.CYAN, PxPal.FLAME)
         for (dy in -r..r) for (dx in -r..r) {
             val d2 = dx * dx + dy * dy; if (d2 > r * r) continue
             val x = half + dx; val y = half + dy
@@ -176,7 +178,7 @@ class SfSky(seed: Int) {
                 val f = fbm(dx.toFloat(), dy.toFloat(), r * .4f, salt)
                 if (bite > .1f && f > .5f) {
                     // Le chantier : il reste la charpente, un quadrillage de poutres.
-                    if (f < .6f && (x % 4 == 0 || y % 4 == 0)) px[y * size + x] = SfPal.of(ramp[1])
+                    if (f < .6f && (x % 4 == 0 || y % 4 == 0)) px[y * size + x] = PxPal.of(ramp[1])
                     continue
                 }
             }
@@ -184,12 +186,12 @@ class SfSky(seed: Int) {
             val q = sqrt((nx - dishX) * (nx - dishX) + (ny - dishY) * (ny - dishY)) / dishR
             val window = hash(x, y, salt) < .035f && y % 3 == 0
             px[y * size + x] = when {
-                q < .16f -> SfPal.BLACK
+                q < .16f -> PxPal.BLACK
                 q < .86f -> tone(ramp, (1f - lit) * .7f, x, y)
                 q < 1f -> tone(ramp, lit + .2f, x, y)
-                abs(ny - trench) < .035f -> SfPal.of(ramp[0])
+                abs(ny - trench) < .035f -> PxPal.of(ramp[0])
                 window && lit < .45f -> lamp
-                lit < .05f -> SfPal.of(ramp[0])
+                lit < .05f -> PxPal.of(ramp[0])
                 else -> {
                     // Plaques : une rangée sur deux un peu plus sombre, joints verticaux décalés.
                     val row = floor((ny + 1f) * 5.5f).toInt()
@@ -199,13 +201,13 @@ class SfSky(seed: Int) {
                 }
             }
         }
-        return SfSprite(size, size, px)
+        return PxSprite(size, size, px)
     }
 
     // ── Lointains ─────────────────────────────────────────────────────────────────────────────
 
     /** Une galaxie spirale vue de biais, toute en trame. */
-    fun galaxy(radius: Int): SfSprite {
+    fun galaxy(radius: Int): PxSprite {
         val size = 2 * radius + 1
         val px = IntArray(size * size)
         val ramp = pick("lmn", "hij", "tuv", "7mn", "23j")
@@ -219,13 +221,13 @@ class SfSky(seed: Int) {
             val arm = .5f + .5f * cos(2f * atan2(yr, xr) + d * twist + phase)
             val dens = (1f - d).pow(1.3f) * (.2f + .8f * arm) + if (d < .2f) .7f else 0f
             if (dens * 1.5f < bayer(x, y) + .12f) continue
-            px[y * size + x] = when { d < .1f -> SfPal.CREAM; dens > .7f -> SfPal.of(ramp[2]); dens > .35f -> SfPal.of(ramp[1]); else -> SfPal.of(ramp[0]) }
+            px[y * size + x] = when { d < .1f -> PxPal.CREAM; dens > .7f -> PxPal.of(ramp[2]); dens > .35f -> PxPal.of(ramp[1]); else -> PxPal.of(ramp[0]) }
         }
-        return SfSprite(size, size, px)
+        return PxSprite(size, size, px)
     }
 
     /** Une étoile proche : un cœur blanc, un halo tramé et quatre aigrettes. */
-    fun star(r: Int): SfSprite {
+    fun star(r: Int): PxSprite {
         val reach = r * 3; val size = 2 * reach + 1
         val px = IntArray(size * size)
         val ramp = pick("hik", "tuv", "lmo", "78a")
@@ -233,18 +235,18 @@ class SfSky(seed: Int) {
             val dx = x - reach; val dy = y - reach
             val d = sqrt((dx * dx + dy * dy).toFloat())
             px[y * size + x] = when {
-                d < r * .6f -> SfPal.WHITE
-                d < r -> SfPal.of(ramp[2])
-                d < r * 2.2f && ((1f - (d - r) / (r * 1.2f)).let { it * it }) > bayer(x, y) -> SfPal.of(ramp[if (d < r * 1.5f) 1 else 0])
-                (dx == 0 || dy == 0) && (dx + dy) % 2 == 0 -> SfPal.of(ramp[0])
+                d < r * .6f -> PxPal.WHITE
+                d < r -> PxPal.of(ramp[2])
+                d < r * 2.2f && ((1f - (d - r) / (r * 1.2f)).let { it * it }) > bayer(x, y) -> PxPal.of(ramp[if (d < r * 1.5f) 1 else 0])
+                (dx == 0 || dy == 0) && (dx + dy) % 2 == 0 -> PxPal.of(ramp[0])
                 else -> 0
             }
         }
-        return SfSprite(size, size, px)
+        return PxSprite(size, size, px)
     }
 
     /** Un caillou sombre qui dérive au loin. */
-    fun rock(radius: Int): SfSprite {
+    fun rock(radius: Int): PxSprite {
         val lobes = FloatArray(10) { .7f + rnd.nextFloat() * .38f }
         val size = radius * 2 + 3
         val px = IntArray(size * size)
@@ -260,7 +262,7 @@ class SfSky(seed: Int) {
             val light = .5f - (dx + dy) / (2.2f * radius) + (hash(x / 2, y / 2, radius) - .5f) * .3f
             px[y * size + x] = tone(ramp, light, x, y)
         }
-        return SfSprite(size, size, px)
+        return PxSprite(size, size, px)
     }
 
     companion object {

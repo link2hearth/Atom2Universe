@@ -1,7 +1,7 @@
 package com.Atom2Universe.app.games.particules
 
-import com.Atom2Universe.app.games.spacefight.SfPal
-import com.Atom2Universe.app.games.spacefight.SfScreen
+import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxScreen
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.min
@@ -166,7 +166,7 @@ class PaPaddle(private var baseY: Float = Pa.PAD_Y) {
      * Dessine la raquette. Son socle montre les trois fioles : [fills] dit où en est chacune
      * (0 à 1) et [colors] sa couleur.
      */
-    fun draw(s: SfScreen, ox: Int, oy: Int, fills: FloatArray, colors: IntArray, full: Boolean, wide: Boolean, frame: Int) {
+    fun draw(s: PxScreen, ox: Int, oy: Int, fills: FloatArray, colors: IntArray, full: Boolean, wide: Boolean, frame: Int) {
         val bot = bottom.roundToInt()
         val o = kind.ordinal
         val blink = frame and 1 == 0
@@ -179,14 +179,14 @@ class PaPaddle(private var baseY: Float = Pa.PAD_Y) {
             val lit = fills[seg] > 0f && (i - segStart) < segLen * fills[seg]
             for (y in top..bot) {
                 val c = when {
-                    edge || y == bot -> SfPal.BLACK
-                    y == top -> if (full && blink) SfPal.YELLOW else if (kind == PaPad.LIQUID && ((i + frame) and 3) == 0) SfPal.CYAN else TOP[o]
+                    edge || y == bot -> PxPal.BLACK
+                    y == top -> if (full && blink) PxPal.YELLOW else if (kind == PaPad.LIQUID && ((i + frame) and 3) == 0) PxPal.CYAN else TOP[o]
                     y == top + 1 -> SECOND[o]
-                    y >= bot - 3 && i == segStart && seg > 0 -> SfPal.BLACK
-                    y >= bot - 3 && lit -> if (full && blink) SfPal.WHITE else colors[seg]
-                    y >= bot - 3 -> SfPal.SLATE
-                    wide -> SfPal.LIME
-                    tip -> SfPal.RED
+                    y >= bot - 3 && i == segStart && seg > 0 -> PxPal.BLACK
+                    y >= bot - 3 && lit -> if (full && blink) PxPal.WHITE else colors[seg]
+                    y >= bot - 3 -> PxPal.SLATE
+                    wide -> PxPal.LIME
+                    tip -> PxPal.RED
                     else -> BODY[o]
                 }
                 s.px(ox + left + i, oy + y, c)
@@ -199,15 +199,15 @@ class PaPaddle(private var baseY: Float = Pa.PAD_Y) {
         const val MAX_COLS = 128
         /** Nombre de segments des profils courbes. */
         const val CURVE = 16
-        private val TOP = intArrayOf(SfPal.WHITE, SfPal.PALE, SfPal.WHITE, SfPal.CREAM, SfPal.WHITE, SfPal.WHITE)
-        private val SECOND = intArrayOf(SfPal.PALE, SfPal.GREY, SfPal.PALE, SfPal.YELLOW, SfPal.AQUA, SfPal.CYAN)
+        private val TOP = intArrayOf(PxPal.WHITE, PxPal.PALE, PxPal.WHITE, PxPal.CREAM, PxPal.WHITE, PxPal.WHITE)
+        private val SECOND = intArrayOf(PxPal.PALE, PxPal.GREY, PxPal.PALE, PxPal.YELLOW, PxPal.AQUA, PxPal.CYAN)
         private val scratch by lazy { PaPaddle() }
         private val NO_FILL = FloatArray(3)
         private val NO_COLOR = IntArray(3)
-        private val BODY = intArrayOf(SfPal.GREY, SfPal.STEEL, SfPal.GREY, SfPal.ORANGE, SfPal.TEAL, SfPal.SKY)
+        private val BODY = intArrayOf(PxPal.GREY, PxPal.STEEL, PxPal.GREY, PxPal.ORANGE, PxPal.TEAL, PxPal.SKY)
 
         /** La silhouette d'une raquette, en petit, pour les menus : centrée sur [cx], dessus en [y]. */
-        fun icon(s: SfScreen, kind: PaPad, cx: Int, y: Int) {
+        fun icon(s: PxScreen, kind: PaPad, cx: Int, y: Int) {
             val p = scratch
             p.baseY = y.toFloat(); p.kind = kind; p.x = cx.toFloat(); p.half = 16f; p.lean = 0f
             p.build()

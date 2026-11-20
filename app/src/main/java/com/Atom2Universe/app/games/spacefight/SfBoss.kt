@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.spacefight
 
+import com.Atom2Universe.app.games.pixel.PxPal
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.max
@@ -43,7 +44,7 @@ class SfBrain(private val def: SfBossDef) {
         if (target != phase) {
             phase = target; atk = 0; atkT = 0f; rest = 1.5f; emitT.fill(0f); shots.fill(0)
             w.cancelBullets(true)
-            w.boom(e.x - e.hw * .5f, e.y, 22f); w.boom(e.x + e.hw * .5f, e.y, 22f); w.debris(e.x, e.y, 30, SfPal.ORANGE)
+            w.boom(e.x - e.hw * .5f, e.y, 22f); w.boom(e.x + e.hw * .5f, e.y, 22f); w.debris(e.x, e.y, 30, PxPal.ORANGE)
             w.out.sfx(Sfx.BOOM_L)
         }
         val ph = def.phases[phase]

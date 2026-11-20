@@ -1,5 +1,8 @@
 package com.Atom2Universe.app.games.spacefight
 
+import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxScreen
+import com.Atom2Universe.app.games.pixel.PxSprite
 import kotlin.random.Random
 
 /** Les décors : chacun donne son ambiance et ses couleurs à une mission. */
@@ -23,7 +26,7 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
     private val starLayer = IntArray(STARS) { if (it % 6 == 0) 2 else if (it % 3 == 0) 1 else 0 }
     private val lattice = FloatArray(4096) { rnd.nextFloat() }
     // Les astres sont des objets à part : chacun passe à son allure, les plus petits (lointains) derrière.
-    private class Body(val sprite: SfSprite, var x: Float, var y: Float, val vx: Float, val vy: Float, val gap: Float)
+    private class Body(val sprite: PxSprite, var x: Float, var y: Float, val vx: Float, val vy: Float, val gap: Float)
     private val bodies = ArrayList<Body>()
     // Étoiles filantes : un trait bref, de temps en temps, parfois en pluie.
     private val shootX = FloatArray(6); private val shootY = FloatArray(6); private val shootT = FloatArray(6)
@@ -64,7 +67,7 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
         }
     }
 
-    fun draw(s: SfScreen) {
+    fun draw(s: PxScreen) {
         // La bande et l'écran ont la même largeur : deux copies de bloc suffisent, de part et d'autre du raccord.
         val top = (TILE - scroll.toInt()) % TILE
         val first = minOf(s.h, TILE - top)
@@ -73,25 +76,25 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
         if (scene.ground) return
         stars(s, false)
         if (scene == SfScene.STORM && boltT > 0f) {
-            val c = if (boltT > .15f) SfPal.GREY else SfPal.STEEL
-            for (k in 0 until boltX.size - 1) { s.line(boltX[k], boltY[k], boltX[k + 1], boltY[k + 1], c); s.line(boltX[k] + 1, boltY[k], boltX[k + 1] + 1, boltY[k + 1], SfPal.SLATE) }
+            val c = if (boltT > .15f) PxPal.GREY else PxPal.STEEL
+            for (k in 0 until boltX.size - 1) { s.line(boltX[k], boltY[k], boltX[k + 1], boltY[k + 1], c); s.line(boltX[k] + 1, boltY[k], boltX[k + 1] + 1, boltY[k + 1], PxPal.SLATE) }
         }
         for (k in 0 until bodies.size) { val b = bodies[k]; if (b.y - b.sprite.h / 2 < s.h && b.y + b.sprite.h / 2 > 0) s.blitC(b.sprite, b.x, b.y) }
         for (i in shootT.indices) if (shootT[i] > 0f && shootT[i] < 1.4f) {
             val x = shootX[i].toInt(); val y = shootY[i].toInt()
-            for (k in 0 until 9) s.px(x + k * 4 / 7, y - k, if (k < 2) SfPal.WHITE else if (k < 5) SfPal.PALE else SfPal.STEEL)
+            for (k in 0 until 9) s.px(x + k * 4 / 7, y - k, if (k < 2) PxPal.WHITE else if (k < 5) PxPal.PALE else PxPal.STEEL)
         }
         stars(s, true)
     }
 
     /** Les étoiles lointaines passent derrière les astres, la poussière proche devant. */
-    private fun stars(s: SfScreen, near: Boolean) {
+    private fun stars(s: PxScreen, near: Boolean) {
         for (i in 0 until STARS) {
             val layer = starLayer[i]
             if ((layer == 2) != near) continue
             val y = starY[i].toInt(); if (y >= s.h) continue
             s.px(starX[i], y, STAR_COLOR[layer])
-            if (layer == 2 && i % 12 == 0) { s.px(starX[i] - 1, y, SfPal.STEEL); s.px(starX[i] + 1, y, SfPal.STEEL); s.px(starX[i], y - 1, SfPal.STEEL); s.px(starX[i], y + 1, SfPal.STEEL) }
+            if (layer == 2 && i % 12 == 0) { s.px(starX[i] - 1, y, PxPal.STEEL); s.px(starX[i] + 1, y, PxPal.STEEL); s.px(starX[i], y - 1, PxPal.STEEL); s.px(starX[i], y + 1, PxPal.STEEL) }
         }
     }
 
@@ -122,7 +125,7 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
     private fun ramp(colors: String, v: Float, x: Int, y: Int): Int {
         val f = (v.coerceIn(0f, .999f)) * (colors.length - 1)
         val i = f.toInt()
-        return SfPal.of(colors[if (f - i > bayer(x, y)) i + 1 else i])
+        return PxPal.of(colors[if (f - i > bayer(x, y)) i + 1 else i])
     }
 
     private fun paint(seed: Int) {
@@ -137,7 +140,7 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
             SfScene.CORE -> { nebula("0077", .44f, 2.6f); grid() }
             SfScene.STORM -> { nebula("011h", .46f, 2.6f); dust("12h") }
             SfScene.NEST -> { nebula("01p7", .45f, 2.3f); dust("7p1") }
-            SfScene.GATE -> { nebula("001t", .5f, 2.5f); grid(SfPal.of('t'), 64) }
+            SfScene.GATE -> { nebula("001t", .5f, 2.5f); grid(PxPal.of('t'), 64) }
             SfScene.ABYSS -> { nebula("001l", .42f, 2.2f); dust("l12") }
         }
         if (!scene.ground) populate(SfSky(seed * 31 + scene.ordinal))
@@ -146,7 +149,7 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
     /** Peuple le ciel : un grand astre visible d'entrée, puis d'autres qui se relaient tout au long de la mission. */
     private fun populate(sky: SfSky) {
         fun size(r: Int) = (r * (.8f + rnd.nextFloat() * .4f)).toInt()
-        fun add(sprite: SfSprite, first: Boolean = false) {
+        fun add(sprite: PxSprite, first: Boolean = false) {
             val big = sprite.h
             val vy = when { big > 110 -> 7.5f; big > 60 -> 5.5f; else -> 3.6f }
             val gap = 250f + rnd.nextFloat() * 500f
@@ -187,12 +190,12 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
     }
 
     /** Une abscisse pour un astre qui entre : les gros débordent volontiers du cadre. */
-    private fun place(sprite: SfSprite): Float = if (sprite.w > 90) rnd.nextFloat() * w else 24f + rnd.nextFloat() * (w - 48f)
+    private fun place(sprite: PxSprite): Float = if (sprite.w > 90) rnd.nextFloat() * w else 24f + rnd.nextFloat() * (w - 48f)
 
     private fun nebula(colors: String, floor: Float, gain: Float) {
         for (y in 0 until TILE) for (x in 0 until w) {
             val v = (fbm(x, y, 3) - floor) * gain
-            tile[y * w + x] = if (v <= 0f) SfPal.of(colors[0]) else ramp(colors, v, x, y)
+            tile[y * w + x] = if (v <= 0f) PxPal.of(colors[0]) else ramp(colors, v, x, y)
         }
     }
 
@@ -201,11 +204,11 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
         repeat(140) {
             val x = r.nextInt(w); val y = r.nextInt(TILE); val size = 1 + r.nextInt(3)
             for (dy in 0 until size) for (dx in 0 until size + r.nextInt(2))
-                if (x + dx < w) tile[((y + dy) % TILE) * w + x + dx] = SfPal.of(colors[if (dy == 0) 1 else 0].takeIf { size > 1 } ?: colors[2])
+                if (x + dx < w) tile[((y + dy) % TILE) * w + x + dx] = PxPal.of(colors[if (dy == 0) 1 else 0].takeIf { size > 1 } ?: colors[2])
         }
     }
 
-    private fun grid(color: Int = SfPal.MAROON, step: Int = 32) {
+    private fun grid(color: Int = PxPal.MAROON, step: Int = 32) {
         for (y in 0 until TILE) for (x in 0 until w) {
             if ((y % step == 0 || x % step == 12) && (x + y) % 2 == 0) tile[y * w + x] = color
         }
@@ -224,7 +227,7 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
                 h < .68f -> if (slope > .004f) 't' else 'd'
                 else -> if (slope > .006f) '2' else if (slope < -.006f) '4' else '3'
             }
-            tile[y * w + x] = SfPal.of(c)
+            tile[y * w + x] = PxPal.of(c)
         }
     }
 
@@ -232,20 +235,20 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
     private fun hull(seed: Int) {
         val r = Random(seed)
         val p = 32
-        for (y in 0 until TILE) for (x in 0 until w) tile[y * w + x] = SfPal.SLATE
+        for (y in 0 until TILE) for (x in 0 until w) tile[y * w + x] = PxPal.SLATE
         for (py in 0 until TILE / p) for (px in 0..w / p) {
             val x0 = px * p - 8; val y0 = py * p
             val kind = r.nextInt(10)
-            val base = when { kind < 2 -> SfPal.NAVY; kind < 5 -> SfPal.STEEL; else -> SfPal.SLATE }
+            val base = when { kind < 2 -> PxPal.NAVY; kind < 5 -> PxPal.STEEL; else -> PxPal.SLATE }
             for (y in 0 until p) for (x in 0 until p) {
                 val gx = x0 + x; if (gx !in 0 until w) continue
                 val c = when {
-                    x == 0 || y == 0 -> SfPal.BLACK
-                    x == 1 || y == 1 -> if (base == SfPal.NAVY) SfPal.SLATE else SfPal.GREY
-                    x == p - 1 || y == p - 1 -> SfPal.NAVY
-                    kind == 5 && y in 8..23 && x in 6..25 && y % 3 == 0 -> SfPal.NAVY
-                    kind == 6 && (x == 6 || x == 25) && (y == 6 || y == 25) -> SfPal.PALE
-                    kind == 7 && x in 13..18 && y in 13..18 -> if (x == 13 || y == 13) SfPal.FLAME else SfPal.MAROON
+                    x == 0 || y == 0 -> PxPal.BLACK
+                    x == 1 || y == 1 -> if (base == PxPal.NAVY) PxPal.SLATE else PxPal.GREY
+                    x == p - 1 || y == p - 1 -> PxPal.NAVY
+                    kind == 5 && y in 8..23 && x in 6..25 && y % 3 == 0 -> PxPal.NAVY
+                    kind == 6 && (x == 6 || x == 25) && (y == 6 || y == 25) -> PxPal.PALE
+                    kind == 7 && x in 13..18 && y in 13..18 -> if (x == 13 || y == 13) PxPal.FLAME else PxPal.MAROON
                     else -> base
                 }
                 tile[(y0 + y) * w + gx] = c
@@ -253,7 +256,7 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
         }
         // Deux tranchées longitudinales, comme une colonne vertébrale.
         for (y in 0 until TILE) for (x in intArrayOf(86, 262)) for (dx in 0 until 12)
-            tile[y * w + x + dx] = if (dx == 0 || dx == 11) SfPal.BLACK else if (y % 16 < 2) SfPal.STEEL else SfPal.NAVY
+            tile[y * w + x + dx] = if (dx == 0 || dx == 11) PxPal.BLACK else if (y % 16 < 2) PxPal.STEEL else PxPal.NAVY
     }
 
     private companion object {
@@ -261,7 +264,7 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
         const val STARS = 110
         const val FIELD = 820f
         val STAR_SPEED = floatArrayOf(14f, 30f, 62f)
-        val STAR_COLOR = intArrayOf(SfPal.STEEL, SfPal.GREY, SfPal.WHITE)
+        val STAR_COLOR = intArrayOf(PxPal.STEEL, PxPal.GREY, PxPal.WHITE)
         val BAYER = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5)
     }
 }

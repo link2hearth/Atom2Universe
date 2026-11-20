@@ -1,11 +1,10 @@
 package com.Atom2Universe.app.games.roguelike
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.RectF
-import com.Atom2Universe.app.games.spacefight.SfScreen
+import com.Atom2Universe.app.games.pixel.PxScreen
+import com.Atom2Universe.app.games.pixel.PxTile
 import com.Atom2Universe.app.games.survivor.SvPose
 import com.Atom2Universe.app.hub.CachedHubArtworkDrawable
 
@@ -15,9 +14,7 @@ import com.Atom2Universe.app.hub.CachedHubArtworkDrawable
  */
 class DungeonHubTileDrawable(context: Context) : CachedHubArtworkDrawable() {
     private val app = context.applicationContext
-    private val paint = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
     private val shade = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val dst = RectF()
 
     override fun render(canvas: Canvas, w: Float, h: Float) {
         if (w <= 0f || h <= 0f) return
@@ -26,7 +23,7 @@ class DungeonHubTileDrawable(context: Context) : CachedHubArtworkDrawable() {
         val tile = DgGround.TILE
         val sh = 116
         val sw = (sh * w / h).toInt().coerceIn(tile, 600)
-        val s = SfScreen(sw, sh)
+        val s = PxScreen(sw, sh)
         val ground = DgGround.of(DungeonTheme.DUNGEON)
         var x = 0
         while (x < sw) {
@@ -49,11 +46,7 @@ class DungeonHubTileDrawable(context: Context) : CachedHubArtworkDrawable() {
         art.creature(s, art.body(MonsterType.SKELETON, 2), cx - gap, foot, pose, false)
         art.shadow(s, cx + gap, foot, 12f)
         art.hero(s, art.HeroLook(champion(), 2), cx + gap, foot, DgArt.HeroPose.IDLE, 0f, 0f, true)
-        val bitmap = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888)
-        bitmap.setPixels(s.buf, 0, sw, 0, 0, sw, sh)
-        dst.set(0f, 0f, w, h)
-        canvas.drawBitmap(bitmap, null, dst, paint)
-        bitmap.recycle()
+        PxTile.draw(canvas, s, w, h)
         // Assombrit la bande de titre comme les autres tuiles illustrées du hub.
         shade.shader = android.graphics.LinearGradient(0f, h * .6f, 0f, h,
             0x00101820, 0xD9101820.toInt(), android.graphics.Shader.TileMode.CLAMP)

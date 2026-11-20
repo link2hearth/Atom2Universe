@@ -7,14 +7,17 @@ import androidx.activity.OnBackPressedCallback
 import com.Atom2Universe.app.ThemedActivity
 import com.Atom2Universe.app.crypto.clicker.NeutrinoRepository
 import com.Atom2Universe.app.crypto.clicker.NeutrinoRewards
-import com.Atom2Universe.app.games.spacefight.SfFont
+import com.Atom2Universe.app.games.pixel.PxAudio
+import com.Atom2Universe.app.games.pixel.PxFit
+import com.Atom2Universe.app.games.pixel.PxFont
+import com.Atom2Universe.app.games.pixel.PxView
 import com.Atom2Universe.app.util.enableImmersiveMode
 import java.util.Locale
 
 /** Survivor : l'activité ne fait que relier le jeu ([SvApp]) à Android — écran, son, textes, sauvegarde. */
 class SurvivorActivity : ThemedActivity(), SvHost {
-    private lateinit var view: SurvivorView
-    private val audio = SvAudio()
+    private lateinit var view: PxView<SvApp>
+    private val audio = PxAudio(SvChip(), "Survivor")
     private lateinit var texts: Array<String>
     private lateinit var locale: Locale
     private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
@@ -29,11 +32,10 @@ class SurvivorActivity : ThemedActivity(), SvHost {
             if (id != 0) resources.getString(id) else SvText.entries[i].name
         }
         val art = SvArt.load { name -> assets.open(name).bufferedReader().use { it.readText() } }
-        // La police est celle de Space Fight : les deux jeux partagent le même moteur d'image.
-        val font = SfFont(assets.open("spacefight/font.txt").bufferedReader().use { it.readText() })
+        val font = PxFont.load(assets)
         val progress = load()
         audioChanged(progress)
-        view = SurvivorView(this)
+        view = PxView(this, "Survivor", PxFit.shortSide(360))
         view.attach { width, height -> SvApp(art, font, this, progress, width, height) }
         setContentView(view)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {

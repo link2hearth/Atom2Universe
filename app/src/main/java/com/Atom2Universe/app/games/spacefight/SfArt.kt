@@ -1,5 +1,8 @@
 package com.Atom2Universe.app.games.spacefight
 
+import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxSheet
+import com.Atom2Universe.app.games.pixel.PxSprite
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -10,18 +13,18 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 /** Toutes les images du jeu, prêtes à l'emploi : celles de la planche et celles qui se calculent. */
-class SfArt(val sheet: SfSprites) {
+class SfArt(val sheet: PxSheet) {
     // Le vaisseau du joueur : une coque (sa forme) et une livrée (ses couleurs), choisies au hangar.
     // Une livrée animée a plusieurs jeux d'images qui se relaient.
-    private var frames: Array<Array<SfSprite>> = arrayOf(Array(5) { sheet["player${it + 1}"] })
+    private var frames: Array<Array<PxSprite>> = arrayOf(Array(5) { sheet["player${it + 1}"] })
     private var hull = 0
-    private val previews = HashMap<Int, SfSprite>()
+    private val previews = HashMap<Int, PxSprite>()
 
     /** Le vaisseau du plus nu (arme au niveau 1) au plus armé (niveau 5). */
-    val ship: Array<SfSprite> get() = frames[0]
+    val ship: Array<PxSprite> get() = frames[0]
 
     /** L'image du vaisseau pour un niveau d'arme, à l'instant [t] (les livrées animées changent de teinte). */
-    fun shipAt(power: Int, t: Float): SfSprite = frames[if (frames.size == 1) 0 else (t * 8f).toInt().mod(frames.size)][power - 1]
+    fun shipAt(power: Int, t: Float): PxSprite = frames[if (frames.size == 1) 0 else (t * 8f).toInt().mod(frames.size)][power - 1]
 
     /** Écart des réacteurs de nacelle par rapport à l'axe, 0 si ce niveau n'en a pas. */
     fun pods(power: Int): Int = HULLS[hull].pods[power - 1]
@@ -37,7 +40,7 @@ class SfArt(val sheet: SfSprites) {
     }
 
     /** Une coque dans une livrée, à sa plus belle taille, pour la vitrine du hangar. */
-    fun preview(hullIndex: Int, skinIndex: Int, t: Float): SfSprite {
+    fun preview(hullIndex: Int, skinIndex: Int, t: Float): PxSprite {
         val k = SKINS[skinIndex]
         val c = if (k.rainbow) (t * 8f).toInt().mod(RAINBOW.size) else 0
         return previews.getOrPut(hullIndex * 1000 + skinIndex * 10 + c) {
@@ -45,11 +48,11 @@ class SfArt(val sheet: SfSprites) {
         }
     }
 
-    val player: SfSprite get() = ship[2]
+    val player: PxSprite get() = ship[2]
     /** Le peuple de la mission en cours : suffixe des sprites d'ennemis (« _steam »…), « * » pour un mélange. */
     var faction = ""
 
-    fun foe(name: String, salt: Int): SfSprite? {
+    fun foe(name: String, salt: Int): PxSprite? {
         val f = if (faction == "*") FACTIONS[salt % FACTIONS.size] else faction
         return sheet.find(name + f) ?: sheet.find(name)
     }
@@ -68,10 +71,10 @@ class SfArt(val sheet: SfSprites) {
     val iconBomb = sheet["icon_bomb"]
 
     /** Les petites icônes des huit armes (5 × 5), blanches sur rien : affichage et gemmes. */
-    val weaponIcons: Array<SfSprite> = Array(SfWorld.WEAPONS) { icon(ICONS[it], SfPal.WHITE, SfPal.BLACK) }
+    val weaponIcons: Array<PxSprite> = Array(SfWorld.WEAPONS) { icon(ICONS[it], PxPal.WHITE, PxPal.BLACK) }
 
     /** Les gemmes d'escadrille : un losange taillé dans la couleur de l'arme, son icône au centre. */
-    val gems: Array<SfSprite> = Array(SfWorld.WEAPONS) { gem(GEM_RAMPS[it], ICONS[it]) }
+    val gems: Array<PxSprite> = Array(SfWorld.WEAPONS) { gem(GEM_RAMPS[it], ICONS[it]) }
 
     /** Le cœur du prisme : un losange blanc cerclé de violet, qui scintille. */
     val prismCore = arrayOf(diamond(3, "lmn6"), diamond(3, "mno6"))
@@ -79,16 +82,16 @@ class SfArt(val sheet: SfSprites) {
     /** L'étoile de nova : une croix dorée qui tourne d'un huitième de tour à chaque image. */
     val novaStar = arrayOf(star(false), star(true))
 
-    private val rims = java.util.IdentityHashMap<SfSprite, Array<SfSprite?>>()
+    private val rims = java.util.IdentityHashMap<PxSprite, Array<PxSprite?>>()
 
     /** Le même dessin, son liseré noir repeint de la couleur de l'arme [weapon]. */
-    fun rim(s: SfSprite, weapon: Int): SfSprite {
+    fun rim(s: PxSprite, weapon: Int): PxSprite {
         val set = rims.getOrPut(s) { arrayOfNulls(SfWorld.WEAPONS) }
         return set[weapon] ?: run {
             val c = SfWorld.POW_COLORS[weapon]
             val px = IntArray(s.px.size) { i ->
                 val v = s.px[i]
-                if (v != SfPal.BLACK) v else {
+                if (v != PxPal.BLACK) v else {
                     val x = i % s.w; val y = i / s.w
                     val edge = x == 0 || y == 0 || x == s.w - 1 || y == s.h - 1 || s.px[i - 1] == 0 || s.px[i + 1] == 0 || s.px[i - s.w] == 0 || s.px[i + s.w] == 0
                     if (edge) c else v
@@ -100,55 +103,55 @@ class SfArt(val sheet: SfSprites) {
             for (y in 0 until s.h) for (x in 0 until s.w) out[(y + 1) * w + x + 1] = px[y * s.w + x]
             for (y in 0 until h) for (x in 0 until w) if (out[y * w + x] == 0) {
                 fun at(xx: Int, yy: Int) = xx in 1..s.w && yy in 1..s.h && px[(yy - 1) * s.w + xx - 1] != 0
-                if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) out[y * w + x] = SfPal.BLACK
+                if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) out[y * w + x] = PxPal.BLACK
             }
-            SfSprite(w, h, out).also { set[weapon] = it }
+            PxSprite(w, h, out).also { set[weapon] = it }
         }
     }
 
-    private fun icon(rows: Array<String>, c: Int, shadow: Int): SfSprite {
+    private fun icon(rows: Array<String>, c: Int, shadow: Int): PxSprite {
         val px = IntArray(7 * 7)
         for (y in 0 until 5) for (x in 0 until 5) if (rows[y][x] == '#') {
             px[(y + 2) * 7 + x + 2] = shadow; px[(y + 1) * 7 + x + 1] = c
         }
         for (y in 0 until 5) for (x in 0 until 5) if (rows[y][x] == '#') px[(y + 1) * 7 + x + 1] = c
-        return SfSprite(7, 7, px)
+        return PxSprite(7, 7, px)
     }
 
-    private fun gem(ramp: String, rows: Array<String>): SfSprite {
-        val r = SfPal.RAMPS.getValue(ramp)
+    private fun gem(ramp: String, rows: Array<String>): PxSprite {
+        val r = PxPal.RAMPS.getValue(ramp)
         val size = 15; val c = 7
         val px = IntArray(size * size)
         for (y in 0 until size) for (x in 0 until size) {
             val d = abs(x - c) + abs(y - c)
             px[y * size + x] = when {
                 d > 7 -> 0
-                d == 7 -> SfPal.BLACK
-                d == 6 -> SfPal.of(r[if (y < c) 3 else 0])
+                d == 7 -> PxPal.BLACK
+                d == 6 -> PxPal.of(r[if (y < c) 3 else 0])
                 // Les facettes : la moitié haute-gauche prend la lumière.
-                else -> SfPal.of(r[if (x + y < 2 * c - 1) 2 else 1])
+                else -> PxPal.of(r[if (x + y < 2 * c - 1) 2 else 1])
             }
         }
-        px[3 * size + 6] = SfPal.WHITE; px[4 * size + 5] = SfPal.WHITE
+        px[3 * size + 6] = PxPal.WHITE; px[4 * size + 5] = PxPal.WHITE
         for (y in 0 until 5) for (x in 0 until 5) if (rows[y][x] == '#') {
-            px[(y + 6) * size + x + 6] = SfPal.of(r[0]); px[(y + 5) * size + x + 5] = SfPal.WHITE
+            px[(y + 6) * size + x + 6] = PxPal.of(r[0]); px[(y + 5) * size + x + 5] = PxPal.WHITE
         }
-        for (y in 0 until 5) for (x in 0 until 5) if (rows[y][x] == '#') px[(y + 5) * size + x + 5] = SfPal.WHITE
-        return SfSprite(size, size, px)
+        for (y in 0 until 5) for (x in 0 until 5) if (rows[y][x] == '#') px[(y + 5) * size + x + 5] = PxPal.WHITE
+        return PxSprite(size, size, px)
     }
 
-    private fun diamond(r: Int, ramp: String): SfSprite {
+    private fun diamond(r: Int, ramp: String): PxSprite {
         val w = r * 2 + 1; val h = r * 2 + 3
         val px = IntArray(w * h)
         val cy = h / 2
         for (y in 0 until h) for (x in 0 until w) {
             val d = abs(x - r) * (h - 1) / 2f / r + abs(y - cy)
-            px[y * w + x] = when { d > cy + .5f -> 0; d > cy - .6f -> SfPal.of(ramp[0]); d > cy - 1.6f -> SfPal.of(ramp[1]); d > cy - 2.8f -> SfPal.of(ramp[2]); else -> SfPal.of(ramp[3]) }
+            px[y * w + x] = when { d > cy + .5f -> 0; d > cy - .6f -> PxPal.of(ramp[0]); d > cy - 1.6f -> PxPal.of(ramp[1]); d > cy - 2.8f -> PxPal.of(ramp[2]); else -> PxPal.of(ramp[3]) }
         }
-        return SfSprite(w, h, px)
+        return PxSprite(w, h, px)
     }
 
-    private fun star(diagonal: Boolean): SfSprite {
+    private fun star(diagonal: Boolean): PxSprite {
         val n = 9; val c = 4
         val px = IntArray(n * n)
         for (y in 0 until n) for (x in 0 until n) {
@@ -156,15 +159,15 @@ class SfArt(val sheet: SfSprites) {
             val arm = if (diagonal) abs(dx) == abs(dy) else dx == 0 || dy == 0
             val d = maxOf(abs(dx), abs(dy))
             px[y * n + x] = when {
-                d <= 1 && abs(dx) + abs(dy) <= 1 -> SfPal.WHITE
-                arm && d <= 2 -> SfPal.CREAM
-                arm && d <= 3 -> SfPal.YELLOW
-                arm && d == 4 && !diagonal -> SfPal.ORANGE
-                d == 1 -> SfPal.YELLOW
+                d <= 1 && abs(dx) + abs(dy) <= 1 -> PxPal.WHITE
+                arm && d <= 2 -> PxPal.CREAM
+                arm && d <= 3 -> PxPal.YELLOW
+                arm && d == 4 && !diagonal -> PxPal.ORANGE
+                d == 1 -> PxPal.YELLOW
                 else -> 0
             }
         }
-        return SfSprite(n, n, px)
+        return PxSprite(n, n, px)
     }
 
     /**
@@ -173,13 +176,13 @@ class SfArt(val sheet: SfSprites) {
      * Elles sont toutes de couleur chaude (rose, orange, rouge, jaune, violet) : ce qui est froid
      * (bleu, vert, sarcelle) appartient au joueur ou se ramasse.
      */
-    val orbs: Array<Array<SfSprite>> = arrayOf(
+    val orbs: Array<Array<PxSprite>> = arrayOf(
         orbPair(7, "7", "o", "6"), orbPair(9, "8", "a", "c"), orbPair(13, "7", "9", "c"),
         orbPair(7, "9", "b", "6"), orbPair(9, "l", "n", "6")
     )
 
     /** Astéroïdes : trois tailles, deux formes chacune. */
-    val rocks: Array<Array<SfSprite>> = Array(3) { size -> Array(2) { v -> rock(intArrayOf(23, 14, 8)[size], 900 + size * 10 + v) } }
+    val rocks: Array<Array<PxSprite>> = Array(3) { size -> Array(2) { v -> rock(intArrayOf(23, 14, 8)[size], 900 + size * 10 + v) } }
 
     /** Flamme de réacteur du joueur (deux images) : la seule animation dessinée à la main dans le code. */
     var flame = arrayOf(flame(5, "hjk"), flame(3, "hjk")); private set
@@ -187,22 +190,22 @@ class SfArt(val sheet: SfSprites) {
     private fun orbPair(size: Int, dark: String, mid: String, core: String) =
         arrayOf(orb(size, dark, mid, core, 0f), orb(size, dark, mid, core, .8f))
 
-    private fun orb(size: Int, dark: String, mid: String, core: String, pulse: Float): SfSprite {
+    private fun orb(size: Int, dark: String, mid: String, core: String, pulse: Float): PxSprite {
         val px = IntArray(size * size)
         val c = (size - 1) / 2f; val r = size / 2f
         for (y in 0 until size) for (x in 0 until size) {
             val d = sqrt((x - c) * (x - c) + (y - c) * (y - c))
             px[y * size + x] = when {
                 d > r - .2f -> 0
-                d > r - 1.3f -> SfPal.of(dark[0])
-                d > r - 2.4f - pulse -> SfPal.of(mid[0])
-                else -> SfPal.of(core[0])
+                d > r - 1.3f -> PxPal.of(dark[0])
+                d > r - 2.4f - pulse -> PxPal.of(mid[0])
+                else -> PxPal.of(core[0])
             }
         }
-        return SfSprite(size, size, px)
+        return PxSprite(size, size, px)
     }
 
-    private fun rock(radius: Int, seed: Int): SfSprite {
+    private fun rock(radius: Int, seed: Int): PxSprite {
         val rnd = Random(seed)
         val lobes = FloatArray(12) { .78f + rnd.nextFloat() * .3f }
         val size = radius * 2 + 3
@@ -226,20 +229,20 @@ class SfArt(val sheet: SfSprites) {
                 if (q < cr) light -= .3f else if (q < cr + 1f && dx - cx + dy - cy > 0) light += .22f
             }
             val t = (light * 4f + (if ((x + y) and 1 == 0) .25f else -.25f)).toInt().coerceIn(0, 3)
-            px[y * size + x] = if (d > e - 1f) SfPal.BLACK else SfPal.of(ramp[t])
+            px[y * size + x] = if (d > e - 1f) PxPal.BLACK else PxPal.of(ramp[t])
         }
-        return SfSprite(size, size, px)
+        return PxSprite(size, size, px)
     }
 
-    private fun flame(length: Int, ramp: String): SfSprite {
+    private fun flame(length: Int, ramp: String): PxSprite {
         val px = IntArray(3 * 6)
-        val edge = SfPal.of(ramp[1])
+        val edge = PxPal.of(ramp[1])
         for (y in 0 until length) {
-            val c = when { y < length / 2 -> SfPal.WHITE; y < length - 1 -> SfPal.of(ramp[2]); else -> edge }
+            val c = when { y < length / 2 -> PxPal.WHITE; y < length - 1 -> PxPal.of(ramp[2]); else -> edge }
             if (y < length - 1) { px[y * 3] = edge; px[y * 3 + 2] = edge }
             px[y * 3 + 1] = c
         }
-        return SfSprite(3, 6, px)
+        return PxSprite(3, 6, px)
     }
 
     /** Une forme de vaisseau : ses cinq images par niveau d'arme, ses nacelles, son prix, sa condition. */
@@ -255,7 +258,7 @@ class SfArt(val sheet: SfSprites) {
         val MISSION_FACTIONS = arrayOf("", "_steam", "*", "_flora", "_bio", "_hell", "_cyber", "*", "_cyber", "_bio", "_steam", "*", "*", "*")
 
         /** Les couleurs des éclats du prisme, du rouge au violet. */
-        val RAINBOW_COLORS = intArrayOf(SfPal.RED, SfPal.ORANGE, SfPal.YELLOW, SfPal.LIME, SfPal.CYAN, SfPal.SKY, SfPal.VIOLET)
+        val RAINBOW_COLORS = intArrayOf(PxPal.RED, PxPal.ORANGE, PxPal.YELLOW, PxPal.LIME, PxPal.CYAN, PxPal.SKY, PxPal.VIOLET)
         /** Le dégradé de chaque gemme, dans l'ordre des armes. */
         private val GEM_RAMPS = arrayOf("fire", "blue", "green", "teal", "ice", "purple", "sun", "white")
         /** Les icônes des armes : mitraille, laser, missiles, onde, foudre, prisme, nova, lames. */
@@ -302,29 +305,6 @@ class SfArt(val sheet: SfSprites) {
 
         /** Indice (0 à 15) de l'image tournée la plus proche d'une direction de déplacement. */
         fun dir16(vx: Float, vy: Float): Int = (((atan2(vx, -vy) / (PI / 8)).roundToInt() % 16) + 16) % 16
-
-        /**
-         * Une explosion en pixels : un disque qui gonfle en passant du blanc au rouge, puis se creuse
-         * depuis un bord. [t] va de 0 à 1.
-         */
-        fun explosion(s: SfScreen, x: Float, y: Float, radius: Float, t: Float) {
-            val r = radius * (.35f + .65f * sqrt(t.coerceIn(0f, 1f)))
-            val color = when { t < .12f -> SfPal.WHITE; t < .3f -> SfPal.CREAM; t < .48f -> SfPal.YELLOW
-                t < .66f -> SfPal.ORANGE; t < .82f -> SfPal.FLAME; else -> SfPal.MAROON }
-            val core = when { t < .12f -> SfPal.WHITE; t < .3f -> SfPal.WHITE; t < .6f -> SfPal.CREAM; else -> color }
-            // Le trou part d'en bas à droite et mange le disque : la fumée qui se dissipe.
-            val k = ((t - .4f) / .6f).coerceIn(0f, 1f)
-            val hole = if (t > .4f) r * (.15f + 1.1f * k) else 0f
-            val hx = r * .35f * (1 - k); val hy = r * .35f * (1 - k)
-            val ix = x.roundToInt(); val iy = y.roundToInt(); val ir = r.toInt() + 1
-            for (dy in -ir..ir) for (dx in -ir..ir) {
-                val d2 = dx * dx + dy * dy
-                if (d2 > r * r) continue
-                if (hole > 0f && (dx - hx) * (dx - hx) + (dy - hy) * (dy - hy) < hole * hole) continue
-                val inner = (dx + r * .12f) * (dx + r * .12f) + (dy + r * .12f) * (dy + r * .12f) < r * r * .3f
-                s.px(ix + dx, iy + dy, if (inner) core else color)
-            }
-        }
 
         fun angle(dx: Float, dy: Float) = atan2(dy, dx)
         fun cosf(a: Float) = cos(a)

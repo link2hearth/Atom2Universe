@@ -1,7 +1,7 @@
 package com.Atom2Universe.app.games.particules
 
-import com.Atom2Universe.app.games.spacefight.SfFont
-import com.Atom2Universe.app.games.spacefight.SfScreen
+import com.Atom2Universe.app.games.pixel.PxFont
+import com.Atom2Universe.app.games.pixel.PxScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -49,7 +49,7 @@ class PaBot(private val period: Float = 0f, private val error: Float = 0f, seed:
 class ParticulesTest {
 
     companion object {
-        val font by lazy { SfFont(File("src/main/assets/spacefight/font.txt").readText()) }
+        val font by lazy { PxFont(File("src/main/assets/" + PxFont.ASSET).readText()) }
         val levels by lazy { PaLevels.parse(File("src/main/assets/particules/levels.txt").readText()) }
         val out = object : PaOut {
             override fun sfx(s: PaSfx) {}
@@ -261,7 +261,7 @@ class ParticulesTest {
         // Les places resservent : le nombre de pièces reste borné, et les vagues se sont suivies.
         assertTrue(w.pieces.size < 600)
         if (w.status == PaWorld.Status.PLAYING) assertTrue(w.wave >= 3)
-        w.draw(SfScreen(360, 600))
+        w.draw(PxScreen(360, 600))
     }
 
     @Test
@@ -276,7 +276,7 @@ class ParticulesTest {
                 if (w.wave >= 2) bot.act(w, DT)
                 w.step(DT)
                 if (w.wave == 2) { if (arrived == 0) { arrived = 1; assertEquals(kind, w.waveKind) }; most = maxOf(most, w.pieces.count { it.alive && it.breakable }) }
-                if (w.time.toInt() % 20 == 0) w.draw(SfScreen(360, 600))
+                if (w.time.toInt() % 20 == 0) w.draw(PxScreen(360, 600))
             }
             println("Sans fin, figure $kind : ${w.status} après ${w.time.toInt()} s, vague ${w.wave}, jusqu'à $most pièces à fondre, ${w.lives} balles, ${w.score} points")
             assertTrue("figure $kind : rien n'est arrivé", most >= 8)
@@ -573,6 +573,6 @@ class ParticulesTest {
         }
         // Le monde seul, dans un écran nu.
         val w = play(2, 2, limit = 30f)
-        w.draw(SfScreen(360, 600))
+        w.draw(PxScreen(360, 600))
     }
 }

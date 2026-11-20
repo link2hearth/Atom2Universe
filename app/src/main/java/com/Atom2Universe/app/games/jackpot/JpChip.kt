@@ -1,8 +1,12 @@
 package com.Atom2Universe.app.games.jackpot
 
+import com.Atom2Universe.app.games.pixel.PxAudio
+import com.Atom2Universe.app.games.pixel.PxChip
+import com.Atom2Universe.app.games.pixel.PxNoise
+import com.Atom2Universe.app.games.pixel.PxSfx
+import com.Atom2Universe.app.games.pixel.PxSound
 import com.Atom2Universe.app.studio.dsp.GxSynth
 import kotlin.math.PI
-import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -16,17 +20,16 @@ import kotlin.math.sin
  * Chaque morceau est une suite de sections (grille d'accords, lignes écrites, façon d'accompagner) ;
  * tout est mis à plat en tableaux à la construction, pour que le fil audio n'ait plus qu'à les lire.
  */
-class JpChip(private val rate: Int = 48000) {
+class JpChip(private val rate: Int = PxAudio.RATE) : PxChip {
     @Volatile var soundOn = true
     @Volatile var musicOn = true
     @Volatile private var wantedTrack = -1
     @Volatile private var wantedTempo = 1f
-    private val pending = BooleanArray(JpSfx.entries.size)
 
     /** La mesure en cours du morceau (lecture seule : pour les bancs d'essai, ou pour battre la mesure à l'écran). */
     @Volatile var bar = 0; private set
 
-    fun sfx(s: JpSfx) { pending[s.ordinal] = true }
+    fun sfx(s: JpSfx) = fx.trigger(s.ordinal)
 
     /** Change de morceau ([TRACK_HOME]…, -1 = silence). [TRACK_PLAY], [TRACK_DANGER] et [TRACK_RUSH] reprennent où ils en étaient ; l'accueil et la fin de partie les remettent au début. */
     fun music(track: Int) { wantedTrack = track }
@@ -327,7 +330,8 @@ class JpChip(private val rate: Int = 48000) {
     private var skin = 0; private var skinT = 0f; private var skinVol = 0f; private var skinPhase = 0f
     private var cymbal = 0; private var cymbalT = 0f; private var cymbalVol = 0f; private var cymbalLast = 0f
     private var drumLevel = 1f
-    private var lfsr = 0x4a3f
+    private val noise = PxNoise()
+    private val fx = PxSfx(rate, FX, noise)
     private var noiseHold = 0f; private var noiseT = 0f
 
     private fun startTrack(t: Int) {
@@ -392,7 +396,7 @@ class JpChip(private val rate: Int = 48000) {
             var x = 0f
             when (skin) {
                 KICK -> { val e = 1f - skinT / .11f; if (e <= 0f) skin = 0 else { skinPhase += (48f + 130f * e * e) * tick; x = sin(skinPhase * TAU) * e * .3f } }
-                SNARE -> { val e = 1f - skinT / .13f; if (e <= 0f) skin = 0 else { noiseT += 9000f * tick; if (noiseT >= 1f) { noiseT -= 1f; noiseHold = noise() }; x = noiseHold * e * e * .17f } }
+                SNARE -> { val e = 1f - skinT / .13f; if (e <= 0f) skin = 0 else { noiseT += 9000f * tick; if (noiseT >= 1f) { noiseT -= 1f; noiseHold = noise.next() }; x = noiseHold * e * e * .17f } }
                 TOM -> { val e = 1f - skinT / .14f; if (e <= 0f) skin = 0 else { skinPhase += (150f + 170f * e * e) * tick; x = sin(skinPhase * TAU) * e * .24f } }
                 FLOOR_TOM -> { val e = 1f - skinT / .16f; if (e <= 0f) skin = 0 else { skinPhase += (95f + 110f * e * e) * tick; x = sin(skinPhase * TAU) * e * .26f } }
                 else -> { val e = 1f - skinT / .05f; if (e <= 0f) skin = 0 else { skinPhase += 1150f * tick; x = sin(skinPhase * TAU) * e * e * .13f } }
@@ -403,11 +407,11 @@ class JpChip(private val rate: Int = 48000) {
             cymbalT += tick
             var x = 0f
             when (cymbal) {
-                HAT -> { val e = 1f - cymbalT / .035f; if (e <= 0f) cymbal = 0 else x = noise() * e * .07f }
-                OPEN -> { val e = 1f - cymbalT / .16f; if (e <= 0f) cymbal = 0 else x = noise() * e * e * .06f }
+                HAT -> { val e = 1f - cymbalT / .035f; if (e <= 0f) cymbal = 0 else x = noise.next() * e * .07f }
+                OPEN -> { val e = 1f - cymbalT / .16f; if (e <= 0f) cymbal = 0 else x = noise.next() * e * e * .06f }
                 // La ride : le bruit privé de ses graves (différence de deux tirages), plus long et plus fin qu'une charleston.
-                RIDE -> { val e = 1f - cymbalT / .1f; if (e <= 0f) cymbal = 0 else { val n = noise(); x = (n - cymbalLast) * e * e * .035f; cymbalLast = n } }
-                CRASH -> { val e = 1f - cymbalT / .5f; if (e <= 0f) cymbal = 0 else x = noise() * e * e * e * .09f }
+                RIDE -> { val e = 1f - cymbalT / .1f; if (e <= 0f) cymbal = 0 else { val n = noise.next(); x = (n - cymbalLast) * e * e * .035f; cymbalLast = n } }
+                CRASH -> { val e = 1f - cymbalT / .5f; if (e <= 0f) cymbal = 0 else x = noise.next() * e * e * e * .09f }
                 else -> { val e = 1f - cymbalT / .02f; if (e <= 0f) cymbal = 0 else x = (if (cymbalT * 2400f % 1f < .5f) 1f else -1f) * e * .05f }
             }
             v += x * cymbalVol
@@ -415,20 +419,11 @@ class JpChip(private val rate: Int = 48000) {
         return v
     }
 
-    // ═══ Bruitages ════════════════════════════════════════════════════════════════════════════
-
-    /** Un morceau de bruitage : une onde ([wave] 0 carrée, 1 triangle, 2 bruit) qui glisse de [f0] à [f1]. */
-    private class Part(val at: Float, val wave: Int, val f0: Float, val f1: Float, val dur: Float, val vol: Float, val duty: Float = .5f)
-
-    private val fxT = FloatArray(JpSfx.entries.size) { 99f }
-    private val fxPhase = Array(JpSfx.entries.size) { FloatArray(8) }
-    private val fxHold = Array(JpSfx.entries.size) { FloatArray(8) }
-
     // ═══ Rendu ════════════════════════════════════════════════════════════════════════════════
 
-    fun render(out: ShortArray, n: Int) {
+    override fun render(out: ShortArray, n: Int) {
         if (wantedTrack != track) startTrack(wantedTrack)
-        for (i in pending.indices) if (pending[i]) { pending[i] = false; if (soundOn) { fxT[i] = 0f; fxPhase[i].fill(0f) } }
+        fx.start(soundOn)
         var done = 0
         while (done < n) {
             val s = song
@@ -442,57 +437,10 @@ class JpChip(private val rate: Int = 48000) {
                 if (musicOn) for (v in 0 until 4) if (voices[v].renderMono(tmp, count)) for (k in 0 until count) mixBuf[k] += tmp[k] * MUSIC
                 if (musicOn) for (k in 0 until count) mixBuf[k] += drumSample() * MUSIC
             }
-            if (soundOn) effects(count)
-            for (k in 0 until count) {
-                // Limiteur doux : au-delà de 70 %, la crête s'arrondit au lieu de s'écraser.
-                val x = mixBuf[k]; val a = if (x < 0f) -x else x
-                val y = if (a < .7f) a else .7f + .3f * kotlin.math.tanh((a - .7f) / .3f)
-                out[done + k] = ((if (x < 0f) -y else y) * 30000f).toInt().toShort()
-            }
+            if (soundOn) fx.mix(mixBuf, count)
+            for (k in 0 until count) out[done + k] = PxSound.pcm(mixBuf[k])
             done += count
         }
-    }
-
-    private fun effects(count: Int) {
-        val dt = 1f / rate
-        for (id in fxT.indices) {
-            if (fxT[id] > 4f) continue
-            val parts = FX[id]; val ph = fxPhase[id]; val hold = fxHold[id]
-            var t = fxT[id]
-            for (k in 0 until count) {
-                var live = false
-                var v = 0f
-                for (p in parts.indices) {
-                    val part = parts[p]; val u = (t - part.at) / part.dur
-                    if (u < 0f) { live = true; continue }
-                    if (u >= 1f) continue
-                    live = true
-                    ph[p] += part.f0 * (part.f1 / part.f0).pow(u) * dt
-                    val x = when (part.wave) {
-                        0 -> if (ph[p] % 1f < part.duty) 1f else -1f
-                        1 -> tri(ph[p])
-                        else -> { if (ph[p] >= 1f) { ph[p] -= 1f; hold[p] = noise() }; hold[p] }
-                    }
-                    v += x * part.vol * (if (u > .7f) (1f - u) / .3f else 1f)
-                }
-                mixBuf[k] += v
-                t += dt
-                if (!live) { t = 99f; break }
-            }
-            fxT[id] = t
-        }
-    }
-
-    private fun tri(p: Float): Float {
-        val x = p % 1f
-        val v = if (x < .5f) x * 4f - 1f else 3f - x * 4f
-        return (v * 7.5f).toInt() / 7.5f
-    }
-
-    private fun noise(): Float {
-        val bit = (lfsr xor (lfsr shr 1)) and 1
-        lfsr = (lfsr shr 1) or (bit shl 14)
-        return if (lfsr and 1 == 0) 1f else -1f
     }
 
     companion object {
@@ -752,10 +700,10 @@ class JpChip(private val rate: Int = 48000) {
             ))
         )
 
-        private fun p(at: Float, wave: Int, f0: Float, f1: Float, dur: Float, vol: Float, duty: Float = .5f) = Part(at, wave, f0, f1, dur, vol, duty)
+        private fun p(at: Float, wave: Int, f0: Float, f1: Float, dur: Float, vol: Float, duty: Float = .5f) = PxSfx.Part(at, wave, f0, f1, dur, vol, duty)
 
         /** Dans l'ordre de [JpSfx]. */
-        private val FX: Array<Array<Part>> = arrayOf(
+        private val FX: Array<Array<PxSfx.Part>> = arrayOf(
             /* PEG */ arrayOf(p(0f, 1, 1900f, 1600f, .018f, .045f)),
             /* DROP */ arrayOf(p(0f, 0, 300f, 220f, .03f, .04f, .25f)),
             /* HOLE */ arrayOf(p(0f, 1, 520f, 780f, .06f, .1f)),

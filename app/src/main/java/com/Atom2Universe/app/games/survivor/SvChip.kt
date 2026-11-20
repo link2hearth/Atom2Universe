@@ -1,8 +1,12 @@
 package com.Atom2Universe.app.games.survivor
 
+import com.Atom2Universe.app.games.pixel.PxAudio
+import com.Atom2Universe.app.games.pixel.PxChip
+import com.Atom2Universe.app.games.pixel.PxNoise
+import com.Atom2Universe.app.games.pixel.PxSfx
+import com.Atom2Universe.app.games.pixel.PxSound
 import com.Atom2Universe.app.studio.dsp.GxSynth
 import kotlin.math.PI
-import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -10,13 +14,12 @@ import kotlin.math.sin
  * du Studio ([GxSynth]) — une voix de mélodie, une d'arpèges, une de basse — et la batterie comme
  * les bruitages sont calculés ici. Aucun fichier son : l'hôte ne fait que vider [render].
  */
-class SvChip(private val rate: Int = 48000) {
+class SvChip(private val rate: Int = PxAudio.RATE) : PxChip {
     @Volatile var soundOn = true
     @Volatile var musicOn = true
     @Volatile private var wantedTrack = -1
-    private val pending = BooleanArray(SvSfx.entries.size)
 
-    fun sfx(s: SvSfx) { pending[s.ordinal] = true }
+    fun sfx(s: SvSfx) = fx.trigger(s.ordinal)
     fun music(track: Int) { wantedTrack = track }
 
     /** Un morceau : un accord et une mesure de mélodie (16 doubles croches) par mesure. */
@@ -35,7 +38,8 @@ class SvChip(private val rate: Int = 48000) {
     private val tmp = FloatArray(CHUNK)
     private val mixBuf = FloatArray(CHUNK)
     private var drum = 0; private var drumT = 1f; private var drumPhase = 0f
-    private var lfsr = 0x4a3f
+    private val noise = PxNoise()
+    private val fx = PxSfx(rate, FX, noise)
     private var noiseHold = 0f; private var noiseT = 0f
 
     private fun startTrack(t: Int) {
@@ -72,16 +76,9 @@ class SvChip(private val rate: Int = 48000) {
         stepIndex++
     }
 
-    /** Un morceau de bruitage : une onde ([wave] 0 carrée, 1 triangle, 2 bruit) qui glisse de [f0] à [f1]. */
-    private class Part(val at: Float, val wave: Int, val f0: Float, val f1: Float, val dur: Float, val vol: Float, val duty: Float = .5f)
-
-    private val fxT = FloatArray(SvSfx.entries.size) { 99f }
-    private val fxPhase = Array(SvSfx.entries.size) { FloatArray(6) }
-    private val fxHold = Array(SvSfx.entries.size) { FloatArray(6) }
-
-    fun render(out: ShortArray, n: Int) {
+    override fun render(out: ShortArray, n: Int) {
         if (wantedTrack != track) startTrack(wantedTrack)
-        for (i in pending.indices) if (pending[i]) { pending[i] = false; if (soundOn) { fxT[i] = 0f; fxPhase[i].fill(0f) } }
+        fx.start(soundOn)
         var done = 0
         while (done < n) {
             val s = song
@@ -93,44 +90,9 @@ class SvChip(private val rate: Int = 48000) {
                 if (musicOn) for (v in 0 until 3) if (voices[v].renderMono(tmp, count)) { val g = GAIN[v]; for (k in 0 until count) mixBuf[k] += tmp[k] * g }
                 if (musicOn) for (k in 0 until count) mixBuf[k] += drumSample()
             }
-            if (soundOn) effects(count)
-            for (k in 0 until count) {
-                // Limiteur doux : au-delà de 70 %, la crête s'arrondit au lieu de s'écraser.
-                val x = mixBuf[k]; val a = if (x < 0f) -x else x
-                val y = if (a < .7f) a else .7f + .3f * kotlin.math.tanh((a - .7f) / .3f)
-                out[done + k] = ((if (x < 0f) -y else y) * 30000f).toInt().toShort()
-            }
+            if (soundOn) fx.mix(mixBuf, count)
+            for (k in 0 until count) out[done + k] = PxSound.pcm(mixBuf[k])
             done += count
-        }
-    }
-
-    private fun effects(count: Int) {
-        val dt = 1f / rate
-        for (id in fxT.indices) {
-            if (fxT[id] > 4f) continue
-            val parts = FX[id]; val ph = fxPhase[id]; val hold = fxHold[id]
-            var t = fxT[id]
-            for (k in 0 until count) {
-                var live = false
-                var v = 0f
-                for (p in parts.indices) {
-                    val part = parts[p]; val u = (t - part.at) / part.dur
-                    if (u < 0f) { live = true; continue }
-                    if (u >= 1f) continue
-                    live = true
-                    ph[p] += part.f0 * (part.f1 / part.f0).pow(u) * dt
-                    val x = when (part.wave) {
-                        0 -> if (ph[p] % 1f < part.duty) 1f else -1f
-                        1 -> tri(ph[p])
-                        else -> { if (ph[p] >= 1f) { ph[p] -= 1f; hold[p] = noise() }; hold[p] }
-                    }
-                    v += x * part.vol * (if (u > .7f) (1f - u) / .3f else 1f)
-                }
-                mixBuf[k] += v
-                t += dt
-                if (!live) { t = 99f; break }
-            }
-            fxT[id] = t
         }
     }
 
@@ -140,21 +102,9 @@ class SvChip(private val rate: Int = 48000) {
         drumT += dt
         return when (drum) {
             1 -> { val e = 1f - drumT / .11f; if (e <= 0f) { drum = 0; 0f } else { drumPhase += (48f + 130f * e * e) * dt; sin(drumPhase * 2f * PI.toFloat()) * e * .3f } }
-            2 -> { val e = 1f - drumT / .13f; if (e <= 0f) { drum = 0; 0f } else { noiseT += 9000f * dt; if (noiseT >= 1f) { noiseT -= 1f; noiseHold = noise() }; noiseHold * e * e * .17f } }
-            else -> { val e = 1f - drumT / .035f; if (e <= 0f) { drum = 0; 0f } else noise() * e * .07f }
+            2 -> { val e = 1f - drumT / .13f; if (e <= 0f) { drum = 0; 0f } else { noiseT += 9000f * dt; if (noiseT >= 1f) { noiseT -= 1f; noiseHold = noise.next() }; noiseHold * e * e * .17f } }
+            else -> { val e = 1f - drumT / .035f; if (e <= 0f) { drum = 0; 0f } else noise.next() * e * .07f }
         }
-    }
-
-    private fun tri(p: Float): Float {
-        val x = p % 1f
-        val v = if (x < .5f) x * 4f - 1f else 3f - x * 4f
-        return (v * 7.5f).toInt() / 7.5f
-    }
-
-    private fun noise(): Float {
-        val bit = (lfsr xor (lfsr shr 1)) and 1
-        lfsr = (lfsr shr 1) or (bit shl 14)
-        return if (lfsr and 1 == 0) 1f else -1f
     }
 
     companion object {
@@ -216,10 +166,10 @@ class SvChip(private val rate: Int = 48000) {
                 "f5 - - - d5 - - - a4 - - - f4 - - -", "e4 - - - c#4 - - - a3 - - - - - . ."), 2, 2, intArrayOf(80, 46, 38))
         )
 
-        private fun p(at: Float, wave: Int, f0: Float, f1: Float, dur: Float, vol: Float, duty: Float = .5f) = Part(at, wave, f0, f1, dur, vol, duty)
+        private fun p(at: Float, wave: Int, f0: Float, f1: Float, dur: Float, vol: Float, duty: Float = .5f) = PxSfx.Part(at, wave, f0, f1, dur, vol, duty)
 
         /** Dans l'ordre de [SvSfx]. */
-        private val FX: Array<Array<Part>> = arrayOf(
+        private val FX: Array<Array<PxSfx.Part>> = arrayOf(
             /* SHOT */ arrayOf(p(0f, 0, 980f, 420f, .04f, .04f, .25f)),
             /* FLAME */ arrayOf(p(0f, 2, 1900f, 900f, .1f, .035f)),
             /* FROST */ arrayOf(p(0f, 0, 2200f, 1400f, .05f, .05f, .125f), p(0f, 2, 7000f, 4000f, .06f, .04f)),

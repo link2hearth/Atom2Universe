@@ -1,7 +1,7 @@
 package com.Atom2Universe.app.games.roguelike
 
-import com.Atom2Universe.app.games.spacefight.SfPal
-import com.Atom2Universe.app.games.spacefight.SfScreen
+import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxScreen
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -29,8 +29,8 @@ internal class DgGround(val theme: DungeonTheme) {
     /** Les dessus de mur ([ROOFS] variantes), vides en plein air. */
     val roofs: Array<IntArray>
     val roofsDim: Array<IntArray>
-    val roof: Int = SfPal.of(look.roof)
-    val roofRim: Int = SfPal.of(look.w[0])
+    val roof: Int = PxPal.of(look.roof)
+    val roofRim: Int = PxPal.of(look.w[0])
     /** Les noms de sprites des obstacles de plein air. */
     val obstacles: List<String> = look.obstacles
 
@@ -57,7 +57,7 @@ internal class DgGround(val theme: DungeonTheme) {
     val bandStart: Int = if (look.wall == Wall.BOOKS) CAP + 1 else CAP
     val bandRows: Int = when (look.wall) { Wall.BOOKS -> 12; Wall.PANELS -> 22; else -> 16 }
 
-    private fun c(ch: Char) = SfPal.of(ch)
+    private fun c(ch: Char) = PxPal.of(ch)
 
     // ── Sols ─────────────────────────────────────────────────────────────────────────────────
 
@@ -147,7 +147,7 @@ internal class DgGround(val theme: DungeonTheme) {
         fun box(x: Int, y: Int, w: Int, h: Int, col: Int) { for (yy in y until y + h) for (xx in x until x + w) put(xx, yy, col) }
         // Le dessus du mur (la suite du toit), bordé d'un trait clair.
         System.arraycopy(roofs[0], (TILE - CAP) * TILE, t, 0, CAP * TILE)
-        box(0, CAP - 2, TILE, 1, cap); box(0, CAP - 1, TILE, 1, SfPal.BLACK)
+        box(0, CAP - 2, TILE, 1, cap); box(0, CAP - 1, TILE, 1, PxPal.BLACK)
         val top = CAP; val h = TILE - CAP
         when (look.wall) {
             Wall.BRICKS -> for (y in 0 until h) for (x in 0 until TILE) {
@@ -214,7 +214,7 @@ internal class DgGround(val theme: DungeonTheme) {
         }
         // Variantes : mousse, fissure, anneau.
         if (look.wall == Wall.BRICKS || look.wall == Wall.ROCK) when (variant) {
-            1 -> { var x = 10 + seed % 8; for (y in top + 3 until top + h - 4) { put(x, y, SfPal.BLACK); if (hash(y, 3, seed) % 3 == 0) x += if (hash(y, 4, seed) % 2 == 0) 1 else -1 } }
+            1 -> { var x = 10 + seed % 8; for (y in top + 3 until top + h - 4) { put(x, y, PxPal.BLACK); if (hash(y, 3, seed) % 3 == 0) x += if (hash(y, 4, seed) % 2 == 0) 1 else -1 } }
             2 -> if (look.moss != '.') for (i in 0 until 14) { val x = hash(i, 5, seed) % TILE; val y = top + hash(i, 6, seed) % 9; put(x, y, c(look.moss)); put(x + 1, y, c(look.moss)); put(x, y + 1, c(look.moss)) }
             3 -> if (look.wall == Wall.ROCK) { box(5, top, 4, h, c('p')); box(6, top, 1, h, c('q')); box(23, top, 4, h, c('p')); box(24, top, 1, h, c('q')); box(3, top + 2, 26, 4, c('p')); box(3, top + 2, 26, 1, c('q')) }
             else -> Unit
@@ -238,7 +238,7 @@ internal class DgGround(val theme: DungeonTheme) {
                     }
                     // Un soupirail à barreaux.
                     1 -> {
-                        box(9, top + 4, 14, 15, dark); box(10, top + 5, 12, 13, SfPal.BLACK)
+                        box(9, top + 4, 14, 15, dark); box(10, top + 5, 12, 13, PxPal.BLACK)
                         for (x in intArrayOf(12, 15, 18)) box(x, top + 5, 1, 13, c('4'))
                         box(10, top + 11, 12, 1, c('3')); box(9, top + 19, 14, 1, light)
                     }
@@ -252,13 +252,13 @@ internal class DgGround(val theme: DungeonTheme) {
                     }
                     // Des chaînes ; dans la crypte, une niche et son crâne.
                     else -> if (theme == DungeonTheme.CRYPT) {
-                        box(10, top + 4, 12, 13, dark); box(11, top + 5, 10, 12, SfPal.BLACK)
+                        box(10, top + 4, 12, 13, dark); box(11, top + 5, 10, 12, PxPal.BLACK)
                         box(13, top + 9, 6, 5, c('6')); box(14, top + 14, 4, 2, c('5'))
-                        put(14, top + 11, SfPal.BLACK); put(17, top + 11, SfPal.BLACK); put(15, top + 15, SfPal.BLACK)
+                        put(14, top + 11, PxPal.BLACK); put(17, top + 11, PxPal.BLACK); put(15, top + 15, PxPal.BLACK)
                         box(20, top + 13, 1, 4, c('c')); put(20, top + 12, c('a'))
                     } else for (x in intArrayOf(10, 21)) {
                         for (y in top + 1 until top + 15) put(x, y, if (y % 3 == 0) c('3') else c('5'))
-                        box(x - 1, top + 15, 3, 3, c('4')); put(x, top + 16, SfPal.BLACK)
+                        box(x - 1, top + 15, 3, 3, c('4')); put(x, top + 16, PxPal.BLACK)
                     }
                 }
                 Wall.ROCK -> when (k) {
@@ -279,7 +279,7 @@ internal class DgGround(val theme: DungeonTheme) {
                     // Un crâne et une chandelle entre les livres.
                     0 -> {
                         box(10, top + 1, 12, 10, dark)
-                        box(12, top + 6, 5, 4, c('6')); put(13, top + 8, SfPal.BLACK); put(15, top + 8, SfPal.BLACK); box(13, top + 10, 3, 1, c('5'))
+                        box(12, top + 6, 5, 4, c('6')); put(13, top + 8, PxPal.BLACK); put(15, top + 8, PxPal.BLACK); box(13, top + 10, 3, 1, c('5'))
                         box(19, top + 6, 1, 5, c('c')); put(19, top + 5, c('a'))
                     }
                     // Des rouleaux dans leurs casiers.
@@ -306,7 +306,7 @@ internal class DgGround(val theme: DungeonTheme) {
                 Wall.PANELS -> when (k) {
                     // Un écran et sa courbe.
                     0 -> {
-                        box(7, top + 5, 18, 12, SfPal.BLACK); box(8, top + 6, 16, 10, c('t')); box(8, top + 15, 16, 1, c('u'))
+                        box(7, top + 5, 18, 12, PxPal.BLACK); box(8, top + 6, 16, 10, c('t')); box(8, top + 15, 16, 1, c('u'))
                         val curve = intArrayOf(0, 1, 1, 3, 2, 4, 3, 5, 6, 4, 5, 7, 6, 7)
                         for (i in curve.indices) put(9 + i, top + 13 - curve[i], c('v'))
                     }
@@ -316,13 +316,13 @@ internal class DgGround(val theme: DungeonTheme) {
                     }
                     // Un hublot sur l'espace.
                     2 -> {
-                        round(16, top + 11, 8) { dx, dy, d -> if (d > 40) (if (dx + dy < 0) c('5') else c('3')) else SfPal.BLACK }
+                        round(16, top + 11, 8) { dx, dy, d -> if (d > 40) (if (dx + dy < 0) c('5') else c('3')) else PxPal.BLACK }
                         put(13, top + 9, c('6')); put(18, top + 13, c('5')); put(17, top + 7, c('k')); put(12, top + 14, c('5'))
                     }
                     // Un voyant d'alerte et sa bande jaune et noire.
                     else -> {
                         box(12, top + 4, 8, 1, c('4')); box(13, top + 5, 6, 5, c('8')); box(14, top + 6, 2, 2, c('9'))
-                        for (y in 0 until 4) for (x in 6 until 26) put(x, top + 15 + y, if ((x + y) % 6 < 3) SfPal.BLACK else c('b'))
+                        for (y in 0 until 4) for (x in 6 until 26) put(x, top + 15 + y, if ((x + y) % 6 < 3) PxPal.BLACK else c('b'))
                     }
                 }
                 Wall.TIMBER -> when (k) {
@@ -367,13 +367,13 @@ internal class DgGround(val theme: DungeonTheme) {
             }
         }
         // Le pied du mur dans l'ombre.
-        for (x in 0 until TILE) { t[(TILE - 1) * TILE + x] = SfPal.BLACK; val i = (TILE - 2) * TILE + x; t[i] = shadeOf(t[i]) }
+        for (x in 0 until TILE) { t[(TILE - 1) * TILE + x] = PxPal.BLACK; val i = (TILE - 2) * TILE + x; t[i] = shadeOf(t[i]) }
         return t
     }
 
     /** Le dessus d'un mur, vu d'en haut : pierres, roche, planches ou tôles, dans les tons sombres du toit. */
     private fun paintRoof(variant: Int, seed: Int): IntArray {
-        val lo = scale(roof, .62f); val hi = mix(roof, SfPal.WHITE, .13f)
+        val lo = scale(roof, .62f); val hi = mix(roof, PxPal.WHITE, .13f)
         val t = IntArray(TILE * TILE) { roof }
         fun put(x: Int, y: Int, col: Int) { if (x in 0 until TILE && y in 0 until TILE) t[y * TILE + x] = col }
         fun box(x: Int, y: Int, w: Int, h: Int, col: Int) { for (yy in y until y + h) for (xx in x until x + w) put(xx, yy, col) }
@@ -523,21 +523,21 @@ internal class DgGround(val theme: DungeonTheme) {
         fun dim(tile: IntArray, k: Float = DIM): IntArray = IntArray(tile.size) { if (tile[it] == 0) 0 else scale(tile[it], k) }
 
         /** Recopie un rectangle d'une texture opaque vers l'écran. */
-        fun blit(s: SfScreen, tex: IntArray, texW: Int, sx: Int, sy: Int, dx: Int, dy: Int, w: Int, h: Int) {
+        fun blit(s: PxScreen, tex: IntArray, texW: Int, sx: Int, sy: Int, dx: Int, dy: Int, w: Int, h: Int) {
             val x0 = max(0, dx); val x1 = min(s.w, dx + w); if (x0 >= x1) return
             for (yy in max(0, dy) until min(s.h, dy + h))
                 System.arraycopy(tex, (sy + yy - dy) * texW + sx + (x0 - dx), s.buf, yy * s.w + x0, x1 - x0)
         }
 
         /** Assombrit une zone de l'écran (ombre portée, voile) : couleurs multipliées par [k]. */
-        fun darken(s: SfScreen, x: Int, y: Int, w: Int, h: Int, k: Float) {
+        fun darken(s: PxScreen, x: Int, y: Int, w: Int, h: Int, k: Float) {
             val x0 = max(0, x); val x1 = min(s.w, x + w)
             for (yy in max(0, y) until min(s.h, y + h)) for (i in yy * s.w + x0 until yy * s.w + x1) s.buf[i] = scale(s.buf[i], k)
         }
 
         /** L'eau d'un ruisseau : deux tons et des vaguelettes qui glissent avec [phase]. */
-        fun water(s: SfScreen, dx: Int, dy: Int, wx: Int, wy: Int, phase: Float, horizontal: Boolean, dimmed: Boolean) {
-            val deep = SfPal.of('i'); val mid = SfPal.of('j'); val foam = SfPal.of('k')
+        fun water(s: PxScreen, dx: Int, dy: Int, wx: Int, wy: Int, phase: Float, horizontal: Boolean, dimmed: Boolean) {
+            val deep = PxPal.of('i'); val mid = PxPal.of('j'); val foam = PxPal.of('k')
             for (y in 0 until TILE) {
                 val sy = dy + y; if (sy < 0 || sy >= s.h) continue
                 for (x in 0 until TILE) {

@@ -2,11 +2,11 @@ package com.Atom2Universe.app.games.roguelike
 
 import android.content.Context
 import android.graphics.Bitmap
-import com.Atom2Universe.app.games.spacefight.SfFont
-import com.Atom2Universe.app.games.spacefight.SfPal
-import com.Atom2Universe.app.games.spacefight.SfScreen
-import com.Atom2Universe.app.games.spacefight.SfSprite
-import com.Atom2Universe.app.games.spacefight.SfSprites
+import com.Atom2Universe.app.games.pixel.PxFont
+import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxScreen
+import com.Atom2Universe.app.games.pixel.PxSprite
+import com.Atom2Universe.app.games.pixel.PxSheet
 import com.Atom2Universe.app.games.survivor.SvBody
 import com.Atom2Universe.app.games.survivor.SvLook
 import com.Atom2Universe.app.games.survivor.SvPen
@@ -19,43 +19,43 @@ import kotlin.math.sin
 
 /**
  * Toutes les images du Donjon depuis la refonte du 19/11/2026 : même moteur que Space Fight et
- * Survivor ([SfScreen], [SfSprites], [SfPal]). Les planches sont écrites en texte dans
+ * Survivor ([PxScreen], [PxSheet], [PxPal]). Les planches sont écrites en texte dans
  * `assets/dungeon/` ; le bestiaire est animé en code ([DgFoesA], [DgFoesB]) avec le kit de Survivor.
  *
  * Trois échelles : 1 sur la carte, 2 en combat, 3 pour un chef. L'agrandissement se fait sur le
  * dessin en lettres, avant le liseré et l'ombrage, qui restent donc en pixels fins.
  */
 internal class DgArt(read: (String) -> String) {
-    val font = SfFont(read("spacefight/font.txt") + "\n" + read("dungeon/font.txt"))
-    val sheet = SfSprites(SHEETS.joinToString("\n\n") { read("dungeon/$it") })
+    val font = PxFont(read(PxFont.ASSET) + "\n" + read("dungeon/font.txt"))
+    val sheet = PxSheet(SHEETS.joinToString("\n\n") { read("dungeon/$it") })
 
     private val looks: Map<String, SvLook> = (DgFoesA.looks + DgFoesB.looks).associateBy { it.id }
     private val bodies = HashMap<String, SvBody>()
-    private val sprites = HashMap<String, SfSprite>()
-    private val dimmed = HashMap<SfSprite, SfSprite>()
+    private val sprites = HashMap<String, PxSprite>()
+    private val dimmed = HashMap<PxSprite, PxSprite>()
     private val tints = HashMap<SvBody, IntArray>()
     private val pen = SvPen()
 
     // ── Sprites ──────────────────────────────────────────────────────────────────────────────
 
     /** Un sprite de la planche à l'échelle voulue ; une case grise s'il manque, pour ne jamais planter. */
-    fun sprite(name: String, scale: Int = 1, hull: String? = null, accent: String? = null, glass: String? = null): SfSprite =
+    fun sprite(name: String, scale: Int = 1, hull: String? = null, accent: String? = null, glass: String? = null): PxSprite =
         sprites.getOrPut("$name#$scale#$hull#$accent#$glass") {
             if (sheet.has(name)) sheet.custom(name, scale, hull, accent, glass) else placeholder(8 * scale)
         }
 
     fun has(name: String) = sheet.has(name)
 
-    private fun placeholder(size: Int) = SfSprite(size, size, IntArray(size * size) { i ->
+    private fun placeholder(size: Int) = PxSprite(size, size, IntArray(size * size) { i ->
         val x = i % size; val y = i / size
-        if (x == 0 || y == 0 || x == size - 1 || y == size - 1) SfPal.BLACK else SfPal.GREY
+        if (x == 0 || y == 0 || x == size - 1 || y == size - 1) PxPal.BLACK else PxPal.GREY
     })
 
     /** Le même sprite dans la pénombre des cases déjà vues. */
-    fun dim(s: SfSprite): SfSprite = dimmed.getOrPut(s) { SfSprite(s.w, s.h, DgGround.dim(s.px)) }
+    fun dim(s: PxSprite): PxSprite = dimmed.getOrPut(s) { PxSprite(s.w, s.h, DgGround.dim(s.px)) }
 
     /** Une image Android d'un sprite, pour les panneaux (inventaire, forge). */
-    fun bitmap(s: SfSprite): Bitmap = Bitmap.createBitmap(s.w, s.h, Bitmap.Config.ARGB_8888).apply { setPixels(s.px, 0, s.w, 0, 0, s.w, s.h) }
+    fun bitmap(s: PxSprite): Bitmap = Bitmap.createBitmap(s.w, s.h, Bitmap.Config.ARGB_8888).apply { setPixels(s.px, 0, s.w, 0, 0, s.w, s.h) }
 
     // ── Bestiaire ────────────────────────────────────────────────────────────────────────────
 
@@ -67,7 +67,7 @@ internal class DgArt(read: (String) -> String) {
     fun body(type: MonsterType, scale: Int): SvBody = body(type.name.lowercase(), scale)
 
     /** Dessine une créature, les pieds posés en ([footX], [footY]). */
-    fun creature(s: SfScreen, body: SvBody, footX: Float, footY: Float, pose: SvPose, mirror: Boolean, flash: Int = 0) {
+    fun creature(s: PxScreen, body: SvBody, footX: Float, footY: Float, pose: SvPose, mirror: Boolean, flash: Int = 0) {
         pen.reset()
         body.look.anim(pen, pose)
         pen.paint(s, body, footX, footY - body.foot, mirror, flash)
@@ -79,13 +79,13 @@ internal class DgArt(read: (String) -> String) {
     /** Trois couleurs prises sur le corps : celles des éclats qui volent quand la créature est touchée. */
     fun tint(body: SvBody): IntArray = tints.getOrPut(body) {
         val count = HashMap<Int, Int>()
-        for (sp in body.sprites) for (c in sp.px) if (c != 0 && c != SfPal.BLACK) count[c] = (count[c] ?: 0) + 1
+        for (sp in body.sprites) for (c in sp.px) if (c != 0 && c != PxPal.BLACK) count[c] = (count[c] ?: 0) + 1
         val top = count.entries.sortedByDescending { it.value }.map { it.key }
-        IntArray(3) { top.getOrElse(it) { top.firstOrNull() ?: SfPal.WHITE } }
+        IntArray(3) { top.getOrElse(it) { top.firstOrNull() ?: PxPal.WHITE } }
     }
 
     /** Une ombre pleine posée au sol (pas de trame : elle clignoterait quand la carte défile). */
-    fun shadow(s: SfScreen, cx: Float, cy: Float, halfW: Float) {
+    fun shadow(s: PxScreen, cx: Float, cy: Float, halfW: Float) {
         val hw = halfW.roundToInt().coerceAtLeast(2); val hh = (hw / 3f).roundToInt().coerceAtLeast(1)
         val ix = cx.roundToInt(); val iy = cy.roundToInt()
         for (dy in -hh..hh) {
@@ -115,7 +115,7 @@ internal class DgArt(read: (String) -> String) {
         val head = sprite("hero_head", scale)
         val helm = helmWeight?.let { sprite("hero_helm_$it", scale, accent = gold(EquipSlot.HELMET)) }
         val hand = sprite("hero_hand", scale)
-        val weapon: Array<SfSprite>? = hero.equipped[EquipSlot.WEAPON]?.let { item ->
+        val weapon: Array<PxSprite>? = hero.equipped[EquipSlot.WEAPON]?.let { item ->
             val name = "w_${item.base.name.lowercase()}"
             if (sheet.has(name)) sheet.rotations16(sheet.custom(name, scale, accent = gold(EquipSlot.WEAPON))) else null
         }
@@ -127,7 +127,7 @@ internal class DgArt(read: (String) -> String) {
      * Dessine le héros, les pieds en ([footX], [footY]). Le dessin regarde à droite ; [mirror] le
      * retourne. [t] en secondes, [stride] en pixels parcourus, [k] l'avancement de la pose (0 à 1).
      */
-    fun hero(s: SfScreen, look: HeroLook, footX: Float, footY: Float, pose: HeroPose, t: Float, stride: Float,
+    fun hero(s: PxScreen, look: HeroLook, footX: Float, footY: Float, pose: HeroPose, t: Float, stride: Float,
         mirror: Boolean, k: Float = 0f, hurt: Float = 0f, flash: Int = 0) {
         val sc = look.scale; val sign = if (mirror) -1f else 1f
         val bob = if (pose == HeroPose.IDLE && sin(t * 3.2f) > .35f) 1f else 0f
@@ -135,7 +135,7 @@ internal class DgArt(read: (String) -> String) {
         val lift = if (pose == HeroPose.WALK && abs(step) > .4f) 1f else 0f
         val lean = when (pose) { HeroPose.SWING -> 2f; HeroPose.WINDUP -> -1f; else -> 0f } - hurt * 2f
         val cx = footX + lean * sign * sc; val cy = footY - 13f * sc
-        fun put(sp: SfSprite, x: Float, y: Float, flip: Boolean = false) =
+        fun put(sp: PxSprite, x: Float, y: Float, flip: Boolean = false) =
             s.blitC(sp, cx + x * sign * sc, cy + y * sc, flash, mirror != flip)
         val blocking = pose == HeroPose.BLOCK
         // La main gauche derrière le corps ; le bouclier, lui, se porte devant, au bras.
@@ -173,7 +173,7 @@ internal class DgArt(read: (String) -> String) {
     // ── Icônes d'objets et de reliques ───────────────────────────────────────────────────────
 
     /** Le nom du sprite d'un objet : son morceau de héros, ou son icône quand il ne se voit pas porté. */
-    fun itemSprite(item: Equipment, scale: Int = 2): SfSprite {
+    fun itemSprite(item: Equipment, scale: Int = 2): PxSprite {
         val weight = item.weight?.name?.lowercase() ?: "light"
         val accent = if (item.isotopeZ != null) "sun" else null
         return when (item.base) {
@@ -186,11 +186,11 @@ internal class DgArt(read: (String) -> String) {
         }
     }
 
-    private val relics = HashMap<Relic, SfSprite>()
-    fun relic(relic: Relic): SfSprite = relics.getOrPut(relic) { SfSprite(RelicArt.SIZE, RelicArt.SIZE, RelicArt.pixels(relic)) }
-    private val relicsBig = HashMap<Relic, SfSprite>()
+    private val relics = HashMap<Relic, PxSprite>()
+    fun relic(relic: Relic): PxSprite = relics.getOrPut(relic) { PxSprite(RelicArt.SIZE, RelicArt.SIZE, RelicArt.pixels(relic)) }
+    private val relicsBig = HashMap<Relic, PxSprite>()
     /** L'icône doublée (32 px), pour les boutons de combat. */
-    fun relicBig(relic: Relic): SfSprite = relicsBig.getOrPut(relic) { double(this.relic(relic)) }
+    fun relicBig(relic: Relic): PxSprite = relicsBig.getOrPut(relic) { double(this.relic(relic)) }
 
     // ── Texte et interface ───────────────────────────────────────────────────────────────────
 
@@ -208,41 +208,41 @@ internal class DgArt(read: (String) -> String) {
         }
     }
 
-    fun text(s: SfScreen, text: String, x: Int, y: Int, color: Int, align: Int = 0, scale: Int = 1, shadow: Int = SfPal.BLACK) =
+    fun text(s: PxScreen, text: String, x: Int, y: Int, color: Int, align: Int = 0, scale: Int = 1, shadow: Int = PxPal.BLACK) =
         s.text(font, clean(text), x, y, color, align, scale, shadow)
 
     fun width(text: String, scale: Int = 1): Int = font.width(font.prepare(clean(text))) * scale
 
     /** Écrit [text] en le coupant sur plusieurs lignes ; rend la hauteur occupée. */
-    fun paragraph(s: SfScreen, text: String, x: Int, y: Int, width: Int, color: Int, align: Int = 0): Int =
-        s.paragraph(font, clean(text), x, y, width, color, align, SfPal.BLACK)
+    fun paragraph(s: PxScreen, text: String, x: Int, y: Int, width: Int, color: Int, align: Int = 0): Int =
+        s.paragraph(font, clean(text), x, y, width, color, align, PxPal.BLACK)
 
     /** Écrit [text] sur une ligne, à l'échelle 2 s'il tient dans [room], sinon à l'échelle 1. */
-    fun fit(s: SfScreen, text: String, cx: Int, y: Int, room: Int, color: Int, big: Int = 2) {
+    fun fit(s: PxScreen, text: String, cx: Int, y: Int, room: Int, color: Int, big: Int = 2) {
         val scale = if (width(text, big) <= room) big else 1
         text(s, text, cx, y, color, 1, scale)
     }
 
     /** Un panneau : fond sombre, bord clair, coins coupés. */
-    fun panel(s: SfScreen, x: Int, y: Int, w: Int, h: Int, border: Int = SfPal.STEEL, fill: Int = SfPal.NAVY) {
-        s.rect(x + 1, y, w - 2, h, SfPal.BLACK); s.rect(x, y + 1, w, h - 2, SfPal.BLACK)
+    fun panel(s: PxScreen, x: Int, y: Int, w: Int, h: Int, border: Int = PxPal.STEEL, fill: Int = PxPal.NAVY) {
+        s.rect(x + 1, y, w - 2, h, PxPal.BLACK); s.rect(x, y + 1, w, h - 2, PxPal.BLACK)
         s.rect(x + 2, y + 1, w - 4, h - 2, border); s.rect(x + 1, y + 2, w - 2, h - 4, border)
         s.rect(x + 2, y + 2, w - 4, h - 4, fill)
     }
 
     /** Un bouton en relief ; [face] : sa couleur (éteinte s'il est inactif), [pressed] l'enfonce d'un pixel. */
-    fun button(s: SfScreen, x: Int, y: Int, w: Int, h: Int, face: Int, enabled: Boolean = true, pressed: Boolean = false) {
-        val body = if (enabled) face else SfPal.SLATE
+    fun button(s: PxScreen, x: Int, y: Int, w: Int, h: Int, face: Int, enabled: Boolean = true, pressed: Boolean = false) {
+        val body = if (enabled) face else PxPal.SLATE
         val o = if (pressed) 1 else 0
-        s.rect(x + 1, y + o, w - 2, h - o, SfPal.BLACK); s.rect(x, y + 1 + o, w, h - 2 - o, SfPal.BLACK)
+        s.rect(x + 1, y + o, w - 2, h - o, PxPal.BLACK); s.rect(x, y + 1 + o, w, h - 2 - o, PxPal.BLACK)
         s.rect(x + 1, y + 1 + o, w - 2, h - 2 - o, DgGround.scale(body, .62f))
         s.rect(x + 1, y + 1 + o, w - 2, h - 4, body)
-        s.rect(x + 2, y + 1 + o, w - 4, 1, if (enabled) lighten(body) else SfPal.STEEL)
+        s.rect(x + 2, y + 1 + o, w - 4, 1, if (enabled) lighten(body) else PxPal.STEEL)
     }
 
     /** Une jauge : cadre noir, fond sombre, remplissage avec son reflet. */
-    fun bar(s: SfScreen, x: Int, y: Int, w: Int, h: Int, ratio: Float, color: Int, frame: Int = SfPal.BLACK) {
-        s.rect(x, y, w, h, frame); s.rect(x + 1, y + 1, w - 2, h - 2, SfPal.NAVY)
+    fun bar(s: PxScreen, x: Int, y: Int, w: Int, h: Int, ratio: Float, color: Int, frame: Int = PxPal.BLACK) {
+        s.rect(x, y, w, h, frame); s.rect(x + 1, y + 1, w - 2, h - 2, PxPal.NAVY)
         val fill = ((w - 2) * ratio.coerceIn(0f, 1f)).roundToInt().let { if (ratio > 0f) it.coerceAtLeast(1) else 0 }
         s.rect(x + 1, y + 1, fill, h - 2, color)
         if (h > 3) s.rect(x + 1, y + 1, fill, 1, lighten(color))
@@ -262,8 +262,8 @@ internal class DgArt(read: (String) -> String) {
             ((((color shr 8 and 255) + 255) / 2) shl 8) or (((color and 255) + 255) / 2)
 
         /** La couleur d'une rareté dans la palette du jeu ; l'or pour une pièce de set d'isotope. */
-        fun rarity(item: Equipment): Int = if (item.isotopeZ != null) SfPal.YELLOW else when (item.rarity) {
-            Rarity.COMMON -> SfPal.PALE; Rarity.RARE -> SfPal.SKY; Rarity.EPIC -> SfPal.VIOLET
+        fun rarity(item: Equipment): Int = if (item.isotopeZ != null) PxPal.YELLOW else when (item.rarity) {
+            Rarity.COMMON -> PxPal.PALE; Rarity.RARE -> PxPal.SKY; Rarity.EPIC -> PxPal.VIOLET
         }
 
         private val snapped = HashMap<Int, Int>()
@@ -271,7 +271,7 @@ internal class DgArt(read: (String) -> String) {
         /** La couleur de la palette la plus proche d'une couleur quelconque (celles des reliques, des textes du combat). */
         fun snap(color: Int): Int = snapped.getOrPut(color) {
             val r = color shr 16 and 255; val g = color shr 8 and 255; val b = color and 255
-            PALETTE.map { SfPal.of(it) }.minBy { p ->
+            PALETTE.map { PxPal.of(it) }.minBy { p ->
                 val dr = (p shr 16 and 255) - r; val dg = (p shr 8 and 255) - g; val db = (p and 255) - b
                 dr * dr * 3 + dg * dg * 4 + db * db * 2
             }
@@ -279,8 +279,8 @@ internal class DgArt(read: (String) -> String) {
 
         /** La couleur d'un élément dans la palette du jeu. */
         fun element(e: Element): Int = when (e) {
-            Element.FIRE -> SfPal.ORANGE; Element.ICE -> SfPal.CYAN; Element.LIGHTNING -> SfPal.YELLOW
-            Element.POISON -> SfPal.LIME; Element.PHYSICAL -> SfPal.PALE; Element.HOLY -> SfPal.CREAM
+            Element.FIRE -> PxPal.ORANGE; Element.ICE -> PxPal.CYAN; Element.LIGHTNING -> PxPal.YELLOW
+            Element.POISON -> PxPal.LIME; Element.PHYSICAL -> PxPal.PALE; Element.HOLY -> PxPal.CREAM
         }
 
         fun elementRamp(e: Element): String = when (e) {
@@ -288,14 +288,14 @@ internal class DgArt(read: (String) -> String) {
             Element.POISON -> "lime"; Element.PHYSICAL -> "white"; Element.HOLY -> "gold"
         }
 
-        fun double(s: SfSprite): SfSprite {
+        fun double(s: PxSprite): PxSprite {
             val w = s.w; val h = s.h
             val out = IntArray(w * 2 * h * 2)
             for (y in 0 until h) for (x in 0 until w) {
                 val c = s.px[y * w + x]; val o = y * 2 * w * 2 + x * 2
                 out[o] = c; out[o + 1] = c; out[o + w * 2] = c; out[o + w * 2 + 1] = c
             }
-            return SfSprite(w * 2, h * 2, out)
+            return PxSprite(w * 2, h * 2, out)
         }
 
         @Volatile private var instance: DgArt? = null
