@@ -1,0 +1,86 @@
+package com.Atom2Universe.app.crypto.rpg.engine
+
+/** La sauvegarde : un texte d'une ligne par valeur, une ligne par pièce. Illisible ou d'une autre version : partie neuve. */
+object RpgCodec {
+    private const val VERSION = 2
+
+    fun write(s: RpgState): String = buildString {
+        line("v", VERSION)
+        line("gold", s.gold); line("dust", s.dust)
+        line("level", s.level); line("xp", s.xp)
+        line("world", s.world)
+        line("floors", s.floors.joinToString(",")); line("waves", s.waves.joinToString(","))
+        line("maxFloors", s.maxFloors.joinToString(",")); line("farms", s.farms.joinToString(","))
+        line("pushings", s.pushings.joinToString(",") { if (it) "1" else "0" })
+        line("ores", s.ores.joinToString(","))
+        line("allies", s.allies.joinToString(",")); line("team", s.team.joinToString(","))
+        line("pets", s.pets.joinToString(",")); line("pet", s.pet)
+        line("bagSize", s.bagSize); line("auto", s.autoDismantle)
+        line("kills", s.kills); line("nextId", s.nextId); line("rng", s.rng); line("lastSeen", s.lastSeen)
+        for (item in s.equipped) if (item != null) line("E", item(item))
+        for (item in s.bag) line("B", item(item))
+    }
+
+    private fun StringBuilder.line(key: String, value: Any) { append(key).append('=').append(value).append('\n') }
+
+    private fun item(i: RpgItem): String = buildString {
+        append(i.id).append(',').append(i.slot.ordinal).append(',').append(i.rarity.ordinal).append(',')
+        append(i.level).append(',').append(i.model).append(',').append(i.forge).append(',').append(i.pity).append(',').append(i.world)
+        for (k in i.bonusStats.indices) append(',').append(i.bonusStats[k]).append(':').append(i.bonusValues[k])
+        if (i.power >= 0) append(",p=").append(i.power)
+        if (i.rerolls > 0) append(",r=").append(i.rerolls)
+    }
+
+    fun read(text: String?): RpgState {
+        if (text.isNullOrEmpty()) return RpgState()
+        return try { parse(text) } catch (_: RuntimeException) { RpgState() }
+    }
+
+    private fun parse(text: String): RpgState {
+        val s = RpgState()
+        var version = 0
+        for (raw in text.lineSequence()) {
+            val cut = raw.indexOf('=')
+            if (cut <= 0) continue
+            val key = raw.substring(0, cut); val v = raw.substring(cut + 1)
+            when (key) {
+                "v" -> version = v.toInt()
+                "gold" -> s.gold = v.toDouble(); "dust" -> s.dust = v.toInt()
+                "level" -> s.level = v.toInt().coerceAtLeast(1); "xp" -> s.xp = v.toDouble()
+                "world" -> s.world = v.toInt().coerceIn(0, RpgWorld.ALL.size - 1)
+                "floors" -> ints(v, s.floors, 1, Int.MAX_VALUE); "waves" -> ints(v, s.waves, 1, RpgRules.WAVES)
+                "maxFloors" -> ints(v, s.maxFloors, 1, Int.MAX_VALUE); "farms" -> ints(v, s.farms, 0, Int.MAX_VALUE)
+                "pushings" -> v.split(',').forEachIndexed { i, x -> if (i < s.pushings.size) s.pushings[i] = x == "1" }
+                "ores" -> ints(v, s.ores, 0, Int.MAX_VALUE)
+                "allies" -> ints(v, s.allies, 0, Int.MAX_VALUE); "team" -> ints(v, s.team, -1, RpgAlly.ALL.size - 1)
+                "pets" -> ints(v, s.pets, 0, RpgRules.PET_MAX); "pet" -> s.pet = v.toInt().coerceIn(-1, RpgPet.ALL.size - 1)
+                "bagSize" -> s.bagSize = v.toInt().coerceAtLeast(RpgRules.BAG_SIZE); "auto" -> s.autoDismantle = v.toInt()
+                "kills" -> s.kills = v.toLong(); "nextId" -> s.nextId = v.toLong()
+                "rng" -> s.rng = v.toLong().let { if (it == 0L) 1L else it }; "lastSeen" -> s.lastSeen = v.toLong()
+                "E" -> parseItem(v).let { s.equipped[it.slot.ordinal] = it }
+                "B" -> s.bag.add(parseItem(v))
+            }
+        }
+        return if (version == VERSION) s else RpgState()
+    }
+
+    private fun ints(v: String, out: IntArray, low: Int, high: Int) {
+        v.split(',').forEachIndexed { i, x -> if (i < out.size) out[i] = x.toInt().coerceIn(low, high) }
+    }
+
+    private fun parseItem(v: String): RpgItem {
+        val p = v.split(',')
+        // Après les huit champs fixes : les bonus (« stat:valeur »), puis le pouvoir (« p= ») et les refontes (« r= »).
+        val bonuses = p.drop(8).filter { ':' in it }
+        val stats = IntArray(bonuses.size); val values = DoubleArray(bonuses.size)
+        for (k in bonuses.indices) {
+            val pair = bonuses[k].split(':')
+            stats[k] = pair[0].toInt().coerceIn(0, RpgStat.ALL.size - 1); values[k] = pair[1].toDouble()
+        }
+        val power = p.firstOrNull { it.startsWith("p=") }?.substring(2)?.toInt()?.coerceIn(-1, RpgPower.ALL.size - 1) ?: -1
+        val rerolls = p.firstOrNull { it.startsWith("r=") }?.substring(2)?.toInt()?.coerceAtLeast(0) ?: 0
+        return RpgItem(p[0].toLong(), RpgSlot.ALL[p[1].toInt()], RpgRarity.ALL[p[2].toInt()], p[3].toInt().coerceAtLeast(1),
+            p[4].toInt().coerceIn(0, RpgRules.MODELS - 1), stats, values, p[5].toInt(), p[6].toInt(),
+            p[7].toInt().coerceIn(0, RpgWorld.ALL.size - 1), power, rerolls)
+    }
+}

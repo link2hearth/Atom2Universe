@@ -1,0 +1,208 @@
+package com.Atom2Universe.app.crypto.rpg.engine
+
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sqrt
+
+/** Toutes les formules et tous les réglages de l'idle RPG, en un seul endroit. */
+object RpgRules {
+    /** Vagues par étage ; la dernière est le boss. */
+    const val WAVES = 10
+    const val BAG_SIZE = 30
+    const val MODELS = 5
+
+    // Croissance par étage : les monstres montent un peu plus vite que le butin, la rareté et la forge comblent l'écart.
+    const val FOE_GROWTH = 1.155
+    const val ITEM_GROWTH = 1.10
+    const val REWARD_GROWTH = 1.10
+    /** Vie, attaque et défense gagnées par niveau du héros. */
+    const val LEVEL_GROWTH = 1.03
+    const val XP_CURVE = 1.14
+
+    const val HERO_HP = 80.0
+    const val HERO_ATK = 8.0
+    const val FOE_HP = 28.0
+    const val FOE_ATK = 5.0
+
+    /** Marche entre deux monstres, en secondes ; le héros y reprend [WALK_HEAL] de sa vie. */
+    const val WALK_TIME = 1.1f
+    const val WALK_HEAL = 0.25
+    /** Un toucher sur la bande : un petit coup en plus. */
+    const val TAP_DAMAGE = 0.35
+    const val TAP_DELAY = 0.12f
+    /** Vagues ordinaires enchaînées après une défaite avant de retenter le boss. */
+    const val FARM_BEFORE_RETRY = 9
+
+    const val DROP_CHANCE = 0.14
+    const val ORE_CHANCE = 0.35
+    const val FORGE_STEP = 0.08
+    /** Jusqu'à ce niveau la forge réussit toujours. */
+    const val FORGE_SAFE = 5
+    const val PITY_STEP = 10
+
+    const val TEAM_SLOTS = 2
+    /** Le monde dont l'ouverture donne la seconde place de compagnon. */
+    const val SECOND_SLOT_WORLD = 3
+    /** Force gagnée par un compagnon à chaque niveau. */
+    const val ALLY_STEP = 0.06
+    /** Le voleur dans l'équipe : bonus d'or en points de pourcentage, plus un par niveau. */
+    const val THIEF_GOLD = 15.0
+    const val PET_MAX = 25
+    /** Chance qu'un boss lâche le familier de son monde ; celui de l'étage 10 le donne à coup sûr. */
+    const val PET_CHANCE = 0.2
+
+    const val OFFLINE_CAP = 12 * 3600L
+    const val OFFLINE_RATE = 0.6
+    /** En dessous, pas de résumé au retour. */
+    const val OFFLINE_REPORT = 60L
+
+    private val RARITY_WEIGHT = doubleArrayOf(600.0, 280.0, 90.0, 25.0, 4.5, 0.0)
+    private val BOSS_WEIGHT = doubleArrayOf(300.0, 300.0, 200.0, 80.0, 18.0, 3.0)
+    private val PATTERN = intArrayOf(0, 0, 1, 0, 3, 2, 1, 3, 2)
+
+    fun itemBase(slot: RpgSlot, level: Int): Double = slot.base * ITEM_GROWTH.pow(level - 1)
+
+    fun foeAt(floor: Int, wave: Int): RpgFoe =
+        if (wave >= WAVES) RpgFoe.KING else RpgFoe.COMMON[PATTERN[(wave - 1 + (floor - 1) * 2) % PATTERN.size]]
+
+    fun foeHp(floor: Int, wave: Int, foe: RpgFoe): Double =
+        FOE_HP * FOE_GROWTH.pow(floor - 1) * foe.hp * (1.0 + 0.02 * (wave - 1))
+
+    fun foeAttack(floor: Int, wave: Int, foe: RpgFoe): Double =
+        FOE_ATK * FOE_GROWTH.pow(floor - 1) * foe.atk * (1.0 + 0.02 * (wave - 1))
+
+    /** Dégâts reçus : la défense pèse d'autant plus qu'elle dépasse l'attaque du monstre. */
+    fun damageTaken(attack: Double, defense: Double): Double = attack * attack / (attack + defense)
+
+    fun goldFor(floor: Int, foe: RpgFoe): Double = 4.0 * REWARD_GROWTH.pow(floor - 1) * if (foe.boss) 8.0 else foe.hp
+    fun xpFor(floor: Int, foe: RpgFoe): Double = 5.0 * REWARD_GROWTH.pow(floor - 1) * if (foe.boss) 5.0 else foe.hp
+    fun xpToNext(level: Int): Double = 30.0 * XP_CURVE.pow(level - 1)
+
+    /** Calcule les stats du héros ; [with] remplace la pièce portée au même emplacement (pour comparer). */
+    fun stats(s: RpgState, out: RpgStats, with: RpgItem? = null): RpgStats {
+        var hp = HERO_HP; var atk = HERO_ATK; var def = 0.0
+        var pAtk = 0.0; var pHp = 0.0; var pDef = 0.0; var pSpeed = 0.0; var pCrit = 0.0
+        var pCritDamage = 0.0; var pSteal = 0.0; var pFind = 0.0; var pGold = 0.0
+        java.util.Arrays.fill(out.powers, 0.0)
+        for (slot in RpgSlot.ALL) {
+            val item = (if (with != null && with.slot == slot) with else s.equipped[slot.ordinal]) ?: continue
+            if (item.power >= 0) out.powers[item.power] += item.powerStrength()
+            when (slot.stat) {
+                RpgStat.ATTACK -> atk += item.base()
+                RpgStat.HEALTH -> hp += item.base()
+                else -> def += item.base()
+            }
+            for (i in item.bonusStats.indices) {
+                val v = item.bonusValues[i]
+                when (RpgStat.ALL[item.bonusStats[i]]) {
+                    RpgStat.ATTACK -> pAtk += v; RpgStat.HEALTH -> pHp += v; RpgStat.DEFENSE -> pDef += v
+                    RpgStat.SPEED -> pSpeed += v; RpgStat.CRIT -> pCrit += v; RpgStat.CRIT_DAMAGE -> pCritDamage += v
+                    RpgStat.LIFESTEAL -> pSteal += v; RpgStat.FIND -> pFind += v; RpgStat.GOLD -> pGold += v
+                }
+            }
+        }
+        // Le familier qui suit le héros, puis le voleur s'il est de l'équipe.
+        if (s.pet >= 0 && s.pets[s.pet] > 0) {
+            val pet = RpgPet.ALL[s.pet]
+            val v = petBonus(pet, s.pets[s.pet])
+            when (pet.stat) {
+                RpgStat.ATTACK -> pAtk += v; RpgStat.HEALTH -> pHp += v; RpgStat.DEFENSE -> pDef += v
+                RpgStat.SPEED -> pSpeed += v; RpgStat.CRIT -> pCrit += v; RpgStat.CRIT_DAMAGE -> pCritDamage += v
+                RpgStat.LIFESTEAL -> pSteal += v; RpgStat.FIND -> pFind += v; RpgStat.GOLD -> pGold += v
+            }
+        }
+        if (s.inTeam(RpgAlly.THIEF.ordinal)) pGold += THIEF_GOLD + s.allies[RpgAlly.THIEF.ordinal]
+        val lv = LEVEL_GROWTH.pow(s.level - 1)
+        out.hp = hp * lv * (1.0 + pHp / 100.0)
+        out.attack = atk * lv * (1.0 + pAtk / 100.0)
+        out.defense = def * lv * (1.0 + pDef / 100.0)
+        out.speed = 1.0 + pSpeed / 100.0
+        out.crit = min(0.75, 0.05 + pCrit / 100.0)
+        out.critDamage = 2.0 + pCritDamage / 100.0
+        out.lifesteal = pSteal / 100.0
+        out.find = pFind / 100.0
+        out.gold = pGold / 100.0
+        out.power = sqrt(out.dps() * (out.hp + 8.0 * out.defense))
+        return out
+    }
+
+    // ── Butin ─────────────────────────────────────────────────────────────────────────────────
+
+    /** Les belles raretés s'ouvrent avec les étages : la première Épique reste un événement. */
+    fun maxRarity(floor: Int): Int = when { floor < 3 -> 1; floor < 6 -> 2; floor < 12 -> 3; floor < 20 -> 4; else -> 5 }
+
+    fun dropChance(find: Double): Double = min(0.6, DROP_CHANCE * (1.0 + find))
+
+    fun rollRarity(s: RpgState, floor: Int, boss: Boolean, find: Double): RpgRarity {
+        val weights = if (boss) BOSS_WEIGHT else RARITY_WEIGHT
+        val top = maxRarity(floor)
+        var total = 0.0
+        for (i in 0..top) total += weights[i] * if (i > 0) 1.0 + find else 1.0
+        var pick = s.random() * total
+        for (i in 0..top) {
+            pick -= weights[i] * if (i > 0) 1.0 + find else 1.0
+            if (pick < 0.0) return RpgRarity.ALL[i]
+        }
+        return RpgRarity.COMMON
+    }
+
+    fun rollItem(s: RpgState, floor: Int, boss: Boolean, find: Double,
+                 slot: RpgSlot = RpgSlot.ALL[s.randomInt(RpgSlot.ALL.size)],
+                 rarity: RpgRarity = rollRarity(s, floor, boss, find), world: Int = 0): RpgItem {
+        val n = rarity.bonuses + slot.extra
+        val stats = IntArray(n); val values = DoubleArray(n)
+        for (i in 0 until n) {
+            var pick: Int
+            do { pick = s.randomInt(RpgStat.ALL.size) } while ((0 until i).any { stats[it] == pick })
+            val stat = RpgStat.ALL[pick]
+            stats[i] = pick
+            // Arrondi au dixième : ce qui s'affiche est exactement ce qui compte.
+            values[i] = rollBonus(s, stat)
+        }
+        val model = ((floor - 1) / 6 + rarity.ordinal / 2).coerceIn(0, MODELS - 1)
+        val power = if (rarity.ordinal >= RpgRarity.LEGENDARY.ordinal) s.randomInt(RpgPower.ALL.size) else -1
+        return RpgItem(s.nextId++, slot, rarity, floor, model, stats, values, world = world, power = power)
+    }
+
+    /** La valeur d'un bonus secondaire, arrondie au dixième : ce qui s'affiche est exactement ce qui compte. */
+    fun rollBonus(s: RpgState, stat: RpgStat): Double = Math.round((stat.low + (stat.high - stat.low) * s.random()) * 10.0) / 10.0
+
+    // ── Compagnons et familiers ───────────────────────────────────────────────────────────────
+
+    fun allyScale(level: Int): Double = 1.0 + ALLY_STEP * (level - 1)
+
+    /** Prix d'un compagnon : une soixantaine de monstres du monde qui le fait venir. */
+    fun recruitGold(ally: RpgAlly): Double = 60.0 * goldFor(ally.world * RpgWorld.STEP + 1, RpgFoe.SLIME)
+    fun recruitOre(ally: RpgAlly): Int = 15
+    /** Faire passer un compagnon du niveau [level] au suivant. */
+    fun trainGold(ally: RpgAlly, level: Int): Double = recruitGold(ally) * 0.5 * 1.35.pow(level - 1)
+    fun trainOre(level: Int): Int = 3 + level
+
+    /** Bonus d'un familier, en points de pourcentage. */
+    fun petBonus(pet: RpgPet, level: Int): Double = pet.base + pet.step * (level - 1)
+    /** Minerai de son monde pour le nourrir du niveau [level] au suivant. */
+    fun feedOre(level: Int): Int = 8 + 4 * level
+
+    // ── Forge ─────────────────────────────────────────────────────────────────────────────────
+
+    fun upgradeGold(item: RpgItem): Double =
+        15.0 * ITEM_GROWTH.pow(item.level - 1) * (item.forge + 1.0).pow(1.6) * (1.0 + 0.5 * item.rarity.ordinal)
+
+    fun upgradeOre(item: RpgItem): Int = 2 + 2 * item.forge
+    fun upgradeDust(item: RpgItem): Int = if (item.forge < FORGE_SAFE) 0 else 2 * (item.forge - FORGE_SAFE + 1)
+
+    /** Chance de réussite en pourcentage, garantie comprise. */
+    fun upgradeChance(item: RpgItem): Int =
+        if (item.forge < FORGE_SAFE) 100 else min(100, max(15, 90 - 8 * (item.forge - FORGE_SAFE)) + item.pity)
+
+    /** Poussière pour refondre un bonus : plus chère à chaque refonte de la même pièce. */
+    fun rerollDust(item: RpgItem): Int = (3 + 2 * item.rarity.ordinal) * (1 + item.rerolls)
+    /** Poussière pour fondre trois pièces de cette rareté en une de la suivante. */
+    fun fuseDust(rarity: RpgRarity): Int = 4 * (rarity.ordinal + 1)
+    /** La fusion monte jusqu'à Légendaire ; une Mythique ne vient que d'un boss. */
+    fun canFuse(rarity: RpgRarity): Boolean = rarity.ordinal < RpgRarity.LEGENDARY.ordinal
+
+    fun dismantleOre(item: RpgItem): Int = item.rarity.ore + item.forge
+    fun dismantleDust(item: RpgItem): Int = item.rarity.dust
+}

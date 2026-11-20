@@ -197,6 +197,8 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
     private lateinit var floatingWebWidget: FloatingWebWidget
     private lateinit var clickerBannerView: ClickerBannerView
     private lateinit var clickerToggle: SwitchCompat
+    private lateinit var rpgBandView: com.Atom2Universe.app.crypto.rpg.ui.RpgBandView
+    private lateinit var rpgToggle: SwitchCompat
     private val clickerSoundEngine = com.Atom2Universe.app.crypto.clicker.ClickerSoundEngine()
     private lateinit var atomSpringView: com.Atom2Universe.app.crypto.clicker.AtomSpringView
     private val clickerViewModel: ClickerViewModel by lazy {
@@ -233,6 +235,7 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         "music" to R.string.crypto_banner_toggle_music_label,
         "pipetap" to R.string.crypto_banner_toggle_pipetap_label,
         "the_line" to R.string.crypto_banner_toggle_the_line_label,
+        "rpg" to R.string.crypto_banner_toggle_rpg_label,
     )
 
     private val widgetBannerVisibleGetter: Map<String, () -> Boolean> by lazy {
@@ -251,6 +254,7 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
             "music" to { MainClickerPreferences.isBannerToggleMusicVisible(this) },
             "pipetap" to { MainClickerPreferences.isBannerTogglePipeTapVisible(this) },
             "the_line" to { MainClickerPreferences.isBannerToggleTheLineVisible(this) },
+            "rpg" to { MainClickerPreferences.isBannerToggleRpgVisible(this) },
         )
     }
 
@@ -270,6 +274,7 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
             "music" to { v -> MainClickerPreferences.setBannerToggleMusicVisible(this, v) },
             "pipetap" to { v -> MainClickerPreferences.setBannerTogglePipeTapVisible(this, v) },
             "the_line" to { v -> MainClickerPreferences.setBannerToggleTheLineVisible(this, v) },
+            "rpg" to { v -> MainClickerPreferences.setBannerToggleRpgVisible(this, v) },
         )
     }
 
@@ -658,6 +663,28 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
             if (isChecked) theLineWidgetView.reload()
         }
 
+        // Idle RPG « Aventure » : une bande de combat, sous celle du clicker ou en bas de l'écran.
+        rpgBandView = findViewById(R.id.rpg_band)
+        rpgBandView.onOpenBag = {
+            com.Atom2Universe.app.crypto.rpg.ui.RpgSheet(this, rpgBandView.engine) { rpgBandView.refresh() }.show()
+        }
+        rpgBandView.onOpenMap = {
+            com.Atom2Universe.app.crypto.rpg.ui.RpgWorldSheet(this, rpgBandView.engine) { rpgBandView.refresh() }.show()
+        }
+        rpgBandView.onOpenTeam = {
+            com.Atom2Universe.app.crypto.rpg.ui.RpgTeamSheet(this, rpgBandView.engine) { rpgBandView.refresh() }.show()
+        }
+        rpgBandView.alpha = MainClickerPreferences.getRpgOpacityPercent(this) / 100f
+        applyRpgBandPlace()
+        rpgToggle = findViewById(R.id.main_clicker_rpg_toggle)
+        rpgToggle.isChecked = MainClickerPreferences.isRpgEnabled(this)
+        rpgBandView.visibility = if (rpgToggle.isChecked) View.VISIBLE else View.GONE
+        rpgToggle.setOnCheckedChangeListener { _, isChecked ->
+            MainClickerPreferences.setRpgEnabled(this, isChecked)
+            rpgBandView.visibility = if (isChecked) View.VISIBLE else View.GONE
+            if (isChecked) rpgBandView.start() else rpgBandView.stop()
+        }
+
         widgetPlaces = FloatingWidgetPlaces(this).apply {
             add("crypto", cryptoWidgetView)
             add("earth", earthMoonWidgetView)
@@ -692,6 +719,7 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
             "music" to Pair(findViewById(R.id.main_clicker_label_music), musicToggle),
             "pipetap" to Pair(findViewById(R.id.main_clicker_label_pipetap), pipeTapToggle),
             "the_line" to Pair(findViewById(R.id.main_clicker_label_the_line), theLineToggle),
+            "rpg" to Pair(findViewById(R.id.main_clicker_label_rpg), rpgToggle),
         )
 
         clickerBannerView.applyOpacity(MainClickerPreferences.getClickerOpacityPercent(this))
@@ -783,6 +811,7 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         } else if (clickerToggle.isChecked) {
             clickerViewModel.startGameLoop()
         }
+        if (rpgToggle.isChecked) rpgBandView.start()
         startRefreshLoop()
         if (MainClickerPreferences.isEarthWidgetEnabled(this)) startAstronomyLoop()
         startEurUsdLoop()
@@ -875,6 +904,7 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         bannerHandler.removeCallbacks(hideBannerRunnable)
         clickerViewModel.stopGameLoop()
         clickerViewModel.save()
+        rpgBandView.stop()
         stopBackgroundLoop()
         stopRefreshLoop()
         stopAstronomyLoop()
@@ -2929,6 +2959,9 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         findViewById<TextView>(R.id.main_clicker_label_clicker).setOnClickListener { anchor ->
             showClickerPopup(anchor)
         }
+        findViewById<TextView>(R.id.main_clicker_label_rpg).setOnClickListener { anchor ->
+            showRpgPopup(anchor)
+        }
         findViewById<TextView>(R.id.main_clicker_label_music).setOnClickListener { anchor ->
             showOpacityPopup(
                 anchor = anchor,
@@ -2956,6 +2989,76 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
                 applyValue1 = { theLineWidgetView.applyBackgroundOpacity(it) }
             )
         }
+    }
+
+    /** Place et taille de la bande Aventure : sous la bande du clicker, ou collée en bas de l'écran. */
+    private fun applyRpgBandPlace() {
+        val lp = rpgBandView.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
+        val unset = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.UNSET
+        if (MainClickerPreferences.isRpgAtBottom(this)) {
+            lp.topToBottom = unset
+            lp.bottomToBottom = androidx.constraintlayout.widget.ConstraintLayout.LayoutParams.PARENT_ID
+        } else {
+            lp.bottomToBottom = unset
+            lp.topToBottom = R.id.rpg_band_top
+        }
+        lp.height = (MainClickerPreferences.getRpgHeightDp(this) * resources.displayMetrics.density).roundToInt()
+        rpgBandView.layoutParams = lp
+    }
+
+    private fun showRpgPopup(anchor: View) {
+        val popupView = layoutInflater.inflate(R.layout.popup_opacity_sliders, null)
+        val val1 = popupView.findViewById<TextView>(R.id.popup_value_1)
+        val slider1 = popupView.findViewById<Slider>(R.id.popup_slider_1)
+        popupView.findViewById<TextView>(R.id.popup_label_1).text = getString(R.string.rpg_band_opacity)
+        val opacity = MainClickerPreferences.getRpgOpacityPercent(this)
+        slider1.value = opacity.toFloat()
+        val1.text = getString(R.string.crypto_widget_opacity_value, opacity)
+        slider1.addOnChangeListener { _, value, fromUser ->
+            if (!fromUser) return@addOnChangeListener
+            val pct = value.roundToInt()
+            MainClickerPreferences.setRpgOpacityPercent(this, pct)
+            rpgBandView.alpha = pct / 100f
+            val1.text = getString(R.string.crypto_widget_opacity_value, pct)
+        }
+
+        popupView.findViewById<View>(R.id.popup_slider2_container).visibility = View.VISIBLE
+        val val2 = popupView.findViewById<TextView>(R.id.popup_value_2)
+        val slider2 = popupView.findViewById<Slider>(R.id.popup_slider_2)
+        slider2.visibility = View.VISIBLE
+        slider2.valueFrom = MainClickerPreferences.RPG_HEIGHT_MIN.toFloat()
+        slider2.valueTo = MainClickerPreferences.RPG_HEIGHT_MAX.toFloat()
+        slider2.stepSize = 8f
+        popupView.findViewById<TextView>(R.id.popup_label_2).text = getString(R.string.rpg_band_height)
+        val height = MainClickerPreferences.getRpgHeightDp(this)
+        slider2.value = height.toFloat()
+        val2.text = getString(R.string.atom_banner_height_value, height)
+        slider2.addOnChangeListener { _, value, fromUser ->
+            if (!fromUser) return@addOnChangeListener
+            val dp = value.roundToInt()
+            MainClickerPreferences.setRpgHeightDp(this, dp)
+            applyRpgBandPlace()
+            val2.text = getString(R.string.atom_banner_height_value, dp)
+        }
+
+        popupView.findViewById<View>(R.id.popup_toggle_container).visibility = View.VISIBLE
+        popupView.findViewById<TextView>(R.id.popup_toggle_label).text = getString(R.string.rpg_band_bottom)
+        val bottomSwitch = popupView.findViewById<SwitchCompat>(R.id.popup_toggle_switch)
+        bottomSwitch.isChecked = MainClickerPreferences.isRpgAtBottom(this)
+        bottomSwitch.setOnCheckedChangeListener { _, isChecked ->
+            MainClickerPreferences.setRpgAtBottom(this, isChecked)
+            applyRpgBandPlace()
+        }
+
+        val popup = com.Atom2Universe.app.util.ImmersivePopupWindow(
+            popupView,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            true
+        )
+        popup.isOutsideTouchable = true
+        popup.elevation = 16f
+        popup.showAsDropDown(anchor, 0, 4)
     }
 
     private fun showClickerPopup(anchor: View) {

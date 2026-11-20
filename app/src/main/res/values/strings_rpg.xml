@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Idle RPG on the clicker page ("Adventure"). -->
+    <string name="banner_label_rpg">Adventure</string>
+    <string name="crypto_rpg_toggle_desc">Show/hide the Adventure band</string>
+    <string name="crypto_banner_toggle_rpg_label">Show Adventure toggle</string>
+    <string name="rpg_band_opacity">Band opacity</string>
+    <string name="rpg_band_height">Band height</string>
+    <string name="rpg_band_bottom">Band at the bottom</string>
+
+    <!-- Short numbers: 1.2K, 34M… -->
+    <string-array name="rpg_suffixes">
+        <item>K</item><item>M</item><item>B</item><item>T</item><item>Qa</item><item>Qi</item>
+        <item>Sx</item><item>Sp</item><item>Oc</item><item>No</item><item>Dc</item>
+    </string-array>
+    <string name="rpg_decimal">.</string>
+    <string name="rpg_clock_hours">%1$d h %2$02d</string>
+    <string name="rpg_clock_minutes">%1$d min</string>
+
+    <string name="rpg_sheet_title">Hero</string>
+    <string name="rpg_hero_level">Level %1$d</string>
+    <string name="rpg_floor">Floor %1$d</string>
+    <string name="rpg_power">Power</string>
+    <string name="rpg_bag_count">%1$d / %2$d</string>
+    <string name="rpg_join2">%1$s  ·  %2$s</string>
+    <string name="rpg_join3">%1$s  ·  %2$s  ·  %3$s</string>
+    <string name="rpg_stat_line">%1$s  %2$s</string>
+    <string name="rpg_item_level">Lv. %1$d</string>
+    <string name="rpg_item_forge">+%1$d</string>
+    <string name="rpg_item_title">%1$s +%2$d</string>
+    <string name="rpg_percent">%1$s%%</string>
+    <string name="rpg_bonus_line">+%1$s%% %2$s</string>
+    <string name="rpg_chance">%1$d%%</string>
+    <string name="rpg_equip">Equip</string>
+    <string name="rpg_upgrade">Upgrade</string>
+    <string name="rpg_dismantle">Dismantle</string>
+    <string name="rpg_close">Close</string>
+    <string name="rpg_help">Help</string>
+    <string name="rpg_sort_desc">Sort the bag</string>
+    <string name="rpg_auto_desc">Automatic dismantling</string>
+
+    <string-array name="rpg_rarities">
+        <item>Common</item><item>Uncommon</item><item>Rare</item><item>Epic</item><item>Legendary</item><item>Mythic</item>
+    </string-array>
+    <string-array name="rpg_slots">
+        <item>Weapon</item><item>Helmet</item><item>Armor</item><item>Boots</item>
+        <item>Shield</item><item>Gloves</item><item>Ring</item><item>Amulet</item>
+    </string-array>
+    <string-array name="rpg_stats">
+        <item>Attack</item><item>Health</item><item>Defense</item><item>Speed</item><item>Critical</item>
+        <item>Critical damage</item><item>Life steal</item><item>Loot find</item><item>Gold</item>
+    </string-array>
+    <string-array name="rpg_weapons">
+        <item>Wooden sword</item><item>Iron sword</item><item>Longsword</item><item>Knight\'s sword</item><item>Dragon blade</item>
+    </string-array>
+    <string-array name="rpg_helmets">
+        <item>Leather cap</item><item>Iron helm</item><item>Bascinet</item><item>Great helm</item><item>Dragon helm</item>
+    </string-array>
+    <string-array name="rpg_armors">
+        <item>Leather vest</item><item>Chainmail</item><item>Breastplate</item><item>Knight\'s armor</item><item>Dragon armor</item>
+    </string-array>
+    <string-array name="rpg_boots">
+        <item>Leather boots</item><item>Iron boots</item><item>Steel greaves</item><item>Knight\'s greaves</item><item>Dragon greaves</item>
+    </string-array>
+    <string name="rpg_worlds_title">Worlds</string>
+    <string-array name="rpg_worlds">
+        <item>Meadow</item><item>Forest</item><item>Cave</item><item>Desert</item><item>Ice</item><item>Volcano</item>
+    </string-array>
+    <string name="rpg_tavern_title">Tavern</string>
+    <string name="rpg_companions">Companions</string>
+    <string name="rpg_familiars">Familiars</string>
+    <string name="rpg_recruit">Recruit</string>
+    <string name="rpg_train">Train</string>
+    <string name="rpg_in_team">Team</string>
+    <string name="rpg_feed">Feed</string>
+    <string name="rpg_follow">Follow</string>
+    <string-array name="rpg_allies">
+        <item>Archer</item><item>Mage</item><item>Priestess</item><item>Thief</item>
+    </string-array>
+    <string-array name="rpg_ally_roles">
+        <item>Fast arrows</item><item>Powerful spells</item><item>Heals the hero</item><item>Quick stabs, more gold</item>
+    </string-array>
+    <string-array name="rpg_pets">
+        <item>Slimelet</item><item>Fox</item><item>Bat</item><item>Scarab</item><item>Penguin</item><item>Dragonet</item>
+    </string-array>
+    <string name="rpg_fuse">Fuse</string>
+    <string name="rpg_reroll">Reforge this bonus</string>
+    <string name="rpg_reroll_symbol">↻</string>
+    <string-array name="rpg_shields">
+        <item>Wooden shield</item><item>Iron buckler</item><item>Kite shield</item><item>Knight\'s shield</item><item>Dragon shield</item>
+    </string-array>
+    <string-array name="rpg_gloves">
+        <item>Leather gloves</item><item>Iron gauntlets</item><item>Steel gauntlets</item><item>Knight\'s gauntlets</item><item>Dragon claws</item>
+    </string-array>
+    <string-array name="rpg_rings">
+        <item>Copper ring</item><item>Iron ring</item><item>Silver ring</item><item>Signet ring</item><item>Dragon ring</item>
+    </string-array>
+    <string-array name="rpg_amulets">
+        <item>Leather charm</item><item>Iron pendant</item><item>Silver pendant</item><item>Knight\'s medal</item><item>Dragon heart</item>
+    </string-array>
+    <string-array name="rpg_powers">
+        <item>Strikes twice: %1$d%% chance</item><item>Shield worth %1$d%% of health at the start of each fight</item><item>Returns %1$d%% of the damage taken</item><item>+%1$d%% damage to weakened monsters</item><item>+%1$d%% damage to bosses</item><item>Bosses drop one more piece: %1$d%% chance</item><item>Once per fight, gets back up with %1$d%% of health</item><item>Lightning every 4 seconds: %1$d%% of attack</item><item>Runs to the next monster %1$d%% faster</item>
+    </string-array>
+    <string-array name="rpg_sorts">
+        <item>By rarity</item><item>By slot</item><item>By level</item>
+    </string-array>
+    <string-array name="rpg_auto_dismantle">
+        <item>Keep everything</item><item>Dismantle Common</item><item>Dismantle up to Uncommon</item><item>Dismantle up to Rare</item>
+    </string-array>
+
+    <string name="rpg_help_text">Your hero fights on his own, even while you are away (up to 12 hours).\n\nEach floor has 10 waves; the last one is a boss. A beaten hero is never punished: he trains on easier waves, then tries again.\n\nMonsters drop gear. A piece is stronger when it comes from a higher floor, and rarer pieces carry bonuses. A green arrow marks a piece better than the one you wear.\n\nBeating the floor 10 boss of a world opens the next one: the map on the band takes you there. Each world keeps its own floor and has its own ore, and a piece is upgraded with the ore of the world it came from.\n\nThe tavern (the mug on the band) hires companions who fight behind your hero and never fall. A companion is paid and trained with gold and the ore of his world, and never outgrows the hero\'s level. The second team place opens with the fourth world.\n\nEach world\'s boss can drop its familiar; the floor 10 boss always does. Only the familiar that follows you gives its bonus, and it grows when fed with the ore of its world.\n\nUpgrading costs gold and ore, then star dust above +5. A failed upgrade never breaks the piece, and each failure raises the next chance.\n\nThe ↻ next to a bonus reforges it into another one for star dust; the price rises with each reforge of the same piece. Fusing melts a piece and two others of the same slot and rarity from the bag into one of the next rarity, up to Legendary. Legendary and Mythic pieces carry a power, and rings and amulets always have one more bonus.\n\nDismantling gives ore and star dust. A piece better than yours is never dismantled automatically.\n\nTapping the band lands an extra hit.</string>
+</resources>

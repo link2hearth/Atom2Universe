@@ -1,0 +1,269 @@
+package com.Atom2Universe.app.crypto.rpg.engine
+
+/**
+ * Les huit emplacements d'équipement du héros. [extra] : bonus secondaires en plus de ceux de la rareté
+ * (les bijoux en ont toujours un de plus : c'est leur intérêt).
+ */
+enum class RpgSlot(val stat: RpgStat, val base: Double, val extra: Int = 0) {
+    WEAPON(RpgStat.ATTACK, 3.5),
+    HELMET(RpgStat.DEFENSE, 2.5),
+    ARMOR(RpgStat.HEALTH, 40.0),
+    BOOTS(RpgStat.HEALTH, 20.0),
+    SHIELD(RpgStat.DEFENSE, 1.5),
+    GLOVES(RpgStat.ATTACK, 1.5),
+    RING(RpgStat.ATTACK, 1.0, 1),
+    AMULET(RpgStat.HEALTH, 15.0, 1);
+
+    companion object { val ALL = entries.toTypedArray() }
+}
+
+/** [mult] : stat de base ; [bonuses] : nombre de bonus secondaires ; [forgeMax] : dernier niveau de forge. */
+enum class RpgRarity(val mult: Double, val bonuses: Int, val forgeMax: Int, val ore: Int, val dust: Int) {
+    COMMON(1.0, 0, 5, 1, 1),
+    UNCOMMON(1.5, 1, 7, 2, 2),
+    RARE(2.2, 2, 9, 4, 4),
+    EPIC(3.3, 3, 11, 7, 8),
+    LEGENDARY(5.0, 3, 13, 12, 16),
+    MYTHIC(7.5, 4, 15, 20, 32);
+
+    companion object { val ALL = entries.toTypedArray() }
+}
+
+/**
+ * Les stats du héros. [low]…[high] : fourchette d'un bonus secondaire, en points de pourcentage
+ * (un bonus d'attaque, de vie ou de défense multiplie la stat ; les autres s'ajoutent).
+ */
+enum class RpgStat(val low: Double, val high: Double) {
+    ATTACK(4.0, 10.0),
+    HEALTH(4.0, 10.0),
+    DEFENSE(4.0, 10.0),
+    SPEED(3.0, 8.0),
+    CRIT(2.0, 5.0),
+    CRIT_DAMAGE(10.0, 25.0),
+    LIFESTEAL(1.0, 3.0),
+    FIND(4.0, 10.0),
+    GOLD(5.0, 15.0);
+
+    companion object { val ALL = entries.toTypedArray() }
+}
+
+/**
+ * Les pouvoirs des pièces Légendaires et Mythiques. [value] : leur force en points de pourcentage pour une
+ * Légendaire (une Mythique fait moitié plus) ; ceux de plusieurs pièces s'ajoutent.
+ */
+enum class RpgPower(val value: Double) {
+    /** Chance de frapper deux fois. */
+    DOUBLE(20.0),
+    /** Bouclier au début de chaque combat, en part de la vie. */
+    BARRIER(15.0),
+    /** Part des dégâts reçus renvoyée au monstre. */
+    THORNS(30.0),
+    /** Dégâts en plus sur un monstre sous 30 % de vie. */
+    EXECUTE(50.0),
+    /** Dégâts en plus sur les boss. */
+    SLAYER(30.0),
+    /** Chance qu'un boss lâche une pièce de plus. */
+    GREED(100.0),
+    /** Une fois par combat, se relève avec cette part de sa vie. */
+    PHOENIX(30.0),
+    /** Foudre toutes les quatre secondes, en part de l'attaque. */
+    STORM(150.0),
+    /** Marche plus vite entre deux monstres. */
+    HASTE(40.0);
+
+    companion object { val ALL = entries.toTypedArray() }
+}
+
+/**
+ * Les mondes où le héros peut partir. Chacun garde son étage, a son minerai, ses monstres et son décor.
+ * Un monde commence là où le précédent en est à son étage [STEP] : c'est en battant ce boss qu'on l'ouvre.
+ */
+enum class RpgWorld {
+    PRAIRIE, FOREST, CAVE, DESERT, ICE, VOLCANO;
+
+    companion object {
+        val ALL = entries.toTypedArray()
+        /** Écart de difficulté entre deux mondes, en étages ; c'est aussi l'étage du boss qui ouvre le suivant. */
+        const val STEP = 10
+    }
+}
+
+/**
+ * Les cinq rôles des monstres d'un monde (chaque monde a les siens, voir les dessins) : équilibré, rapide,
+ * costaud, fragile, et le boss. Vie, attaque et délai entre deux coups, relatifs à l'étage.
+ */
+enum class RpgFoe(val hp: Double, val atk: Double, val interval: Float, val boss: Boolean = false) {
+    SLIME(1.0, 1.0, 1.5f),
+    WASP(0.6, 1.25, 1.0f),
+    BOAR(1.5, 1.2, 1.7f),
+    SHROOM(1.25, 0.8, 1.6f),
+    KING(7.0, 1.7, 1.8f, boss = true);
+
+    companion object { val COMMON = arrayOf(SLIME, WASP, BOAR, SHROOM) }
+}
+
+/**
+ * Les compagnons, recrutés à la taverne. Ils se battent derrière le héros et ne tombent jamais : les monstres
+ * ne visent que lui. [world] : le monde qu'il faut avoir ouvert pour le recruter (on le paie avec son minerai) ;
+ * [interval] : secondes entre deux actions ; [power] : part de l'attaque du héros par coup, ou de sa vie par soin.
+ */
+enum class RpgAlly(val world: Int, val interval: Float, val power: Double, val heals: Boolean = false) {
+    ARCHER(1, 0.8f, 0.30),
+    MAGE(2, 2.5f, 1.0),
+    PRIEST(3, 3.0f, 0.06, heals = true),
+    THIEF(4, 0.6f, 0.20);
+
+    companion object { val ALL = entries.toTypedArray() }
+}
+
+/**
+ * Les familiers : un par monde, dans l'ordre de [RpgWorld], lâché par le boss de ce monde. Celui qui suit le
+ * héros lui donne un bonus : [base] points de pourcentage au niveau 1, [step] de plus par niveau.
+ */
+enum class RpgPet(val stat: RpgStat, val base: Double, val step: Double) {
+    SLIMELET(RpgStat.GOLD, 6.0, 2.0),
+    FOX(RpgStat.FIND, 6.0, 2.0),
+    BAT(RpgStat.LIFESTEAL, 1.0, 0.3),
+    SCARAB(RpgStat.CRIT, 2.0, 0.5),
+    PENGUIN(RpgStat.HEALTH, 5.0, 1.5),
+    DRAGONET(RpgStat.ATTACK, 5.0, 1.5);
+
+    companion object { val ALL = entries.toTypedArray() }
+}
+
+/** Une pièce d'équipement. Tout ce qui la décrit est tiré une fois, à sa chute. */
+class RpgItem(
+    val id: Long,
+    val slot: RpgSlot,
+    val rarity: RpgRarity,
+    /** Étage où elle est tombée : c'est lui qui fait sa force. */
+    val level: Int,
+    /** Son dessin (0 à [RpgRules.MODELS] - 1). */
+    val model: Int,
+    val bonusStats: IntArray,
+    val bonusValues: DoubleArray,
+    var forge: Int = 0,
+    /** Garantie de forge : points de pourcentage gagnés par les échecs passés. */
+    var pity: Int = 0,
+    /** Monde où elle est tombée : c'est son minerai qu'il faut pour l'améliorer. */
+    val world: Int = 0,
+    /** Son pouvoir (numéro dans [RpgPower]), ou -1 : seules les Légendaires et les Mythiques en ont un. */
+    val power: Int = -1,
+    /** Nombre de refontes déjà faites : chacune coûte plus cher que la précédente. */
+    var rerolls: Int = 0,
+) {
+    /** Force de son pouvoir : 1 pour une Légendaire, 1,5 pour une Mythique. */
+    fun powerStrength(): Double = if (power < 0) 0.0 else if (rarity == RpgRarity.MYTHIC) 1.5 else 1.0
+
+    /** Sa stat de base, forge comprise. */
+    fun base(): Double = RpgRules.itemBase(slot, level) * rarity.mult * (1.0 + RpgRules.FORGE_STEP * forge)
+
+    fun bonus(stat: RpgStat): Double {
+        var total = 0.0
+        for (i in bonusStats.indices) if (bonusStats[i] == stat.ordinal) total += bonusValues[i]
+        return total
+    }
+}
+
+/** Les stats du héros, équipement compris. Les pourcentages sont des fractions (0,05 = 5 %). */
+class RpgStats {
+    var hp = 0.0
+    var attack = 0.0
+    var defense = 0.0
+    /** Coups par seconde. */
+    var speed = 1.0
+    var crit = 0.0
+    /** Multiplicateur d'un coup critique. */
+    var critDamage = 2.0
+    var lifesteal = 0.0
+    var find = 0.0
+    var gold = 0.0
+    var power = 0.0
+    /** Force de chaque pouvoir porté (0 : aucun), dans l'ordre de [RpgPower]. */
+    val powers = DoubleArray(RpgPower.ALL.size)
+
+    /** Force d'un pouvoir, en fraction : 0,2 pour 20 %. */
+    fun power(p: RpgPower): Double = powers[p.ordinal] * p.value / 100.0
+
+    /** Dégâts par seconde, critiques compris. */
+    fun dps(): Double = attack * speed * (1.0 + crit * (critDamage - 1.0))
+}
+
+/** Toute la partie : ce fichier est ce qui se sauvegarde. */
+class RpgState {
+    var gold = 0.0
+    var dust = 0
+    var level = 1
+    var xp = 0.0
+    /** Le monde où le héros se bat. Étage, vague et minerai ci-dessous sont ceux de ce monde. */
+    var world = 0
+    val floors = IntArray(RpgWorld.ALL.size) { 1 }
+    val waves = IntArray(RpgWorld.ALL.size) { 1 }
+    val maxFloors = IntArray(RpgWorld.ALL.size) { 1 }
+    val pushings = BooleanArray(RpgWorld.ALL.size) { true }
+    val farms = IntArray(RpgWorld.ALL.size)
+    /** Un minerai par monde. */
+    val ores = IntArray(RpgWorld.ALL.size)
+
+    var floor: Int get() = floors[world]; set(v) { floors[world] = v }
+    var wave: Int get() = waves[world]; set(v) { waves[world] = v }
+    var maxFloor: Int get() = maxFloors[world]; set(v) { maxFloors[world] = v }
+    /** Faux après une défaite : le héros tourne sur les vagues ordinaires avant de retenter le boss. */
+    var pushing: Boolean get() = pushings[world]; set(v) { pushings[world] = v }
+    var farmWaves: Int get() = farms[world]; set(v) { farms[world] = v }
+    var ore: Int get() = ores[world]; set(v) { ores[world] = v }
+
+    /** La difficulté réelle d'un étage du monde en cours : les mondes s'empilent de [RpgWorld.STEP] en [RpgWorld.STEP]. */
+    fun depth(floor: Int = this.floor): Int = floor + world * RpgWorld.STEP
+
+    /** Un monde s'ouvre quand le boss de l'étage [RpgWorld.STEP] du précédent est tombé. */
+    fun unlocked(w: Int): Boolean = w == 0 || maxFloors[w - 1] > RpgWorld.STEP
+    /** Niveau de chaque compagnon ; 0 : pas encore recruté. */
+    val allies = IntArray(RpgAlly.ALL.size)
+    /** Les compagnons qui se battent avec le héros (numéro dans [RpgAlly], -1 : place vide). */
+    val team = IntArray(RpgRules.TEAM_SLOTS) { -1 }
+    /** Niveau de chaque familier ; 0 : pas encore trouvé. */
+    val pets = IntArray(RpgPet.ALL.size)
+    /** Le familier qui suit le héros, ou -1. */
+    var pet = -1
+
+    /** Places de compagnon ouvertes : une au départ, la seconde avec le quatrième monde. */
+    fun teamSlots(): Int = if (unlocked(RpgRules.SECOND_SLOT_WORLD)) RpgRules.TEAM_SLOTS else 1
+
+    fun inTeam(ally: Int): Boolean { for (i in 0 until teamSlots()) if (team[i] == ally) return true; return false }
+
+    val equipped = arrayOfNulls<RpgItem>(RpgSlot.ALL.size)
+    val bag = ArrayList<RpgItem>()
+    var bagSize = RpgRules.BAG_SIZE
+    /** Rareté jusqu'à laquelle le butin est démonté tout seul ; -1 : jamais. */
+    var autoDismantle = -1
+    var kills = 0L
+    var nextId = 1L
+    var rng = 0x2545F4914F6CDD1DL
+    /** Dernier instant où la partie a tourné (millisecondes d'horloge), 0 : jamais. */
+    var lastSeen = 0L
+
+    fun equippedIn(slot: RpgSlot): RpgItem? = equipped[slot.ordinal]
+
+    /** Hasard reproductible, gardé dans la sauvegarde : un nombre dans [0, 1). */
+    fun random(): Double {
+        var x = rng
+        x = x xor (x shl 13); x = x xor (x ushr 7); x = x xor (x shl 17)
+        rng = x
+        return (x ushr 11).toDouble() / (1L shl 53).toDouble()
+    }
+
+    fun randomInt(bound: Int): Int = (random() * bound).toInt().coerceIn(0, bound - 1)
+}
+
+/** Ce que le héros a fait pendant l'absence du joueur. */
+class RpgReport(
+    val seconds: Long,
+    val kills: Long,
+    val gold: Double,
+    val floors: Int,
+    val levels: Int,
+    val items: Int,
+    /** Meilleure rareté gardée dans le sac, ou -1. */
+    val bestRarity: Int,
+)

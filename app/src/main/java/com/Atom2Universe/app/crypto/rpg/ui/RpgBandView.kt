@@ -1,0 +1,170 @@
+package com.Atom2Universe.app.crypto.rpg.ui
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Outline
+import android.util.AttributeSet
+import android.view.Choreographer
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewOutlineProvider
+import com.Atom2Universe.app.R
+import com.Atom2Universe.app.crypto.rpg.engine.RpgCodec
+import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
+import com.Atom2Universe.app.crypto.rpg.engine.RpgReport
+import com.Atom2Universe.app.games.pixel.PxFont
+import com.Atom2Universe.app.games.pixel.PxPresenter
+import java.io.File
+import java.util.concurrent.Executors
+
+/**
+ * La partie d'idle RPG en cours : une seule pour toute l'appli, chargée à la première demande et
+ * sauvegardée dans un petit fichier texte. Tout se fait sur le fil de l'interface, sauf l'écriture du fichier.
+ */
+object RpgGame {
+    private var engine: RpgEngine? = null
+    private var art: RpgArt? = null
+    private val writer = Executors.newSingleThreadExecutor()
+
+    private fun file(context: Context) = File(File(context.filesDir, "rpg").apply { mkdirs() }, "save.txt")
+
+    fun engine(context: Context): RpgEngine = engine ?: run {
+        val f = file(context.applicationContext)
+        val text = try { if (f.exists()) f.readText() else null } catch (_: java.io.IOException) { null }
+        RpgEngine(RpgCodec.read(text)).also { engine = it }
+    }
+
+    fun art(context: Context): RpgArt = art
+        ?: RpgArt(RpgArt.SHEETS.map { "rpg/$it.txt" }.joinToString("\n\n") { name ->
+            context.assets.open(name).bufferedReader().use { it.readText() } }).also { art = it }
+
+    fun format(context: Context): RpgFormat =
+        RpgFormat(context.resources.getStringArray(R.array.rpg_suffixes), context.getString(R.string.rpg_decimal).firstOrNull() ?: '.')
+
+    /** À l'ouverture de la bande : ce que le héros a fait depuis la dernière fois, ou null. */
+    fun resume(context: Context): RpgReport? {
+        val e = engine(context)
+        val now = System.currentTimeMillis()
+        val last = e.state.lastSeen
+        e.state.lastSeen = now
+        return if (last <= 0L || now <= last) null else e.offline((now - last) / 1000L)
+    }
+
+    fun save(context: Context) {
+        val e = engine ?: return
+        e.state.lastSeen = System.currentTimeMillis()
+        val text = RpgCodec.write(e.state)
+        val target = file(context.applicationContext)
+        writer.execute {
+            try {
+                val tmp = File(target.parentFile, target.name + ".tmp")
+                tmp.writeText(text)
+                if (!tmp.renameTo(target)) { target.writeText(text); tmp.delete() }
+            } catch (_: java.io.IOException) { }
+        }
+    }
+}
+
+/**
+ * La bande de combat de la page du clicker. Elle fait avancer le jeu tant qu'elle tourne ([start] / [stop]) ;
+ * arrêtée, le héros continue par formule et le résumé s'affiche au retour.
+ */
+class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
+    View(context, attrs), Choreographer.FrameCallback {
+
+    private val presenter = PxPresenter()
+    val engine: RpgEngine = RpgGame.engine(context)
+    private val scene = RpgScene(RpgGame.art(context), PxFont.load(context.assets), engine, RpgGame.format(context))
+    private var scale = 4
+    private var running = false
+    private var lastFrame = 0L
+    private var lastSave = 0L
+
+    /** Le joueur a touché le sac, ou la carte des mondes. */
+    var onOpenBag: (() -> Unit)? = null
+    var onOpenMap: (() -> Unit)? = null
+    var onOpenTeam: (() -> Unit)? = null
+
+    init {
+        val radius = 10f * resources.displayMetrics.density
+        outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, radius)
+        }
+        clipToOutline = true
+    }
+
+    fun start() {
+        if (running) return
+        running = true
+        RpgGame.resume(context)?.let { report ->
+            scene.report = report
+            val minutes = report.seconds / 60
+            scene.reportClock = if (minutes >= 60) context.getString(R.string.rpg_clock_hours, minutes / 60, minutes % 60)
+            else context.getString(R.string.rpg_clock_minutes, minutes)
+        }
+        scene.refreshBag()
+        lastFrame = 0L
+        Choreographer.getInstance().postFrameCallback(this)
+    }
+
+    fun stop() {
+        if (!running) return
+        running = false
+        Choreographer.getInstance().removeFrameCallback(this)
+        RpgGame.save(context)
+    }
+
+    /** Le sac ou l'équipement a changé dans la fiche. */
+    fun refresh() { scene.refreshBag(); if (!running) { scene.frame(0f); invalidate() } }
+
+    override fun doFrame(nanos: Long) {
+        if (!running) return
+        Choreographer.getInstance().postFrameCallback(this)
+        // Soixante images par seconde au plus, même sur un écran à 120 Hz.
+        if (lastFrame != 0L && nanos - lastFrame < 15_000_000L) return
+        val dt = if (lastFrame == 0L) 0f else ((nanos - lastFrame) / 1e9f).coerceAtMost(.05f)
+        lastFrame = nanos
+        scene.frame(dt)
+        invalidate()
+        if (lastSave == 0L) lastSave = nanos
+        if (nanos - lastSave > 30_000_000_000L) { lastSave = nanos; RpgGame.save(context) }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        if (w <= 0 || h <= 0) return
+        scale = (h / GAME_HEIGHT).coerceAtLeast(1)
+        scene.resize((w + scale - 1) / scale, (h + scale - 1) / scale)
+        scene.frame(0f)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        presenter.draw(canvas, scene.screen, 0, 0, scale.toFloat())
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                val i = event.actionIndex
+                when (scene.tap(event.getX(i) / scale, event.getY(i) / scale)) {
+                    RpgScene.BAG -> onOpenBag?.invoke()
+                    RpgScene.MAP -> onOpenMap?.invoke()
+                    RpgScene.TEAM -> onOpenTeam?.invoke()
+                }
+            }
+        }
+        return true
+    }
+
+    override fun onDetachedFromWindow() {
+        stop()
+        presenter.release()
+        super.onDetachedFromWindow()
+    }
+
+    private companion object {
+        /** Hauteur visée de la bande, en pixels du jeu : l'agrandissement reste entier. */
+        const val GAME_HEIGHT = 76
+    }
+}

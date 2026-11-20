@@ -1,0 +1,367 @@
+package com.Atom2Universe.app.crypto.rpg
+
+import com.Atom2Universe.app.crypto.rpg.engine.RpgAlly
+import com.Atom2Universe.app.crypto.rpg.engine.RpgCodec
+import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
+import com.Atom2Universe.app.crypto.rpg.engine.RpgEvents
+import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
+import com.Atom2Universe.app.crypto.rpg.engine.RpgPet
+import com.Atom2Universe.app.crypto.rpg.engine.RpgPower
+import com.Atom2Universe.app.crypto.rpg.engine.RpgRarity
+import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
+import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
+import com.Atom2Universe.app.crypto.rpg.engine.RpgState
+import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Garde-fous de l'idle RPG : la forge ne casse rien, le butin suit ses règles, le hors ligne reste en dessous du direct. */
+class RpgEngineTest {
+
+    /** Un joueur qui équipe ce qui est meilleur, améliore ce qu'il porte et démonte le reste. */
+    private fun play(engine: RpgEngine, seconds: Int, manage: Boolean = true) {
+        var t = 0f; var wait = 0f
+        while (t < seconds) {
+            engine.step(.05f); engine.events.clear(); t += .05f; wait -= .05f
+            if (manage && wait <= 0f) {
+                wait = 15f
+                val s = engine.state
+                for (item in s.bag.toList()) if (engine.isBetter(item)) engine.equip(item)
+                for (item in s.bag.toList()) engine.dismantle(item)
+                var again = true
+                while (again) {
+                    val target = s.equipped.filterNotNull().filter { engine.canUpgrade(it) }.minByOrNull { RpgRules.upgradeGold(it) }
+                    again = target != null && engine.upgrade(target) != RpgEngine.Forge.REFUSED
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `la forge ne casse jamais une piece et la garantie finit par passer`() {
+        val state = RpgState()
+        val engine = RpgEngine(state)
+        val sword = RpgRules.rollItem(state, 10, false, 0.0, RpgSlot.WEAPON, RpgRarity.MYTHIC)
+        state.bag.add(sword)
+        assertTrue(engine.equip(sword))
+        var attempts = 0; var fails = 0
+        while (sword.forge < sword.rarity.forgeMax && attempts < 400) {
+            state.gold = 1e30; state.ore = 100_000; state.dust = 100_000
+            val before = sword.forge
+            when (engine.upgrade(sword)) {
+                RpgEngine.Forge.SUCCESS -> assertEquals(before + 1, sword.forge)
+                RpgEngine.Forge.FAILED -> { fails++; assertEquals(before, sword.forge) }
+                RpgEngine.Forge.REFUSED -> throw AssertionError("refusé avec des ressources illimitées")
+            }
+            assertSame(sword, state.equippedIn(RpgSlot.WEAPON))
+            attempts++
+        }
+        assertEquals(sword.rarity.forgeMax, sword.forge)
+        assertTrue("des échecs doivent arriver au-delà de +5", fails > 0)
+        // Garantie : après assez d'échecs la chance atteint 100 %.
+        val probe = RpgItem(99, RpgSlot.WEAPON, RpgRarity.MYTHIC, 1, 0, IntArray(0), DoubleArray(0), forge = 14, pity = 90)
+        assertEquals(100, RpgRules.upgradeChance(probe))
+        assertEquals(RpgEngine.Forge.REFUSED, engine.upgrade(sword))
+    }
+
+    @Test
+    fun `une amelioration refusee ne coute rien`() {
+        val state = RpgState()
+        val engine = RpgEngine(state)
+        val helm = RpgRules.rollItem(state, 5, false, 0.0, RpgSlot.HELMET, RpgRarity.RARE)
+        state.bag.add(helm)
+        state.gold = 1.0; state.ore = 50
+        assertEquals(RpgEngine.Forge.REFUSED, engine.upgrade(helm))
+        assertEquals(1.0, state.gold, 0.0)
+        assertEquals(50, state.ore)
+        assertEquals(0, helm.forge)
+    }
+
+    @Test
+    fun `les raretes tombent dans l'ordre et les plus belles attendent les etages`() {
+        val state = RpgState()
+        val counts = IntArray(RpgRarity.ALL.size)
+        repeat(40_000) { counts[RpgRules.rollRarity(state, 30, false, 0.0).ordinal]++ }
+        for (i in 0 until 4) assertTrue("rareté $i moins fréquente que ${i + 1}", counts[i] > counts[i + 1])
+        assertEquals("pas de Mythique hors boss", 0, counts[RpgRarity.MYTHIC.ordinal])
+        repeat(5_000) { assertTrue(RpgRules.rollRarity(state, 1, true, 1.0).ordinal <= 1) }
+        var mythic = 0
+        repeat(40_000) { if (RpgRules.rollRarity(state, 30, true, 0.0) == RpgRarity.MYTHIC) mythic++ }
+        assertTrue("les boss lâchent parfois du Mythique", mythic > 0)
+    }
+
+    @Test
+    fun `le sac ne deborde jamais et une meilleure piece n'est pas demontee d'office`() {
+        val engine = RpgEngine(RpgState())
+        engine.state.autoDismantle = RpgRarity.RARE.ordinal
+        play(engine, 1200, manage = false)
+        assertTrue(engine.state.bag.size <= engine.state.bagSize)
+        // Le héros est nu : la première pièce de chaque emplacement est forcément meilleure, donc gardée.
+        assertTrue("au moins une pièce gardée malgré le démontage automatique", engine.state.bag.isNotEmpty())
+        assertTrue("le démontage automatique a rapporté du minerai", engine.state.ore > 0)
+    }
+
+    @Test
+    fun `le debut de partie avance sans mur`() {
+        val engine = RpgEngine(RpgState())
+        play(engine, 600)
+        assertTrue("étage ${engine.state.floor} après 10 min", engine.state.floor >= 6)
+        for (slot in listOf(RpgSlot.WEAPON, RpgSlot.ARMOR, RpgSlot.HELMET, RpgSlot.BOOTS)) assertNotNull("emplacement ${slot.name} vide après 10 min", engine.state.equippedIn(slot))
+        play(engine, 3000)
+        assertTrue("étage ${engine.state.floor} après 1 h", engine.state.floor >= 18)
+    }
+
+    @Test
+    fun `un monde s'ouvre au boss de l'etage dix et garde son etage et son minerai`() {
+        val engine = RpgEngine(RpgState())
+        val s = engine.state
+        assertTrue(s.unlocked(0))
+        assertTrue("la Forêt est fermée au départ", !s.unlocked(1))
+        assertTrue("on ne part pas dans un monde fermé", !engine.travel(1))
+        play(engine, 1200)
+        assertTrue("étage ${s.floor} de la Prairie après 20 min", s.maxFloors[0] > RpgWorld.STEP)
+        assertTrue(s.unlocked(1))
+        assertTrue("le troisième monde attend le boss du deuxième", !s.unlocked(2))
+
+        val prairieFloor = s.floor
+        assertTrue(engine.travel(1))
+        assertEquals(1, s.floor)
+        assertEquals("la Forêt commence là où la Prairie en est à l'étage 10", 1 + RpgWorld.STEP, s.depth())
+        s.autoDismantle = -1
+        play(engine, 240, manage = false)
+        assertTrue("du minerai de Forêt est tombé", s.ores[1] > 0)
+        assertTrue("le butin de Forêt porte son monde et sa profondeur", s.bag.any { it.world == 1 && it.level > RpgWorld.STEP })
+
+        // Une pièce de Forêt se forge avec le minerai de Forêt, pas avec celui de la Prairie.
+        val piece = s.bag.first { it.world == 1 }
+        s.gold = 1e12; s.ores[0] = 1000; s.ores[1] = 0
+        assertEquals(RpgEngine.Forge.REFUSED, engine.upgrade(piece))
+        s.ores[1] = 1000
+        assertEquals(RpgEngine.Forge.SUCCESS, engine.upgrade(piece))
+        assertEquals(1000, s.ores[0])
+
+        assertTrue(engine.travel(0))
+        assertEquals("la Prairie a gardé son étage", prairieFloor, s.floor)
+    }
+
+    @Test
+    fun `refondre change un seul bonus et coute de plus en plus cher`() {
+        val engine = RpgEngine(RpgState())
+        val s = engine.state
+        val ring = RpgRules.rollItem(s, 20, false, 0.0, RpgSlot.RING, RpgRarity.EPIC)
+        assertEquals("un bijou a un bonus de plus", RpgRarity.EPIC.bonuses + 1, ring.bonusStats.size)
+        s.bag.add(ring)
+        assertTrue("sans poussière, refusé", !engine.reroll(ring, 0))
+        val stats = ring.bonusStats.copyOf(); val values = ring.bonusValues.copyOf()
+        val first = RpgRules.rerollDust(ring)
+        s.dust = first
+        assertTrue(engine.reroll(ring, 1))
+        assertEquals(0, s.dust)
+        assertTrue("le bonus refondu a changé", ring.bonusStats[1] != stats[1])
+        for (i in stats.indices) if (i != 1) { assertEquals(stats[i], ring.bonusStats[i]); assertEquals(values[i], ring.bonusValues[i], 0.0) }
+        assertEquals("jamais deux fois le même bonus", ring.bonusStats.size, ring.bonusStats.toSet().size)
+        assertTrue("la refonte suivante coûte plus cher", RpgRules.rerollDust(ring) > first)
+        s.dust = 1000
+        assertTrue(!engine.reroll(ring, 9))
+    }
+
+    @Test
+    fun `trois pieces semblables fusionnent en une de la rarete au-dessus`() {
+        val engine = RpgEngine(RpgState())
+        val s = engine.state
+        fun piece(level: Int, slot: RpgSlot, rarity: RpgRarity, world: Int = 0) = RpgRules.rollItem(s, level, false, 0.0, slot, rarity, world)
+        val strong = piece(12, RpgSlot.HELMET, RpgRarity.RARE, world = 1)
+        val chosen = piece(5, RpgSlot.HELMET, RpgRarity.RARE)
+        val third = piece(8, RpgSlot.HELMET, RpgRarity.RARE)
+        val other = piece(30, RpgSlot.BOOTS, RpgRarity.RARE)
+        s.bag.addAll(listOf(chosen, other, strong))
+        s.dust = 100
+        assertTrue("il en faut trois", !engine.canFuse(chosen))
+        s.bag.add(third)
+        val made = engine.fuse(chosen)!!
+        assertEquals(RpgRarity.EPIC, made.rarity)
+        assertEquals(RpgSlot.HELMET, made.slot)
+        assertEquals("niveau et monde de la meilleure des trois", 12, made.level)
+        assertEquals(1, made.world)
+        assertEquals("la nouvelle pièce prend la place de celle choisie, les deux autres disparaissent", listOf(made, other), s.bag)
+        assertEquals(100 - RpgRules.fuseDust(RpgRarity.RARE), s.dust)
+
+        // Trois Épiques donnent une Légendaire, avec son pouvoir ; trois Légendaires ne fusionnent pas.
+        s.bag.clear()
+        val epics = List(3) { piece(20, RpgSlot.WEAPON, RpgRarity.EPIC) }
+        s.bag.addAll(epics)
+        val legend = engine.fuse(epics[0])!!
+        assertEquals(RpgRarity.LEGENDARY, legend.rarity)
+        assertTrue(legend.power >= 0)
+        s.bag.clear()
+        val legends = List(3) { piece(20, RpgSlot.WEAPON, RpgRarity.LEGENDARY) }
+        s.bag.addAll(legends)
+        assertTrue(!engine.canFuse(legends[0]))
+        assertNull(engine.fuse(legends[0]))
+        assertTrue("une Épique n'a pas de pouvoir", piece(20, RpgSlot.RING, RpgRarity.EPIC).power < 0)
+    }
+
+    @Test
+    fun `les pouvoirs des legendaires agissent en combat`() {
+        val engine = RpgEngine(RpgState())
+        val s = engine.state
+        fun wear(slot: RpgSlot, power: RpgPower, rarity: RpgRarity = RpgRarity.LEGENDARY) {
+            s.equipped[slot.ordinal] = RpgItem(s.nextId++, slot, rarity, 1, 3, IntArray(0), DoubleArray(0), power = power.ordinal)
+            engine.refresh()
+        }
+        fun count(seconds: Int, kind: Int): Int {
+            var n = 0
+            repeat(seconds * 20) { engine.step(.05f); for (i in 0 until engine.events.count) if (engine.events.kind[i] == kind) n++; engine.events.clear() }
+            return n
+        }
+        // Le bouclier : une part de la vie au début de chaque combat, moitié plus pour une Mythique.
+        wear(RpgSlot.SHIELD, RpgPower.BARRIER)
+        while (engine.phase != RpgEngine.Phase.FIGHT) engine.step(.05f)
+        assertEquals(engine.stats.hp * .15, engine.barrier, 1e-6)
+        wear(RpgSlot.SHIELD, RpgPower.BARRIER, RpgRarity.MYTHIC)
+        assertEquals(.225, engine.stats.power(RpgPower.BARRIER), 1e-9)
+
+        // La foudre et les épines frappent le monstre.
+        wear(RpgSlot.WEAPON, RpgPower.STORM)
+        wear(RpgSlot.ARMOR, RpgPower.THORNS)
+        s.floors[0] = 12
+        assertTrue("la foudre tombe", count(60, RpgEvents.STORM) > 0)
+        assertTrue("les épines renvoient", count(60, RpgEvents.THORNS) > 0)
+
+        // Courir plus vite vers le monstre suivant.
+        val slow = engine.walkTime()
+        wear(RpgSlot.BOOTS, RpgPower.HASTE)
+        assertTrue(engine.walkTime() < slow)
+
+        // Face à un monstre bien trop fort : il se relève une fois, puis tombe quand même.
+        wear(RpgSlot.HELMET, RpgPower.PHOENIX)
+        s.floors[0] = 70; s.maxFloors[0] = 70
+        assertTrue("il se relève", count(60, RpgEvents.REVIVED) > 0)
+        assertTrue("sans pouvoir, pas de second souffle", RpgEngine(RpgState()).stats.power(RpgPower.PHOENIX) == 0.0)
+    }
+
+    @Test
+    fun `les compagnons se recrutent s'entrainent et se battent`() {
+        val engine = RpgEngine(RpgState())
+        val s = engine.state
+        s.gold = 1e9
+        assertTrue("pas d'archère tant que la Forêt est fermée", !engine.canRecruit(RpgAlly.ARCHER))
+        s.maxFloors[0] = RpgWorld.STEP + 1
+        assertTrue("il faut le minerai de la Forêt", !engine.canRecruit(RpgAlly.ARCHER))
+        s.ores[1] = 100
+        assertTrue(!engine.canRecruit(RpgAlly.MAGE))
+        assertEquals(1, s.teamSlots())
+        val alone = engine.teamDps()
+        assertTrue(engine.recruit(RpgAlly.ARCHER))
+        assertEquals("elle rejoint l'équipe d'office", RpgAlly.ARCHER.ordinal, s.team[0])
+        assertTrue("l'équipe frappe plus fort que le héros seul", engine.teamDps() > alone)
+        assertTrue("déjà recrutée", !engine.recruit(RpgAlly.ARCHER))
+
+        // Un compagnon ne dépasse pas le niveau du héros.
+        assertTrue(!engine.canTrain(RpgAlly.ARCHER))
+        s.level = 4
+        val before = engine.teamDps()
+        assertTrue(engine.train(RpgAlly.ARCHER))
+        assertEquals(2, s.allies[RpgAlly.ARCHER.ordinal])
+        assertTrue(engine.teamDps() > before)
+
+        var hits = 0
+        repeat(600) { engine.step(.05f); for (i in 0 until engine.events.count) if (engine.events.kind[i] == RpgEvents.ALLY_HIT) hits++; engine.events.clear() }
+        assertTrue("l'archère a tiré", hits > 5)
+
+        // La seconde place s'ouvre avec le quatrième monde ; la prêtresse soigne, le voleur rapporte de l'or.
+        s.maxFloors[1] = RpgWorld.STEP + 1; s.maxFloors[2] = RpgWorld.STEP + 1; s.maxFloors[3] = RpgWorld.STEP + 1
+        s.ores[3] = 100; s.ores[4] = 100
+        assertEquals(2, s.teamSlots())
+        assertTrue(engine.recruit(RpgAlly.PRIEST))
+        assertEquals(RpgAlly.PRIEST.ordinal, s.team[1])
+        var heals = 0
+        repeat(600) { engine.step(.05f); for (i in 0 until engine.events.count) if (engine.events.kind[i] == RpgEvents.ALLY_HEAL) heals++; engine.events.clear() }
+        assertTrue("la prêtresse a soigné", heals > 2)
+        assertTrue(engine.recruit(RpgAlly.THIEF))
+        assertTrue("équipe pleine : il attend à la taverne", !s.inTeam(RpgAlly.THIEF.ordinal))
+        val gold = engine.stats.gold
+        assertTrue(engine.toggleTeam(RpgAlly.THIEF))
+        assertEquals("il prend la dernière place", RpgAlly.THIEF.ordinal, s.team[1])
+        assertTrue(engine.stats.gold > gold)
+        assertTrue(engine.toggleTeam(RpgAlly.THIEF))
+        assertEquals(-1, s.team[1])
+        assertEquals(gold, engine.stats.gold, 1e-9)
+    }
+
+    @Test
+    fun `le boss de l'etage dix donne le familier de son monde`() {
+        val engine = RpgEngine(RpgState())
+        val s = engine.state
+        play(engine, 1200)
+        assertTrue(s.maxFloors[0] > RpgWorld.STEP)
+        assertTrue("le Mini-slime est trouvé", s.pets[RpgPet.SLIMELET.ordinal] >= 1)
+        assertEquals("le premier familier suit le héros d'office", RpgPet.SLIMELET.ordinal, s.pet)
+        val bonus = engine.stats.gold
+        assertTrue(bonus >= RpgPet.SLIMELET.base / 100.0)
+        val level = s.pets[0]
+        s.ores[0] = RpgRules.feedOre(level)
+        assertTrue(engine.feed(RpgPet.SLIMELET))
+        assertEquals(0, s.ores[0])
+        assertTrue("nourri, il donne plus", engine.stats.gold > bonus)
+        assertTrue("plus de minerai : il attend", !engine.feed(RpgPet.SLIMELET))
+        assertTrue("un familier pas encore trouvé ne se choisit pas", !engine.choosePet(RpgPet.DRAGONET))
+        assertTrue(engine.choosePet(RpgPet.SLIMELET))
+        assertEquals(-1, s.pet)
+        assertTrue("au repos, plus de bonus", engine.stats.gold < bonus)
+    }
+
+    @Test
+    fun `un heros battu n'est pas puni et retente`() {
+        val engine = RpgEngine(RpgState())
+        // Sans jamais s'équiper, il finit par tomber : il doit continuer à tuer et à gagner de l'or.
+        play(engine, 900, manage = false)
+        val kills = engine.state.kills; val gold = engine.state.gold
+        play(engine, 300, manage = false)
+        assertTrue(engine.state.kills > kills)
+        assertTrue(engine.state.gold > gold)
+        assertTrue(engine.state.floor >= 1)
+    }
+
+    @Test
+    fun `le hors ligne rapporte moins que le direct et s'arrete a douze heures`() {
+        fun warm() = RpgEngine(RpgState()).also { play(it, 1800) }
+        val live = warm(); val gold0 = live.state.gold
+        play(live, 7200, manage = false)
+        val away = warm()
+        val report = away.offline(7200)!!
+        assertTrue("hors ligne ${report.gold} contre direct ${live.state.gold - gold0}", report.gold < live.state.gold - gold0)
+        assertTrue("le hors ligne rapporte quand même", report.gold > (live.state.gold - gold0) * .25)
+        assertTrue(away.state.bag.size <= away.state.bagSize)
+
+        assertNull(warm().offline(30))
+        val long = warm().offline(48 * 3600L)!!
+        assertEquals(RpgRules.OFFLINE_CAP, long.seconds)
+        val capped = warm().offline(RpgRules.OFFLINE_CAP)!!
+        assertEquals(capped.kills, long.kills)
+    }
+
+    @Test
+    fun `la sauvegarde se relit a l'identique`() {
+        val engine = RpgEngine(RpgState())
+        play(engine, 900)
+        if (engine.state.unlocked(1)) engine.travel(1)
+        play(engine, 120, manage = false)
+        engine.state.allies[RpgAlly.MAGE.ordinal] = 3; engine.state.team[0] = RpgAlly.MAGE.ordinal
+        engine.state.pets[RpgPet.FOX.ordinal] = 2; engine.state.pet = RpgPet.FOX.ordinal
+        engine.state.bag.add(RpgRules.rollItem(engine.state, 9, true, 0.0, RpgSlot.RING, RpgRarity.LEGENDARY).also { it.rerolls = 2 })
+        engine.refresh()
+        engine.state.lastSeen = 1_763_600_000_000L
+        val text = RpgCodec.write(engine.state)
+        val back = RpgCodec.read(text)
+        assertEquals(text, RpgCodec.write(back))
+        assertEquals(engine.stats.power, RpgEngine(back).stats.power, 1e-9)
+        // Un fichier abîmé ou vide donne une partie neuve, pas un plantage.
+        assertEquals(1, RpgCodec.read("n'importe quoi\nE=1,2").floor)
+        assertEquals(1, RpgCodec.read(null).level)
+    }
+}

@@ -34,6 +34,8 @@ object PxPal {
         "fire" to "89ab", "rose" to "7mno", "ice" to "ijk6", "moss" to "tdef",
         // Ajoutés pour Survivor.
         "sand" to "qrsc", "bone" to "rsc6", "void" to "01lm", "lava" to "78ab", "candy" to "mno6",
-        "lime" to "efgc", "stone" to "1234", "mint" to "uvk6", "sun" to "abc6", "sea" to "htuv"
+        "lime" to "efgc", "stone" to "1234", "mint" to "uvk6", "sun" to "abc6", "sea" to "htuv",
+        // Ajouté pour l'idle RPG (rareté Mythique).
+        "ruby" to "7889"
     )
 }

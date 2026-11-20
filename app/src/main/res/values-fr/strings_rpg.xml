@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Idle RPG de la page du clicker (« Aventure »). -->
+    <string name="banner_label_rpg">Aventure</string>
+    <string name="crypto_rpg_toggle_desc">Afficher/masquer la bande Aventure</string>
+    <string name="crypto_banner_toggle_rpg_label">Afficher le toggle Aventure</string>
+    <string name="rpg_band_opacity">Opacité de la bande</string>
+    <string name="rpg_band_height">Hauteur de la bande</string>
+    <string name="rpg_band_bottom">Bande en bas</string>
+
+    <!-- Nombres courts : 1,2k, 34M… -->
+    <string-array name="rpg_suffixes">
+        <item>k</item><item>M</item><item>Md</item><item>Bn</item><item>Bd</item><item>Tn</item>
+        <item>Td</item><item>Qa</item><item>Qd</item><item>Qi</item><item>Qn</item>
+    </string-array>
+    <string name="rpg_decimal">,</string>
+    <string name="rpg_clock_hours">%1$d h %2$02d</string>
+    <string name="rpg_clock_minutes">%1$d min</string>
+
+    <string name="rpg_sheet_title">Héros</string>
+    <string name="rpg_hero_level">Niveau %1$d</string>
+    <string name="rpg_floor">Étage %1$d</string>
+    <string name="rpg_power">Puissance</string>
+    <string name="rpg_bag_count">%1$d / %2$d</string>
+    <string name="rpg_join2">%1$s  ·  %2$s</string>
+    <string name="rpg_join3">%1$s  ·  %2$s  ·  %3$s</string>
+    <string name="rpg_stat_line">%1$s  %2$s</string>
+    <string name="rpg_item_level">Niv. %1$d</string>
+    <string name="rpg_item_forge">+%1$d</string>
+    <string name="rpg_item_title">%1$s +%2$d</string>
+    <string name="rpg_percent">%1$s %%</string>
+    <string name="rpg_bonus_line">+%1$s %% %2$s</string>
+    <string name="rpg_chance">%1$d %%</string>
+    <string name="rpg_equip">Équiper</string>
+    <string name="rpg_upgrade">Améliorer</string>
+    <string name="rpg_dismantle">Démonter</string>
+    <string name="rpg_close">Fermer</string>
+    <string name="rpg_help">Aide</string>
+    <string name="rpg_sort_desc">Trier le sac</string>
+    <string name="rpg_auto_desc">Démontage automatique</string>
+
+    <string-array name="rpg_rarities">
+        <item>Commune</item><item>Peu commune</item><item>Rare</item><item>Épique</item><item>Légendaire</item><item>Mythique</item>
+    </string-array>
+    <string-array name="rpg_slots">
+        <item>Arme</item><item>Casque</item><item>Armure</item><item>Bottes</item>
+        <item>Bouclier</item><item>Gants</item><item>Anneau</item><item>Amulette</item>
+    </string-array>
+    <string-array name="rpg_stats">
+        <item>Attaque</item><item>Vie</item><item>Défense</item><item>Vitesse</item><item>Critique</item>
+        <item>Dégâts critiques</item><item>Vol de vie</item><item>Trouvaille</item><item>Or</item>
+    </string-array>
+    <string-array name="rpg_weapons">
+        <item>Épée de bois</item><item>Épée de fer</item><item>Épée longue</item><item>Épée de chevalier</item><item>Lame du dragon</item>
+    </string-array>
+    <string-array name="rpg_helmets">
+        <item>Bonnet de cuir</item><item>Casque de fer</item><item>Bassinet</item><item>Heaume</item><item>Heaume du dragon</item>
+    </string-array>
+    <string-array name="rpg_armors">
+        <item>Gilet de cuir</item><item>Cotte de mailles</item><item>Plastron</item><item>Armure de chevalier</item><item>Armure du dragon</item>
+    </string-array>
+    <string-array name="rpg_boots">
+        <item>Bottes de cuir</item><item>Bottes de fer</item><item>Grèves d\'acier</item><item>Grèves de chevalier</item><item>Grèves du dragon</item>
+    </string-array>
+    <string name="rpg_worlds_title">Mondes</string>
+    <string-array name="rpg_worlds">
+        <item>Prairie</item><item>Forêt</item><item>Grotte</item><item>Désert</item><item>Glace</item><item>Volcan</item>
+    </string-array>
+    <string name="rpg_tavern_title">Taverne</string>
+    <string name="rpg_companions">Compagnons</string>
+    <string name="rpg_familiars">Familiers</string>
+    <string name="rpg_recruit">Recruter</string>
+    <string name="rpg_train">Entraîner</string>
+    <string name="rpg_in_team">Équipe</string>
+    <string name="rpg_feed">Nourrir</string>
+    <string name="rpg_follow">Suivre</string>
+    <string-array name="rpg_allies">
+        <item>Archère</item><item>Mage</item><item>Prêtresse</item><item>Voleur</item>
+    </string-array>
+    <string-array name="rpg_ally_roles">
+        <item>Flèches rapides</item><item>Sorts puissants</item><item>Soigne le héros</item><item>Coups vifs, plus d\'or</item>
+    </string-array>
+    <string-array name="rpg_pets">
+        <item>Mini-slime</item><item>Renard</item><item>Chauve-souris</item><item>Scarabée</item><item>Pingouin</item><item>Dragonnet</item>
+    </string-array>
+    <string name="rpg_fuse">Fusionner</string>
+    <string name="rpg_reroll">Refondre ce bonus</string>
+    <string name="rpg_reroll_symbol">↻</string>
+    <string-array name="rpg_shields">
+        <item>Bouclier de bois</item><item>Rondache de fer</item><item>Écu d\'acier</item><item>Écu de chevalier</item><item>Bouclier du dragon</item>
+    </string-array>
+    <string-array name="rpg_gloves">
+        <item>Gants de cuir</item><item>Gantelets de fer</item><item>Gantelets d\'acier</item><item>Gantelets de chevalier</item><item>Griffes du dragon</item>
+    </string-array>
+    <string-array name="rpg_rings">
+        <item>Anneau de cuivre</item><item>Anneau de fer</item><item>Anneau d\'argent</item><item>Chevalière</item><item>Anneau du dragon</item>
+    </string-array>
+    <string-array name="rpg_amulets">
+        <item>Grigri de cuir</item><item>Pendentif de fer</item><item>Pendentif d\'argent</item><item>Médaille de chevalier</item><item>Cœur du dragon</item>
+    </string-array>
+    <string-array name="rpg_powers">
+        <item>Frappe deux fois : %1$d %% de chance</item><item>Bouclier de %1$d %% de la vie au début de chaque combat</item><item>Renvoie %1$d %% des dégâts reçus</item><item>+%1$d %% de dégâts aux monstres affaiblis</item><item>+%1$d %% de dégâts aux boss</item><item>Les boss lâchent une pièce de plus : %1$d %% de chance</item><item>Une fois par combat, se relève avec %1$d %% de la vie</item><item>Foudre toutes les 4 secondes : %1$d %% de l\'attaque</item><item>Court %1$d %% plus vite vers le monstre suivant</item>
+    </string-array>
+    <string-array name="rpg_sorts">
+        <item>Par rareté</item><item>Par emplacement</item><item>Par niveau</item>
+    </string-array>
+    <string-array name="rpg_auto_dismantle">
+        <item>Tout garder</item><item>Démonter : Commune</item><item>Démonter : jusqu\'à Peu commune</item><item>Démonter : jusqu\'à Rare</item>
+    </string-array>
+
+    <string name="rpg_help_text">Ton héros se bat tout seul, même en ton absence (jusqu\'à 12 heures).\n\nChaque étage compte 10 vagues ; la dernière est un boss. Un héros battu n\'est jamais puni : il s\'entraîne sur des vagues plus faciles, puis réessaie.\n\nLes monstres lâchent des pièces d\'équipement. Une pièce est plus forte quand elle vient d\'un étage plus haut, et les plus rares portent des bonus. Une flèche verte signale une pièce meilleure que celle que tu portes.\n\nBattre le boss de l\'étage 10 d\'un monde ouvre le suivant : la carte de la bande t\'y emmène. Chaque monde garde son étage et a son minerai, et une pièce s\'améliore avec le minerai du monde d\'où elle vient.\n\nLa taverne (la chope sur la bande) recrute des compagnons qui se battent derrière ton héros et ne tombent jamais. Un compagnon se paie et s\'entraîne avec de l\'or et le minerai de son monde, et ne dépasse jamais le niveau du héros. La deuxième place d\'équipe s\'ouvre avec le quatrième monde.\n\nLe boss de chaque monde peut lâcher son familier ; celui de l\'étage 10 le donne toujours. Seul le familier qui te suit donne son bonus, et il grandit quand on le nourrit du minerai de son monde.\n\nAméliorer coûte de l\'or et du minerai, puis de la poussière d\'étoile au-delà de +5. Un échec ne casse jamais la pièce, et chaque échec augmente la chance suivante.\n\nLe ↻ à côté d\'un bonus le refond en un autre contre de la poussière d\'étoile ; le prix monte à chaque refonte de la même pièce. Fusionner fond une pièce et deux autres du sac, du même emplacement et de la même rareté, en une pièce de la rareté au-dessus, jusqu\'à Légendaire. Les pièces Légendaires et Mythiques portent un pouvoir, et les anneaux et amulettes ont toujours un bonus de plus.\n\nDémonter donne du minerai et de la poussière d\'étoile. Une pièce meilleure que la tienne n\'est jamais démontée toute seule.\n\nToucher la bande donne un coup en plus.</string>
+</resources>

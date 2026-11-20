@@ -462,6 +462,25 @@
             android:layout_height="wrap_content"
             android:contentDescription="@string/crypto_the_line_widget_toggle_desc"
             android:paddingStart="0dp"
+            android:paddingEnd="8dp"
+            android:showText="false" />
+
+        <TextView
+            android:id="@+id/main_clicker_label_rpg"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:text="@string/banner_label_rpg"
+            android:textColor="@color/audio_text_secondary"
+            android:textSize="12sp"
+            android:gravity="center_vertical"
+            android:paddingEnd="2dp" />
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/main_clicker_rpg_toggle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/crypto_rpg_toggle_desc"
+            android:paddingStart="0dp"
             android:paddingEnd="0dp"
             android:showText="false" />
 
@@ -491,6 +510,28 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/main_clicker_top_banner" />
+
+    <!-- Bande de l'idle RPG « Aventure » : sous la bande du clicker, ou en bas de l'écran (réglage).
+         La barrière la garde aussi sous la zone de tap du haut de page, qui lui prendrait ses touchers. -->
+    <androidx.constraintlayout.widget.Barrier
+        android:id="@+id/rpg_band_top"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        app:barrierDirection="bottom"
+        app:constraint_referenced_ids="main_clicker_banner_tap_zone,clicker_banner" />
+
+    <com.Atom2Universe.app.crypto.rpg.ui.RpgBandView
+        android:id="@+id/rpg_band"
+        android:layout_width="0dp"
+        android:layout_height="150dp"
+        android:layout_marginStart="8dp"
+        android:layout_marginTop="6dp"
+        android:layout_marginEnd="8dp"
+        android:layout_marginBottom="8dp"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/rpg_band_top" />
 
     <!-- Toast de succès débloqué -->
     <include

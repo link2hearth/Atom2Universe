@@ -84,9 +84,14 @@ object MainClickerPreferences {
     private const val KEY_FAVORITES_MODE = "favorites_mode"
     private const val KEY_CLICKER_SOUND_ENABLED = "clicker_sound_enabled"
     private const val KEY_SLIDESHOW_REMAINING_MS = "slideshow_remaining_ms"
+    private const val KEY_RPG_ENABLED = "rpg_enabled"
+    private const val KEY_RPG_OPACITY_PERCENT = "rpg_opacity_percent"
+    private const val KEY_RPG_HEIGHT_DP = "rpg_height_dp"
+    private const val KEY_RPG_AT_BOTTOM = "rpg_at_bottom"
+    private const val KEY_BANNER_TOGGLE_RPG_VISIBLE = "banner_toggle_rpg_visible"
 
     val ALL_WIDGET_KEYS = listOf(
-        "clicker", "crypto", "news", "earth", "music",
+        "clicker", "rpg", "crypto", "news", "earth", "music",
         "chess", "draughts", "sudoku", "2048", "solitaire", "blackjack", "color_stack", "pipetap", "the_line"
     )
 
@@ -668,6 +673,47 @@ object MainClickerPreferences {
     fun setFavoritesModeEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit { putBoolean(KEY_FAVORITES_MODE, enabled) }
     }
+
+    // ── Idle RPG « Aventure » ────────────────────────────────────────────────
+
+    fun isRpgEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_RPG_ENABLED, true)
+
+    fun setRpgEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit { putBoolean(KEY_RPG_ENABLED, enabled) }
+    }
+
+    fun getRpgOpacityPercent(context: Context): Int =
+        prefs(context).getInt(KEY_RPG_OPACITY_PERCENT, 100).coerceIn(0, 100)
+
+    fun setRpgOpacityPercent(context: Context, percent: Int) {
+        prefs(context).edit { putInt(KEY_RPG_OPACITY_PERCENT, percent.coerceIn(0, 100)) }
+    }
+
+    fun getRpgHeightDp(context: Context): Int =
+        prefs(context).getInt(KEY_RPG_HEIGHT_DP, RPG_HEIGHT_DEFAULT).coerceIn(RPG_HEIGHT_MIN, RPG_HEIGHT_MAX)
+
+    fun setRpgHeightDp(context: Context, dp: Int) {
+        prefs(context).edit { putInt(KEY_RPG_HEIGHT_DP, dp.coerceIn(RPG_HEIGHT_MIN, RPG_HEIGHT_MAX)) }
+    }
+
+    fun isRpgAtBottom(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_RPG_AT_BOTTOM, false)
+
+    fun setRpgAtBottom(context: Context, bottom: Boolean) {
+        prefs(context).edit { putBoolean(KEY_RPG_AT_BOTTOM, bottom) }
+    }
+
+    fun isBannerToggleRpgVisible(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_BANNER_TOGGLE_RPG_VISIBLE, true)
+
+    fun setBannerToggleRpgVisible(context: Context, visible: Boolean) {
+        prefs(context).edit { putBoolean(KEY_BANNER_TOGGLE_RPG_VISIBLE, visible) }
+    }
+
+    const val RPG_HEIGHT_MIN = 96
+    const val RPG_HEIGHT_MAX = 320
+    const val RPG_HEIGHT_DEFAULT = 152
 
     fun isClickerSoundEnabled(context: Context): Boolean =
         prefs(context).getBoolean(KEY_CLICKER_SOUND_ENABLED, true)
