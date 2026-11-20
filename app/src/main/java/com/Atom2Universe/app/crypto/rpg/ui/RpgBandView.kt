@@ -194,8 +194,11 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         super.onDetachedFromWindow()
     }
 
-    private companion object {
+    companion object {
         /** Hauteur visée de la bande, en pixels du jeu : l'agrandissement reste entier. */
-        const val GAME_HEIGHT = 76
+        private const val GAME_HEIGHT = 76
+
+        /** La largeur, en pixels de l'écran, de la colonne de boutons d'une bande haute de [height] pixels. */
+        fun buttonsWidth(height: Int): Int = (height / GAME_HEIGHT).coerceAtLeast(1) * RpgScene.BUTTONS
     }
 }

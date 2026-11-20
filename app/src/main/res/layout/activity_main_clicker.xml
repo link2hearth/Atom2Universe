@@ -511,14 +511,15 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/main_clicker_top_banner" />
 
-    <!-- Bande de l'idle RPG « Aventure » : sous la bande du clicker, ou en bas de l'écran (réglage).
-         La barrière la garde aussi sous la zone de tap du haut de page, qui lui prendrait ses touchers. -->
+    <!-- Bande de l'idle RPG « Aventure » : sous la bannière et la bande du clicker, ou en bas de l'écran (réglage).
+         Comme le clicker, elle remonte tout en haut quand la bannière est repliée et que rien n'est au-dessus
+         d'elle ; la zone de tap du haut de page lui laisse alors sa colonne de boutons (MainClickerActivity). -->
     <androidx.constraintlayout.widget.Barrier
         android:id="@+id/rpg_band_top"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         app:barrierDirection="bottom"
-        app:constraint_referenced_ids="main_clicker_banner_tap_zone,clicker_banner" />
+        app:constraint_referenced_ids="main_clicker_top_banner,clicker_banner" />
 
     <com.Atom2Universe.app.crypto.rpg.ui.RpgBandView
         android:id="@+id/rpg_band"

@@ -144,7 +144,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     fun tap(x: Float, y: Float): Int {
         if (report != null) { report = null; return 0 }
         // Les quatre boutons, en colonne le long du bord droit : la zone de toucher déborde un peu de leur image, pour le doigt.
-        if (x >= w - COLUMN - 5 && y < 1 + 4 * buttonStep()) return 1 + (y / buttonStep()).toInt().coerceIn(0, 3)
+        if (x >= w - BUTTONS && y < 1 + 4 * buttonStep()) return 1 + (y / buttonStep()).toInt().coerceIn(0, 3)
         engine.tap()
         tapSpark = .12f
         return 0
@@ -533,8 +533,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val HUD = 13
         /** Les barres de vie, sous les pieds : à combien de pixels sous le bord du chemin. */
         private const val BAR = 5
-        /** La largeur de la colonne des boutons, le long du bord droit. */
+        /** La largeur de la colonne des boutons, le long du bord droit, et celle de sa zone de toucher. */
         private const val COLUMN = 14
+        const val BUTTONS = COLUMN + 5
     }
 }
 

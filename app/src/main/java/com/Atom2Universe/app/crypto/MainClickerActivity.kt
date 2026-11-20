@@ -677,10 +677,12 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         rpgToggle = findViewById(R.id.main_clicker_rpg_toggle)
         rpgToggle.isChecked = MainClickerPreferences.isRpgEnabled(this)
         rpgBandView.visibility = if (rpgToggle.isChecked) View.VISIBLE else View.GONE
+        applyBannerTapZone()
         rpgToggle.setOnCheckedChangeListener { _, isChecked ->
             MainClickerPreferences.setRpgEnabled(this, isChecked)
             rpgBandView.visibility = if (isChecked) View.VISIBLE else View.GONE
             if (isChecked) rpgBandView.start() else rpgBandView.stop()
+            applyBannerTapZone()
         }
 
         widgetPlaces = FloatingWidgetPlaces(this).apply {
@@ -731,6 +733,7 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         clickerToggle.setOnCheckedChangeListener { _, isChecked ->
             MainClickerPreferences.setClickerEnabled(this, isChecked)
             clickerBannerView.visibility = if (isChecked) View.VISIBLE else View.GONE
+            applyBannerTapZone()
             atomSpringView.visibility = if (isChecked && MainClickerPreferences.isAtomSpringEnabled(this)) View.VISIBLE else View.GONE
             if (isChecked) clickerViewModel.startGameLoop() else clickerViewModel.stopGameLoop()
         }
@@ -3002,6 +3005,23 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         }
         lp.height = (MainClickerPreferences.getRpgHeightDp(this) * resources.displayMetrics.density).roundToInt()
         rpgBandView.layoutParams = lp
+        applyBannerTapZone()
+    }
+
+    /**
+     * La zone de tap du haut de page rouvre la bannière. Quand la bande Aventure est collée tout en haut (bannière
+     * repliée, pas de clicker au-dessus), la zone s'arrête avant sa colonne de boutons : le sac, la carte, la
+     * taverne et les succès restent à portée de doigt.
+     */
+    private fun applyBannerTapZone() {
+        val lp = bannerTapZone.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
+        val bandOnTop = rpgBandView.visibility == View.VISIBLE && clickerBannerView.visibility != View.VISIBLE &&
+            !MainClickerPreferences.isRpgAtBottom(this)
+        val bandLp = rpgBandView.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
+        val margin = if (bandOnTop) bandLp.marginEnd + com.Atom2Universe.app.crypto.rpg.ui.RpgBandView.buttonsWidth(bandLp.height) else 0
+        if (lp.marginEnd == margin) return
+        lp.marginEnd = margin
+        bannerTapZone.layoutParams = lp
     }
 
     private fun showRpgPopup(anchor: View) {
