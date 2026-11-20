@@ -126,6 +126,9 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private val names = arrayOf(res.getStringArray(R.array.rpg_weapons), res.getStringArray(R.array.rpg_helmets),
         res.getStringArray(R.array.rpg_armors), res.getStringArray(R.array.rpg_boots), res.getStringArray(R.array.rpg_shields),
         res.getStringArray(R.array.rpg_gloves), res.getStringArray(R.array.rpg_rings), res.getStringArray(R.array.rpg_amulets))
+    /** L'emplacement de l'amulette reçoit aussi des livres : leurs noms, et le mot qui les désigne. */
+    private val bookNames = res.getStringArray(R.array.rpg_books)
+    private val bookWord = activity.getString(R.string.rpg_book)
     private val powerTexts = res.getStringArray(R.array.rpg_powers)
 
     private val columns = (inner / ui.px(58f)).coerceIn(4, 8)
@@ -259,7 +262,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     // ── Contenu ───────────────────────────────────────────────────────────────────────────────
 
     private fun itemName(item: RpgItem): String {
-        val name = names[item.slot.ordinal][item.model]
+        val name = if (item.book) bookNames[item.model] else names[item.slot.ordinal][item.model]
         return if (item.forge > 0) activity.getString(R.string.rpg_item_title, name, item.forge) else name
     }
 
@@ -478,7 +481,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         val worn = if (inBag) s.equippedIn(item.slot) else null
         val box = ui.column().apply {
             background = ui.surface(palette.raised, 14f, RpgArt.rarityColor(item.rarity.ordinal), 2f)
-            setPadding(px(12f), px(10f), px(12f), px(10f))
+            setPadding(px(12f), px(8f), px(12f), px(8f))
         }
         card = box
         // La fiche d'une pièce du sac n'est fabriquée qu'à la mise en page : l'animation demandée entre-temps se joue ici.
@@ -492,46 +495,49 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             box.addView(both)
         } else {
             box.addView(title(item, activity.getString(R.string.rpg_join3, rarities[item.rarity.ordinal],
-                activity.getString(R.string.rpg_item_level, item.level), slots[item.slot.ordinal]), 40f))
+                activity.getString(R.string.rpg_item_level, item.level), if (item.book) bookWord else slots[item.slot.ordinal]), 40f))
             box.addView(describe(item, null, reroll = !inBag), LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
         }
         if (inBag) changes(item)?.let { box.addView(it) }
 
-        // La forge : ce que coûte le niveau suivant, et sa chance de réussir.
+        // La forge : ce que coûte le niveau suivant, sa chance de réussir, et son bouton au bout de la même ligne
+        // (sur un téléphone la ligne serait trop longue : le bouton y rejoint les autres actions).
         val canForge = item.forge < item.rarity.forgeMax
-        if (canForge) {
-            val cost = ui.row(Gravity.CENTER_VERTICAL or Gravity.END).apply { setPadding(0, px(8f), 0, 0) }
+        val upgrade = if (!canForge) null else ui.button(activity.getString(R.string.rpg_upgrade), main = !inBag, enabled = engine.canUpgrade(item), pad = 14f) {
+            when (engine.upgrade(item)) {
+                RpgEngine.Forge.SUCCESS -> { changed(); pulse(1.06f) }
+                RpgEngine.Forge.FAILED -> { changed(); shake() }
+                RpgEngine.Forge.REFUSED -> Unit
+            }
+        }
+        if (upgrade != null) {
+            val cost = ui.row(Gravity.CENTER_VERTICAL or Gravity.END).apply { setPadding(0, px(6f), 0, 0) }
             ui.price(cost, art.sprite("coin"), format.short(RpgRules.upgradeGold(item)), s.gold >= RpgRules.upgradeGold(item))
             ui.price(cost, art.ore(item.world), RpgRules.upgradeOre(item).toString(), s.ores[item.world] >= RpgRules.upgradeOre(item))
             if (RpgRules.upgradeDust(item) > 0) ui.price(cost, art.sprite("dust"), RpgRules.upgradeDust(item).toString(), s.dust >= RpgRules.upgradeDust(item))
             val chance = RpgRules.upgradeChance(item)
             if (chance < 100) cost.addView(ui.label(13f, palette.secondary, bold = true).apply { text = activity.getString(R.string.rpg_chance, chance); setPadding(px(12f), 0, 0, 0) })
+            if (ui.wide) ui.add(cost, upgrade, 12f)
             box.addView(cost)
         }
 
-        // Les actions : sur une rangée si la place le permet, sinon sur deux.
-        var actions = ui.row(Gravity.CENTER_VERTICAL or Gravity.END).apply { setPadding(0, px(8f), 0, 0) }
-        if (inBag) ui.add(actions, ui.button(activity.getString(R.string.rpg_dismantle)) { engine.dismantle(item); changed() })
+        // Les autres actions : sur une rangée si la place le permet, sinon sur deux.
+        var actions = ui.row(Gravity.CENTER_VERTICAL or Gravity.END).apply { setPadding(0, px(6f), 0, 0) }
+        if (inBag) ui.add(actions, ui.button(activity.getString(R.string.rpg_dismantle), pad = 14f) { engine.dismantle(item); changed() })
         // Fusion : cette pièce et deux semblables du sac en donnent une de la rareté au-dessus.
         if (inBag && RpgRules.canFuse(item.rarity)) {
             ui.price(actions, art.sprite("dust"), RpgRules.fuseDust(item.rarity).toString(), s.dust >= RpgRules.fuseDust(item.rarity))
-            ui.add(actions, ui.button(activity.getString(R.string.rpg_fuse), enabled = engine.canFuse(item)) {
+            ui.add(actions, ui.button(activity.getString(R.string.rpg_fuse), enabled = engine.canFuse(item), pad = 14f) {
                 val made = engine.fuse(item)
                 if (made != null) { selected = made; changed(); pulse(1.06f) }
             }, 6f)
         }
         if (inBag && !ui.wide) {
             box.addView(actions)
-            actions = ui.row(Gravity.CENTER_VERTICAL or Gravity.END).apply { setPadding(0, px(8f), 0, 0) }
+            actions = ui.row(Gravity.CENTER_VERTICAL or Gravity.END).apply { setPadding(0, px(6f), 0, 0) }
         }
-        if (canForge) ui.add(actions, ui.button(activity.getString(R.string.rpg_upgrade), main = !inBag, enabled = engine.canUpgrade(item)) {
-            when (engine.upgrade(item)) {
-                RpgEngine.Forge.SUCCESS -> { changed(); pulse(1.06f) }
-                RpgEngine.Forge.FAILED -> { changed(); shake() }
-                RpgEngine.Forge.REFUSED -> Unit
-            }
-        })
-        if (inBag) ui.add(actions, ui.button(activity.getString(R.string.rpg_equip), main = true) {
+        if (upgrade != null && !ui.wide) ui.add(actions, upgrade)
+        if (inBag) ui.add(actions, ui.button(activity.getString(R.string.rpg_equip), main = true, pad = 14f) {
             if (engine.equip(item)) { selected = null; changed() }
         })
         if (actions.childCount > 0) box.addView(actions)

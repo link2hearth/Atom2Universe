@@ -115,6 +115,9 @@ class PxPack(private val source: String) {
     /** Le dessin [name] repeint par [recolor] ; [key] nomme cette variante, pour ne la fabriquer qu'une fois. */
     fun anim(name: String, key: String, recolor: ((Int) -> Int)?): PxAnim = cache.getOrPut("$name|$key") { decode(name, recolor) }
 
+    /** Le dessin [name] repeint par [recolor], sans le garder : pour une variante qui change souvent (la tenue d'un héros). */
+    fun fresh(name: String, recolor: ((Int) -> Int)?): PxAnim = decode(name, recolor)
+
     /** La fin de la ligne qui commence en [from]. */
     private fun lineEnd(from: Int): Int = source.indexOf('\n', from).let { if (it < 0) source.length else it }
 

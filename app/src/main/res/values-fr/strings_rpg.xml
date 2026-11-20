@@ -113,6 +113,10 @@
     <string-array name="rpg_amulets">
         <item>Grigri de cuir</item><item>Pendentif de fer</item><item>Pendentif d\'argent</item><item>Médaille de chevalier</item><item>Cœur du dragon</item>
     </string-array>
+    <string name="rpg_book">Livre</string>
+    <string-array name="rpg_books">
+        <item>Vieux grimoire</item><item>Grimoire ferré</item><item>Livre des astres</item><item>Bréviaire de chevalier</item><item>Grimoire du dragon</item>
+    </string-array>
     <string-array name="rpg_powers">
         <item>Frappe deux fois : %1$d %% de chance</item><item>Bouclier de %1$d %% de la vie au début de chaque combat</item><item>Renvoie %1$d %% des dégâts reçus</item><item>+%1$d %% de dégâts aux monstres affaiblis</item><item>+%1$d %% de dégâts aux boss</item><item>Les boss lâchent une pièce de plus : %1$d %% de chance</item><item>Une fois par combat, se relève avec %1$d %% de la vie</item><item>Foudre toutes les 4 secondes : %1$d %% de l\'attaque</item><item>Court %1$d %% plus vite vers le monstre suivant</item>
     </string-array>

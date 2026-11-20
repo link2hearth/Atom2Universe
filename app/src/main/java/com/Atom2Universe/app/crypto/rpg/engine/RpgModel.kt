@@ -159,6 +159,12 @@ class RpgItem(
     /** Nombre de refontes déjà faites : chacune coûte plus cher que la précédente. */
     var rerolls: Int = 0,
 ) {
+    /**
+     * L'emplacement de l'amulette reçoit deux sortes d'objets : une pièce sur deux y est un livre. Seuls son nom
+     * et son dessin changent, pas ses chiffres ; c'est tiré de son identifiant, donc fixé à sa chute.
+     */
+    val book: Boolean get() = slot == RpgSlot.AMULET && ((id * 2654435761L) ushr 9) and 1L == 1L
+
     /** Force de son pouvoir : 1 pour une Légendaire, 1,5 pour une Mythique. */
     fun powerStrength(): Double = if (power < 0) 0.0 else if (rarity == RpgRarity.MYTHIC) 1.5 else 1.0
 

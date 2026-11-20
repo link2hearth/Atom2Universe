@@ -140,14 +140,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (!look.matches(engine.state)) look = art.hero(engine.state)
     }
 
-    /** Un toucher, en pixels du jeu. Rend [BAG], [MAP], [TEAM] ou [FEATS] s'il vise un bouton : c'est alors à l'écran d'ouvrir la fiche. */
+    /** Un toucher, en pixels du jeu. Rend [BAG], [MAP], [TEAM] ou [FEATS] (dans l'ordre de la colonne) s'il vise un bouton : c'est alors à l'écran d'ouvrir la fiche. */
     fun tap(x: Float, y: Float): Int {
         if (report != null) { report = null; return 0 }
-        // Les quatre boutons du coin : la zone de toucher déborde un peu de leur image, pour le doigt.
-        if (y <= 26 && x >= w - 21) return BAG
-        if (y <= 26 && x >= w - 36) return MAP
-        if (y <= 26 && x >= w - 54) return TEAM
-        if (y <= 26 && x >= w - 73) return FEATS
+        // Les quatre boutons, en colonne le long du bord droit : la zone de toucher déborde un peu de leur image, pour le doigt.
+        if (x >= w - COLUMN - 5 && y < 1 + 4 * buttonStep()) return 1 + (y / buttonStep()).toInt().coerceIn(0, 3)
         engine.tap()
         tapSpark = .12f
         return 0
@@ -201,8 +198,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun consume() {
         val e = engine.events
         val fl = foeLook()
-        // Les nombres partent du haut du monstre, mais jamais de sous les compteurs du coin (un grand boss y monte).
-        val foeTop = maxOf(ground + 1 - fl.lift - fl.anim.restH, HUD + 14).toFloat()
+        // Les nombres partent du haut du monstre, mais jamais de sous la ligne des compteurs (un grand boss y monte).
+        val foeTop = maxOf(ground + 1 - fl.lift - fl.anim.restH, HUD + 24).toFloat()
         val foeMid = fightX() + fl.anim.restW / 2f
         val foeHeart = ground + 1 - fl.lift - fl.anim.restH / 2
         for (i in 0 until e.count) when (e.kind[i]) {
@@ -225,11 +222,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             }
             RpgEvents.LOOT -> {
                 val item = engine.state.bag.lastOrNull()
-                if (item != null) fly(art.loot(item), foeMid, foeTop, w - 12f, 8f, .9f)
+                if (item != null) fly(art.loot(item), foeMid, foeTop, w - 10f, 9f, .9f)
                 if (e.flag[i] >= 2) { flashColor = RpgArt.rarityColor(e.flag[i]); flashLife = 1.2f }
                 if (e.value[i] > 0.0) hasBetter = true
             }
-            RpgEvents.SCRAP -> fly(art.ore(engine.state.world), foeMid, foeTop, w - 80f, 16f, .6f)
+            RpgEvents.SCRAP -> fly(art.ore(engine.state.world), foeMid, foeTop, oreX.toFloat(), 5f, .6f)
             RpgEvents.LEVEL_UP -> { levelGlow = 1f; refreshBag() }
             RpgEvents.FLOOR_UP -> {
                 floorBanner = 1.6f
@@ -413,43 +410,61 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         s.rect(x, y, (width * ratio.coerceIn(0f, 1f)).roundToInt(), 2, color)
     }
 
+    /** L'écart entre deux boutons de la colonne : ils s'espacent un peu quand la bande est plus haute. */
+    private fun buttonStep(): Int = ((h - 4) / 4).coerceIn(16, 20)
+
+    /** Où est dessiné le minerai dans la ligne du haut : c'est là que vole celui que lâche un monstre. */
+    private var oreX = 0
+
+    /**
+     * Les compteurs tiennent sur une seule ligne, en haut : à gauche l'étage, les vagues et le niveau, à droite
+     * l'or, le minerai et la poussière. Les quatre boutons descendent en colonne le long du bord droit.
+     */
     private fun hud(s: PxScreen) {
         val st = engine.state
+        val blink = (time * 3f).toInt() and 1 == 0
+        // La colonne : le sac, la carte des mondes, la chope de la taverne, la coupe des succès.
+        val step = buttonStep()
+        val mid = w - 3 - COLUMN / 2
+        fun button(k: Int, sp: PxSprite, flash: Int) = s.blit(sp, mid - sp.w / 2, 2 + k * step + (14 - sp.h) / 2, flash)
+        button(0, art.sprite("bag", 2), 0)
+        if (hasBetter && blink) s.blit(art.sprite("up"), w - 9, 12)
+        button(1, art.sprite("map", 1), if (newWorld && blink) PxPal.YELLOW else 0)
+        button(2, art.sprite("mug", 2), if (teamNews && blink) PxPal.YELLOW else 0)
+        // La coupe clignote quand un palier est à prendre.
+        button(3, art.sprite("trophy", 2), if (featNews && blink) PxPal.WHITE else 0)
+        // À droite, de droite à gauche : la poussière, le minerai du monde, l'or.
+        var right = w - COLUMN - 7
+        right -= resource(s, art.sprite("dust"), format.short(st.dust), right, 3) + 5
+        val ore = resource(s, art.ore(st.world), format.short(st.ore), right, 3)
+        oreX = right - ore + 3
+        right -= ore + 5
+        right -= resource(s, art.sprite("coin"), format.short(st.gold), right, 3)
         // À gauche : l'étage, puis les vagues jusqu'au boss.
-        s.blit(art.sprite("stairs"), 3, 3)
-        s.text(font, st.floor.toString(), 14, 3, PxPal.WHITE, 0, 1, PxPal.BLACK)
+        var x = 3
+        s.blit(art.sprite("stairs"), x, 3)
+        x += 8
+        val floor = st.floor.toString()
+        s.text(font, floor, x, 3, PxPal.WHITE, 0, 1, PxPal.BLACK)
+        x += font.width(floor) + 5
         for (i in 1 until RpgRules.WAVES) {
-            val x = 3 + (i - 1) * 4
-            s.rect(x, 14, 3, 3, PxPal.BLACK)
-            s.rect(x, 14, 2, 2, if (i < st.wave) PxPal.YELLOW else if (i == st.wave) PxPal.WHITE else PxPal.STEEL)
+            s.rect(x, 5, 3, 3, PxPal.BLACK)
+            s.rect(x, 5, 2, 2, if (i < st.wave) PxPal.YELLOW else if (i == st.wave) PxPal.WHITE else PxPal.STEEL)
+            x += 4
         }
-        val skullX = 3 + (RpgRules.WAVES - 1) * 4 + 1
         val boss = st.wave >= RpgRules.WAVES
-        if (st.pushing || (time * 2f).toInt() and 1 == 0) s.blit(art.sprite("skull"), skullX, 11, if (boss && (time * 6f).toInt() and 1 == 0) PxPal.RED else 0)
-        // Niveau du héros et son expérience, sous les vagues.
-        s.blit(art.sprite("level"), 3, 21)
-        s.text(font, st.level.toString(), 11, 20, PxPal.CREAM, 0, 1, PxPal.BLACK)
-        val lw = font.width(st.level.toString())
-        s.rect(13 + lw, 22, 26, 3, PxPal.BLACK)
-        s.rect(13 + lw, 22, (26 * (st.xp / RpgRules.xpToNext(st.level))).toInt().coerceIn(0, 26), 2, PxPal.CYAN)
-        // À droite : le sac et la carte des mondes, puis l'or, le minerai du monde et la poussière.
-        val bag = art.sprite("bag", 2)
-        s.blit(bag, w - 3 - bag.w, 2)
-        if (hasBetter && (time * 3f).toInt() and 1 == 0) s.blit(art.sprite("up"), w - 9, 12)
-        val map = art.sprite("map", 1)
-        val mapX = w - 8 - bag.w - map.w
-        s.blit(map, mapX, 5, if (newWorld && (time * 3f).toInt() and 1 == 0) PxPal.YELLOW else 0)
-        val mug = art.sprite("mug", 2)
-        val mugX = mapX - 4 - mug.w
-        s.blit(mug, mugX, 2, if (teamNews && (time * 3f).toInt() and 1 == 0) PxPal.YELLOW else 0)
-        // La coupe des succès : elle clignote quand un palier est à prendre.
-        val cup = art.sprite("trophy", 2)
-        val cupX = mugX - 4 - cup.w
-        s.blit(cup, cupX, 2, if (featNews && (time * 3f).toInt() and 1 == 0) PxPal.WHITE else 0)
-        val right = cupX - 4
-        resource(s, art.sprite("coin"), format.short(st.gold), right, 3)
-        val used = resource(s, art.sprite("dust"), format.short(st.dust), right, 13)
-        resource(s, art.ore(st.world), format.short(st.ore), right - used - 4, 13)
+        if (st.pushing || (time * 2f).toInt() and 1 == 0) s.blit(art.sprite("skull"), x + 1, 3, if (boss && (time * 6f).toInt() and 1 == 0) PxPal.RED else 0)
+        x += 14
+        // Le niveau du héros, et son expérience tant qu'il reste de la place avant les ressources.
+        val level = st.level.toString()
+        if (x + 7 + font.width(level) > right - 4) return
+        s.blit(art.sprite("level"), x, 4)
+        s.text(font, level, x + 7, 3, PxPal.CREAM, 0, 1, PxPal.BLACK)
+        x += 10 + font.width(level)
+        val wide = minOf(26, right - 4 - x)
+        if (wide < 8) return
+        s.rect(x, 5, wide, 3, PxPal.BLACK)
+        s.rect(x, 5, (wide * (st.xp / RpgRules.xpToNext(st.level))).toInt().coerceIn(0, wide), 2, PxPal.CYAN)
     }
 
     /** Écrit une ressource calée à droite sur [right] ; rend la largeur occupée. */
@@ -513,8 +528,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val ACT_TIME = .4f
         /** À partir de cette hauteur, un monstre vole : il ondule et n'a pas d'ombre au sol. */
         private const val FLY = 20
-        /** La hauteur des compteurs du coin droit : la barre de vie du monstre, qui se bat dessous, ne monte pas plus haut. */
-        private const val HUD = 27
+        /** La hauteur de la ligne des compteurs : la barre de vie du monstre, qui se bat dessous, ne monte pas plus haut. */
+        private const val HUD = 13
+        /** La largeur de la colonne des boutons, le long du bord droit. */
+        private const val COLUMN = 14
     }
 }
 

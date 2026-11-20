@@ -133,8 +133,8 @@ class RpgBandTest {
         assertEquals(1, engine.state.world)
         assertTrue(!second.isShowing)
 
-        // La carte de la bande, à gauche du sac, ouvre le panneau sur les mondes : retour à la Prairie.
-        band.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 1090f, 20f, 0))
+        // La carte de la bande, sous le sac dans la colonne de droite, ouvre le panneau sur les mondes : retour à la Prairie.
+        band.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 1180f, 110f, 0))
         val map = ShadowDialog.getLatestDialog()
         assertTrue(map !== second && map.isShowing)
         clickRow(map, worlds[0])
@@ -142,10 +142,10 @@ class RpgBandTest {
         assertTrue(!map.isShowing)
         engine.travel(1)
 
-        // La taverne, à gauche de la carte : recruter l'écuyer de la Prairie, puis nourrir un familier.
+        // La taverne, sous la carte : recruter le compagnon de la Prairie, puis nourrir un familier.
         engine.state.gold = 1e9; engine.state.ores[1] = 100; engine.state.ores[0] = 100
         engine.state.pets[0] = 1
-        band.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 1000f, 20f, 0))
+        band.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 1180f, 190f, 0))
         val tavern = ShadowDialog.getLatestDialog()
         assertTrue(tavern !== map && tavern.isShowing)
         fun tavernButton(textRes: Int) = tree(tavern).filterIsInstance<TextView>()

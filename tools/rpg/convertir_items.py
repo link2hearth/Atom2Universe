@@ -5,6 +5,8 @@
 Écrit app/src/main/assets/rpg/pack_items.txt : tous les objets des planches d'équipement, rangés par
 emplacement et par niveau (0 cuir, bois, cuivre ; 1 fer ; 2 acier, argent ; 3 chevalier ; 4 dragon). Les noms
 sont item_<emplacement>_<niveau>_<k>, k = 0, 1, 2… sans trou ; k = 0 est l'icône de référence du niveau.
+L'emplacement de l'amulette a deux séries : « amulet » (les pendentifs) et « book » (la planche des livres) ;
+dans le jeu, une pièce sur deux de cet emplacement est un livre (RpgItem.book).
 Le format est celui de games/pixel/PxPack.kt (le même que pack_sprites.txt, une seule image par dessin) :
 
     @nom 1 largeur hauteur piedX piedY largeurRepos hauteurRepos 0
@@ -44,15 +46,17 @@ BRUIT = 3                       # une poche de gris qui a moins de couleurs que 
 GEANT = 80                      # plus large ou plus haut : ce n'est pas un objet (logo, bloc noir)
 
 # Les emplacements, dans l'ordre du jeu : suffixe du nom écrit, planche (sans .png), tableau des noms français.
+# Le dernier, « book », est la seconde série de l'emplacement de l'amulette.
 SLOTS = [("weapon", "épée", "rpg_weapons"), ("hat", "casques", "rpg_helmets"), ("body", "armure", "rpg_armors"),
          ("boots", "bottes", "rpg_boots"), ("shield", "bouclier", "rpg_shields"), ("gloves", "gants", "rpg_gloves"),
-         ("ring", "anneaux", "rpg_rings"), ("amulet", "divers", "rpg_amulets")]
+         ("ring", "anneaux", "rpg_rings"), ("amulet", "divers", "rpg_amulets"), ("book", "livres", "rpg_books")]
 
 # Planches dont seuls quelques objets servent : les autres numéros sont ignorés sans avertissement.
 PARTIELLES = {"divers"}  # pas de planche d'amulettes : seuls les pendentifs de « divers » sont pris
 
 # Objets écartés d'une planche d'équipement : planche -> {numéro: raison}.
 ECARTES = {
+    "livres": {15: "un pupitre, pas un livre"},
 }
 
 # Pour chaque emplacement, cinq listes de numéros d'objets (voir inventaire_<planche>.png) : niveau 0 (cuir,
@@ -133,6 +137,17 @@ NIVEAUX = {
         [173, 94],
         [73, 102, 4],
         [30, 19],
+    ],
+    # Les livres : 0 vieux grimoires (cuir, plantes, pages nues), 1 grimoires ferrés (fer, chaînes, poisons),
+    # 2 livres des astres (bleu, lune, glace, magie), 3 bréviaires (or, blanc, ailes), 4 grimoires du dragon
+    # (rouge, lave, yeux, cornes).
+    "book": [
+        [69, 2, 4, 7, 28, 29, 32, 42, 56, 59, 62, 67, 84, 89],
+        [25, 5, 6, 14, 17, 18, 19, 20, 21, 24, 30, 31, 41, 44, 50, 52, 65, 73, 79, 81, 86, 88, 92, 95, 96],
+        [54, 8, 13, 27, 43, 53, 58, 60, 63, 68, 70, 72, 77, 80, 83, 93, 94],
+        [26, 1, 3, 37, 38, 39, 40, 66, 78, 82, 91],
+        [64, 9, 10, 11, 12, 16, 22, 23, 33, 34, 35, 36, 45, 46, 47, 48, 49, 51, 55, 57, 61, 71, 74, 75, 76, 85,
+         87, 90],
     ],
 }
 

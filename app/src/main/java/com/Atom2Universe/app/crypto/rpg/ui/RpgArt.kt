@@ -15,15 +15,15 @@ import com.Atom2Universe.app.games.pixel.PxSprite
 /**
  * Les images de l'idle RPG. Rien d'Android ici : le banc d'essai s'en sert aussi.
  *
- * Deux sources : [sheet], les planches dessinées à la main (`assets/rpg/sprites.txt` et ses voisines : icônes,
- * pièces d'équipement, Roi Slime), et [pack], les personnages, monstres, effets et décors tirés du pack
- * « Legacy Collection » (`pack_sprites.txt`, `pack_decor.txt`). Dans le pack rien n'est retourné ni repeint :
+ * Deux sources : [sheet], les icônes dessinées à la main (`assets/rpg/sprites.txt`), et [pack], tout le reste :
+ * personnages, monstres, effets et décors du pack « Legacy Collection » (`pack_sprites.txt`, `pack_decor.txt`),
+ * pièces d'équipement du « basic asset pack » (`pack_items.txt`). Dans le pack rien n'est retourné ni repeint :
  * c'est ici que chaque rôle reçoit son sens (l'équipe regarde à droite, les monstres à gauche) et ses couleurs.
  */
 class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     val sheet = PxSheet(source)
     val pack = PxPack(packSource).also { if (retro) it.filter = PxColor::retro }
-    private val icons = HashMap<Int, PxSprite>()
+    private val icons = HashMap<String, PxSprite>()
     private val foes = HashMap<Int, FoeLook>()
     private val plain = HashMap<String, PxSprite>()
     private val flips = HashMap<String, PxAnim>()
@@ -31,14 +31,15 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     /** Une image de la planche, à l'échelle 1 (icônes) ou 2 (décor). */
     fun sprite(name: String, scale: Int = 1): PxSprite = plain.getOrPut("$name@$scale") { sheet.custom(name, scale) }
 
-    private fun pieceName(slot: RpgSlot, model: Int): String = when (slot) {
-        RpgSlot.WEAPON -> "weapon_$model"; RpgSlot.HELMET -> "hat_$model"
-        RpgSlot.ARMOR -> "body_$model"; RpgSlot.BOOTS -> "boots_$model"
-        RpgSlot.SHIELD -> "shield_$model"; RpgSlot.GLOVES -> "gloves_$model"
-        RpgSlot.RING -> "ring_$model"; RpgSlot.AMULET -> "amulet_$model"
-    }
+    /** Le nom des dessins d'une pièce dans `pack_items.txt` : une amulette sur deux est un livre ([RpgItem.book]). */
+    private fun pieceName(item: RpgItem): String = when (item.slot) {
+        RpgSlot.WEAPON -> "weapon"; RpgSlot.HELMET -> "hat"
+        RpgSlot.ARMOR -> "body"; RpgSlot.BOOTS -> "boots"
+        RpgSlot.SHIELD -> "shield"; RpgSlot.GLOVES -> "gloves"
+        RpgSlot.RING -> "ring"; RpgSlot.AMULET -> if (item.book) "book" else "amulet"
+    } + "_" + item.model
 
-    private val skins = HashMap<Int, Int>()
+    private val skins = HashMap<String, Int>()
 
     /**
      * L'icône d'une pièce (sac, fiches). Le « basic asset pack » donne à chaque emplacement et à chaque modèle
@@ -47,15 +48,11 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
      * La rareté se lit sur le cadre de la case, pas sur l'icône.
      */
     fun icon(item: RpgItem): PxSprite {
-        val kind = item.slot.ordinal * 8 + item.model
-        val base = "item_" + pieceName(item.slot, item.model)
-        val count = skins.getOrPut(kind) { var n = 0; while (pack.has(base + "_" + n)) n++; n }
-        if (count == 0) return icons.getOrPut(kind * 8 + item.rarity.ordinal) {
-            sheet.custom(pieceName(item.slot, item.model), 2, MATERIAL[item.model], RARITY[item.rarity.ordinal])
-        }
+        val base = "item_" + pieceName(item)
+        val count = skins.getOrPut(base) { var n = 0; while (pack.has(base + "_" + n)) n++; n }
         // L'identifiant est brassé pour que deux pièces tombées à la suite n'aient pas deux dessins voisins.
         val skin = (((item.id * 2654435761L) ushr 13) % count).toInt()
-        return icons.getOrPut(1000 + kind * 1000 + skin) { pack.anim(base + "_" + skin).frames[0] }
+        return icons.getOrPut(base + "_" + skin) { pack.anim(base + "_" + skin).frames[0] }
     }
 
     private val small = HashMap<PxSprite, PxSprite>()
@@ -93,22 +90,14 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         val tier = ((floor - 1 - if (slot == 5) RpgWorld.GATE / 2 else 0) / 10) % TIERS.size
         return foes.getOrPut((world * 8 + slot) * 16 + tier) {
             val c = WORLDS[world].foes[slot]
-            if (c.drawn) {
-                // Le Roi Slime, dessiné à la main : il garde ses deux images et les teintes des planches.
-                val tint = TINTS[tier]
-                val first = sheet.custom("${c.name}_0", 3, hull = tint)
-                val second = if (sheet.has("${c.name}_1")) sheet.custom("${c.name}_1", 3, hull = tint) else first
-                FoeLook(PxAnim(arrayOf(first, second), first.w / 2, first.h, first.w, first.h), 0, 2.6f)
-            } else {
-                val shift = TIERS[tier]
-                val base = c.tint
-                val recolor: ((Int) -> Int)? = when {
-                    shift == 0f -> base
-                    base == null -> { color -> PxColor.hsv(color) { it[0] += shift } }
-                    else -> { color -> PxColor.hsv(base(color)) { it[0] += shift } }
-                }
-                FoeLook(cast(c.name, c.flip, "w$world.$slot.$tier", recolor), c.lift, c.fps)
+            val t = TIERS[tier]
+            val base = c.tint
+            val recolor: ((Int) -> Int)? = when {
+                tier == 0 -> base
+                base == null -> { color -> PxColor.hsv(color) { it[0] += t[0]; it[1] *= t[1]; it[2] *= t[2] } }
+                else -> { color -> PxColor.hsv(base(color)) { it[0] += t[0]; it[1] *= t[1]; it[2] *= t[2] } }
             }
+            FoeLook(cast(c.name, c.flip, "w$world.$slot.$tier", recolor), c.lift, c.fps)
         }
     }
 
@@ -132,15 +121,44 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     /** Un familier, qui regarde à droite. */
     fun pet(pet: Int): PxAnim = pets.getOrPut(pet) { cast(PETS[pet].name, PETS[pet].flip) }
 
-    /** Le héros tel qu'il est habillé : à refaire seulement quand son armure change ([HeroLook.matches]). */
-    fun hero(state: RpgState): HeroLook = HeroLook(this, state)
+    private var lastHero: HeroLook? = null
+    private val helmColors = HashMap<PxSprite, Int>()
+
+    /** Le héros tel qu'il est habillé : le même tant que sa tenue ne change pas ([HeroLook.matches]). */
+    fun hero(state: RpgState): HeroLook = lastHero?.takeIf { it.matches(state) } ?: HeroLook(this, state).also { lastHero = it }
 
     /**
-     * Le chevalier. Le pack n'en a qu'un : l'armure portée lui donne ses couleurs, le métal selon son modèle,
-     * la cape selon sa rareté. Sans armure, il garde l'or et le rouge du dessin.
+     * La couleur du casque porté, ou 0 sans casque : celle qui revient le plus dans son icône, traits sombres
+     * mis à part.
      */
-    class HeroLook(art: RpgArt, state: RpgState) {
-        private val signature = signatureOf(state)
+    private fun helmColor(state: RpgState): Int {
+        val helmet = state.equippedIn(RpgSlot.HELMET) ?: return 0
+        return helmColors.getOrPut(icon(helmet)) {
+            val count = HashMap<Int, Int>()
+            var best = 0; var bestN = 0
+            for (c in icon(helmet).px) {
+                if (c ushr 24 < 128 || maxOf(c shr 16 and 255, c shr 8 and 255, c and 255) < 90) continue
+                val n = (count[c] ?: 0) + 1
+                count[c] = n
+                if (n > bestN) { bestN = n; best = c }
+            }
+            best
+        }
+    }
+
+    /** Ce qui habille le héros, en un seul nombre : son armure (modèle, rareté) et la couleur de son casque. */
+    private fun outfit(state: RpgState): Long {
+        val armor = state.equippedIn(RpgSlot.ARMOR)?.let { 1 + it.model * 8 + it.rarity.ordinal } ?: 0
+        return armor.toLong() shl 32 or (helmColor(state).toLong() and 0xFFFFFFFFL)
+    }
+
+    /**
+     * Le chevalier. Le pack n'en a qu'un : ce qu'il porte lui donne ses couleurs. L'armure fait le métal (selon
+     * son modèle) et la cape (selon sa rareté) ; le casque recouvre sa chevelure claire, de sa propre couleur.
+     * Sans armure il garde l'or et le rouge du dessin, sans casque ses cheveux.
+     */
+    class HeroLook(private val art: RpgArt, state: RpgState) {
+        private val signature = art.outfit(state)
         val idle: PxAnim
         val run: PxAnim
         val slash: PxAnim
@@ -148,30 +166,31 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
 
         init {
             val armor = state.equippedIn(RpgSlot.ARMOR)
-            var recolor: ((Int) -> Int)? = null
-            if (armor != null) {
-                val metal = METALS[armor.model]; val cape = CAPES[armor.rarity.ordinal]
-                recolor = { color ->
-                    PxColor.hsv(color) {
-                        val h = it[0]; val s = it[1]
-                        if ((h > .9f || h < .035f) && s > .45f) { it[0] = cape[0]; it[1] = s * cape[1]; it[2] *= cape[2] }
-                        else if (h in .035f..0.17f && s > .5f) { it[0] = metal[0]; it[1] = s * metal[1]; it[2] *= metal[2] }
-                    }
+            val metal = armor?.let { METALS[it.model] }
+            val cape = armor?.let { CAPES[it.rarity.ordinal] }
+            var helm: FloatArray? = null
+            val helmColor = art.helmColor(state)
+            if (helmColor != 0) PxColor.hsv(helmColor) { helm = it.copyOf() }
+            val recolor: ((Int) -> Int)? = if (signature == 0L) null else { color ->
+                PxColor.hsv(color) {
+                    val h = it[0]; val s = it[1]; val v = it[2]
+                    val top = helm
+                    if (cape != null && (h > .9f || h < .035f) && s > .45f) { it[0] = cape[0]; it[1] = s * cape[1]; it[2] *= cape[2] }
+                    else if (metal != null && h in .035f..0.17f && s > .5f) { it[0] = metal[0]; it[1] = s * metal[1]; it[2] *= metal[2] }
+                    // Les cheveux : deux tons clairs et peu colorés, que rien d'autre ne porte.
+                    else if (top != null && s < .3f && v > .5f && h in .04f..0.14f) { it[0] = top[0]; it[1] = top[1]; it[2] = maxOf(top[2], .55f) * v / .96f }
                 }
             }
-            val key = "outfit$signature"
-            idle = art.pack.anim("knight_idle", key, recolor)
-            run = art.pack.anim("knight_run", key, recolor)
-            slash = art.pack.anim("knight_slash", key, recolor)
-            hurt = art.pack.anim("knight_hurt", key, recolor)
+            fun anim(name: String) = if (recolor == null) art.pack.anim(name) else art.pack.fresh(name, recolor)
+            idle = anim("knight_idle")
+            run = anim("knight_run")
+            slash = anim("knight_slash")
+            hurt = anim("knight_hurt")
         }
 
-        fun matches(state: RpgState): Boolean = signature == signatureOf(state)
+        fun matches(state: RpgState): Boolean = signature == art.outfit(state)
 
         private companion object {
-            fun signatureOf(state: RpgState): Int =
-                state.equippedIn(RpgSlot.ARMOR)?.let { 1 + it.model * 8 + it.rarity.ordinal } ?: 0
-
             /** Le métal de chaque modèle d'armure (teinte, saturation ×, valeur ×) : cuir, fer, acier, acier poli, écaille. */
             val METALS = arrayOf(floatArrayOf(.07f, .75f, .75f), floatArrayOf(.6f, .12f, .85f), floatArrayOf(.6f, .4f, .95f),
                 floatArrayOf(.13f, .12f, 1.25f), floatArrayOf(.78f, .6f, .7f))
@@ -183,11 +202,10 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
 
     /**
      * Un rôle tenu par un dessin : [name] dans le pack, [flip] s'il faut le retourner, [lift] la hauteur où il
-     * vole (négative : les pieds plus bas que le bord du chemin), [tint] ses couleurs. [drawn] : dessiné à la
-     * main dans les planches, pas dans le pack.
+     * vole (négative : les pieds plus bas que le bord du chemin), [tint] ses couleurs.
      */
     class Cast(val name: String, val flip: Boolean = false, val lift: Int = 0, val fps: Float = 6f,
-               val tint: ((Int) -> Int)? = null, val drawn: Boolean = false)
+               val tint: ((Int) -> Int)? = null)
 
     /** Un compagnon : ses trois dessins du pack ([idle] = [run] : il n'a que sa marche). */
     class AllyCast(val idle: String, val run: String, val act: String, val flip: Boolean = false, val idleFps: Float = 6f)
@@ -207,8 +225,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
                     val path: IntArray? = null, val weather: Int = NONE)
 
     companion object {
-        /** Les planches dessinées à la main et celles du pack, dans `assets/rpg/` : chaque groupe se lit comme une seule. */
-        val SHEETS = listOf("sprites", "worlds", "team", "gear")
+        /** La planche d'icônes dessinée à la main et celles des packs, dans `assets/rpg/` : chaque groupe se lit comme une seule. */
+        val SHEETS = listOf("sprites")
         val PACKS = listOf("pack_sprites", "pack_decor", "pack_items")
 
         const val NONE = 0
@@ -227,11 +245,11 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         /** Les mondes, dans l'ordre de RpgWorld : Prairie, Forêt, Grotte, Désert, Glace, Volcan. */
         val WORLDS = arrayOf(
             WorldLook(arrayOf(Cast("snake", flip = true), Cast("bird", flip = true, lift = 30, fps = 10f), Cast("froggy", fps = 9f),
-                Cast("shroom", flip = true, fps = 8f), Cast("king", drawn = true), Cast("toad", flip = true, fps = 5f)), "lava",
+                Cast("shroom", flip = true, fps = 8f), Cast("lancer", fps = 5f), Cast("toad", flip = true, fps = 5f)), "lava",
                 arrayOf(Layer("w0_back", .04f), Layer("w0_forest", .18f), Layer("w0_grass", 1f)),
                 arrayOf(Prop(arrayOf("w0_tree"), 740, intArrayOf(250, 580), .6f, 2, 150))),
             WorldLook(arrayOf(Cast("wolf", flip = true, fps = 9f), Cast("crow", lift = 32, fps = 5f), Cast("merman", fps = 3f),
-                Cast("shroom", flip = true, fps = 8f, tint = shift(.78f, 1.1f, .9f)), Cast("lancer", fps = 5f), Cast("ogre", fps = 5f)), "stone",
+                Cast("shroom", flip = true, fps = 8f, tint = shift(.78f, 1.1f, .9f)), Cast("treant", lift = -11, fps = 5f), Cast("ogre", fps = 5f)), "stone",
                 arrayOf(Layer("w1_back", .12f), Layer("w1_middle", .35f), Layer("w1_front", 1f))),
             WorldLook(arrayOf(Cast("reaper", flip = true, fps = 7f), Cast("wisp", flip = true, lift = 24), Cast("ghost", lift = 4),
                 Cast("lizard", flip = true, fps = 8f, tint = shift(-.3f, .9f, 1.1f)), Cast("skull", lift = 6, fps = 5f), Cast("jumper", fps = 5f)), "white",
@@ -273,14 +291,15 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
          */
         val PET_LIFT = intArrayOf(0, 0, 25, 0, 42, 16)
 
-        /** La matière de chaque modèle de pièce : cuir, fer, acier, acier poli, écaille de dragon. */
-        val MATERIAL = arrayOf("brown", "stone", "steel", "white", "void")
         /** La couleur de chaque rareté, de Commune à Mythique. */
         val RARITY = arrayOf("white", "green", "blue", "purple", "fire", "ruby")
-        /** Tous les dix étages, les monstres changent de couleur : de combien leur teinte tourne (dessins du pack)… */
-        private val TIERS = floatArrayOf(0f, .12f, .3f, .5f, .68f, .85f)
-        /** … et la couleur de coque des monstres dessinés à la main. */
-        private val TINTS = arrayOf<String?>(null, "blue", "purple", "lava", "ice", "void")
+        /**
+         * Tous les dix étages, les monstres changent de couleur : leur teinte tourne un peu, ils pâlissent ou
+         * foncent (teinte +, saturation ×, valeur ×). Des écarts doux : une teinte qui tourne franchement donnait
+         * des couleurs criardes.
+         */
+        private val TIERS = arrayOf(floatArrayOf(0f, 1f, 1f), floatArrayOf(.06f, .85f, 1.05f), floatArrayOf(-.07f, .8f, .92f),
+            floatArrayOf(.13f, .65f, 1.08f), floatArrayOf(-.13f, .7f, .85f), floatArrayOf(0f, .4f, 1.12f))
 
         /** La couleur d'une rareté pour les cadres et les textes. */
         fun rarityColor(rarity: Int): Int = PxPal.of(PxPal.RAMPS.getValue(RARITY[rarity])[2])

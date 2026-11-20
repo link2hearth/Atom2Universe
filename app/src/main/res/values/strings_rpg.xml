@@ -113,6 +113,10 @@
     <string-array name="rpg_amulets">
         <item>Leather charm</item><item>Iron pendant</item><item>Silver pendant</item><item>Knight\'s medal</item><item>Dragon heart</item>
     </string-array>
+    <string name="rpg_book">Book</string>
+    <string-array name="rpg_books">
+        <item>Old grimoire</item><item>Iron-bound grimoire</item><item>Book of stars</item><item>Knight\'s breviary</item><item>Dragon grimoire</item>
+    </string-array>
     <string-array name="rpg_powers">
         <item>Strikes twice: %1$d%% chance</item><item>Shield worth %1$d%% of health at the start of each fight</item><item>Returns %1$d%% of the damage taken</item><item>+%1$d%% damage to weakened monsters</item><item>+%1$d%% damage to bosses</item><item>Bosses drop one more piece: %1$d%% chance</item><item>Once per fight, gets back up with %1$d%% of health</item><item>Lightning every 4 seconds: %1$d%% of attack</item><item>Runs to the next monster %1$d%% faster</item>
     </string-array>
