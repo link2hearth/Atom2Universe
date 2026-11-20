@@ -17,6 +17,15 @@ import com.Atom2Universe.app.games.kit.KitGames
  */
 object NeutrinoRewards {
 
+    /**
+     * Aventure (l'idle RPG de la page du clicker) : chaque étage atteint pour la première fois dans un monde
+     * paie 1 ; un palier de succès paie 2, puis 2 de plus à chaque palier suivant du même succès.
+     */
+    const val RPG_NEW_FLOOR = 1
+    const val RPG_FEAT_BASE = 2
+    const val RPG_FEAT_STEP = 2
+    fun rpgFeat(tier: Int) = RPG_FEAT_BASE + RPG_FEAT_STEP * tier.coerceAtLeast(0)
+
     /** Grandes papattes : une étape finie la première fois paie 2 + étape ÷ 2, puis 1 à chaque nouvelle traversée. */
     const val PAPATTES_FIRST_BASE = 2
     const val PAPATTES_FIRST_DIVISOR = 2
@@ -419,7 +428,8 @@ object NeutrinoRewards {
             Entry(R.string.match3_title, "1 / $SECONDS_PER_NEUTRINO s", R.string.neutrino_info_note_time),
             Entry(R.string.motocross_title, context.getString(R.string.motocross_reward_rate, MOTOCROSS_FIRST,
                 MOTOCROSS_MEDAL, MOTOCROSS_REPLAY), R.string.neutrino_info_note_level),
-            Entry(R.string.cosmo_run_hub_title, "1 / $METERS_PER_NEUTRINO m", R.string.neutrino_info_note_distance)
+            Entry(R.string.cosmo_run_hub_title, "1 / $METERS_PER_NEUTRINO m", R.string.neutrino_info_note_distance),
+            Entry(R.string.banner_label_rpg, context.getString(R.string.rpg_reward_rate, RPG_NEW_FLOOR, RPG_FEAT_BASE), R.string.neutrino_info_note_level)
         ) + KitGames.titles().mapNotNull { (id, title) ->
             // Les puzzles du kit, à la suite, dans l'ordre du hub (les 0 ne s'affichent pas).
             KIT_VALUES[id]?.let { v -> Entry(title, list(v.filter { it > 0 }), R.string.neutrino_info_note_size) }

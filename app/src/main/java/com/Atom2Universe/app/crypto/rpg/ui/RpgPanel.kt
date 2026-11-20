@@ -1,28 +1,37 @@
 package com.Atom2Universe.app.crypto.rpg.ui
 
 import android.app.Activity
+import android.content.Context
 import android.graphics.Typeface
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
+import com.Atom2Universe.app.crypto.rpg.engine.RpgFeat
 import com.Atom2Universe.app.util.ImmersiveAlertDialogBuilder
 import com.Atom2Universe.app.util.ImmersiveDialog
 
 /**
- * Le panneau de l'Aventure : trois onglets (héros et sac, taverne, mondes) dans une seule fenêtre, pour passer
- * de l'un à l'autre sans la refermer. Le combat continue derrière ; [onChanged] prévient la bande quand
- * quelque chose a changé.
+ * Le panneau de l'Aventure : quatre onglets (héros et sac, taverne, mondes, succès) dans une seule fenêtre, pour passer
+ * de l'un à l'autre sans la refermer. La fenêtre prend la hauteur de ce qu'elle montre, pas plus, et se pose
+ * sous la bande [band] (ou au-dessus) quand la place le permet : le combat reste visible. [onChanged] prévient
+ * la bande quand quelque chose a changé.
  */
-class RpgPanel(private val activity: Activity, private val engine: RpgEngine, private val onChanged: () -> Unit) {
+class RpgPanel(private val activity: Activity, private val engine: RpgEngine, private val band: View? = null,
+               private val onChanged: () -> Unit) {
     private val ui = RpgUi(activity)
     private val palette = ui.palette
-    private val pages = arrayOfNulls<RpgPage>(3)
-    private val tabs = ArrayList<TextView>()
+    private val pages = arrayOfNulls<RpgPage>(4)
+    private val tabs = ArrayList<LinearLayout>()
+    private val tabLabels = ArrayList<TextView?>()
+    /** La pastille de l'onglet des succès : visible quand un palier est à prendre. */
+    private val featDot = View(activity)
     private val content = FrameLayout(activity)
     private var current = HERO
     private var inner = 0
@@ -35,25 +44,62 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         }
     }
 
+    /** Une colonne qui ne dépasse jamais [maxHeight] : la fenêtre a la hauteur de son contenu, jusqu'à cette limite. */
+    private class Capped(context: Context) : LinearLayout(context) {
+        var maxHeight = Int.MAX_VALUE
+        init { orientation = VERTICAL }
+        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+            val given = if (MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED) maxHeight else MeasureSpec.getSize(heightSpec)
+            super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(minOf(given, maxHeight), MeasureSpec.AT_MOST))
+        }
+    }
+
     fun show(tab: Int) {
         val metrics = ui.res.displayMetrics
         val width = minOf((metrics.widthPixels * .96f).toInt(), ui.px(520f))
         inner = width - 2 * ui.px(14f)
-        val root = ui.column().apply {
+        // Où poser la fenêtre : sous la bande s'il y a la place, sinon au-dessus, sinon par-dessus.
+        val screen = metrics.heightPixels
+        val gap = ui.px(8f)
+        var side = Gravity.TOP
+        var offset = (screen * .05f).toInt()
+        var room = (screen * .9f).toInt()
+        band?.takeIf { it.isShown && it.height > 0 }?.let { b ->
+            val at = IntArray(2)
+            b.getLocationOnScreen(at)
+            val below = screen - (at[1] + b.height) - 2 * gap
+            val above = at[1] - 2 * gap
+            if (below >= ui.px(MIN_ROOM)) { offset = at[1] + b.height + gap; room = below }
+            else if (above >= ui.px(MIN_ROOM)) { side = Gravity.BOTTOM; offset = screen - at[1] + gap; room = above }
+        }
+        val root = Capped(activity).apply {
+            maxHeight = room
             background = ui.surface(palette.surface, 20f, palette.outline)
             setPadding(ui.px(14f), ui.px(10f), ui.px(14f), ui.px(12f))
         }
         // En-tête : les onglets, puis l'aide et la fermeture.
         val header = ui.row()
-        val titles = intArrayOf(R.string.rpg_sheet_title, R.string.rpg_tavern_title, R.string.rpg_worlds_title)
+        // Chaque onglet porte l'image de son bouton sur la bande ; son nom s'y ajoute quand la place le permet.
+        val titles = intArrayOf(R.string.rpg_sheet_title, R.string.rpg_tavern_title, R.string.rpg_worlds_title, R.string.rpg_feats_title)
+        val icons = arrayOf("bag", "mug", "map", "trophy")
         for (i in titles.indices) {
-            val tab = TextView(activity).apply {
-                setText(titles[i])
-                textSize = 14f * ui.big; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; maxLines = 1
-                minHeight = ui.px(RpgUi.CHIP)
+            val tab = ui.row(Gravity.CENTER).apply {
+                minimumHeight = ui.px(RpgUi.CHIP)
+                contentDescription = activity.getString(titles[i])
                 setOnClickListener { open(i) }
             }
-            tabs.add(tab)
+            tab.addView(RpgPixelView(activity, ui.art.sprite(icons[i], if (icons[i] == "map") 1 else 2)), LinearLayout.LayoutParams(ui.px(22f), ui.px(22f)))
+            val label = if (!ui.wide) null else TextView(activity).apply {
+                setText(titles[i])
+                textSize = 14f * ui.big; typeface = Typeface.DEFAULT_BOLD; maxLines = 1
+                setPadding(ui.px(6f), 0, 0, 0)
+            }
+            label?.let { tab.addView(it) }
+            if (i == FEATS) {
+                featDot.background = ui.surface(palette.accent, 4f)
+                tab.addView(featDot, LinearLayout.LayoutParams(ui.px(8f), ui.px(8f)).apply { leftMargin = ui.px(5f) })
+            }
+            tabs.add(tab); tabLabels.add(label)
             header.addView(tab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = ui.px(6f) })
         }
         header.addView(ui.chip(activity.getString(R.string.rpg_help_symbol)) { showHelp() }.apply { contentDescription = activity.getString(R.string.rpg_help) })
@@ -64,28 +110,40 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         dialog.setContentView(root)
-        dialog.window?.setLayout(width, (metrics.heightPixels * .9f).toInt())
-        dialog.window?.setGravity(Gravity.CENTER)
+        dialog.window?.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
+        dialog.window?.let { w ->
+            w.setGravity(side or Gravity.CENTER_HORIZONTAL)
+            // Pas de voile sombre derrière : la page et le combat restent bien visibles.
+            w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            w.attributes = w.attributes.apply { y = offset }
+        }
         open(tab)
         dialog.show()
     }
+
+    private fun markFeats() { featDot.visibility = if (RpgFeat.ALL.any { engine.canClaim(it) }) View.VISIBLE else View.GONE }
+
+    /** Une page a changé la partie : la pastille des succès suit, et la bande est prévenue. */
+    private val changed: () -> Unit = { markFeats(); onChanged() }
 
     private fun open(tab: Int) {
         current = tab
         for (i in tabs.indices) {
             val on = i == tab
-            tabs[i].setTextColor(if (on) palette.text else palette.secondary)
+            tabLabels[i]?.setTextColor(if (on) palette.text else palette.secondary)
             tabs[i].background = ui.surface(if (on) palette.cellHighlight else palette.raised, 18f, if (on) palette.accent else palette.outline, if (on) 2f else 1f)
             tabs[i].isSelected = on
         }
         val page = pages[tab] ?: when (tab) {
-            TAVERN -> RpgTeamPage(ui, engine, onChanged)
-            WORLDS -> RpgWorldPage(ui, engine, onChanged) { dialog.dismiss() }
-            else -> RpgHeroPage(ui, engine, inner, onChanged)
+            TAVERN -> RpgTeamPage(ui, engine, changed)
+            WORLDS -> RpgWorldPage(ui, engine, changed) { dialog.dismiss() }
+            FEATS -> RpgFeatPage(ui, engine, changed)
+            else -> RpgHeroPage(ui, engine, inner, changed)
         }.also { pages[tab] = it }
         page.refresh()
+        markFeats()
         content.removeAllViews()
-        content.addView(page.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        content.addView(page.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
     private fun showHelp() {
@@ -100,5 +158,8 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         const val HERO = 0
         const val TAVERN = 1
         const val WORLDS = 2
+        const val FEATS = 3
+        /** La hauteur qu'il faut à côté de la bande pour s'y poser sans la couvrir (avant l'agrandissement de la tablette). */
+        private const val MIN_ROOM = 440f
     }
 }

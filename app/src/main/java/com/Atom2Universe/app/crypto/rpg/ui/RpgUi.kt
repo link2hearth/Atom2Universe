@@ -68,6 +68,9 @@ internal class RpgUi(val activity: Activity) {
 
     fun px(v: Float) = (v * dp * big).toInt()
 
+    /** Agrandissement entier d'un paysage en pixels dessiné dans une page (trois points d'écran par pixel sur la tablette). */
+    val pixel = Math.round(dp * big * 1.2f).coerceAtLeast(2)
+
     /** L'image d'un dessin, fabriquée une seule fois : le sac en montre des centaines. */
     private val bitmaps = java.util.IdentityHashMap<PxSprite, Bitmap>()
     fun bitmap(sprite: PxSprite): Bitmap = bitmaps.getOrPut(sprite) { Bitmap.createBitmap(sprite.px, sprite.w, sprite.h, Bitmap.Config.ARGB_8888) }

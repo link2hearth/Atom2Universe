@@ -3,6 +3,7 @@ package com.Atom2Universe.app.crypto.rpg.ui
 import com.Atom2Universe.app.crypto.rpg.engine.RpgAlly
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEvents
+import com.Atom2Universe.app.crypto.rpg.engine.RpgFeat
 import com.Atom2Universe.app.crypto.rpg.engine.RpgFoe
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPower
 import com.Atom2Universe.app.crypto.rpg.engine.RpgReport
@@ -57,16 +58,14 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private var hasBetter = false
     private var newWorld = false
     private var teamNews = false
+    private var featNews = false
     private var newsClock = 0f
 
     /** Le résumé du retour, montré jusqu'au premier toucher ; [reportClock] est la durée déjà mise en mots. */
     var report: RpgReport? = null
     var reportClock = ""
 
-    private val far = IntArray(256) { (9 + 6 * sin(it * 6.2831855f / 256f * 2f) + 4 * sin(it * 6.2831855f / 256f * 5f + 1f)).roundToInt() }
-    private val near = IntArray(256) { (5 + 3 * sin(it * 6.2831855f / 256f * 3f + 2f) + 2 * sin(it * 6.2831855f / 256f * 7f)).roundToInt() }
-    private val trees = intArrayOf(20, 0, 95, 1, 150, 2, 215, 1, 262, 3, 330, 0, 410, 1, 470, 2)
-    private val props = intArrayOf(8, 0, 40, 4, 66, 1, 90, 5, 121, 3, 150, 4, 170, 2, 205, 0, 236, 5, 260, 4, 298, 1, 331, 3, 360, 5, 392, 2, 430, 4, 470, 0, 500, 5)
+    private val scenery = RpgBackdrop(art)
 
     init { refreshBag() }
 
@@ -100,16 +99,18 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // Un monde ouvert où il n'a encore rien fait : la carte le signale.
         newWorld = st.maxFloors.indices.any { it != st.world && st.unlocked(it) && st.maxFloors[it] == 1 }
         teamNews = RpgAlly.ALL.any { engine.canRecruit(it) }
+        featNews = RpgFeat.ALL.any { engine.canClaim(it) }
         if (!look.matches(engine.state)) look = art.hero(engine.state)
     }
 
-    /** Un toucher, en pixels du jeu. Rend [BAG] ou [MAP] s'il vise un bouton : c'est alors à l'écran d'ouvrir la fiche. */
+    /** Un toucher, en pixels du jeu. Rend [BAG], [MAP], [TEAM] ou [FEATS] s'il vise un bouton : c'est alors à l'écran d'ouvrir la fiche. */
     fun tap(x: Float, y: Float): Int {
         if (report != null) { report = null; return 0 }
-        // Les trois boutons du coin : la zone de toucher déborde un peu de leur image, pour le doigt.
+        // Les quatre boutons du coin : la zone de toucher déborde un peu de leur image, pour le doigt.
         if (y <= 26 && x >= w - 21) return BAG
-        if (y <= 26 && x >= w - 39) return MAP
-        if (y <= 26 && x >= w - 61) return TEAM
+        if (y <= 26 && x >= w - 36) return MAP
+        if (y <= 26 && x >= w - 54) return TEAM
+        if (y <= 26 && x >= w - 73) return FEATS
         engine.tap()
         tapSpark = .12f
         return 0
@@ -120,7 +121,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         engine.step(dt)
         layout()
         newsClock -= dt
-        if (newsClock <= 0f) { newsClock = 1.5f; teamNews = RpgAlly.ALL.any { engine.canRecruit(it) } }
+        if (newsClock <= 0f) {
+            newsClock = 1.5f
+            teamNews = RpgAlly.ALL.any { engine.canRecruit(it) }
+            featNews = RpgFeat.ALL.any { engine.canClaim(it) }
+        }
         if (engine.phase == RpgEngine.Phase.WALK) scroll += dt * SPEED
         consume()
         for (f in fx) if (f.life > 0f) { f.life -= dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += f.gravity * dt }
@@ -172,7 +177,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             }
             RpgEvents.SCRAP -> fly(art.ore(engine.state.world), foeMid, foeTop, w - 80f, 16f, .6f)
             RpgEvents.LEVEL_UP -> { levelGlow = 1f; refreshBag() }
-            RpgEvents.FLOOR_UP -> floorBanner = 1.6f
+            RpgEvents.FLOOR_UP -> {
+                floorBanner = 1.6f
+                // Un étage jamais atteint : son neutrino s'envole vers le clicker.
+                if (e.flag[i] == 1) fly(art.sprite("neutrino", 2), w / 2f, h / 2f + 6f, w / 2f, -10f, 1.1f, 0f)
+            }
             RpgEvents.WORLD_OPEN -> { newWorld = true; flashColor = PxPal.YELLOW; flashLife = 2f }
             RpgEvents.ALLY_HIT -> {
                 val slot = e.flag[i]
@@ -206,7 +215,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
 
     private fun draw() {
         val s = screen
-        backdrop(s)
+        scenery.draw(s, engine.state.world, w, h, ground, scroll, time)
         val phase = engine.phase
         // Le monstre.
         val foe = foeNow()
@@ -268,100 +277,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             s.text(font, label, x + 18, y + 1, PxPal.YELLOW, 0, 2, PxPal.BLACK)
         }
         report?.let { summary(s, it) }
-    }
-
-    private fun backdrop(s: PxScreen) {
-        val look = RpgArt.WORLDS[engine.state.world]
-        val horizon = ground
-        val low = PxPal.of(look.skyLow)
-        s.rect(0, 0, w, horizon, PxPal.of(look.skyTop))
-        val band = (horizon * .44f).toInt()
-        s.shade(0, band, w, 3, low, 2)
-        s.rect(0, band + 3, w, horizon - band - 3, low)
-        if (look.sun) s.disc(w * .62f, band - 4f, 7f, PxPal.CREAM)
-        if (look.clouds) {
-            val cloud = art.sprite("cloud", 2)
-            for (i in 0 until 3) {
-                val span = w + 80
-                val x = ((i * 137 + 30 - (scroll * .08f + time * 2f)).toInt() % span + span) % span - 40
-                s.blit(cloud, x, 6 + i * 9 % 16)
-            }
-        }
-        val a = (scroll * .15f).toInt(); val b = (scroll * .35f).toInt()
-        val farColor = PxPal.of(look.far); val nearColor = PxPal.of(look.near)
-        if (look.landmark != RpgArt.NONE) landmark(s, look.landmark, horizon)
-        for (x in 0 until w) {
-            val hf = far[(x + a) and 255] + 8
-            s.rect(x, horizon - hf, 1, hf, farColor)
-            // La glace a des sommets blancs.
-            if (look.weather == RpgArt.SNOW && hf > 16) s.rect(x, horizon - hf, 1, hf - 16, PxPal.WHITE)
-            val hn = near[(x + b) and 255] + 2
-            s.rect(x, horizon - hn, 1, hn, nearColor)
-            // La grotte a un plafond : les mêmes reliefs, pendus.
-            if (look.ceiling) { s.rect(x, 0, 1, far[(x + a + 90) and 255] / 2 + 3, farColor); s.rect(x, 0, 1, near[(x + b + 40) and 255] / 2, nearColor) }
-        }
-        val period = 512
-        val t = (scroll * .55f).toInt()
-        var i = 0
-        while (i < trees.size) {
-            val sp = art.sprite(look.trees[trees[i + 1] % look.trees.size], 2)
-            var x = ((trees[i] - t) % period + period) % period - 40
-            while (x < w) { s.blit(sp, x, horizon + 1 - sp.h); x += period }
-            i += 2
-        }
-        // Le chemin.
-        val dark = PxPal.of(look.pathDark)
-        s.rect(0, ground, w, 1, PxPal.of(look.edge))
-        s.rect(0, ground + 1, w, h - ground - 1, PxPal.of(look.path))
-        s.rect(0, h - 3, w, 3, dark)
-        val g = scroll.toInt()
-        i = 0
-        while (i < props.size) {
-            val name = look.props[props[i + 1] % look.props.size]
-            val sp = art.sprite(name, if (name in BIG_PROPS) 2 else 1)
-            var x = ((props[i] - g) % period + period) % period - 30
-            while (x < w) { s.blit(sp, x, ground + 1 - sp.h); x += period }
-            i += 2
-        }
-        for (k in 0 until 14) {
-            val x = ((k * 53 + 11 - g) % w + w) % w
-            s.px(x, ground + 4 + k * 5 % 6, dark); s.px(x + 1, ground + 4 + k * 5 % 6, dark)
-        }
-        when (look.weather) {
-            RpgArt.SNOW -> for (k in 0 until 26) {
-                val x = ((k * 37 + time * (6f + k % 3 * 5f) + scroll * .2f).toInt() % w + w) % w
-                val y = (k * 53 + (time * (12f + k % 5 * 4f)).toInt()) % horizon
-                s.px(w - 1 - x, y, PxPal.WHITE)
-            }
-            RpgArt.EMBERS -> for (k in 0 until 18) {
-                val x = ((k * 41 - scroll * .3f + sin(time * 2f + k) * 3f).toInt() % w + w) % w
-                val y = horizon - 1 - (k * 29 + (time * (9f + k % 4 * 5f)).toInt()) % horizon
-                s.px(x, y, if (k % 3 == 0) PxPal.YELLOW else PxPal.ORANGE)
-            }
-        }
-    }
-
-    /** Un grand repère au loin, qui glisse à peine : la pyramide du Désert, le volcan. */
-    private fun landmark(s: PxScreen, kind: Int, horizon: Int) {
-        val span = w + 160
-        val cx = (((w * .7f).toInt() - (scroll * .06f).toInt()) % span + span) % span - 80
-        if (kind == RpgArt.PYRAMID) {
-            val size = 26
-            for (dy in 0 until size) {
-                s.rect(cx - dy, horizon - 8 - size + dy, dy, 1, PxPal.of('r'))
-                s.rect(cx, horizon - 8 - size + dy, dy, 1, PxPal.of('s'))
-            }
-        } else {
-            val size = 34
-            for (dy in 0 until size) {
-                val half = 5 + dy
-                s.rect(cx - half, horizon - 8 - size + dy, half * 2, 1, PxPal.BLACK)
-                if (dy < 12) s.rect(cx - 2 + dy % 3, horizon - 8 - size + dy, 3, 1, if (dy < 5) PxPal.YELLOW else PxPal.ORANGE)
-            }
-            val puff = (time * 3f).toInt() % 6
-            s.disc(cx + 2f + puff, horizon - 12f - size - puff * 2, 3f + puff * .4f, PxPal.SLATE)
-            s.disc(cx - 3f, horizon - 10f - size, 3f, PxPal.STEEL)
-        }
     }
 
     /** Les compagnons derrière le héros, puis le familier qui ferme la marche. */
@@ -482,7 +397,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val mug = art.sprite("mug", 2)
         val mugX = mapX - 4 - mug.w
         s.blit(mug, mugX, 2, if (teamNews && (time * 3f).toInt() and 1 == 0) PxPal.YELLOW else 0)
-        val right = mugX - 4
+        // La coupe des succès : elle clignote quand un palier est à prendre.
+        val cup = art.sprite("trophy", 2)
+        val cupX = mugX - 4 - cup.w
+        s.blit(cup, cupX, 2, if (featNews && (time * 3f).toInt() and 1 == 0) PxPal.WHITE else 0)
+        val right = cupX - 4
         resource(s, art.sprite("coin"), format.short(st.gold), right, 3)
         val used = resource(s, art.sprite("dust"), format.short(st.dust), right, 13)
         resource(s, art.ore(st.world), format.short(st.ore), right - used - 4, 13)
@@ -523,10 +442,120 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         const val BAG = 1
         const val MAP = 2
         const val TEAM = 3
+        const val FEATS = 4
         /** Écart entre deux membres de l'équipe, en pixels du jeu. */
         private const val ALLY_GAP = 19
         private const val SPEED = 80f
         private val WALK = intArrayOf(1, 2, 3, 2)
+    }
+}
+
+/**
+ * Le décor d'un monde : ciel, reliefs, arbres, chemin, météo. La bande le fait défiler ; la carte des mondes
+ * en tire une image fixe pour chacune de ses tuiles.
+ */
+class RpgBackdrop(private val art: RpgArt) {
+    private val far = IntArray(256) { (9 + 6 * sin(it * 6.2831855f / 256f * 2f) + 4 * sin(it * 6.2831855f / 256f * 5f + 1f)).roundToInt() }
+    private val near = IntArray(256) { (5 + 3 * sin(it * 6.2831855f / 256f * 3f + 2f) + 2 * sin(it * 6.2831855f / 256f * 7f)).roundToInt() }
+    private val trees = intArrayOf(20, 0, 95, 1, 150, 2, 215, 1, 262, 3, 330, 0, 410, 1, 470, 2)
+    private val props = intArrayOf(8, 0, 40, 4, 66, 1, 90, 5, 121, 3, 150, 4, 170, 2, 205, 0, 236, 5, 260, 4, 298, 1, 331, 3, 360, 5, 392, 2, 430, 4, 470, 0, 500, 5)
+
+    /** Peint le monde [world] sur [w] × [h] pixels, le sol à [ground] ; [scroll] le fait défiler, [time] anime la météo. */
+    fun draw(s: PxScreen, world: Int, w: Int, h: Int, ground: Int, scroll: Float, time: Float) {
+        val look = RpgArt.WORLDS[world]
+        val horizon = ground
+        val low = PxPal.of(look.skyLow)
+        s.rect(0, 0, w, horizon, PxPal.of(look.skyTop))
+        val band = (horizon * .44f).toInt()
+        s.shade(0, band, w, 3, low, 2)
+        s.rect(0, band + 3, w, horizon - band - 3, low)
+        if (look.sun) s.disc(w * .62f, band - 4f, 7f, PxPal.CREAM)
+        if (look.clouds) {
+            val cloud = art.sprite("cloud", 2)
+            for (i in 0 until 3) {
+                val span = w + 80
+                val x = ((i * 137 + 30 - (scroll * .08f + time * 2f)).toInt() % span + span) % span - 40
+                s.blit(cloud, x, 6 + i * 9 % 16)
+            }
+        }
+        val a = (scroll * .15f).toInt(); val b = (scroll * .35f).toInt()
+        val farColor = PxPal.of(look.far); val nearColor = PxPal.of(look.near)
+        if (look.landmark != RpgArt.NONE) landmark(s, look.landmark, horizon, w, scroll, time)
+        for (x in 0 until w) {
+            val hf = far[(x + a) and 255] + 8
+            s.rect(x, horizon - hf, 1, hf, farColor)
+            // La glace a des sommets blancs.
+            if (look.weather == RpgArt.SNOW && hf > 16) s.rect(x, horizon - hf, 1, hf - 16, PxPal.WHITE)
+            val hn = near[(x + b) and 255] + 2
+            s.rect(x, horizon - hn, 1, hn, nearColor)
+            // La grotte a un plafond : les mêmes reliefs, pendus.
+            if (look.ceiling) { s.rect(x, 0, 1, far[(x + a + 90) and 255] / 2 + 3, farColor); s.rect(x, 0, 1, near[(x + b + 40) and 255] / 2, nearColor) }
+        }
+        val period = 512
+        val t = (scroll * .55f).toInt()
+        var i = 0
+        while (i < trees.size) {
+            val sp = art.sprite(look.trees[trees[i + 1] % look.trees.size], 2)
+            var x = ((trees[i] - t) % period + period) % period - 40
+            while (x < w) { s.blit(sp, x, horizon + 1 - sp.h); x += period }
+            i += 2
+        }
+        // Le chemin.
+        val dark = PxPal.of(look.pathDark)
+        s.rect(0, ground, w, 1, PxPal.of(look.edge))
+        s.rect(0, ground + 1, w, h - ground - 1, PxPal.of(look.path))
+        s.rect(0, h - 3, w, 3, dark)
+        val g = scroll.toInt()
+        i = 0
+        while (i < props.size) {
+            val name = look.props[props[i + 1] % look.props.size]
+            val sp = art.sprite(name, if (name in BIG_PROPS) 2 else 1)
+            var x = ((props[i] - g) % period + period) % period - 30
+            while (x < w) { s.blit(sp, x, ground + 1 - sp.h); x += period }
+            i += 2
+        }
+        for (k in 0 until 14) {
+            val x = ((k * 53 + 11 - g) % w + w) % w
+            s.px(x, ground + 4 + k * 5 % 6, dark); s.px(x + 1, ground + 4 + k * 5 % 6, dark)
+        }
+        when (look.weather) {
+            RpgArt.SNOW -> for (k in 0 until 26) {
+                val x = ((k * 37 + time * (6f + k % 3 * 5f) + scroll * .2f).toInt() % w + w) % w
+                val y = (k * 53 + (time * (12f + k % 5 * 4f)).toInt()) % horizon
+                s.px(w - 1 - x, y, PxPal.WHITE)
+            }
+            RpgArt.EMBERS -> for (k in 0 until 18) {
+                val x = ((k * 41 - scroll * .3f + sin(time * 2f + k) * 3f).toInt() % w + w) % w
+                val y = horizon - 1 - (k * 29 + (time * (9f + k % 4 * 5f)).toInt()) % horizon
+                s.px(x, y, if (k % 3 == 0) PxPal.YELLOW else PxPal.ORANGE)
+            }
+        }
+    }
+
+    /** Un grand repère au loin, qui glisse à peine : la pyramide du Désert, le volcan. */
+    private fun landmark(s: PxScreen, kind: Int, horizon: Int, w: Int, scroll: Float, time: Float) {
+        val span = w + 160
+        val cx = (((w * .7f).toInt() - (scroll * .06f).toInt()) % span + span) % span - 80
+        if (kind == RpgArt.PYRAMID) {
+            val size = 26
+            for (dy in 0 until size) {
+                s.rect(cx - dy, horizon - 8 - size + dy, dy, 1, PxPal.of('r'))
+                s.rect(cx, horizon - 8 - size + dy, dy, 1, PxPal.of('s'))
+            }
+        } else {
+            val size = 34
+            for (dy in 0 until size) {
+                val half = 5 + dy
+                s.rect(cx - half, horizon - 8 - size + dy, half * 2, 1, PxPal.BLACK)
+                if (dy < 12) s.rect(cx - 2 + dy % 3, horizon - 8 - size + dy, 3, 1, if (dy < 5) PxPal.YELLOW else PxPal.ORANGE)
+            }
+            val puff = (time * 3f).toInt() % 6
+            s.disc(cx + 2f + puff, horizon - 12f - size - puff * 2, 3f + puff * .4f, PxPal.SLATE)
+            s.disc(cx - 3f, horizon - 10f - size, 3f, PxPal.STEEL)
+        }
+    }
+
+    private companion object {
         /** Les éléments de décor dessinés petit, à doubler ; les autres (fleurs, herbes) restent à leur taille. */
         private val BIG_PROPS = setOf("bush", "rock", "stump", "stalagmite", "crystal", "saguaro", "lavarock", "drift")
     }

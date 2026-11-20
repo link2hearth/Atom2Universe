@@ -23,7 +23,7 @@ import org.robolectric.shadows.ShadowDialog
 
 /** La bande Aventure sur la vraie page du clicker : elle se dessine, le sac s'ouvre, une pièce s'équipe et se forge. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = android.app.Application::class)
+@Config(sdk = [34], application = android.app.Application::class, qualifiers = "w400dp-h6000dp")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RpgBandTest {
 
@@ -121,7 +121,8 @@ class RpgBandTest {
 
         // Les onglets passent d'une page à l'autre sans refermer : sur la carte, toucher un monde ouvert y envoie le héros.
         engine.state.maxFloors[0] = 11
-        shown(R.string.rpg_worlds_title).performClick()
+        fun tab(window: android.app.Dialog, textRes: Int) = tree(window).first { it.contentDescription == activity.getString(textRes) && it.hasOnClickListeners() }
+        tab(second, R.string.rpg_worlds_title).performClick()
         fun clickRow(window: android.app.Dialog, text: String) {
             var v: View = tree(window).filterIsInstance<TextView>().first { it.text.toString() == text }
             while (!v.hasOnClickListeners()) v = v.parent as View
@@ -156,6 +157,14 @@ class RpgBandTest {
         assertEquals(2, engine.state.pets[0])
         tavernButton(R.string.rpg_follow).performClick()
         assertEquals(0, engine.state.pet)
+        // Les succès : le héros a un compagnon et un familier, le palier se prend et paie des neutrinos.
+        val wallet = com.Atom2Universe.app.crypto.clicker.NeutrinoRepository(activity)
+        val balance = wallet.getBalance()
+        tab(tavern, R.string.rpg_feats_title).performClick()
+        val claimed = engine.state.feats.sum()
+        tavernButton(R.string.rpg_claim).performClick()
+        assertTrue(engine.state.feats.sum() > claimed)
+        assertTrue(wallet.getBalance() > balance)
         tavern.dismiss()
         band.refresh()
         band.draw(Canvas(Bitmap.createBitmap(1200, 320, Bitmap.Config.ARGB_8888)))

@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.crypto.rpg.ui
 
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -29,38 +30,53 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
     override val view = ScrollView(activity).apply { addView(list); isVerticalScrollBarEnabled = false }
 
     private fun px(v: Float) = ui.px(v)
+    private val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+    private val fillWidth = ViewGroup.LayoutParams.MATCH_PARENT
 
     private fun changed() { refresh(); onChanged() }
 
     private fun section(text: String) {
-        list.addView(ui.label(13f, palette.secondary, bold = true).apply { this.text = text; setPadding(0, px(12f), 0, px(2f)) })
+        list.addView(ui.label(13f, palette.secondary, bold = true).apply { this.text = text; setPadding(0, px(if (list.childCount == 0) 2f else 10f), 0, 0) })
     }
 
-    /** Une ligne : l'image, deux lignes de texte, puis dessous à droite ce que ça coûte et les boutons. */
-    private fun row(picture: PxSprite, title: String, subtitle: String, highlighted: Boolean, dim: Boolean,
-                    fill: (LinearLayout) -> Unit): LinearLayout {
-        val row = ui.column().apply {
-            background = ui.surface(if (highlighted) palette.cellHighlight else palette.raised, 14f,
+    /**
+     * Une ligne compacte : l'image, le nom et son niveau, ce qu'il fait, puis à droite ce que ça coûte et les
+     * boutons. Sur un écran étroit les boutons passent dessous et les textes tiennent sur une seule ligne.
+     */
+    private fun row(picture: PxSprite, title: String, level: String?, subtitle: String, highlighted: Boolean, dim: Boolean,
+                    fill: (LinearLayout) -> Unit) {
+        val box = (if (ui.wide) ui.row() else ui.column()).apply {
+            background = ui.surface(if (highlighted) palette.cellHighlight else palette.raised, 12f,
                 if (highlighted) palette.accent else palette.outline, if (highlighted) 2f else 1f)
-            setPadding(px(10f), px(8f), px(10f), px(8f))
+            setPadding(px(8f), px(5f), px(8f), px(5f))
             alpha = if (dim) .5f else 1f
         }
-        val top = ui.row()
-        top.addView(RpgPixelView(activity, picture), LinearLayout.LayoutParams(px(44f), px(44f)))
-        val text = ui.column().apply { setPadding(px(10f), 0, 0, 0) }
-        text.addView(ui.label(15f, palette.text, bold = true).apply { this.text = title })
-        text.addView(ui.label(12f, palette.secondary).apply { this.text = subtitle })
-        top.addView(text, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(top)
+        val name = ui.label(14f, palette.text, bold = true).apply { text = title; maxLines = 1 }
+        val rank = level?.let { ui.label(12f, palette.secondary).apply { text = it; maxLines = 1; setPadding(px(8f), 0, 0, 0) } }
+        val what = ui.label(12f, palette.secondary).apply { text = subtitle; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         val actions = ui.row(Gravity.CENTER_VERTICAL or Gravity.END)
         fill(actions)
-        if (actions.childCount > 0) row.addView(actions, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(4f) })
-        list.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(6f) })
-        return row
+        if (ui.wide) {
+            box.addView(RpgPixelView(activity, picture), LinearLayout.LayoutParams(px(34f), px(34f)))
+            val text = ui.column().apply { setPadding(px(8f), 0, 0, 0) }
+            text.addView(ui.row(Gravity.BOTTOM).apply { addView(name); rank?.let { addView(it) } })
+            text.addView(what)
+            box.addView(text, LinearLayout.LayoutParams(0, wrap, 1f))
+            if (actions.childCount > 0) box.addView(actions)
+        } else {
+            val top = ui.row()
+            top.addView(RpgPixelView(activity, picture), LinearLayout.LayoutParams(px(28f), px(28f)))
+            top.addView(name.apply { setPadding(px(8f), 0, 0, 0) })
+            rank?.let { top.addView(it) }
+            top.addView(what.apply { setPadding(px(8f), 0, 0, 0) }, LinearLayout.LayoutParams(0, wrap, 1f))
+            box.addView(top)
+            if (actions.childCount > 0) box.addView(actions, LinearLayout.LayoutParams(fillWidth, wrap).apply { topMargin = px(2f) })
+        }
+        list.addView(box, LinearLayout.LayoutParams(fillWidth, wrap).apply { topMargin = px(5f) })
     }
 
     private fun button(into: LinearLayout, textRes: Int, main: Boolean, enabled: Boolean, action: () -> Unit) =
-        ui.add(into, ui.button(activity.getString(textRes), main, enabled, 13f, 14f, action), 10f)
+        ui.add(into, ui.button(activity.getString(textRes), main, enabled, 13f, 13f, action), 8f)
 
     override fun refresh() {
         list.removeAllViews()
@@ -75,12 +91,10 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
             val level = s.allies[ally.ordinal]
             val open = s.unlocked(ally.world)
             val picture = if (open) art.ally(ally.ordinal)[0] else art.sprite("lock", 2)
-            val subtitle = when {
-                !open -> worlds[ally.world]
-                level == 0 -> roles[ally.ordinal]
-                else -> activity.getString(R.string.rpg_join2, activity.getString(R.string.rpg_item_level, level), roles[ally.ordinal])
-            }
-            row(picture, allyNames[ally.ordinal], subtitle, level > 0 && s.inTeam(ally.ordinal), !open) { actions ->
+            // Fermé : le monde qui l'ouvre, à la place de ce qu'il fait.
+            val subtitle = if (open) roles[ally.ordinal] else worlds[ally.world]
+            row(picture, allyNames[ally.ordinal], if (level > 0) activity.getString(R.string.rpg_item_level, level) else null,
+                subtitle, level > 0 && s.inTeam(ally.ordinal), !open) { actions ->
                 if (!open) return@row
                 val ore = art.ore(ally.world)
                 if (level == 0) {
@@ -105,9 +119,9 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
             val found = level > 0
             val bonus = activity.getString(R.string.rpg_bonus_line,
                 String.format(Locale.getDefault(), "%.1f", RpgRules.petBonus(pet, level.coerceAtLeast(1))), stats[pet.stat.ordinal])
-            val subtitle = if (found) activity.getString(R.string.rpg_join2, activity.getString(R.string.rpg_item_level, level), bonus)
-                else activity.getString(R.string.rpg_join2, worlds[pet.ordinal], bonus)
-            row(if (found) art.pet(pet.ordinal)[0] else art.sprite("lock", 2), petNames[pet.ordinal], subtitle,
+            val subtitle = if (found) bonus else activity.getString(R.string.rpg_join2, worlds[pet.ordinal], bonus)
+            row(if (found) art.pet(pet.ordinal)[0] else art.sprite("lock", 2), petNames[pet.ordinal],
+                if (found) activity.getString(R.string.rpg_item_level, level) else null, subtitle,
                 found && s.pet == pet.ordinal, !found) { actions ->
                 if (!found) return@row
                 if (level < RpgRules.PET_MAX) ui.price(actions, art.ore(pet.ordinal), RpgRules.feedOre(level).toString(), s.ores[pet.ordinal] >= RpgRules.feedOre(level))

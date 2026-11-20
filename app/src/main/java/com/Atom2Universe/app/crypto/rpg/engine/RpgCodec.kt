@@ -16,6 +16,8 @@ object RpgCodec {
         line("allies", s.allies.joinToString(",")); line("team", s.team.joinToString(","))
         line("pets", s.pets.joinToString(",")); line("pet", s.pet)
         line("auto", s.autoDismantle)
+        line("bossKills", s.bossKills); line("fusions", s.fusions); line("bestForge", s.bestForge); line("bestRarity", s.bestRarity)
+        line("feats", s.feats.joinToString(",")); line("newFloors", s.newFloors)
         line("kills", s.kills); line("nextId", s.nextId); line("rng", s.rng); line("lastSeen", s.lastSeen)
         for (item in s.equipped) if (item != null) line("E", item(item))
         for (item in s.bag) line("B", item(item))
@@ -55,6 +57,11 @@ object RpgCodec {
                 "allies" -> ints(v, s.allies, 0, Int.MAX_VALUE); "team" -> ints(v, s.team, -1, RpgAlly.ALL.size - 1)
                 "pets" -> ints(v, s.pets, 0, RpgRules.PET_MAX); "pet" -> s.pet = v.toInt().coerceIn(-1, RpgPet.ALL.size - 1)
                 "auto" -> s.autoDismantle = v.toInt()
+                "bossKills" -> s.bossKills = v.toLong().coerceAtLeast(0L); "fusions" -> s.fusions = v.toInt().coerceAtLeast(0)
+                "bestForge" -> s.bestForge = v.toInt().coerceAtLeast(0)
+                "bestRarity" -> s.bestRarity = v.toInt().coerceIn(0, RpgRarity.ALL.size - 1)
+                "feats" -> v.split(',').forEachIndexed { i, x -> if (i < s.feats.size) s.feats[i] = x.toInt().coerceIn(0, RpgFeat.ALL[i].goals.size) }
+                "newFloors" -> s.newFloors = v.toInt().coerceAtLeast(0)
                 "kills" -> s.kills = v.toLong(); "nextId" -> s.nextId = v.toLong()
                 "rng" -> s.rng = v.toLong().let { if (it == 0L) 1L else it }; "lastSeen" -> s.lastSeen = v.toLong()
                 "E" -> parseItem(v).let { s.equipped[it.slot.ordinal] = it }

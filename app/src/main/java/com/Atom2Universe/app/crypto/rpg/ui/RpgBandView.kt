@@ -10,6 +10,8 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewOutlineProvider
 import com.Atom2Universe.app.R
+import com.Atom2Universe.app.crypto.clicker.NeutrinoRepository
+import com.Atom2Universe.app.crypto.clicker.NeutrinoRewards
 import com.Atom2Universe.app.crypto.rpg.engine.RpgCodec
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgReport
@@ -81,10 +83,11 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private var lastFrame = 0L
     private var lastSave = 0L
 
-    /** Le joueur a touché le sac, ou la carte des mondes. */
+    /** Le joueur a touché le sac, la carte des mondes, la chope de la taverne ou la coupe des succès. */
     var onOpenBag: (() -> Unit)? = null
     var onOpenMap: (() -> Unit)? = null
     var onOpenTeam: (() -> Unit)? = null
+    var onOpenFeats: (() -> Unit)? = null
 
     init {
         val radius = 10f * resources.displayMetrics.density
@@ -104,6 +107,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             else context.getString(R.string.rpg_clock_minutes, minutes)
         }
         scene.refreshBag()
+        pay()
         lastFrame = 0L
         Choreographer.getInstance().postFrameCallback(this)
     }
@@ -112,6 +116,15 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         if (!running) return
         running = false
         Choreographer.getInstance().removeFrameCallback(this)
+        RpgGame.save(context)
+    }
+
+    /** Verse au clicker les neutrinos des étages atteints pour la première fois (en direct ou pendant l'absence). */
+    private fun pay() {
+        val floors = engine.takeNewFloors()
+        if (floors <= 0) return
+        NeutrinoRepository(context).addBalance(floors * NeutrinoRewards.RPG_NEW_FLOOR)
+        // Tout de suite sur le disque : un étage payé ne doit pas l'être deux fois.
         RpgGame.save(context)
     }
 
@@ -126,6 +139,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         val dt = if (lastFrame == 0L) 0f else ((nanos - lastFrame) / 1e9f).coerceAtMost(.05f)
         lastFrame = nanos
         scene.frame(dt)
+        pay()
         invalidate()
         if (lastSave == 0L) lastSave = nanos
         if (nanos - lastSave > 30_000_000_000L) { lastSave = nanos; RpgGame.save(context) }
@@ -151,6 +165,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                     RpgScene.BAG -> onOpenBag?.invoke()
                     RpgScene.MAP -> onOpenMap?.invoke()
                     RpgScene.TEAM -> onOpenTeam?.invoke()
+                    RpgScene.FEATS -> onOpenFeats?.invoke()
                 }
             }
         }

@@ -4,6 +4,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgAlly
 import com.Atom2Universe.app.crypto.rpg.engine.RpgCodec
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEvents
+import com.Atom2Universe.app.crypto.rpg.engine.RpgFeat
 import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPet
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPower
@@ -370,6 +371,41 @@ class RpgEngineTest {
         assertEquals(listOf(weak), state.bag)
         assertTrue(engine.stats.power > before)
         assertEquals("plus rien de mieux dans le sac", 0, engine.equipBest())
+    }
+
+    @Test
+    fun `un succes se prend palier par palier et chaque nouvel etage compte une fois`() {
+        val engine = RpgEngine(RpgState())
+        val state = engine.state
+        assertTrue("rien à prendre au départ", RpgFeat.ALL.none { engine.canClaim(it) })
+        assertEquals(-1, engine.claim(RpgFeat.LEVEL))
+        play(engine, 900)
+        // Chaque étage gagné pour la première fois est compté, et une seule fois.
+        assertTrue(state.maxFloors[0] > 5)
+        assertEquals(state.maxFloors.sumOf { it - 1 }, engine.takeNewFloors())
+        assertEquals(0, engine.takeNewFloors())
+        assertTrue(state.bossKills >= state.maxFloors.sumOf { it - 1 })
+        // Les paliers se prennent dans l'ordre, un à la fois, jamais deux fois.
+        state.level = 25
+        assertTrue(engine.canClaim(RpgFeat.LEVEL))
+        assertEquals(0, engine.claim(RpgFeat.LEVEL))
+        assertEquals(1, engine.claim(RpgFeat.LEVEL))
+        assertEquals("le palier 30 n'est pas atteint", -1, engine.claim(RpgFeat.LEVEL))
+        assertEquals(2, state.feats[RpgFeat.LEVEL.ordinal])
+        // Rareté et forge comptent ce que le héros porte déjà.
+        state.bag.clear(); state.equipped.fill(null); state.bestRarity = 0; state.bestForge = 0
+        val ring = RpgRules.rollItem(state, 9, true, 0.0, RpgSlot.RING, RpgRarity.EPIC).also { it.forge = 6 }
+        state.bag.add(ring)
+        assertEquals(RpgRarity.EPIC.ordinal.toLong(), engine.featValue(RpgFeat.RARITY))
+        assertEquals(6L, engine.featValue(RpgFeat.FORGE))
+        // Un succès terminé n'a plus rien à donner.
+        state.allies.fill(1)
+        repeat(RpgFeat.ALLIES.goals.size) { assertEquals(it, engine.claim(RpgFeat.ALLIES)) }
+        assertEquals(-1, engine.claim(RpgFeat.ALLIES))
+        // Tout cela survit à la sauvegarde.
+        val back = RpgCodec.read(RpgCodec.write(state))
+        assertEquals(state.feats.toList(), back.feats.toList())
+        assertEquals(state.bossKills, back.bossKills)
     }
 
     @Test

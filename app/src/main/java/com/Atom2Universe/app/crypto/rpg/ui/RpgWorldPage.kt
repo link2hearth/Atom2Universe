@@ -1,17 +1,105 @@
 package com.Atom2Universe.app.crypto.rpg.ui
 
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgFoe
+import com.Atom2Universe.app.crypto.rpg.engine.RpgState
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
+import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxScreen
 
 /**
- * La carte des mondes : une ligne par monde, avec l'étage atteint et son minerai. Toucher un monde ouvert
- * y envoie le héros et referme le panneau ([close]) ; un monde fermé montre ce qui l'ouvre (le boss de
- * l'étage 10 du précédent).
+ * Le paysage d'un monde, comme dans la bande : son décor, son boss et ses monstres, et le héros s'il s'y
+ * trouve. Un monde encore fermé reste dans l'ombre, sous un cadenas.
+ */
+@SuppressLint("ViewConstructor")
+internal class RpgWorldView(context: Context, private val ui: RpgUi, private val backdrop: RpgBackdrop) : View(context) {
+    private val pixel = Paint().apply { isFilterBitmap = false }
+    private val veil = Paint().apply { color = 0x99000000.toInt() }
+    private val src = Rect()
+    private val dst = Rect()
+    private var world = 0
+    private var open = false
+    private var here = false
+    private var state: RpgState? = null
+    private var bitmap: Bitmap? = null
+
+    fun bind(world: Int, state: RpgState) {
+        this.world = world; this.state = state
+        open = state.unlocked(world); here = world == state.world
+        bitmap = null
+        invalidate()
+    }
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) =
+        setMeasuredDimension(getDefaultSize(suggestedMinimumWidth, widthSpec), HEIGHT * ui.pixel)
+
+    private fun render(): Bitmap? {
+        val st = state ?: return null
+        val k = ui.pixel
+        val gw = (width + k - 1) / k
+        if (gw <= 0) return null
+        val s = PxScreen(gw, HEIGHT)
+        val ground = HEIGHT - 10
+        backdrop.draw(s, world, gw, HEIGHT, ground, world * 131f, 0f)
+        if (open) {
+            val look = RpgArt.WORLDS[world]
+            // Le boss au fond à droite, ses monstres devant lui ; le héros leur fait face s'il est dans ce monde.
+            val left = if (here) 50 else 4
+            var x = gw - 3
+            for (foe in LINE) {
+                val sprite = ui.art.foe(world, foe, st.floors[world])[0]
+                x -= sprite.w
+                if (x < left) break
+                val lift = look.lift[foe.ordinal]
+                if (lift == 0) s.shade(x + 2, ground + 1, sprite.w - 4, 2, PxPal.MAROON, 2)
+                s.blit(sprite, x, ground + 1 - sprite.h - lift)
+                x -= 4
+            }
+            if (here) {
+                s.shade(16, ground + 1, 16, 2, PxPal.MAROON, 2)
+                HeroPainter.draw(s, ui.art.hero(st), 24, ground, 0, 0, 1, 0, 0, 0)
+            }
+        }
+        return Bitmap.createBitmap(s.buf, 0, gw, gw, HEIGHT, Bitmap.Config.ARGB_8888)
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val k = ui.pixel
+        val b = bitmap?.takeIf { it.width == (width + k - 1) / k } ?: render()?.also { bitmap = it } ?: return
+        src.set(0, 0, b.width, b.height); dst.set(0, 0, b.width * k, b.height * k)
+        canvas.drawBitmap(b, src, dst, pixel)
+        if (open) return
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), veil)
+        val lock = ui.bitmap(ui.art.sprite("lock", 2))
+        val lk = k * 2
+        val x = (width - lock.width * lk) / 2; val y = (height - lock.height * lk) / 2
+        src.set(0, 0, lock.width, lock.height); dst.set(x, y, x + lock.width * lk, y + lock.height * lk)
+        canvas.drawBitmap(lock, src, dst, pixel)
+    }
+
+    private companion object {
+        /** Hauteur du paysage, en pixels du jeu. */
+        const val HEIGHT = 72
+        /** Dans quel ordre les monstres se rangent, de la droite vers la gauche. */
+        val LINE = arrayOf(RpgFoe.KING, RpgFoe.BOAR, RpgFoe.SLIME, RpgFoe.WASP, RpgFoe.SHROOM)
+    }
+}
+
+/**
+ * La carte des mondes : une tuile par monde, son paysage au-dessus, son nom, l'étage atteint et son minerai
+ * dessous. Toucher un monde ouvert y envoie le héros et referme le panneau ([close]) ; un monde fermé montre
+ * ce qui l'ouvre (le boss de l'étage 10 du précédent).
  */
 internal class RpgWorldPage(private val ui: RpgUi, private val engine: RpgEngine, private val onChanged: () -> Unit,
                             private val close: () -> Unit) : RpgPage {
@@ -19,41 +107,56 @@ internal class RpgWorldPage(private val ui: RpgUi, private val engine: RpgEngine
     private val palette = ui.palette
     private val art = ui.art
     private val names = ui.res.getStringArray(R.array.rpg_worlds)
+    private val backdrop = RpgBackdrop(art)
     private val list = ui.column()
     override val view = ScrollView(activity).apply { addView(list); isVerticalScrollBarEnabled = false }
 
     private fun px(v: Float) = ui.px(v)
+    private val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+    private val fill = ViewGroup.LayoutParams.MATCH_PARENT
+
+    private fun tile(world: Int): View {
+        val s = engine.state
+        val open = s.unlocked(world)
+        val here = world == s.world
+        val tile = ui.column().apply {
+            // Le paysage est rogné aux coins arrondis de la tuile ; le cadre se dessine par-dessus.
+            background = ui.surface(if (here) palette.cellHighlight else palette.raised, 12f)
+            clipToOutline = true
+            foreground = ui.surface(0, 12f, if (here) palette.accent else palette.outline, if (here) 2f else 1f)
+        }
+        tile.addView(RpgWorldView(activity, ui, backdrop).apply { bind(world, s) }, LinearLayout.LayoutParams(fill, wrap))
+        val caption = ui.row().apply { setPadding(px(10f), px(5f), px(10f), px(6f)) }
+        caption.addView(ui.label(14f, if (open) palette.text else palette.secondary, bold = true).apply { text = names[world]; maxLines = 1 })
+        caption.addView(ui.label(12f, palette.secondary).apply {
+            text = if (open) activity.getString(R.string.rpg_floor, s.floors[world])
+            else activity.getString(R.string.rpg_join2, names[world - 1], activity.getString(R.string.rpg_floor, RpgWorld.STEP))
+            maxLines = 1
+            setPadding(px(8f), 0, px(6f), 0)
+        }, LinearLayout.LayoutParams(0, wrap, 1f))
+        if (open) {
+            caption.addView(RpgPixelView(activity, art.ore(world)), LinearLayout.LayoutParams(px(18f), px(18f)))
+            caption.addView(ui.label(13f, palette.text, bold = true).apply { text = ui.format.short(s.ores[world]); setPadding(px(4f), 0, 0, 0) })
+            if (!here) tile.setOnClickListener {
+                if (engine.travel(world)) onChanged()
+                close()
+            }
+        }
+        tile.addView(caption)
+        return tile
+    }
 
     override fun refresh() {
         list.removeAllViews()
-        val s = engine.state
+        // Deux tuiles par rangée quand la page est large, une seule sinon.
+        val perRow = if (ui.wide) 2 else 1
+        var line = ui.row()
         for (world in RpgWorld.ALL.indices) {
-            val open = s.unlocked(world)
-            val here = world == s.world
-            val row = ui.row().apply {
-                background = ui.surface(if (here) palette.cellHighlight else palette.raised, 14f, if (here) palette.accent else palette.outline, if (here) 2f else 1f)
-                setPadding(px(10f), px(8f), px(12f), px(8f))
-                alpha = if (open) 1f else .5f
+            if (world % perRow == 0) {
+                line = ui.row().apply { isBaselineAligned = false }
+                list.addView(line, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(if (world == 0) 0f else 6f) })
             }
-            // Son premier monstre pour le reconnaître, ou un cadenas.
-            val picture = if (open) art.foe(world, RpgFoe.SLIME, 1)[0] else art.sprite("lock", 2)
-            row.addView(RpgPixelView(activity, picture), LinearLayout.LayoutParams(px(46f), px(40f)))
-            val text = ui.column().apply { setPadding(px(10f), 0, px(8f), 0) }
-            text.addView(ui.label(15f, palette.text, bold = true).apply { this.text = names[world] })
-            text.addView(ui.label(12f, palette.secondary).apply {
-                this.text = if (open) activity.getString(R.string.rpg_floor, s.floors[world])
-                else activity.getString(R.string.rpg_join2, names[world - 1], activity.getString(R.string.rpg_floor, RpgWorld.STEP))
-            })
-            row.addView(text, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            if (open) {
-                row.addView(RpgPixelView(activity, art.ore(world)), LinearLayout.LayoutParams(px(20f), px(20f)))
-                row.addView(ui.label(14f, palette.text, bold = true).apply { this.text = ui.format.short(s.ores[world]); setPadding(px(4f), 0, 0, 0) })
-                if (!here) row.setOnClickListener {
-                    if (engine.travel(world)) onChanged()
-                    close()
-                }
-            }
-            list.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = px(6f) })
+            line.addView(tile(world), LinearLayout.LayoutParams(0, wrap, 1f).apply { leftMargin = px(if (world % perRow == 0) 0f else 6f) })
         }
     }
 }

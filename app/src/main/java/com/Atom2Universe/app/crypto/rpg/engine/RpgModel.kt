@@ -189,6 +189,26 @@ class RpgStats {
     fun dps(): Double = attack * speed * (1.0 + crit * (critDamage - 1.0))
 }
 
+/**
+ * Les succès : chacun suit un chiffre de la partie ([RpgEngine.featValue]) et a plusieurs paliers, [goals].
+ * Un palier atteint se réclame une fois ; ce qu'il rapporte (des neutrinos du clicker) est fixé hors du moteur.
+ * [RARITY] compte en raretés (2 : Rare … 5 : Mythique), [FORGE] en niveaux de forge.
+ */
+enum class RpgFeat(vararg val goals: Int) {
+    FLOOR(10, 20, 30, 40, 50, 75, 100, 150),
+    WORLDS(2, 3, 4, 5, 6),
+    LEVEL(10, 20, 30, 40, 50, 60, 80, 100),
+    KILLS(100, 1_000, 5_000, 20_000, 100_000, 500_000),
+    BOSSES(10, 50, 100, 250, 500, 1_000),
+    RARITY(2, 3, 4, 5),
+    FORGE(3, 5, 8, 10, 12, 15),
+    FUSIONS(1, 5, 20, 50),
+    ALLIES(1, 2, 3, 4),
+    PETS(1, 2, 3, 4, 5, 6);
+
+    companion object { val ALL = entries.toTypedArray() }
+}
+
 /** Toute la partie : ce fichier est ce qui se sauvegarde. */
 class RpgState {
     var gold = 0.0
@@ -237,6 +257,15 @@ class RpgState {
     /** Rareté jusqu'à laquelle le butin est démonté tout seul ; -1 : jamais. */
     var autoDismantle = -1
     var kills = 0L
+    /** Pour les succès : boss battus, fusions faites, plus haut niveau de forge et plus belle rareté obtenus. */
+    var bossKills = 0L
+    var fusions = 0
+    var bestForge = 0
+    var bestRarity = 0
+    /** Paliers déjà réclamés de chaque succès, dans l'ordre de [RpgFeat]. */
+    val feats = IntArray(RpgFeat.ALL.size)
+    /** Étages atteints pour la première fois dont la récompense n'a pas encore été versée ([RpgEngine.takeNewFloors]). */
+    var newFloors = 0
     var nextId = 1L
     var rng = 0x2545F4914F6CDD1DL
     /** Dernier instant où la partie a tourné (millisecondes d'horloge), 0 : jamais. */

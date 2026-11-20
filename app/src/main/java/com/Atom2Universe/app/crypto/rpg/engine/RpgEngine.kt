@@ -28,6 +28,7 @@ class RpgEvents(private val capacity: Int = 64) {
         /** Pièce démontée d'office : drapeau = rareté. */
         const val SCRAP = 5
         const val LEVEL_UP = 6
+        /** Étage suivant : valeur = l'étage, drapeau = 1 si le héros n'était jamais monté si haut dans ce monde. */
         const val FLOOR_UP = 7
         const val HERO_DOWN = 8
         const val SPAWN = 9
@@ -241,6 +242,7 @@ class RpgEngine(val state: RpgState) {
         val s = state
         foeHp = 0.0
         s.kills++
+        if (foe.boss) s.bossKills++
         val gold = RpgRules.goldFor(s.depth(), foe) * (1.0 + stats.gold)
         s.gold += gold
         events.add(RpgEvents.KILL, gold, foe.ordinal)
@@ -276,11 +278,13 @@ class RpgEngine(val state: RpgState) {
         val s = state
         if (foe.boss) {
             s.floor++; s.wave = 1
-            if (s.floor > s.maxFloor) {
+            val record = s.floor > s.maxFloor
+            if (record) {
+                s.newFloors += s.floor - s.maxFloor
                 s.maxFloor = s.floor
                 if (s.floor == RpgWorld.STEP + 1 && s.world < RpgWorld.ALL.size - 1) events.add(RpgEvents.WORLD_OPEN, 0.0, s.world + 1)
             }
-            events.add(RpgEvents.FLOOR_UP, s.floor.toDouble())
+            events.add(RpgEvents.FLOOR_UP, s.floor.toDouble(), if (record) 1 else 0)
             return
         }
         if (!s.pushing && ++s.farmWaves >= RpgRules.FARM_BEFORE_RETRY) { s.pushing = true; s.farmWaves = 0 }
@@ -317,6 +321,7 @@ class RpgEngine(val state: RpgState) {
     private fun receive(item: RpgItem): Boolean {
         val s = state
         val better = isBetter(item)
+        if (item.rarity.ordinal > s.bestRarity) s.bestRarity = item.rarity.ordinal
         if (!better && item.rarity.ordinal <= s.autoDismantle) { scrap(item); return false }
         s.bag.add(item)
         events.add(RpgEvents.LOOT, if (better) 1.0 else 0.0, item.rarity.ordinal)
@@ -431,6 +436,8 @@ class RpgEngine(val state: RpgState) {
         val made = RpgRules.rollItem(s, best.level, false, 0.0, item.slot, RpgRarity.ALL[item.rarity.ordinal + 1], best.world)
         s.bag[s.bag.indexOf(item)] = made
         s.bag.removeAll(mates)
+        s.fusions++
+        if (made.rarity.ordinal > s.bestRarity) s.bestRarity = made.rarity.ordinal
         return made
     }
 
@@ -448,9 +455,52 @@ class RpgEngine(val state: RpgState) {
         }
         item.forge++
         item.pity = 0
+        if (item.forge > s.bestForge) s.bestForge = item.forge
         refresh()
         return Forge.SUCCESS
     }
+
+    // ── Succès ────────────────────────────────────────────────────────────────────────────────
+
+    /** Le chiffre que suit un succès. Rareté et forge comptent aussi ce que le héros possède déjà. */
+    fun featValue(feat: RpgFeat): Long {
+        val s = state
+        return when (feat) {
+            RpgFeat.FLOOR -> s.maxFloors.max().toLong()
+            RpgFeat.WORLDS -> RpgWorld.ALL.indices.count { s.unlocked(it) }.toLong()
+            RpgFeat.LEVEL -> s.level.toLong()
+            RpgFeat.KILLS -> s.kills
+            // Chaque étage franchi a demandé un boss : une partie d'avant le compteur n'y perd rien.
+            RpgFeat.BOSSES -> maxOf(s.bossKills, s.maxFloors.sumOf { it - 1 }.toLong())
+            RpgFeat.RARITY -> {
+                var best = s.bestRarity
+                for (i in s.equipped) if (i != null && i.rarity.ordinal > best) best = i.rarity.ordinal
+                for (i in s.bag) if (i.rarity.ordinal > best) best = i.rarity.ordinal
+                best.toLong()
+            }
+            RpgFeat.FORGE -> {
+                var best = s.bestForge
+                for (i in s.equipped) if (i != null && i.forge > best) best = i.forge
+                for (i in s.bag) if (i.forge > best) best = i.forge
+                best.toLong()
+            }
+            RpgFeat.FUSIONS -> s.fusions.toLong()
+            RpgFeat.ALLIES -> s.allies.count { it > 0 }.toLong()
+            RpgFeat.PETS -> s.pets.count { it > 0 }.toLong()
+        }
+    }
+
+    /** Vrai si un palier de [feat] est atteint et pas encore réclamé. */
+    fun canClaim(feat: RpgFeat): Boolean {
+        val tier = state.feats[feat.ordinal]
+        return tier < feat.goals.size && featValue(feat) >= feat.goals[tier]
+    }
+
+    /** Réclame le palier atteint de [feat] ; rend son rang (0 : le premier), ou -1 s'il n'y a rien à réclamer. */
+    fun claim(feat: RpgFeat): Int = if (canClaim(feat)) state.feats[feat.ordinal]++ else -1
+
+    /** Les étages atteints pour la première fois depuis le dernier appel : c'est à l'écran de les payer. */
+    fun takeNewFloors(): Int { val n = state.newFloors; state.newFloors = 0; return n }
 
     // ── Compagnons et familiers ───────────────────────────────────────────────────────────────
 
@@ -609,7 +659,7 @@ class RpgEngine(val state: RpgState) {
             s.floor++
         }
         if (s.floor > 1 && !sustains(s.floor)) s.floor--
-        if (s.floor > s.maxFloor) s.maxFloor = s.floor
+        if (s.floor > s.maxFloor) { s.newFloors += s.floor - s.maxFloor; s.maxFloor = s.floor }
         // Le temps qui reste : les vagues ordinaires de l'étage atteint, en boucle.
         var loop = 0.0
         for (w in 1 until RpgRules.WAVES) loop += fightTime(s.floor, w) + pause
@@ -622,6 +672,7 @@ class RpgEngine(val state: RpgState) {
         }
         s.gold += gold
         s.kills += kills
+        s.bossKills += bosses
         s.ore += (kills * RpgRules.ORE_CHANCE).toInt() + bosses * BOSS_ORE
         // Le familier du monde : donné par le boss de l'étage 10, sinon une chance par boss battu.
         if (bosses > 0 && s.pets[s.world] == 0 && (s.floor > RpgWorld.STEP || s.random() < 1.0 - Math.pow(1.0 - RpgRules.PET_CHANCE, bosses.toDouble())))
