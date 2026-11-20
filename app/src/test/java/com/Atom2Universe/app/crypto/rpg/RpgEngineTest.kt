@@ -128,7 +128,7 @@ class RpgEngineTest {
         assertTrue("étage ${engine.state.floor} après 1 h", engine.state.floor >= 18)
     }
 
-    /** Un héros taillé pour la profondeur [depth] : tout son équipement en Mythique de ce niveau. */
+    /** Un héros taillé pour la profondeur [depth] : tout son équipement en Mythique de ce niveau, Prairie et Forêt montées d'autant. */
     private fun arm(engine: RpgEngine, depth: Int) {
         val s = engine.state
         for (slot in RpgSlot.ALL) {
@@ -137,8 +137,99 @@ class RpgEngineTest {
             engine.equip(item)
         }
         s.bag.clear()
-        s.level = depth
+        s.levels[RpgWorld.PRAIRIE.ordinal] = depth
+        s.levels[RpgWorld.FOREST.ordinal] = depth
         engine.refresh()
+    }
+
+    @Test
+    fun `chaque monde entraine sa stat et l'experience va au monde ou l'on se bat`() {
+        val engine = RpgEngine(RpgState())
+        val s = engine.state
+        assertEquals("un monde par stat, sans doublon", RpgWorld.ALL.size, RpgWorld.ALL.map { it.stat }.toSet().size)
+        play(engine, 300)
+        assertTrue("la Prairie a monté", s.levels[0] > 0)
+        assertEquals("le niveau du héros est la somme des mondes", 1 + s.levels.sum(), s.level)
+        for (w in 1 until RpgWorld.ALL.size) assertEquals("rien appris dans un monde où il n'est pas allé", 0, s.levels[w])
+
+        // La Prairie endurcit, la Forêt apprend à frapper, la Grotte à encaisser : chacune sa stat, et rien d'autre.
+        val hp = engine.stats.hp; val attack = engine.stats.attack; val defense = engine.stats.defense
+        s.levels[RpgWorld.PRAIRIE.ordinal] += 10; engine.refresh()
+        assertTrue(engine.stats.hp > hp)
+        assertEquals(attack, engine.stats.attack, 1e-9)
+        s.levels[RpgWorld.FOREST.ordinal] += 10; engine.refresh()
+        assertTrue(engine.stats.attack > attack)
+        s.levels[RpgWorld.CAVE.ordinal] += 10; engine.refresh()
+        assertTrue(engine.stats.defense > defense)
+        val gold = engine.stats.gold; val find = engine.stats.find; val crit = engine.stats.crit
+        s.levels[RpgWorld.DESERT.ordinal] += 10; s.levels[RpgWorld.ICE.ordinal] += 10; s.levels[RpgWorld.VOLCANO.ordinal] += 10; engine.refresh()
+        assertTrue(engine.stats.gold > gold && engine.stats.find > find && engine.stats.crit > crit)
+        // De petits pas : dix niveaux ne doublent rien.
+        assertTrue(engine.stats.hp < hp * 1.2 && engine.stats.attack < attack * 1.2)
+
+        // Dans un autre monde, c'est son niveau à lui qui monte.
+        s.maxFloors[0] = RpgWorld.GATE + 1
+        assertTrue(engine.travel(1))
+        arm(engine, RpgWorld.GATE + 10)
+        s.levels[1] = 0; s.xps[1] = 0.0
+        engine.refresh()
+        play(engine, 120, manage = false)
+        assertTrue("la Forêt monte", s.levels[1] > 0)
+        assertEquals("la Prairie ne bouge pas", RpgWorld.GATE + 10, s.levels[0])
+        // Plus on est monté haut dans un monde, plus son expérience vient vite ; un niveau coûte toujours plus que le précédent.
+        assertTrue(RpgRules.xpFor(0, 50, com.Atom2Universe.app.crypto.rpg.engine.RpgFoe.SLIME) > RpgRules.xpFor(0, 10, com.Atom2Universe.app.crypto.rpg.engine.RpgFoe.SLIME))
+        for (level in 0 until 400) assertTrue(RpgRules.xpToNext(level + 1) > RpgRules.xpToNext(level))
+    }
+
+    @Test
+    fun `les chiffres restent petits jusqu'au bout du dernier monde`() {
+        val end = (RpgWorld.ALL.size - 1) * RpgWorld.STEP + RpgWorld.GATE
+        val boss = RpgRules.foeHp(end, RpgRules.WAVES, com.Atom2Universe.app.crypto.rpg.engine.RpgFoe.KING)
+        assertTrue("vie du dernier boss : $boss", boss < 5e7)
+        assertTrue(RpgRules.goldFor(end, com.Atom2Universe.app.crypto.rpg.engine.RpgFoe.KING) < 1e6)
+        // Une pièce de dix étages plus haut n'écrase pas l'ancienne : une belle rareté se garde.
+        val low = RpgItem(1, RpgSlot.WEAPON, RpgRarity.LEGENDARY, 50, 0, IntArray(0), DoubleArray(0))
+        val high = RpgItem(2, RpgSlot.WEAPON, RpgRarity.COMMON, 80, 0, IntArray(0), DoubleArray(0))
+        assertTrue(low.base() > high.base())
+    }
+
+    @Test
+    fun `un combat ne dure pas plus que la limite et un toucher aide sans faire le travail`() {
+        // Un héros qui encaisse tout mais ne frappe presque pas : il ne meurt pas sous les coups, c'est le temps qui l'arrête.
+        fun tank(): RpgEngine {
+            val engine = RpgEngine(RpgState())
+            engine.state.levels[RpgWorld.PRAIRIE.ordinal] = 700
+            engine.state.floors[0] = 170; engine.state.maxFloors[0] = 170
+            engine.refresh()
+            return engine
+        }
+        val engine = tank()
+        while (engine.phase != RpgEngine.Phase.FIGHT) engine.step(.05f)
+        var fought = 0f; var down = false
+        while (!down && fought < 60f) {
+            assertTrue(engine.fightLeft() in 0f..1f)
+            engine.step(.05f); fought += .05f
+            for (i in 0 until engine.events.count) if (engine.events.kind[i] == RpgEvents.HERO_DOWN) down = true
+            engine.events.clear()
+        }
+        assertTrue("il tombe d'épuisement", down)
+        assertEquals(RpgRules.FIGHT_LIMIT, fought, .2f)
+        assertEquals(RpgEngine.Phase.DOWN, engine.phase)
+
+        // Toucher : au plus un coup tous les TAP_DELAY, chacun une part des dégâts de l'équipe.
+        val helped = tank()
+        while (helped.phase != RpgEngine.Phase.FIGHT) helped.step(.05f)
+        var taps = 0; var tapped = 0.0; var t = 0f
+        while (t < 10f && helped.phase == RpgEngine.Phase.FIGHT) {
+            helped.tap(); helped.tap()
+            helped.step(.05f); t += .05f
+            for (i in 0 until helped.events.count) if (helped.events.kind[i] == RpgEvents.HERO_HIT && helped.events.flag[i] == RpgEvents.TAP) { taps++; tapped += helped.events.value[i] }
+            helped.events.clear()
+        }
+        assertTrue("touchers comptés : $taps", taps in 40..(10f / RpgRules.TAP_DELAY).toInt() + 1)
+        val perSecond = tapped / t
+        assertTrue("en s'y mettant on aide bien", perSecond > helped.teamDps() * .5)
+        assertTrue("mais on ne remplace pas l'équipe", perSecond < helped.teamDps() * 1.1)
     }
 
     @Test
@@ -252,14 +343,14 @@ class RpgEngineTest {
         // Le bouclier : une part de la vie au début de chaque combat, moitié plus pour une Mythique.
         wear(RpgSlot.SHIELD, RpgPower.BARRIER)
         while (engine.phase != RpgEngine.Phase.FIGHT) engine.step(.05f)
-        assertEquals(engine.stats.hp * .15, engine.barrier, 1e-6)
+        assertEquals(engine.stats.hp * RpgPower.BARRIER.value / 100.0, engine.barrier, 1e-6)
         wear(RpgSlot.SHIELD, RpgPower.BARRIER, RpgRarity.MYTHIC)
-        assertEquals(.225, engine.stats.power(RpgPower.BARRIER), 1e-9)
+        assertEquals(RpgPower.BARRIER.value * 1.5 / 100.0, engine.stats.power(RpgPower.BARRIER), 1e-9)
 
         // La foudre et les épines frappent le monstre.
         wear(RpgSlot.WEAPON, RpgPower.STORM)
         wear(RpgSlot.ARMOR, RpgPower.THORNS)
-        s.floors[0] = 12
+        s.floors[0] = 40
         assertTrue("la foudre tombe", count(60, RpgEvents.STORM) > 0)
         assertTrue("les épines renvoient", count(60, RpgEvents.THORNS) > 0)
 
@@ -270,7 +361,7 @@ class RpgEngineTest {
 
         // Face à un monstre bien trop fort : il se relève une fois, puis tombe quand même.
         wear(RpgSlot.HELMET, RpgPower.PHOENIX)
-        s.floors[0] = 70; s.maxFloors[0] = 70
+        s.floors[0] = 400; s.maxFloors[0] = 400
         assertTrue("il se relève", count(60, RpgEvents.REVIVED) > 0)
         assertTrue("sans pouvoir, pas de second souffle", RpgEngine(RpgState()).stats.power(RpgPower.PHOENIX) == 0.0)
     }
@@ -290,9 +381,11 @@ class RpgEngineTest {
         assertTrue("recruté, il se bat aussitôt", engine.teamDps() > alone)
         assertTrue("déjà recruté", !engine.recruit(RpgAlly.SQUIRE))
 
-        // Un compagnon ne dépasse pas le niveau du héros.
+        // Un compagnon ne dépasse pas le niveau de son monde : celui d'un autre monde ne compte pas.
         assertTrue(!engine.canTrain(RpgAlly.SQUIRE))
-        s.level = 4
+        s.levels[RpgWorld.FOREST.ordinal] = 9
+        assertTrue(!engine.canTrain(RpgAlly.SQUIRE))
+        s.levels[RpgWorld.PRAIRIE.ordinal] = 4
         val before = engine.teamDps()
         assertTrue(engine.train(RpgAlly.SQUIRE))
         assertEquals(2, s.allies[RpgAlly.SQUIRE.ordinal])
@@ -308,7 +401,7 @@ class RpgEngineTest {
         // Un combat long : un héros très résistant mais sans arme, à un étage qui tient. Tout le monde agit.
         val armor = RpgRules.rollItem(s, 60, true, 0.0, RpgSlot.ARMOR, RpgRarity.MYTHIC)
         s.bag.add(armor); engine.equip(armor)
-        s.floors[0] = 20; s.waves[0] = 1
+        s.floors[0] = 40; s.waves[0] = 1
         val acted = IntArray(RpgAlly.ALL.size)
         repeat(2400) {
             engine.step(.05f)
@@ -404,7 +497,8 @@ class RpgEngineTest {
         assertEquals(0, engine.takeNewFloors())
         assertTrue(state.bossKills >= state.maxFloors.sumOf { it - 1 })
         // Les paliers se prennent dans l'ordre, un à la fois, jamais deux fois.
-        state.level = 25
+        state.levels.fill(0); state.levels[1] = 24
+        assertEquals(25, state.level)
         assertTrue(engine.canClaim(RpgFeat.LEVEL))
         assertEquals(0, engine.claim(RpgFeat.LEVEL))
         assertEquals(1, engine.claim(RpgFeat.LEVEL))

@@ -2,12 +2,12 @@ package com.Atom2Universe.app.crypto.rpg.engine
 
 /** La sauvegarde : un texte d'une ligne par valeur, une ligne par pièce. Illisible ou d'une autre version : partie neuve. */
 object RpgCodec {
-    private const val VERSION = 3
+    private const val VERSION = 4
 
     fun write(s: RpgState): String = buildString {
         line("v", VERSION)
         line("gold", s.gold); line("dust", s.dust)
-        line("level", s.level); line("xp", s.xp)
+        line("levels", s.levels.joinToString(",")); line("xps", s.xps.joinToString(","))
         line("world", s.world)
         line("floors", s.floors.joinToString(",")); line("waves", s.waves.joinToString(","))
         line("maxFloors", s.maxFloors.joinToString(",")); line("farms", s.farms.joinToString(","))
@@ -47,7 +47,8 @@ object RpgCodec {
             when (key) {
                 "v" -> version = v.toInt()
                 "gold" -> s.gold = v.toDouble(); "dust" -> s.dust = v.toInt()
-                "level" -> s.level = v.toInt().coerceAtLeast(1); "xp" -> s.xp = v.toDouble()
+                "levels" -> ints(v, s.levels, 0, Int.MAX_VALUE)
+                "xps" -> v.split(',').forEachIndexed { i, x -> if (i < s.xps.size) s.xps[i] = x.toDouble().coerceAtLeast(0.0) }
                 "world" -> s.world = v.toInt().coerceIn(0, RpgWorld.ALL.size - 1)
                 "floors" -> ints(v, s.floors, 1, Int.MAX_VALUE); "waves" -> ints(v, s.waves, 1, RpgRules.WAVES)
                 "maxFloors" -> ints(v, s.maxFloors, 1, Int.MAX_VALUE); "farms" -> ints(v, s.farms, 0, Int.MAX_VALUE)

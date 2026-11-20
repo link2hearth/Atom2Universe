@@ -100,7 +100,7 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
                     ui.price(actions, ore, RpgRules.recruitOre(ally).toString(), s.ores[ally.world] >= RpgRules.recruitOre(ally))
                     button(actions, R.string.rpg_recruit, true, engine.canRecruit(ally)) { if (engine.recruit(ally)) changed() }
                 } else {
-                    if (level < s.level) {
+                    if (level < s.levels[ally.world]) {
                         ui.price(actions, art.sprite("coin"), format.short(RpgRules.trainGold(ally, level)), s.gold >= RpgRules.trainGold(ally, level))
                         ui.price(actions, ore, RpgRules.trainOre(level).toString(), s.ores[ally.world] >= RpgRules.trainOre(level))
                     }

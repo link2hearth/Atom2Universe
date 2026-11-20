@@ -17,30 +17,35 @@ enum class RpgSlot(val stat: RpgStat, val base: Double, val extra: Int = 0) {
     companion object { val ALL = entries.toTypedArray() }
 }
 
-/** [mult] : stat de base ; [bonuses] : nombre de bonus secondaires ; [forgeMax] : dernier niveau de forge. */
+/**
+ * [mult] : stat de base ; [bonuses] : nombre de bonus secondaires ; [forgeMax] : dernier niveau de forge.
+ * Le butin ne gagne qu'un demi pour cent par étage : une Légendaire garde des dizaines d'étages d'avance sur
+ * une Commune, elle se garde longtemps.
+ */
 enum class RpgRarity(val mult: Double, val bonuses: Int, val forgeMax: Int, val ore: Int, val dust: Int) {
     COMMON(1.0, 0, 5, 1, 1),
-    UNCOMMON(1.5, 1, 7, 2, 2),
-    RARE(2.2, 2, 9, 4, 4),
-    EPIC(3.3, 3, 11, 7, 8),
-    LEGENDARY(5.0, 3, 13, 12, 16),
-    MYTHIC(7.5, 4, 15, 20, 32);
+    UNCOMMON(1.1, 1, 7, 2, 2),
+    RARE(1.2, 2, 9, 4, 4),
+    EPIC(1.32, 3, 11, 7, 8),
+    LEGENDARY(1.46, 3, 13, 12, 16),
+    MYTHIC(1.62, 4, 15, 20, 32);
 
     companion object { val ALL = entries.toTypedArray() }
 }
 
 /**
  * Les stats du héros. [low]…[high] : fourchette d'un bonus secondaire, en points de pourcentage
- * (un bonus d'attaque, de vie ou de défense multiplie la stat ; les autres s'ajoutent).
+ * (un bonus d'attaque, de vie ou de défense multiplie la stat ; les autres s'ajoutent). De petits chiffres :
+ * à 2 % par étage, un point de pourcentage compte.
  */
 enum class RpgStat(val low: Double, val high: Double) {
-    ATTACK(4.0, 10.0),
-    HEALTH(4.0, 10.0),
-    DEFENSE(4.0, 10.0),
-    SPEED(3.0, 8.0),
-    CRIT(2.0, 5.0),
-    CRIT_DAMAGE(10.0, 25.0),
-    LIFESTEAL(1.0, 3.0),
+    ATTACK(1.0, 3.0),
+    HEALTH(1.0, 3.0),
+    DEFENSE(1.0, 3.0),
+    SPEED(1.0, 2.5),
+    CRIT(0.5, 1.5),
+    CRIT_DAMAGE(3.0, 8.0),
+    LIFESTEAL(0.3, 1.0),
     FIND(4.0, 10.0),
     GOLD(5.0, 15.0);
 
@@ -53,21 +58,21 @@ enum class RpgStat(val low: Double, val high: Double) {
  */
 enum class RpgPower(val value: Double) {
     /** Chance de frapper deux fois. */
-    DOUBLE(20.0),
+    DOUBLE(6.0),
     /** Bouclier au début de chaque combat, en part de la vie. */
-    BARRIER(15.0),
+    BARRIER(6.0),
     /** Part des dégâts reçus renvoyée au monstre. */
-    THORNS(30.0),
+    THORNS(10.0),
     /** Dégâts en plus sur un monstre sous 30 % de vie. */
-    EXECUTE(50.0),
+    EXECUTE(16.0),
     /** Dégâts en plus sur les boss. */
-    SLAYER(30.0),
+    SLAYER(8.0),
     /** Chance qu'un boss lâche une pièce de plus. */
-    GREED(100.0),
+    GREED(50.0),
     /** Une fois par combat, se relève avec cette part de sa vie. */
-    PHOENIX(30.0),
+    PHOENIX(20.0),
     /** Foudre toutes les quatre secondes, en part de l'attaque. */
-    STORM(150.0),
+    STORM(40.0),
     /** Marche plus vite entre deux monstres. */
     HASTE(40.0);
 
@@ -78,9 +83,23 @@ enum class RpgPower(val value: Double) {
  * Les mondes où le héros peut partir. Chacun garde son étage, a son minerai, ses monstres, son décor, son
  * compagnon et son familier. Le boss de l'étage [GATE] d'un monde ouvre le suivant, qui commence là où le
  * précédent en est à son étage [STEP] : ses premiers étages sont une promenade, puis le mur revient.
+ *
+ * Chaque monde entraîne une stat du héros, [stat] : l'expérience qu'on y gagne fait monter le niveau de ce
+ * monde, et chaque niveau donne [step] pour cent : en se cumulant pour la vie et l'attaque ([compound] : chaque
+ * niveau multiplie), en s'ajoutant pour le reste. La Prairie endurcit, la Forêt apprend à frapper… Quand un monde
+ * cale, c'est un autre qui débloque la suite : ils valent tous la peine d'être montés.
+ *
+ * Réglé au banc : ce que donnent les niveaux doit rester en dessous de ce que les monstres gagnent par étage,
+ * sinon le jeu s'emballe. C'est pourquoi les derniers mondes entraînent l'or, la trouvaille et un peu de
+ * critique plutôt qu'une stat de combat de plus.
  */
-enum class RpgWorld {
-    PRAIRIE, FOREST, CAVE, DESERT, ICE, VOLCANO;
+enum class RpgWorld(val stat: RpgStat, val step: Double, val compound: Boolean = false) {
+    PRAIRIE(RpgStat.HEALTH, 0.8, compound = true),
+    FOREST(RpgStat.ATTACK, 1.1, compound = true),
+    CAVE(RpgStat.DEFENSE, 0.6),
+    DESERT(RpgStat.GOLD, 1.0),
+    ICE(RpgStat.FIND, 1.0),
+    VOLCANO(RpgStat.CRIT, 0.1);
 
     companion object {
         val ALL = entries.toTypedArray()
@@ -112,7 +131,7 @@ enum class RpgFoe(val hp: Double, val atk: Double, val interval: Float, val boss
  * [power] : part de l'attaque du héros par coup, ou de sa vie par soin ; [melee] : il frappe au contact.
  */
 enum class RpgAlly(val world: Int, val interval: Float, val power: Double, val heals: Boolean = false, val melee: Boolean = false) {
-    SQUIRE(0, 1.2f, 0.25, melee = true),
+    SQUIRE(0, 1.2f, 0.40, melee = true),
     ARCHER(1, 0.8f, 0.30),
     MAGE(2, 2.5f, 1.0),
     PRIEST(3, 3.0f, 0.06, heals = true),
@@ -130,10 +149,10 @@ enum class RpgAlly(val world: Int, val interval: Float, val power: Double, val h
 enum class RpgPet(val stat: RpgStat, val base: Double, val step: Double) {
     SLIMELET(RpgStat.GOLD, 6.0, 1.0),
     FOX(RpgStat.FIND, 6.0, 1.0),
-    BAT(RpgStat.LIFESTEAL, 1.0, 0.15),
-    SCARAB(RpgStat.CRIT, 2.0, 0.25),
-    PENGUIN(RpgStat.HEALTH, 5.0, 0.75),
-    DRAGONET(RpgStat.ATTACK, 5.0, 0.75);
+    BAT(RpgStat.LIFESTEAL, 0.5, 0.05),
+    SCARAB(RpgStat.CRIT, 1.0, 0.1),
+    PENGUIN(RpgStat.HEALTH, 2.0, 0.3),
+    DRAGONET(RpgStat.ATTACK, 2.0, 0.3);
 
     companion object { val ALL = entries.toTypedArray() }
 }
@@ -226,8 +245,11 @@ enum class RpgFeat(vararg val goals: Int) {
 class RpgState {
     var gold = 0.0
     var dust = 0
-    var level = 1
-    var xp = 0.0
+    /** Niveau de chaque monde (0 au départ) et expérience vers le suivant : c'est la stat que ce monde entraîne. */
+    val levels = IntArray(RpgWorld.ALL.size)
+    val xps = DoubleArray(RpgWorld.ALL.size)
+    /** Le niveau du héros : tout ce qu'il a appris, tous mondes confondus. */
+    val level: Int get() = 1 + levels.sum()
     /** Le monde où le héros se bat. Étage, vague et minerai ci-dessous sont ceux de ce monde. */
     var world = 0
     val floors = IntArray(RpgWorld.ALL.size) { 1 }
@@ -245,6 +267,9 @@ class RpgState {
     var pushing: Boolean get() = pushings[world]; set(v) { pushings[world] = v }
     var farmWaves: Int get() = farms[world]; set(v) { farms[world] = v }
     var ore: Int get() = ores[world]; set(v) { ores[world] = v }
+    /** Niveau et expérience du monde en cours. */
+    var worldLevel: Int get() = levels[world]; set(v) { levels[world] = v }
+    var xp: Double get() = xps[world]; set(v) { xps[world] = v }
 
     /** La difficulté réelle d'un étage du monde en cours : les mondes s'empilent de [RpgWorld.STEP] en [RpgWorld.STEP]. */
     fun depth(floor: Int = this.floor): Int = floor + world * RpgWorld.STEP

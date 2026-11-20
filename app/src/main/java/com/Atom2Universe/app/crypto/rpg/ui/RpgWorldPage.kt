@@ -13,10 +13,12 @@ import android.widget.ScrollView
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgFoe
+import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgState
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.games.pixel.PxPal
 import com.Atom2Universe.app.games.pixel.PxScreen
+import java.util.Locale
 
 /**
  * Le paysage d'un monde, comme dans la bande : son décor, son boss et ses monstres, et le héros s'il s'y
@@ -106,6 +108,10 @@ internal class RpgWorldPage(private val ui: RpgUi, private val engine: RpgEngine
     private val palette = ui.palette
     private val art = ui.art
     private val names = ui.res.getStringArray(R.array.rpg_worlds)
+    private val stats = ui.res.getStringArray(R.array.rpg_stats)
+
+    /** Un bonus en pour cent : un chiffre après la virgule tant qu'il est petit. */
+    private fun bonus(v: Double): String = String.format(Locale.getDefault(), if (v < 100.0) "%.1f" else "%.0f", v)
     private val backdrop = RpgBackdrop(art)
     private val list = ui.column()
     override val view = ScrollView(activity).apply { addView(list); isVerticalScrollBarEnabled = false }
@@ -125,7 +131,7 @@ internal class RpgWorldPage(private val ui: RpgUi, private val engine: RpgEngine
             foreground = ui.surface(0, 12f, if (here) palette.accent else palette.outline, if (here) 2f else 1f)
         }
         tile.addView(RpgWorldView(activity, ui, backdrop).apply { bind(world, s) }, LinearLayout.LayoutParams(fill, wrap))
-        val caption = ui.row().apply { setPadding(px(10f), px(5f), px(10f), px(6f)) }
+        val caption = ui.row().apply { setPadding(px(10f), px(5f), px(10f), px(2f)) }
         caption.addView(ui.label(14f, if (open) palette.text else palette.secondary, bold = true).apply { text = names[world]; maxLines = 1 })
         caption.addView(ui.label(12f, palette.secondary).apply {
             text = if (open) activity.getString(R.string.rpg_floor, s.floors[world])
@@ -142,6 +148,14 @@ internal class RpgWorldPage(private val ui: RpgUi, private val engine: RpgEngine
             }
         }
         tile.addView(caption)
+        // Ce que ce monde entraîne chez le héros : son niveau ici et ce qu'il y a gagné (un monde fermé dit seulement quoi).
+        val stat = stats[RpgWorld.ALL[world].stat.ordinal]
+        tile.addView(ui.label(12f, palette.secondary).apply {
+            text = if (!open) stat else activity.getString(R.string.rpg_join2, activity.getString(R.string.rpg_item_level, s.levels[world]),
+                activity.getString(R.string.rpg_bonus_line, bonus(RpgRules.worldBonus(RpgWorld.ALL[world], s.levels[world])), stat))
+            maxLines = 1
+            setPadding(px(10f), 0, px(10f), px(6f))
+        })
         return tile
     }
 

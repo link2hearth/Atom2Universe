@@ -143,15 +143,24 @@ class RpgEngine(val state: RpgState) {
         enter(Phase.FIGHT)
     }
 
+    /** Ce qu'il reste du temps d'un combat, de 1 (il commence) à 0 (le héros tombe d'épuisement). */
+    fun fightLeft(): Float = if (phase == Phase.FIGHT) (1f - phaseTime / RpgRules.FIGHT_LIMIT).coerceIn(0f, 1f) else 1f
+
     private fun fight(dt: Float) {
+        if (phaseTime >= RpgRules.FIGHT_LIMIT) {
+            heroHp = 0.0
+            events.add(RpgEvents.HERO_DOWN)
+            enter(Phase.DOWN)
+            return
+        }
         heroCooldown -= dt
         if (heroCooldown <= 0f) {
             heroCooldown += (1.0 / stats.speed).toFloat()
-            strike(1.0, tap = false)
+            strike()
             if (phase != Phase.FIGHT) return
             // Pouvoir : un second coup dans la foulée.
             if (stats.powers[RpgPower.DOUBLE.ordinal] > 0.0 && state.random() < min(stats.power(RpgPower.DOUBLE), 0.6)) {
-                strike(1.0, tap = false)
+                strike()
                 if (phase != Phase.FIGHT) return
             }
         }
@@ -181,7 +190,7 @@ class RpgEngine(val state: RpgState) {
                 heroHp = min(stats.hp, heroHp + heal)
                 events.add(RpgEvents.ALLY_HEAL, heal, i)
             } else {
-                val damage = stats.attack * scale * (0.9 + 0.2 * s.random())
+                val damage = stats.dps() * scale * (0.9 + 0.2 * s.random())
                 foeHp -= damage
                 events.add(RpgEvents.ALLY_HIT, damage, i)
                 if (foeHp <= 0.0) { kill(); return }
@@ -219,22 +228,28 @@ class RpgEngine(val state: RpgState) {
         }
     }
 
-    /** Un toucher sur la bande : un petit coup en plus, tout de suite. */
+    /**
+     * Un toucher sur la bande : un coup en plus, tout de suite. Il vaut une part des dégâts de toute l'équipe,
+     * pour aider autant au sixième monde qu'au premier, et ne vole pas de vie : il aide, il ne joue pas à la place.
+     */
     fun tap() {
         if (phase != Phase.FIGHT || tapCooldown > 0f) return
         tapCooldown = RpgRules.TAP_DELAY
-        strike(RpgRules.TAP_DAMAGE, tap = true)
+        val damage = teamDps() * (if (foe.boss) 1.0 + stats.power(RpgPower.SLAYER) else 1.0) * RpgRules.TAP_SHARE * (0.9 + 0.2 * state.random())
+        foeHp -= damage
+        events.add(RpgEvents.HERO_HIT, damage, RpgEvents.TAP)
+        if (foeHp <= 0.0) kill()
     }
 
-    private fun strike(scale: Double, tap: Boolean) {
-        val crit = !tap && state.random() < stats.crit
-        var damage = stats.attack * scale * (if (crit) stats.critDamage else 1.0) * (0.9 + 0.2 * state.random())
+    private fun strike() {
+        val crit = state.random() < stats.crit
+        var damage = stats.attack * (if (crit) stats.critDamage else 1.0) * (0.9 + 0.2 * state.random())
         if (foe.boss) damage *= 1.0 + stats.power(RpgPower.SLAYER)
         if (foeHp < foeMaxHp * EXECUTE_BELOW) damage *= 1.0 + stats.power(RpgPower.EXECUTE)
         foeHp -= damage
         if (stats.lifesteal > 0.0) heroHp = min(stats.hp, heroHp + damage * stats.lifesteal)
-        if (!tap) sinceHeroStrike = 0f
-        events.add(RpgEvents.HERO_HIT, damage, if (crit) RpgEvents.CRIT else if (tap) RpgEvents.TAP else 0)
+        sinceHeroStrike = 0f
+        events.add(RpgEvents.HERO_HIT, damage, if (crit) RpgEvents.CRIT else 0)
         if (foeHp <= 0.0) kill()
     }
 
@@ -247,7 +262,7 @@ class RpgEngine(val state: RpgState) {
         s.gold += gold
         events.add(RpgEvents.KILL, gold, foe.ordinal)
         if (foe.boss) s.ore += BOSS_ORE else if (s.random() < RpgRules.ORE_CHANCE) s.ore++
-        if (addXp(RpgRules.xpFor(s.depth(), foe)) > 0) { heroHp = stats.hp; events.add(RpgEvents.LEVEL_UP, s.level.toDouble()) }
+        if (addXp(RpgRules.xpFor(s.world, s.floor, foe)) > 0) { heroHp = stats.hp; events.add(RpgEvents.LEVEL_UP, s.level.toDouble()) }
         // Les quatre premières pièces sont offertes : le héros s'habille dès la première minute.
         val gift = when (s.kills) { 1L -> RpgSlot.WEAPON; 3L -> RpgSlot.ARMOR; 6L -> RpgSlot.HELMET; 10L -> RpgSlot.BOOTS; else -> null }
         if (gift != null) receive(RpgRules.rollItem(s, s.depth(), false, 0.0, gift, RpgRarity.COMMON, s.world))
@@ -264,12 +279,12 @@ class RpgEngine(val state: RpgState) {
         events.add(RpgEvents.PET_FOUND, 0.0, pet)
     }
 
-    /** Rend le nombre de niveaux gagnés. */
+    /** L'expérience va au monde où le héros se bat : c'est la stat de ce monde qui monte. Rend le nombre de niveaux gagnés. */
     private fun addXp(xp: Double): Int {
         val s = state
         s.xp += xp
         var gained = 0
-        while (s.xp >= RpgRules.xpToNext(s.level)) { s.xp -= RpgRules.xpToNext(s.level); s.level++; gained++ }
+        while (s.xp >= RpgRules.xpToNext(s.worldLevel)) { s.xp -= RpgRules.xpToNext(s.worldLevel); s.worldLevel++; gained++ }
         if (gained > 0) refresh()
         return gained
     }
@@ -520,10 +535,10 @@ class RpgEngine(val state: RpgState) {
         return true
     }
 
-    /** Un compagnon ne dépasse jamais le niveau du héros. */
+    /** Un compagnon ne dépasse jamais le niveau de son monde : pour le faire grandir, on y retourne. */
     fun canTrain(ally: RpgAlly): Boolean {
         val level = state.allies[ally.ordinal]
-        return level in 1 until state.level && state.gold >= RpgRules.trainGold(ally, level) && state.ores[ally.world] >= RpgRules.trainOre(level)
+        return level in 1 until state.levels[ally.world] && state.gold >= RpgRules.trainGold(ally, level) && state.ores[ally.world] >= RpgRules.trainOre(level)
     }
 
     fun train(ally: RpgAlly): Boolean {
@@ -560,7 +575,7 @@ class RpgEngine(val state: RpgState) {
             stats.attack * stats.power(RpgPower.STORM) / STORM_EVERY
         for (a in RpgAlly.ALL) {
             if (s.allies[a.ordinal] <= 0 || a.heals) continue
-            total += stats.attack * a.power * RpgRules.allyScale(s.allies[a.ordinal]) / a.interval
+            total += stats.dps() * a.power * RpgRules.allyScale(s.allies[a.ordinal]) / a.interval
         }
         return total
     }
@@ -590,10 +605,11 @@ class RpgEngine(val state: RpgState) {
         return (perSecond - healRate()) * fightTime(floor, wave) - stats.lifesteal * RpgRules.foeHp(depth, wave, f) - stats.hp * stats.power(RpgPower.BARRIER)
     }
 
-    /** Le héros tient-il les vagues ordinaires de cet étage sans mourir ? */
+    /** Le héros tient-il les vagues ordinaires de cet étage sans mourir, et dans les temps ? */
     fun sustains(floor: Int): Boolean {
         var total = 0.0
         for (w in 1 until RpgRules.WAVES) {
+            if (fightTime(floor, w) > RpgRules.FIGHT_LIMIT * 0.9) return false
             val cost = fightCost(floor, w)
             if (cost > stats.hp * 0.6) return false
             total += cost
@@ -601,7 +617,7 @@ class RpgEngine(val state: RpgState) {
         return total / (RpgRules.WAVES - 1) <= stats.hp * RpgRules.WALK_HEAL * 0.9
     }
 
-    fun beatsBoss(floor: Int): Boolean = fightCost(floor, RpgRules.WAVES) <= stats.hp * 0.8
+    fun beatsBoss(floor: Int): Boolean = fightTime(floor, RpgRules.WAVES) <= RpgRules.FIGHT_LIMIT * 0.9 && fightCost(floor, RpgRules.WAVES) <= stats.hp * 0.8
 
     /**
      * Ce que le héros a fait pendant [seconds] d'absence, par formule (pas de simulation) : il monte
@@ -619,7 +635,7 @@ class RpgEngine(val state: RpgState) {
         fun reward(floor: Int, wave: Int, times: Double) {
             val f = RpgRules.foeAt(floor, wave)
             gold += RpgRules.goldFor(s.depth(floor), f) * (1.0 + stats.gold) * times
-            addXp(RpgRules.xpFor(s.depth(floor), f) * times)
+            addXp(RpgRules.xpFor(s.world, floor, f) * times)
         }
         val pause = (walkTime() + WIN_TIME).toDouble()
         var guard = 0

@@ -11,37 +11,57 @@ object RpgRules {
     const val WAVES = 10
     const val MODELS = 5
 
-    // Croissance par étage : les monstres montent un peu plus vite que le butin, la rareté et la forge comblent l'écart.
-    const val FOE_GROWTH = 1.155
-    const val ITEM_GROWTH = 1.10
-    const val REWARD_GROWTH = 1.10
-    /** Vie, attaque et défense gagnées par niveau du héros. */
-    const val LEVEL_GROWTH = 1.03
+    // De petits chiffres : les monstres ne gagnent que 2 % par étage (quelques millions de vie au bout du sixième
+    // monde, pas des puissances de dix). Le butin suit un peu moins vite ; l'écart, ce sont la rareté, la forge,
+    // les compagnons et les niveaux des mondes qui le comblent.
+    const val FOE_GROWTH = 1.02
+    const val ITEM_GROWTH = 1.005
+    /** L'or suit le prix de la forge. */
+    const val GOLD_GROWTH = 1.01
     /**
-     * Coût d'un niveau du héros : il grimpe vite jusqu'au niveau [XP_KNEE] (le début file, puis le mur arrive),
-     * ensuite au rythme [XP_CURVE], réglé pour que les étages tombent à peu près à cadence régulière.
+     * L'expérience d'un monde ne dépend que de l'étage qu'on y a atteint, et elle grimpe vite : monter d'étage est
+     * ce qui paie. C'est là que le joueur présent gagne du temps, en aidant le héros à passer les boss. Elle ne
+     * s'affiche jamais en chiffres, seulement en barre.
      */
-    const val XP_EARLY = 1.38
-    const val XP_KNEE = 31
-    const val XP_CURVE = 1.066
+    const val XP_GROWTH = 1.03
+    /**
+     * Coût d'un niveau de monde : il grimpe vite jusqu'au niveau [XP_KNEE] (les premiers niveaux d'un monde
+     * filent, puis le mur arrive), ensuite au rythme [XP_CURVE].
+     */
+    /** Un monde plus lointain paie comme [XP_SHIFT] étages de plus : ses premiers niveaux tombent vite, il rattrape les autres. */
+    const val XP_SHIFT = 40
+    const val XP_BASE = 30.0
+    const val XP_EARLY = 1.3
+    const val XP_KNEE = 20
+    const val XP_CURVE = 1.03
 
     const val HERO_HP = 80.0
     const val HERO_ATK = 8.0
     const val FOE_HP = 28.0
     const val FOE_ATK = 5.0
+    const val DEF_SCALE = 25.0
 
     /** Marche entre deux monstres, en secondes ; le héros y reprend [WALK_HEAL] de sa vie. */
     const val WALK_TIME = 1.1f
     const val WALK_HEAL = 0.25
-    /** Un toucher sur la bande : un petit coup en plus. */
-    const val TAP_DAMAGE = 0.35
-    const val TAP_DELAY = 0.12f
+    /**
+     * Un toucher sur la bande : un coup en plus, qui vaut cette part des dégâts par seconde de toute l'équipe.
+     * Au plus un toucher tous les [TAP_DELAY] : en s'y mettant, on frappe presque deux fois plus fort, pas dix.
+     */
+    const val TAP_SHARE = 0.16
+    const val TAP_DELAY = 0.2f
+    /**
+     * Un combat ne dure jamais plus longtemps : passé ce délai, le héros est à bout et tombe. Encaisser ne suffit
+     * donc pas, il faut aussi frapper assez fort ; et c'est sur un boss, contre la montre, qu'un coup de main
+     * du joueur fait la différence.
+     */
+    const val FIGHT_LIMIT = 30f
     /** Vagues ordinaires enchaînées après une défaite avant de retenter le boss. */
     const val FARM_BEFORE_RETRY = 9
 
     const val DROP_CHANCE = 0.14
     const val ORE_CHANCE = 0.35
-    const val FORGE_STEP = 0.08
+    const val FORGE_STEP = 0.02
     /** Le prix de la forge : l'or du premier niveau d'une pièce de l'étage 1, et le minerai par niveau déjà atteint. */
     const val FORGE_GOLD = 9.0
     const val FORGE_ORE = 6
@@ -51,11 +71,12 @@ object RpgRules {
     const val FORGE_SAFE = 5
     const val PITY_STEP = 10
 
-    /** Force gagnée par un compagnon à chaque niveau. */
-    const val ALLY_STEP = 0.06
+    /** Force gagnée par un compagnon à chaque niveau, et de combien son entraînement renchérit. */
+    const val ALLY_STEP = 0.02
+    const val TRAIN_GROWTH = 1.10
     /** Le voleur recruté : bonus d'or en points de pourcentage, plus un par niveau. */
     const val THIEF_GOLD = 15.0
-    const val PET_MAX = 50
+    const val PET_MAX = 150
     /** Chance qu'un boss lâche le familier de son monde ; à partir de l'étage [PET_FLOOR] il le donne à coup sûr. */
     const val PET_CHANCE = 0.02
     const val PET_FLOOR = 50
@@ -82,12 +103,22 @@ object RpgRules {
     fun foeAttack(floor: Int, wave: Int, foe: RpgFoe): Double =
         FOE_ATK * FOE_GROWTH.pow(floor - 1) * foe.atk * (1.0 + 0.02 * (wave - 1))
 
-    /** Dégâts reçus : la défense pèse d'autant plus qu'elle dépasse l'attaque du monstre. */
-    fun damageTaken(attack: Double, defense: Double): Double = attack * attack / (attack + defense)
+    /**
+     * Dégâts reçus : chaque tranche de [DEF_SCALE] points de défense vaut une vie de plus (25 points : moitié
+     * moins de dégâts, 50 : trois fois moins…). Rien à voir avec l'attaque du monstre : un point de défense sert
+     * autant au sixième monde qu'au premier.
+     */
+    fun damageTaken(attack: Double, defense: Double): Double = attack / (1.0 + defense / DEF_SCALE)
 
-    fun goldFor(floor: Int, foe: RpgFoe): Double = 4.0 * REWARD_GROWTH.pow(floor - 1) * if (foe.boss) 8.0 else foe.hp
-    fun xpFor(floor: Int, foe: RpgFoe): Double = 5.0 * REWARD_GROWTH.pow(floor - 1) * if (foe.boss) 5.0 else foe.hp
-    fun xpToNext(level: Int): Double = 30.0 * XP_EARLY.pow(min(level, XP_KNEE) - 1) * XP_CURVE.pow(max(level - XP_KNEE, 0))
+    /** L'or dépend de la profondeur : à difficulté égale, tous les mondes paient pareil. */
+    fun goldFor(depth: Int, foe: RpgFoe): Double = 4.0 * GOLD_GROWTH.pow(depth - 1) * if (foe.boss) 8.0 else foe.hp
+    /** L'expérience dépend de l'étage dans le monde, pas de la profondeur : chaque monde se monte depuis le début. */
+    fun xpFor(world: Int, floor: Int, foe: RpgFoe): Double = 5.0 * XP_GROWTH.pow(floor - 1 + XP_SHIFT * world) * if (foe.boss) 5.0 else foe.hp
+    /** Expérience pour passer du niveau [level] d'un monde au suivant. */
+    fun xpToNext(level: Int): Double = XP_BASE * XP_EARLY.pow(min(level, XP_KNEE)) * XP_CURVE.pow(max(level - XP_KNEE, 0))
+    /** Ce que le niveau [level] d'un monde donne à sa stat, en points de pourcentage. */
+    fun worldBonus(world: RpgWorld, level: Int): Double =
+        if (world.compound) ((1.0 + world.step / 100.0).pow(level) - 1.0) * 100.0 else world.step * level
 
     /** Calcule les stats du héros ; [with] remplace la pièce portée au même emplacement (pour comparer). */
     fun stats(s: RpgState, out: RpgStats, with: RpgItem? = null): RpgStats {
@@ -123,17 +154,27 @@ object RpgRules {
             }
         }
         if (s.allies[RpgAlly.THIEF.ordinal] > 0) pGold += THIEF_GOLD + s.allies[RpgAlly.THIEF.ordinal]
-        val lv = LEVEL_GROWTH.pow(s.level - 1)
-        out.hp = hp * lv * (1.0 + pHp / 100.0)
-        out.attack = atk * lv * (1.0 + pAtk / 100.0)
-        out.defense = def * lv * (1.0 + pDef / 100.0)
-        out.speed = 1.0 + pSpeed / 100.0
+        // Ce que chaque monde a appris au héros : un multiplicateur à part pour l'attaque, la vie, la défense et
+        // la vitesse (il ne se dilue pas dans les bonus des pièces), des points en plus pour le reste.
+        var wAtk = 0.0; var wHp = 0.0; var wDef = 0.0; var wSpeed = 0.0
+        for (world in RpgWorld.ALL) {
+            val v = worldBonus(world, s.levels[world.ordinal])
+            when (world.stat) {
+                RpgStat.ATTACK -> wAtk += v; RpgStat.HEALTH -> wHp += v; RpgStat.DEFENSE -> wDef += v
+                RpgStat.SPEED -> wSpeed += v; RpgStat.CRIT -> pCrit += v; RpgStat.CRIT_DAMAGE -> pCritDamage += v
+                RpgStat.LIFESTEAL -> pSteal += v; RpgStat.FIND -> pFind += v; RpgStat.GOLD -> pGold += v
+            }
+        }
+        out.hp = hp * (1.0 + pHp / 100.0) * (1.0 + wHp / 100.0)
+        out.attack = atk * (1.0 + pAtk / 100.0) * (1.0 + wAtk / 100.0)
+        out.defense = def * (1.0 + pDef / 100.0) * (1.0 + wDef / 100.0)
+        out.speed = (1.0 + pSpeed / 100.0) * (1.0 + wSpeed / 100.0)
         out.crit = min(0.75, 0.05 + pCrit / 100.0)
         out.critDamage = 2.0 + pCritDamage / 100.0
         out.lifesteal = pSteal / 100.0
         out.find = pFind / 100.0
         out.gold = pGold / 100.0
-        out.power = sqrt(out.dps() * (out.hp + 8.0 * out.defense))
+        out.power = sqrt(out.dps() * out.hp * (1.0 + out.defense / DEF_SCALE))
         return out
     }
 
@@ -186,7 +227,7 @@ object RpgRules {
     fun recruitGold(ally: RpgAlly): Double = 60.0 * goldFor(ally.world * RpgWorld.STEP + RECRUIT_FLOOR, RpgFoe.SLIME)
     fun recruitOre(ally: RpgAlly): Int = 40
     /** Faire passer un compagnon du niveau [level] au suivant. */
-    fun trainGold(ally: RpgAlly, level: Int): Double = recruitGold(ally) * 0.5 * 1.35.pow(level - 1)
+    fun trainGold(ally: RpgAlly, level: Int): Double = recruitGold(ally) * 0.5 * TRAIN_GROWTH.pow(level - 1)
     /** Le minerai de son monde : de plus en plus à chaque niveau, c'est lui qui renvoie le héros dans les anciens mondes. */
     fun trainOre(level: Int): Int = 10 + 4 * level
 
@@ -202,7 +243,7 @@ object RpgRules {
      * (recruter, entraîner), et le minerai dormait dans le sac.
      */
     fun upgradeGold(item: RpgItem): Double =
-        FORGE_GOLD * ITEM_GROWTH.pow(item.level - 1) * (item.forge + 1.0).pow(FORGE_CURVE) * (1.0 + 0.5 * item.rarity.ordinal)
+        FORGE_GOLD * GOLD_GROWTH.pow(item.level - 1) * (item.forge + 1.0).pow(FORGE_CURVE) * (1.0 + 0.5 * item.rarity.ordinal)
 
     /** Minerai et poussière pour passer du niveau de forge [forge] au suivant. */
     fun forgeOre(forge: Int): Int = FORGE_ORE * (1 + forge)

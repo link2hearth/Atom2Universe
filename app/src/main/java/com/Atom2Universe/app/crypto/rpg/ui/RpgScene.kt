@@ -301,6 +301,14 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             // Sa vie : sous ses pieds, sur le chemin, à la même hauteur que celle du héros.
             if (phase == RpgEngine.Phase.FIGHT || phase == RpgEngine.Phase.DOWN)
                 bar(s, x + 1, ground + BAR, anim.restW - 2, (engine.foeHp / engine.foeMaxHp).toFloat(), PxPal.RED)
+            // Le temps qu'il reste pour en finir : un filet sous sa vie, toujours face à un boss, sinon seulement
+            // quand le combat traîne. Il clignote en rouge sur la fin.
+            val clock = engine.fightLeft()
+            if (phase == RpgEngine.Phase.FIGHT && (engine.foe.boss || clock < .5f)) {
+                val late = clock < .25f
+                if (!late || (time * 8f).toInt() and 1 == 0)
+                    s.rect(x + 1, ground + BAR + 3, ((anim.restW - 2) * clock).roundToInt().coerceAtLeast(1), 1, if (late) PxPal.RED else PxPal.YELLOW)
+            }
         }
         team(s, phase)
         hero(s, phase)
@@ -456,7 +464,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val boss = st.wave >= RpgRules.WAVES
         if (st.pushing || (time * 2f).toInt() and 1 == 0) s.blit(art.sprite("skull"), x + 1, 3, if (boss && (time * 6f).toInt() and 1 == 0) PxPal.RED else 0)
         x += 14
-        // Le niveau du héros, et son expérience tant qu'il reste de la place avant les ressources.
+        // Le niveau du héros, et l'expérience vers le prochain niveau du monde où il se bat, s'il reste de la place.
         val level = st.level.toString()
         if (x + 7 + font.width(level) > right - 4) return
         s.blit(art.sprite("level"), x, 4)
@@ -465,7 +473,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val wide = minOf(26, right - 4 - x)
         if (wide < 8) return
         s.rect(x, 5, wide, 3, PxPal.BLACK)
-        s.rect(x, 5, (wide * (st.xp / RpgRules.xpToNext(st.level))).toInt().coerceIn(0, wide), 2, PxPal.CYAN)
+        s.rect(x, 5, (wide * (st.xp / RpgRules.xpToNext(st.worldLevel))).toInt().coerceIn(0, wide), 2, PxPal.CYAN)
     }
 
     /** Écrit une ressource calée à droite sur [right] ; rend la largeur occupée. */
