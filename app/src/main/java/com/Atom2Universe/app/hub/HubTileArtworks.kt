@@ -74,6 +74,8 @@ object HubTileArtworks {
             com.Atom2Universe.app.games.nuclea.NucleaHubTileDrawable::class,
         com.Atom2Universe.app.games.particules.ParticulesActivity::class.java.name to
             com.Atom2Universe.app.games.particules.ParticulesHubTileDrawable::class,
+        com.Atom2Universe.app.games.jackpot.JackpotActivity::class.java.name to
+            com.Atom2Universe.app.games.jackpot.JackpotHubTileDrawable::class,
         com.Atom2Universe.app.games.chess.ChessActivity::class.java.name to
             com.Atom2Universe.app.games.chess.ChessHubTileDrawable::class,
         com.Atom2Universe.app.games.roguelike.RoguelikeActivity::class.java.name to

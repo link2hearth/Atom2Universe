@@ -103,6 +103,14 @@ object GamesCatalog {
             activityClass = ParticulesActivity::class.java
         ),
         HubTile(
+            id = "jackpot",
+            titleRes = R.string.jackpot_title,
+            descriptionRes = R.string.jackpot_description,
+            iconRes = android.R.drawable.star_big_on,
+            defaultColorRes = R.color.game_tile_jackpot,
+            activityClass = com.Atom2Universe.app.games.jackpot.JackpotActivity::class.java
+        ),
+        HubTile(
             id = "motocross",
             titleRes = R.string.motocross_title,
             descriptionRes = R.string.motocross_description,
@@ -464,7 +472,7 @@ object GamesCatalog {
      */
     val bigGameIds: Set<String> = setOf(
         "clicker", "billiards", "golf", "trebuchet", "infernale", "toybox_racers",
-        "caves", "farm", "roguelike", "survivor", "starswar", "nuclea", "orbite", "reflex", "particules",
+        "caves", "farm", "roguelike", "survivor", "starswar", "nuclea", "orbite", "reflex", "particules", "jackpot",
         "motocross", "cosmorun", "hexrunner", "wavesurf", "flappycat", "hotpotato", "mochi", "glutton", "papattes",
         "roulette", "escape_labyrinth"
     )

@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jackpot_title">Jackpot</string>
+    <string name="jackpot_description">Un pachinko en haut, une machine à sous en bas</string>
+    <string name="jp_title">Jackpot</string>
+    <string name="jp_play">Jouer</string>
+    <string name="jp_new_game">Nouvelle partie</string>
+    <string name="jp_best">Record</string>
+    <string name="jp_time">%1$d:%2$02d</string>
+    <string name="jp_mult">×%1$d</string>
+    <string name="jp_gain">+%1$d</string>
+    <string name="jp_tick">%1$.1f s</string>
+    <string name="jp_pull">Tirer</string>
+    <string name="jp_cash">Encaisser</string>
+    <string name="jp_paused">Pause</string>
+    <string name="jp_resume">Reprendre</string>
+    <string name="jp_retry">Rejouer</string>
+    <string name="jp_quit">Quitter</string>
+    <string name="jp_menu">Menu</string>
+    <string name="jp_over">Plus de billes</string>
+    <string name="jp_sound_on">Sons : oui</string>
+    <string name="jp_sound_off">Sons : non</string>
+    <string name="jp_music_on">Musique : oui</string>
+    <string name="jp_music_off">Musique : non</string>
+    <string name="jp_help_title">Comment ça marche</string>
+    <string name="jp_help_drop">Les billes tombent toutes seules. Glisse le lanceur pour viser. En bas, l\'interrupteur coupe la distribution : les billes ne tombent alors que sous ton doigt. La réglette règle la cadence.</string>
+    <string name="jp_help_holes">Une bille qui arrive au-dessus d\'un rouleau augmente le multiplicateur de ce rouleau. Une fois au maximum, la bille est mise de côté et rendue au prochain encaissement.</string>
+    <string name="jp_help_spin">Chaque bille arrivée en bas remplit la jauge de la manette : pleine, elle donne un tirage. Le clou doré en offre un d\'un coup, deux s\'il est sur un clou qui bouge.</string>
+    <string name="jp_help_hold">Chaque coup de manette coûte un tirage. Touche les rouleaux à garder, retire autant de fois que tu veux, puis encaisse : tu es payé et tout repart de zéro. Trois symboles identiques qui se suivent paient en billes.</string>
+    <string name="jp_help_bonus">Des clous de couleur passent quelques secondes. Le vert donne des billes, le bleu divise la bille en trois, le rouge monte tous les multiplicateurs, le violet double le prochain encaissement.</string>
+    <string name="jp_score">Score</string>
+    <string name="jp_stat_lines">Lignes</string>
+    <string name="jp_stat_bonus">Bonus</string>
+    <string name="jp_stat_time">Durée</string>
+    <string name="jp_fever">Jackpot !</string>
+</resources>

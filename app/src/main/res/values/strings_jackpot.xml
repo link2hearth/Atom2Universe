@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="jackpot_title">Jackpot</string>
+    <string name="jackpot_description">Pachinko on top, slot machine below</string>
+    <string name="jp_title">Jackpot</string>
+    <string name="jp_play">Play</string>
+    <string name="jp_new_game">New game</string>
+    <string name="jp_best">Best</string>
+    <string name="jp_time">%1$d:%2$02d</string>
+    <string name="jp_mult">×%1$d</string>
+    <string name="jp_gain">+%1$d</string>
+    <string name="jp_tick">%1$.1f s</string>
+    <string name="jp_pull">Spin</string>
+    <string name="jp_cash">Cash out</string>
+    <string name="jp_paused">Pause</string>
+    <string name="jp_resume">Resume</string>
+    <string name="jp_retry">Play again</string>
+    <string name="jp_quit">Quit</string>
+    <string name="jp_menu">Menu</string>
+    <string name="jp_over">Out of balls</string>
+    <string name="jp_sound_on">Sound: on</string>
+    <string name="jp_sound_off">Sound: off</string>
+    <string name="jp_music_on">Music: on</string>
+    <string name="jp_music_off">Music: off</string>
+    <string name="jp_help_title">How it works</string>
+    <string name="jp_help_drop">Balls drop by themselves. Slide the launcher to aim. At the bottom, the switch stops the flow: balls then drop only while your finger is down. The slider sets the pace.</string>
+    <string name="jp_help_holes">A ball that lands above a reel raises that reel\'s multiplier. Once it is at its maximum, the ball is set aside and given back at your next cash-out.</string>
+    <string name="jp_help_spin">Every ball that reaches the bottom fills the gauge on the lever: once full, it gives a spin. The golden peg gives one at once, or two when it rides a moving peg.</string>
+    <string name="jp_help_hold">Each pull of the lever costs one spin. Touch the reels you want to keep, pull again as often as you like, then cash out: you get paid and everything resets. Three matching symbols in a row pay in balls.</string>
+    <string name="jp_help_bonus">Coloured pegs pass by for a few seconds. Green gives balls, blue splits the ball in three, red raises every multiplier, purple doubles your next cash-out.</string>
+    <string name="jp_score">Score</string>
+    <string name="jp_stat_lines">Lines</string>
+    <string name="jp_stat_bonus">Bonuses</string>
+    <string name="jp_stat_time">Time</string>
+    <string name="jp_fever">Jackpot!</string>
+</resources>
