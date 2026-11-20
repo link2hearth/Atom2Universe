@@ -4,7 +4,8 @@ import kotlin.random.Random
 
 /** Les décors : chacun donne son ambiance et ses couleurs à une mission. */
 enum class SfScene(val ground: Boolean) {
-    ORBIT(false), BELT(false), CONVOY(false), SURFACE(true), SWARM(false), WRECKS(false), HULL(true), CORE(false), TITLE(false)
+    ORBIT(false), BELT(false), CONVOY(false), SURFACE(true), SWARM(false), WRECKS(false), HULL(true), CORE(false), TITLE(false),
+    STORM(false), NEST(false), GATE(false), ABYSS(false)
 }
 
 /**
@@ -27,6 +28,9 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
     // Étoiles filantes : un trait bref, de temps en temps, parfois en pluie.
     private val shootX = FloatArray(6); private val shootY = FloatArray(6); private val shootT = FloatArray(6)
     private var shootWait = 4f + rnd.nextFloat() * 6f
+    // La tempête : de loin en loin, un éclair lointain zèbre le fond, en gris pour ne jamais passer pour un tir.
+    private val boltX = IntArray(9); private val boltY = IntArray(9)
+    private var boltT = 0f; private var boltWait = 2f + rnd.nextFloat() * 3f
 
     init { paint(seed) }
 
@@ -46,6 +50,14 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
             }
             for (i in shootT.indices) if (shootT[i] > 0f) { shootT[i] -= dt; if (shootT[i] < 1.4f) { shootX[i] -= 190f * dt; shootY[i] += 330f * dt } }
         }
+        if (scene == SfScene.STORM) {
+            boltT -= dt; boltWait -= dt
+            if (boltWait <= 0f) {
+                boltWait = 2.5f + rnd.nextFloat() * 4f; boltT = .22f
+                var x = rnd.nextInt(w); var y = -10
+                for (k in boltX.indices) { boltX[k] = x; boltY[k] = y; x += rnd.nextInt(41) - 20; y += 30 + rnd.nextInt(40) }
+            }
+        }
         if (!scene.ground) for (i in 0 until STARS) {
             starY[i] += dt * STAR_SPEED[starLayer[i]]
             if (starY[i] >= FIELD) { starY[i] -= FIELD; starX[i] = rnd.nextInt(w) }
@@ -60,6 +72,10 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
         if (first < s.h) System.arraycopy(tile, 0, s.buf, first * w, (s.h - first) * w)
         if (scene.ground) return
         stars(s, false)
+        if (scene == SfScene.STORM && boltT > 0f) {
+            val c = if (boltT > .15f) SfPal.GREY else SfPal.STEEL
+            for (k in 0 until boltX.size - 1) { s.line(boltX[k], boltY[k], boltX[k + 1], boltY[k + 1], c); s.line(boltX[k] + 1, boltY[k], boltX[k + 1] + 1, boltY[k + 1], SfPal.SLATE) }
+        }
         for (k in 0 until bodies.size) { val b = bodies[k]; if (b.y - b.sprite.h / 2 < s.h && b.y + b.sprite.h / 2 > 0) s.blitC(b.sprite, b.x, b.y) }
         for (i in shootT.indices) if (shootT[i] > 0f && shootT[i] < 1.4f) {
             val x = shootX[i].toInt(); val y = shootY[i].toInt()
@@ -119,6 +135,10 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
             SfScene.SWARM -> nebula("00dt", .48f, 2.2f)
             SfScene.WRECKS -> { nebula("01lm", .46f, 2.4f); dust("23l") }
             SfScene.CORE -> { nebula("0077", .44f, 2.6f); grid() }
+            SfScene.STORM -> { nebula("011h", .46f, 2.6f); dust("12h") }
+            SfScene.NEST -> { nebula("01p7", .45f, 2.3f); dust("7p1") }
+            SfScene.GATE -> { nebula("001t", .5f, 2.5f); grid(SfPal.of('t'), 64) }
+            SfScene.ABYSS -> { nebula("001l", .42f, 2.2f); dust("l12") }
         }
         if (!scene.ground) populate(SfSky(seed * 31 + scene.ordinal))
     }
@@ -185,9 +205,9 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
         }
     }
 
-    private fun grid() {
+    private fun grid(color: Int = SfPal.MAROON, step: Int = 32) {
         for (y in 0 until TILE) for (x in 0 until w) {
-            if ((y % 32 == 0 || x % 32 == 12) && (x + y) % 2 == 0) tile[y * w + x] = SfPal.MAROON
+            if ((y % step == 0 || x % step == 12) && (x + y) % 2 == 0) tile[y * w + x] = color
         }
     }
 

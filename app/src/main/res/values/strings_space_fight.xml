@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="space_fight_title">Space Fight</string>
-    <string name="space_fight_description">Eight missions, big bosses and a rain of bullets.</string>
+    <string name="space_fight_description">Twelve missions, big bosses and a rain of bullets.</string>
     <string name="space_fight_arcade_title">Space Fight · arcade</string>
     <string name="space_fight_reward_rate">First win: %1$d + mission, then %2$d</string>
     <string name="space_fight_arcade_rate">%1$d per zone</string>
@@ -102,7 +102,7 @@
     <string name="sf_help_move">Drag anywhere to fly. Your ship fires by itself.</string>
     <string name="sf_help_core">Only the glowing dot at the heart of your ship can be hit.</string>
     <string name="sf_help_graze">Enemy bullets are pink, orange or red. Skim past them: every graze scores and charges a bomb.</string>
-    <string name="sf_help_pow">Capsules change colour: orange spread, blue laser, green missiles. The same colour again makes the weapon stronger.</string>
+    <string name="sf_help_pow">The carrier\'s capsules change colour: orange spread, blue laser, green missiles. Each one makes the weapon stronger.</string>
     <string name="sf_help_option">A drone that flies beside you and fires with you.</string>
     <string name="sf_help_bomb">Tap with a second finger to drop a bomb: it wipes every bullet.</string>
     <string name="sf_help_medal">Crystals are worth more as your chain of kills grows. They pay for the liveries in the hangar.</string>
@@ -133,4 +133,35 @@
     <string name="sf_fps_60">60</string>
     <string name="sf_fps_120">120</string>
     <string name="sf_fps_max">Unlimited</string>
+    <string name="sf_mission_9">Ion Storm</string>
+    <string name="sf_mission_10">The Hive</string>
+    <string name="sf_mission_11">The Gate</string>
+    <string name="sf_mission_12">The Abyss</string>
+    <string name="sf_brief_9">Lightning everywhere. Serpents slither through the storm and shield bearers block the way.</string>
+    <string name="sf_brief_10">The hive sends squadron after squadron. Bring them down to the last ship.</string>
+    <string name="sf_brief_11">Golden lumens cross the gate. Each one shot down turns every bullet into crystals.</string>
+    <string name="sf_brief_12">Beneath the core, something is watching.</string>
+    <string name="sf_goal_squads">Goal: wipe out %1$d whole squadrons.</string>
+    <string name="sf_goal_gold">Goal: shoot down %1$d of the %2$d golden lumens before they flee.</string>
+    <string name="sf_goal_caravan">Three minutes. Score as much as you can.</string>
+    <string name="sf_hud_squads">Squadrons %1$d/%2$d</string>
+    <string name="sf_hud_gold">Lumens %1$d/%2$d</string>
+    <string name="sf_boss_9">The Weaver</string>
+    <string name="sf_boss_10">The Hive Queen</string>
+    <string name="sf_boss_11">The Warden</string>
+    <string name="sf_boss_12">The Eye of the Abyss</string>
+    <string name="sf_pop_squad">Squadron!</string>
+    <string name="sf_pop_gold">Gold!</string>
+    <string name="sf_weapon_wave">Wave</string>
+    <string name="sf_weapon_spark">Lightning</string>
+    <string name="sf_weapon_prism">Prism</string>
+    <string name="sf_weapon_nova">Nova</string>
+    <string name="sf_weapon_blade">Blades</string>
+    <string name="sf_menu_modes">Challenges</string>
+    <string name="sf_mode_rush">Boss Rush</string>
+    <string name="sf_mode_caravan">Caravan</string>
+    <string name="sf_brief_rush">All twelve bosses in a row. A bomb between each fight.</string>
+    <string name="sf_brief_caravan">Three minutes of random waves, for the score.</string>
+    <string name="sf_help_squad">Shoot down a whole squadron with a coloured outline: it drops a gem. A new weapon, or the same one stronger.</string>
+    <string name="sf_help_beam">A red band warns of a beam, exactly as wide as the shot. Leave it before it turns yellow.</string>
 </resources>

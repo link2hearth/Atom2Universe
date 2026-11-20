@@ -93,8 +93,14 @@ class SfBrain(private val def: SfBossDef) {
             }
             BEAM -> for (i in 0 until a.n) {
                 val x = if (i == 0) w.px else 24f + w.rnd.nextFloat() * (SfWorld.W - 48f)
-                w.beams.add(SfBeam(x, 0f, 8f, .9f / w.level.speed, .45f))
+                w.beam(x, 0f, 8f, 1.1f / w.level.speed, .45f)
             }
+            // La cage : deux rayons de part et d'autre du vaisseau ; on reste entre eux, ou on sort vite.
+            CAGE -> for (side in intArrayOf(-1, 1)) w.beam((w.px + side * a.p).coerceIn(12f, SfWorld.W - 12f), 0f, 7f, 1.15f / w.level.speed, .5f)
+            // Le rideau : des balles semées en haut, qui flottent un instant puis tombent de plus en plus vite.
+            CURTAIN -> repeat(w.dense(a.n)) { w.bullet(14f + w.rnd.nextFloat() * (SfWorld.W - 28f), e.y - e.hh * .2f + w.rnd.nextFloat() * 30f, down, 8f, a.bullet, accel = a.speed) }
+            // Les pétales : un anneau qui s'ouvre vite, freine et reste suspendu en tournant.
+            PETAL -> { ang[slot] += a.p; w.ringOf(e.x, cy, w.dense(a.n), a.speed, a.bullet, ang[slot], turn = .35f, accel = -a.speed * 1.1f) }
             FLOWER -> {
                 ang[slot] += a.p
                 w.ringOf(e.x, cy, a.n, a.speed, a.bullet, ang[slot], turn = .55f)
@@ -106,7 +112,11 @@ class SfBrain(private val def: SfBossDef) {
             MINIONS -> if (k == 0) when (a.bullet) {
                 0 -> for (i in 0 until a.n) w.after(i * .25f) { w.spawn(EKind.GRUNT, 0f, -30f).apply { move = SfEnemy.MV_PATH; this.a = SfPaths.UTURN.toFloat(); b = 5f; c = (i and 1).toFloat(); shooter = i % 2 == 0 } }
                 1 -> for (i in 0 until a.n) w.spawn(EKind.MINE, 40f + (SfWorld.W - 80f) * i / max(1, a.n - 1), e.y + 10f).apply { move = SfEnemy.MV_SEEK }
-                else -> for (i in 0 until a.n) w.after(i * .5f) { w.spawn(EKind.DIVER, if (i and 1 == 0) 60f else SfWorld.W - 60f, -24f).apply { move = SfEnemy.MV_DIVE; this.a = 90f } }
+                2 -> for (i in 0 until a.n) w.after(i * .5f) { w.spawn(EKind.DIVER, if (i and 1 == 0) 60f else SfWorld.W - 60f, -24f).apply { move = SfEnemy.MV_DIVE; this.a = 90f } }
+                3 -> w.serpent(SfPaths.SWIRL, a.n, w.rnd.nextBoolean(), 7f, -1)
+                4 -> w.fence(30f + w.rnd.nextFloat() * 30f, SfWorld.W - 30f - w.rnd.nextFloat() * 30f)
+                5 -> for (i in 0 until a.n) w.spawn(EKind.SHIELDER, 60f + (SfWorld.W - 120f) * i / max(1, a.n - 1), -30f).apply { move = SfEnemy.MV_HOVER; this.a = x; b = e.y + 70f; c = 7f }
+                else -> for (i in 0 until a.n) w.spawn(EKind.SOWER, if (i and 1 == 0) -26f else SfWorld.W + 26f, 60f + i * 22f).apply { move = SfEnemy.MV_SIDE; vx = if (i and 1 == 0) 50f else -50f; this.a = y }
             }
         }
     }
@@ -114,7 +124,7 @@ class SfBrain(private val def: SfBossDef) {
     companion object {
         const val RING = 0; const val SPIRAL = 1; const val FAN = 2; const val STREAM = 3; const val RAIN = 4; const val WALL = 5
         const val BEAM = 6; const val FLOWER = 7; const val MINIONS = 8; const val CROSS = 9; const val BURST = 10; const val SWEEP = 11
-        const val AIMRING = 12
+        const val AIMRING = 12; const val CAGE = 13; const val CURTAIN = 14; const val PETAL = 15
         const val SWAY = 0; const val STILL = 1; const val TRACK = 2; const val EIGHT = 3; const val WIDE = 4
     }
 }
@@ -172,5 +182,34 @@ object SfBosses {
         SfPhase(1f, SfBrain.SWAY, atk(SfBrain.RING, 4f, .6f, 16, 80f, with = atk(SfBrain.FAN, 4f, 1f, 5, 110f, PINK, .8f)), atk(SfBrain.SWEEP, 4f, .16f, 3, 110f, PINK, .25f)),
         SfPhase(.75f, SfBrain.STILL, atk(SfBrain.SPIRAL, 6f, .1f, 4, 88f, ORANGE, .19f, with = atk(SfBrain.BEAM, 6f, 1.7f, 2)), atk(SfBrain.BURST, 3.4f, .55f, 1, 96f, BIG, 1.2f)),
         SfPhase(.5f, SfBrain.EIGHT, atk(SfBrain.FLOWER, 6.5f, .16f, 5, 84f, ORANGE, .17f), atk(SfBrain.WALL, 5f, .85f, 1, 72f, GREEN, 80f, with = atk(SfBrain.STREAM, 5f, .3f, 1, 156f, NEEDLE, .2f))),
-        SfPhase(.24f, SfBrain.WIDE, atk(SfBrain.CROSS, 6f, .1f, 6, 104f, VIOLET, .09f, with = atk(SfBrain.AIMRING, 6f, 1.2f, 14, 78f, PINK)), atk(SfBrain.BEAM, 2.4f, .5f, 3, with = atk(SfBrain.RING, 2.4f, .6f, 18, 84f))))
+        SfPhase(.24f, SfBrain.WIDE, atk(SfBrain.CROSS, 6f, .1f, 6, 104f, VIOLET, .09f, with = atk(SfBrain.AIMRING, 6f, 1.2f, 14, 78f, PINK)), atk(SfBrain.BEAM, 2.4f, .8f, 2, with = atk(SfBrain.RING, 2.4f, .7f, 16, 84f))))
+
+    // Le Tisseur : il tend des cages de rayons et sème des rideaux de balles.
+    val B9 = SfBossDef(EKind.BOSS9, SfText.BOSS_9, 104f,
+        SfPhase(1f, SfBrain.SWAY, atk(SfBrain.CAGE, 4f, 1.9f, 1, p = 44f, with = atk(SfBrain.STREAM, 4f, .2f, 1, 140f, NEEDLE, .25f)), atk(SfBrain.RING, 3f, .7f, 14, 78f)),
+        SfPhase(.66f, SfBrain.STILL, atk(SfBrain.CURTAIN, 5f, .45f, 5, 85f, VIOLET), atk(SfBrain.MINIONS, .6f, 9f, 9, bullet = 3, rest = .4f), atk(SfBrain.AIMRING, 3f, .6f, 14, 86f, PINK)),
+        SfPhase(.33f, SfBrain.WIDE, atk(SfBrain.FLOWER, 6f, .2f, 4, 80f, ORANGE, .17f, with = atk(SfBrain.CAGE, 6f, 2.4f, 1, p = 52f)), atk(SfBrain.SWEEP, 3.5f, .17f, 3, 108f, PINK, .3f)))
+
+    // La Reine de la ruche : elle pond des serpents et des semeurs, et ses pétales restent en l'air.
+    val B10 = SfBossDef(EKind.BOSS10, SfText.BOSS_10, 104f,
+        SfPhase(1f, SfBrain.SWAY, atk(SfBrain.MINIONS, .6f, 9f, 10, bullet = 3, rest = .3f), atk(SfBrain.PETAL, 4f, .9f, 12, 120f, ORANGE, .2f), atk(SfBrain.FAN, 3f, .7f, 5, 108f, PINK, .9f)),
+        SfPhase(.62f, SfBrain.EIGHT, atk(SfBrain.SPIRAL, 5f, .13f, 3, 86f, GREEN, .2f, with = atk(SfBrain.CURTAIN, 5f, .7f, 4, 80f, VIOLET)), atk(SfBrain.MINIONS, .6f, 9f, 2, bullet = 6, rest = 1f)),
+        SfPhase(.3f, SfBrain.STILL, atk(SfBrain.FLOWER, 6f, .18f, 5, 82f, GREEN, .16f), atk(SfBrain.MINIONS, .6f, 9f, 2, bullet = 5, rest = .5f), atk(SfBrain.BURST, 3.4f, .6f, 1, 96f, BIG, 1f, with = atk(SfBrain.PETAL, 3.4f, 1.1f, 14, 130f, PINK, .3f))))
+
+    // Le Gardien du portail : des murs, des barrières et des cages, de plus en plus serrés.
+    val B11 = SfBossDef(EKind.BOSS11, SfText.BOSS_11, 106f,
+        SfPhase(1f, SfBrain.TRACK, atk(SfBrain.WALL, 5f, 1f, 1, 64f, ORANGE, 64f), atk(SfBrain.RING, 3.4f, .65f, 16, 80f, with = atk(SfBrain.CAGE, 3.4f, 1.7f, 1, p = 48f))),
+        SfPhase(.64f, SfBrain.SWAY, atk(SfBrain.MINIONS, .6f, 9f, 1, bullet = 4, rest = .4f), atk(SfBrain.SPIRAL, 5.5f, .12f, 4, 88f, ORANGE, .17f, with = atk(SfBrain.STREAM, 5.5f, .3f, 1, 150f, NEEDLE, .2f)), atk(SfBrain.BEAM, 3f, 1f, 2)),
+        SfPhase(.3f, SfBrain.WIDE, atk(SfBrain.CROSS, 6f, .12f, 5, 100f, VIOLET, .1f, with = atk(SfBrain.CAGE, 6f, 2.2f, 1, p = 56f)), atk(SfBrain.PETAL, 3.5f, .7f, 16, 130f, ORANGE, .25f)))
+
+    // L'Œil de l'Abîme : cinq paliers, tout ce que la flotte sait faire.
+    val B12 = SfBossDef(EKind.BOSS12, SfText.BOSS_12, 112f,
+        SfPhase(1f, SfBrain.SWAY, atk(SfBrain.RING, 4f, .6f, 16, 80f, with = atk(SfBrain.FAN, 4f, 1f, 5, 110f, PINK, .8f)), atk(SfBrain.CAGE, 3.6f, 1.6f, 1, p = 46f, with = atk(SfBrain.STREAM, 3.6f, .22f, 1, 150f, NEEDLE, .25f))),
+        SfPhase(.8f, SfBrain.STILL, atk(SfBrain.SPIRAL, 6f, .1f, 4, 88f, ORANGE, .19f, with = atk(SfBrain.CURTAIN, 6f, .9f, 4, 80f, VIOLET)), atk(SfBrain.MINIONS, .6f, 9f, 9, bullet = 3, rest = .4f)),
+        SfPhase(.6f, SfBrain.EIGHT, atk(SfBrain.FLOWER, 6.5f, .16f, 5, 84f, ORANGE, .17f), atk(SfBrain.WALL, 5f, .9f, 1, 70f, GREEN, 78f, with = atk(SfBrain.STREAM, 5f, .3f, 1, 156f, NEEDLE, .2f))),
+        SfPhase(.4f, SfBrain.WIDE, atk(SfBrain.PETAL, 4f, .8f, 16, 130f, PINK, .25f, with = atk(SfBrain.BEAM, 4f, 1.6f, 1)), atk(SfBrain.MINIONS, .6f, 9f, 1, bullet = 4, rest = .3f), atk(SfBrain.BURST, 3.4f, .55f, 1, 96f, BIG, 1.2f)),
+        SfPhase(.2f, SfBrain.STILL, atk(SfBrain.CROSS, 6f, .1f, 6, 104f, VIOLET, .09f, with = atk(SfBrain.AIMRING, 6f, 1.2f, 14, 78f, PINK)), atk(SfBrain.CAGE, 4f, 1.5f, 1, p = 50f, with = atk(SfBrain.CURTAIN, 4f, .8f, 4, 85f, ORANGE))))
+
+    /** Tous les boss, dans l'ordre de la campagne : le Boss Rush les enchaîne. */
+    val ALL = listOf(B1, B2, B3, B4, B5, B6, B7, B8, B9, B10, B11, B12)
 }

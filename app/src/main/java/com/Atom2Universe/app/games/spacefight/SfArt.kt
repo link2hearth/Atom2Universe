@@ -1,6 +1,7 @@
 package com.Atom2Universe.app.games.spacefight
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -65,6 +66,106 @@ class SfArt(val sheet: SfSprites) {
     val pod = sheet["pod"]
     val iconLife = sheet["icon_life"]
     val iconBomb = sheet["icon_bomb"]
+
+    /** Les petites icônes des huit armes (5 × 5), blanches sur rien : affichage et gemmes. */
+    val weaponIcons: Array<SfSprite> = Array(SfWorld.WEAPONS) { icon(ICONS[it], SfPal.WHITE, SfPal.BLACK) }
+
+    /** Les gemmes d'escadrille : un losange taillé dans la couleur de l'arme, son icône au centre. */
+    val gems: Array<SfSprite> = Array(SfWorld.WEAPONS) { gem(GEM_RAMPS[it], ICONS[it]) }
+
+    /** Le cœur du prisme : un losange blanc cerclé de violet, qui scintille. */
+    val prismCore = arrayOf(diamond(3, "lmn6"), diamond(3, "mno6"))
+
+    /** L'étoile de nova : une croix dorée qui tourne d'un huitième de tour à chaque image. */
+    val novaStar = arrayOf(star(false), star(true))
+
+    private val rims = java.util.IdentityHashMap<SfSprite, Array<SfSprite?>>()
+
+    /** Le même dessin, son liseré noir repeint de la couleur de l'arme [weapon]. */
+    fun rim(s: SfSprite, weapon: Int): SfSprite {
+        val set = rims.getOrPut(s) { arrayOfNulls(SfWorld.WEAPONS) }
+        return set[weapon] ?: run {
+            val c = SfWorld.POW_COLORS[weapon]
+            val px = IntArray(s.px.size) { i ->
+                val v = s.px[i]
+                if (v != SfPal.BLACK) v else {
+                    val x = i % s.w; val y = i / s.w
+                    val edge = x == 0 || y == 0 || x == s.w - 1 || y == s.h - 1 || s.px[i - 1] == 0 || s.px[i + 1] == 0 || s.px[i - s.w] == 0 || s.px[i + s.w] == 0
+                    if (edge) c else v
+                }
+            }
+            // Un second liseré, dehors, pour que la couleur se voie même sur un petit appareil.
+            val w = s.w + 2; val h = s.h + 2
+            val out = IntArray(w * h)
+            for (y in 0 until s.h) for (x in 0 until s.w) out[(y + 1) * w + x + 1] = px[y * s.w + x]
+            for (y in 0 until h) for (x in 0 until w) if (out[y * w + x] == 0) {
+                fun at(xx: Int, yy: Int) = xx in 1..s.w && yy in 1..s.h && px[(yy - 1) * s.w + xx - 1] != 0
+                if (at(x - 1, y) || at(x + 1, y) || at(x, y - 1) || at(x, y + 1)) out[y * w + x] = SfPal.BLACK
+            }
+            SfSprite(w, h, out).also { set[weapon] = it }
+        }
+    }
+
+    private fun icon(rows: Array<String>, c: Int, shadow: Int): SfSprite {
+        val px = IntArray(7 * 7)
+        for (y in 0 until 5) for (x in 0 until 5) if (rows[y][x] == '#') {
+            px[(y + 2) * 7 + x + 2] = shadow; px[(y + 1) * 7 + x + 1] = c
+        }
+        for (y in 0 until 5) for (x in 0 until 5) if (rows[y][x] == '#') px[(y + 1) * 7 + x + 1] = c
+        return SfSprite(7, 7, px)
+    }
+
+    private fun gem(ramp: String, rows: Array<String>): SfSprite {
+        val r = SfPal.RAMPS.getValue(ramp)
+        val size = 15; val c = 7
+        val px = IntArray(size * size)
+        for (y in 0 until size) for (x in 0 until size) {
+            val d = abs(x - c) + abs(y - c)
+            px[y * size + x] = when {
+                d > 7 -> 0
+                d == 7 -> SfPal.BLACK
+                d == 6 -> SfPal.of(r[if (y < c) 3 else 0])
+                // Les facettes : la moitié haute-gauche prend la lumière.
+                else -> SfPal.of(r[if (x + y < 2 * c - 1) 2 else 1])
+            }
+        }
+        px[3 * size + 6] = SfPal.WHITE; px[4 * size + 5] = SfPal.WHITE
+        for (y in 0 until 5) for (x in 0 until 5) if (rows[y][x] == '#') {
+            px[(y + 6) * size + x + 6] = SfPal.of(r[0]); px[(y + 5) * size + x + 5] = SfPal.WHITE
+        }
+        for (y in 0 until 5) for (x in 0 until 5) if (rows[y][x] == '#') px[(y + 5) * size + x + 5] = SfPal.WHITE
+        return SfSprite(size, size, px)
+    }
+
+    private fun diamond(r: Int, ramp: String): SfSprite {
+        val w = r * 2 + 1; val h = r * 2 + 3
+        val px = IntArray(w * h)
+        val cy = h / 2
+        for (y in 0 until h) for (x in 0 until w) {
+            val d = abs(x - r) * (h - 1) / 2f / r + abs(y - cy)
+            px[y * w + x] = when { d > cy + .5f -> 0; d > cy - .6f -> SfPal.of(ramp[0]); d > cy - 1.6f -> SfPal.of(ramp[1]); d > cy - 2.8f -> SfPal.of(ramp[2]); else -> SfPal.of(ramp[3]) }
+        }
+        return SfSprite(w, h, px)
+    }
+
+    private fun star(diagonal: Boolean): SfSprite {
+        val n = 9; val c = 4
+        val px = IntArray(n * n)
+        for (y in 0 until n) for (x in 0 until n) {
+            val dx = x - c; val dy = y - c
+            val arm = if (diagonal) abs(dx) == abs(dy) else dx == 0 || dy == 0
+            val d = maxOf(abs(dx), abs(dy))
+            px[y * n + x] = when {
+                d <= 1 && abs(dx) + abs(dy) <= 1 -> SfPal.WHITE
+                arm && d <= 2 -> SfPal.CREAM
+                arm && d <= 3 -> SfPal.YELLOW
+                arm && d == 4 && !diagonal -> SfPal.ORANGE
+                d == 1 -> SfPal.YELLOW
+                else -> 0
+            }
+        }
+        return SfSprite(n, n, px)
+    }
 
     /**
      * Les balles ennemies : un disque à liseré sombre, couronne vive et cœur blanc, en deux images
@@ -151,7 +252,23 @@ class SfArt(val sheet: SfSprites) {
     companion object {
         val FACTIONS = arrayOf("", "_steam", "_flora", "_bio", "_hell", "_cyber")
         /** Le peuple de chaque mission, dans l'ordre. */
-        val MISSION_FACTIONS = arrayOf("", "_steam", "*", "_flora", "_bio", "_hell", "_cyber", "*")
+        val MISSION_FACTIONS = arrayOf("", "_steam", "*", "_flora", "_bio", "_hell", "_cyber", "*", "_cyber", "_bio", "_steam", "*", "*", "*")
+
+        /** Les couleurs des éclats du prisme, du rouge au violet. */
+        val RAINBOW_COLORS = intArrayOf(SfPal.RED, SfPal.ORANGE, SfPal.YELLOW, SfPal.LIME, SfPal.CYAN, SfPal.SKY, SfPal.VIOLET)
+        /** Le dégradé de chaque gemme, dans l'ordre des armes. */
+        private val GEM_RAMPS = arrayOf("fire", "blue", "green", "teal", "ice", "purple", "sun", "white")
+        /** Les icônes des armes : mitraille, laser, missiles, onde, foudre, prisme, nova, lames. */
+        private val ICONS = arrayOf(
+            arrayOf("#.#.#", "#.#.#", ".###.", "..#..", "..#.."),
+            arrayOf("..#..", ".###.", ".###.", ".###.", "..#.."),
+            arrayOf("..###", "...##", "..#.#", ".#...", "#...."),
+            arrayOf(".###.", "#...#", ".###.", "#...#", "....."),
+            arrayOf("...##", "..##.", ".###.", ".##..", "##..."),
+            arrayOf("..#..", ".#.#.", ".#.#.", "#...#", "#####"),
+            arrayOf("..#..", "#.#.#", ".###.", "#.#.#", "..#.."),
+            arrayOf(".##..", "#...#", "#...#", "#...#", "..##.")
+        )
 
         /** Ce qui reste caché au hangar tant que toutes les missions ne sont pas finies, ou toutes au rang A. */
         const val LOCK_CLEAR = 1; const val LOCK_RANK = 2

@@ -64,16 +64,40 @@ class SpaceFightTest {
             for (level in SfLevel.entries) {
                 val h = play(world(m, level, seed = 5), period = .25f)
                 println("    Mission ${m + 1} humain $level : ${h.status} en ${h.time.toInt()} s, touché ${h.deaths} fois, bombes ${h.bombsUsed}, frôlements ${h.grazes}, balles max $peak, " +
-                    "détruits ${h.kills}/${h.spawned}, chaîne ${h.bestChain}, points ${h.rankPoints().toInt()} rang ${" CBAS"[h.rank()]}")
+                    "détruits ${h.kills}/${h.spawned}, chaîne ${h.bestChain}, points ${h.rankPoints().toInt()} rang ${" CBAS"[h.rank()]}, objectif ${h.objectiveDone}/${h.mission.quota}, ${h.failReason}")
             }
             assertEquals("Mission ${m + 1} (${if (w.status == SfWorld.Status.FAILED) w.failReason else "trop longue"})", SfWorld.Status.CLEARED, w.status)
+        }
+    }
+
+    @Test fun challengesCanBeFinished() {
+        for (m in SfMissions.MODES) {
+            val w = play(SfWorld(SfArt(sheet), font, out, SfLevel.NORMAL, m, 600, 3, SfCarry(lives = 99, power = if (m === SfMissions.RUSH) 3 else 1)), limit = 1500f)
+            println("${m.title} : ${w.status} en ${w.time.toInt()} s, boss ${w.bossesDown}, touché ${w.deaths} fois, score ${w.score}, escadrilles ${w.squads}, arme ${w.weapon} niveau ${w.power}, balles max $peak")
+            assertEquals("${m.title}", SfWorld.Status.CLEARED, w.status)
+        }
+    }
+
+    /** Chaque arme, seule et au niveau 5, doit venir à bout de la première mission. */
+    @Test fun everyWeaponCanWin() {
+        for (weapon in 0 until SfWorld.WEAPONS) {
+            val w = SfWorld(SfArt(sheet), font, out, SfLevel.NORMAL, SfMissions.ALL[0], 600, 2, SfCarry(lives = 99, weapon = weapon, power = 5))
+            val bot = SfBot(); val dt = 1f / 60f
+            while (w.status == SfWorld.Status.PLAYING && w.time < 400f) {
+                bot.act(w, dt)
+                // On retire les gemmes et capsules : l'arme reste celle qu'on mesure.
+                w.pickups.removeAll { it.type == SfWorld.P_GEM || it.type == SfWorld.P_POW }
+                w.step(dt)
+            }
+            println("Arme $weapon : ${w.status} en ${w.time.toInt()} s, détruits ${w.kills}/${w.spawned}, escadrilles ${w.squads}")
+            assertEquals("Arme $weapon", SfWorld.Status.CLEARED, w.status)
         }
     }
 
     @Test fun musicNeverClips() {
         val chip = SfChip(48000)
         val block = ShortArray(480)
-        for (track in 0..6) {
+        for (track in 0..8) {
             // Les bruitages de la piste précédente doivent s'être tus avant de mesurer la musique seule.
             chip.music(-1); repeat(300) { chip.render(block, block.size) }
             chip.music(track)

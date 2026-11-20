@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="space_fight_title">Space Fight</string>
-    <string name="space_fight_description">Huit missions, de gros boss et une pluie de balles.</string>
+    <string name="space_fight_description">Douze missions, de gros boss et une pluie de balles.</string>
     <string name="space_fight_arcade_title">Space Fight · arcade</string>
     <string name="space_fight_reward_rate">Première victoire : %1$d + mission, puis %2$d</string>
     <string name="space_fight_arcade_rate">%1$d par zone</string>
@@ -102,7 +102,7 @@
     <string name="sf_help_move">Glisse le doigt n\'importe où pour voler. Ton vaisseau tire tout seul.</string>
     <string name="sf_help_core">Seul le point lumineux au cœur du vaisseau peut être touché.</string>
     <string name="sf_help_graze">Les balles ennemies sont roses, orange ou rouges. Frôle-les : chaque frôlement rapporte et charge une bombe.</string>
-    <string name="sf_help_pow">Les capsules changent de couleur : orange mitraille, bleu laser, vert missiles. La même couleur renforce l\'arme.</string>
+    <string name="sf_help_pow">Les capsules du transporteur changent de couleur : orange mitraille, bleu laser, vert missiles. Chacune renforce l\'arme.</string>
     <string name="sf_help_option">Un drone qui vole à côté de toi et tire avec toi.</string>
     <string name="sf_help_bomb">Tapote avec un second doigt pour lâcher une bombe : elle efface toutes les balles.</string>
     <string name="sf_help_medal">Les cristaux valent plus quand ta chaîne de victoires grandit. Ils paient les livrées du hangar.</string>
@@ -133,4 +133,35 @@
     <string name="sf_fps_60">60</string>
     <string name="sf_fps_120">120</string>
     <string name="sf_fps_max">Illimité</string>
+    <string name="sf_mission_9">Tempête ionique</string>
+    <string name="sf_mission_10">La Ruche</string>
+    <string name="sf_mission_11">Le Portail</string>
+    <string name="sf_mission_12">L\'Abîme</string>
+    <string name="sf_brief_9">Des éclairs partout. Des serpents ondulent dans la tempête et des porte-boucliers barrent la route.</string>
+    <string name="sf_brief_10">La ruche envoie escadrille sur escadrille. Abats-les jusqu\'au dernier appareil.</string>
+    <string name="sf_brief_11">Des lumens dorés franchissent le portail. Chacun abattu change toutes les balles en cristaux.</string>
+    <string name="sf_brief_12">Sous le cœur, quelque chose regarde.</string>
+    <string name="sf_goal_squads">Objectif : abattre %1$d escadrilles entières.</string>
+    <string name="sf_goal_gold">Objectif : abattre %1$d des %2$d lumens dorés avant qu\'ils repartent.</string>
+    <string name="sf_goal_caravan">Trois minutes. Marque le plus de points possible.</string>
+    <string name="sf_hud_squads">Escadrilles %1$d/%2$d</string>
+    <string name="sf_hud_gold">Lumens %1$d/%2$d</string>
+    <string name="sf_boss_9">Le Tisseur</string>
+    <string name="sf_boss_10">La Reine de la ruche</string>
+    <string name="sf_boss_11">Le Gardien</string>
+    <string name="sf_boss_12">L\'Œil de l\'Abîme</string>
+    <string name="sf_pop_squad">Escadrille !</string>
+    <string name="sf_pop_gold">Or !</string>
+    <string name="sf_weapon_wave">Onde</string>
+    <string name="sf_weapon_spark">Foudre</string>
+    <string name="sf_weapon_prism">Prisme</string>
+    <string name="sf_weapon_nova">Nova</string>
+    <string name="sf_weapon_blade">Lames</string>
+    <string name="sf_menu_modes">Défis</string>
+    <string name="sf_mode_rush">Boss Rush</string>
+    <string name="sf_mode_caravan">Caravane</string>
+    <string name="sf_brief_rush">Les douze boss à la suite. Une bombe entre chaque combat.</string>
+    <string name="sf_brief_caravan">Trois minutes de vagues tirées au sort, pour le score.</string>
+    <string name="sf_help_squad">Abats toute une escadrille bordée de couleur : elle lâche une gemme. Une nouvelle arme, ou la même plus forte.</string>
+    <string name="sf_help_beam">Une bande rouge annonce un rayon, exactement aussi large que le coup. Sors-en avant qu\'elle vire au jaune.</string>
 </resources>

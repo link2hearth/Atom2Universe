@@ -70,7 +70,7 @@ class SpaceFightActivity : ThemedActivity(), SfHost {
 
     override fun save(p: SfProgress) {
         prefs.edit().putInt("version", VERSION)
-            .putString("rank", p.rank.joinToString(",")).putString("best", p.best.joinToString(","))
+            .putString("rank", p.rank.joinToString(",")).putString("best", p.best.joinToString(",")).putString("mode_best", p.modeBest.joinToString(","))
             // Les deux clés lues par l'écran des statistiques et la synchronisation.
             .putInt("best_score", p.arcadeBest).putInt("best_wave", p.cleared)
             .putInt("crystals", p.crystals).putInt("skin", p.skin).putInt("owned", p.owned)
@@ -83,7 +83,7 @@ class SpaceFightActivity : ThemedActivity(), SfHost {
         // L'ancien jeu rangeait ses records au même endroit : ils ne valent rien pour celui-ci.
         if (prefs.getInt("version", 0) != VERSION) { prefs.edit().clear().putInt("version", VERSION).apply(); return p }
         fun ints(key: String, into: IntArray) = prefs.getString(key, "")!!.split(',').forEachIndexed { i, v -> if (i < into.size) into[i] = v.toIntOrNull() ?: 0 }
-        ints("rank", p.rank); ints("best", p.best)
+        ints("rank", p.rank); ints("best", p.best); ints("mode_best", p.modeBest)
         p.arcadeBest = prefs.getInt("best_score", 0)
         p.level = prefs.getInt("level", SfLevel.NORMAL.ordinal).coerceIn(0, SfLevel.entries.size - 1)
         p.crystals = prefs.getInt("crystals", 0); p.owned = prefs.getInt("owned", 1) or 1

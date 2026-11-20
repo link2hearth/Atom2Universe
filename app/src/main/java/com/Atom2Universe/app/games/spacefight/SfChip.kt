@@ -234,7 +234,19 @@ class SfChip(private val rate: Int = 48000) {
                 "c5 . c5 c5 e5 - g5 - c6 - - - g5 - c6 -", "a5 - - - f5 - a5 - c6 - - - a5 - - -",
                 "b5 - - - g5 - b5 - d6 - - - b5 - d6 -", "e6 - - - - - - - c6 - - - - - . ."), 2, 2, intArrayOf(56, 46, 38)),
             Song(100, false, "Am E", bars(
-                "e5 - - - c5 - - - a4 - - - e4 - - -", "g#4 - - - e4 - - - b3 - - - - - . ."), 2, 2, intArrayOf(80, 46, 38))
+                "e5 - - - c5 - - - a4 - - - e4 - - -", "g#4 - - - e4 - - - b3 - - - - - . ."), 2, 2, intArrayOf(80, 46, 38)),
+            // 7 : la tempête, rapide et tendue.
+            Song(168, true, "Dm C Bb A Dm C Bb A", bars(
+                "d5 - f5 - a5 - d6 - c6 - a5 - f5 - a5 -", "c5 - e5 - g5 - c6 - bb5 - g5 - e5 - g5 -",
+                "bb4 - d5 - f5 - bb5 - a5 - f5 - d5 - f5 -", "a4 - c#5 - e5 - a5 - g5 - e5 - c#5 - e5 -",
+                "d6 - - c6 a5 - - g5 f5 - a5 - d6 - f6 -", "e6 - - d6 c6 - - g5 e5 - g5 - c6 - e6 -",
+                "f6 - - e6 d6 - - bb5 f5 - bb5 - d6 - f6 -", "e6 - c#6 - a5 - e5 - a5 - c#6 - e6 - a6 -"), 1, 1, intArrayOf(81, 6, 38)),
+            // 8 : la ruche, qui bourdonne en mineur.
+            Song(132, true, "Gm Eb F D Gm Eb Cm D", bars(
+                "g4 - bb4 - d5 - g5 - - - f5 - d5 - bb4 -", "eb5 - - - g5 - bb5 - - - g5 - eb5 - - -",
+                "f5 - a5 - c6 - - - a5 - f5 - c5 - - -", "d5 - f#5 - a5 - - - d6 - - - a5 - f#5 -",
+                "g5 . g5 . bb5 . d6 - - - c6 - bb5 - a5 -", "bb5 - - g5 eb5 - g5 - bb5 - eb6 - - - - -",
+                "c6 - - bb5 g5 - eb5 - c5 - eb5 - g5 - c6 -", "d6 - - - a5 - f#5 - d5 - f#5 - a5 - d6 -"), 3, 3, intArrayOf(80, 11, 38))
         )
 
         private fun p(at: Float, wave: Int, f0: Float, f1: Float, dur: Float, vol: Float, duty: Float = .5f) = Part(at, wave, f0, f1, dur, vol, duty)
@@ -260,7 +272,13 @@ class SfChip(private val rate: Int = 48000) {
             /* FAIL */ arrayOf(p(0f, 0, 330f, 110f, .7f, .16f)),
             /* EXTEND */ arrayOf(p(0f, 0, 1047f, 1047f, .07f, .15f), p(.07f, 0, 1319f, 1319f, .07f, .15f), p(.14f, 0, 1568f, 1568f, .07f, .15f), p(.21f, 0, 2093f, 2093f, .2f, .15f)),
             /* CANCEL */ arrayOf(p(0f, 0, 1500f, 2800f, .3f, .1f, .25f), p(0f, 2, 8000f, 9000f, .25f, .07f)),
-            /* BACK */ arrayOf(p(0f, 0, 440f, 440f, .04f, .12f))
+            /* BACK */ arrayOf(p(0f, 0, 440f, 440f, .04f, .12f)),
+            // Un rayon se charge : une montée qui dit « attention » avant le coup.
+            /* CHARGE */ arrayOf(p(0f, 0, 260f, 1250f, .55f, .085f, .25f), p(0f, 1, 130f, 620f, .55f, .1f)),
+            /* ZAP */ arrayOf(p(0f, 2, 7000f, 3200f, .05f, .045f), p(0f, 0, 1900f, 900f, .04f, .025f, .125f)),
+            /* SQUAD */ arrayOf(p(0f, 0, 784f, 784f, .05f, .12f), p(.05f, 0, 988f, 988f, .05f, .12f), p(.1f, 0, 1175f, 1175f, .05f, .12f), p(.15f, 0, 1568f, 1568f, .16f, .12f)),
+            /* NOVA */ arrayOf(p(0f, 2, 3200f, 300f, .2f, .12f), p(0f, 1, 300f, 80f, .18f, .13f)),
+            /* TINK */ arrayOf(p(0f, 0, 2400f, 2300f, .03f, .05f, .125f))
         )
 
         init { require(FX.size == Sfx.entries.size) }

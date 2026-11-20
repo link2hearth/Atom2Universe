@@ -26,7 +26,7 @@ class SfBot(private val period: Float = 0f) {
             if (e.dead || e.y < 0f || e.y > w.py - 30f) continue
             // Il vise en avance : le tir met du temps à monter jusqu'à une cible qui file de côté.
             val lead = e.x + e.vx * (w.py - e.y) / 540f
-            val weight = (if (e.kind == w.mission.objective.target) -400f else if (e.kind == EKind.CARRIER) -250f else 0f) + abs(lead - w.px) + (w.py - e.y) * .3f
+            val weight = (if (e.kind == w.mission.objective.target) -400f else if (e.kind == EKind.CARRIER || e.kind == EKind.LUMEN) -250f else 0f) + abs(lead - w.px) + (w.py - e.y) * .3f
             if (weight < best) { best = weight; tx = lead }
         }
         var want = 1e9f
@@ -67,7 +67,15 @@ class SfBot(private val period: Float = 0f) {
             val dx = abs(e.x + e.vx * t - x) - e.hw; val dy = abs(e.y + e.vy * t - y) - e.hh
             if (dx < 10f && dy < 10f) cost += 1000f else if (dx < 26f && dy < 40f) cost += 3f
         }
-        for (b in w.beams) if (abs(b.x - x) < b.half + 9f && y > b.y) cost += if (b.warn < t + .15f) 1000f else 6f
+        for (b in w.beams) if (abs(b.x - x) < b.half + 9f && y > b.y) cost += if (b.warn + b.grow < t + .15f) 1000f else 6f
+        // Les barrières : la bande entre deux pylônes, quand elle est allumée ou sur le point de l'être.
+        for (e in w.enemies) {
+            if (e.kind != EKind.PYLON || !e.fenceLive(t + .2f)) continue
+            val m = e.mate ?: continue
+            val fy = e.y + e.vy * t
+            if (x > e.x - 4f && x < m.x + 4f && abs(y - fy) < 9f) cost += 1000f
+            else if (x > e.x && x < m.x && abs(y - fy) < 26f) cost += 4f
+        }
         return cost
     }
 
