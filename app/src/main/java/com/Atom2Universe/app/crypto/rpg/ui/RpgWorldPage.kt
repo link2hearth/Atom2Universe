@@ -53,22 +53,21 @@ internal class RpgWorldView(context: Context, private val ui: RpgUi, private val
         val ground = HEIGHT - 10
         backdrop.draw(s, world, gw, HEIGHT, ground, world * 131f, 0f)
         if (open) {
-            val look = RpgArt.WORLDS[world]
             // Le boss au fond à droite, ses monstres devant lui ; le héros leur fait face s'il est dans ce monde.
             val left = if (here) 50 else 4
             var x = gw - 3
             for (foe in LINE) {
-                val sprite = ui.art.foe(world, foe, st.floors[world])[0]
-                x -= sprite.w
+                val look = ui.art.foe(world, foe, st.floors[world])
+                val anim = look.anim
+                x -= anim.restW
                 if (x < left) break
-                val lift = look.lift[foe.ordinal]
-                if (lift == 0) s.shade(x + 2, ground + 1, sprite.w - 4, 2, PxPal.MAROON, 2)
-                s.blit(sprite, x, ground + 1 - sprite.h - lift)
+                if (look.lift < 20) s.shade(x + 2, ground + 1, anim.restW - 4, 2, PxPal.MAROON, 2)
+                anim.put(s, anim.frames[0], x + anim.restW / 2, ground + 1 - look.lift)
                 x -= 4
             }
             if (here) {
                 s.shade(16, ground + 1, 16, 2, PxPal.MAROON, 2)
-                HeroPainter.draw(s, ui.art.hero(st), 24, ground, 0, 0, 1, 0, 0, 0)
+                HeroPainter.stand(s, ui.art.hero(st), 24, ground)
             }
         }
         return Bitmap.createBitmap(s.buf, 0, gw, gw, HEIGHT, Bitmap.Config.ARGB_8888)

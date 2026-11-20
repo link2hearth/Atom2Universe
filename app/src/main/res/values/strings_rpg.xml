@@ -6,6 +6,7 @@
     <string name="crypto_banner_toggle_rpg_label">Show Adventure toggle</string>
     <string name="rpg_band_opacity">Band opacity</string>
     <string name="rpg_band_height">Band height</string>
+    <string name="rpg_band_retro">Retro colors</string>
     <string name="rpg_band_bottom">Band at the bottom</string>
 
     <!-- Short numbers: 1.2K, 34M… -->
@@ -73,13 +74,13 @@
     <string name="rpg_train">Train</string>
     <string name="rpg_feed">Feed</string>
     <string-array name="rpg_allies">
-        <item>Squire</item><item>Archer</item><item>Mage</item><item>Priestess</item><item>Thief</item><item>Berserker</item>
+        <item>Swordswoman</item><item>Rifleman</item><item>Lantern bearer</item><item>Dancer</item><item>Rabbit</item><item>Werewolf</item>
     </string-array>
     <string-array name="rpg_ally_roles">
-        <item>Sword strokes</item><item>Fast arrows</item><item>Powerful spells</item><item>Heals the hero</item><item>Quick stabs, more gold</item><item>Mighty axe blows</item>
+        <item>Sword strokes</item><item>Fast shots</item><item>Powerful spells</item><item>Heals the hero</item><item>Quick strikes, more gold</item><item>Mighty claw swipes</item>
     </string-array>
     <string-array name="rpg_pets">
-        <item>Slimelet</item><item>Fox</item><item>Bat</item><item>Scarab</item><item>Penguin</item><item>Dragonet</item>
+        <item>Mushroom</item><item>Wolf</item><item>Crow</item><item>Lizard</item><item>White bird</item><item>Imp</item>
     </string-array>
     <string name="rpg_help_symbol">\?</string>
     <string name="rpg_close_symbol">✕</string>

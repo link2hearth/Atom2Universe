@@ -9,6 +9,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgPet
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPower
 import com.Atom2Universe.app.crypto.rpg.engine.RpgReport
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
+import com.Atom2Universe.app.games.pixel.PxAnim
 import com.Atom2Universe.app.games.pixel.PxFont
 import com.Atom2Universe.app.games.pixel.PxPal
 import com.Atom2Universe.app.games.pixel.PxScreen
@@ -54,12 +55,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private class Fx { var life = 0f; var span = 1f; var x = 0f; var y = 0f; var vx = 0f; var vy = 0f
         var text = ""; var color = 0; var scale = 1; var sprite: PxSprite? = null; var gravity = 0f }
     private val fx = Array(28) { Fx() }
+    private class Burst { var anim: PxAnim? = null; var t = 1f; var span = 1f; var x = 0; var y = 0; var foot = false }
+    private val bursts = Array(10) { Burst() }
     private var flashColor = 0
     private var flashLife = 0f
     private var floorBanner = 0f
     private var levelGlow = 0f
     private var tapSpark = 0f
-    private var bolt = 0f
     private var hasBetter = false
     private var newWorld = false
     private var teamNews = false
@@ -85,29 +87,46 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private val allyX = IntArray(RpgAlly.ALL.size)
     private val petX = IntArray(RpgPet.ALL.size)
 
+    /** La file au sol, du plus proche du héros au plus éloigné : qui (voir [FILE]) et sa largeur. */
+    private val fileWho = IntArray(FILE.size)
+    private val fileWide = IntArray(FILE.size)
+
     /**
-     * Le héros se bat un peu avant le milieu de la bande, et son équipe se répartit derrière lui sur toute la
-     * place libre : ceux qui frappent au contact près de lui, les tireurs et la prêtresse plus loin. Les familiers
-     * qui trottent se glissent entre deux compagnons, ceux qui volent planent au-dessus des premiers rangs.
+     * Le héros se bat aux deux tiers de la bande : son équipe est nombreuse, le monstre est seul. Derrière lui,
+     * chacun a sa place sur le chemin, large comme son dessin, pour que personne ne se chevauche : la bretteuse
+     * à son côté, les familiers qui trottent glissés entre les compagnons, le loup-garou tout au fond.
+     * Les familiers qui volent planent au-dessus des plus petits : l'oiseau blanc sur le héros et la bretteuse,
+     * le corbeau sur le loup, le diablotin sur le lézard. Sur un écran trop étroit, la file se resserre.
      */
     private fun layout() {
         val st = engine.state
-        heroX = (w * 0.46f).roundToInt().coerceIn(40, maxOf(40, w - 80))
-        val front = heroX - 24
-        val room = (front - 12).coerceAtLeast(16)
-        var allies = 0; var walkers = 0
-        for (a in st.allies) if (a > 0) allies++
-        for (p in st.pets.indices) if (st.pets[p] > 0 && RpgArt.PET_LIFT[p] == 0) walkers++
-        val gap = if (allies == 0) 0 else minOf(MAX_GAP, room / allies)
-        var i = 0
-        for (a in LINE) if (st.allies[a] > 0) { allyX[a] = front - i * gap; i++ }
-        val petGap = if (walkers == 0) 0 else minOf(MAX_GAP, room / walkers)
-        var walking = 0; var flying = 0
-        for (p in st.pets.indices) {
-            if (st.pets[p] <= 0) continue
-            if (RpgArt.PET_LIFT[p] > 0) { petX[p] = front - 6 - flying * 26; flying++ }
-            else { petX[p] = front - maxOf(petGap, 14) / 2 - walking * petGap; walking++ }
+        heroX = minOf((w * HERO_AT).roundToInt(), w - FOE_ROOM).coerceAtLeast(40)
+        var n = 0; var need = 0
+        for (who in FILE) {
+            // Un compagnon prend la place de sa plus large allure : le loup-garou s'allonge quand il court.
+            val wide = if (who >= 0) { if (st.allies[who] <= 0) continue; art.ally(who).let { maxOf(it.idle.restW, it.run.restW) } }
+                else {
+                    val pet = -who - 1
+                    if (st.pets[pet] <= 0) continue
+                    // Celui qui porte un volant au-dessus de lui lui laisse aussi sa largeur.
+                    val rider = PERCH[pet]
+                    if (rider >= 0 && st.pets[rider] > 0) maxOf(art.pet(pet).restW, art.pet(rider).w + 2) else art.pet(pet).restW
+                }
+            fileWho[n] = who; fileWide[n] = wide; n++
+            need += wide + GAP
         }
+        val start = heroX - BEHIND
+        val room = (start - 2).coerceAtLeast(1)
+        val k = if (need > room) room.toFloat() / need else 1f
+        var edge = start.toFloat()
+        for (i in 0 until n) {
+            val x = (edge - fileWide[i] * k / 2f).roundToInt()
+            if (fileWho[i] >= 0) allyX[fileWho[i]] = x else petX[-fileWho[i] - 1] = x
+            edge -= (fileWide[i] + GAP) * k
+        }
+        petX[RpgPet.PENGUIN.ordinal] = heroX - 24
+        petX[RpgPet.BAT.ordinal] = petX[RpgPet.FOX.ordinal]
+        petX[RpgPet.DRAGONET.ordinal] = petX[RpgPet.SCARAB.ordinal]
     }
 
     /** À rappeler quand le sac ou l'équipement a changé hors de la bande (fiches). */
@@ -147,11 +166,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (engine.phase == RpgEngine.Phase.WALK) scroll += dt * SPEED
         consume()
         for (f in fx) if (f.life > 0f) { f.life -= dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += f.gravity * dt }
+        for (f in bursts) if (f.t < f.span) f.t += dt
         if (flashLife > 0f) flashLife -= dt
         if (floorBanner > 0f) floorBanner -= dt
         if (levelGlow > 0f) levelGlow -= dt
         if (tapSpark > 0f) tapSpark -= dt
-        if (bolt > 0f) bolt -= dt
         draw()
     }
 
@@ -172,10 +191,20 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         f.text = ""; f.sprite = sprite
     }
 
+    /** Une animation d'effet jouée une fois : coup d'épée, impact, nuage d'un monstre vaincu, foudre. */
+    private fun burst(anim: PxAnim, x: Int, y: Int, span: Float, foot: Boolean = false) {
+        var best = bursts[0]
+        for (f in bursts) { if (f.t >= f.span) { best = f; break }; if (f.span - f.t < best.span - best.t) best = f }
+        best.anim = anim; best.x = x; best.y = y; best.t = 0f; best.span = span; best.foot = foot
+    }
+
     private fun consume() {
         val e = engine.events
-        val foeTop = ground - foeSprite().h.toFloat()
-        val foeMid = fightX() + foeSprite().w / 2f
+        val fl = foeLook()
+        // Les nombres partent du haut du monstre, mais jamais de sous les compteurs du coin (un grand boss y monte).
+        val foeTop = maxOf(ground + 1 - fl.lift - fl.anim.restH, HUD + 14).toFloat()
+        val foeMid = fightX() + fl.anim.restW / 2f
+        val foeHeart = ground + 1 - fl.lift - fl.anim.restH / 2
         for (i in 0 until e.count) when (e.kind[i]) {
             RpgEvents.HERO_HIT -> {
                 val jitter = ((i * 7 + (time * 60).toInt()) % 9 - 4).toFloat()
@@ -184,12 +213,19 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                     RpgEvents.TAP -> text(format.short(e.value[i]), foeMid + jitter - 8f, foeTop - 12f, PxPal.CYAN)
                     else -> text(format.short(e.value[i]), foeMid + jitter, foeTop - 16f, PxPal.WHITE)
                 }
+                // Le coup d'épée laisse une traînée devant le héros (plus haute sur un coup critique), puis l'impact.
+                if (e.flag[i] == RpgEvents.CRIT) burst(art.anim("fx_slash_up"), heroX + 38, ground - 20, .25f)
+                else if (e.flag[i] != RpgEvents.TAP) burst(art.anim("fx_slash"), heroX + 51, ground - 20, .25f)
+                burst(art.anim("fx_hit"), (foeMid + jitter).toInt() - 4, foeHeart + (i * 5) % 7 - 3, .2f)
             }
-            RpgEvents.FOE_HIT -> text(format.short(e.value[i]), heroX.toFloat(), ground - 52f, PxPal.FLAME)
-            RpgEvents.KILL -> text("+" + format.short(e.value[i]), foeMid, foeTop + 2f, PxPal.YELLOW, 1, 1f)
+            RpgEvents.FOE_HIT -> text(format.short(e.value[i]), heroX.toFloat(), ground - 56f, PxPal.FLAME)
+            RpgEvents.KILL -> {
+                text("+" + format.short(e.value[i]), foeMid, foeTop + 2f, PxPal.YELLOW, 1, 1f)
+                burst(art.anim(if (foeNow().boss) "fx_boom" else "fx_death"), foeMid.toInt(), foeHeart, .55f)
+            }
             RpgEvents.LOOT -> {
                 val item = engine.state.bag.lastOrNull()
-                if (item != null) fly(art.icon(item), foeMid, foeTop, w - 12f, 8f, .9f)
+                if (item != null) fly(art.loot(item), foeMid, foeTop, w - 12f, 8f, .9f)
                 if (e.flag[i] >= 2) { flashColor = RpgArt.rarityColor(e.flag[i]); flashLife = 1.2f }
                 if (e.value[i] > 0.0) hasBetter = true
             }
@@ -205,17 +241,21 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 val ally = e.flag[i]
                 val slot = ally % 3
                 val x = allyX[ally] + 10f
-                // La flèche ou le sort part du compagnon ; le voleur, lui, frappe au contact.
-                if (ally == RpgAlly.ARCHER.ordinal) fly(art.sprite("arrow"), x, ground - 18f, foeMid, foeTop + 8f, .12f, 0f)
-                else if (ally == RpgAlly.MAGE.ordinal) fly(art.sprite("fireball", 2), x, ground - 30f, foeMid, foeTop + 8f, .2f, 0f)
+                // La balle ou le sort part du compagnon ; les autres frappent au contact.
+                if (ally == RpgAlly.ARCHER.ordinal) fly(art.anim("fx_orb").frames[0], x + 8f, ground - 22f, foeMid, foeHeart.toFloat(), .1f, 0f)
+                else if (ally == RpgAlly.MAGE.ordinal) fly(art.anim("fx_fireball").frames[0], x, ground - 18f, foeMid, foeHeart.toFloat(), .22f, 0f)
                 text(format.short(e.value[i]), foeMid + 6f + slot * 5, foeTop - 6f - slot * 6, if (ally == RpgAlly.MAGE.ordinal) PxPal.PINK else PxPal.LIME)
             }
             RpgEvents.ALLY_HEAL -> {
-                text("+" + format.short(e.value[i]), heroX.toFloat(), ground - 54f, PxPal.LIME)
+                text("+" + format.short(e.value[i]), heroX.toFloat(), ground - 58f, PxPal.LIME)
                 for (k in 0 until 3) fly(art.sprite("plus"), heroX - 7f + k * 7, ground - 22f - k % 2 * 6, heroX - 7f + k * 7, ground - 44f, .6f, 0f)
             }
             RpgEvents.PET_FOUND -> { flashColor = PxPal.LIME; flashLife = 2f; teamNews = true }
-            RpgEvents.STORM -> { bolt = .22f; text(format.short(e.value[i]), foeMid - 6f, foeTop - 24f, PxPal.YELLOW, 1, .8f) }
+            RpgEvents.STORM -> {
+                // La foudre du pouvoir Tempête : des éclairs autour du monstre.
+                burst(art.anim("fx_shock"), foeMid.toInt(), ground + 1 - fl.lift, .45f, foot = true)
+                text(format.short(e.value[i]), foeMid - 6f, foeTop - 24f, PxPal.YELLOW, 1, .8f)
+            }
             RpgEvents.THORNS -> text(format.short(e.value[i]), foeMid - 10f, foeTop - 4f, PxPal.ORANGE)
             RpgEvents.REVIVED -> { levelGlow = 1f; flashColor = PxPal.YELLOW; flashLife = .8f }
         }
@@ -227,57 +267,52 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun foeNow(): RpgFoe =
         if (engine.phase == RpgEngine.Phase.WALK) RpgRules.foeAt(engine.state.floor, engine.state.wave) else engine.foe
 
-    private fun foeSprite(): PxSprite =
-        art.foe(engine.state.world, foeNow(), engine.state.floor)[if ((time * 2.6f).toInt() and 1 == 0) 0 else 1]
-    private fun fightX(): Int = heroX + 20
+    private fun foeLook(): RpgArt.FoeLook = art.foe(engine.state.world, foeNow(), engine.state.floor)
+
+    /** Le bord gauche du monstre au combat. */
+    private fun fightX(): Int = heroX + 24
 
     private fun draw() {
         val s = screen
         scenery.draw(s, engine.state.world, w, h, ground, scroll, time)
         val phase = engine.phase
         // Le monstre.
-        val foe = foeNow()
-        val sprite = foeSprite()
-        var fxPos = fightX().toFloat()
+        val fl = foeLook()
+        val anim = fl.anim
+        var left = fightX().toFloat()
         var visible = true
         var flash = 0
         when (phase) {
             RpgEngine.Phase.WALK -> {
                 val k = (engine.phaseTime / engine.walkTime()).coerceIn(0f, 1f)
-                fxPos += (1f - k) * (1f - k) * (w - fightX() + 12)
+                left += (1f - k) * (1f - k) * (w - fightX() + 12)
             }
             RpgEngine.Phase.FIGHT, RpgEngine.Phase.DOWN -> {
-                if (engine.sinceFoeStrike < .12f) fxPos -= 4f
-                if (engine.sinceHeroStrike < .07f) { flash = PxPal.WHITE; fxPos += 2f }
+                if (engine.sinceFoeStrike < .12f) left -= 4f
+                if (engine.sinceHeroStrike < .07f) { flash = PxPal.WHITE; left += 2f }
             }
-            RpgEngine.Phase.WIN -> {
-                val k = engine.phaseTime / RpgEngine.WIN_TIME
-                if (k < .3f) flash = PxPal.WHITE else visible = false
-                s.explosion(fxPos + sprite.w / 2f, ground - sprite.h / 2f, sprite.w * .55f, k)
-            }
+            // Vaincu : il blanchit un instant, puis le nuage de l'effet prend sa place.
+            RpgEngine.Phase.WIN -> if (engine.phaseTime < RpgEngine.WIN_TIME * .3f) flash = PxPal.WHITE else visible = false
         }
-        val world = RpgArt.WORLDS[engine.state.world]
-        val frames = art.foe(engine.state.world, foe, engine.state.floor)
-        val height = world.lift[foe.ordinal]
-        // Un monstre qui vole ondule ; un monstre dessiné une seule fois sautille.
-        val lift = if (height > 0) height + (sin(time * 5f) * 2f).roundToInt()
-            else if (frames[0] === frames[1] && (time * 2.6f).toInt() and 1 == 1) 1 else 0
-        val foeY = ground + 1 - sprite.h - lift
+        // Un monstre qui vole ondule.
+        val flying = fl.lift >= FLY
+        val foot = ground + 1 - fl.lift - if (flying) (sin(time * 5f) * 2f).roundToInt() else 0
         if (visible) {
-            if (height == 0) s.shade(fxPos.roundToInt() + 2, ground + 1, sprite.w - 4, 2, PxPal.MAROON, 2)
-            s.blit(sprite, fxPos.roundToInt(), foeY, flash)
+            val x = left.roundToInt()
+            if (!flying) s.shade(x + 2, ground + 1, anim.restW - 4, 2, PxPal.MAROON, 2)
+            anim.put(s, anim.at(time, fl.fps), x + anim.restW / 2, foot, flash)
             if (phase == RpgEngine.Phase.FIGHT || phase == RpgEngine.Phase.DOWN)
-                bar(s, fxPos.roundToInt() + 1, foeY - 5, sprite.w - 2, (engine.foeHp / engine.foeMaxHp).toFloat(), PxPal.RED)
-        }
-        if (bolt > 0f && visible) {
-            // La foudre du pouvoir Tempête : un éclair du ciel jusqu'au monstre.
-            val zap = art.sprite("bolt", 2)
-            var y = foeY - zap.h + 4
-            while (y > -zap.h) { s.blit(zap, (fxPos + sprite.w / 2f - zap.w / 2f).roundToInt() + if ((y / zap.h) and 1 == 0) 0 else 3, y); y -= zap.h - 2 }
+                bar(s, x + 1, maxOf(HUD, foot - anim.restH - 5), anim.restW - 2, (engine.foeHp / engine.foeMaxHp).toFloat(), PxPal.RED)
         }
         team(s, phase)
         hero(s, phase)
-        // Effets : nombres qui sautent, butin qui vole vers le sac.
+        // Effets : animations jouées une fois, nombres qui sautent, butin qui vole vers le sac.
+        for (f in bursts) {
+            val a = f.anim ?: continue
+            if (f.t >= f.span) continue
+            val sp = a.once(f.t / f.span)
+            if (f.foot) a.put(s, sp, f.x, f.y) else s.blit(sp, f.x - sp.w / 2, f.y - sp.h / 2)
+        }
         for (f in fx) if (f.life > 0f) {
             val sp = f.sprite
             if (sp != null) s.blitC(sp, f.x, f.y)
@@ -301,30 +336,32 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun team(s: PxScreen, phase: RpgEngine.Phase) {
         val st = engine.state
         val walking = phase == RpgEngine.Phase.WALK
-        val step = (time * 8f).toInt() and 3
         // Du fond vers le héros : le plus proche se dessine en dernier, par-dessus.
         for (k in LINE.indices.reversed()) {
             val a = LINE[k]
             if (st.allies[a] <= 0) continue
-            val frames = art.ally(a)
-            val acting = phase == RpgEngine.Phase.FIGHT && engine.sinceAlly[a] < .22f
-            val sp = if (acting) frames[2] else if (walking && (step + k) and 3 >= 2) frames[1] else frames[0]
+            val look = art.ally(a)
+            val since = engine.sinceAlly[a]
             var x = allyX[a]
-            if (acting && RpgAlly.ALL[a].melee) x += 5
-            // Un compagnon en robe n'a qu'une image de marche : il se dandine.
-            val bob = if (walking && frames[0] === frames[1] && (step + k) and 1 == 1) 1 else 0
+            val anim: PxAnim; val sp: PxSprite
+            if (phase == RpgEngine.Phase.FIGHT && since < ACT_TIME) {
+                anim = look.act; sp = anim.once(since / ACT_TIME)
+                if (RpgAlly.ALL[a].melee) x += 4
+            } else if (walking) { anim = look.run; sp = anim.at(time + k * .13f, 12f) }
+            else { anim = look.idle; sp = anim.at(time + k * .21f, look.idleFps) }
             s.shade(x - 7, ground + 1, 14, 2, PxPal.MAROON, 2)
-            s.blit(sp, x - frames[0].w / 2, ground + 1 - sp.h - bob)
+            anim.put(s, sp, x, ground + 1)
         }
         for (p in st.pets.indices) {
             if (st.pets[p] <= 0) continue
-            val frames = art.pet(p)
+            val anim = art.pet(p)
             val lift = RpgArt.PET_LIFT[p]
-            val sp = frames[if ((time * 4f).toInt() + p and 1 == 0) 0 else 1]
+            // Deux images seulement : un battement lent. Au combat, celui qui trotte piétine doucement.
+            val fps = if (anim.frames.size <= 2) 5f else if (lift > 0 || walking) 10f else 3f
             val x = petX[p]
-            val up = if (lift > 0) lift + (sin(time * 4f + p) * 2f).roundToInt() else if (walking && (step + p) and 1 == 1) 1 else 0
+            val up = if (lift > 0) lift + (sin(time * 4f + p) * 2f).roundToInt() else 0
             if (lift == 0) s.shade(x - 6, ground + 1, 12, 2, PxPal.MAROON, 2)
-            s.blit(sp, x - sp.w / 2, ground + 1 - sp.h - up)
+            anim.put(s, anim.at(time + p * .17f, fps), x, ground + 1 - up)
         }
     }
 
@@ -332,45 +369,35 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val strike = engine.sinceHeroStrike
         var x = heroX
         var flash = 0
-        if (phase == RpgEngine.Phase.FIGHT) {
-            if (strike < .15f) x += 3
-            if (engine.sinceFoeStrike < .1f) { flash = PxPal.WHITE; x -= 2 }
-        }
+        if (phase == RpgEngine.Phase.FIGHT && engine.sinceFoeStrike < .1f) { flash = PxPal.WHITE; x -= 2 }
         if (levelGlow > .7f && (levelGlow * 20).toInt() and 1 == 0) flash = PxPal.YELLOW
         if (phase == RpgEngine.Phase.DOWN) {
-            // À terre : il clignote avant de se relever.
+            // À terre : il se recroqueville sous sa cape et clignote avant de se relever.
             if (engine.phaseTime < RpgEngine.DOWN_TIME - .5f || (engine.phaseTime * 12).toInt() and 1 == 0)
-                HeroPainter.draw(s, look, x, ground, 2, 0, 5, 0, 0, 0, down = true)
+                look.hurt.put(s, look.hurt.frames[look.hurt.frames.size - 1], x, ground + 1)
         } else {
-            val walking = phase == RpgEngine.Phase.WALK
-            val step = (time * 8f).toInt() and 3
-            val legs = if (walking) WALK[step] else 0
-            val bob = if (walking && step and 1 == 1) 1 else 0
-            var weapon = 1; var hx = 0; var hy = 0
-            if (phase == RpgEngine.Phase.FIGHT) when {
-                strike < .05f -> { weapon = 3; hx = 3 }
-                strike < .11f -> { weapon = 5; hx = 5; hy = 3 }
-                strike < .2f -> { weapon = 6; hx = 4; hy = 5 }
-                strike < .28f -> { weapon = 3; hx = 2; hy = 1 }
+            val anim: PxAnim; val sp: PxSprite
+            when {
+                phase == RpgEngine.Phase.WALK -> { anim = look.run; sp = anim.at(time, 16f) }
+                // Le coup : il se fend, l'épée tendue, puis revient en garde.
+                phase == RpgEngine.Phase.FIGHT && strike < SLASH_TIME -> {
+                    anim = look.slash; sp = anim.frames[1 + (strike / SLASH_TIME * (anim.frames.size - 1)).toInt().coerceAtMost(anim.frames.size - 2)]
+                }
+                phase == RpgEngine.Phase.FIGHT && engine.sinceFoeStrike < .2f -> { anim = look.hurt; sp = anim.frames[1] }
+                else -> { anim = look.idle; sp = anim.at(time, 6f) }
             }
             s.shade(x - 8, ground + 1, 16, 2, PxPal.MAROON, 2)
-            HeroPainter.draw(s, look, x, ground, legs, bob, weapon, hx, hy, flash)
-            if (phase == RpgEngine.Phase.FIGHT && strike < .1f) {
-                // Le coup : un croissant blanc devant le héros.
-                val cx = x + 23; val cy = ground - 16
-                s.line(cx - 2, cy - 9, cx + 3, cy - 3, PxPal.WHITE); s.line(cx + 3, cy - 3, cx + 3, cy + 4, PxPal.WHITE)
-                s.line(cx + 3, cy + 4, cx - 2, cy + 9, PxPal.CREAM)
-            }
+            anim.put(s, sp, x, ground + 1, flash)
         }
-        if (phase != RpgEngine.Phase.DOWN) bar(s, x - 11, ground - 42, 22, (engine.heroHp / engine.stats.hp).toFloat(), PxPal.GREEN)
+        if (phase != RpgEngine.Phase.DOWN) bar(s, x - 11, ground - 46, 22, (engine.heroHp / engine.stats.hp).toFloat(), PxPal.GREEN)
         // Le bouclier du pouvoir Barrière : une bulle autour du héros, et sa jauge sur la barre de vie.
         if (phase == RpgEngine.Phase.FIGHT && engine.barrier > 0.0) {
-            s.ring(x.toFloat(), ground - 18f, 21f, PxPal.CYAN, dotted = (time * 6f).toInt() and 1 == 0)
+            s.ring(x.toFloat(), ground - 19f, 24f, PxPal.CYAN, dotted = (time * 6f).toInt() and 1 == 0)
             val full = engine.stats.hp * engine.stats.power(RpgPower.BARRIER)
-            if (full > 0.0) s.rect(x - 11, ground - 44, (22 * (engine.barrier / full)).toInt().coerceIn(1, 22), 1, PxPal.CYAN)
+            if (full > 0.0) s.rect(x - 11, ground - 48, (22 * (engine.barrier / full)).toInt().coerceIn(1, 22), 1, PxPal.CYAN)
         }
         if (levelGlow > 0f) {
-            val y = ground - 52 - ((1f - levelGlow) * 10f).roundToInt()
+            val y = ground - 58 - ((1f - levelGlow) * 10f).roundToInt()
             s.blit(art.sprite("level"), x - 12, y)
             s.text(font, engine.state.level.toString(), x - 5, y - 1, PxPal.YELLOW, 0, 1, PxPal.BLACK)
         }
@@ -461,170 +488,109 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         const val MAP = 2
         const val TEAM = 3
         const val FEATS = 4
-        /** Écart le plus large entre deux membres de l'équipe, en pixels du jeu ; ils se serrent si la bande est étroite. */
-        private const val MAX_GAP = 30
-        /** Les compagnons du plus proche du héros au plus éloigné : ceux qui frappent au contact, puis les autres. */
-        private val LINE = intArrayOf(RpgAlly.SQUIRE.ordinal, RpgAlly.BERSERKER.ordinal, RpgAlly.THIEF.ordinal,
-            RpgAlly.ARCHER.ordinal, RpgAlly.MAGE.ordinal, RpgAlly.PRIEST.ordinal)
+        /** Le jour entre deux voisins de la file (leurs dessins ont déjà une marge), et la place laissée derrière le héros pour sa cape. */
+        private const val GAP = 0
+        private const val BEHIND = 24
+        /** Où se tient le héros, en part de la largeur. */
+        private const val HERO_AT = .7f
+        /** La place gardée à droite du héros pour le monstre, même sur un écran étroit (le plus gros boss fait 100 pixels). */
+        private const val FOE_ROOM = 130
+        /**
+         * La file au sol, du plus proche du héros au plus éloigné. Un nombre positif est un compagnon (son rang dans
+         * RpgAlly), un nombre négatif un familier qui trotte (moins son rang dans RpgPet, moins un).
+         */
+        private val FILE = intArrayOf(RpgAlly.SQUIRE.ordinal, -RpgPet.SLIMELET.ordinal - 1, RpgAlly.THIEF.ordinal,
+            -RpgPet.FOX.ordinal - 1, RpgAlly.ARCHER.ordinal, -RpgPet.SCARAB.ordinal - 1, RpgAlly.MAGE.ordinal,
+            RpgAlly.PRIEST.ordinal, RpgAlly.BERSERKER.ordinal)
+        /** Quel familier volant plane au-dessus de chaque familier (rang dans RpgPet), ou -1 : le corbeau sur le loup, le diablotin sur le lézard. */
+        private val PERCH = intArrayOf(-1, RpgPet.BAT.ordinal, -1, RpgPet.DRAGONET.ordinal, -1, -1)
+        /** Les compagnons dans le même ordre : c'est celui où ils se dessinent, du fond vers le héros. */
+        private val LINE = intArrayOf(RpgAlly.SQUIRE.ordinal, RpgAlly.THIEF.ordinal, RpgAlly.ARCHER.ordinal,
+            RpgAlly.MAGE.ordinal, RpgAlly.PRIEST.ordinal, RpgAlly.BERSERKER.ordinal)
         private const val SPEED = 80f
-        private val WALK = intArrayOf(1, 2, 3, 2)
+        /** Durée du coup d'épée du héros et de l'action d'un compagnon, en secondes. */
+        private const val SLASH_TIME = .34f
+        private const val ACT_TIME = .4f
+        /** À partir de cette hauteur, un monstre vole : il ondule et n'a pas d'ombre au sol. */
+        private const val FLY = 20
+        /** La hauteur des compteurs du coin droit : la barre de vie du monstre, qui se bat dessous, ne monte pas plus haut. */
+        private const val HUD = 27
     }
 }
 
 /**
- * Le décor d'un monde : ciel, reliefs, arbres, chemin, météo. La bande le fait défiler ; la carte des mondes
- * en tire une image fixe pour chacune de ses tuiles.
+ * Le décor d'un monde : des bandes du pack qui se répètent et défilent chacune à sa vitesse, des éléments posés
+ * de loin en loin, un chemin, la météo. La bande le fait défiler ; la carte des mondes en tire une image fixe
+ * pour chacune de ses tuiles. Les bandes sont calées sur le bas : une bande d'écran plus haute montre plus de ciel.
  */
 class RpgBackdrop(private val art: RpgArt) {
-    private val far = IntArray(256) { (9 + 6 * sin(it * 6.2831855f / 256f * 2f) + 4 * sin(it * 6.2831855f / 256f * 5f + 1f)).roundToInt() }
-    private val near = IntArray(256) { (5 + 3 * sin(it * 6.2831855f / 256f * 3f + 2f) + 2 * sin(it * 6.2831855f / 256f * 7f)).roundToInt() }
-    private val trees = intArrayOf(20, 0, 95, 1, 150, 2, 215, 1, 262, 3, 330, 0, 410, 1, 470, 2)
-    private val props = intArrayOf(8, 0, 40, 4, 66, 1, 90, 5, 121, 3, 150, 4, 170, 2, 205, 0, 236, 5, 260, 4, 298, 1, 331, 3, 360, 5, 392, 2, 430, 4, 470, 0, 500, 5)
-
     /** Peint le monde [world] sur [w] × [h] pixels, le sol à [ground] ; [scroll] le fait défiler, [time] anime la météo. */
     fun draw(s: PxScreen, world: Int, w: Int, h: Int, ground: Int, scroll: Float, time: Float) {
         val look = RpgArt.WORLDS[world]
-        val horizon = ground
-        val low = PxPal.of(look.skyLow)
-        s.rect(0, 0, w, horizon, PxPal.of(look.skyTop))
-        val band = (horizon * .44f).toInt()
-        s.shade(0, band, w, 3, low, 2)
-        s.rect(0, band + 3, w, horizon - band - 3, low)
-        if (look.sun) s.disc(w * .62f, band - 4f, 7f, PxPal.CREAM)
-        if (look.clouds) {
-            val cloud = art.sprite("cloud", 2)
-            for (i in 0 until 3) {
-                val span = w + 80
-                val x = ((i * 137 + 30 - (scroll * .08f + time * 2f)).toInt() % span + span) % span - 40
-                s.blit(cloud, x, 6 + i * 9 % 16)
+        // Les bandes ont été découpées pour un chemin de douze pixels sous le bord du sol.
+        val bottom = ground + 12
+        // Au-dessus de la plus haute bande, le ciel continue de la couleur de son premier pixel.
+        s.rect(0, 0, w, h, art.anim(look.layers[0].name).frames[0].px[0])
+        for (i in look.layers.indices) {
+            props(s, look, i, w, bottom, scroll)
+            val layer = look.layers[i]
+            val a = art.anim(layer.name)
+            val sp = a.frames[0]
+            val shift = (scroll * layer.speed + time * layer.drift).toInt()
+            var x = -(((shift % sp.w) + sp.w) % sp.w)
+            val y = bottom - a.base - sp.h
+            while (x < w) { s.blit(sp, x, y); x += sp.w }
+        }
+        props(s, look, look.layers.size, w, bottom, scroll)
+        look.path?.let { c ->
+            s.rect(0, ground, w, h - ground, c[0])
+            s.rect(0, ground, w, 1, c[2])
+            s.rect(0, h - 3, w, 3, c[1])
+            val g = scroll.toInt()
+            for (k in 0 until 22) {
+                val x = ((k * 53 + 11 - g) % w + w) % w
+                s.rect(x, ground + 3 + k * 5 % 7, 2, 1, c[1])
             }
         }
-        val a = (scroll * .15f).toInt(); val b = (scroll * .35f).toInt()
-        val farColor = PxPal.of(look.far); val nearColor = PxPal.of(look.near)
-        if (look.landmark != RpgArt.NONE) landmark(s, look.landmark, horizon, w, scroll, time)
-        for (x in 0 until w) {
-            val hf = far[(x + a) and 255] + 8
-            s.rect(x, horizon - hf, 1, hf, farColor)
-            // La glace a des sommets blancs.
-            if (look.weather == RpgArt.SNOW && hf > 16) s.rect(x, horizon - hf, 1, hf - 16, PxPal.WHITE)
-            val hn = near[(x + b) and 255] + 2
-            s.rect(x, horizon - hn, 1, hn, nearColor)
-            // La grotte a un plafond : les mêmes reliefs, pendus.
-            if (look.ceiling) { s.rect(x, 0, 1, far[(x + a + 90) and 255] / 2 + 3, farColor); s.rect(x, 0, 1, near[(x + b + 40) and 255] / 2, nearColor) }
-        }
-        val period = 512
-        val t = (scroll * .55f).toInt()
-        var i = 0
-        while (i < trees.size) {
-            val sp = art.sprite(look.trees[trees[i + 1] % look.trees.size], 2)
-            var x = ((trees[i] - t) % period + period) % period - 40
-            while (x < w) { s.blit(sp, x, horizon + 1 - sp.h); x += period }
-            i += 2
-        }
-        // Le chemin.
-        val dark = PxPal.of(look.pathDark)
-        s.rect(0, ground, w, 1, PxPal.of(look.edge))
-        s.rect(0, ground + 1, w, h - ground - 1, PxPal.of(look.path))
-        s.rect(0, h - 3, w, 3, dark)
-        val g = scroll.toInt()
-        i = 0
-        while (i < props.size) {
-            val name = look.props[props[i + 1] % look.props.size]
-            val sp = art.sprite(name, if (name in BIG_PROPS) 2 else 1)
-            var x = ((props[i] - g) % period + period) % period - 30
-            while (x < w) { s.blit(sp, x, ground + 1 - sp.h); x += period }
-            i += 2
-        }
-        for (k in 0 until 14) {
-            val x = ((k * 53 + 11 - g) % w + w) % w
-            s.px(x, ground + 4 + k * 5 % 6, dark); s.px(x + 1, ground + 4 + k * 5 % 6, dark)
-        }
         when (look.weather) {
-            RpgArt.SNOW -> for (k in 0 until 26) {
+            RpgArt.SNOW -> for (k in 0 until 30) {
                 val x = ((k * 37 + time * (6f + k % 3 * 5f) + scroll * .2f).toInt() % w + w) % w
-                val y = (k * 53 + (time * (12f + k % 5 * 4f)).toInt()) % horizon
+                val y = (k * 53 + (time * (12f + k % 5 * 4f)).toInt()) % ground
                 s.px(w - 1 - x, y, PxPal.WHITE)
             }
             RpgArt.EMBERS -> for (k in 0 until 18) {
                 val x = ((k * 41 - scroll * .3f + sin(time * 2f + k) * 3f).toInt() % w + w) % w
-                val y = horizon - 1 - (k * 29 + (time * (9f + k % 4 * 5f)).toInt()) % horizon
+                val y = ground - 1 - (k * 29 + (time * (9f + k % 4 * 5f)).toInt()) % ground
                 s.px(x, y, if (k % 3 == 0) PxPal.YELLOW else PxPal.ORANGE)
             }
         }
     }
 
-    /** Un grand repère au loin, qui glisse à peine : la pyramide du Désert, le volcan. */
-    private fun landmark(s: PxScreen, kind: Int, horizon: Int, w: Int, scroll: Float, time: Float) {
-        val span = w + 160
-        val cx = (((w * .7f).toInt() - (scroll * .06f).toInt()) % span + span) % span - 80
-        if (kind == RpgArt.PYRAMID) {
-            val size = 26
-            for (dy in 0 until size) {
-                s.rect(cx - dy, horizon - 8 - size + dy, dy, 1, PxPal.of('r'))
-                s.rect(cx, horizon - 8 - size + dy, dy, 1, PxPal.of('s'))
+    /** Les éléments à dessiner juste avant la bande [index] : l'arbre de la Prairie, les cristaux de la Grotte. */
+    private fun props(s: PxScreen, look: RpgArt.WorldLook, index: Int, w: Int, bottom: Int, scroll: Float) {
+        for (p in look.props) {
+            if (p.before != index) continue
+            val g = (scroll * p.speed).toInt()
+            for (k in p.at.indices) {
+                val a = art.anim(p.names[k % p.names.size])
+                val sp = a.frames[0]
+                var x = ((p.at[k] - g) % p.period + p.period) % p.period - p.margin
+                while (x < w) { s.blit(sp, x, bottom - a.base - sp.h); x += p.period }
             }
-        } else {
-            val size = 34
-            for (dy in 0 until size) {
-                val half = 5 + dy
-                s.rect(cx - half, horizon - 8 - size + dy, half * 2, 1, PxPal.BLACK)
-                if (dy < 12) s.rect(cx - 2 + dy % 3, horizon - 8 - size + dy, 3, 1, if (dy < 5) PxPal.YELLOW else PxPal.ORANGE)
-            }
-            val puff = (time * 3f).toInt() % 6
-            s.disc(cx + 2f + puff, horizon - 12f - size - puff * 2, 3f + puff * .4f, PxPal.SLATE)
-            s.disc(cx - 3f, horizon - 10f - size, 3f, PxPal.STEEL)
         }
-    }
-
-    private companion object {
-        /** Les éléments de décor dessinés petit, à doubler ; les autres (fleurs, herbes) restent à leur taille. */
-        private val BIG_PROPS = setOf("bush", "rock", "stump", "stalagmite", "crystal", "saguaro", "lavarock", "drift")
     }
 }
 
-/** Assemble le héros : jambes, torse, tête, puis l'arme et la main qui la tient. */
+/** Le héros hors de la bande : debout dans un paysage, ou seul pour sa fiche. */
 object HeroPainter {
-    /**
-     * ([x], [ground]) : entre ses pieds, sur le sol. [legs] : 0 debout, 1 à 3 la marche. [weapon] : orientation
-     * de l'arme (0 = pointe en haut, sens horaire). ([handX], [handY]) déplace la main qui frappe.
-     */
-    fun draw(s: PxScreen, look: RpgArt.HeroLook, x: Int, ground: Int, legs: Int, bob: Int, weapon: Int,
-             handX: Int, handY: Int, flash: Int, down: Boolean = false) {
-        if (down) {
-            // À terre : le héros est assis, tête basse, l'arme posée devant lui.
-            val l = look.legs[2]
-            s.blit(l, x - l.w / 2, ground + 1 - l.h, flash)
-            s.blit(look.body, x - look.body.w / 2 - 1, ground - 6 - look.body.h + 6, flash)
-            s.blit(look.head, x - look.head.w / 2 + 2, ground - 16 - look.head.h + 8, flash)
-            look.weapon?.let { s.blitC(it[4], x + 16f, ground - 2f, flash) }
-            return
-        }
-        val l = look.legs[legs]
-        s.blit(l, x - 9, ground + 1 - l.h, flash)
-        val bodyTop = ground - 9 - look.body.h + 3 + bob
-        s.blit(look.body, x - look.body.w / 2, bodyTop, flash)
-        val headBottom = bodyTop + 4
-        s.blit(look.head, x - look.head.w / 2 + 1, headBottom - look.head.h, flash)
-        // Le bouclier, tenu de l'autre bras, devant le torse.
-        look.shield?.let { s.blit(it, x - 10, bodyTop + 5, flash) }
-        val hx = x + 8 + handX; val hy = bodyTop + 9 + handY
-        // Le bras : de l'épaule à la main, de la couleur du torse.
-        val ax = x + 3; val ay = bodyTop + 6
-        if (flash == 0) {
-            for (d in ARM) s.line(ax + d[0], ay + d[1], hx + d[0], hy + d[1], PxPal.BLACK)
-            s.line(ax, ay, hx, hy, look.sleeve); s.line(ax, ay + 1, hx, hy + 1, look.sleeve)
-        }
-        look.weapon?.let { s.blitC(it[weapon], hx.toFloat(), hy.toFloat(), flash) }
-        s.blit(look.hand, hx - 2, hy - 2, flash)
-    }
-
-    private val ARM = arrayOf(intArrayOf(0, -1), intArrayOf(0, 2), intArrayOf(-1, 0), intArrayOf(1, 1))
+    /** Debout, ([x], [ground]) entre ses pieds, sur le sol. */
+    fun stand(s: PxScreen, look: RpgArt.HeroLook, x: Int, ground: Int) = look.idle.put(s, look.idle.frames[0], x, ground + 1)
 
     /** Le héros debout, seul sur fond transparent : pour sa fiche. */
     fun portrait(look: RpgArt.HeroLook): PxSprite {
         val s = PxScreen(48, 64)
         s.clear(0)
-        draw(s, look, 20, 60, 0, 0, 1, 0, 0, 0)
+        stand(s, look, 24, 60)
         return PxSprite(48, 64, s.buf.copyOf(48 * 64))
     }
 }

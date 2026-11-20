@@ -69,10 +69,11 @@ internal class RpgTile(context: Context, private val ui: RpgUi) : View(context) 
         canvas.drawRoundRect(box, radius, radius, paint)
         if (it == null) return
         bitmap?.let { b ->
-            val room = (width * .62f).toInt()
-            val k = minOf(room / b.width, room / b.height).coerceAtLeast(1)
-            val left = (width - b.width * k) / 2; val top = (height - b.height * k) / 2
-            src.set(0, 0, b.width, b.height); dst.set(left, top, left + b.width * k, top + b.height * k)
+            // L'icône remplit sa case : les grandes icônes du pack d'objets s'agrandissent par demi-crans.
+            val k = pixelScale(width * .8f / maxOf(b.width, b.height), maxOf(b.width, b.height))
+            val bw = (b.width * k).toInt(); val bh = (b.height * k).toInt()
+            val left = (width - bw) / 2; val top = (height - bh) / 2
+            src.set(0, 0, b.width, b.height); dst.set(left, top, left + bw, top + bh)
             canvas.drawBitmap(b, src, dst, pixel)
         }
         paint.style = Paint.Style.FILL

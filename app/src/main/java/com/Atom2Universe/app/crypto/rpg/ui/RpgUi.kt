@@ -37,12 +37,24 @@ class RpgPixelView(context: Context, sprite: PxSprite?) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val b = bitmap ?: return
-        val k = minOf(width / b.width, height / b.height).coerceAtLeast(1)
+        val k = pixelScale(minOf(width.toFloat() / b.width, height.toFloat() / b.height), maxOf(b.width, b.height))
+        val bw = (b.width * k).toInt(); val bh = (b.height * k).toInt()
         src.set(0, 0, b.width, b.height)
-        val left = (width - b.width * k) / 2; val top = (height - b.height * k) / 2
-        dst.set(left, top, left + b.width * k, top + b.height * k)
+        val left = (width - bw) / 2; val top = (height - bh) / 2
+        dst.set(left, top, left + bw, top + bh)
         canvas.drawBitmap(b, src, dst, paint)
     }
+}
+
+/**
+ * L'agrandissement d'un dessin de [size] pixels quand la place permettrait [exact] fois sa taille. Un petit
+ * dessin garde un agrandissement entier, pour des pixels bien carrés. Une grande icône (celles du pack d'objets,
+ * une soixantaine de pixels) avance par demi-crans pour remplir sa case, et rétrécit si la case est plus petite qu'elle.
+ */
+internal fun pixelScale(exact: Float, size: Int): Float = when {
+    size < 40 -> kotlin.math.floor(exact).coerceAtLeast(1f)
+    exact >= 1f -> kotlin.math.floor(exact * 2f) / 2f
+    else -> exact
 }
 
 /** Une page du panneau de l'Aventure (héros, taverne, mondes). */

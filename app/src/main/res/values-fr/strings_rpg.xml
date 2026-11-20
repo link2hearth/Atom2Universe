@@ -6,6 +6,7 @@
     <string name="crypto_banner_toggle_rpg_label">Afficher le toggle Aventure</string>
     <string name="rpg_band_opacity">Opacité de la bande</string>
     <string name="rpg_band_height">Hauteur de la bande</string>
+    <string name="rpg_band_retro">Couleurs rétro</string>
     <string name="rpg_band_bottom">Bande en bas</string>
 
     <!-- Nombres courts : 1,2k, 34M… -->
@@ -73,13 +74,13 @@
     <string name="rpg_train">Entraîner</string>
     <string name="rpg_feed">Nourrir</string>
     <string-array name="rpg_allies">
-        <item>Écuyer</item><item>Archère</item><item>Mage</item><item>Prêtresse</item><item>Voleur</item><item>Berserker</item>
+        <item>Bretteuse</item><item>Fusilier</item><item>Porte-lanterne</item><item>Danseuse</item><item>Lapin</item><item>Loup-garou</item>
     </string-array>
     <string-array name="rpg_ally_roles">
-        <item>Coups d\'épée</item><item>Flèches rapides</item><item>Sorts puissants</item><item>Soigne le héros</item><item>Coups vifs, plus d\'or</item><item>Grands coups de hache</item>
+        <item>Coups d\'épée</item><item>Tirs rapides</item><item>Sorts puissants</item><item>Soigne le héros</item><item>Coups vifs, plus d\'or</item><item>Grands coups de griffes</item>
     </string-array>
     <string-array name="rpg_pets">
-        <item>Mini-slime</item><item>Renard</item><item>Chauve-souris</item><item>Scarabée</item><item>Pingouin</item><item>Dragonnet</item>
+        <item>Champignon</item><item>Loup</item><item>Corbeau</item><item>Lézard</item><item>Oiseau blanc</item><item>Diablotin</item>
     </string-array>
     <string name="rpg_help_symbol">\?</string>
     <string name="rpg_close_symbol">✕</string>

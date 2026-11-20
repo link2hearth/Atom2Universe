@@ -88,7 +88,7 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
         for (ally in RpgAlly.ALL) {
             val level = s.allies[ally.ordinal]
             val open = s.unlocked(ally.world)
-            val picture = if (open) art.ally(ally.ordinal)[0] else art.sprite("lock", 2)
+            val picture = if (open) art.ally(ally.ordinal).idle.frames[0] else art.sprite("lock", 2)
             // Fermé : le monde qui l'ouvre, à la place de ce qu'il fait.
             val subtitle = if (open) roles[ally.ordinal] else worlds[ally.world]
             row(picture, allyNames[ally.ordinal], if (level > 0) activity.getString(R.string.rpg_item_level, level) else null,
@@ -118,7 +118,7 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
             val bonus = activity.getString(R.string.rpg_bonus_line,
                 String.format(Locale.getDefault(), "%.1f", RpgRules.petBonus(pet, level.coerceAtLeast(1))), stats[pet.stat.ordinal])
             val subtitle = if (found) bonus else activity.getString(R.string.rpg_join2, worlds[pet.ordinal], bonus)
-            row(if (found) art.pet(pet.ordinal)[0] else art.sprite("lock", 2), petNames[pet.ordinal],
+            row(if (found) art.pet(pet.ordinal).frames[0] else art.sprite("lock", 2), petNames[pet.ordinal],
                 if (found) activity.getString(R.string.rpg_item_level, level) else null, subtitle,
                 false, !found) { actions ->
                 if (!found) return@row

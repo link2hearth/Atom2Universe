@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewOutlineProvider
 import com.Atom2Universe.app.R
+import com.Atom2Universe.app.crypto.MainClickerPreferences
 import com.Atom2Universe.app.crypto.clicker.NeutrinoRepository
 import com.Atom2Universe.app.crypto.clicker.NeutrinoRewards
 import com.Atom2Universe.app.crypto.rpg.engine.RpgCodec
@@ -37,9 +38,14 @@ object RpgGame {
         RpgEngine(RpgCodec.read(text)).also { engine = it }
     }
 
-    fun art(context: Context): RpgArt = art
-        ?: RpgArt(RpgArt.SHEETS.map { "rpg/$it.txt" }.joinToString("\n\n") { name ->
-            context.assets.open(name).bufferedReader().use { it.readText() } }).also { art = it }
+    fun art(context: Context): RpgArt = art ?: run {
+        fun read(names: List<String>) = names.joinToString("\n\n") { name ->
+            context.assets.open("rpg/$name.txt").bufferedReader().use { it.readText() } }
+        RpgArt(read(RpgArt.SHEETS), read(RpgArt.PACKS), MainClickerPreferences.isRpgRetro(context)).also { art = it }
+    }
+
+    /** Le réglage des couleurs a changé : les dessins seront relus à la prochaine demande. */
+    fun reloadArt() { art = null }
 
     fun format(context: Context): RpgFormat =
         RpgFormat(context.resources.getStringArray(R.array.rpg_suffixes), context.getString(R.string.rpg_decimal).firstOrNull() ?: '.')
@@ -77,7 +83,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     private val presenter = PxPresenter()
     val engine: RpgEngine = RpgGame.engine(context)
-    private val scene = RpgScene(RpgGame.art(context), PxFont.load(context.assets), engine, RpgGame.format(context))
+    private var scene = RpgScene(RpgGame.art(context), PxFont.load(context.assets), engine, RpgGame.format(context))
     private var scale = 4
     private var running = false
     private var lastFrame = 0L
@@ -126,6 +132,16 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         NeutrinoRepository(context).addBalance(floors * NeutrinoRewards.RPG_NEW_FLOOR)
         // Tout de suite sur le disque : un étage payé ne doit pas l'être deux fois.
         RpgGame.save(context)
+    }
+
+    /** Les couleurs ont changé dans les réglages : la bande relit ses dessins et se redessine. */
+    fun reloadArt() {
+        RpgGame.reloadArt()
+        val report = scene.report; val clock = scene.reportClock
+        scene = RpgScene(RpgGame.art(context), PxFont.load(context.assets), engine, RpgGame.format(context))
+        scene.report = report; scene.reportClock = clock
+        if (width > 0 && height > 0) { scene.resize((width + scale - 1) / scale, (height + scale - 1) / scale); scene.frame(0f) }
+        invalidate()
     }
 
     /** Le sac ou l'équipement a changé dans la fiche. */
