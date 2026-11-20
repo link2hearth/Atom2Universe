@@ -21,6 +21,8 @@ class PaProgress(val levels: Int) {
     val stars = IntArray(levels)
     val best = IntArray(levels)
     var bestChain = 0
+    /** Le meilleur score du mode Sans fin. */
+    var endlessBest = 0
     var sound = true
     var music = true
     /** Cadence d'affichage en partie : 0 pour 60 images par seconde, 1 pour 120, 2 sans limite. */
@@ -28,8 +30,6 @@ class PaProgress(val levels: Int) {
     /** La raquette choisie : un rang de [PaPad]. */
     var paddle = 0
 
-    /** Un niveau s'ouvre quand le précédent est fini. */
-    fun open(level: Int) = level == 0 || stars[level - 1] > 0
     val cleared: Int get() = stars.count { it > 0 }
     val total: Int get() = best.sum()
 }
@@ -48,7 +48,34 @@ class PaApp(private val levels: List<PaLevel>, private val font: SfFont, private
     private var track = -2
     private var seed = (System.nanoTime() and 0xffff).toInt()
     private var current = 0
-    private var menuBg = IntArray(0); private var menuBgW = 0; private var menuBgH = 0
+    private var menuBg = IntArray(0); private var menuBgW = 0; private var menuBgH = 0; private var menuBgWorld = 0
+
+    /** Les mondes, dans l'ordre du fichier, et celui que l'accueil montre. */
+    /** Les mondes, puis le mode Sans fin (le « monde » 0), qui se choisit au même endroit. */
+    private val worlds = levels.map { it.world }.distinct() + 0
+    private var shown = 0
+    private val thumbs = arrayOfNulls<IntArray>(levels.size)
+
+    init {
+        // L'accueil s'ouvre sur le monde du premier niveau qui reste à finir.
+        val todo = levels.indices.firstOrNull { open(it) && progress.stars[it] == 0 } ?: 0
+        shown = worlds.indexOf(levels[todo].world).coerceAtLeast(0)
+    }
+
+    /** Chaque monde est ouvert d'emblée ; dans un monde, un niveau s'ouvre quand le précédent est fini. */
+    private fun open(level: Int) = level == 0 || levels[level].world != levels[level - 1].world || progress.stars[level - 1] > 0
+
+    private fun worldName(world: Int) = t(when (world) { 0 -> PaText.ENDLESS; 1 -> PaText.WORLD_1; 2 -> PaText.WORLD_2; else -> PaText.WORLD_3 })
+
+    // La grille des niveaux défile sous le doigt : son décalage, son élan, et jusqu'où elle peut aller.
+    private var scroll = 0f
+    private var scrollVel = 0f
+    private var scrollMax = 0f
+    private var scrolling = false
+    private var gridTop = 0
+    private var lastY = 0f; private var lastMove = 0f
+    /** Vrai tant que la grille doit encore se placer sur le premier niveau à finir. */
+    private var focus = true
 
     private var openMenu = 0
     private var overlay: (() -> Unit)? = null
@@ -96,19 +123,44 @@ class PaApp(private val levels: List<PaLevel>, private val font: SfFont, private
             Mode.PAUSE -> Unit
             else -> music(TRACK_HOME)
         }
+        // L'élan de la grille, une fois le doigt levé.
+        if (mode == Mode.HOME && !scrolling && abs(scrollVel) > 4f) {
+            scroll = (scroll + scrollVel * dt).coerceIn(0f, scrollMax)
+            scrollVel *= 1f - min(1f, 4f * dt)
+            if (scroll <= 0f || scroll >= scrollMax) scrollVel = 0f
+        }
     }
 
     private fun music(t: Int) { if (t != track) { track = t; host.music(t) } }
 
     private fun go(m: Mode) { mode = m; openMenu = 0; dragId = -1; tapId = -1 }
 
+    /** Lance un niveau, ou le mode Sans fin si [level] vaut [ENDLESS]. */
     private fun start(level: Int) {
-        current = level.coerceIn(0, levels.size - 1)
-        world = PaWorld(levels[current], font, host, seed++ * 7919 + current, PaPad.entries[progress.paddle.coerceIn(0, PaPad.entries.size - 1)])
+        val pad = PaPad.entries[progress.paddle.coerceIn(0, PaPad.entries.size - 1)]
+        if (level < 0) {
+            current = ENDLESS
+            shown = worlds.size - 1
+            world = PaWorld(ENDLESS_LEVEL, font, host, seed++ * 7919, pad)
+        } else {
+            current = level.coerceIn(0, levels.size - 1)
+            shown = worlds.indexOf(levels[current].world).coerceAtLeast(0)
+            world = PaWorld(levels[current], font, host, seed++ * 7919 + current, pad)
+        }
         go(Mode.PLAY)
     }
 
     private fun finish(wd: PaWorld) {
+        if (wd.endless) {
+            endStars = 0; endScore = wd.score
+            endBest = wd.score > progress.endlessBest
+            progress.endlessBest = max(progress.endlessBest, wd.score)
+            progress.bestChain = max(progress.bestChain, wd.bestChain)
+            host.save(progress)
+            music(if (endBest) TRACK_CLEAR else TRACK_FAIL)
+            go(Mode.RESULT)
+            return
+        }
         endStars = wd.stars; endScore = wd.score
         endBest = endStars > 0 && wd.score > progress.best[current]
         if (endStars > 0) {
@@ -121,7 +173,7 @@ class PaApp(private val levels: List<PaLevel>, private val font: SfFont, private
         go(Mode.RESULT)
     }
 
-    private fun toHome() { world = null; go(Mode.HOME) }
+    private fun toHome() { world = null; focus = true; go(Mode.HOME) }
 
     /** Bouton retour du système. */
     fun onBack() {
@@ -144,10 +196,22 @@ class PaApp(private val levels: List<PaLevel>, private val font: SfFont, private
         if (mode == Mode.PLAY) {
             if (x > w - 34 && y < Pa.HUD + 8) { pause(); host.sfx(PaSfx.UI); return }
             if (dragId == -1) { dragId = id; dragX = x }
-        } else { tapId = id; tapX = x; tapY = y }
+        } else { tapId = id; tapX = x; tapY = y; scrolling = false; scrollVel = 0f }
     }
 
     fun pointerMove(id: Int, x: Float, y: Float) {
+        if (mode == Mode.HOME) {
+            // Glisser dans la grille la fait défiler ; un appui sans glisser reste un appui.
+            if (id != tapId || openMenu != 0) return
+            if (!scrolling && abs(y - tapY) > 8f && tapY >= gridTop) { scrolling = true; lastY = y; lastMove = clock }
+            if (scrolling) {
+                val d = lastY - y
+                scroll = (scroll + d).coerceIn(0f, scrollMax)
+                scrollVel = d / max(.004f, clock - lastMove)
+                lastY = y; lastMove = clock
+            }
+            return
+        }
         if (mode != Mode.PLAY || id != dragId) return
         world?.let { it.padTarget += (x - dragX) * DRAG_GAIN }
         dragX = x
@@ -162,6 +226,7 @@ class PaApp(private val levels: List<PaLevel>, private val font: SfFont, private
         }
         if (id != tapId) return
         tapId = -1
+        if (scrolling) { scrolling = false; return }
         if (mode == Mode.PLAY) return
         if (abs(x - tapX) > 16f || abs(y - tapY) > 16f) return
         // Le dernier bouton dessiné est au-dessus : c'est lui qui prend l'appui (liste déroulante).
@@ -261,9 +326,10 @@ class PaApp(private val levels: List<PaLevel>, private val font: SfFont, private
         }
     }
 
-    /** Le fond des menus : le carrelage du monde carré. */
+    /** Le fond des menus : celui du monde que l'accueil montre. */
     private fun backdrop(s: SfScreen) {
-        if (menuBgW != w || menuBgH != h) { menuBg = PaArt.tiles(w, h); menuBgW = w; menuBgH = h }
+        val world = worlds[shown]
+        if (menuBgW != w || menuBgH != h || menuBgWorld != world) { menuBg = PaArt.backdrop(world, w, h); menuBgW = w; menuBgH = h; menuBgWorld = world }
         System.arraycopy(menuBg, 0, s.buf, 0, w * h)
     }
 
@@ -277,32 +343,81 @@ class PaApp(private val levels: List<PaLevel>, private val font: SfFont, private
 
     private fun drawHome(s: SfScreen) {
         backdrop(s)
-        button(s, "◀", 12, 12) { host.exit() }
-        val bw = button(s, "?", w - 12, 12, align = 2) { go(Mode.HELP) }
-        gearButton(s, w - 12 - bw - 6, 12) { go(Mode.OPTIONS) }
         val tall = h >= 520
-        if (tall) logo(s, t(PaText.TITLE), w / 2, 52, if (font.width(font.prepare(t(PaText.TITLE))) * 5 <= w - 24) 5 else 4, "kkjjiih")
         // Le monde et ses niveaux : une tuile par niveau, avec son dessin en miniature.
         val cols = 3; val tw = 104; val th = 92; val gap = 8
         val gw = cols * tw + (cols - 1) * gap
         val gx = (w - gw) / 2
-        // La raquette se choisit d'abord, au-dessus des niveaux.
+        // La raquette se choisit d'abord, au-dessus des niveaux ; puis le monde ; dessous, ses niveaux.
         val py = if (tall) HOME_TOP else 38
-        var gy = py + 28
-        s.text(font, t(PaText.WORLD_1), gx, gy, SfPal.WHITE, 0, 2, SfPal.BLACK)
-        gy += HOME_GRID - 28
+        val gy = py + HOME_GRID
+        gridTop = gy
+        val world = worlds[shown]
+        val count = levels.count { it.world == world }
+        // La grille défile : elle est dessinée d'abord, et l'en-tête est reposé par-dessus ce qui dépasse.
+        scrollMax = max(0f, ((count + cols - 1) / cols * (th + gap) + 4 - (h - gy)).toFloat())
+        if (focus) {
+            // À l'ouverture, la grille se place sur le premier niveau qui reste à finir.
+            focus = false
+            var k = -1; var todo = 0
+            for ((i, level) in levels.withIndex()) { if (level.world != world) continue; k++; if (open(i) && progress.stars[i] == 0) { todo = k; break } }
+            scroll = ((todo / cols - 1) * (th + gap)).toFloat()
+        }
+        scroll = scroll.coerceIn(0f, scrollMax)
+        val off = scroll.toInt()
+        if (world == 0) endlessTile(s, gx, gy, gw)
+        var k = -1
         for ((i, level) in levels.withIndex()) {
-            val x = gx + (i % cols) * (tw + gap); val y = gy + (i / cols) * (th + gap)
-            if (y + th > h) break
-            val open = progress.open(i)
+            if (level.world != world) continue
+            k++
+            val x = gx + (k % cols) * (tw + gap); val y = gy + (k / cols) * (th + gap) - off
+            if (y + th <= gy || y >= h) continue
+            val open = open(i)
             panel(s, x, y, tw, th, if (open) SfPal.STEEL else SfPal.SLATE)
             s.text(font, t(PaText.LEVEL, level.world, level.number), x + 8, y + th - 15, if (open) SfPal.WHITE else SfPal.STEEL)
             if (!open) continue
-            thumbnail(s, level, x + 7, y + 8)
+            thumbnail(s, i, x + 7, y + 8)
             starRow(s, progress.stars[i], x + tw - 8 - starRowWidth(1), y + th - 15)
-            buttons.add(Btn(x, y, tw, th) { host.sfx(PaSfx.UI); start(i) })
+            // Seule la partie visible de la tuile prend l'appui.
+            val top = max(y, gy)
+            buttons.add(Btn(x, top, tw, y + th - top) { host.sfx(PaSfx.UI); start(i) })
         }
+        // Un repère de défilement, le long de la grille.
+        if (scrollMax > 0f) {
+            val track = h - gy - 8; val bar = max(16, (track * (h - gy) / (h - gy + scrollMax)).toInt())
+            s.rect(gx + gw + 3, gy + 4, 2, track, SfPal.NAVY)
+            s.rect(gx + gw + 3, gy + 4 + ((track - bar) * scroll / scrollMax).toInt(), 2, bar, SfPal.STEEL)
+        }
+        // L'en-tête, reposé par-dessus les tuiles qui remontent.
+        System.arraycopy(menuBg, 0, s.buf, 0, w * min(gy, h))
+        button(s, "◀", 12, 12) { host.exit() }
+        val bw = button(s, "?", w - 12, 12, align = 2) { go(Mode.HELP) }
+        gearButton(s, w - 12 - bw - 6, 12) { go(Mode.OPTIONS) }
+        if (tall) logo(s, t(PaText.TITLE), w / 2, 52, if (font.width(font.prepare(t(PaText.TITLE))) * 5 <= w - 24) 5 else 4, "kkjjiih")
+        s.text(font, t(PaText.WORLD), gx, py + 31, SfPal.PALE, 0, 1, SfPal.BLACK)
+        dropdown(s, 6, worlds.map { worldName(it) }, shown, gx + gw, py + 25) { shown = it; scroll = 0f; scrollVel = 0f; focus = true }
         paddleChoice(s, gx, gx + gw, py)
+    }
+
+    /** Le mode Sans fin : une seule tuile, avec le record, et la partie au bout du doigt. */
+    private fun endlessTile(s: SfScreen, x: Int, y: Int, tw: Int) {
+        val th = 92
+        panel(s, x, y, tw, th, SfPal.STEEL)
+        // Trois bandes en miniature, qui défilent comme dans le jeu.
+        val slide = (clock * 10f).toInt()
+        for (b in 0..2) {
+            val by = y + 12 + b * 16
+            for (px in 0 until tw - 20) {
+                val u = Math.floorMod(if (b == 1) px + slide * (b + 2) / 2 else px - slide * (b + 2) / 2, 12 * 8)
+                if (u % 12 == 0) continue
+                val ramp = PaArt.RAMP[Math.floorMod(u / 12 + b * 3, 8)]
+                s.rect(x + 10 + px, by, 1, 6, ramp[2]); s.px(x + 10 + px, by, ramp[3]); s.px(x + 10 + px, by + 5, ramp[1])
+            }
+        }
+        s.text(font, t(PaText.BEST), x + 10, y + th - 22, SfPal.GREY)
+        s.text(font, t(PaText.NUMBER, progress.endlessBest), x + 10 + font.width(font.prepare(t(PaText.BEST))) + 8, y + th - 22, SfPal.WHITE)
+        button(s, "▶", x + tw - 10, y + th - 28, align = 2, primary = true) { start(ENDLESS) }
+        buttons.add(Btn(x, y, tw, th) { host.sfx(PaSfx.UI); start(ENDLESS) })
     }
 
     /** Le choix de la raquette : sa silhouette, et un bouton qui déroule les six formes. */
@@ -316,19 +431,33 @@ class PaApp(private val levels: List<PaLevel>, private val font: SfFont, private
         }
     }
 
-    /** Le niveau en petit : une brique = 6 × 3 pixels. */
-    private fun thumbnail(s: SfScreen, level: PaLevel, x: Int, y: Int) {
-        s.rect(x, y, Pa.COLS * 6, 60, SfPal.BLACK)
+    /** Le niveau en petit, au quart : dessiné une fois, puis recopié. */
+    private fun thumbnail(s: SfScreen, level: Int, x: Int, y: Int) {
+        val img = thumbs[level] ?: thumb(levels[level]).also { thumbs[level] = it }
+        for (r in 0 until THUMB_H) if (y + r in 0 until s.h) System.arraycopy(img, r * THUMB_W, s.buf, (y + r) * s.w + x, THUMB_W)
+    }
+
+    private fun thumb(level: PaLevel): IntArray {
+        val img = IntArray(THUMB_W * THUMB_H) { SfPal.BLACK }
+        fun color(ch: Char): Int { val ramp = PaArt.RAMP[PaCode.tint(ch)]; return if (PaCode.type(ch) == PaCode.HARD) ramp[1] else ramp[2] }
+        // La grille : une brique = 6 × 3 pixels, avec son joint.
         for ((r, row) in level.rows.withIndex()) {
-            if (r * 3 + 3 > 60) break
+            if (r * 3 + 6 > THUMB_H) break
             for ((c, ch) in row.withIndex()) {
-                val type = PaCode.type(ch)
-                if (type < 0) continue
-                val ramp = PaArt.RAMP[PaCode.tint(ch)]
-                val color = when (type) { PaCode.HARD -> ramp[1]; else -> ramp[2] }
-                s.rect(x + c * 6, y + 3 + r * 3, 5, 2, color)
+                if (PaCode.type(ch) < 0) continue
+                for (py in 0..1) for (px in 0..4) img[(3 + r * 3 + py) * THUMB_W + c * 6 + px] = color(ch)
             }
         }
+        // Les pièces posées librement, au cinquième (elles descendent plus bas que la grille) :
+        // chaque pixel de la vignette regarde le milieu de son carré de terrain.
+        val q = 5f; val ox = ((THUMB_W - Pa.FW / q) / 2f).toInt()
+        for (item in level.items) {
+            val sh = item.shape; val c = color(item.code)
+            val x0 = (sh.minX / q).toInt().coerceAtLeast(0); val x1 = (sh.maxX / q).toInt().coerceAtMost(THUMB_W - 1 - 2 * ox)
+            val y0 = ((sh.minY - THUMB_TOP) / q).toInt().coerceAtLeast(0); val y1 = ((sh.maxY - THUMB_TOP) / q).toInt().coerceAtMost(THUMB_H - 1)
+            for (py in y0..y1) for (px in x0..x1) if (sh.depth((px + .5f) * q, THUMB_TOP + (py + .5f) * q) >= -1f) img[py * THUMB_W + ox + px] = c
+        }
+        return img
     }
 
     private fun drawHelp(s: SfScreen) {
@@ -388,22 +517,24 @@ class PaApp(private val levels: List<PaLevel>, private val font: SfFont, private
 
     private fun drawResult(s: SfScreen) {
         val won = endStars > 0
+        val endless = current == ENDLESS
         val pw = min(w - 40, 300); val x = (w - pw) / 2
         val ph = 170; val y0 = max(Pa.HUD + 8, h / 2 - 120)
         s.rect(x - 2, y0 - 2, pw + 4, ph + 4, SfPal.BLACK)
         panel(s, x, y0, pw, ph)
-        s.text(font, t(if (won) PaText.CLEARED else PaText.FAILED), w / 2, y0 + 14, if (won) SfPal.YELLOW else SfPal.FLAME, 1, 2, SfPal.BLACK)
-        starRow(s, endStars, w / 2 - starRowWidth(3) / 2, y0 + 44, 3)
-        var y = y0 + 84
+        s.text(font, t(if (endless) PaText.ENDLESS else if (won) PaText.CLEARED else PaText.FAILED), w / 2, y0 + 14, if (won || endless) SfPal.YELLOW else SfPal.FLAME, 1, 2, SfPal.BLACK)
+        if (!endless) starRow(s, endStars, w / 2 - starRowWidth(3) / 2, y0 + 44, 3)
+        var y = if (endless) y0 + 60 else y0 + 84
         fun line(label: String, value: String, color: Int = SfPal.WHITE) {
             s.text(font, label, x + 18, y, SfPal.GREY); s.text(font, value, x + pw - 18, y, color, 2); y += 14
         }
         line(t(PaText.SCORE), t(PaText.NUMBER, endScore), if (endBest && (clock * 4f).toInt() and 1 == 0) SfPal.YELLOW else SfPal.WHITE)
-        line(t(PaText.BEST), t(PaText.NUMBER, progress.best[current]), SfPal.PALE)
+        line(t(PaText.BEST), t(PaText.NUMBER, if (endless) progress.endlessBest else progress.best[current]), SfPal.PALE)
         val by = y0 + ph - 30
         button(s, t(PaText.MENU), x + 16, by) { toHome() }
         val next = current + 1
-        if (won && next < levels.size) button(s, t(PaText.NEXT), x + pw - 16, by, align = 2, primary = true) { start(next) }
+        if (endless) button(s, t(PaText.RETRY), x + pw - 16, by, align = 2, primary = true) { start(ENDLESS) }
+        else if (won && next < levels.size) button(s, t(PaText.NEXT), x + pw - 16, by, align = 2, primary = true) { start(next) }
         else button(s, t(PaText.RETRY), x + pw - 16, by, align = 2, primary = !won) { start(current) }
     }
 
@@ -415,6 +546,13 @@ class PaApp(private val levels: List<PaLevel>, private val font: SfFont, private
         const val HOME_GRID = 50
         /** Accueil, écran haut : la ligne de la raquette, sous le titre. */
         const val HOME_TOP = 98
+        /** Le mode Sans fin, à la place d'un rang de niveau. */
+        const val ENDLESS = -1
+        val ENDLESS_LEVEL = PaLevel(0, 0, emptyList())
+        /** La vignette d'un niveau : le haut du terrain au quart. */
+        private const val THUMB_W = 90
+        private const val THUMB_H = 60
+        private const val THUMB_TOP = 24
         const val TRACK_HOME = 0; const val TRACK_PLAY = 1; const val TRACK_CLEAR = 2; const val TRACK_FAIL = 3
         private val GEAR = arrayOf("....#.#....", ".#.#####.#.", "..#######..", ".###...###.", "####...####", ".###...###.", "####...####", ".###...###.", "..#######..", ".#.#####.#.", "....#.#....")
     }

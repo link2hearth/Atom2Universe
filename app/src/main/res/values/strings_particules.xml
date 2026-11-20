@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pa_title">Particles</string>
-    <string name="pa_world_1">Square world</string>
+    <string name="pa_world">World</string>
+    <string name="pa_world_1">Square</string>
+    <string name="pa_world_2">Round</string>
+    <string name="pa_world_3">Facets</string>
+    <string name="pa_endless">Endless</string>
+    <string name="pa_wave">Wave %1$d</string>
     <string name="pa_level">%1$d-%2$d</string>
     <string name="pa_number">%1$d</string>
     <string name="pa_cleared">Level cleared</string>
@@ -24,11 +29,11 @@
     <string name="pa_fps_120">120</string>
     <string name="pa_fps_max">Unlimited</string>
     <string name="pa_help_title">Matter</string>
-    <string name="pa_help_solid">The ball heats whatever it touches. A heated brick melts.</string>
+    <string name="pa_help_solid">The ball heats whatever it touches. A plain brick bursts; a matter brick (water, lava, ice, acid, powder) pours out.</string>
     <string name="pa_help_liquid">Liquid flows down. When the ball goes through it, it turns to steam.</string>
     <string name="pa_help_cloud">Steam rises and gathers. Crossed again, it ignites.</string>
     <string name="pa_help_plasma">Plasma melts everything it touches, even metal.</string>
-    <string name="pa_help_catch">The rain you catch fills three vials. Once full, they set the ball ablaze. Three vials of the same colour give it a special power.</string>
+    <string name="pa_help_catch">The shards you catch fill three vials. Once full, they set the ball ablaze. Three vials of the same colour give it a special power.</string>
     <string name="pa_paddle">Paddle</string>
     <string name="pa_pad_classic">Classic</string>
     <string name="pa_pad_bar">Bar</string>

@@ -23,19 +23,21 @@ class PaHit {
  * disque touche la forme pour la première fois, et sur quoi : une face (normale de la face) ou un
  * coin (normale qui part du coin vers le centre de la balle). Aucune approximation par boîte.
  */
-class PaShape private constructor(val round: Boolean, val cx: Float, val cy: Float, val r: Float, val xs: FloatArray, val ys: FloatArray) {
+class PaShape private constructor(val round: Boolean, cx: Float, cy: Float, val r: Float, val xs: FloatArray, val ys: FloatArray) {
+    var cx = cx; private set
+    var cy = cy; private set
     val n = xs.size
     /** Normales sortantes des faces : la face i va du sommet i au sommet i + 1. */
     val nx = FloatArray(n)
     val ny = FloatArray(n)
-    val minX: Float
-    val maxX: Float
-    val minY: Float
-    val maxY: Float
+    var minX = 0f; private set
+    var maxX = 0f; private set
+    var minY = 0f; private set
+    var maxY = 0f; private set
 
     init {
-        if (round) { minX = cx - r; maxX = cx + r; minY = cy - r; maxY = cy + r } else {
-            minX = xs.min(); maxX = xs.max(); minY = ys.min(); maxY = ys.max()
+        bound()
+        if (!round) {
             for (i in 0 until n) {
                 val j = (i + 1) % n
                 val ex = xs[j] - xs[i]; val ey = ys[j] - ys[i]
@@ -46,6 +48,28 @@ class PaShape private constructor(val round: Boolean, val cx: Float, val cy: Flo
                 nx[i] = ax; ny[i] = ay
             }
         }
+    }
+
+    private fun bound() {
+        if (round) { minX = cx - r; maxX = cx + r; minY = cy - r; maxY = cy + r }
+        else { minX = xs.min(); maxX = xs.max(); minY = ys.min(); maxY = ys.max() }
+    }
+
+    fun copy() = PaShape(round, cx, cy, r, xs.copyOf(), ys.copyOf())
+
+    /**
+     * Devient la forme [from] déplacée : tournée (cosinus [c], sinus [s]) autour du point
+     * ([px], [py]), puis glissée de ([tx], [ty]). [from] doit être de la même espèce (une copie).
+     */
+    fun setMoved(from: PaShape, px: Float, py: Float, c: Float, s: Float, tx: Float, ty: Float) {
+        cx = px + (from.cx - px) * c - (from.cy - py) * s + tx
+        cy = py + (from.cx - px) * s + (from.cy - py) * c + ty
+        for (i in 0 until n) {
+            val ax = from.xs[i] - px; val ay = from.ys[i] - py
+            xs[i] = px + ax * c - ay * s + tx; ys[i] = py + ax * s + ay * c + ty
+            nx[i] = from.nx[i] * c - from.ny[i] * s; ny[i] = from.nx[i] * s + from.ny[i] * c
+        }
+        bound()
     }
 
     /**

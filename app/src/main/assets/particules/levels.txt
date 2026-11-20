@@ -1,7 +1,7 @@
 ; Particules : les niveaux, dessinés à la main. Le format est décrit dans PaLevel.kt.
 ; Monde 1, « Carré » : une grille de 15 colonnes, briques de 24 x 12.
 
-; Le mur : rien que des briques, pour voir la pluie tomber et la récolter.
+; Le mur : rien que des briques, pour les voir éclater et rattraper leurs éclats.
 @1-1
 ...............
 ...............
@@ -101,11 +101,11 @@
 #bbbbbBBBbbbbb#
 ...............
 .kk..^^.^^..kk.
-.kk.........kk.
+.kk....1....kk.
 ...#.......#...
-...#ooo1ooo#...
+...#.......#...
 ...#########...
-.yyy.......yyy.
+.yyy.ooooo.yyy.
 .....yy2yy.....
 
 ; La grotte : des stalactites d'acide au plafond, des stalagmites de sable au sol.
@@ -162,3 +162,653 @@
 ...............
 .rrr.yy2yy.ggg.
 .RRR.......GGG.
+
+; Le champ de mines : des bombes semées dans les rangs.
+@1-13
+...............
+.ooooooooooooo.
+.oxooooxooooxo.
+.ooooooooooooo.
+...............
+.yyyyyyyyyyyyy.
+.yyyxyyy3yyxyy.
+.yyyyyyyyyyyyy.
+...............
+..gggg.1.gggg..
+
+; L'éboulement : des rocs posés au-dessus de colonnes.
+@1-14
+...............
+.v.v.v.v.v.v.v.
+...............
+.s.s.s.s.s.s.s.
+.s.s.s.s.s.s.s.
+.S.S.S.S.S.S.S.
+...............
+.bbbbbb4bbbbbb.
+.kkkkkk2kkkkkk.
+
+; Le bunker : du gaz et des bombes derrière une porte dure.
+@1-15
+...............
+....#######....
+....#x%%%x#....
+....#%%x%%#....
+....###P###....
+...............
+.tt.........tt.
+.tt.ooo1ooo.tt.
+.tt.ooooooo.tt.
+...............
+.yyyyyy3yyyyyy.
+
+; Les douves : un château posé sur son fossé.
+@1-16
+...............
+.#.#.#.#.#.#.#.
+.sssssssssssss.
+.s3s.......s4s.
+.sss.wwwww.sss.
+.sss.w.1.w.sss.
+.sss.wwwww.sss.
+#~~~~~~~~~~~~~#
+#bbbbbbbbbbbbb#
+
+; La glacière : un bloc d'eau pris dans la glace, au-dessus de la lave.
+@1-17
+...............
+.*************.
+.*~~~~~~~~~~~*.
+.*~~~~~~~~~~~*.
+.*************.
+...............
+.^.^.^.^.^.^.^.
+...............
+.bbbbbb1bbbbbb.
+
+; L'arsenal : de la poudre, deux bombes, et de quoi tirer.
+@1-18
+...............
+.:::::::::::::.
+.:x:::::::::x:.
+.:::::::::::::.
+...............
+.rr.rr.4.rr.rr.
+.rr.rr...rr.rr.
+...............
+.#.#.#.#.#.#.#.
+.ooooooooooooo.
+
+; Les citernes : trois cuves ouvertes, de la lave dessous.
+@1-19
+...............
+.#~~#.....#~~#.
+.#~~#.....#~~#.
+.####.....####.
+.bbbb.#~#.bbbb.
+.bbbb.#~#.bbbb.
+......###......
+.^^^^..1..^^^^.
+.gggg.....gggg.
+
+; Le coffre-fort : quatre bonus derrière le métal, et une bombe pour serrure.
+@1-20
+...............
+...#########...
+...#1.2.3.4#...
+...#.......#...
+...#yyyyyyy#...
+...####x####...
+...............
+.pp.ppppppp.pp.
+.pp.PPPPPPP.pp.
+
+; Les dominos : des bombes à portée l'une de l'autre.
+@1-21
+...............
+.x.x.x.x.x.x.x.
+.ttttttttttttt.
+.ttttttttttttt.
+...............
+.kkkkkkkkkkkkk.
+.x.x.x.x.x.x.x.
+.kkkkkkkkkkkkk.
+...............
+......3.4......
+
+; La pluie de pierres : un rang de rocs au-dessus de la glace.
+@1-22
+...............
+.vvvvvvvvvvvvv.
+...............
+.*.*.*.*.*.*.*.
+.b.b.b.b.b.b.b.
+...............
+.ooooooooooooo.
+.OOOOOO2OOOOOO.
+
+; Le damier : une brique sur deux.
+@1-23
+...............
+.r.r.r.r.r.r.r.
+..o.o.o.o.o.o..
+.y.y.y.y.y.y.y.
+..g.g.g.g.g.g..
+.t.t.t.1.t.t.t.
+..b.b.b.b.b.b..
+.p.p.p.p.p.p.p.
+..k.k.k.k.k.k..
+
+; Le grand mélange : tout ce que le monde carré sait faire.
+@1-24
+...............
+.x.#~~~~~~~#.x.
+...#~~~~~~~#...
+.v.####*####.v.
+...............
+.&&.:::::::.^^.
+.gg.ooo3ooo.rr.
+.gg.o%%%%%o.rr.
+.gg.ooo4ooo.rr.
+...............
+.YYYYYY1YYYYYY.
+.yyyyyy2yyyyyy.
+
+; ═══ Monde 2, « Rond » : des bulles et des perles, posées librement (format dans PaLevel.kt). ═══
+
+; La fleur : des cercles de bulles autour d'un cœur.
+@2-1
+at 180 175 disc 16 1
+ring 180 175 34 6 0 disc 11 y
+ring 180 175 62 12 15 disc 10 o
+ring 180 175 90 16 0 disc 10 r
+ring 46 80 18 5 -90 disc 8 t
+at 46 80 disc 8 2
+ring 314 80 18 5 -90 disc 8 t
+at 314 80 disc 8 b
+ring 46 290 18 5 90 disc 8 k
+at 46 290 disc 8 p
+ring 314 290 18 5 90 disc 8 k
+at 314 290 disc 8 p
+
+; Le chaudron : de l'eau dans une marmite de perles de métal, sous un couvercle ; de la lave au-dessus, de la poudre dessous.
+@2-2
+arc 180 160 60 15 0 180 disc 8 #
+arc 180 160 60 9 200 340 disc 8 b
+at 180 182 disc 28 ~
+row 150 62 30 0 3 disc 10 ^
+row 140 246 20 0 5 disc 9 :
+row 120 270 30 0 5 disc 11 s
+at 50 250 disc 7 t
+at 62 215 disc 9 t
+at 44 175 disc 11 b
+at 64 130 disc 13 b
+at 46 80 disc 15 1
+at 310 250 disc 7 t
+at 298 215 disc 9 t
+at 316 175 disc 11 b
+at 296 130 disc 13 b
+at 314 80 disc 15 2
+
+; Le système solaire : un soleil de lave, des planètes, une ceinture de poudre.
+@2-3
+at 180 185 disc 18 ^
+ring 180 185 40 4 45 disc 8 o spin 180 185 28
+ring 180 185 66 6 0 disc 9 b spin 180 185 -18
+ring 180 185 94 14 0 disc 7 : spin 180 185 9
+at 180 57 disc 14 *
+at 308 136 disc 11 P
+ring 308 136 24 6 0 disc 7 w spin 308 136 40
+at 56 140 disc 12 &
+at 80 295 disc 15 T
+at 280 295 disc 12 g
+at 40 60 disc 9 1
+at 320 60 disc 9 2
+
+; La galaxie : deux bras en spirale autour d'un cœur.
+@2-4
+at 180 190 disc 15 1
+spiral 180 190 32 80 7 0 .55 disc 8 y
+spiral 180 190 32 80 7 180 .55 disc 8 y
+spiral 180 190 98 140 5 222 .36 disc 11 p
+spiral 180 190 98 140 5 42 .36 disc 11 b
+mirror at 34 56 disc 9 v
+mirror at 70 330 disc 8 w
+at 180 50 disc 10 2
+
+; Les colliers : trois rangs de perles, chacun avec son pendentif.
+@2-5
+arc 180 -60 160 13 50 130 disc 9 w
+arc 180 -20 180 15 45 135 disc 9 y
+arc 180 30 195 17 40 140 disc 9 o
+at 180 126 disc 14 2
+at 180 188 disc 14 1
+at 180 276 disc 18 P
+ring 180 276 32 8 22.5 disc 8 k
+mirror at 80 270 disc 12 t
+mirror at 40 300 disc 9 t
+
+; La méduse : une cloche pleine de gaz, et ses filaments.
+@2-6
+arc 180 130 70 15 180 360 disc 9 k
+row 124 147 16 0 8 disc 7 p
+at 180 100 disc 28 %
+mirror row 132 172 -6 22 7 disc 8 t slide 7 0 3.2
+mirror row 164 172 -2 22 8 disc 8 b slide 5 0 2.6
+at 60 70 disc 12 1
+at 300 70 disc 12 2
+mirror at 40 150 disc 9 w
+mirror at 54 230 disc 7 w
+
+; L'aquarium : un bocal de perles de métal, de l'eau, des poissons.
+@2-7
+arc 180 170 100 29 -20 200 disc 8 #
+arc 180 170 100 11 215 325 disc 8 b
+at 150 222 disc 11 o
+at 212 200 disc 10 y
+at 186 246 disc 9 r
+at 180 160 disc 12 1
+at 180 205 disc 56 ~
+row 120 302 30 0 5 disc 12 s
+mirror at 36 70 disc 12 t
+mirror at 44 310 disc 10 k
+at 180 46 disc 10 2
+
+; Les rouages : quatre roues dentées.
+@2-8
+at 120 150 disc 14 P
+ring 120 150 28 6 0 disc 7 y spin 120 150 30
+ring 120 150 50 12 0 disc 9 o spin 120 150 -20
+at 256 116 disc 11 B
+ring 256 116 36 9 10 disc 8 t spin 256 116 30
+at 244 262 disc 10 1
+ring 244 262 30 7 0 disc 8 g spin 244 262 -36
+at 92 292 disc 10 2
+ring 92 292 30 7 25 disc 8 k spin 92 292 36
+
+; Les grappes : deux grappes de raisin sous leur treille.
+@2-9
+row 60 64 20 0 13 disc 7 g
+mirror at 28 70 disc 12 g
+row 57 110 24 0 5 disc 11 p
+row 69 131 24 0 4 disc 11 p
+row 81 152 24 0 3 disc 11 p
+row 93 173 24 0 2 disc 11 p
+at 105 194 disc 11 P
+row 207 110 24 0 5 disc 11 &
+row 219 131 24 0 4 disc 11 g
+row 231 152 24 0 3 disc 11 g
+row 243 173 24 0 2 disc 11 g
+at 255 194 disc 11 T
+at 180 250 disc 14 1
+ring 180 250 30 8 0 disc 8 k
+at 180 312 disc 12 2
+
+; La lampe à lave : une coupe de lave au bouchon de glace, au-dessus d'une coupe d'eau.
+@2-10
+arc 180 120 60 6 0 75 disc 8 #
+arc 180 120 60 6 105 180 disc 8 #
+at 180 181 disc 12 *
+at 180 142 disc 28 =
+arc 180 270 50 13 0 180 disc 8 #
+at 180 286 disc 22 ~
+mirror at 132 222 disc 10 o
+at 180 226 disc 9 r
+mirror at 50 70 disc 14 r
+mirror at 66 122 disc 10 o
+mirror at 44 168 disc 12 y
+mirror at 72 216 disc 9 o
+mirror at 46 266 disc 13 r
+mirror at 84 312 disc 10 y
+at 112 60 disc 10 1
+at 248 60 disc 10 2
+
+; Le feu d'artifice : des gerbes autour d'une bombe.
+@2-11
+at 100 110 disc 9 x
+ring 100 110 26 8 0 disc 8 r
+ring 100 110 46 8 22.5 disc 7 o
+at 255 150 disc 9 x
+ring 255 150 26 8 0 disc 8 b
+ring 255 150 46 8 22.5 disc 7 t
+at 150 270 disc 9 x
+ring 150 270 26 8 0 disc 8 g
+ring 150 270 46 8 22.5 disc 7 y
+at 290 292 disc 10 1
+ring 290 292 26 8 0 disc 8 k
+at 52 228 disc 10 2
+ring 52 228 26 8 0 disc 8 p
+
+; L'atome : un noyau serré, trois couches d'électrons.
+@2-12
+at 180 185 disc 9 P
+ring 180 185 20 3 0 disc 9 r
+ring 180 185 20 3 60 disc 9 b
+ring 180 185 52 2 0 disc 9 y spin 180 185 60
+ring 180 185 70 4 45 disc 8 #
+ring 180 185 88 8 22.5 disc 9 y spin 180 185 -24
+ring 180 185 122 10 0 disc 9 y spin 180 185 14
+at 40 60 disc 12 1
+at 320 60 disc 12 2
+mirror at 40 322 disc 12 &
+
+; Le manège : trois couronnes qui tournent autour d'une bombe.
+@2-13
+at 180 180 disc 12 x
+ring 180 180 36 6 0 disc 10 y spin 180 180 30
+ring 180 180 70 10 0 disc 10 o spin 180 180 -20
+ring 180 180 104 14 0 disc 10 r spin 180 180 12
+at 40 60 disc 12 3
+at 320 60 disc 12 4
+mirror at 40 310 disc 12 k
+
+; Les vagues : des rangs de bulles qui glissent à contresens.
+@2-14
+row 40 70 28 0 11 disc 10 b slide 14 0 4
+row 40 100 28 0 11 disc 10 t slide -14 0 4
+row 40 130 28 0 11 disc 10 b slide 14 0 4
+row 40 160 28 0 11 disc 10 t slide -14 0 4
+at 180 205 disc 14 1
+mirror at 110 210 disc 11 w
+at 50 215 disc 11 3
+at 310 215 disc 11 4
+
+; Les balanciers : des colonnes de perles qui montent et descendent.
+@2-15
+mirror row 40 80 0 24 6 disc 10 p slide 0 16 3
+mirror row 90 96 0 24 6 disc 10 k slide 0 -16 3
+mirror row 140 80 0 24 6 disc 10 p slide 0 16 3
+at 180 60 disc 12 2
+row 180 100 0 34 5 disc 11 y
+at 180 280 disc 12 1
+
+; Les météores : des rocs au-dessus de deux roues qui tournent.
+@2-16
+row 50 50 52 0 6 disc 11 v
+ring 110 190 40 8 0 disc 10 b spin 110 190 24
+at 110 190 disc 13 1
+ring 250 190 40 8 0 disc 10 g spin 250 190 -24
+at 250 190 disc 13 2
+row 60 290 40 0 7 disc 10 o
+
+; Le collier de bombes : trois rangs de perles, celui du milieu explosif.
+@2-17
+arc 180 -20 200 15 50 130 disc 10 o
+arc 180 -20 240 9 60 120 disc 10 x
+arc 180 -20 280 13 58 122 disc 10 r
+at 180 60 disc 13 1
+at 100 70 disc 11 3
+at 260 70 disc 11 4
+
+; L'horloge : douze heures, et deux aiguilles qui tournent.
+@2-18
+ring 180 185 110 12 -90 disc 11 y
+at 180 185 disc 12 P
+row 180 162 0 -20 4 disc 9 r spin 180 185 30
+row 203 185 20 0 3 disc 9 b spin 180 185 -8
+at 40 60 disc 12 1
+at 320 60 disc 12 2
+mirror at 40 320 disc 12 w
+
+; ═══ Monde 3, « Facettes » : des triangles, des losanges, des lames tournées dans tous les sens. ═══
+
+; Les éclats : des bandes de triangles, de losanges et d'hexagones.
+@3-1
+row 37 70 44 0 7 poly 18 3 -90 r
+row 59 70 44 0 7 poly 18 3 90 o
+row 48 120 44 0 7 poly 14 4 0 y
+row 70 152 44 0 2 poly 14 6 0 g
+at 158 152 poly 14 6 0 1
+at 202 152 poly 14 6 0 2
+row 246 152 44 0 2 poly 14 6 0 g
+row 48 184 44 0 7 poly 14 4 0 t
+row 37 234 44 0 7 poly 18 3 90 b
+row 59 234 44 0 7 poly 18 3 -90 p
+
+; Le cristal : un cœur dur et ses pointes, dans un anneau à facettes plein de gaz.
+@3-2
+at 180 185 poly 22 6 0 P
+ring 180 185 31 6 30 poly 16 3 0 k
+ring 180 185 72 12 0 bar 8 40 0 t
+at 180 185 disc 66 %
+ring 180 185 106 12 15 poly 12 4 0 y
+ring 180 185 106 12 0 poly 10 3 0 w
+at 40 70 poly 16 4 0 1
+at 320 70 poly 16 4 0 2
+at 40 300 poly 16 4 0 b
+at 320 300 poly 16 4 0 b
+
+; L'entonnoir : de la poudre dans un entonnoir de métal, un bouchon dur, et des lames qui la dispersent.
+@3-3
+at 117 105 bar 132 8 43.5 #
+at 243 105 bar 132 8 -43.5 #
+at 180 152 poly 20 4 0 Y
+at 180 95 poly 60 3 90 ,
+row 60 215 60 0 5 bar 34 8 30 o
+row 90 245 60 0 4 bar 34 8 -30 r
+row 60 275 60 0 5 bar 34 8 30 k
+row 90 310 60 0 4 poly 12 3 -90 ^
+at 30 52 poly 14 6 30 1
+row 30 92 0 40 3 poly 14 6 30 t
+at 330 52 poly 14 6 30 2
+row 330 92 0 40 3 poly 14 6 30 t
+
+; La ruche : des alvéoles serrées, quelques-unes pleines d'acide, et l'essaim dessous.
+@3-4
+row 76 70 26 0 9 poly 13 6 30 y
+row 89 92.5 26 0 8 poly 13 6 30 s
+row 76 115 26 0 4 poly 13 6 30 y
+at 180 115 poly 13 6 30 1
+row 206 115 26 0 4 poly 13 6 30 y
+mirror at 89 137.5 poly 13 6 30 o
+mirror at 115 137.5 poly 13 6 30 &
+row 141 137.5 26 0 4 poly 13 6 30 o
+row 76 160 26 0 9 poly 13 6 30 y
+row 89 182.5 26 0 8 poly 13 6 30 s
+row 128 240 26 0 5 poly 13 6 30 s
+row 141 262.5 26 0 4 poly 13 6 30 y
+row 154 285 26 0 3 poly 13 6 30 s
+row 167 307.5 26 0 2 poly 13 6 30 y
+at 180 330 poly 13 6 30 2
+mirror at 44 250 poly 11 4 0 k
+mirror at 70 300 poly 11 4 0 k
+
+; Les moulins : trois hélices aux pales vrillées.
+@3-5
+at 100 120 poly 11 6 0 P
+ring 100 120 32 6 0 bar 36 8 20 o spin 100 120 40
+ring 100 120 62 6 30 poly 10 3 0 w spin 100 120 40
+at 260 120 poly 11 6 0 1
+ring 260 120 32 6 0 bar 36 8 -20 t spin 260 120 -40
+ring 260 120 62 6 30 poly 10 3 0 w spin 260 120 -40
+at 180 262 poly 11 6 0 2
+ring 180 262 32 6 0 bar 36 8 20 k spin 180 262 40
+ring 180 262 62 6 30 poly 10 3 0 w spin 180 262 40
+mirror at 50 270 poly 14 4 0 b
+mirror at 70 330 poly 12 4 0 b
+
+; La forteresse : deux tours et un donjon aux toits de roc, un rempart miné.
+@3-6
+mirror at 70 94 poly 18 3 -90 v
+mirror row 70 122 0 22 8 bar 20 20 0 s
+at 180 90 poly 24 3 -90 v
+row 180 124 0 22 3 bar 30 20 0 P
+row 92 210 44 0 5 bar 20 20 0 w
+row 92 232 22 0 9 bar 20 20 0 w
+row 92 254 22 0 2 bar 20 20 0 :
+at 136 254 bar 20 20 0 x
+row 158 254 22 0 3 bar 20 20 0 :
+at 224 254 bar 20 20 0 x
+row 246 254 22 0 2 bar 20 20 0 :
+row 92 276 22 0 9 bar 20 20 0 s
+at 136 188 bar 20 20 0 1
+at 224 188 bar 20 20 0 2
+mirror at 125 70 poly 12 4 0 k
+mirror at 125 150 poly 13 3 90 ^
+
+; Le prisme : un grand triangle de triangles, aux couleurs de l'arc-en-ciel.
+@3-7
+row 72 80 36 0 7 poly 18 3 90 r
+row 90 89 36 0 6 poly 18 3 -90 r
+row 90 110 36 0 6 poly 18 3 90 o
+row 108 119 36 0 5 poly 18 3 -90 o
+row 108 140 36 0 5 poly 18 3 90 y
+row 126 149 36 0 4 poly 18 3 -90 y
+row 126 170 36 0 4 poly 18 3 90 g
+row 144 179 36 0 3 poly 18 3 -90 g
+row 144 200 36 0 3 poly 18 3 90 t
+row 162 209 36 0 2 poly 18 3 -90 t
+row 162 230 36 0 2 poly 18 3 90 b
+at 180 239 poly 18 3 -90 b
+at 180 260 poly 18 3 90 p
+at 54 250 poly 14 6 0 1
+at 306 250 poly 14 6 0 2
+mirror at 80 310 poly 13 4 0 w
+mirror at 36 180 bar 40 8 60 w
+
+; L'éventail : des lames rayonnant d'un même pivot.
+@3-8
+at 180 340 poly 14 6 0 1
+arc 180 340 60 6 220 320 bar 44 8 0 r
+arc 180 340 118 9 220 320 bar 48 8 0 o
+arc 180 340 178 13 220 320 bar 48 8 0 y
+arc 180 340 226 9 240 300 poly 12 4 0 k
+mirror at 34 60 poly 14 6 0 t
+mirror at 34 300 poly 13 4 0 t
+at 180 62 poly 14 3 90 2
+
+; La cascade : des coupes de métal pleines d'eau, de la lave suspendue au-dessus.
+@3-9
+mirror at 88 112 bar 60 8 35 #
+mirror at 132 112 bar 60 8 -35 #
+mirror at 110 108 poly 22 3 90 ~
+mirror at 110 60 poly 14 3 90 ^
+at 158 192 bar 60 8 35 #
+at 202 192 bar 60 8 -35 #
+at 180 188 poly 22 3 90 ~
+at 180 140 poly 14 3 90 ^
+mirror at 88 272 bar 60 8 35 #
+mirror at 132 272 bar 60 8 -35 #
+mirror at 110 268 poly 22 3 90 ~
+mirror at 110 222 poly 14 6 0 t
+at 180 80 poly 14 6 0 1
+at 180 262 poly 14 6 0 2
+mirror at 36 190 poly 14 4 0 b
+mirror at 36 110 poly 12 4 0 k
+mirror at 36 270 poly 12 4 0 k
+at 180 316 poly 14 4 0 y
+mirror at 110 330 poly 12 3 -90 y
+
+; Le volcan : un cratère de lave au bouchon de glace, sur une montagne de triangles.
+@3-10
+mirror at 154 97 bar 56 8 49.4 #
+at 180 126 poly 13 4 0 *
+at 180 96 poly 26 3 90 =
+at 180 160 poly 18 3 -90 w
+row 162 190 36 0 2 poly 18 3 -90 w
+at 180 181 poly 18 3 90 w
+row 144 220 36 0 3 poly 18 3 -90 s
+row 162 211 36 0 2 poly 18 3 90 s
+row 126 250 36 0 4 poly 18 3 -90 s
+row 144 241 36 0 3 poly 18 3 90 s
+row 108 280 36 0 5 poly 18 3 -90 o
+row 126 271 36 0 4 poly 18 3 90 o
+row 90 310 36 0 6 poly 18 3 -90 r
+row 108 301 36 0 5 poly 18 3 90 r
+mirror at 50 80 poly 14 6 0 w
+mirror at 104 150 poly 14 6 0 v
+mirror at 40 210 poly 12 4 0 k
+at 60 145 poly 14 6 0 1
+at 300 145 poly 14 6 0 2
+
+; Le flocon : six branches de glace.
+@3-11
+at 180 190 poly 16 6 0 *
+ring 180 190 42 6 0 bar 44 8 0 *
+ring 180 190 92 6 0 bar 44 8 0 b
+ring 180 190 130 6 0 poly 12 4 0 w
+ring 180 190 83 6 8.4 bar 28 7 51.6 t
+ring 180 190 83 6 -8.4 bar 28 7 -51.6 t
+ring 180 190 110 6 4.5 bar 20 7 55.5 t
+ring 180 190 110 6 -4.5 bar 20 7 -55.5 t
+ring 180 190 58 6 30 poly 10 3 0 w
+at 40 60 poly 14 6 0 1
+at 320 60 poly 14 6 0 2
+mirror at 40 320 poly 14 6 0 b
+
+; Le kaléidoscope : un cœur de gaz derrière des lames dures, puis des couronnes, la lave et l'acide tout autour.
+@3-12
+ring 180 190 40 8 0 bar 8 36 0 P
+at 180 190 poly 14 4 0 1
+at 180 190 disc 34 %
+ring 180 190 66 8 22.5 poly 13 3 0 r spin 180 190 20
+ring 180 190 94 8 0 poly 13 4 0 y spin 180 190 -14
+ring 180 190 122 16 11.25 bar 8 30 0 t spin 180 190 8
+ring 180 190 148 4 45 poly 12 6 0 ^
+ring 180 190 148 4 0 poly 12 6 0 &
+at 40 60 poly 14 6 0 2
+at 320 60 poly 14 6 0 w
+mirror at 40 320 poly 14 6 0 :
+
+; Les pistons : des lames qui montent et descendent, un rang sur deux à contretemps.
+@3-13
+mirror row 48 90 44 0 4 bar 30 12 0 o slide 0 18 2.5
+mirror row 70 150 44 0 3 bar 30 12 0 t slide 0 -18 2.5
+mirror row 48 210 44 0 4 bar 30 12 0 k slide 0 18 2.5
+at 180 270 poly 14 6 0 1
+mirror at 100 272 poly 13 4 0 x
+
+; Les ventilateurs : quatre hélices rapides autour d'une bombe.
+@3-14
+mirror ring 90 110 26 3 0 bar 40 8 0 r spin 90 110 60
+mirror at 90 110 poly 10 6 0 P
+mirror ring 90 250 26 3 30 bar 40 8 0 b spin 90 250 -60
+mirror at 90 250 poly 10 6 0 P
+at 180 180 poly 14 6 0 x
+ring 180 180 34 6 0 poly 12 4 0 y
+at 180 70 poly 14 6 0 3
+at 180 290 poly 14 6 0 4
+
+; La croix : quatre grandes lames qui tournent dans un cercle de losanges.
+@3-15
+ring 180 180 50 4 0 bar 70 10 0 o spin 180 180 18
+at 180 180 poly 12 4 0 x
+ring 180 180 112 12 15 poly 13 4 0 t
+ring 180 180 112 12 0 poly 11 3 0 w
+at 40 60 poly 14 6 0 1
+at 320 60 poly 14 6 0 2
+mirror at 40 300 poly 14 6 0 k
+
+; L'avalanche : des rocs au-dessus de deux bandes de triangles.
+@3-16
+row 60 56 48 0 6 poly 14 6 0 v
+row 72 110 36 0 7 poly 18 3 90 b
+row 90 119 36 0 6 poly 18 3 -90 t
+row 72 160 36 0 7 poly 18 3 90 t
+row 90 169 36 0 6 poly 18 3 -90 b
+row 54 230 36 0 8 poly 14 4 0 k
+at 180 282 poly 14 6 0 3
+mirror at 110 286 poly 13 4 0 y
+
+; Les scies : trois lames dentées qui tournent autour d'un moyeu de métal.
+@3-17
+row 40 60 40 0 8 bar 30 10 0 s
+ring 110 150 40 8 0 poly 13 3 0 r spin 110 150 36
+at 110 150 poly 16 8 0 #
+ring 250 150 40 8 0 poly 13 3 0 o spin 250 150 -36
+at 250 150 poly 16 8 0 #
+ring 180 270 40 8 0 poly 13 3 0 y spin 180 270 36
+at 180 270 poly 16 8 0 #
+at 180 110 poly 12 4 0 1
+mirror at 60 280 poly 13 4 0 k
+
+; La toupie : trois couronnes à contresens autour d'une bombe, la lave et la poudre autour.
+@3-18
+at 180 185 poly 14 6 0 x
+ring 180 185 38 6 0 poly 12 3 0 r spin 180 185 40
+ring 180 185 68 8 0 bar 8 30 0 y spin 180 185 -26
+ring 180 185 100 12 0 poly 12 4 0 t spin 180 185 14
+ring 180 185 132 6 30 poly 12 6 0 ^
+ring 180 185 132 6 0 poly 12 6 0 :
+at 40 50 poly 13 6 0 3
+at 320 50 poly 13 6 0 4

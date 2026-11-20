@@ -20,6 +20,8 @@ class ParticulesActivity : ThemedActivity(), PaHost {
     private lateinit var view: ParticulesView
     private val audio = PaAudio()
     private lateinit var texts: Array<String>
+    /** Le nom de chaque niveau (« monde-numéro ») : la sauvegarde range les étoiles sous ce nom. */
+    private lateinit var ids: List<String>
     private lateinit var locale: Locale
     private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
@@ -35,6 +37,7 @@ class ParticulesActivity : ThemedActivity(), PaHost {
         val levels = PaLevels.parse(assets.open("particules/levels.txt").bufferedReader().use { it.readText() })
         // La police est celle de Space Fight : les jeux en pixel art partagent le même moteur d'image.
         val font = SfFont(assets.open("spacefight/font.txt").bufferedReader().use { it.readText() })
+        ids = levels.map { "${it.world}-${it.number}" }
         val progress = load(levels.size)
         audioChanged(progress)
         view = ParticulesView(this)
@@ -64,8 +67,8 @@ class ParticulesActivity : ThemedActivity(), PaHost {
 
     override fun save(p: PaProgress) {
         prefs.edit().putInt("version", VERSION)
-            .putString("stars", p.stars.joinToString(",")).putString("best", p.best.joinToString(","))
-            .putInt("best_chain", p.bestChain).putInt("paddle", p.paddle)
+            .putString("levels", ids.indices.joinToString(",") { "${ids[it]}:${p.stars[it]}:${p.best[it]}" })
+            .putInt("best_chain", p.bestChain).putInt("endless_best", p.endlessBest).putInt("paddle", p.paddle)
             .putBoolean("sound", p.sound).putBoolean("music", p.music).putInt("fps", p.fps).apply()
         record(p.total.toLong(), p.cleared, p.bestChain)
     }
@@ -84,10 +87,16 @@ class ParticulesActivity : ThemedActivity(), PaHost {
         val p = PaProgress(levels)
         // Une version d'avant rangeait autre chose au même endroit : on repart de zéro.
         if (prefs.getInt("version", 0) != VERSION) { prefs.edit().clear().putInt("version", VERSION).apply(); return p }
-        fun ints(key: String, into: IntArray) = prefs.getString(key, "")!!.split(',').forEachIndexed { i, v -> if (i < into.size) v.toIntOrNull()?.let { into[i] = it.coerceAtLeast(0) } }
-        ints("stars", p.stars); ints("best", p.best)
-        for (i in p.stars.indices) p.stars[i] = p.stars[i].coerceAtMost(3)
+        // Étoiles et record de chaque niveau, rangés sous son nom : ajouter des niveaux ne décale rien.
+        for (entry in prefs.getString("levels", "")!!.split(',')) {
+            val f = entry.split(':')
+            val i = if (f.size == 3) ids.indexOf(f[0]) else -1
+            if (i < 0) continue
+            p.stars[i] = (f[1].toIntOrNull() ?: 0).coerceIn(0, 3)
+            p.best[i] = (f[2].toIntOrNull() ?: 0).coerceAtLeast(0)
+        }
         p.bestChain = prefs.getInt("best_chain", 0)
+        p.endlessBest = prefs.getInt("endless_best", 0).coerceAtLeast(0)
         p.paddle = prefs.getInt("paddle", 0).coerceIn(0, PaPad.entries.size - 1)
         p.sound = prefs.getBoolean("sound", true); p.music = prefs.getBoolean("music", true)
         p.fps = prefs.getInt("fps", 0).coerceIn(0, 2)

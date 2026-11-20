@@ -140,17 +140,69 @@ class PaMatter(val w: Int, val h: Int) {
     /** La pièce fond : une case sur deux devient une goutte (ou un grain) de matière [into], le reste s'efface. */
     fun melt(shape: PaShape, id: Int, into: Byte, color: Int) {
         val mine = (id + 1).toShort()
-        val x0 = max(0, floor(shape.minX).toInt()); val x1 = min(w - 1, ceil(shape.maxX).toInt())
-        val y0 = max(0, floor(shape.minY).toInt()); val y1 = min(h - 1, ceil(shape.maxY).toInt())
+        // Un peu plus large que la forme : une pièce qui bouge a pu avancer depuis sa dernière inscription.
+        val x0 = max(0, floor(shape.minX).toInt() - 2); val x1 = min(w - 1, ceil(shape.maxX).toInt() + 2)
+        val y0 = max(0, floor(shape.minY).toInt() - 2); val y1 = min(h - 1, ceil(shape.maxY).toInt() + 2)
         for (y in y0..y1) for (x in x0..x1) {
             val i = y * w + x
             if (kind[i] != SOLID || owner[i] != mine) continue
             owner[i] = 0
             // L'eau d'une pièce qui vient de fondre est tiède : elle ne regèle pas tout de suite.
-            if ((x + y) and 1 == 0) put(i, into, color.toByte(), if (into == LIQUID) WARM else 0) else clear(i)
+            if ((x + y) and 1 == 0) put(i, into, color.toByte(), if (into == LIQUID) WARM else if (into == PLASMA) plasmaLife() else 0) else clear(i)
         }
         if (id in 0 until MAX_OWNERS) { cold[id] = false; proof[id] = false }
     }
+
+    /** Range dans [box] (gauche, haut, droite, bas) les cases que couvre la forme. */
+    fun boxOf(shape: PaShape, box: IntArray) {
+        box[0] = max(0, floor(shape.minX).toInt()); box[2] = min(w - 1, ceil(shape.maxX).toInt())
+        box[1] = max(0, floor(shape.minY).toInt()); box[3] = min(h - 1, ceil(shape.maxY).toInt())
+    }
+
+    /**
+     * Une pièce a bougé : ses cases quittent [box] (là où elle était inscrite) pour sa forme
+     * d'aujourd'hui, et [box] est mis à jour. La matière qu'elle recouvre n'est pas perdue : elle
+     * passe dans les cases que la pièce vient de libérer, comme si la pièce la traversait.
+     */
+    fun shift(shape: PaShape, id: Int, box: IntArray) {
+        val mine = (id + 1).toShort()
+        var freed = 0
+        for (y in box[1]..box[3]) for (x in box[0]..box[2]) {
+            val i = y * w + x
+            if (kind[i] != SOLID || owner[i] != mine) continue
+            owner[i] = 0; clear(i)
+            if (freed < SHIFT_MAX) shiftFreed[freed++] = i
+        }
+        boxOf(shape, box)
+        var moved = 0
+        for (y in box[1]..box[3]) for (x in box[0]..box[2]) {
+            if (!shape.contains(x + .5f, y + .5f)) continue
+            val i = y * w + x
+            val k = kind[i]
+            if (k == SOLID) continue
+            if (k != EMPTY && moved < SHIFT_MAX) { shiftKind[moved] = k; shiftTint[moved] = tint[i]; shiftLife[moved] = life[i]; moved++ }
+            put(i, SOLID, 0, 0); owner[i] = mine
+        }
+        var f = 0
+        for (m in 0 until moved) {
+            while (f < freed && kind[shiftFreed[f]] != EMPTY) f++
+            if (f >= freed) break
+            put(shiftFreed[f], shiftKind[m], shiftTint[m], shiftLife[m]); stamp[shiftFreed[f]] = pass
+            f++
+        }
+    }
+
+    /** Retire de la grille une pièce qui s'en va sans fondre (elle sort du terrain). */
+    fun erase(id: Int, box: IntArray) {
+        val mine = (id + 1).toShort()
+        for (y in box[1]..box[3]) for (x in box[0]..box[2]) {
+            val i = y * w + x
+            if (kind[i] == SOLID && owner[i] == mine) { owner[i] = 0; clear(i) }
+        }
+    }
+
+    private val shiftFreed = IntArray(SHIFT_MAX)
+    private val shiftKind = ByteArray(SHIFT_MAX); private val shiftTint = ByteArray(SHIFT_MAX); private val shiftLife = ByteArray(SHIFT_MAX)
 
     /** Remplit une forme de matière libre (réservoirs et poches des niveaux). */
     fun fill(shape: PaShape, k: Byte, color: Int) {
@@ -565,6 +617,8 @@ class PaMatter(val w: Int, val h: Int) {
         const val M_ACID = 4
         const val MAX_OWNERS = 2048
         const val MAX_TOUCHED = 256
+        /** Cases qu'une pièce peut libérer ou recouvrir en un déplacement. */
+        const val SHIFT_MAX = 4096
         private val PAD_ROW = (Pa.PAD_Y - 2f).toInt()
         private val PAD_BOTTOM = (Pa.PAD_Y + 16f).toInt()
     }

@@ -1,7 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="pa_title">Particules</string>
-    <string name="pa_world_1">Monde carré</string>
+    <string name="pa_world">Monde</string>
+    <string name="pa_world_1">Carré</string>
+    <string name="pa_world_2">Rond</string>
+    <string name="pa_world_3">Facettes</string>
+    <string name="pa_endless">Sans fin</string>
+    <string name="pa_wave">Vague %1$d</string>
     <string name="pa_level">%1$d-%2$d</string>
     <string name="pa_number">%1$d</string>
     <string name="pa_cleared">Niveau fini</string>
@@ -24,11 +29,11 @@
     <string name="pa_fps_120">120</string>
     <string name="pa_fps_max">Sans limite</string>
     <string name="pa_help_title">La matière</string>
-    <string name="pa_help_solid">La balle chauffe ce qu\'elle touche. Une brique chauffée fond.</string>
+    <string name="pa_help_solid">La balle chauffe ce qu\'elle touche. Une brique ordinaire éclate ; une brique de matière (eau, lave, glace, acide, poudre) se répand.</string>
     <string name="pa_help_liquid">Le liquide coule. Traversé par la balle, il devient vapeur.</string>
     <string name="pa_help_cloud">La vapeur monte et s\'accumule. Traversée à son tour, elle s\'enflamme.</string>
     <string name="pa_help_plasma">Le plasma fait fondre tout ce qu\'il touche, même le métal.</string>
-    <string name="pa_help_catch">La pluie récoltée remplit trois fioles. Pleines, elles enflamment la balle. Trois fioles de la même couleur lui donnent un pouvoir.</string>
+    <string name="pa_help_catch">Les éclats rattrapés remplissent trois fioles. Pleines, elles enflamment la balle. Trois fioles de la même couleur lui donnent un pouvoir.</string>
     <string name="pa_paddle">Raquette</string>
     <string name="pa_pad_classic">Classique</string>
     <string name="pa_pad_bar">Barre</string>

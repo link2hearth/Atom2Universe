@@ -220,7 +220,10 @@ class PaChip(private val rate: Int = 48000) {
             /* BACK */ arrayOf(p(0f, 0, 440f, 440f, .04f, .12f)),
             /* HURT */ arrayOf(p(0f, 0, 300f, 90f, .18f, .16f), p(0f, 2, 2000f, 400f, .12f, .12f)),
             /* THUNDER */ arrayOf(p(0f, 0, 2400f, 300f, .06f, .1f, .125f), p(0f, 2, 3000f, 120f, .5f, .3f), p(0f, 1, 90f, 40f, .6f, .3f)),
-            /* CRACKLE */ arrayOf(p(0f, 2, 9000f, 5000f, .012f, .05f), p(.03f, 2, 7000f, 9000f, .01f, .04f), p(.055f, 2, 10000f, 6000f, .012f, .04f))
+            /* CRACKLE */ arrayOf(p(0f, 2, 9000f, 5000f, .012f, .05f), p(.03f, 2, 7000f, 9000f, .01f, .04f), p(.055f, 2, 10000f, 6000f, .012f, .04f)),
+            /* BOOM */ arrayOf(p(0f, 2, 2600f, 90f, .42f, .34f), p(0f, 1, 150f, 34f, .5f, .34f), p(.02f, 0, 520f, 60f, .16f, .14f, .25f)),
+            /* THUD */ arrayOf(p(0f, 1, 130f, 45f, .16f, .3f), p(0f, 2, 1200f, 300f, .09f, .16f)),
+            /* SHOT */ arrayOf(p(0f, 0, 1900f, 600f, .05f, .045f, .25f))
         )
 
         init { require(FX.size == PaSfx.entries.size) }

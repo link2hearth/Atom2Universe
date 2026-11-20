@@ -155,17 +155,183 @@ class ParticulesTest {
     }
 
     @Test
+    fun `les pieces posees librement se lisent`() {
+        val l = PaLevels.parse(listOf("@2-1", "ring 100 100 50 4 0 disc 5 r", "row 10 20 30 0 3 bar 20 8 90 #", "at 50 50 poly 10 3 -90 ~").joinToString("\n")).single()
+        assertEquals(8, l.items.size)
+        assertEquals(4, l.goal)
+        near(150f, l.items[0].shape.cx); near(100f, l.items[1].shape.cx, .01f); near(150f, l.items[1].shape.cy, .01f)
+        // Une barre tournée d'un quart de tour est plus haute que large ; un triangle à -90 pointe vers le haut.
+        val bar = l.items[4].shape
+        assertTrue(bar.maxY - bar.minY > bar.maxX - bar.minX)
+        near(40f, l.items[7].shape.minY, .01f)
+        // Dans une partie : quatre disques et trois barres de métal, et de l'eau à la place du triangle.
+        val w = PaWorld(l, font, out, 1)
+        assertEquals(7, w.pieces.size)
+        assertEquals(4, w.left)
+        assertTrue(w.matter.count[PaMatter.LIQUID.toInt()] > 20)
+    }
+
+    private fun level(vararg lines: String) = PaLevels.parse(lines.joinToString("\n")).single()
+
+    @Test
+    fun `une piece qui tourne emporte ses cases`() {
+        val w = PaWorld(level("@2-1", "at 230 150 disc 10 r spin 180 150 90", "mirror at 60 60 disc 9 b slide 0 20 2"), font, out, 1)
+        val p = w.pieces[0]
+        // Un quart de tour en une seconde : de la droite du pivot au-dessous.
+        repeat(120) { w.step(DT) }
+        near(180f, p.shape.cx, .7f); near(200f, p.shape.cy, .7f)
+        assertEquals(PaMatter.SOLID, w.matter.kind[200 * Pa.FW + 180])
+        assertEquals(PaMatter.EMPTY, w.matter.kind[150 * Pa.FW + 230])
+        // Le va-et-vient : au bout d'une demi-seconde (un quart de période), la pièce est au plus bas, et son reflet aussi.
+        val w2 = PaWorld(level("@2-1", "mirror at 60 60 disc 9 b slide 0 20 2"), font, out, 1)
+        repeat(60) { w2.step(DT) }
+        near(80f, w2.pieces[0].shape.cy, .5f); near(80f, w2.pieces[1].shape.cy, .5f); near(300f, w2.pieces[1].shape.cx, .01f)
+    }
+
+    @Test
+    fun `une bombe souffle ses voisines et un roc ecrase ce qui est dessous`() {
+        val w = PaWorld(level("@3-1", "at 180 100 disc 9 x", "ring 180 100 26 8 0 disc 8 r", "at 60 300 disc 9 b"), font, out, 1)
+        assertEquals(10, w.left)
+        w.heat(w.pieces[0], PaWorld.BALL)
+        // La mèche brûle un instant : rien n'a encore sauté.
+        repeat(6) { w.step(DT) }
+        assertEquals(10, w.left)
+        repeat(60) { w.step(DT) }
+        assertEquals(1, w.left)
+        assertTrue(w.bestChain >= 8)
+
+        val r = PaWorld(level("@3-1", "at 100 80 disc 10 v", "row 100 140 0 30 3 disc 10 r", "at 300 300 disc 9 b"), font, out, 1)
+        val rock = r.pieces[0]
+        r.heat(rock, PaWorld.BALL)
+        assertTrue(rock.alive && rock.falling)
+        repeat(30) { r.step(DT) }
+        assertTrue(rock.shape.cy > 82f)
+        repeat(480) { r.step(DT) }
+        // Il a écrasé les trois pièces sous lui, puis a fini en gravats au fond.
+        assertFalse(rock.alive)
+        assertEquals(1, r.left)
+    }
+
+    @Test
+    fun `le bouclier rattrape une balle et le tir chauffe les briques`() {
+        val w = PaWorld(levels[0], font, out, 1)
+        w.bonus(PaCode.B_SHIELD)
+        assertTrue(w.shield)
+        // Une balle qui tombe loin de la raquette : le bouclier la renvoie, puis s'éteint.
+        val b = w.balls[0]
+        b.stuck = false; b.x = 300f; b.y = 500f; b.vx = 0f; b.vy = 250f
+        w.padTarget = 40f
+        repeat(120) { w.step(DT) }
+        assertFalse(w.shield)
+        assertEquals(3, w.lives)
+        assertEquals(1, w.balls.size)
+
+        val z = PaWorld(levels[0], font, out, 1)
+        val before = z.left
+        z.bonus(PaCode.B_LASER)
+        repeat(360) { z.step(DT) }
+        assertTrue(z.left < before)
+    }
+
+    @Test
+    fun `le mode sans fin enchaine des vagues sans grossir`() {
+        val w = PaWorld(PaApp.ENDLESS_LEVEL, font, out, 5)
+        assertTrue(w.endless)
+        // La première vague : des rubans, qui entrent par les bords d'un terrain vide.
+        assertEquals(1, w.wave)
+        assertEquals(PaWorld.W_BANDS, w.waveKind)
+        assertEquals(0, w.pieces.count { it.alive })
+        repeat(360) { w.step(DT) }
+        assertTrue(w.pieces.count { it.alive } >= 6)
+        assertTrue(w.pieces.all { it.band in 0..2 })
+        // Celui du milieu va à contresens des deux autres.
+        val first = w.pieces.first { it.alive && it.band == 0 }; val other = w.pieces.first { it.alive && it.band == 1 }
+        val x0 = first.shape.minX; val x1 = other.shape.minX
+        repeat(60) { w.step(DT) }
+        assertTrue(first.shape.minX > x0 + 5f && other.shape.minX < x1 - 5f)
+        val bot = PaBot(seed = 5)
+        val seen = HashSet<Int>()
+        var most = 0
+        while (w.status == PaWorld.Status.PLAYING && w.time < 300f) {
+            bot.act(w, DT); w.step(DT)
+            seen.add(w.waveKind)
+            if (w.time.toInt() % 10 == 0) most = maxOf(most, w.pieces.count { it.alive })
+        }
+        println("Sans fin, robot parfait : ${w.status} après ${w.time.toInt()} s, vague ${w.wave}, figures vues $seen, ${w.score} points, ${w.lives} balles, ébullition ×${w.bestBoil}, foudre ${w.storms} fois, balle chargée ${w.powers} fois, ${w.pieces.size} places de pièces, au plus $most pièces à la fois")
+        // Les places resservent : le nombre de pièces reste borné, et les vagues se sont suivies.
+        assertTrue(w.pieces.size < 600)
+        if (w.status == PaWorld.Status.PLAYING) assertTrue(w.wave >= 3)
+        w.draw(SfScreen(360, 600))
+    }
+
+    @Test
+    fun `chaque figure du mode sans fin arrive puis s en va`() {
+        for (kind in 0 until PaWorld.W_KINDS) {
+            val w = PaWorld(PaApp.ENDLESS_LEVEL, font, out, 7 + kind)
+            w.forcedWave = kind
+            // Personne ne joue la première vague (des rubans) : elle passe, puis laisse la place à la figure demandée.
+            val bot = PaBot(seed = 3)
+            var arrived = 0; var most = 0
+            while (w.status == PaWorld.Status.PLAYING && w.time < 420f && w.wave < 4) {
+                if (w.wave >= 2) bot.act(w, DT)
+                w.step(DT)
+                if (w.wave == 2) { if (arrived == 0) { arrived = 1; assertEquals(kind, w.waveKind) }; most = maxOf(most, w.pieces.count { it.alive && it.breakable }) }
+                if (w.time.toInt() % 20 == 0) w.draw(SfScreen(360, 600))
+            }
+            println("Sans fin, figure $kind : ${w.status} après ${w.time.toInt()} s, vague ${w.wave}, jusqu'à $most pièces à fondre, ${w.lives} balles, ${w.score} points")
+            assertTrue("figure $kind : rien n'est arrivé", most >= 8)
+            if (w.status == PaWorld.Status.PLAYING) assertTrue("figure $kind ne s'en va pas", w.wave >= 3)
+        }
+    }
+
+    @Test
+    fun `chaque piece eclate a sa facon`() {
+        // Une brique ordinaire ne laisse pas de matière ; une brique d'eau se répand.
+        val w = PaWorld(level("@1-1", "at 100 100 bar 24 12 0 r", "at 200 100 bar 24 12 0 a", "at 300 300 disc 9 b"), font, out, 1)
+        w.heat(w.pieces[0], PaWorld.BALL)
+        assertEquals(0, w.matter.count[PaMatter.LIQUID.toInt()])
+        w.heat(w.pieces[1], PaWorld.BALL)
+        assertTrue(w.matter.count[PaMatter.LIQUID.toInt()] > 100)
+        // Les éclats d'une brique tombée juste au-dessus de la raquette remplissent les fioles.
+        val v = PaWorld(level("@1-1", "at 180 480 bar 24 12 0 r", "at 300 100 disc 9 b"), font, out, 1)
+        v.heat(v.pieces[0], PaWorld.BALL)
+        repeat(240) { v.step(DT) }
+        assertTrue(v.energy > 0)
+        // Un cristal vole en éclats, qui cassent ses voisines.
+        val c = PaWorld(level("@3-1", "at 180 150 poly 12 4 0 c", "ring 180 150 40 8 22.5 disc 9 r", "at 40 300 disc 9 b"), font, out, 1)
+        assertEquals(10, c.left)
+        c.heat(c.pieces[0], PaWorld.BALL)
+        repeat(60) { c.step(DT) }
+        assertEquals(1, c.left)
+        // Une bulle emporte ses voisines de la même couleur, pas les autres.
+        val u = PaWorld(level("@2-1", "row 100 100 22 0 4 bubble 10 r", "row 188 100 22 0 2 bubble 10 b", "at 40 300 disc 9 g"), font, out, 1)
+        assertEquals(7, u.left)
+        u.heat(u.pieces[0], PaWorld.BALL)
+        repeat(90) { u.step(DT) }
+        assertEquals(3, u.left)
+    }
+
+    @Test
     fun `les niveaux sont bien formes`() {
-        assertEquals(12, levels.size)
+        assertEquals(60, levels.size)
+        assertEquals(listOf(24, 18, 18), (1..3).map { world -> levels.count { it.world == world } })
         for (l in levels) {
             assertTrue("Niveau ${l.world}-${l.number} sans brique", l.goal > 10)
             val w = PaWorld(l, font, out, 1)
             assertEquals(l.goal, w.left)
             // Les briques laissent la place de passer au-dessus de la raquette.
             assertTrue(w.pieces.maxOf { it.shape.maxY } < Pa.PAD_Y - 150f)
+            assertTrue("Niveau ${l.world}-${l.number} sort du terrain", w.pieces.all { it.shape.minX >= 0f && it.shape.maxX <= Pa.FW && it.shape.minY >= 30f })
             // Tant que la balle attend, rien ne fond tout seul.
             repeat(360) { w.step(DT) }
             assertEquals("Niveau ${l.world}-${l.number} fond tout seul", l.goal, w.left)
+            // Les pièces qui bougent restent sur le terrain, au-dessus de la raquette.
+            assertTrue("Niveau ${l.world}-${l.number} : une pièce sort du terrain", w.pieces.all { it.shape.minX >= -.5f && it.shape.maxX <= Pa.FW + .5f && it.shape.maxY < Pa.PAD_Y - 120f })
+            // Hors de la grille, pas de pièce minuscule : elles sont trop dures à viser.
+            for (item in l.items) if (PaCode.breakable(PaCode.type(item.code))) {
+                val sh = item.shape
+                assertTrue("Niveau ${l.world}-${l.number} : pièce trop petite", if (sh.round) sh.r >= 7f else maxOf(sh.maxX - sh.minX, sh.maxY - sh.minY) >= 16f)
+            }
         }
     }
 
@@ -361,10 +527,11 @@ class ParticulesTest {
         for (level in levels.indices) for (seed in 1..1) {
             val w = play(level, seed)
             println("Niveau ${levels[level].world}-${levels[level].number} graine $seed, robot parfait : ${w.status} en ${w.time.toInt()} s, ${w.stars} étoiles, ${w.score} points, série ${w.bestChain}, ébullition ×${w.bestBoil}, foudre ${w.storms} fois, balle chargée ${w.powers} fois dont ${w.triples} avec trois fioles pareilles")
-            assertEquals("niveau ${level + 1} graine $seed", PaWorld.Status.CLEARED, w.status)
+            assertEquals("niveau ${levels[level].world}-${levels[level].number} graine $seed, reste " + w.pieces.filter { it.alive && it.breakable }.joinToString { "${it.type}@${it.shape.cx.toInt()},${it.shape.cy.toInt()}" } + ", gravats ${w.matter.count[PaMatter.STONE.toInt()]}, glace ${w.matter.count[PaMatter.ICE.toInt()]}", PaWorld.Status.CLEARED, w.status)
         }
-        // Un joueur ordinaire : un quart de seconde de réaction, dix pixels d'imprécision.
+        // Un joueur ordinaire : un quart de seconde de réaction, dix pixels d'imprécision. Un niveau sur quatre, pour la mesure.
         for (level in levels.indices) {
+            if (levels[level].number % 4 != 0) continue
             val runs = (1..1).map { play(level, it, period = .12f, error = 12f) }
             println("Niveau ${levels[level].world}-${levels[level].number}, joueur ordinaire : ${runs.count { it.status == PaWorld.Status.CLEARED }}/1 finis, étoiles ${runs.map { it.stars }}, temps ${runs.map { it.time.toInt() }}, balle chargée ${runs.map { it.powers }} dont triples ${runs.map { it.triples }}, ébullition ${runs.map { it.bestBoil }}")
         }
@@ -397,6 +564,12 @@ class ParticulesTest {
             repeat(4000) { if (it % 50 == 0) { app.pointerDown(1, 5f, 400f); app.pointerUp(1, 5f, 400f) }; if (app.mode == PaApp.Mode.PLAY) app.frame(.05f) }
             assertEquals(PaApp.Mode.RESULT, app.mode)
             app.onBack(); assertEquals(PaApp.Mode.HOME, app.mode); app.frame(.016f)
+        }
+        // L'accueil s'ouvre sur le monde du premier niveau à finir : chaque monde se dessine.
+        for (done in 1..2) {
+            val p = PaProgress(levels.size)
+            for (i in levels.indices) if (levels[i].world <= done) p.stars[i] = 3
+            PaApp(levels, font, host, p, 360, 600).frame(.016f)
         }
         // Le monde seul, dans un écran nu.
         val w = play(2, 2, limit = 30f)
