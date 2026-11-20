@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Garde-fous de Jackpot : les billes arrivent toujours, la partie finit, bien jouer paie. */
+/** Garde-fous de Jackpot : les billes arrivent toujours, les rouleaux paient ce qu'ils doivent, la partie se reprend. */
 class JackpotTest {
 
     private val out = object : JpOut {
@@ -13,20 +13,11 @@ class JackpotTest {
         override fun text(t: JpText, vararg args: Any) = t.name + args.joinToString(" ", " ")
     }
 
-    private fun play(skill: Int, seed: Int, limit: Float = 3600f): JpWorld {
+    private fun play(skill: Int, seed: Int, limit: Float): JpWorld {
         val w = JpWorld(600, out, seed)
         val bot = JpBot(skill)
         while (!w.over && w.time < limit) { bot.act(w, DT); w.step(DT) }
         return w
-    }
-
-    /** Joue jusqu'à avoir [n] tirages en réserve, en suivant le clou doré. */
-    private fun earnSpins(w: JpWorld, n: Int) {
-        while (w.spins < n && w.time < 300f) {
-            if (w.goldId >= 0) w.aim(0, w.pegX[w.goldId])
-            w.step(DT)
-        }
-        assertTrue("seulement ${w.spins} tirages après ${w.time} s", w.spins >= n)
     }
 
     @Test
@@ -53,7 +44,7 @@ class JackpotTest {
             val w = JpWorld(600, out, 11 + col, demo = true)
             val hits = IntArray(Jp.COLS)
             w.tick = .5f
-            repeat(120 * 120) {
+            repeat(120 * 300) {
                 w.aim(0, col * Jp.COLW + Jp.COLW / 2f)
                 for (c in 0 until Jp.COLS) if (w.mult[c] > 1) { hits[c] += w.mult[c] - 1; w.mult[c] = 1 }
                 w.step(DT)
@@ -63,107 +54,105 @@ class JackpotTest {
     }
 
     @Test
-    fun `sans coup de manette le stock ne remonte pas`() {
+    fun `les rouleaux tournent tout seuls et paient aussitot`() {
         val w = JpWorld(600, out, 3)
-        while (!w.over && w.time < 600f) w.step(DT)
-        assertEquals(0, w.stock)
-        assertEquals(0, w.pulls); assertEquals(0, w.totalWon)
-        // La partie ne s'arrête pas tant qu'il reste un tirage à jouer ou des billes à reprendre.
-        assertEquals(w.spins == 0 && w.refund == 0, w.over)
-        assertEquals(w.refund > 0, w.canCash)
-    }
-
-    @Test
-    fun `bien jouer rapporte plus`() {
-        var naive = 0; var good = 0
-        for (seed in 1..8) {
-            // Cinq minutes de jeu chacun : rien ne met fin à la partie tant qu'il reste des billes.
-            naive += play(0, seed, 300f).score; good += play(1, seed, 300f).score
+        val bot = JpBot(1)
+        var was = w.slot
+        var stock = 0; var score = 0; var lines = 0; var won = 0; var dropped = 0
+        var tirages = 0; var paid = 0
+        while (w.time < 240f && !w.over) {
+            stock = w.stock; score = w.score; lines = w.lines; won = w.totalWon; dropped = w.dropped
+            val green = w.bonuses; val gold = w.golds; val bumps = w.bumps
+            bot.act(w, DT); w.step(DT)
+            if (w.slot == JpWorld.Slot.SHOW && was == JpWorld.Slot.SPIN) {
+                tirages++
+                val gain = w.lastGain
+                assertEquals(gain, w.wins.sumOf { it.gain })
+                assertEquals(gain, w.totalWon - won)
+                assertEquals(w.wins.size, w.lines - lines)
+                // Rien d'autre n'a bougé le compteur pendant ce pas : il a pris le gain, rien de plus.
+                // (Pendant une fièvre les billes lancées sont offertes : le compte ne se fait pas pareil, on le saute.)
+                if (w.bonuses == green && w.golds == gold && w.bumps == bumps && !w.feverOn) {
+                    assertEquals(stock + gain - (w.dropped - dropped), w.stock)
+                    assertEquals(score + gain * Jp.PTS_BALL, w.score)
+                }
+                if (gain > 0) {
+                    paid++
+                    // Une colonne qui vient de payer repart de un ; il faut trois cases pour gagner, deux pour les cerises côte à côte.
+                    for (c in 0 until Jp.COLS) for (r in 0 until Jp.ROWS) if (w.winCell[c * Jp.ROWS + r]) assertEquals(1, w.mult[c])
+                    assertTrue(w.winCell.count { it } >= 2)
+                    for (win in w.wins) assertTrue(win.len >= (if (win.symbol == Jp.CHERRY && win.dr == 0) 2 else 3) && win.gain >= 1)
+                } else assertTrue(w.wins.isEmpty())
+            }
+            was = w.slot
         }
-        assertTrue("distrait ${naive / 8} points, ordinaire ${good / 8} points", good > naive * 1.3f)
+        assertTrue("seulement $tirages tirages en quatre minutes", tirages >= 40)
+        assertEquals(tirages, w.pulls - if (w.slot == JpWorld.Slot.SPIN) 1 else 0)
+        // Environ trois tirages sur dix ne paient rien : ni presque tous, ni presque aucun.
+        assertTrue("$paid tirages gagnants sur $tirages", paid * 100 / tirages in 50..85)
     }
 
     @Test
-    fun `un coup de manette coute un tirage et garde les colonnes bloquees`() {
-        val w = JpWorld(600, out, 21)
-        // Rien à bloquer ni à encaisser tant qu'on n'a pas tiré.
-        w.toggleLock(0); assertFalse(w.locked[0]); assertFalse(w.canCash); assertFalse(w.canPull)
-        earnSpins(w, 3)
-        var spins = w.spins
-        w.pull()
-        assertEquals(spins - 1, w.spins)
-        while (w.slot == JpWorld.Slot.SPIN) w.step(DT)
-        val kept = IntArray(Jp.ROWS) { w.symbolAt(1, it) } + IntArray(Jp.ROWS) { w.symbolAt(3, it) }
-        w.toggleLock(1); w.toggleLock(3)
-        repeat(2) {
-            earnSpins(w, 1)
-            spins = w.spins
-            w.pull()
-            assertEquals(spins - 1, w.spins)
-            while (w.slot == JpWorld.Slot.SPIN) w.step(DT)
-        }
-        assertEquals(3, w.pulls)
-        for (r in 0 until Jp.ROWS) { assertEquals(kept[r], w.symbolAt(1, r)); assertEquals(kept[Jp.ROWS + r], w.symbolAt(3, r)) }
-        // Tout bloquer : la manette ne fait rien et ne coûte rien.
-        earnSpins(w, 1)
-        for (c in 0 until Jp.COLS) if (!w.locked[c]) w.toggleLock(c)
-        val before = w.spins
-        w.pull()
-        assertEquals(before, w.spins); assertEquals(JpWorld.Slot.REST, w.slot)
-    }
-
-    @Test
-    fun `encaisser paie ce qui est affiche et remet tout a zero`() {
-        // On tire jusqu'à ce qu'un tirage vaille quelque chose : avec assez d'essais, cela arrive toujours.
-        var w = JpWorld(600, out, 40)
-        var seed = 40
-        while (true) {
-            earnSpins(w, 1)
-            w.pull()
-            while (w.slot == JpWorld.Slot.SPIN) w.step(DT)
-            w.step(DT)
-            if (w.canCash) break
-            if (w.time > 250f) w = JpWorld(600, out, ++seed)
-        }
-        val expected = w.potential; val won = w.totalWon; val score = w.score; val lines = w.lines
-        w.cash()
-        assertEquals(JpWorld.Slot.PAY, w.slot)
-        while (w.slot == JpWorld.Slot.PAY) w.step(DT)
-        assertEquals(expected, w.totalWon - won)
-        assertTrue(w.score - score >= expected * Jp.PTS_BALL)
-        assertTrue(w.lines > lines)
-        assertTrue(w.spent); assertFalse(w.canCash)
-        assertFalse(w.locked.any { it })
-        assertTrue(w.mult.all { it == 1 })
-        assertEquals(expected, w.biggest)
-    }
-
-    @Test
-    fun `le clou dore donne des tirages et revient ailleurs`() {
+    fun `les clous dores valent un, deux ou trois tirages selon leur etage`() {
         val w = JpWorld(600, out, 9)
-        repeat(240) { w.step(DT) }
-        assertTrue(w.goldId >= 0)
-        assertTrue("clou doré trop haut, trop facile", w.pegCy[w.goldId] >= Jp.PEG_TOP + Jp.GEM_TOP)
-        earnSpins(w, 4)
-        assertTrue(w.golds >= 2)
-        // Jamais plus d'un clou doré à la fois, ni trop de bonus.
-        repeat(120 * 60) {
+        w.feeding = false
+        val seen = BooleanArray(3)
+        repeat(120 * 30) {
             w.step(DT)
-            assertTrue(w.pegKind.count { it == Jp.K_GOLD } <= 1)
+            val count = IntArray(3)
+            for (id in 0 until w.pegCount) {
+                if (w.pegKind[id] != Jp.K_GOLD) continue
+                // Un clou doré donne ce que vaut son étage, et n'est jamais tout en haut du plateau.
+                assertEquals(w.floorOf(id) + 1, w.pegPower[id])
+                assertTrue(w.pegCy[id] >= Jp.PEG_TOP + Jp.GEM_TOP)
+                count[w.pegPower[id] - 1]++; seen[w.pegPower[id] - 1] = true
+            }
+            for (f in 0 until 3) assertTrue(count[f] <= Jp.GOLD_COUNTS[f])
             assertTrue(w.pegKind.count { it > Jp.K_GOLD } <= Jp.BONUS_MAX)
         }
+        assertTrue("étages vus : ${seen.joinToString()}", seen.all { it })
+        // Plus un clou doré est bas, plus son étage est haut en numéro.
+        val low = (0 until w.pegCount).maxByOrNull { w.pegCy[it] }!!; val high = (0 until w.pegCount).minByOrNull { w.pegCy[it] }!!
+        assertEquals(2, w.floorOf(low)); assertEquals(0, w.floorOf(high))
     }
 
     @Test
-    fun `la jauge donne un tirage toutes les dix billes arrivees en bas`() {
-        val w = JpWorld(600, out, 14)
-        while (w.landed < 35 && w.time < 200f) w.step(DT)
-        assertTrue(w.landed >= 35)
-        assertEquals(w.landed / Jp.GAUGE, w.refills)
-        assertEquals(w.landed % Jp.GAUGE, w.gauge)
-        assertTrue(w.spins >= w.refills)
-        // Un seul lanceur, du début à la fin.
-        assertEquals(1, w.droppers.size)
+    fun `toucher un clou dore donne ses tirages`() {
+        val w = JpWorld(600, out, 17)
+        w.tick = Jp.TICK_FAST
+        var owed = 0; var golds = 0
+        while (w.golds < 6 && w.time < 240f) {
+            // On vise le clou doré le plus haut, et on relève ce que vaut chaque clou touché.
+            var target = -1
+            val before = IntArray(w.pegCount) { if (w.pegKind[it] == Jp.K_GOLD) w.pegPower[it] else 0 }
+            for (id in 0 until w.pegCount) if (before[id] > 0 && (target < 0 || w.pegCy[id] < w.pegCy[target])) target = id
+            if (target >= 0) w.aim(0, w.pegX[target])
+            w.step(DT)
+            if (w.golds > golds) for (id in 0 until w.pegCount) if (before[id] > 0 && w.pegKind[id] != Jp.K_GOLD && w.pegLife[id] > 0f) owed += before[id]
+            golds = w.golds
+        }
+        assertTrue("seulement ${w.golds} clous dorés touchés", w.golds >= 6)
+        // Tous les tirages gagnés ont été joués, tournent, ou attendent leur tour.
+        assertEquals(owed, w.pulls + w.spins)
+    }
+
+    @Test
+    fun `un bumper charge crache ses billes sous le doigt`() {
+        val w = JpWorld(600, out, 2, demo = true)
+        w.tick = Jp.TICK_FAST
+        // Rien à déclencher tant qu'aucun n'est chargé.
+        assertFalse(w.tapBumper(w.bumpX[0], w.bumpY[0]))
+        while (!w.bumpReady(0) && w.time < 240f) { w.aim(0, w.bumpX[0]); w.step(DT) }
+        assertTrue("charge ${w.bumpCharge[0]} après ${w.time} s", w.bumpReady(0))
+        assertEquals(Jp.BUMP_CHARGE, w.bumpCharge[0])
+        // Un doigt posé loin de lui ne le déclenche pas ; dessus, si.
+        assertFalse(w.tapBumper(w.bumpX[0], w.bumpY[0] + 3 * Jp.BUMP_TOUCH))
+        val balls = w.balls.size; val score = w.score
+        assertTrue(w.tapBumper(w.bumpX[0] + 6f, w.bumpY[0] - 6f))
+        assertEquals(balls + Jp.BUMP_BALLS, w.balls.size)
+        assertEquals(0, w.bumpCharge[0]); assertEquals(1, w.bursts)
+        assertEquals(score + Jp.PTS_BURST, w.score)
+        assertFalse(w.tapBumper(w.bumpX[0], w.bumpY[0]))
     }
 
     @Test
@@ -192,47 +181,100 @@ class JackpotTest {
     }
 
     @Test
-    fun `les billes gachees sont rendues a l encaissement`() {
+    fun `une bille est toujours consommee et la partie finit a sec`() {
         val w = JpWorld(600, out, 6)
         w.tick = Jp.TICK_FAST
-        assertFalse(w.canCash)
-        // Toutes les colonnes au maximum : chaque bille qui arrive est mise de côté.
-        w.mult.fill(Jp.MULT_MAX)
-        while (w.landed < 6 && w.time < 20f) { w.mult.fill(Jp.MULT_MAX); w.step(DT) }
+        // Toutes les colonnes au maximum : les billes qui arrivent en bas sont perdues, rien ne revient.
+        while (w.pulls == 0 && w.landed < 12 && w.time < 30f) {
+            w.mult.fill(Jp.MULT_MAX); w.step(DT)
+            if (w.bonuses == 0 && w.bursts == 0) assertEquals(Jp.START_STOCK - w.dropped, w.stock)
+        }
+        // À sec et sans tirage, la partie est finie.
+        val b = JpWorld(600, out, 1)
+        assertTrue(b.load(save(stock = 0, spins = 0)))
+        b.step(DT)
+        assertTrue(b.over)
+        // Avec un tirage en réserve, elle continue : les rouleaux vont le jouer.
+        val c = JpWorld(600, out, 1)
+        assertTrue(c.load(save(stock = 0, spins = 1)))
+        repeat(60) { c.step(DT) }
+        assertFalse(c.over); assertEquals(1, c.pulls)
+    }
+
+    @Test
+    fun `les clous speciaux paraissent loin du lanceur`() {
+        val w = JpWorld(600, out, 4)
         w.feeding = false
-        while (w.balls.isNotEmpty()) { w.mult.fill(Jp.MULT_MAX); w.step(DT) }
-        assertEquals(w.landed, w.refund)
-        // Rien ne s'aligne (aucun tirage n'a été joué), et pourtant on peut encaisser.
-        assertTrue(w.spent); assertTrue(w.canCash)
-        val stock = w.stock; val due = w.refund; val score = w.score
-        w.cash()
-        while (w.slot == JpWorld.Slot.PAY) w.step(DT)
-        assertEquals(stock + due, w.stock)
-        assertEquals(0, w.refund); assertEquals(due, w.refunded)
-        assertTrue(w.mult.all { it == 1 }); assertFalse(w.canCash)
-        // Reprendre ses billes ne rapporte pas de points.
-        assertEquals(score, w.score)
+        val seen = BooleanArray(w.pegCount)
+        var count = 0
+        for (x in floatArrayOf(40f, 180f, 320f)) {
+            w.aim(0, x)
+            // Le temps que le lanceur arrive et que les clous d'avant s'éteignent.
+            repeat(120 * 20) { w.step(DT) }
+            seen.fill(true)
+            repeat(120 * 60) {
+                w.step(DT)
+                for (id in 0 until w.pegCount) {
+                    val on = w.pegKind[id] != Jp.K_NONE
+                    if (on && !seen[id]) { count++; assertTrue("clou à ${w.pegX[id]} pour un lanceur à $x", kotlin.math.abs(w.pegX[id] - x) >= Jp.GEM_AWAY - 30f) }
+                    seen[id] = on
+                }
+            }
+        }
+        assertTrue("$count clous parus", count > 20)
+    }
+
+    @Test
+    fun `sans viser la partie ne dure pas`() {
+        for (seed in 1..5) {
+            val w = JpWorld(600, out, seed)
+            val bot = JpBot(0)
+            while (!w.over && w.time < 300f) { bot.act(w, DT); w.step(DT) }
+            assertTrue("encore en vie après ${w.time} s (graine $seed)", w.over)
+            val v = JpWorld(600, out, seed)
+            val aimer = JpBot(1)
+            while (!v.over && v.time < 300f) { aimer.act(v, DT); v.step(DT) }
+            assertFalse("le joueur qui vise a perdu en ${v.time} s (graine $seed)", v.over)
+        }
+    }
+
+    /** Une partie gardée, écrite à la main : un monde neuf dont on change le stock et les tirages. */
+    private fun save(stock: Int, spins: Int): String {
+        val v = JpWorld(600, out, 1).save().split(',').toMutableList()
+        v[1] = stock.toString(); v[5] = spins.toString()
+        return v.joinToString(",")
+    }
+
+    @Test
+    fun `bien jouer rapporte plus`() {
+        var naive = 0; var good = 0
+        for (seed in 1..8) {
+            // Cinq minutes de jeu chacun : rien ne met fin à la partie tant qu'il reste des billes.
+            naive += play(0, seed, 300f).score; good += play(1, seed, 300f).score
+        }
+        assertTrue("distrait ${naive / 8} points, ordinaire ${good / 8} points", good > naive * 1.3f)
     }
 
     @Test
     fun `une partie gardee se reprend telle quelle`() {
-        val a = play(1, 4, 90f)
+        val a = play(2, 4, 90f)
         // On laisse retomber les billes et finir les rouleaux : plus rien n'est en l'air.
         a.feeding = false
-        while (a.balls.isNotEmpty() || a.slot != JpWorld.Slot.REST || a.feverOn) a.step(DT)
+        while (a.balls.isNotEmpty() || a.slot != JpWorld.Slot.REST || a.feverOn || a.spins > 0) a.step(DT)
         a.tick = .7f
         val data = a.save()
+        assertEquals(JpWorld.SAVE_SIZE, data.split(',').size)
         val b = JpWorld(600, out, 99)
         assertTrue(b.load(data))
         assertEquals(a.stock, b.stock); assertEquals(a.score, b.score); assertEquals(a.lines, b.lines)
-        assertEquals(a.spins, b.spins); assertEquals(a.gauge, b.gauge); assertEquals(a.refund, b.refund)
-        assertEquals(a.spent, b.spent); assertEquals(a.doubleNext, b.doubleNext); assertEquals(a.feeding, b.feeding)
+        assertEquals(a.spins, b.spins)
+        assertEquals(a.doubleNext, b.doubleNext); assertEquals(a.feeding, b.feeding)
         assertEquals(a.tick, b.tick, 1e-3f); assertEquals(a.time, b.time, .11f)
         for (c in 0 until Jp.COLS) {
-            assertEquals(a.mult[c], b.mult[c]); assertEquals(a.locked[c], b.locked[c])
+            assertEquals(a.mult[c], b.mult[c])
             for (r in 0 until Jp.ROWS) assertEquals(a.symbolAt(c, r), b.symbolAt(c, r))
         }
-        assertEquals(a.canCash, b.canCash); assertEquals(a.canPull, b.canPull)
+        for (i in a.bumpCharge.indices) assertEquals(a.bumpCharge[i], b.bumpCharge[i])
         // La partie reprise se garde à l'identique, et continue de se jouer.
         assertEquals(data, b.save())
         b.feeding = true
@@ -241,32 +283,23 @@ class JackpotTest {
         assertTrue(b.dropped > a.dropped)
         // Un texte qui n'est pas une partie est refusé sans rien abîmer.
         val c = JpWorld(600, out, 5)
-        assertFalse(c.load("")); assertFalse(c.load("bonjour")); assertFalse(c.load("1,2,3")); assertFalse(c.load(data.replaceFirst("1,", "9,")))
+        assertFalse(c.load("")); assertFalse(c.load("bonjour")); assertFalse(c.load("1,2,3")); assertFalse(c.load("9" + data.substring(data.indexOf(','))))
         assertEquals(Jp.START_STOCK, c.stock)
     }
 
     @Test
-    fun `garder la partie en plein paiement verse tout ce qui etait du`() {
-        var seed = 30
-        while (true) {
-            val a = JpWorld(600, out, seed++)
-            val bot = JpBot(1)
-            while (a.time < 120f && !(a.slot == JpWorld.Slot.PAY && a.wins.isNotEmpty() && a.payIndex < 0)) { bot.act(a, DT); a.step(DT) }
-            if (a.slot != JpWorld.Slot.PAY) continue
-            // Rien n'est encore versé : tout le paiement est à venir.
-            val due = a.wins.sumOf { it.gain }
-            val flying = if (a.feverOn) 0 else a.balls.size
-            val b = JpWorld(600, out, 1)
-            assertTrue(b.load(a.save()))
-            assertEquals(a.stock + flying + due, b.stock)
-            assertEquals(a.score + due * Jp.PTS_BALL, b.score)
-            assertEquals(a.lines + a.wins.size, b.lines)
-            assertTrue(b.spent); assertTrue(b.mult.all { it == 1 }); assertFalse(b.locked.any { it })
-            assertEquals(JpWorld.Slot.REST, b.slot)
-            // Garder la partie ne l'a pas touchée : le paiement suit son cours.
-            assertEquals(JpWorld.Slot.PAY, a.slot)
-            return
-        }
+    fun `garder la partie rend le tirage en train de tourner et les billes en l air`() {
+        val a = JpWorld(600, out, 12)
+        val bot = JpBot(1)
+        while (a.time < 240f && !(a.slot == JpWorld.Slot.SPIN && a.balls.isNotEmpty() && !a.feverOn)) { bot.act(a, DT); a.step(DT) }
+        assertEquals(JpWorld.Slot.SPIN, a.slot)
+        val b = JpWorld(600, out, 1)
+        assertTrue(b.load(a.save()))
+        assertEquals(a.spins + 1, b.spins)
+        assertEquals(a.stock + a.balls.size, b.stock)
+        assertEquals(JpWorld.Slot.REST, b.slot)
+        // Garder la partie ne l'a pas touchée : les rouleaux tournent toujours.
+        assertEquals(JpWorld.Slot.SPIN, a.slot)
     }
 
     @Test

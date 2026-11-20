@@ -179,13 +179,12 @@ class JpApp(private val font: SfFont, private val host: JpHost, val progress: Jp
         if (fx > Jp.W - 34 && fy < Jp.HUD + 6) { pause(); host.sfx(JpSfx.UI); return }
         when {
             fy >= wd.h - Jp.CONTROLS -> {
-                if (fx >= Jp.BTN_X - 6) wd.cash()
-                else if (fx >= Jp.PULL_X - 6) wd.pull()
-                else if (fx < Jp.FEED_X + Jp.FEED_W + 6) { wd.feeding = !wd.feeding; host.sfx(JpSfx.UI) }
-                else { sliderId = id; slide(wd, fx) }
+                if (fx < Jp.FEED_X + Jp.FEED_W + 6) { wd.feeding = !wd.feeding; host.sfx(JpSfx.UI) }
+                else if (fx < Jp.SPINS_X - 8) { sliderId = id; slide(wd, fx) }
             }
-            // Toute la colonne compte, sa case d'arrivée comprise : la cible est large.
-            fy >= wd.holesTop -> wd.toggleLock((fx / Jp.COLW).toInt().coerceIn(0, Jp.COLS - 1))
+            // Un bumper chargé sous le doigt : il crache ses billes, et le doigt n'a rien fait d'autre.
+            wd.tapBumper(fx, fy) -> Unit
+            // Partout ailleurs, rouleaux compris, le doigt vise : seule sa position de gauche à droite compte.
             else -> {
                 // Le doigt prend le lanceur libre le plus proche.
                 var best = -1; var bestD = 1e9f
@@ -312,8 +311,8 @@ class JpApp(private val font: SfFont, private val host: JpHost, val progress: Jp
         button(s, "◀", 12, 12) { go(Mode.HOME) }
         s.text(font, t(JpText.HELP_TITLE), w / 2, 14, SfPal.WHITE, 1, 2, SfPal.BLACK)
         val pw = min(w - 24, 336); val x = (w - pw) / 2
-        val rowH = min(92, (h - 50) / 5)
-        val texts = arrayOf(JpText.HELP_DROP, JpText.HELP_HOLES, JpText.HELP_SPIN, JpText.HELP_HOLD, JpText.HELP_BONUS)
+        val texts = arrayOf(JpText.HELP_DROP, JpText.HELP_HOLES, JpText.HELP_SPIN, JpText.HELP_WIN, JpText.HELP_BONUS, JpText.HELP_BUMPER)
+        val rowH = min(92, (h - 50) / texts.size)
         for ((i, text) in texts.withIndex()) {
             val y = 46 + i * rowH
             panel(s, x, y, pw, rowH - 6)
@@ -327,8 +326,13 @@ class JpApp(private val font: SfFont, private val host: JpHost, val progress: Jp
             0 -> { s.blitC(JpArt.droppers[0], cx.toFloat(), cy - 6f); s.blitC(JpArt.ball, cx.toFloat(), cy + 8f + (clock * 12f).toInt() % 6) }
             1 -> s.text(font, t(JpText.MULT, 2 + (clock * 2f).toInt() % 4), cx, cy - 7, SfPal.YELLOW, 1, 2)
             2 -> { s.ring(cx.toFloat(), cy.toFloat(), 9f + (clock * 4f).toInt() % 2, SfPal.YELLOW, dotted = true); s.blitC(JpArt.gems[0], cx.toFloat(), cy.toFloat()) }
-            3 -> { s.rect(cx - 9, cy - 8, 18, 18, SfPal.WHITE); s.frame(cx - 10, cy - 9, 20, 20, SfPal.CYAN); s.blit(JpArt.lock, cx - JpArt.lock.w / 2, cy - 5) }
-            else -> { s.blitC(JpArt.gems[1], cx - 8f, cy - 7f); s.blitC(JpArt.gems[2], cx + 8f, cy - 7f); s.blitC(JpArt.gems[3], cx - 8f, cy + 8f); s.blitC(JpArt.gems[4], cx + 8f, cy + 8f) }
+            3 -> { s.blitC(JpArt.symbols[Jp.CHERRY], cx.toFloat(), cy.toFloat()) }
+            4 -> { s.blitC(JpArt.gems[1], cx - 8f, cy - 7f); s.blitC(JpArt.gems[2], cx + 8f, cy - 7f); s.blitC(JpArt.gems[3], cx - 8f, cy + 8f); s.blitC(JpArt.gems[4], cx + 8f, cy + 8f) }
+            else -> {
+                val lit = (clock * 4f).toInt() and 1 == 0
+                s.disc(cx.toFloat(), cy.toFloat(), 11f, SfPal.BLACK); s.disc(cx.toFloat(), cy.toFloat(), 10f, if (lit) SfPal.YELLOW else SfPal.PINK)
+                s.disc(cx.toFloat(), cy.toFloat(), 7f, SfPal.BLACK); s.disc(cx.toFloat(), cy.toFloat(), 6f, if (lit) SfPal.WHITE else SfPal.PURPLE)
+            }
         }
     }
 

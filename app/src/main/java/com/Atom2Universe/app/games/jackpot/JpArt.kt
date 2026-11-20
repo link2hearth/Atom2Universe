@@ -51,11 +51,6 @@ object JpArt {
         s.px((cx - r * .42f).roundToInt(), (cy - r * .42f).roundToInt(), SfPal.WHITE)
     }
 
-    private fun rows(rows: Array<String>, colors: (Int, Char) -> Int, pad: Int = 1): SfSprite {
-        val w = rows.maxOf { it.length } + pad * 2; val h = rows.size + pad * 2
-        return make(w, h) { s -> for ((y, row) in rows.withIndex()) for ((x, c) in row.withIndex()) if (c != '.') s.px(x + pad, y + pad, colors(y, c)) }
-    }
-
     /** Rayon du bord d'une étoile à cinq branches dans la direction [a]. */
     private fun starEdge(a: Float, outer: Float, inner: Float): Float {
         val sector = (2 * PI / 5).toFloat()
@@ -73,7 +68,12 @@ object JpArt {
 
     /** Les sept symboles des rouleaux, du plus courant au plus précieux. */
     val symbols: Array<SfSprite> = arrayOf(
-        make(SYM, SYM) { s -> globe(s, 10.5f, 10.5f, 8f, "hijk") },
+        make(SYM, SYM) { s ->
+            // Deux cerises au bout de leurs queues, et une feuille.
+            s.line(6, 11, 11, 3, SfPal.GREEN); s.line(15, 11, 11, 3, SfPal.GREEN); s.line(7, 11, 12, 3, SfPal.of('d'))
+            shape(s, 14.5f, 3.5f, 3f, "defg") { dx, dy -> abs(dx) <= 3f && abs(dy) <= 1.6f - abs(dx) * .4f }
+            globe(s, 5.5f, 14.5f, 4.6f, "789a"); globe(s, 15.5f, 14.5f, 4.6f, "789a")
+        },
         make(SYM, SYM) { s ->
             s.rect(10, 12, 2, 8, SfPal.of('d'))
             globe(s, 10.5f, 6f, 4.6f, "defg"); globe(s, 5.5f, 12.5f, 4.6f, "defg"); globe(s, 15.5f, 12.5f, 4.6f, "defg")
@@ -111,7 +111,7 @@ object JpArt {
     )
 
     /** Teinte dominante de chaque symbole, pour les effets. */
-    val symbolTint = intArrayOf(SfPal.SKY, SfPal.LIME, SfPal.ORANGE, SfPal.PINK, SfPal.YELLOW, SfPal.AQUA, SfPal.RED)
+    val symbolTint = intArrayOf(SfPal.RED, SfPal.LIME, SfPal.ORANGE, SfPal.PINK, SfPal.YELLOW, SfPal.AQUA, SfPal.FLAME)
 
     private fun marble(dark: Char, mid: Char, light: Char): SfSprite = make(7, 7, outline = false) { s ->
         for (y in 0 until 7) for (x in 0 until 7) {
@@ -155,9 +155,6 @@ object JpArt {
 
     val droppers = arrayOf(dropper('a', '9'), dropper('v', 'u'))
 
-    val lock = rows(arrayOf("..#####..", ".##...##.", ".##...##.", "#########", "#########", "####.####", "####.####", "#########"),
-        { y, _ -> if (y < 3) SfPal.PALE else if (y == 3) SfPal.CREAM else SfPal.YELLOW })
-
     /** Un rouleau miniature, pour le compteur de tirages. */
     val reelIcon = make(13, 13) { s ->
         s.rect(1, 1, 11, 11, SfPal.WHITE); s.rect(1, 1, 11, 2, SfPal.PALE); s.rect(1, 10, 11, 2, SfPal.PALE)
@@ -181,14 +178,11 @@ class JpPainter(private val font: SfFont, private val out: JpOut) {
     private var bg = IntArray(0)
     private var bgFor: JpWorld? = null
     private val multLabel = Array(Jp.MULT_MAX + 1) { out.text(JpText.MULT, it) }
-    private val pullLabel = out.text(JpText.PULL)
-    private val cashLabel = out.text(JpText.CASH)
     private val feverLabel = out.text(JpText.FEVER)
-    private val plusTwo = out.text(JpText.GAIN, 2)
+    private val plus = Array(4) { out.text(JpText.GAIN, it) }
     private val timesTwo = out.text(JpText.MULT, 2)
     private var stockN = -1; private var stockS = ""
     private var spinsN = -1; private var spinsS = ""
-    private var potN = -1; private var potS = ""
     private var scoreN = -1; private var scoreS = ""
     private var tickN = -1; private var tickS = ""
 
@@ -246,7 +240,7 @@ class JpPainter(private val font: SfFont, private val out: JpOut) {
             if (w.pegKind[id] != Jp.K_NONE) gem(s, w, id, x, y, clock)
             else s.blitC(if (w.pegFlash[id] > 0f) JpArt.pegLit else if (w.pegMode[id] == JpPlan.ORBIT) JpArt.pegSteel else JpArt.rowPegs[w.pegBand(id) % JpArt.rowPegs.size], x, y)
         }
-        for (i in w.bumpX.indices) bumper(s, ox + w.bumpX[i], oy + w.bumpY[i], w.bumpFlash[i] > 0f, i)
+        for (i in w.bumpX.indices) bumper(s, w, i, ox + w.bumpX[i], oy + w.bumpY[i], clock)
         for (i in 0 until w.droppers.size) {
             val d = w.droppers[i]
             s.blitC(JpArt.droppers[i % 2], ox + d.x, oy + Jp.DROP_Y - 3f - if (d.recoil > 0f) 2f else 0f)
@@ -265,6 +259,7 @@ class JpPainter(private val font: SfFont, private val out: JpOut) {
         holes(s, w, ox, oy)
         reels(s, w, ox, oy, clock)
         lamps(s, w, ox, oy, clock)
+        if (w.bigWin) flames(s, w, ox, oy, clock)
         if (!w.demo) { controls(s, w, ox, oy, clock); hud(s, w, ox, oy, clock) }
         for (i in 0 until w.sparks.size) {
             val p = w.sparks[i]
@@ -298,23 +293,39 @@ class JpPainter(private val font: SfFont, private val out: JpOut) {
         s.ring(x, y, Jp.HALO_R + pulse, color, dotted = true)
         s.blitC(if (kind == Jp.K_RAINBOW) JpArt.gems[Math.floorMod((clock * 10f).toInt(), JpArt.gems.size)] else JpArt.gems[kind - 1], x, y)
         if (kind != Jp.K_GOLD) return
-        // Le doré scintille en croix ; dans la moitié basse il vaut deux tirages, et il l'affiche.
+        // Le doré scintille en croix. Plus il est bas, plus il donne de tirages : il l'affiche, et prend un halo de plus par tirage.
+        val power = w.pegPower[id]
         val arm = 9 + (pulse * 2f).roundToInt(); val ix = x.roundToInt(); val iy = y.roundToInt()
         s.rect(ix - arm, iy, 3, 1, SfPal.CREAM); s.rect(ix + arm - 2, iy, 3, 1, SfPal.CREAM)
         s.rect(ix, iy - arm, 1, 3, SfPal.CREAM); s.rect(ix, iy + arm - 2, 1, 3, SfPal.CREAM)
-        if (w.goldReward(id) > 1) s.text(font, plusTwo, ix, iy - 25, SfPal.YELLOW, 1, 1, SfPal.BLACK)
+        if (power >= 2) s.ring(x, y, Jp.HALO_R + 4f - pulse, SfPal.ORANGE, dotted = true)
+        if (power >= 3) s.ring(x, y, Jp.HALO_R + 7f + pulse, rainbow(clock, id), dotted = true)
+        if (power >= 2) s.text(font, plus[power], ix, iy - 28, if (power >= 3) rainbow(clock) else SfPal.YELLOW, 1, power - 1, SfPal.BLACK)
     }
 
-    /** Un bumper de flipper : une couronne, un chapeau, une étoile ; il s'allume et gonfle quand il frappe. */
-    private fun bumper(s: SfScreen, x: Float, y: Float, lit: Boolean, index: Int) {
-        val ring = if (lit) SfPal.WHITE else if (index % 2 == 0) SfPal.PINK else SfPal.AQUA
-        val cap = if (lit) SfPal.YELLOW else if (index % 2 == 0) SfPal.PURPLE else SfPal.TEAL
-        s.disc(x, y, Jp.BUMP_R + if (lit) 3f else 1f, SfPal.BLACK)
-        s.disc(x, y, Jp.BUMP_R + if (lit) 2f else 0f, ring)
+    /**
+     * Un bumper de flipper : une couronne, un chapeau, une étoile. Il s'allume et gonfle quand il
+     * frappe ; sa couronne se remplit à mesure qu'il se charge, et il clignote en arc-en-ciel une
+     * fois plein, pour dire qu'on peut le toucher.
+     */
+    private fun bumper(s: SfScreen, w: JpWorld, i: Int, x: Float, y: Float, clock: Float) {
+        val lit = w.bumpFlash[i] > 0f; val ready = w.bumpReady(i)
+        val base = if (i % 2 == 0) SfPal.PINK else SfPal.AQUA
+        val ring = if (lit) SfPal.WHITE else if (ready) rainbow(clock, i * 2) else base
+        val cap = if (lit) SfPal.YELLOW else if (ready && (clock * 6f).toInt() and 1 == 0) SfPal.YELLOW else if (i % 2 == 0) SfPal.PURPLE else SfPal.TEAL
+        val grow = if (lit) 2f else if (ready) 1f + sin(clock * 9f) else 0f
+        s.disc(x, y, Jp.BUMP_R + 1f + grow, SfPal.BLACK)
+        s.disc(x, y, Jp.BUMP_R + grow, ring)
         s.disc(x, y, 7f, SfPal.BLACK); s.disc(x, y, 6f, cap)
         s.disc(x - 2f, y - 2f, 2f, if (lit) SfPal.WHITE else ring)
         val ix = x.roundToInt(); val iy = y.roundToInt()
         s.rect(ix - 1, iy + 1, 3, 1, SfPal.YELLOW); s.rect(ix, iy, 1, 3, SfPal.YELLOW)
+        // La charge : des points autour de la couronne, allumés un à un.
+        for (k in 0 until Jp.BUMP_CHARGE) {
+            val a = -1.5707964f + k * 6.2831855f / Jp.BUMP_CHARGE
+            val px = (x + cos(a) * (Jp.BUMP_R + 5f)).roundToInt(); val py = (y + sin(a) * (Jp.BUMP_R + 5f)).roundToInt()
+            s.rect(px - 1, py - 1, 2, 2, if (k < w.bumpCharge[i]) (if (ready) rainbow(clock, k) else SfPal.YELLOW) else SfPal.SLATE)
+        }
     }
 
     private fun holes(s: SfScreen, w: JpWorld, ox: Int, oy: Int) {
@@ -327,23 +338,21 @@ class JpPainter(private val font: SfFont, private val out: JpOut) {
 
     private fun reels(s: SfScreen, w: JpWorld, ox: Int, oy: Int, clock: Float) {
         val top = oy + w.slotTop + 5; val tall = Jp.ROWS * Jp.CELL_H
-        val paying = w.slot == JpWorld.Slot.PAY
-        val choosing = w.slot == JpWorld.Slot.REST && !w.spent
+        val showing = w.slot == JpWorld.Slot.SHOW
         val blink = (clock * 8f).toInt() and 1 == 0
         for (c in 0 until Jp.COLS) {
             val x0 = ox + Jp.cellX(c)
             s.rect(x0, top, Jp.CELL_W, tall, SfPal.WHITE)
-            if (w.reelT[c] <= 0f) for (r in 0 until Jp.ROWS) if (w.winCell[c * Jp.ROWS + r])
-                s.rect(x0, top + r * Jp.CELL_H, Jp.CELL_W, Jp.CELL_H, if (paying && blink) SfPal.YELLOW else SfPal.CREAM)
+            if (showing) for (r in 0 until Jp.ROWS) if (w.winCell[c * Jp.ROWS + r])
+                s.rect(x0, top + r * Jp.CELL_H, Jp.CELL_W, Jp.CELL_H, if (blink) SfPal.YELLOW else SfPal.CREAM)
         }
-        // Le trait de la suite qu'on est en train de payer.
-        if (paying && w.payIndex in 0 until w.wins.size) {
-            val win = w.wins[w.payIndex]; val line = Jp.LINES[win.line]
-            for (k in win.from until win.from + win.len - 1) {
-                val xa = ox + Jp.cellX(k) + Jp.CELL_W / 2; val ya = top + line[k] * Jp.CELL_H + Jp.CELL_H / 2
-                val xb = ox + Jp.cellX(k + 1) + Jp.CELL_W / 2; val yb = top + line[k + 1] * Jp.CELL_H + Jp.CELL_H / 2
-                for (t in -1..1) s.line(xa, ya + t, xb, yb + t, JpArt.symbolTint[win.symbol])
-            }
+        // Un trait par suite gagnante, de la couleur de son symbole.
+        if (showing) for (i in 0 until w.wins.size) {
+            val win = w.wins[i]
+            val xa = ox + Jp.cellX(win.c) + Jp.CELL_W / 2; val ya = top + win.r * Jp.CELL_H + Jp.CELL_H / 2
+            val xb = ox + Jp.cellX(win.c + (win.len - 1) * win.dc) + Jp.CELL_W / 2; val yb = top + (win.r + (win.len - 1) * win.dr) * Jp.CELL_H + Jp.CELL_H / 2
+            // Trois pixels d'épaisseur, en travers du trait.
+            for (t in -1..1) if (win.dc == 0) s.line(xa + t, ya, xb + t, yb, JpArt.symbolTint[win.symbol]) else s.line(xa, ya + t, xb, yb + t, JpArt.symbolTint[win.symbol])
         }
         for (c in 0 until Jp.COLS) {
             val x0 = ox + Jp.cellX(c)
@@ -357,25 +366,32 @@ class JpPainter(private val font: SfFont, private val out: JpOut) {
             // Le haut et le bas s'assombrissent : le rouleau est un cylindre.
             s.shade(x0, top, Jp.CELL_W, 4, SfPal.PALE, 2); s.shade(x0, top + tall - 4, Jp.CELL_W, 4, SfPal.PALE, 2)
             s.rect(x0, top, Jp.CELL_W, 1, SfPal.GREY); s.rect(x0, top + tall - 1, Jp.CELL_W, 1, SfPal.GREY)
-            // Un tirage déjà encaissé s'éteint : il ne vaut plus rien tant qu'on n'a pas retiré.
-            if (w.spent && w.slot == JpWorld.Slot.REST) s.shade(x0, top, Jp.CELL_W, tall, SfPal.GREY, 2)
-            if (w.locked[c]) {
-                s.frame(x0 - 1, top - 1, Jp.CELL_W + 2, tall + 2, SfPal.CYAN); s.frame(x0, top, Jp.CELL_W, tall, SfPal.SKY)
-                s.blit(JpArt.lock, x0 + Jp.CELL_W / 2 - JpArt.lock.w / 2, top - 5)
-            } else if (choosing && (clock * 3f).toInt() and 1 == 0) {
-                // Une colonne qu'on peut bloquer le montre par ses coins.
-                s.rect(x0, top, 8, 2, SfPal.YELLOW); s.rect(x0 + Jp.CELL_W - 8, top, 8, 2, SfPal.YELLOW)
-                s.rect(x0, top + tall - 2, 8, 2, SfPal.YELLOW); s.rect(x0 + Jp.CELL_W - 8, top + tall - 2, 8, 2, SfPal.YELLOW)
-                s.rect(x0, top, 2, 8, SfPal.YELLOW); s.rect(x0 + Jp.CELL_W - 2, top, 2, 8, SfPal.YELLOW)
-                s.rect(x0, top + tall - 8, 2, 8, SfPal.YELLOW); s.rect(x0 + Jp.CELL_W - 2, top + tall - 8, 2, 8, SfPal.YELLOW)
-            }
         }
     }
 
-    /** La guirlande du coffre : elle court doucement, s'emballe quand il y a de quoi encaisser, et s'affole au paiement. */
+    /** Un gros gain : des flammes arc-en-ciel montent du coffre et lèchent les cases d'arrivée, tant que le résultat reste affiché. */
+    private fun flames(s: SfScreen, w: JpWorld, ox: Int, oy: Int, clock: Float) {
+        // Elles montent vite, puis retombent sur la fin.
+        val u = (w.slotT / w.showTime).coerceIn(0f, 1f)
+        val force = if (u < .15f) u / .15f else if (u > .7f) (1f - u) / .3f else 1f
+        val base = oy + w.slotTop + 2
+        for (x in 0 until Jp.W step 2) {
+            val tall = (force * (9f + 11f * abs(sin(x * .23f + clock * 11f)) + 7f * sin(x * .061f - clock * 6f) + 5f * sin(x * .9f + clock * 17f))).toInt()
+            if (tall <= 0) continue
+            val c = rainbow(clock, x / 14)
+            s.rect(ox + x, base - tall, 2, tall, c)
+            // Le cœur de la flamme est blanc, sa pointe s'effiloche.
+            if (tall > 8) s.rect(ox + x, base - tall / 3, 2, tall / 3, SfPal.WHITE)
+            if (tall > 4 && (x / 2 + (clock * 20f).toInt()) % 3 == 0) s.px(ox + x, base - tall - 2, c)
+        }
+        val c = rainbow(clock)
+        s.frame(ox, oy + w.slotTop, Jp.W, Jp.SLOT_H, c); s.frame(ox + 1, oy + w.slotTop + 1, Jp.W - 2, Jp.SLOT_H - 2, c)
+    }
+
+    /** La guirlande du coffre : elle court doucement, s'emballe quand les rouleaux tournent, et s'affole sur un gain. */
     private fun lamps(s: SfScreen, w: JpWorld, ox: Int, oy: Int, clock: Float) {
         val y0 = oy + w.slotTop + 1; val y1 = oy + w.slotTop + Jp.SLOT_H - 3
-        val paying = w.slot == JpWorld.Slot.PAY; val hot = w.canCash
+        val paying = w.slot == JpWorld.Slot.SHOW && w.lastGain > 0; val hot = w.slot == JpWorld.Slot.SPIN
         val phase = (clock * (if (paying) 16f else if (hot) 9f else 3f)).toInt()
         val dark = SfPal.of('p')
         for (i in 0 until 36) {
@@ -387,12 +403,6 @@ class JpPainter(private val font: SfFont, private val out: JpOut) {
                 s.rect(x, if (side == 0) y0 else y1, 2, 2, c)
             }
         }
-    }
-
-    private fun face(s: SfScreen, x: Int, y: Int, bw: Int, bh: Int, body: Int, light: Int, dark: Int) {
-        s.rect(x, y, bw, bh, SfPal.BLACK); s.rect(x + 1, y + 1, bw - 2, bh - 2, body)
-        s.rect(x + 1, y + 1, bw - 2, 1, light); s.rect(x + 1, y + 1, 1, bh - 2, light)
-        s.rect(x + 1, y + bh - 3, bw - 2, 2, dark); s.rect(x + bw - 2, y + 1, 1, bh - 2, dark)
     }
 
     private fun controls(s: SfScreen, w: JpWorld, ox: Int, oy: Int, clock: Float) {
@@ -416,35 +426,17 @@ class JpPainter(private val font: SfFont, private val out: JpOut) {
         val tenth = (w.tick * 10f).roundToInt()
         if (tenth != tickN) { tickN = tenth; tickS = out.text(JpText.TICK, tenth / 10f) }
         s.text(font, tickS, x0 + Jp.SLIDER_W / 2, top + 6, SfPal.PALE, 1)
-        // La manette : elle porte le nombre de tirages en réserve.
-        val by = top + 10
-        val px = ox + Jp.PULL_X; val pull = w.canPull
-        if (pull) face(s, px, by, Jp.PULL_W, 26, SfPal.SKY, SfPal.CYAN, SfPal.BLUE) else face(s, px, by, Jp.PULL_W, 26, SfPal.SLATE, SfPal.STEEL, SfPal.NAVY)
-        s.text(font, pullLabel, px + 8, by + 6, if (pull) SfPal.BLACK else SfPal.STEEL)
+        // Les tirages en réserve : les rouleaux les jouent tout seuls, un par un.
+        val sx = ox + Jp.SPINS_X; val cy = top + 14
+        s.rect(sx, top + 8, 172, 30, SfPal.BLACK); s.rect(sx + 1, top + 9, 170, 28, SfPal.NAVY); s.frame(sx + 2, top + 10, 168, 26, if (w.spinsBump > 0f) SfPal.YELLOW else SfPal.SLATE)
+        s.blit(JpArt.reelIcon, sx + 8, cy + 3)
         if (w.spins != spinsN) { spinsN = w.spins; spinsS = w.spins.toString() }
-        s.text(font, spinsS, px + Jp.PULL_W - 8, by + 3, if (pull) SfPal.BLACK else if (w.spins > 0) SfPal.YELLOW else SfPal.STEEL, 2, 2)
-        // Sa jauge : dix billes arrivées en bas, et un tirage de plus.
-        val gw = Jp.PULL_W - 10
-        s.rect(px + 4, by + 18, gw + 2, 5, SfPal.BLACK)
-        s.rect(px + 5, by + 19, gw * w.gauge / Jp.GAUGE, 3, SfPal.YELLOW)
-        if (w.gaugeBump > 0f && (clock * 12f).toInt() and 1 == 0) s.rect(px + 5, by + 19, gw, 3, SfPal.WHITE)
-        for (k in 1 until Jp.GAUGE) s.rect(px + 5 + gw * k / Jp.GAUGE, by + 19, 1, 3, SfPal.BLACK)
-        // Encaisser : il affiche ce qu'on toucherait maintenant.
-        val bx = ox + Jp.BTN_X; val cash = w.canCash
-        if (cash) face(s, bx, by, Jp.BTN_W, 26, if ((clock * 5f).toInt() and 1 == 0) SfPal.LIME else SfPal.of('g'), SfPal.WHITE, SfPal.GREEN)
-        else face(s, bx, by, Jp.BTN_W, 26, SfPal.SLATE, SfPal.STEEL, SfPal.NAVY)
-        if (cash) {
-            // Ce qu'on toucherait : le tirage, plus les billes mises de côté.
-            val due = w.potential + w.refund
-            if (due != potN) { potN = due; potS = out.text(JpText.GAIN, due) }
-            s.text(font, cashLabel, bx + Jp.BTN_W / 2, by + 4, SfPal.BLACK, 1)
-            s.text(font, potS, bx + Jp.BTN_W / 2, by + 14, SfPal.BLACK, 1)
-        } else s.text(font, cashLabel, bx + Jp.BTN_W / 2, by + 9, SfPal.STEEL, 1)
-        // Le clou violet a doublé le prochain encaissement : une étiquette le rappelle.
+        s.text(font, spinsS, sx + 164, cy + 2 - if (w.spinsBump > .15f) 1 else 0, if (w.spinsBump > 0f) SfPal.WHITE else if (w.spins > 0) SfPal.YELLOW else SfPal.STEEL, 2, 2)
+        // Le clou violet a doublé le prochain gain : une étiquette le rappelle, au-dessus des rouleaux.
         if (w.doubleNext) {
-            val tw = font.width(font.prepare(timesTwo)) + 6
-            s.rect(bx + Jp.BTN_W - tw, by - 7, tw, 11, SfPal.BLACK); s.rect(bx + Jp.BTN_W - tw + 1, by - 6, tw - 2, 9, SfPal.PURPLE)
-            s.text(font, timesTwo, bx + Jp.BTN_W - tw + 3, by - 5, SfPal.WHITE)
+            val tw = font.width(font.prepare(timesTwo)) * 2 + 8
+            s.rect(ox + Jp.W - tw - 4, top - Jp.SLOT_H - 16, tw, 18, SfPal.BLACK); s.rect(ox + Jp.W - tw - 3, top - Jp.SLOT_H - 15, tw - 2, 16, SfPal.PURPLE)
+            s.text(font, timesTwo, ox + Jp.W - tw, top - Jp.SLOT_H - 13, SfPal.WHITE, 0, 2)
         }
     }
 

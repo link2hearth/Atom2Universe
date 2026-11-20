@@ -6,12 +6,12 @@ import kotlin.math.min
 import kotlin.math.sqrt
 import kotlin.random.Random
 
-enum class JpSfx { PEG, DROP, HOLE, GOLD, REEL, LOCK, SPIN, WIN, BIG, JACKPOT, OVER, UI, BACK, REFILL, BONUS, CASH, BUMP }
+enum class JpSfx { PEG, DROP, HOLE, GOLD, REEL, SPIN, WIN, BIG, JACKPOT, OVER, UI, BACK, BONUS, BUMP, BURST }
 
 enum class JpText {
-    TITLE, PLAY, NEW_GAME, BEST, TIME, MULT, GAIN, TICK, PULL, CASH, PAUSED, RESUME, RETRY, QUIT, MENU, OVER,
-    SOUND_ON, SOUND_OFF, MUSIC_ON, MUSIC_OFF, HELP_TITLE, HELP_DROP, HELP_HOLES, HELP_SPIN, HELP_HOLD, HELP_BONUS,
-    SCORE, STAT_LINES, STAT_BONUS, STAT_TIME, FEVER
+    TITLE, PLAY, NEW_GAME, BEST, TIME, MULT, GAIN, TICK, PAUSED, RESUME, RETRY, QUIT, MENU, OVER,
+    SOUND_ON, SOUND_OFF, MUSIC_ON, MUSIC_OFF, HELP_TITLE, HELP_DROP, HELP_HOLES, HELP_SPIN, HELP_BONUS, HELP_BUMPER,
+    SCORE, STAT_LINES, STAT_BONUS, STAT_TIME, FEVER, HELP_WIN
 }
 
 /** Ce que le jeu demande à son hôte : un bruitage, un texte traduit. */
@@ -45,33 +45,29 @@ object Jp {
     /** Un clou spécial est plus gros qu'un clou ordinaire : on le voit, et on le touche plus facilement. */
     const val GEM_R = 6f
     /** Le halo d'un clou spécial : une bille qui y entre le touche, sans avoir à le heurter de plein fouet. */
-    const val HALO_R = 13f
-    /** Dans la bande du bas : l'interrupteur de la distribution, la réglette de cadence, puis les deux boutons (tirer, encaisser). */
+    const val HALO_R = 7f
+    /** Dans la bande du bas : l'interrupteur de la distribution, la réglette de cadence, puis les compteurs (tirages, billes de côté). */
     const val FEED_X = 8
     const val FEED_W = 36
     const val SLIDER_X0 = 58
     const val SLIDER_W = 94
-    const val PULL_X = 166
-    const val PULL_W = 84
-    const val BTN_X = 262
-    const val BTN_W = 86
+    const val SPINS_X = 176
 
     /** Cadence des lanceurs : de la plus lente à la plus rapide, en secondes entre deux billes. */
     const val TICK_SLOW = 2f
     const val TICK_FAST = .3f
     const val MULT_MAX = 5
-    const val SPINS_MAX = 30
+    const val SPINS_MAX = 99
 
     const val START_STOCK = 100
-    /** La jauge de la manette : tant de billes arrivées en bas donnent un tirage. */
-    const val GAUGE = 10
-    const val FEVER_TIME = 8f
+    const val FEVER_TIME = 6f
 
-    /** Le score : tant de points par bille encaissée, par clou spécial touché, par coup de bumper. */
+    /** Le score : tant de points par bille gagnée aux rouleaux, par tirage gagné, par clou bonus, par coup de bumper, par bumper déclenché. */
     const val PTS_BALL = 10
     const val PTS_GOLD = 25
     const val PTS_BONUS = 50
     const val PTS_BUMP = 5
+    const val PTS_BURST = 100
 
     /** Les clous spéciaux. Le doré donne des tirages ; les autres sont des bonus qui passent. */
     const val K_NONE = 0
@@ -83,22 +79,59 @@ object Jp {
     const val K_RAINBOW = 6
     /** Chances de chaque bonus, dans l'ordre vert, bleu, rouge, violet, arc-en-ciel. */
     val BONUS_WEIGHTS = intArrayOf(35, 30, 20, 12, 3)
-    const val GOLD_LIFE = 15f
     const val BONUS_LIFE = 9f
     const val BONUS_MAX = 2
-    const val GREEN_BALLS = 10
+    const val GREEN_BALLS = 5
     const val RAINBOW_TIME = 5f
     /** Les clous spéciaux n'apparaissent pas tout en haut du plateau : ce serait donné. */
     const val GEM_TOP = 50f
 
-    /** Les cinq lignes gagnantes : le rang lu dans chaque colonne. */
-    val LINES = arrayOf(intArrayOf(0, 0, 0, 0, 0), intArrayOf(1, 1, 1, 1, 1), intArrayOf(2, 2, 2, 2, 2), intArrayOf(0, 1, 2, 1, 0), intArrayOf(2, 1, 0, 1, 2))
-    /** Ce que rapporte une suite de 3, 4 ou 5 symboles, en multiple de sa valeur. */
-    val LEN_FACTOR = intArrayOf(1, 2, 3)
+    /**
+     * Les clous dorés, par étage : en haut ils donnent un tirage, plus bas deux, tout en bas trois.
+     * [GOLD_COUNTS] dit combien il y en a à la fois à chaque étage, [GOLD_FLOORS] où finissent les
+     * deux premiers étages (en part de la hauteur du plateau).
+     */
+    val GOLD_COUNTS = intArrayOf(1, 1, 1)
+    val GOLD_FLOORS = floatArrayOf(.45f, .78f)
+    /** Secondes avant qu'un clou doré touché reparaisse à son étage : plus il vaut, plus il se fait attendre. */
+    val GOLD_PAUSES = floatArrayOf(3f, 9f, 18f)
+    const val GOLD_LIFE = 15f
+    /** Un clou spécial ne paraît jamais sous le lanceur : il faut aller le chercher, à au moins cette distance. */
+    const val GEM_AWAY = 90f
 
-    /** Les sept symboles : leur valeur et leur nombre sur chaque rouleau de vingt. */
-    val VALUES = intArrayOf(1, 1, 1, 2, 2, 3, 5)
-    val COUNTS = intArrayOf(4, 4, 3, 3, 2, 2, 2)
+    /** Un bumper se charge à chaque bille qu'il renvoie ; plein, un doigt posé dessus lui fait cracher des billes offertes. */
+    const val BUMP_CHARGE = 12
+    const val BUMP_BALLS = 5
+    /** Le doigt n'a pas à viser pile : il touche un bumper chargé dans ce rayon. */
+    const val BUMP_TOUCH = 26f
+
+    /**
+     * Les alignements, tous bien droits : première case (colonne, rang), sens (colonne, rang), nombre
+     * de cases. Trois rangées, cinq colonnes, six diagonales.
+     */
+    val LINES = arrayOf(
+        intArrayOf(0, 0, 1, 0, 5), intArrayOf(0, 1, 1, 0, 5), intArrayOf(0, 2, 1, 0, 5),
+        intArrayOf(0, 0, 0, 1, 3), intArrayOf(1, 0, 0, 1, 3), intArrayOf(2, 0, 0, 1, 3), intArrayOf(3, 0, 0, 1, 3), intArrayOf(4, 0, 0, 1, 3),
+        intArrayOf(0, 0, 1, 1, 3), intArrayOf(1, 0, 1, 1, 3), intArrayOf(2, 0, 1, 1, 3),
+        intArrayOf(0, 2, 1, -1, 3), intArrayOf(1, 2, 1, -1, 3), intArrayOf(2, 2, 1, -1, 3)
+    )
+    /** Ce que rapporte une suite de 2, 3, 4 ou 5 symboles, en multiple de sa valeur. */
+    val LEN_FACTOR = intArrayOf(1, 1, 2, 3)
+    /** Les cerises paient dès deux, côte à côte sur une rangée. */
+    const val CHERRY = 0
+
+    /**
+     * Les sept symboles (cerise, trèfle, losange, cœur, étoile, planète, 7) : leur valeur, et leur
+     * nombre sur chaque rouleau. Chaque case d'une suite paie sa valeur fois le multiplicateur de sa
+     * colonne ; le tout, divisé par [PAY_DIV] et arrondi au-dessus, fait le gain en billes.
+     */
+    val VALUES = intArrayOf(1, 1, 2, 2, 3, 5, 10)
+    val COUNTS = intArrayOf(6, 10, 7, 4, 3, 1, 1)
+    const val PAY_DIV = 3
+    /** À partir de combien de billes un tirage est un gros gain, fêté plus longtemps. */
+    const val BIG_AT = 12
+    /** Et à partir de combien c'est le jackpot : quelques secondes de billes gratuites en plus. */
+    const val JACKPOT_AT = 30
 
     /** Bord gauche d'une colonne de rouleau. */
     fun cellX(c: Int): Int = 4 + c * 71
@@ -125,7 +158,8 @@ class JpDropper(var x: Float) {
 class JpPop(val x: Float, val y: Float, val label: String, val kind: Int) { var age = 0f }
 
 /** Une suite gagnante : sa ligne, sa première colonne, sa longueur, son symbole, ce qu'elle rapporte. */
-class JpWin(val line: Int, val from: Int, val len: Int, val symbol: Int, val gain: Int)
+/** Une suite gagnante : sa première case, son sens, sa longueur. */
+class JpWin(val c: Int, val r: Int, val dc: Int, val dr: Int, val len: Int, val symbol: Int, val gain: Int)
 
 /**
  * Une étincelle, ou une bille gagnée qui file vers le compteur ([fly]). [tint] est une teinte que
@@ -141,21 +175,22 @@ class JpSpark {
 }
 
 /**
- * Une partie. En haut, des billes tombent toutes seules entre les clous, depuis un lanceur que le
- * joueur déplace. Un clou doré se promène : le toucher donne des tirages. Des clous de couleur
- * passent quelques secondes : ce sont des bonus. En bas, cinq rouleaux : une bille qui finit sa
- * chute au-dessus d'un rouleau augmente son multiplicateur.
+ * Une partie. En haut, des billes tombent entre les clous, depuis un lanceur que le joueur
+ * déplace : tout son jeu est de viser. Des clous dorés donnent des tirages (un en haut du
+ * plateau, deux plus bas, trois tout en bas) ; des clous de couleur passent quelques secondes, ce
+ * sont des bonus ; les bumpers se chargent à force de coups, et un doigt posé dessus les fait
+ * cracher des billes offertes.
  *
- * La machine garde son tirage : on bloque les colonnes qu'on veut, chaque coup de manette coûte un
- * tirage et relance les autres, autant de fois qu'on veut. Encaisser paie ce qui est affiché et
- * remet tout à zéro. Rien ne presse la partie : elle dure tant qu'il reste des billes, des tirages
- * ou de quoi encaisser.
+ * En bas, cinq rouleaux qui tournent tout seuls tant qu'il reste un tirage, et paient aussitôt.
+ * Une bille qui finit sa chute au-dessus d'un rouleau augmente son multiplicateur ; une colonne
+ * qui vient de payer repart de un. Rien ne presse la partie : elle dure tant qu'il reste des
+ * billes ou des tirages.
  *
  * Rien ici ne dépend d'Android : la partie se joue aussi bien dans un test.
  */
 class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean = false) {
-    /** Les rouleaux attendent ([REST]), tournent ([SPIN]) ou paient ([PAY]). */
-    enum class Slot { REST, SPIN, PAY }
+    /** Les rouleaux attendent ([REST]), tournent ([SPIN]) ou montrent ce qu'ils viennent de payer ([SHOW]). */
+    enum class Slot { REST, SPIN, SHOW }
 
     // ── Plateau ──────────────────────────────────────────────────────────────────────────────
     val h = height.coerceIn(Jp.MIN_H, Jp.MAX_H)
@@ -180,10 +215,14 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
     /** Ce qu'est chaque clou en ce moment ([Jp.K_NONE] pour un clou ordinaire), et le temps qu'il lui reste. */
     val pegKind = IntArray(pegCount)
     val pegLife = FloatArray(pegCount)
+    /** Pour un clou doré : le nombre de tirages qu'il donne. */
+    val pegPower = IntArray(pegCount)
     /** Les bumpers : de gros champignons de flipper qui renvoient la bille d'un coup sec. */
     val bumpX = plan.bx.toFloatArray()
     val bumpY = plan.by.toFloatArray()
     val bumpFlash = FloatArray(bumpX.size)
+    /** La charge de chaque bumper : un cran par bille renvoyée, jusqu'à [Jp.BUMP_CHARGE]. */
+    val bumpCharge = IntArray(bumpX.size)
     /** Hauteur des rails où glissent des rangs de clous, pour le dessin. */
     val rails = plan.rails.toFloatArray()
 
@@ -215,12 +254,14 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
     var shake = 0f; private set
     /** Le compteur de billes vient de monter : il s'allume un instant. */
     var stockBump = 0f; private set
+    /** Le compteur de tirages vient de monter. */
+    var spinsBump = 0f; private set
 
     // Clous spéciaux.
-    var goldId = -1; private set
-    private var goldWait = .6f
+    private val goldWait = FloatArray(Jp.GOLD_COUNTS.size) { .4f + it * .5f }
+    private val goldSeen = IntArray(Jp.GOLD_COUNTS.size)
     private var bonusWait = 4f
-    /** Le prochain encaissement compte double (clou violet). */
+    /** Le prochain tirage gagnant compte double (clou violet). */
     var doubleNext = false; private set
 
     // Rouleaux.
@@ -228,51 +269,36 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
     val stop = IntArray(Jp.COLS)
     val reelT = FloatArray(Jp.COLS)
     val reelBump = FloatArray(Jp.COLS)
-    val locked = BooleanArray(Jp.COLS)
     val mult = IntArray(Jp.COLS) { 1 }
     val multBump = FloatArray(Jp.COLS)
     var slot = Slot.REST; private set
     var slotT = 0f; private set
-    /** Tirages en réserve : chaque coup de manette en coûte un. */
+    /** Tirages en réserve : les rouleaux en jouent un dès qu'ils sont libres. */
     var spins = 0; private set
-    /** La jauge de la manette : chaque bille arrivée en bas la remplit d'un cran ; pleine, elle donne un tirage. */
-    var gauge = 0; private set
-    var gaugeBump = 0f; private set
-    /**
-     * Les billes mises de côté : celles qui sont arrivées au-dessus d'un rouleau déjà à son
-     * multiplicateur maximum, et n'ont donc servi à rien. Le prochain encaissement les rend.
-     */
-    var refund = 0; private set
-    /** Le tirage affiché a déjà été encaissé (ou la partie commence) : il ne vaut plus rien, rien ne se bloque. */
-    var spent = true; private set
+    /** Les suites gagnantes du tirage affiché, ses cases, ce qu'il a rapporté et le temps qu'il reste affiché. */
     val wins = ArrayList<JpWin>()
-    var payIndex = -1; private set
-    var payT = 0f; private set
-    /** Cases qui gagnent : toutes tant qu'on choisit, celles de la suite en cours au paiement. */
     val winCell = BooleanArray(Jp.COLS * Jp.ROWS)
-    /** Ce que rapporterait l'encaissement maintenant, multiplicateurs compris. */
-    var potential = 0; private set
+    var lastGain = 0; private set
+    var showTime = 0f; private set
 
     // Bilan.
     var score = 0; private set
-    /** Nombre de lignes encaissées. */
+    /** Nombre de lignes payées. */
     var lines = 0; private set
     var totalWon = 0; private set
-    /** Le plus gros encaissement. */
+    /** Le plus gros tirage. */
     var biggest = 0; private set
+    /** Tirages joués. */
     var pulls = 0; private set
-    var cashes = 0; private set
     var golds = 0; private set
     var bonuses = 0; private set
     var dropped = 0; private set
     var jackpots = 0; private set
     var bumps = 0; private set
-    /** Billes arrivées en bas, et tirages que la jauge a donnés. */
+    /** Bumpers déclenchés du doigt. */
+    var bursts = 0; private set
     var landed = 0; private set
-    var refills = 0; private set
-    /** Billes rendues par les encaissements. */
-    var refunded = 0; private set
-    private var cashTotal = 0
+    /** Billes rendues parce qu'elles étaient tombées sur une colonne déjà au maximum. */
 
     init {
         for (c in 0 until Jp.COLS) stop[c] = rng.nextInt(strips[c].size)
@@ -280,10 +306,14 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
         movePegs()
     }
 
-    /** Tirages offerts par le clou doré : deux quand il est posé sur un clou qui bouge. */
-    fun goldReward(id: Int) = if (pegMode[id] != JpPlan.FIXED) 2 else 1
     /** La bande de couleur d'un clou, d'après sa hauteur. */
     fun pegBand(id: Int) = ((pegCy[id] - Jp.PEG_TOP) / Jp.PEG_DY).toInt().coerceAtLeast(0)
+    /** L'étage d'un clou (0 en haut, 2 tout en bas) : c'est lui qui dit combien de tirages donne un clou doré posé là. */
+    fun floorOf(id: Int): Int {
+        val f = (pegCy[id] - Jp.PEG_TOP) / (holesTop - 14f - Jp.PEG_TOP)
+        return if (f < Jp.GOLD_FLOORS[0]) 0 else if (f < Jp.GOLD_FLOORS[1]) 1 else 2
+    }
+    fun bumpReady(i: Int) = bumpCharge[i] >= Jp.BUMP_CHARGE
 
     /** Met chaque clou à sa place du moment, avec sa vitesse : un clou qui bouge pousse la bille. */
     private fun movePegs() {
@@ -314,10 +344,8 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
     /** Position du rouleau en symboles : il descend vers [stop] tant qu'il tourne. */
     fun scroll(c: Int): Float = stop[c] + max(0f, reelT[c]) * REEL_SPEED
     val feverOn: Boolean get() = fever > 0f
-    /** On peut tirer la manette : il reste un tirage et au moins une colonne libre. */
-    val canPull: Boolean get() = slot == Slot.REST && spins > 0 && (spent || locked.any { !it })
-    /** Il y a de quoi encaisser : un tirage qui gagne, ou des billes mises de côté à reprendre. */
-    val canCash: Boolean get() = slot == Slot.REST && ((!spent && potential > 0) || refund > 0)
+    /** Les rouleaux fêtent un gros gain. */
+    val bigWin: Boolean get() = slot == Slot.SHOW && lastGain >= Jp.BIG_AT
 
     // ═══ Ce que fait le joueur ════════════════════════════════════════════════════════════════
 
@@ -334,47 +362,33 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
 
     fun release() { holding = false }
 
-    /** Bloque ou libère une colonne du tirage affiché. */
-    fun toggleLock(c: Int) {
-        if (slot != Slot.REST || spent || c !in 0 until Jp.COLS) return
-        locked[c] = !locked[c]
-        out.sfx(JpSfx.LOCK)
-    }
-
-    /** Un coup de manette : coûte un tirage et relance les colonnes libres. */
-    fun pull() {
-        if (!canPull) return
-        if (spent) locked.fill(false)
-        var k = 0
-        for (c in 0 until Jp.COLS) if (!locked[c]) { stop[c] = rng.nextInt(strips[c].size); reelT[c] = .35f + .12f * k++ }
-        spins--; pulls++
-        spent = false
-        slot = Slot.SPIN; slotT = 0f; potential = 0
-        winCell.fill(false)
-        out.sfx(JpSfx.SPIN)
-    }
-
-    /** Encaisse ce qui est affiché, puis remet tout à zéro : multiplicateurs, blocages, tirage. */
-    fun cash() {
-        if (!canCash) return
-        // Un tirage déjà encaissé ne paie plus : il ne reste alors que les billes mises de côté.
-        if (spent) { wins.clear(); potential = 0 } else potential = scan(true)
-        cashTotal = potential + refund
-        winCell.fill(false); locked.fill(false)
-        slot = Slot.PAY; slotT = 0f; payT = 0f; payIndex = -1
-        cashes++
-        biggest = max(biggest, potential)
-        if (doubleNext && potential > 0) doubleNext = false
-        if (refund > 0) {
-            // Les billes mises de côté reviennent tout de suite, depuis les cases où elles étaient tombées.
-            gain(refund)
-            fly(Jp.W / 2f, holesTop + 12f, min(10, refund))
-            refunded += refund
-            refund = 0
+    /**
+     * Un doigt se pose en ([x], [y]). S'il touche un bumper chargé, celui-ci crache ses billes
+     * offertes et se vide ; rend vrai dans ce cas, et le doigt n'a alors rien fait d'autre.
+     */
+    fun tapBumper(x: Float, y: Float): Boolean {
+        for (i in bumpX.indices) {
+            if (!bumpReady(i)) continue
+            val dx = x - bumpX[i]; val dy = y - bumpY[i]
+            if (dx * dx + dy * dy > Jp.BUMP_TOUCH * Jp.BUMP_TOUCH) continue
+            bumpCharge[i] = 0
+            bumpFlash[i] = .3f
+            // Les billes partent en éventail vers le haut, puis retombent chacune de son côté.
+            for (k in 0 until Jp.BUMP_BALLS) {
+                if (balls.size >= BALLS_MAX) break
+                val b = if (spare.isEmpty()) JpBall() else spare.removeAt(spare.size - 1)
+                val a = -1.5707964f + (k - (Jp.BUMP_BALLS - 1) / 2f) * .5f
+                b.x = bumpX[i] + kotlin.math.cos(a) * (Jp.BUMP_R + Jp.BALL_R + 1f); b.y = bumpY[i] + kotlin.math.sin(a) * (Jp.BUMP_R + Jp.BALL_R + 1f)
+                b.vx = kotlin.math.cos(a) * 170f; b.vy = kotlin.math.sin(a) * 170f; b.slow = 0f; b.age = 0f
+                balls.add(b)
+            }
+            bursts++
+            score += Jp.PTS_BURST
+            burst(bumpX[i], bumpY[i], Jp.K_RAINBOW, 24, 150f)
+            out.sfx(JpSfx.BURST)
+            return true
         }
-        pop(Jp.W / 2f, slotTop - 44f, out.text(JpText.GAIN, cashTotal), 4)
-        shake = max(shake, if (cashTotal >= 150) 7f else if (cashTotal >= 40) 4f else 0f)
-        out.sfx(JpSfx.CASH)
+        return false
     }
 
     // ═══ Le temps qui passe ═══════════════════════════════════════════════════════════════════
@@ -387,7 +401,7 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
         for (i in bumpFlash.indices) if (bumpFlash[i] > 0f) bumpFlash[i] -= dt
         for (c in 0 until Jp.COLS) { if (multBump[c] > 0f) multBump[c] -= dt; if (reelBump[c] > 0f) reelBump[c] -= dt }
         if (stockBump > 0f) stockBump -= dt
-        if (gaugeBump > 0f) gaugeBump -= dt
+        if (spinsBump > 0f) spinsBump -= dt
         if (shake > 0f) shake = max(0f, shake - dt * 14f)
         if (over) { overT += dt; return }
         time += dt
@@ -398,41 +412,53 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
         stepDroppers(dt)
         stepBalls(dt)
         stepSlot(dt)
-        // Plus rien à lancer, plus rien à tirer ni à encaisser : c'est fini.
-        if (!demo && stock == 0 && balls.isEmpty() && slot == Slot.REST && spins == 0 && !canCash && fever <= 0f) { over = true; out.sfx(JpSfx.OVER) }
+        if (!demo && stock == 0 && balls.isEmpty() && slot == Slot.REST && spins == 0 && fever <= 0f) {
+            // Plus rien à lancer ni à tirer : c'est fini.
+            over = true; out.sfx(JpSfx.OVER)
+        }
     }
 
     // ── Clous spéciaux ───────────────────────────────────────────────────────────────────────
 
     private fun stepGems(dt: Float) {
         var bonusCount = 0
+        goldSeen.fill(0)
         for (id in pegKind.indices) {
             if (pegKind[id] == Jp.K_NONE) continue
             pegLife[id] -= dt
-            // Un clou spécial que personne n'a touché redevient ordinaire ; le doré repart ailleurs.
-            if (pegLife[id] <= 0f) { if (id == goldId) { goldId = -1; goldWait = .2f }; pegKind[id] = Jp.K_NONE }
-            else if (pegKind[id] != Jp.K_GOLD) bonusCount++
+            // Un clou spécial que personne n'a touché redevient ordinaire ; un doré reparaîtra ailleurs.
+            if (pegLife[id] <= 0f) pegKind[id] = Jp.K_NONE
+            else if (pegKind[id] == Jp.K_GOLD) goldSeen[pegPower[id] - 1]++ else bonusCount++
         }
-        if (goldId < 0) { goldWait -= dt; if (goldWait <= 0f) { goldId = place(Jp.K_GOLD, Jp.GOLD_LIFE) } }
+        // Chaque étage garde son compte de clous dorés.
+        for (f in goldSeen.indices) {
+            if (goldSeen[f] >= Jp.GOLD_COUNTS[f]) continue
+            goldWait[f] -= dt
+            if (goldWait[f] > 0f) continue
+            goldWait[f] = Jp.GOLD_PAUSES[f]
+            val id = place(Jp.K_GOLD, Jp.GOLD_LIFE, f)
+            if (id >= 0) pegPower[id] = f + 1
+        }
         bonusWait -= dt
         if (bonusWait <= 0f) {
             bonusWait = 4f + rng.nextFloat() * 3f
             if (bonusCount < Jp.BONUS_MAX) {
                 var roll = rng.nextInt(Jp.BONUS_WEIGHTS.sum()); var kind = 0
                 while (roll >= Jp.BONUS_WEIGHTS[kind]) { roll -= Jp.BONUS_WEIGHTS[kind]; kind++ }
-                place(Jp.K_GREEN + kind, Jp.BONUS_LIFE)
+                place(Jp.K_GREEN + kind, Jp.BONUS_LIFE, -1)
             }
         }
     }
 
-    /** Transforme un clou ordinaire pris au hasard ; rend son numéro, ou -1 si aucun n'était libre. */
-    private fun place(kind: Int, life: Float): Int {
-        val mobile = rng.nextInt(3) == 0
-        repeat(40) {
+    /** Transforme un clou ordinaire pris au hasard, à l'étage [floor] (ou n'importe où s'il est négatif) ; rend son numéro, ou -1. */
+    private fun place(kind: Int, life: Float, floor: Int): Int {
+        repeat(60) {
             val id = rng.nextInt(pegCount)
-            // Le doré aime les clous qui bougent : une fois sur trois, il n'en veut pas d'autre.
-            if (kind == Jp.K_GOLD && mobile && pegMode[id] == JpPlan.FIXED) return@repeat
-            if (pegKind[id] == Jp.K_NONE && pegCy[id] >= Jp.PEG_TOP + Jp.GEM_TOP) { pegKind[id] = kind; pegLife[id] = life; return id }
+            if (pegKind[id] != Jp.K_NONE || pegCy[id] < Jp.PEG_TOP + Jp.GEM_TOP) return@repeat
+            if (floor >= 0 && floorOf(id) != floor) return@repeat
+            if (abs(pegX[id] - droppers[0].x) < Jp.GEM_AWAY) return@repeat
+            pegKind[id] = kind; pegLife[id] = life
+            return id
         }
         return -1
     }
@@ -444,12 +470,14 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
         burst(x, y, kind, 16, 110f)
         when (kind) {
             Jp.K_GOLD -> {
-                val n = goldReward(id)
+                val n = pegPower[id]
                 spins = min(Jp.SPINS_MAX, spins + n)
+                spinsBump = .3f
                 golds++
-                score += Jp.PTS_GOLD
-                goldId = -1; goldWait = GOLD_PAUSE
+                score += Jp.PTS_GOLD * n
                 pop(x, y - 10f, out.text(JpText.GAIN, n), 3)
+                // Autant d'étincelles que de tirages gagnés filent vers leur compteur.
+                fly(x, y, n, Jp.SPINS_X + 12f, h - Jp.CONTROLS + 24f, Jp.K_BLUE)
                 out.sfx(JpSfx.GOLD)
                 return
             }
@@ -595,7 +623,6 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
             if (gem && dx * dx + dy * dy < (Jp.HALO_R + Jp.BALL_R) * (Jp.HALO_R + Jp.BALL_R)) { touch(id, b); continue }
             val hit = bounce(b, pegX[id], pegY[id], if (gem) Jp.GEM_R else Jp.PEG_R, pegVx[id], pegVy[id])
             if (hit < 0f) continue
-            if (gem) { touch(id, b); continue }
             if (hit > 0f) pegFlash[id] = .12f
             if (hit > 90f && pegCool <= 0f) {
                 pegCool = .045f; out.sfx(JpSfx.PEG)
@@ -605,7 +632,7 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
         }
     }
 
-    /** Un bumper ne rend pas l'élan de la bille : il lui en donne un, toujours le même, droit vers l'extérieur. */
+    /** Un bumper ne rend pas l'élan de la bille : il lui en donne un, toujours le même, droit vers l'extérieur. Chaque coup le charge. */
     private fun hitBumpers(b: JpBall) {
         for (i in bumpX.indices) {
             val dx = b.x - bumpX[i]; val dy = b.y - bumpY[i]; val reach = Jp.BUMP_R + Jp.BALL_R
@@ -617,6 +644,7 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
             b.vx = nx * BUMP_KICK + (rng.nextFloat() - .5f) * 60f; b.vy = ny * BUMP_KICK
             bumps++
             score += Jp.PTS_BUMP
+            if (bumpCharge[i] < Jp.BUMP_CHARGE) bumpCharge[i]++
             if (bumpFlash[i] <= 0f) { out.sfx(JpSfx.BUMP); burst(b.x, b.y, Jp.K_VIOLET, 5, 90f) }
             bumpFlash[i] = .16f
         }
@@ -654,23 +682,10 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
 
     private fun land(b: JpBall) {
         val c = (b.x / Jp.COLW).toInt().coerceIn(0, Jp.COLS - 1)
-        if (mult[c] < Jp.MULT_MAX) { mult[c]++; multBump[c] = .18f }
-        else {
-            // Colonne déjà au maximum : la bille est mise de côté, et file vers le bouton qui la rendra.
-            refund++
-            fly(c * Jp.COLW + Jp.COLW / 2f, holesTop + 12f, 1, Jp.BTN_X + Jp.BTN_W / 2f, h - Jp.CONTROLS + 23f)
-        }
-        out.sfx(JpSfx.HOLE)
-        // Chaque bille arrivée compte pour la jauge : une étincelle file de la case vers la manette.
         landed++
-        fly(c * Jp.COLW + Jp.COLW / 2f, holesTop + 12f, 1, Jp.PULL_X + Jp.PULL_W / 2f, h - Jp.CONTROLS + 28f, Jp.K_BLUE)
-        if (++gauge >= Jp.GAUGE) {
-            gauge = 0
-            spins = min(Jp.SPINS_MAX, spins + 1)
-            refills++
-            gaugeBump = .4f
-            out.sfx(JpSfx.REFILL)
-        }
+        // Sur une colonne déjà au maximum, la bille est simplement perdue.
+        if (mult[c] < Jp.MULT_MAX) { mult[c]++; multBump[c] = .18f }
+        out.sfx(JpSfx.HOLE)
     }
 
     private fun pop(x: Float, y: Float, label: String, kind: Int) {
@@ -684,12 +699,9 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
         slotT += dt
         when (slot) {
             Slot.REST -> {
-                if (!spent) potential = scan(false)
-                // La démonstration de l'accueil joue toute seule.
-                if (demo) {
-                    if (spins == 0 && slotT > 3f) spins = 1
-                    if (canCash && slotT > 1.2f) cash() else if (canPull && slotT > .8f) pull()
-                }
+                // La démonstration de l'accueil s'offre un tirage de temps en temps.
+                if (demo && spins == 0 && slotT > 3f) spins = 1
+                if (spins > 0 && slotT >= REST_GAP) startSpin()
             }
             Slot.SPIN -> {
                 var busy = false
@@ -697,64 +709,73 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
                     reelT[c] -= dt
                     if (reelT[c] <= 0f) { reelT[c] = 0f; reelBump[c] = .12f; out.sfx(JpSfx.REEL) } else busy = true
                 }
-                if (!busy) { slot = Slot.REST; slotT = 0f; potential = scan(false) }
+                if (!busy) settle()
             }
-            Slot.PAY -> {
-                payT += dt
-                val idx = (payT / WIN_SHOW).toInt()
-                if (idx < wins.size) { if (idx != payIndex) { payIndex = idx; award(wins[idx]) } }
-                else if (payT >= wins.size * WIN_SHOW + .3f) endPay()
-            }
+            Slot.SHOW -> if (slotT >= showTime) { slot = Slot.REST; slotT = 0f; winCell.fill(false); wins.clear(); lastGain = 0 }
         }
     }
 
-    /** Relève les suites gagnantes. Marque leurs cases, et les range dans [wins] si [collect]. */
-    private fun scan(collect: Boolean): Int {
+    /** Un tirage : les cinq rouleaux partent, et s'arrêtent l'un après l'autre. */
+    private fun startSpin() {
+        spins--; pulls++
+        winCell.fill(false); wins.clear(); lastGain = 0
+        for (c in 0 until Jp.COLS) { stop[c] = rng.nextInt(strips[c].size); reelT[c] = .3f + .08f * c }
+        slot = Slot.SPIN; slotT = 0f
+        out.sfx(JpSfx.SPIN)
+    }
+
+    /** Les rouleaux viennent de s'arrêter : le tirage paie aussitôt. */
+    private fun settle() {
+        val total = scan()
+        lastGain = total
+        val jackpot = total >= Jp.JACKPOT_AT
+        if (total > 0) {
+            if (doubleNext) doubleNext = false
+            gain(total)
+            totalWon += total
+            score += total * Jp.PTS_BALL
+            lines += wins.size
+            biggest = max(biggest, total)
+            for (w in wins) for (k in 0 until w.len)
+                fly(Jp.cellX(w.c + k * w.dc) + Jp.CELL_W / 2f, slotTop + 5f + (w.r + k * w.dr) * Jp.CELL_H + Jp.CELL_H / 2f, min(4, 1 + w.gain / (4 * w.len)))
+            // Une colonne qui vient de payer repart de un.
+            for (c in 0 until Jp.COLS) for (r in 0 until Jp.ROWS) if (winCell[c * Jp.ROWS + r]) mult[c] = 1
+            val big = total >= Jp.BIG_AT
+            pop(Jp.W / 2f, slotTop - (if (big) 44f else 26f), out.text(JpText.GAIN, total), if (big) 4 else 1)
+            if (jackpot) { fever = max(fever, Jp.FEVER_TIME); jackpots++; shake = max(shake, 8f); out.sfx(JpSfx.JACKPOT) }
+            else if (big) { shake = max(shake, 4f); out.sfx(JpSfx.BIG) }
+            else out.sfx(JpSfx.WIN)
+        }
+        // Le résultat reste affiché : un instant s'il n'y a rien, une seconde s'il paie, davantage pour un gros gain.
+        showTime = if (total == 0) SHOW_NONE else if (jackpot) SHOW_JACKPOT else if (total >= Jp.BIG_AT) SHOW_BIG else SHOW_WIN
+        slot = Slot.SHOW; slotT = 0f
+    }
+
+    /** Relève les suites gagnantes du tirage affiché : range les suites dans [wins], marque leurs cases, rend le gain total. */
+    private fun scan(): Int {
         var total = 0
-        if (collect) wins.clear()
+        wins.clear()
         winCell.fill(false)
         val factor = if (doubleNext) 2 else 1
-        for (li in Jp.LINES.indices) {
-            val line = Jp.LINES[li]
-            var c = 0
-            while (c < Jp.COLS) {
-                val s = symbolAt(c, line[c]); var e = c
-                while (e + 1 < Jp.COLS && symbolAt(e + 1, line[e + 1]) == s) e++
-                val len = e - c + 1
-                if (len >= 3) {
+        for (line in Jp.LINES) {
+            val c0 = line[0]; val r0 = line[1]; val dc = line[2]; val dr = line[3]; val n = line[4]
+            var i = 0
+            while (i < n) {
+                val s = symbolAt(c0 + i * dc, r0 + i * dr); var e = i + 1
+                while (e < n && symbolAt(c0 + e * dc, r0 + e * dr) == s) e++
+                val len = e - i
+                // Trois de suite ; deux suffisent aux cerises, côte à côte.
+                if (len >= (if (s == Jp.CHERRY && dr == 0) 2 else 3)) {
                     var g = 0
-                    for (k in c..e) { g += Jp.VALUES[s] * mult[k]; winCell[k * Jp.ROWS + line[k]] = true }
-                    g *= Jp.LEN_FACTOR[len - 3] * factor
+                    for (k in i until e) { val c = c0 + k * dc; g += Jp.VALUES[s] * mult[c]; winCell[c * Jp.ROWS + r0 + k * dr] = true }
+                    g = (g * Jp.LEN_FACTOR[len - 2] * factor + Jp.PAY_DIV - 1) / Jp.PAY_DIV
                     total += g
-                    if (collect) wins.add(JpWin(li, c, len, s, g))
+                    wins.add(JpWin(c0 + i * dc, r0 + i * dr, dc, dr, len, s, g))
                 }
-                c = e + 1
+                i = e
             }
         }
         return total
-    }
-
-    private fun award(w: JpWin) {
-        gain(w.gain)
-        totalWon += w.gain
-        score += w.gain * Jp.PTS_BALL
-        lines++
-        winCell.fill(false)
-        val line = Jp.LINES[w.line]
-        for (k in w.from until w.from + w.len) {
-            winCell[k * Jp.ROWS + line[k]] = true
-            fly(Jp.cellX(k) + Jp.CELL_W / 2f, slotTop + 5f + line[k] * Jp.CELL_H + Jp.CELL_H / 2f, min(6, 1 + w.gain / (4 * w.len)))
-        }
-        val mid = w.from + w.len / 2
-        pop(Jp.cellX(mid) + Jp.CELL_W / 2f, slotTop - 2f + line[mid] * Jp.CELL_H, out.text(JpText.GAIN, w.gain), 1)
-        if (w.len == Jp.COLS) { fever = max(fever, Jp.FEVER_TIME); jackpots++; shake = max(shake, 8f); out.sfx(JpSfx.JACKPOT) }
-        else out.sfx(if (w.gain >= 30) JpSfx.BIG else JpSfx.WIN)
-    }
-
-    private fun endPay() {
-        mult.fill(1); locked.fill(false); winCell.fill(false); wins.clear()
-        slot = Slot.REST; slotT = 0f; payIndex = -1; potential = 0
-        spent = true
     }
 
     // ═══ Sauvegarde ═══════════════════════════════════════════════════════════════════════════
@@ -762,20 +783,17 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
     /**
      * La partie en un texte court, pour la reprendre plus tard. Rien n'est changé à la partie en
      * cours ; ce qui est en l'air est soldé dans le texte : les billes qui tombent reviennent au
-     * stock, un paiement en cours est versé en entier. Les clous spéciaux et la fièvre ne sont pas gardés.
+     * stock, un tirage en train de tourner est rendu. Les clous spéciaux et la fièvre ne sont pas gardés.
      */
     fun save(): String {
-        var stockNow = stock + if (fever <= 0f) balls.size else 0
-        var scoreNow = score; var linesNow = lines; var wonNow = totalWon
-        val paying = slot == Slot.PAY
-        if (paying) for (i in payIndex + 1 until wins.size) { val g = wins[i].gain; stockNow += g; wonNow += g; scoreNow += g * Jp.PTS_BALL; linesNow++ }
         val sb = StringBuilder()
         fun put(v: Int) { if (sb.isNotEmpty()) sb.append(','); sb.append(v) }
-        put(SAVE_VERSION); put(stockNow); put(scoreNow); put(linesNow); put((time * 10f).toInt()); put(spins); put(gauge); put(refund)
-        put(if (spent || paying) 1 else 0); put(if (doubleNext) 1 else 0); put(if (feeding) 1 else 0); put((tick * 1000f).toInt())
-        // Un paiement en cours aura remis les multiplicateurs à un et libéré les colonnes.
-        for (c in 0 until Jp.COLS) { put(if (paying) 1 else mult[c]); put(stop[c]); put(if (!paying && locked[c]) 1 else 0) }
-        put(wonNow); put(biggest); put(pulls); put(cashes); put(golds); put(bonuses); put(bumps); put(landed); put(refills); put(refunded); put(jackpots); put(dropped)
+        put(SAVE_VERSION); put(stock + if (fever <= 0f) balls.size else 0); put(score); put(lines); put((time * 10f).toInt())
+        put(min(Jp.SPINS_MAX, spins + if (slot == Slot.SPIN) 1 else 0))
+        put(if (doubleNext) 1 else 0); put(if (feeding) 1 else 0); put((tick * 1000f).toInt())
+        for (c in 0 until Jp.COLS) { put(mult[c]); put(stop[c]) }
+        for (i in 0 until SAVE_BUMPERS) put(if (i < bumpCharge.size) bumpCharge[i] else 0)
+        put(totalWon); put(biggest); put(pulls); put(golds); put(bonuses); put(bumps); put(bursts); put(landed); put(jackpots); put(dropped)
         return sb.toString()
     }
 
@@ -785,24 +803,23 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
         if (v.size != SAVE_SIZE || v[0] != SAVE_VERSION) return false
         var i = 1
         stock = v[i++].coerceAtLeast(0); score = v[i++].coerceAtLeast(0); lines = v[i++]; time = v[i++] / 10f
-        spins = v[i++].coerceIn(0, Jp.SPINS_MAX); gauge = v[i++].coerceIn(0, Jp.GAUGE - 1); refund = v[i++].coerceAtLeast(0)
-        spent = v[i++] != 0; doubleNext = v[i++] != 0; feeding = v[i++] != 0; tick = v[i++] / 1000f
-        for (c in 0 until Jp.COLS) { mult[c] = v[i++].coerceIn(1, Jp.MULT_MAX); stop[c] = Math.floorMod(v[i++], strips[c].size); locked[c] = v[i++] != 0 && !spent }
-        totalWon = v[i++]; biggest = v[i++]; pulls = v[i++]; cashes = v[i++]; golds = v[i++]; bonuses = v[i++]
-        bumps = v[i++]; landed = v[i++]; refills = v[i++]; refunded = v[i++]; jackpots = v[i++]; dropped = v[i++]
-        for (c in 0 until Jp.COLS) reelT[c] = 0f
-        wins.clear(); payIndex = -1
+        spins = v[i++].coerceIn(0, Jp.SPINS_MAX)
+        doubleNext = v[i++] != 0; feeding = v[i++] != 0; tick = v[i++] / 1000f
+        for (c in 0 until Jp.COLS) { mult[c] = v[i++].coerceIn(1, Jp.MULT_MAX); stop[c] = Math.floorMod(v[i++], strips[c].size); reelT[c] = 0f }
+        for (k in 0 until SAVE_BUMPERS) { val charge = v[i++]; if (k < bumpCharge.size) bumpCharge[k] = charge.coerceIn(0, Jp.BUMP_CHARGE) }
+        totalWon = v[i++]; biggest = v[i++]; pulls = v[i++]; golds = v[i++]; bonuses = v[i++]; bumps = v[i++]
+        bursts = v[i++]; landed = v[i++]; jackpots = v[i++]; dropped = v[i++]
+        wins.clear(); winCell.fill(false); lastGain = 0
         slot = Slot.REST; slotT = 0f
-        potential = if (spent) 0 else scan(false)
-        if (spent) winCell.fill(false)
         movePegs()
         return true
     }
 
     companion object {
-        /** Le format de [save] : son numéro, et le nombre de valeurs qu'il range. */
-        const val SAVE_VERSION = 1
-        const val SAVE_SIZE = 39
+        /** Le format de [save] : son numéro, le nombre de valeurs qu'il range, et le nombre de bumpers qu'il prévoit. */
+        const val SAVE_VERSION = 3
+        const val SAVE_BUMPERS = 6
+        const val SAVE_SIZE = 35
         const val GRAVITY = 800f
         const val MAX_V = 400f
         const val REST = .2f
@@ -813,14 +830,17 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
         const val BALLS_MAX = 60
         /** L'élan que donne un bumper. */
         const val BUMP_KICK = 230f
-        /** Après une touche, le clou doré se fait attendre un instant. */
-        const val GOLD_PAUSE = 1.2f
         const val SPARKS_MAX = 220
         /** Vitesse des rouleaux, en symboles par seconde. */
         const val REEL_SPEED = 13f
-        const val WIN_SHOW = .4f
+        /** Les rouleaux soufflent ce temps-là entre deux tirages, puis affichent le résultat plus ou moins longtemps selon ce qu'il paie. */
+        const val REST_GAP = .12f
+        const val SHOW_NONE = .45f
+        const val SHOW_WIN = 1f
+        const val SHOW_BIG = 2f
+        const val SHOW_JACKPOT = 3f
         const val POP_LIFE = .9f
-        /** Teinte d'une étincelle de clou ordinaire : ce nombre plus le rang du clou. */
+        /** Teinte d'une étincelle de clou ordinaire : ce nombre plus la bande de couleur du clou. */
         const val ROW_TINT = 100
         /** Là où arrivent les billes gagnées : le compteur, en haut à gauche. */
         const val FLY_X = 28f

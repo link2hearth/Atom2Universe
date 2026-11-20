@@ -761,7 +761,6 @@ class JpChip(private val rate: Int = 48000) {
             /* HOLE */ arrayOf(p(0f, 1, 520f, 780f, .06f, .1f)),
             /* GOLD */ arrayOf(p(0f, 0, 1047f, 1047f, .05f, .11f), p(.05f, 0, 1568f, 1568f, .05f, .11f), p(.1f, 0, 2093f, 2093f, .1f, .11f)),
             /* REEL */ arrayOf(p(0f, 2, 900f, 300f, .04f, .12f), p(0f, 1, 160f, 110f, .05f, .14f)),
-            /* LOCK */ arrayOf(p(0f, 0, 1400f, 1400f, .02f, .07f, .125f), p(.025f, 0, 1000f, 1000f, .03f, .07f, .125f)),
             /* SPIN */ arrayOf(p(0f, 2, 400f, 3000f, .18f, .07f), p(0f, 0, 220f, 440f, .15f, .07f, .25f)),
             /* WIN */ arrayOf(p(0f, 0, 988f, 988f, .05f, .1f), p(.05f, 0, 1319f, 1319f, .05f, .1f), p(.1f, 0, 1568f, 1568f, .09f, .1f)),
             /* BIG */ arrayOf(p(0f, 0, 784f, 784f, .05f, .11f), p(.05f, 0, 988f, 988f, .05f, .11f), p(.1f, 0, 1319f, 1319f, .05f, .11f),
@@ -771,11 +770,9 @@ class JpChip(private val rate: Int = 48000) {
             /* OVER */ arrayOf(p(0f, 0, 330f, 110f, .7f, .16f)),
             /* UI */ arrayOf(p(0f, 0, 880f, 880f, .04f, .12f)),
             /* BACK */ arrayOf(p(0f, 0, 440f, 440f, .04f, .12f)),
-            /* REFILL */ arrayOf(p(0f, 0, 659f, 659f, .05f, .1f, .25f), p(.05f, 0, 988f, 988f, .05f, .1f, .25f), p(.1f, 0, 1319f, 1976f, .12f, .1f, .25f)),
             /* BONUS */ arrayOf(p(0f, 1, 880f, 1760f, .08f, .12f), p(.06f, 0, 1319f, 2637f, .12f, .08f, .25f), p(0f, 2, 6000f, 9000f, .08f, .04f)),
-            /* CASH */ arrayOf(p(0f, 0, 1319f, 1319f, .04f, .09f, .25f), p(.04f, 0, 1568f, 1568f, .04f, .09f, .25f), p(.08f, 0, 2093f, 2093f, .04f, .09f, .25f),
-                p(.12f, 0, 2637f, 2637f, .1f, .09f, .25f), p(0f, 2, 8000f, 4000f, .2f, .04f)),
-            /* BUMP */ arrayOf(p(0f, 0, 170f, 520f, .06f, .13f, .25f), p(0f, 2, 2600f, 700f, .04f, .07f))
+            /* BUMP */ arrayOf(p(0f, 0, 170f, 520f, .06f, .13f, .25f), p(0f, 2, 2600f, 700f, .04f, .07f)),
+            /* BURST */ arrayOf(p(0f, 2, 500f, 7000f, .22f, .1f), p(0f, 0, 392f, 784f, .1f, .11f, .25f), p(.1f, 0, 784f, 1568f, .1f, .11f, .25f), p(.2f, 0, 1568f, 3136f, .16f, .1f, .25f))
         )
 
         init { require(FX.size == JpSfx.entries.size) }

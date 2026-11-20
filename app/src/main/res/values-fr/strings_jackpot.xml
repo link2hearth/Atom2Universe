@@ -10,8 +10,6 @@
     <string name="jp_mult">×%1$d</string>
     <string name="jp_gain">+%1$d</string>
     <string name="jp_tick">%1$.1f s</string>
-    <string name="jp_pull">Tirer</string>
-    <string name="jp_cash">Encaisser</string>
     <string name="jp_paused">Pause</string>
     <string name="jp_resume">Reprendre</string>
     <string name="jp_retry">Rejouer</string>
@@ -24,10 +22,11 @@
     <string name="jp_music_off">Musique : non</string>
     <string name="jp_help_title">Comment ça marche</string>
     <string name="jp_help_drop">Les billes tombent toutes seules. Glisse le lanceur pour viser. En bas, l\'interrupteur coupe la distribution : les billes ne tombent alors que sous ton doigt. La réglette règle la cadence.</string>
-    <string name="jp_help_holes">Une bille qui arrive au-dessus d\'un rouleau augmente le multiplicateur de ce rouleau. Une fois au maximum, la bille est mise de côté et rendue au prochain encaissement.</string>
-    <string name="jp_help_spin">Chaque bille arrivée en bas remplit la jauge de la manette : pleine, elle donne un tirage. Le clou doré en offre un d\'un coup, deux s\'il est sur un clou qui bouge.</string>
-    <string name="jp_help_hold">Chaque coup de manette coûte un tirage. Touche les rouleaux à garder, retire autant de fois que tu veux, puis encaisse : tu es payé et tout repart de zéro. Trois symboles identiques qui se suivent paient en billes.</string>
-    <string name="jp_help_bonus">Des clous de couleur passent quelques secondes. Le vert donne des billes, le bleu divise la bille en trois, le rouge monte tous les multiplicateurs, le violet double le prochain encaissement.</string>
+    <string name="jp_help_holes">Une bille qui arrive au-dessus d\'un rouleau augmente le multiplicateur de ce rouleau, jusqu\'à ×5. Au-delà, la bille est perdue.</string>
+    <string name="jp_help_spin">Vise les clous dorés, qui paraissent toujours loin du lanceur : ils donnent un tirage en haut du plateau, deux plus bas, trois tout en bas. Les rouleaux tournent tout seuls tant qu\'il reste des tirages.</string>
+    <string name="jp_help_win">Trois symboles identiques alignés paient en billes, en ligne, en colonne ou en diagonale. Deux cerises côte à côte paient déjà.</string>
+    <string name="jp_help_bonus">Des clous de couleur passent quelques secondes. Le vert donne des billes, le bleu divise la bille en trois, le rouge monte tous les multiplicateurs, le violet double le prochain gain.</string>
+    <string name="jp_help_bumper">Les bumpers se chargent à chaque bille qu\'ils renvoient. Quand l\'un d\'eux clignote, touche-le : il crache cinq billes offertes.</string>
     <string name="jp_score">Score</string>
     <string name="jp_stat_lines">Lignes</string>
     <string name="jp_stat_bonus">Bonus</string>
