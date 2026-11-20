@@ -173,6 +173,7 @@
     <color name="game_tile_game2048">#FF8F00</color>
     <color name="game_tile_particules">#6A1B9A</color>
     <color name="game_tile_jackpot">#B26A00</color>
+    <color name="game_tile_flipper">#3B1F5E</color>
     <color name="game_tile_colorstack">#880E4F</color>
     <color name="game_tile_pipetap">#004D40</color>
     <color name="game_tile_circles">#2E1065</color>

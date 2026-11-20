@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flipper_title">Flipper</string>
+    <string name="flipper_description">Deux batteurs, une bille, des vagues d’envahisseurs</string>
+    <string name="fl_title">Flipper</string>
+    <string name="fl_play">Jouer</string>
+    <string name="fl_best">Record</string>
+    <string name="fl_paused">Pause</string>
+    <string name="fl_resume">Reprendre</string>
+    <string name="fl_quit">Quitter</string>
+    <string name="fl_sound_on">Sons : oui</string>
+    <string name="fl_sound_off">Sons : non</string>
+    <string name="fl_music_on">Musique : oui</string>
+    <string name="fl_music_off">Musique : non</string>
+    <string name="fl_wave">Vague %1$d</string>
+    <string name="fl_again">Rejouer</string>
+    <string name="fl_h_big">Trois coups</string>
+    <string name="fl_h_carrier">Lâche un bonus : rattrape-le avec un batteur</string>
+    <string name="fl_h_freezer">Gèle un batteur</string>
+    <string name="fl_h_shrinker">Raccourcit un batteur</string>
+    <string name="fl_h_widener">Écarte un batteur</string>
+    <string name="fl_h_digger">Ouvre une trappe dans une pente</string>
+    <string name="fl_h_healer">Rend un coup au plus blessé</string>
+    <string name="fl_h_guard">Donne des bulles à ses voisins</string>
+    <string name="fl_h_boss">Le boss : détruis d’abord ses orbes</string>
+    <string name="fl_h_multi">Deux billes de plus</string>
+    <string name="fl_h_fire">Bille de feu : elle traverse tout</string>
+    <string name="fl_h_wall">Ferme le trou du milieu</string>
+    <string name="fl_h_pips">Les pastilles d’un ennemi sont les coups qu’il peut encore prendre.</string>
+    <string name="fl_h_tip">Un sort se charge à vue : touche le lanceur pour l’annuler, ou le sort en vol avec la bille.</string>
+</resources>

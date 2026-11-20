@@ -1,0 +1,264 @@
+package com.Atom2Universe.app.games.flipper
+
+import com.Atom2Universe.app.studio.dsp.GxSynth
+import kotlin.math.PI
+import kotlin.math.pow
+import kotlin.math.sin
+
+/**
+ * Le son du flipper. La musique passe par le moteur SCC du Studio ([GxSynth]) : une voix de mélodie,
+ * une d'arpèges, une de basse. La batterie et les bruitages sont calculés ici, en ondes carrées,
+ * triangles et bruit. Aucun fichier son, aucune dépendance Android : l'hôte ne fait que vider [render].
+ */
+class FlChip(private val rate: Int = 48000) {
+    @Volatile var soundOn = true
+    @Volatile var musicOn = true
+    @Volatile private var wantedTrack = -1
+    private val pending = BooleanArray(FlSfx.entries.size)
+
+    fun sfx(s: FlSfx) { pending[s.ordinal] = true }
+    fun music(track: Int) { wantedTrack = track }
+
+    // ═══ Musique ══════════════════════════════════════════════════════════════════════════════
+
+    /**
+     * Un morceau : un accord et une mesure de mélodie (16 doubles croches) par mesure.
+     * [programs] : les instruments SCC (numéros General MIDI) de la mélodie, des arpèges et de la basse.
+     */
+    private class Song(val bpm: Int, val loop: Boolean, chords: String, lead: List<String>, val bassStyle: Int, val drumStyle: Int, val programs: IntArray) {
+        val chords: List<String> = chords.split(' ')
+        val lead: List<List<String>> = lead.map { bar -> bar.trim().split(Regex("\\s+")).also { require(it.size == 16) { "Mesure de ${it.size} pas : $bar" } } }
+        val bars: Int get() = this.chords.size
+    }
+
+    private var song: Song? = null
+    private var track = -1
+    private var stepLeft = 0
+    private var stepIndex = 0
+    // Voix SCC : 0 mélodie, 1 arpège, 2 basse.
+    private val voices = arrayOf(GxSynth(rate, 2, 0), GxSynth(rate, 2, 1), GxSynth(rate, 2, 2))
+    private val held = IntArray(3) { -1 }
+    private val tmp = FloatArray(CHUNK)
+    private val mixBuf = FloatArray(CHUNK)
+    private var drum = 0; private var drumT = 1f; private var drumPhase = 0f
+    private var lfsr = 0x4a3f
+    private var noiseHold = 0f; private var noiseT = 0f
+
+    private fun startTrack(t: Int) {
+        track = t; song = SONGS.getOrNull(t); stepIndex = 0; stepLeft = 0; drum = 0
+        for (v in voices) v.clear()
+        held.fill(-1)
+        song?.let { s -> for (i in 0 until 3) voices[i].select(false, s.programs[i]) }
+    }
+
+    private fun play(voice: Int, midi: Int, velocity: Float) {
+        if (held[voice] >= 0) voices[voice].noteOff(held[voice])
+        held[voice] = midi
+        if (midi >= 0) voices[voice].noteOn(midi, velocity)
+    }
+
+    private fun stepMusic(s: Song) {
+        val total = s.bars * 16
+        if (stepIndex >= total) { if (s.loop) stepIndex = 0 else { for (i in 0 until 3) play(i, -1, 0f); song = null; return } }
+        val bar = stepIndex / 16; val pos = stepIndex % 16
+        val chord = s.chords[bar]
+        val minor = chord.endsWith("m")
+        val root = note(chord.removeSuffix("m").lowercase() + "3")
+        val triad = intArrayOf(0, if (minor) 3 else 4, 7, 12)
+        // Mélodie.
+        when (val tok = s.lead[bar % s.lead.size][pos]) {
+            "-" -> Unit
+            "." -> play(0, -1, 0f)
+            else -> play(0, note(tok), 1f)
+        }
+        // Arpège : les notes de l'accord égrenées en doubles croches.
+        play(1, root + 12 + triad[ARP[pos % ARP.size]], .8f)
+        // Basse.
+        val b = BASS[s.bassStyle][pos]
+        if (b >= 0) play(2, root - 12 + b, 1f) else if (b == -2) play(2, -1, 0f)
+        // Batterie.
+        val d = DRUMS[s.drumStyle][pos]
+        if (d != '.') { drum = when (d) { 'k' -> 1; 's' -> 2; else -> 3 }; drumT = 0f; drumPhase = 0f }
+        stepIndex++
+    }
+
+    // ═══ Bruitages ════════════════════════════════════════════════════════════════════════════
+
+    /** Un morceau de bruitage : une onde ([wave] 0 carrée, 1 triangle, 2 bruit) qui glisse de [f0] à [f1]. */
+    private class Part(val at: Float, val wave: Int, val f0: Float, val f1: Float, val dur: Float, val vol: Float, val duty: Float = .5f)
+
+    private val fxT = FloatArray(FlSfx.entries.size) { 99f }
+    private val fxPhase = Array(FlSfx.entries.size) { FloatArray(6) }
+    private val fxHold = Array(FlSfx.entries.size) { FloatArray(6) }
+
+    // ═══ Rendu ════════════════════════════════════════════════════════════════════════════════
+
+    fun render(out: ShortArray, n: Int) {
+        if (wantedTrack != track) startTrack(wantedTrack)
+        for (i in pending.indices) if (pending[i]) { pending[i] = false; if (soundOn) { fxT[i] = 0f; fxPhase[i].fill(0f) } }
+        var done = 0
+        while (done < n) {
+            val s = song
+            if (s != null && stepLeft <= 0) { stepMusic(s); stepLeft = rate * 15 / s.bpm }
+            // Un morceau s'arrête sur une frontière de pas : les notes tombent au bon échantillon.
+            val count = minOf(n - done, CHUNK, if (song != null) stepLeft else CHUNK)
+            mixBuf.fill(0f, 0, count)
+            if (song != null) {
+                stepLeft -= count
+                // Musique coupée : les voix ne sont même pas calculées.
+                if (musicOn) for (v in 0 until 3) if (voices[v].renderMono(tmp, count)) { val g = GAIN[v]; for (k in 0 until count) mixBuf[k] += tmp[k] * g }
+                if (musicOn) for (k in 0 until count) mixBuf[k] += drumSample()
+            }
+            if (soundOn) effects(count)
+            for (k in 0 until count) {
+                // Limiteur doux : au-delà de 70 %, la crête s'arrondit au lieu de s'écraser.
+                val x = mixBuf[k]; val a = if (x < 0f) -x else x
+                val y = if (a < .7f) a else .7f + .3f * kotlin.math.tanh((a - .7f) / .3f)
+                out[done + k] = ((if (x < 0f) -y else y) * 30000f).toInt().toShort()
+            }
+            done += count
+        }
+    }
+
+    private fun effects(count: Int) {
+        val dt = 1f / rate
+        for (id in fxT.indices) {
+            if (fxT[id] > 4f) continue
+            val parts = FX[id]; val ph = fxPhase[id]; val hold = fxHold[id]
+            var t = fxT[id]
+            for (k in 0 until count) {
+                var live = false
+                var v = 0f
+                for (p in parts.indices) {
+                    val part = parts[p]; val u = (t - part.at) / part.dur
+                    if (u < 0f) { live = true; continue }
+                    if (u >= 1f) continue
+                    live = true
+                    ph[p] += part.f0 * (part.f1 / part.f0).pow(u) * dt
+                    val x = when (part.wave) {
+                        0 -> if (ph[p] % 1f < part.duty) 1f else -1f
+                        1 -> tri(ph[p])
+                        else -> { if (ph[p] >= 1f) { ph[p] -= 1f; hold[p] = noise() }; hold[p] }
+                    }
+                    // Enveloppe : attaque franche, fin adoucie pour ne pas claquer.
+                    v += x * part.vol * (if (u > .7f) (1f - u) / .3f else 1f)
+                }
+                mixBuf[k] += v
+                t += dt
+                if (!live) { t = 99f; break }
+            }
+            fxT[id] = t
+        }
+    }
+
+    private fun drumSample(): Float {
+        if (drum == 0) return 0f
+        val dt = 1f / rate
+        drumT += dt
+        return when (drum) {
+            1 -> { val e = 1f - drumT / .11f; if (e <= 0f) { drum = 0; 0f } else { drumPhase += (48f + 130f * e * e) * dt; sin(drumPhase * 2f * PI.toFloat()) * e * .3f } }
+            2 -> { val e = 1f - drumT / .13f; if (e <= 0f) { drum = 0; 0f } else { noiseT += 9000f * dt; if (noiseT >= 1f) { noiseT -= 1f; noiseHold = noise() }; noiseHold * e * e * .17f } }
+            else -> { val e = 1f - drumT / .035f; if (e <= 0f) { drum = 0; 0f } else noise() * e * .07f }
+        }
+    }
+
+    private fun tri(p: Float): Float {
+        val x = p % 1f
+        val v = if (x < .5f) x * 4f - 1f else 3f - x * 4f
+        return (v * 7.5f).toInt() / 7.5f
+    }
+
+    private fun noise(): Float {
+        val bit = (lfsr xor (lfsr shr 1)) and 1
+        lfsr = (lfsr shr 1) or (bit shl 14)
+        return if (lfsr and 1 == 0) 1f else -1f
+    }
+
+    companion object {
+        private val NAMES = mapOf('c' to 0, 'd' to 2, 'e' to 4, 'f' to 5, 'g' to 7, 'a' to 9, 'b' to 11)
+
+        /** Numéro MIDI d'une note écrite `c4`, `f#3`, `bb4`. */
+        fun note(name: String): Int {
+            var semi = NAMES.getValue(name[0]); var i = 1
+            if (name[i] == '#') { semi++; i++ } else if (name[i] == 'b') { semi--; i++ }
+            return 12 * (name.substring(i).toInt() + 1) + semi
+        }
+
+        private const val CHUNK = 256
+        /** Niveau de chaque voix SCC dans le mélange : mélodie, arpèges, basse. */
+        private val GAIN = floatArrayOf(.3f, .15f, .42f)
+
+        private val ARP = intArrayOf(0, 2, 3, 2, 1, 2, 3, 2)
+        // Basse, en demi-tons au-dessus de la fondamentale ; -1 tenir, -2 couper.
+        private val BASS = arrayOf(
+            intArrayOf(0, -1, -2, 0, 12, -1, -2, 0, 0, -1, -2, 0, 12, -1, 7, -1),
+            intArrayOf(0, 0, 12, 0, 0, 12, 0, 0, 12, 0, 0, 12, 0, 12, 7, 12),
+            intArrayOf(0, -1, -1, -1, -1, -1, 7, -1, 0, -1, -1, -1, -1, -1, 12, -1),
+            intArrayOf(0, -1, 0, -2, 0, -1, 0, -2, 7, -1, 7, -2, 0, -1, 12, -2)
+        )
+        private val DRUMS = arrayOf(
+            "k.h.s.h.k.khs.h.", "khkhshkhkhkhshss", "k...h...s...h...", "k.hhs.hhkkh.s.hs"
+        )
+
+        private fun bars(vararg b: String) = b.toList()
+
+        /** 0 accueil, 1 partie, 2 multibille, 3 fin de partie. */
+        private val SONGS = listOf(
+            Song(104, true, "C Am F G C Am Dm G", bars(
+                "e5 - - - g5 - - - c6 - - - g5 - e5 -", "e5 - - - a5 - - - c6 - - - a5 - - -",
+                "f5 - - - a5 - - - c6 - - - a5 - f5 -", "d5 - - - g5 - - - b5 - - - g5 - - -",
+                "g5 - - - c6 - - - e6 - - - c6 - g5 -", "a5 - - - c6 - - - e6 - - - c6 - - -",
+                "f5 - - - a5 - - - d6 - - - a5 - f5 -", "g5 - - - b5 - - - d6 - - - - - . ."), 2, 2, intArrayOf(80, 46, 38)),
+            Song(132, true, "C G Am Em F C Dm G C G Am Em F G C C", bars(
+                "e5 - g5 - c6 - g5 - e5 - g5 - c6 - - -", "d5 - g5 - b5 - g5 - d5 - g5 - b5 - - -",
+                "c5 - e5 - a5 - e5 - c5 - e5 - a5 - g5 -", "g5 - - - e5 - - - b4 - - - e5 - - -",
+                "f5 - a5 - c6 - a5 - f5 - a5 - c6 - d6 -", "e6 - - - c6 - - - g5 - - - c6 - - -",
+                "d5 - f5 - a5 - d6 - - - c6 - a5 - f5 -", "g5 - - - b5 - - - d6 - - - b5 - g5 -",
+                "c6 - c6 - e6 - c6 - g5 - - - e5 - g5 -", "b5 - b5 - d6 - b5 - g5 - - - d5 - g5 -",
+                "a5 - a5 - c6 - a5 - e5 - - - c5 - e5 -", "g5 - e5 - b4 - e5 - g5 - b5 - g5 - e5 -",
+                "a5 - - g5 f5 - - e5 f5 - a5 - c6 - - -", "b5 - - a5 g5 - - f#5 g5 - b5 - d6 - - -",
+                "e6 - d6 - c6 - g5 - e5 - g5 - c6 - e6 -", "c6 - - - - - - - g5 - - - c6 - . ."), 0, 0, intArrayOf(81, 6, 38)),
+            Song(168, true, "Am Am F G Am Am F E", bars(
+                "a5 . a5 . c6 . a5 . e5 . a5 . c6 . e6 .", "a5 . c6 . e6 . c6 . a5 . e5 . a5 . c6 .",
+                "f5 . a5 . c6 . a5 . f5 . a5 . c6 . f6 .", "g5 . b5 . d6 . b5 . g5 . b5 . d6 . g6 .",
+                "e6 - d6 - c6 - a5 - e5 - a5 - c6 - e6 -", "a6 - - - e6 - - - c6 - - - a5 - - -",
+                "f6 - e6 - c6 - a5 - f5 - a5 - c6 - f6 -", "e6 . g#5 . b5 . e6 . g#6 - - . e6 . b5 ."), 1, 1, intArrayOf(62, 6, 39)),
+            Song(100, false, "Am E", bars(
+                "e5 - - - c5 - - - a4 - - - e4 - - -", "g#4 - - - e4 - - - b3 - - - - - . ."), 2, 2, intArrayOf(80, 46, 38))
+        )
+
+        private fun p(at: Float, wave: Int, f0: Float, f1: Float, dur: Float, vol: Float, duty: Float = .5f) = Part(at, wave, f0, f1, dur, vol, duty)
+
+        /** Dans l'ordre de [FlSfx]. */
+        private val FX: Array<Array<Part>> = arrayOf(
+            /* FLIP */ arrayOf(p(0f, 2, 2400f, 900f, .03f, .09f), p(0f, 1, 180f, 90f, .04f, .14f)),
+            /* BUMP */ arrayOf(p(0f, 0, 220f, 660f, .05f, .15f), p(0f, 2, 3000f, 1500f, .04f, .09f)),
+            /* SLING */ arrayOf(p(0f, 0, 520f, 260f, .05f, .13f), p(0f, 2, 2200f, 1200f, .03f, .08f)),
+            /* WALL */ arrayOf(p(0f, 2, 5000f, 2500f, .02f, .05f)),
+            /* TARGET */ arrayOf(p(0f, 0, 880f, 440f, .06f, .14f), p(0f, 2, 2000f, 800f, .05f, .09f)),
+            /* BANK */ arrayOf(p(0f, 0, 523f, 523f, .06f, .14f), p(.06f, 0, 659f, 659f, .06f, .14f), p(.12f, 0, 784f, 784f, .06f, .14f), p(.18f, 0, 1047f, 1047f, .16f, .14f)),
+            /* LANE */ arrayOf(p(0f, 0, 988f, 988f, .05f, .12f), p(.05f, 0, 1319f, 1319f, .08f, .12f)),
+            /* LANES */ arrayOf(p(0f, 0, 784f, 784f, .05f, .13f), p(.05f, 0, 988f, 988f, .05f, .13f), p(.1f, 0, 1175f, 1175f, .05f, .13f), p(.15f, 0, 1568f, 1568f, .18f, .13f)),
+            /* SPIN */ arrayOf(p(0f, 0, 1568f, 1568f, .025f, .06f, .25f)),
+            /* HOLE */ arrayOf(p(0f, 1, 300f, 80f, .25f, .24f), p(0f, 0, 400f, 200f, .2f, .07f)),
+            /* EJECT */ arrayOf(p(0f, 2, 800f, 3000f, .08f, .13f), p(0f, 1, 120f, 240f, .08f, .2f)),
+            /* LAUNCH */ arrayOf(p(0f, 2, 400f, 2600f, .22f, .13f), p(0f, 1, 90f, 220f, .2f, .18f)),
+            /* RAMP */ arrayOf(p(0f, 0, 300f, 1200f, .3f, .08f, .25f), p(0f, 2, 1500f, 4000f, .3f, .05f)),
+            /* DRAIN */ arrayOf(p(0f, 0, 440f, 110f, .5f, .15f), p(.1f, 1, 220f, 55f, .5f, .2f)),
+            /* SAVE */ arrayOf(p(0f, 0, 660f, 660f, .07f, .13f), p(.07f, 0, 880f, 880f, .07f, .13f), p(.14f, 0, 1320f, 1320f, .14f, .13f)),
+            /* MISSION */ arrayOf(p(0f, 0, 392f, 392f, .06f, .14f), p(.06f, 0, 523f, 523f, .06f, .14f), p(.12f, 0, 659f, 659f, .06f, .14f), p(.18f, 0, 784f, 784f, .06f, .14f), p(.24f, 0, 1047f, 1047f, .22f, .14f)),
+            /* DONE */ arrayOf(p(0f, 0, 784f, 784f, .07f, .14f), p(.07f, 0, 988f, 988f, .07f, .14f), p(.14f, 0, 1175f, 1175f, .07f, .14f), p(.21f, 0, 1568f, 1568f, .3f, .14f), p(.21f, 1, 392f, 392f, .3f, .14f)),
+            /* LOCK */ arrayOf(p(0f, 0, 330f, 330f, .08f, .14f), p(.08f, 0, 440f, 440f, .08f, .14f), p(.16f, 2, 1200f, 300f, .12f, .12f)),
+            /* MULTI */ arrayOf(p(0f, 0, 300f, 1500f, .4f, .14f), p(.4f, 0, 300f, 1500f, .4f, .14f), p(.8f, 0, 300f, 1800f, .5f, .14f), p(0f, 2, 600f, 4000f, 1.3f, .06f)),
+            /* JACKPOT */ arrayOf(p(0f, 0, 1047f, 1047f, .06f, .15f), p(.06f, 0, 1319f, 1319f, .06f, .15f), p(.12f, 0, 1568f, 1568f, .06f, .15f), p(.18f, 0, 2093f, 2093f, .3f, .15f), p(0f, 2, 4000f, 800f, .3f, .08f)),
+            /* SUPER */ arrayOf(p(0f, 0, 523f, 523f, .07f, .15f), p(.07f, 0, 784f, 784f, .07f, .15f), p(.14f, 0, 1047f, 1047f, .07f, .15f), p(.21f, 0, 1568f, 1568f, .07f, .15f), p(.28f, 0, 2093f, 2093f, .5f, .15f), p(0f, 2, 300f, 6000f, .8f, .1f)),
+            /* EXTRA */ arrayOf(p(0f, 0, 1047f, 1047f, .07f, .15f), p(.07f, 0, 1319f, 1319f, .07f, .15f), p(.14f, 0, 1568f, 1568f, .07f, .15f), p(.21f, 0, 2093f, 2093f, .2f, .15f), p(.41f, 0, 2637f, 2637f, .3f, .15f)),
+            /* BONUS */ arrayOf(p(0f, 0, 784f, 784f, .06f, .12f), p(.06f, 0, 988f, 988f, .06f, .12f), p(.12f, 0, 1175f, 1175f, .12f, .12f)),
+            /* OVER */ arrayOf(p(0f, 0, 330f, 110f, .7f, .16f)),
+            /* UI */ arrayOf(p(0f, 0, 880f, 880f, .04f, .12f)),
+            /* BACK */ arrayOf(p(0f, 0, 440f, 440f, .04f, .12f))
+        )
+
+        init { require(FX.size == FlSfx.entries.size) }
+    }
+}

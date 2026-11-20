@@ -111,6 +111,14 @@ object GamesCatalog {
             activityClass = com.Atom2Universe.app.games.jackpot.JackpotActivity::class.java
         ),
         HubTile(
+            id = "flipper",
+            titleRes = R.string.flipper_title,
+            descriptionRes = R.string.flipper_description,
+            iconRes = android.R.drawable.star_big_on,
+            defaultColorRes = R.color.game_tile_flipper,
+            activityClass = com.Atom2Universe.app.games.flipper.FlipperActivity::class.java
+        ),
+        HubTile(
             id = "motocross",
             titleRes = R.string.motocross_title,
             descriptionRes = R.string.motocross_description,
@@ -472,7 +480,7 @@ object GamesCatalog {
      */
     val bigGameIds: Set<String> = setOf(
         "clicker", "billiards", "golf", "trebuchet", "infernale", "toybox_racers",
-        "caves", "farm", "roguelike", "survivor", "starswar", "nuclea", "orbite", "reflex", "particules", "jackpot",
+        "caves", "farm", "roguelike", "survivor", "starswar", "nuclea", "orbite", "reflex", "particules", "jackpot", "flipper",
         "motocross", "cosmorun", "hexrunner", "wavesurf", "flappycat", "hotpotato", "mochi", "glutton", "papattes",
         "roulette", "escape_labyrinth"
     )

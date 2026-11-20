@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="flipper_title">Pinball</string>
+    <string name="flipper_description">Two flippers, one ball, waves of invaders</string>
+    <string name="fl_title">Pinball</string>
+    <string name="fl_play">Play</string>
+    <string name="fl_best">Best</string>
+    <string name="fl_paused">Paused</string>
+    <string name="fl_resume">Resume</string>
+    <string name="fl_quit">Quit</string>
+    <string name="fl_sound_on">Sound: on</string>
+    <string name="fl_sound_off">Sound: off</string>
+    <string name="fl_music_on">Music: on</string>
+    <string name="fl_music_off">Music: off</string>
+    <string name="fl_wave">Wave %1$d</string>
+    <string name="fl_again">Play again</string>
+    <string name="fl_h_big">Three hits</string>
+    <string name="fl_h_carrier">Drops a bonus: catch it with a flipper</string>
+    <string name="fl_h_freezer">Freezes a flipper</string>
+    <string name="fl_h_shrinker">Shortens a flipper</string>
+    <string name="fl_h_widener">Pushes a flipper aside</string>
+    <string name="fl_h_digger">Opens a trapdoor in a slope</string>
+    <string name="fl_h_healer">Gives one hit back to the most wounded</string>
+    <string name="fl_h_guard">Gives bubbles to its neighbours</string>
+    <string name="fl_h_boss">The boss: destroy its orbs first</string>
+    <string name="fl_h_multi">Two more balls</string>
+    <string name="fl_h_fire">Fireball: goes through everything</string>
+    <string name="fl_h_wall">Closes the middle gap</string>
+    <string name="fl_h_pips">The studs on an enemy are the hits it can still take.</string>
+    <string name="fl_h_tip">A spell charges in plain sight: hit the caster to cancel it, or hit the spell in flight with the ball.</string>
+</resources>
