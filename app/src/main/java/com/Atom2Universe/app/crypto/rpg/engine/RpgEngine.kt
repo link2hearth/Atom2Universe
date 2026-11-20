@@ -310,18 +310,14 @@ class RpgEngine(val state: RpgState) {
 
     private fun worth(item: RpgItem): Double = item.base() / item.slot.base
 
-    /** Range une pièce tombée ; rend vrai si elle est gardée. Sac plein : la plus faible est démontée. */
+    /**
+     * Range une pièce tombée ; rend vrai si elle est gardée. Le sac n'a pas de limite : seul le démontage
+     * automatique choisi par le joueur écarte une pièce, et jamais une pièce meilleure que celle portée.
+     */
     private fun receive(item: RpgItem): Boolean {
         val s = state
         val better = isBetter(item)
         if (!better && item.rarity.ordinal <= s.autoDismantle) { scrap(item); return false }
-        if (s.bag.size >= s.bagSize) {
-            var worst = item
-            for (other in s.bag) if (worth(other) < worth(worst)) worst = other
-            scrap(worst)
-            if (worst === item) return false
-            s.bag.remove(worst)
-        }
         s.bag.add(item)
         events.add(RpgEvents.LOOT, if (better) 1.0 else 0.0, item.rarity.ordinal)
         return true
@@ -347,11 +343,42 @@ class RpgEngine(val state: RpgState) {
         return true
     }
 
+    /** Équipe d'un coup tout ce que le sac a de meilleur ; rend le nombre de pièces changées. */
+    fun equipBest(): Int {
+        var changed = 0
+        // Chaque échange rend le héros plus fort : la boucle s'arrête d'elle-même, la limite n'est qu'une sécurité.
+        while (changed < 64) {
+            var best: RpgItem? = null
+            var bestPower = stats.power * 1.001
+            for (item in state.bag) { val p = powerWith(item); if (p > bestPower) { bestPower = p; best = item } }
+            if (best == null || !equip(best)) break
+            changed++
+        }
+        return changed
+    }
+
     fun dismantle(item: RpgItem): Boolean {
         if (!state.bag.remove(item)) return false
         state.ores[item.world] += RpgRules.dismantleOre(item)
         state.dust += RpgRules.dismantleDust(item)
         return true
+    }
+
+    /** Démonte d'un coup toutes les pièces de [items] qui sont dans le sac ; rend leur nombre. */
+    fun dismantleAll(items: Collection<RpgItem>): Int {
+        val chosen = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<RpgItem, Boolean>())
+        chosen.addAll(items)
+        var count = 0
+        val each = state.bag.iterator()
+        while (each.hasNext()) {
+            val item = each.next()
+            if (item !in chosen) continue
+            each.remove()
+            state.ores[item.world] += RpgRules.dismantleOre(item)
+            state.dust += RpgRules.dismantleDust(item)
+            count++
+        }
+        return count
     }
 
     /** Part se battre dans un autre monde déjà ouvert ; il y reprend à l'étage où il l'avait laissé. */

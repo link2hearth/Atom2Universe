@@ -95,14 +95,25 @@ class RpgEngineTest {
     }
 
     @Test
-    fun `le sac ne deborde jamais et une meilleure piece n'est pas demontee d'office`() {
+    fun `le sac n'a pas de limite et une meilleure piece n'est pas demontee d'office`() {
         val engine = RpgEngine(RpgState())
         engine.state.autoDismantle = RpgRarity.RARE.ordinal
         play(engine, 1200, manage = false)
-        assertTrue(engine.state.bag.size <= engine.state.bagSize)
         // Le héros est nu : la première pièce de chaque emplacement est forcément meilleure, donc gardée.
         assertTrue("au moins une pièce gardée malgré le démontage automatique", engine.state.bag.isNotEmpty())
         assertTrue("le démontage automatique a rapporté du minerai", engine.state.ore > 0)
+
+        // Sans démontage automatique, tout est gardé, bien au-delà des 30 pièces d'autrefois.
+        val hoarder = RpgEngine(RpgState())
+        play(hoarder, 3600, manage = false)
+        assertTrue("le sac grossit sans limite : ${hoarder.state.bag.size}", hoarder.state.bag.size > 40)
+        // Démonter d'un coup une sélection ne touche que les pièces choisies.
+        val keep = hoarder.state.bag.first()
+        val gone = hoarder.state.bag.drop(1)
+        val dust = hoarder.state.dust
+        assertEquals(gone.size, hoarder.dismantleAll(gone))
+        assertEquals(listOf(keep), hoarder.state.bag)
+        assertTrue(hoarder.state.dust > dust)
     }
 
     @Test
@@ -336,13 +347,29 @@ class RpgEngineTest {
         val report = away.offline(7200)!!
         assertTrue("hors ligne ${report.gold} contre direct ${live.state.gold - gold0}", report.gold < live.state.gold - gold0)
         assertTrue("le hors ligne rapporte quand même", report.gold > (live.state.gold - gold0) * .25)
-        assertTrue(away.state.bag.size <= away.state.bagSize)
 
         assertNull(warm().offline(30))
         val long = warm().offline(48 * 3600L)!!
         assertEquals(RpgRules.OFFLINE_CAP, long.seconds)
         val capped = warm().offline(RpgRules.OFFLINE_CAP)!!
         assertEquals(capped.kills, long.kills)
+    }
+
+    @Test
+    fun `equiper le mieux prend la meilleure piece de chaque emplacement`() {
+        val state = RpgState()
+        val engine = RpgEngine(state)
+        val weak = RpgRules.rollItem(state, 5, false, 0.0, RpgSlot.WEAPON, RpgRarity.COMMON)
+        val strong = RpgRules.rollItem(state, 30, false, 0.0, RpgSlot.WEAPON, RpgRarity.EPIC)
+        val helmet = RpgRules.rollItem(state, 20, false, 0.0, RpgSlot.HELMET, RpgRarity.RARE)
+        state.bag.addAll(listOf(weak, strong, helmet))
+        val before = engine.stats.power
+        assertEquals(2, engine.equipBest())
+        assertSame(strong, state.equippedIn(RpgSlot.WEAPON))
+        assertSame(helmet, state.equippedIn(RpgSlot.HELMET))
+        assertEquals(listOf(weak), state.bag)
+        assertTrue(engine.stats.power > before)
+        assertEquals("plus rien de mieux dans le sac", 0, engine.equipBest())
     }
 
     @Test

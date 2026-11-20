@@ -23,7 +23,7 @@ class RpgArt(source: String) {
     fun sprite(name: String, scale: Int = 1): PxSprite = plain.getOrPut("$name@$scale") { sheet.custom(name, scale) }
 
     private fun pieceName(slot: RpgSlot, model: Int): String = when (slot) {
-        RpgSlot.WEAPON -> "weapon_$model"; RpgSlot.HELMET -> "helm_$model"
+        RpgSlot.WEAPON -> "weapon_$model"; RpgSlot.HELMET -> "hat_$model"   // l'objet seul ; sur le héros : helm_N
         RpgSlot.ARMOR -> "body_$model"; RpgSlot.BOOTS -> "boots_$model"
         RpgSlot.SHIELD -> "shield_$model"; RpgSlot.GLOVES -> "gloves_$model"
         RpgSlot.RING -> "ring_$model"; RpgSlot.AMULET -> "amulet_$model"

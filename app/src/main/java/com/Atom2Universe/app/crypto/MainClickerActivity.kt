@@ -665,15 +665,12 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
 
         // Idle RPG « Aventure » : une bande de combat, sous celle du clicker ou en bas de l'écran.
         rpgBandView = findViewById(R.id.rpg_band)
-        rpgBandView.onOpenBag = {
-            com.Atom2Universe.app.crypto.rpg.ui.RpgSheet(this, rpgBandView.engine) { rpgBandView.refresh() }.show()
-        }
-        rpgBandView.onOpenMap = {
-            com.Atom2Universe.app.crypto.rpg.ui.RpgWorldSheet(this, rpgBandView.engine) { rpgBandView.refresh() }.show()
-        }
-        rpgBandView.onOpenTeam = {
-            com.Atom2Universe.app.crypto.rpg.ui.RpgTeamSheet(this, rpgBandView.engine) { rpgBandView.refresh() }.show()
-        }
+        // Sac, carte et chope ouvrent le même panneau, chacun sur son onglet.
+        fun openRpgPanel(tab: Int) =
+            com.Atom2Universe.app.crypto.rpg.ui.RpgPanel(this, rpgBandView.engine) { rpgBandView.refresh() }.show(tab)
+        rpgBandView.onOpenBag = { openRpgPanel(com.Atom2Universe.app.crypto.rpg.ui.RpgPanel.HERO) }
+        rpgBandView.onOpenMap = { openRpgPanel(com.Atom2Universe.app.crypto.rpg.ui.RpgPanel.WORLDS) }
+        rpgBandView.onOpenTeam = { openRpgPanel(com.Atom2Universe.app.crypto.rpg.ui.RpgPanel.TAVERN) }
         rpgBandView.alpha = MainClickerPreferences.getRpgOpacityPercent(this) / 100f
         applyRpgBandPlace()
         rpgToggle = findViewById(R.id.main_clicker_rpg_toggle)

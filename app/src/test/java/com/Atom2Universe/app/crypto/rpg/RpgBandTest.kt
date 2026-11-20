@@ -33,6 +33,18 @@ class RpgBandTest {
         return out
     }
 
+    /**
+     * Les vues d'une fenêtre, après une mise en page faite à la main sur une grande hauteur : le sac est une liste
+     * recyclée, ses cases n'existent qu'une fois mises en page (et on ne fait pas tourner l'horloge simulée).
+     */
+    private fun tree(dialog: android.app.Dialog): List<View> {
+        val decor = dialog.window!!.decorView
+        val width = dialog.window!!.attributes.width.takeIf { it > 0 } ?: 400
+        decor.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(6000, View.MeasureSpec.EXACTLY))
+        decor.layout(0, 0, width, 6000)
+        return views(decor)
+    }
+
     @Test
     fun `la bande tourne et la fiche equipe puis ameliore une piece`() {
         val activity = Robolectric.buildActivity(MainClickerActivity::class.java).create().get()
@@ -61,35 +73,73 @@ class RpgBandTest {
         val dialog = ShadowDialog.getLatestDialog()
         assertNotNull(dialog)
         assertTrue(dialog.isShowing)
-        fun all() = views(dialog.window!!.decorView)
+        fun all() = tree(dialog)
         fun button(textRes: Int) = all().filterIsInstance<TextView>().firstOrNull { it.text.toString() == activity.getString(textRes) }
 
-        // Une case du sac : la fiche de la pièce apparaît, avec Équiper.
-        val bagTile = all().filter { it.hasOnClickListeners() && it.javaClass.simpleName == "RpgTile" }.last()
-        bagTile.performClick()
+        fun tiles() = all().filter { it.hasOnClickListeners() && it.javaClass.simpleName == "RpgTile" }
+        val slotNames = activity.resources.getStringArray(R.array.rpg_slots)
+
+        // Une case du sac : la pièce se déplie sous sa rangée, avec Équiper.
+        tiles().last().performClick()
         val equip = button(R.string.rpg_equip)
         assertNotNull("bouton Équiper", equip)
         val worn = engine.state.equipped.count { it != null }
         val bag = engine.state.bag.size
         equip!!.performClick()
         assertTrue(engine.state.equipped.count { it != null } > worn || engine.state.bag.size == bag)
+        assertTrue("la fiche se referme après l'échange", button(R.string.rpg_equip) == null)
 
-        // La pièce qu'on vient d'équiper reste choisie : Améliorer la fait monter d'un niveau.
+        // Toucher un emplacement ouvre la pièce portée : Améliorer la fait monter d'un niveau.
+        val slot = engine.state.equipped.filterNotNull().first().slot
+        tiles().first { it.contentDescription == slotNames[slot.ordinal] }.performClick()
         val before = engine.state.equipped.filterNotNull().sumOf { it.forge }
         button(R.string.rpg_upgrade)!!.performClick()
         assertEquals(before + 1, engine.state.equipped.filterNotNull().sumOf { it.forge })
-        dialog.dismiss()
+        // Le sac ne montre plus que les pièces de cet emplacement ; le toucher à nouveau les remontre toutes.
+        assertEquals(slotNames.size + engine.state.bag.count { it.slot == slot }, tiles().size)
+        tiles().first { it.contentDescription == slotNames[slot.ordinal] }.performClick()
+        assertEquals(slotNames.size + engine.state.bag.size, tiles().size)
 
-        // La carte, à gauche du sac : toucher un monde ouvert y envoie le héros.
+        // Un appui long coche une pièce ; la barre du bas démonte alors toutes les pièces cochées.
+        engine.state.bag.add(com.Atom2Universe.app.crypto.rpg.engine.RpgRules.rollItem(engine.state, 1, false, 0.0,
+            com.Atom2Universe.app.crypto.rpg.engine.RpgSlot.BOOTS, com.Atom2Universe.app.crypto.rpg.engine.RpgRarity.COMMON))
+        dialog.dismiss()
+        band.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 1180f, 20f, 0))
+        val second = ShadowDialog.getLatestDialog()
+        assertTrue(second !== dialog && second.isShowing)
+        fun visible(view: View): Boolean {
+            var v: View? = view
+            while (v != null) { if (v.visibility != View.VISIBLE) return false; v = v.parent as? View }
+            return true
+        }
+        fun shown(textRes: Int) = tree(second).filterIsInstance<TextView>()
+            .first { it.text.toString() == activity.getString(textRes) && visible(it) }
+        val full = engine.state.bag.size
+        tree(second).last { it.hasOnClickListeners() && it.javaClass.simpleName == "RpgTile" }.performLongClick()
+        shown(R.string.rpg_dismantle).performClick()
+        assertEquals(full - 1, engine.state.bag.size)
+
+        // Les onglets passent d'une page à l'autre sans refermer : sur la carte, toucher un monde ouvert y envoie le héros.
         engine.state.maxFloors[0] = 11
+        shown(R.string.rpg_worlds_title).performClick()
+        fun clickRow(window: android.app.Dialog, text: String) {
+            var v: View = tree(window).filterIsInstance<TextView>().first { it.text.toString() == text }
+            while (!v.hasOnClickListeners()) v = v.parent as View
+            v.performClick()
+        }
+        val worlds = activity.resources.getStringArray(R.array.rpg_worlds)
+        clickRow(second, worlds[1])
+        assertEquals(1, engine.state.world)
+        assertTrue(!second.isShowing)
+
+        // La carte de la bande, à gauche du sac, ouvre le panneau sur les mondes : retour à la Prairie.
         band.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 1090f, 20f, 0))
         val map = ShadowDialog.getLatestDialog()
-        assertTrue(map !== dialog && map.isShowing)
-        val rows = views(map.window!!.decorView).filter { it.hasOnClickListeners() }
-        assertEquals("un seul autre monde ouvert : la Forêt", 1, rows.size)
-        rows[0].performClick()
-        assertEquals(1, engine.state.world)
+        assertTrue(map !== second && map.isShowing)
+        clickRow(map, worlds[0])
+        assertEquals(0, engine.state.world)
         assertTrue(!map.isShowing)
+        engine.travel(1)
 
         // La taverne, à gauche de la carte : recruter l'archère, puis nourrir un familier.
         engine.state.gold = 1e9; engine.state.ores[1] = 100; engine.state.ores[0] = 100
@@ -97,7 +147,7 @@ class RpgBandTest {
         band.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 1000f, 20f, 0))
         val tavern = ShadowDialog.getLatestDialog()
         assertTrue(tavern !== map && tavern.isShowing)
-        fun tavernButton(textRes: Int) = views(tavern.window!!.decorView).filterIsInstance<TextView>()
+        fun tavernButton(textRes: Int) = tree(tavern).filterIsInstance<TextView>()
             .first { it.text.toString() == activity.getString(textRes) && it.alpha == 1f }
         tavernButton(R.string.rpg_recruit).performClick()
         assertEquals(1, engine.state.allies[0])

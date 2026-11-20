@@ -83,6 +83,22 @@
     <string-array name="rpg_pets">
         <item>Mini-slime</item><item>Renard</item><item>Chauve-souris</item><item>Scarabée</item><item>Pingouin</item><item>Dragonnet</item>
     </string-array>
+    <string name="rpg_help_symbol">\?</string>
+    <string name="rpg_close_symbol">✕</string>
+    <string name="rpg_delta_up">▲ %1$s</string>
+    <string name="rpg_delta_down">▼ %1$s</string>
+    <string name="rpg_equip_best">Équiper le mieux</string>
+    <string name="rpg_in_bag">Dans le sac</string>
+    <string name="rpg_worn">Sur le héros</string>
+    <string name="rpg_if_equipped">Si tu l\'équipes</string>
+    <string name="rpg_dismantle_many">Démonter…</string>
+    <string name="rpg_change_up">%1$s → %2$s ▲</string>
+    <string name="rpg_change_down">%1$s → %2$s ▼</string>
+    <string name="rpg_select_all">Tout</string>
+    <plurals name="rpg_pieces">
+        <item quantity="one">%1$d pièce</item>
+        <item quantity="other">%1$d pièces</item>
+    </plurals>
     <string name="rpg_fuse">Fusionner</string>
     <string name="rpg_reroll">Refondre ce bonus</string>
     <string name="rpg_reroll_symbol">↻</string>
@@ -108,5 +124,5 @@
         <item>Tout garder</item><item>Démonter : Commune</item><item>Démonter : jusqu\'à Peu commune</item><item>Démonter : jusqu\'à Rare</item>
     </string-array>
 
-    <string name="rpg_help_text">Ton héros se bat tout seul, même en ton absence (jusqu\'à 12 heures).\n\nChaque étage compte 10 vagues ; la dernière est un boss. Un héros battu n\'est jamais puni : il s\'entraîne sur des vagues plus faciles, puis réessaie.\n\nLes monstres lâchent des pièces d\'équipement. Une pièce est plus forte quand elle vient d\'un étage plus haut, et les plus rares portent des bonus. Une flèche verte signale une pièce meilleure que celle que tu portes.\n\nBattre le boss de l\'étage 10 d\'un monde ouvre le suivant : la carte de la bande t\'y emmène. Chaque monde garde son étage et a son minerai, et une pièce s\'améliore avec le minerai du monde d\'où elle vient.\n\nLa taverne (la chope sur la bande) recrute des compagnons qui se battent derrière ton héros et ne tombent jamais. Un compagnon se paie et s\'entraîne avec de l\'or et le minerai de son monde, et ne dépasse jamais le niveau du héros. La deuxième place d\'équipe s\'ouvre avec le quatrième monde.\n\nLe boss de chaque monde peut lâcher son familier ; celui de l\'étage 10 le donne toujours. Seul le familier qui te suit donne son bonus, et il grandit quand on le nourrit du minerai de son monde.\n\nAméliorer coûte de l\'or et du minerai, puis de la poussière d\'étoile au-delà de +5. Un échec ne casse jamais la pièce, et chaque échec augmente la chance suivante.\n\nLe ↻ à côté d\'un bonus le refond en un autre contre de la poussière d\'étoile ; le prix monte à chaque refonte de la même pièce. Fusionner fond une pièce et deux autres du sac, du même emplacement et de la même rareté, en une pièce de la rareté au-dessus, jusqu\'à Légendaire. Les pièces Légendaires et Mythiques portent un pouvoir, et les anneaux et amulettes ont toujours un bonus de plus.\n\nDémonter donne du minerai et de la poussière d\'étoile. Une pièce meilleure que la tienne n\'est jamais démontée toute seule.\n\nToucher la bande donne un coup en plus.</string>
+    <string name="rpg_help_text">Ton héros se bat tout seul, même en ton absence (jusqu\'à 12 heures).\n\nChaque étage compte 10 vagues ; la dernière est un boss. Un héros battu n\'est jamais puni : il s\'entraîne sur des vagues plus faciles, puis réessaie.\n\nLes monstres lâchent des pièces d\'équipement. Une pièce est plus forte quand elle vient d\'un étage plus haut, et les plus rares portent des bonus. Une flèche verte signale une pièce meilleure que celle que tu portes.\n\nBattre le boss de l\'étage 10 d\'un monde ouvre le suivant : la carte de la bande t\'y emmène. Chaque monde garde son étage et a son minerai, et une pièce s\'améliore avec le minerai du monde d\'où elle vient.\n\nLa taverne (la chope sur la bande) recrute des compagnons qui se battent derrière ton héros et ne tombent jamais. Un compagnon se paie et s\'entraîne avec de l\'or et le minerai de son monde, et ne dépasse jamais le niveau du héros. La deuxième place d\'équipe s\'ouvre avec le quatrième monde.\n\nLe boss de chaque monde peut lâcher son familier ; celui de l\'étage 10 le donne toujours. Seul le familier qui te suit donne son bonus, et il grandit quand on le nourrit du minerai de son monde.\n\nAméliorer coûte de l\'or et du minerai, puis de la poussière d\'étoile au-delà de +5. Un échec ne casse jamais la pièce, et chaque échec augmente la chance suivante.\n\nTouche un emplacement pour ne voir que les pièces du sac qui y vont, et ouvrir la pièce que tu portes. Touche une pièce du sac pour la comparer : la pièce du sac et celle du héros sont côte à côte, et dessous ce que l\'échange changerait. Le sac n\'a pas de limite. Pour le vider, touche Démonter… (ou fais un appui long sur une pièce), coche les pièces ou touche Tout, puis Démonter ; le réglage de démontage automatique peut aussi démonter pour toi le butin ordinaire.\n\nSur une pièce portée, le ↻ à côté d\'un bonus le refond en un autre contre de la poussière d\'étoile ; le prix monte à chaque refonte de la même pièce. Fusionner fond une pièce et deux autres du sac, du même emplacement et de la même rareté, en une pièce de la rareté au-dessus, jusqu\'à Légendaire. Les pièces Légendaires et Mythiques portent un pouvoir, et les anneaux et amulettes ont toujours un bonus de plus.\n\nDémonter donne du minerai et de la poussière d\'étoile. Une pièce meilleure que la tienne n\'est jamais démontée toute seule.\n\nToucher la bande donne un coup en plus.</string>
 </resources>

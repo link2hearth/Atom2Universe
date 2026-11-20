@@ -1,0 +1,562 @@
+package com.Atom2Universe.app.crypto.rpg.ui
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.GridLayout
+import android.widget.LinearLayout
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import com.Atom2Universe.app.AppearanceStyle
+import com.Atom2Universe.app.R
+import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
+import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
+import com.Atom2Universe.app.crypto.rpg.engine.RpgPower
+import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
+import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
+import com.Atom2Universe.app.games.kit.KitDropdown
+import com.Atom2Universe.app.games.kit.KitPalette
+import com.Atom2Universe.app.games.pixel.PxSprite
+import java.util.Locale
+
+/** Une case du sac ou de l'équipement : la pièce dans un cadre à la couleur de sa rareté. */
+@SuppressLint("ViewConstructor")
+internal class RpgTile(context: Context, private val ui: RpgUi) : View(context) {
+    private val palette = ui.palette
+    private val dp = resources.displayMetrics.density
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val pixel = Paint().apply { isFilterBitmap = false }
+    private val box = RectF()
+    private val src = Rect()
+    private val dst = Rect()
+    private val tick = Path()
+    private var bitmap: Bitmap? = null
+    private var item: RpgItem? = null
+    private var better = false
+    private var chosen = false
+    private var picked = false
+
+    /** [chosen] : la case ouverte (cadre d'accent) ; [picked] : cochée pendant une sélection de plusieurs pièces. */
+    fun bind(item: RpgItem?, better: Boolean, chosen: Boolean, picked: Boolean = false) {
+        bitmap = item?.let { ui.bitmap(ui.art.icon(it)) }
+        this.item = item; this.better = better; this.chosen = chosen; this.picked = picked
+        isSelected = chosen || picked
+        invalidate()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val inset = 2.5f * dp
+        box.set(inset, inset, width - inset, height - inset)
+        val radius = AppearanceStyle.corner(context, 10f)
+        val lit = chosen || picked
+        paint.style = Paint.Style.FILL
+        paint.color = if (lit) palette.cellHighlight else palette.raised
+        canvas.drawRoundRect(box, radius, radius, paint)
+        val it = item
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = (if (lit) 3f else 2f) * dp
+        paint.color = if (lit) palette.accent else if (it == null) palette.outline else RpgArt.rarityColor(it.rarity.ordinal)
+        canvas.drawRoundRect(box, radius, radius, paint)
+        if (it == null) return
+        bitmap?.let { b ->
+            val room = (width * .62f).toInt()
+            val k = minOf(room / b.width, room / b.height).coerceAtLeast(1)
+            val left = (width - b.width * k) / 2; val top = (height - b.height * k) / 2
+            src.set(0, 0, b.width, b.height); dst.set(left, top, left + b.width * k, top + b.height * k)
+            canvas.drawBitmap(b, src, dst, pixel)
+        }
+        paint.style = Paint.Style.FILL
+        paint.typeface = Typeface.DEFAULT_BOLD
+        paint.textSize = width * .2f
+        if (picked) {
+            // La coche de la sélection, à la place du niveau de forge.
+            val r = width * .13f; val cx = width - r - 5f * dp; val cy = r + 5f * dp
+            paint.color = palette.accent
+            canvas.drawCircle(cx, cy, r, paint)
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = r * .32f; paint.color = palette.onAccent
+            tick.rewind(); tick.moveTo(cx - r * .5f, cy); tick.lineTo(cx - r * .12f, cy + r * .4f); tick.lineTo(cx + r * .5f, cy - r * .35f)
+            canvas.drawPath(tick, paint)
+            paint.style = Paint.Style.FILL
+        } else if (it.forge > 0) {
+            paint.color = palette.text; paint.textAlign = Paint.Align.RIGHT
+            canvas.drawText(context.getString(R.string.rpg_item_forge, it.forge), width - 6f * dp, paint.textSize + 4f * dp, paint)
+        }
+        paint.color = palette.secondary; paint.textAlign = Paint.Align.LEFT
+        canvas.drawText(it.level.toString(), 6f * dp, height - 6f * dp, paint)
+        if (better) ui.bitmap(ui.art.sprite("up")).let { b ->
+            val k = (width * .22f / b.width).toInt().coerceAtLeast(1)
+            val left = (5f * dp).toInt(); val top = (5f * dp).toInt()
+            src.set(0, 0, b.width, b.height); dst.set(left, top, left + b.width * k, top + b.height * k)
+            canvas.drawBitmap(b, src, dst, pixel)
+        }
+    }
+}
+
+/**
+ * La page du héros : son portrait et ses chiffres, ce qu'il porte, puis le sac, sans limite de taille (ses
+ * cases sont recyclées, il peut contenir des centaines de pièces).
+ *
+ * Toucher un emplacement ne garde dans le sac que les pièces qui y vont et ouvre la pièce portée (forge,
+ * refonte). Toucher une pièce du sac l'ouvre sous sa rangée : la pièce du sac et celle du héros côte à côte,
+ * puis ce que l'échange changerait. « Démonter… » (ou un appui long) passe en sélection : on coche des pièces
+ * et la barre du bas les démonte d'un coup.
+ */
+internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine, inner: Int, private val onChanged: () -> Unit) : RpgPage {
+    private val activity = ui.activity
+    private val palette = ui.palette
+    private val art = ui.art
+    private val format = ui.format
+    private val res = ui.res
+    private val prefs = activity.getSharedPreferences("rpg_ui", Context.MODE_PRIVATE)
+    private val rarities = res.getStringArray(R.array.rpg_rarities)
+    private val slots = res.getStringArray(R.array.rpg_slots)
+    private val statNames = res.getStringArray(R.array.rpg_stats)
+    private val worldNames = res.getStringArray(R.array.rpg_worlds)
+    private val names = arrayOf(res.getStringArray(R.array.rpg_weapons), res.getStringArray(R.array.rpg_helmets),
+        res.getStringArray(R.array.rpg_armors), res.getStringArray(R.array.rpg_boots), res.getStringArray(R.array.rpg_shields),
+        res.getStringArray(R.array.rpg_gloves), res.getStringArray(R.array.rpg_rings), res.getStringArray(R.array.rpg_amulets))
+    private val powerTexts = res.getStringArray(R.array.rpg_powers)
+
+    private val columns = (inner / ui.px(58f)).coerceIn(4, 8)
+    private val tileSize = inner / columns
+    private val portrait = RpgPixelView(activity, null)
+    private val headline = ui.label(16f, palette.text, bold = true)
+    private val statsBox = GridLayout(activity).apply { columnCount = if (ui.wide) 4 else 2 }
+    private val resources = ui.row()
+    private val slotsBox = ui.column()
+    private val bagCount = ui.label(13f, palette.secondary).apply { maxLines = 1 }
+    private val best = ui.button(activity.getString(R.string.rpg_equip_best), main = true) {
+        if (engine.equipBest() > 0) { selected = null; changed() }
+    }
+    private val header = ui.column()
+    private val list = RecyclerView(activity)
+    private val pickedCount = ui.label(14f, palette.text, bold = true)
+    private val selectionBar = ui.row()
+    override val view: LinearLayout = ui.column()
+
+    /** L'emplacement touché : le sac ne montre que ses pièces. */
+    private var focus: RpgSlot? = null
+    /** La pièce du sac ouverte. */
+    private var selected: RpgItem? = null
+    /** Sélection de plusieurs pièces en cours, et les pièces cochées. */
+    private var picking = false
+    private val picked = LinkedHashSet<RpgItem>()
+    /** Les pièces du sac affichées, dans l'ordre ; [entries] y glisse la fiche de la pièce ouverte, sous sa rangée. */
+    private var shownItems: List<RpgItem> = emptyList()
+    private var entries: List<Any> = emptyList()
+    private var cardAt = -1
+    private var card: View? = null
+    private var shownLook: RpgArt.HeroLook? = null
+    private var pendingPulse = 0f
+    private var pendingShake = false
+
+    private fun px(v: Float) = ui.px(v)
+    private val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+    private val fill = ViewGroup.LayoutParams.MATCH_PARENT
+
+    private class Holder(view: View) : RecyclerView.ViewHolder(view)
+
+    /** La liste : l'en-tête (héros, emplacements, outils du sac), puis les cases, et la fiche ouverte sur toute la largeur. */
+    private val adapter = object : RecyclerView.Adapter<Holder>() {
+        override fun getItemCount() = 1 + entries.size
+        override fun getItemViewType(position: Int) = if (position == 0) HEADER else if (entries[position - 1] === CARD_ROW) CARD else TILE
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder = when (viewType) {
+            HEADER -> Holder(header.also { (it.parent as? ViewGroup)?.removeView(it) })
+            TILE -> Holder(RpgTile(activity, ui).apply { layoutParams = RecyclerView.LayoutParams(fill, tileSize) })
+            else -> Holder(FrameLayout(activity).apply { layoutParams = RecyclerView.LayoutParams(fill, wrap) })
+        }
+        override fun onBindViewHolder(holder: Holder, position: Int) {
+            when (holder.itemViewType) {
+                TILE -> bindTile(holder.itemView as RpgTile, entries[position - 1] as RpgItem)
+                CARD -> (holder.itemView as FrameLayout).let { frame ->
+                    frame.removeAllViews()
+                    selected?.let { frame.addView(card(it, inBag = true), FrameLayout.LayoutParams(fill, wrap).apply { topMargin = px(4f); bottomMargin = px(6f) }) }
+                }
+            }
+        }
+    }
+
+    init {
+        val top = ui.row(Gravity.TOP).apply { setPadding(0, 0, 0, px(4f)) }
+        top.addView(portrait, LinearLayout.LayoutParams(px(96f), px(128f)))
+        val side = ui.column().apply { setPadding(px(12f), 0, 0, 0) }
+        side.addView(headline)
+        side.addView(statsBox)
+        top.addView(side, LinearLayout.LayoutParams(0, wrap, 1f))
+        header.addView(top)
+        header.addView(resources, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(4f) })
+        header.addView(slotsBox, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(8f) })
+
+        // Le sac : son contenu et le tri, puis ses actions (démonter en masse, équiper le mieux) et le démontage automatique.
+        val sort = KitDropdown.create(activity, palette, res.getStringArray(R.array.rpg_sorts).toList(), { prefs.getInt(KEY_SORT, 0) }) {
+            prefs.edit().putInt(KEY_SORT, it).apply(); refresh()
+        }.apply { contentDescription = activity.getString(R.string.rpg_sort_desc) }
+        val auto = KitDropdown.create(activity, palette, res.getStringArray(R.array.rpg_auto_dismantle).toList(), { engine.state.autoDismantle + 1 }) {
+            engine.state.autoDismantle = it - 1
+        }.apply { contentDescription = activity.getString(R.string.rpg_auto_desc) }
+        val tools = ui.row().apply { setPadding(0, px(10f), 0, px(6f)) }
+        tools.addView(RpgPixelView(activity, art.sprite("bag")), LinearLayout.LayoutParams(px(22f), px(22f)))
+        tools.addView(bagCount.apply { setPadding(px(6f), 0, px(8f), 0) }, LinearLayout.LayoutParams(0, wrap, 1f))
+        tools.addView(sort)
+        header.addView(tools)
+        val actions = ui.row().apply { setPadding(0, 0, 0, px(6f)) }
+        actions.addView(ui.button(activity.getString(R.string.rpg_dismantle_many)) { picking = true; selected = null; refresh() })
+        ui.add(actions, best)
+        actions.addView(View(activity), LinearLayout.LayoutParams(0, 0, 1f))
+        header.addView(actions)
+        if (ui.wide) actions.addView(auto)
+        else header.addView(ui.row(Gravity.END).apply { setPadding(0, 0, 0, px(6f)); addView(auto) })
+        header.layoutParams = RecyclerView.LayoutParams(fill, wrap)
+
+        list.layoutManager = GridLayoutManager(activity, columns).apply {
+            spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
+                override fun getSpanSize(position: Int) = if (adapter.getItemViewType(position) == TILE) 1 else columns
+            }
+        }
+        list.adapter = adapter
+        list.itemAnimator = null
+        list.isVerticalScrollBarEnabled = false
+        list.recycledViewPool.setMaxRecycledViews(TILE, columns * 6)
+        view.addView(list, LinearLayout.LayoutParams(fill, 0, 1f))
+
+        // La barre de la sélection, sous le sac : elle n'apparaît que pendant une sélection.
+        selectionBar.background = ui.surface(palette.raised, 16f, palette.accent, 2f)
+        selectionBar.setPadding(px(12f), px(8f), px(8f), px(8f))
+        selectionBar.addView(pickedCount, LinearLayout.LayoutParams(0, wrap, 1f))
+        ui.add(selectionBar, ui.button(activity.getString(R.string.rpg_select_all)) {
+            // « Tout » ne coche jamais une pièce meilleure que celle portée.
+            for (item in shownItems) if (!engine.isBetter(item)) picked.add(item)
+            refresh()
+        })
+        ui.add(selectionBar, ui.button(activity.getString(android.R.string.cancel)) { leaveSelection(); refresh() })
+        ui.add(selectionBar, ui.button(activity.getString(R.string.rpg_dismantle), main = true) {
+            engine.dismantleAll(picked)
+            leaveSelection(); changed()
+        })
+        view.addView(selectionBar, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(8f) })
+    }
+
+    private fun leaveSelection() { picking = false; picked.clear() }
+
+    override fun back(): Boolean {
+        if (picking) { leaveSelection(); refresh(); return true }
+        if (selected != null) { selected = null; refresh(); return true }
+        if (focus != null) { focus = null; refresh(); return true }
+        return false
+    }
+
+    // ── Contenu ───────────────────────────────────────────────────────────────────────────────
+
+    private fun itemName(item: RpgItem): String {
+        val name = names[item.slot.ordinal][item.model]
+        return if (item.forge > 0) activity.getString(R.string.rpg_item_title, name, item.forge) else name
+    }
+
+    private fun decimal(v: Double, digits: Int = 1): String = String.format(Locale.getDefault(), "%.${digits}f", v)
+    private fun percent(fraction: Double): String = activity.getString(R.string.rpg_percent, decimal(fraction * 100.0))
+    /** La couleur d'une rareté, assez contrastée pour un texte sur les cadres de la page. */
+    private fun rarityInk(item: RpgItem) = KitPalette.ensureContrast(RpgArt.rarityColor(item.rarity.ordinal), palette.raised, 4.5)
+
+    /** Les dix chiffres du héros, dans l'ordre où la page les montre : la puissance, puis les stats de [com.Atom2Universe.app.crypto.rpg.engine.RpgStat]. */
+    private fun figures(st: com.Atom2Universe.app.crypto.rpg.engine.RpgStats) =
+        doubleArrayOf(st.power, st.attack, st.hp, st.defense, st.speed, st.crit, st.critDamage, st.lifesteal, st.find, st.gold)
+    private fun figureName(i: Int) = if (i == 0) activity.getString(R.string.rpg_power) else statNames[i - 1]
+    private fun figureText(i: Int, v: Double) = when { i <= 3 -> format.short(v); i == 4 -> decimal(v, 2); else -> percent(v) }
+
+    override fun refresh() {
+        val s = engine.state
+        if (selected != null && selected !in s.bag) selected = null
+        if (shownLook?.matches(s) != true) { val look = art.hero(s); shownLook = look; portrait.sprite = HeroPainter.portrait(look) }
+        headline.text = activity.getString(R.string.rpg_join3, activity.getString(R.string.rpg_hero_level, s.level), worldNames[s.world], activity.getString(R.string.rpg_floor, s.floor))
+
+        statsBox.removeAllViews()
+        val now = figures(engine.stats)
+        for (i in now.indices) {
+            // Vol de vie, trouvaille et or n'apparaissent qu'une fois gagnés.
+            if (i >= 7 && now[i] <= 0.0) continue
+            val strong = i == 0
+            statsBox.addView(ui.label(13f, if (strong) palette.text else palette.secondary, strong).apply { text = figureName(i); setPadding(0, px(1f), px(10f), px(1f)) })
+            statsBox.addView(ui.label(13f, palette.text, strong).apply { text = figureText(i, now[i]); setPadding(0, 0, px(22f), 0) })
+        }
+
+        resources.removeAllViews()
+        fun resource(icon: PxSprite, value: String) {
+            resources.addView(RpgPixelView(activity, icon), LinearLayout.LayoutParams(px(20f), px(20f)))
+            resources.addView(ui.label(14f, palette.text, bold = true).apply { text = value; setPadding(px(4f), 0, px(12f), 0) })
+        }
+        resource(art.sprite("coin"), format.short(s.gold)); resource(art.sprite("dust"), format.short(s.dust))
+        // Un minerai par monde : celui du monde en cours, et ceux qu'il a en réserve.
+        for (w in s.ores.indices) if (w == s.world || s.ores[w] > 0) resource(art.ore(w), format.short(s.ores[w]))
+
+        card = null; pendingPulse = 0f; pendingShake = false
+        buildSlots()
+        buildBag()
+        selectionBar.visibility = if (picking) View.VISIBLE else View.GONE
+        pickedCount.text = res.getQuantityString(R.plurals.rpg_pieces, picked.size, picked.size)
+    }
+
+    /** Les huit emplacements : sur une rangée si la page est assez large, sinon sur deux. */
+    private fun buildSlots() {
+        val s = engine.state
+        slotsBox.removeAllViews()
+        val perRow = if (columns >= RpgSlot.ALL.size) RpgSlot.ALL.size else RpgSlot.ALL.size / 2
+        var line = ui.row(Gravity.TOP)
+        for (slot in RpgSlot.ALL) {
+            if (slot.ordinal % perRow == 0) { line = ui.row(Gravity.TOP); slotsBox.addView(line) }
+            val item = s.equippedIn(slot)
+            val on = focus == slot
+            val cell = ui.column().apply { gravity = Gravity.CENTER_HORIZONTAL }
+            cell.addView(RpgTile(activity, ui).apply {
+                bind(item, false, on)
+                contentDescription = slots[slot.ordinal]
+                setOnClickListener {
+                    focus = if (on) null else slot
+                    selected = null
+                    refresh()
+                }
+            }, LinearLayout.LayoutParams(tileSize, tileSize))
+            cell.addView(ui.label(11f, if (on) palette.ink else palette.tertiary, on).apply { text = slots[slot.ordinal]; gravity = Gravity.CENTER; maxLines = 1 })
+            line.addView(cell, LinearLayout.LayoutParams(tileSize, wrap))
+        }
+        // La pièce portée à l'emplacement touché, tant qu'aucune pièce du sac n'est ouverte.
+        val worn = focus?.let { s.equippedIn(it) }
+        if (worn != null && selected == null && !picking)
+            slotsBox.addView(card(worn, inBag = false), LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
+    }
+
+    @SuppressLint("NotifyDataSetChanged")
+    private fun buildBag() {
+        val s = engine.state
+        val slot = focus
+        best.visibility = if (s.bag.any { engine.isBetter(it) }) View.VISIBLE else View.GONE
+        shownItems = when {
+            // Un emplacement touché : ses pièces, la plus utile d'abord.
+            slot != null -> s.bag.filter { it.slot == slot }.sortedByDescending { engine.powerWith(it) }
+            prefs.getInt(KEY_SORT, 0) == 1 -> s.bag.sortedWith(compareBy<RpgItem> { it.slot.ordinal }.thenByDescending { it.base() })
+            prefs.getInt(KEY_SORT, 0) == 2 -> s.bag.sortedWith(compareByDescending<RpgItem> { it.level }.thenByDescending { it.rarity.ordinal })
+            else -> s.bag.sortedWith(compareByDescending<RpgItem> { it.rarity.ordinal }.thenByDescending { it.level })
+        }
+        val count = res.getQuantityString(R.plurals.rpg_pieces, shownItems.size, shownItems.size)
+        bagCount.text = if (slot == null) count else activity.getString(R.string.rpg_join2, slots[slot.ordinal], count)
+        // La pièce ouverte se déplie sous sa rangée : sa fiche se glisse juste après la dernière case de la rangée.
+        val out = ArrayList<Any>(shownItems.size + 1)
+        out.addAll(shownItems)
+        val open = selected
+        val at = if (open == null) -1 else shownItems.indexOfFirst { it === open }
+        cardAt = -1
+        if (at >= 0) {
+            val index = minOf((at / columns + 1) * columns, shownItems.size)
+            out.add(index, CARD_ROW)
+            cardAt = index + 1
+        }
+        entries = out
+        adapter.notifyDataSetChanged()
+    }
+
+    private fun bindTile(tile: RpgTile, item: RpgItem) {
+        tile.bind(item, engine.isBetter(item), item === selected, item in picked)
+        tile.contentDescription = itemName(item)
+        tile.setOnClickListener {
+            if (picking) toggle(item) else selected = if (selected === item) null else item
+            refresh(); reveal()
+        }
+        tile.setOnLongClickListener { selected = null; picking = true; toggle(item); refresh(); true }
+    }
+
+    private fun toggle(item: RpgItem) { if (!picked.remove(item)) picked.add(item) }
+
+    /** Fait défiler juste assez pour que la fiche de la pièce ouverte se voie. */
+    private fun reveal() {
+        val position = cardAt
+        if (position >= 0) list.post { if (position < adapter.itemCount) list.smoothScrollToPosition(position) }
+    }
+
+    /** L'image d'une pièce, son nom à la couleur de sa rareté, puis [subtitle]. */
+    private fun title(item: RpgItem, subtitle: String, size: Float): LinearLayout {
+        val row = ui.row()
+        row.addView(RpgPixelView(activity, art.icon(item)), LinearLayout.LayoutParams(px(size), px(size)))
+        val words = ui.column().apply { setPadding(px(8f), 0, 0, 0) }
+        words.addView(ui.label(if (size >= 40f) 16f else 14f, rarityInk(item), bold = true).apply { text = itemName(item) })
+        words.addView(ui.label(12f, palette.secondary).apply { text = subtitle })
+        row.addView(words, LinearLayout.LayoutParams(0, wrap, 1f))
+        return row
+    }
+
+    /** Ce que vaut une pièce : sa stat, ses bonus (chacun avec sa refonte si [reroll]) et son pouvoir. */
+    private fun describe(item: RpgItem, against: RpgItem?, reroll: Boolean): LinearLayout {
+        val box = ui.column()
+        val base = item.base()
+        val line = ui.row().apply { setPadding(0, px(2f), 0, 0) }
+        line.addView(ui.label(14f, palette.text, bold = true).apply { text = activity.getString(R.string.rpg_stat_line, statNames[item.slot.stat.ordinal], format.short(base)) })
+        val delta = if (against != null) base - against.base() else 0.0
+        if (delta != 0.0) line.addView(ui.label(14f, if (delta > 0) palette.success else palette.error, bold = true).apply {
+            text = activity.getString(if (delta > 0) R.string.rpg_delta_up else R.string.rpg_delta_down, format.short(kotlin.math.abs(delta)))
+            setPadding(px(8f), 0, 0, 0)
+        })
+        box.addView(line)
+        for (i in item.bonusStats.indices) {
+            val bonus = ui.label(13f, palette.secondary).apply { text = activity.getString(R.string.rpg_bonus_line, decimal(item.bonusValues[i]), statNames[item.bonusStats[i]]) }
+            if (!reroll) { box.addView(bonus.apply { setPadding(0, px(2f), 0, 0) }); continue }
+            // Refonte : le bonus devient un autre contre de la poussière ; le prix monte à chaque refonte de la pièce.
+            val row = ui.row()
+            row.addView(bonus, LinearLayout.LayoutParams(0, wrap, 1f))
+            val chip = ui.row().apply {
+                gravity = Gravity.CENTER
+                background = ui.surface(palette.surface, 12f, palette.outline)
+                setPadding(px(8f), px(3f), px(8f), px(3f))
+                alpha = if (engine.canReroll(item, i)) 1f else .4f
+                contentDescription = activity.getString(R.string.rpg_reroll)
+                setOnClickListener { if (engine.reroll(item, i)) { changed(); pulse(1.03f) } }
+            }
+            chip.addView(ui.label(13f, palette.text, bold = true).apply { text = activity.getString(R.string.rpg_reroll_symbol) })
+            chip.addView(RpgPixelView(activity, art.sprite("dust")), LinearLayout.LayoutParams(px(16f), px(16f)).apply { leftMargin = px(4f) })
+            chip.addView(ui.label(12f, palette.text).apply { text = RpgRules.rerollDust(item).toString(); setPadding(px(2f), 0, 0, 0) })
+            row.addView(chip)
+            box.addView(row, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(2f) })
+        }
+        if (item.power >= 0) box.addView(ui.label(13f, rarityInk(item), bold = true).apply {
+            text = String.format(Locale.getDefault(), powerTexts[item.power], Math.round(RpgPower.ALL[item.power].value * item.powerStrength()).toInt())
+            setPadding(0, px(3f), 0, 0)
+        })
+        return box
+    }
+
+    /** Un des deux cadres de la comparaison : d'où vient la pièce ([heading]), son image, son nom, ce qu'elle vaut. */
+    private fun side(item: RpgItem, against: RpgItem?, heading: Int): LinearLayout = ui.column().apply {
+        background = ui.surface(palette.surface, 12f, RpgArt.rarityColor(item.rarity.ordinal))
+        setPadding(px(10f), px(8f), px(10f), px(8f))
+        addView(ui.label(12f, palette.tertiary, bold = true).apply { setText(heading); setPadding(0, 0, 0, px(4f)) })
+        addView(title(item, activity.getString(R.string.rpg_join2, rarities[item.rarity.ordinal], activity.getString(R.string.rpg_item_level, item.level)), 34f))
+        addView(describe(item, against, reroll = false), LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(4f) })
+    }
+
+    /** Ce que l'échange changerait aux chiffres du héros : avant → après, en vert ce qui monte, en rouge ce qui baisse. */
+    private fun changes(item: RpgItem): View? {
+        val before = figures(engine.stats)
+        val after = figures(engine.statsWith(item))
+        val cells = ArrayList<View>()
+        for (i in before.indices) {
+            val a = figureText(i, before[i]); val b = figureText(i, after[i])
+            if (a == b) continue
+            val up = after[i] > before[i]
+            val cell = ui.row().apply { setPadding(0, px(2f), px(8f), 0) }
+            cell.addView(ui.label(13f, if (i == 0) palette.text else palette.secondary, i == 0).apply { text = figureName(i); setPadding(0, 0, px(8f), 0) })
+            cell.addView(ui.label(13f, if (up) palette.success else palette.error, bold = true).apply {
+                text = activity.getString(if (up) R.string.rpg_change_up else R.string.rpg_change_down, a, b)
+            })
+            cells.add(cell)
+        }
+        if (cells.isEmpty()) return null
+        val box = ui.column().apply { setPadding(0, px(8f), 0, 0) }
+        box.addView(ui.label(12f, palette.tertiary, bold = true).apply { setText(R.string.rpg_if_equipped) })
+        for (chunk in cells.chunked(if (ui.wide) 2 else 1)) {
+            val line = ui.row(Gravity.TOP)
+            for (cell in chunk) line.addView(cell, LinearLayout.LayoutParams(0, wrap, 1f))
+            if (chunk.size == 1 && ui.wide) line.addView(View(activity), LinearLayout.LayoutParams(0, 0, 1f))
+            box.addView(line)
+        }
+        return box
+    }
+
+    /**
+     * La fiche d'une pièce. Du sac : elle et celle du héros dans deux cadres côte à côte, puis ce que l'échange
+     * changerait. Portée : ses bonus avec leur refonte. Puis la forge et les actions.
+     */
+    private fun card(item: RpgItem, inBag: Boolean): View {
+        val s = engine.state
+        val worn = if (inBag) s.equippedIn(item.slot) else null
+        val box = ui.column().apply {
+            background = ui.surface(palette.raised, 14f, RpgArt.rarityColor(item.rarity.ordinal), 2f)
+            setPadding(px(12f), px(10f), px(12f), px(10f))
+        }
+        card = box
+        // La fiche d'une pièce du sac n'est fabriquée qu'à la mise en page : l'animation demandée entre-temps se joue ici.
+        if (pendingPulse != 0f) pulse(pendingPulse) else if (pendingShake) shake()
+        pendingPulse = 0f; pendingShake = false
+
+        if (worn != null) {
+            val both = ui.row(Gravity.TOP).apply { isBaselineAligned = false }
+            both.addView(side(item, worn, R.string.rpg_in_bag), LinearLayout.LayoutParams(0, fill, 1f))
+            both.addView(side(worn, null, R.string.rpg_worn), LinearLayout.LayoutParams(0, fill, 1f).apply { leftMargin = px(8f) })
+            box.addView(both)
+        } else {
+            box.addView(title(item, activity.getString(R.string.rpg_join3, rarities[item.rarity.ordinal],
+                activity.getString(R.string.rpg_item_level, item.level), slots[item.slot.ordinal]), 40f))
+            box.addView(describe(item, null, reroll = !inBag), LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
+        }
+        if (inBag) changes(item)?.let { box.addView(it) }
+
+        // La forge : ce que coûte le niveau suivant, et sa chance de réussir.
+        val canForge = item.forge < item.rarity.forgeMax
+        if (canForge) {
+            val cost = ui.row(Gravity.CENTER_VERTICAL or Gravity.END).apply { setPadding(0, px(8f), 0, 0) }
+            ui.price(cost, art.sprite("coin"), format.short(RpgRules.upgradeGold(item)), s.gold >= RpgRules.upgradeGold(item))
+            ui.price(cost, art.ore(item.world), RpgRules.upgradeOre(item).toString(), s.ores[item.world] >= RpgRules.upgradeOre(item))
+            if (RpgRules.upgradeDust(item) > 0) ui.price(cost, art.sprite("dust"), RpgRules.upgradeDust(item).toString(), s.dust >= RpgRules.upgradeDust(item))
+            val chance = RpgRules.upgradeChance(item)
+            if (chance < 100) cost.addView(ui.label(13f, palette.secondary, bold = true).apply { text = activity.getString(R.string.rpg_chance, chance); setPadding(px(12f), 0, 0, 0) })
+            box.addView(cost)
+        }
+
+        // Les actions : sur une rangée si la place le permet, sinon sur deux.
+        var actions = ui.row(Gravity.CENTER_VERTICAL or Gravity.END).apply { setPadding(0, px(8f), 0, 0) }
+        if (inBag) ui.add(actions, ui.button(activity.getString(R.string.rpg_dismantle)) { engine.dismantle(item); changed() })
+        // Fusion : cette pièce et deux semblables du sac en donnent une de la rareté au-dessus.
+        if (inBag && RpgRules.canFuse(item.rarity)) {
+            ui.price(actions, art.sprite("dust"), RpgRules.fuseDust(item.rarity).toString(), s.dust >= RpgRules.fuseDust(item.rarity))
+            ui.add(actions, ui.button(activity.getString(R.string.rpg_fuse), enabled = engine.canFuse(item)) {
+                val made = engine.fuse(item)
+                if (made != null) { selected = made; changed(); pulse(1.06f) }
+            }, 6f)
+        }
+        if (inBag && !ui.wide) {
+            box.addView(actions)
+            actions = ui.row(Gravity.CENTER_VERTICAL or Gravity.END).apply { setPadding(0, px(8f), 0, 0) }
+        }
+        if (canForge) ui.add(actions, ui.button(activity.getString(R.string.rpg_upgrade), main = !inBag, enabled = engine.canUpgrade(item)) {
+            when (engine.upgrade(item)) {
+                RpgEngine.Forge.SUCCESS -> { changed(); pulse(1.06f) }
+                RpgEngine.Forge.FAILED -> { changed(); shake() }
+                RpgEngine.Forge.REFUSED -> Unit
+            }
+        })
+        if (inBag) ui.add(actions, ui.button(activity.getString(R.string.rpg_equip), main = true) {
+            if (engine.equip(item)) { selected = null; changed() }
+        })
+        if (actions.childCount > 0) box.addView(actions)
+        return box
+    }
+
+    private fun changed() { refresh(); onChanged() }
+
+    private fun pulse(scale: Float) {
+        val target = card ?: run { pendingPulse = scale; return }
+        target.scaleX = scale; target.scaleY = scale
+        target.animate().scaleX(1f).scaleY(1f).setDuration(220L).start()
+    }
+
+    private fun shake() {
+        val target = card ?: run { pendingShake = true; return }
+        target.translationX = px(8f).toFloat()
+        target.animate().translationX(0f).setDuration(260L).setInterpolator(android.view.animation.BounceInterpolator()).start()
+    }
+
+    private companion object {
+        const val KEY_SORT = "sort"
+        const val HEADER = 0
+        const val TILE = 1
+        const val CARD = 2
+        /** La place de la fiche de la pièce ouverte, dans la liste du sac. */
+        val CARD_ROW = Any()
+    }
+}

@@ -1,0 +1,127 @@
+package com.Atom2Universe.app.crypto.rpg.ui
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.Context
+import android.content.res.Resources
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.Atom2Universe.app.AppearanceStyle
+import com.Atom2Universe.app.games.kit.KitPalette
+import com.Atom2Universe.app.games.pixel.PxSprite
+
+/** Une image en pixels agrandie d'un facteur entier, sans lissage, au centre de la vue. */
+@SuppressLint("ViewConstructor")
+class RpgPixelView(context: Context, sprite: PxSprite?) : View(context) {
+    private val paint = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
+    private var bitmap: Bitmap? = null
+    private val src = Rect()
+    private val dst = Rect()
+
+    var sprite: PxSprite? = null
+        set(value) {
+            field = value
+            bitmap = value?.let { Bitmap.createBitmap(it.px, it.w, it.h, Bitmap.Config.ARGB_8888) }
+            invalidate()
+        }
+
+    init { this.sprite = sprite }
+
+    override fun onDraw(canvas: Canvas) {
+        val b = bitmap ?: return
+        val k = minOf(width / b.width, height / b.height).coerceAtLeast(1)
+        src.set(0, 0, b.width, b.height)
+        val left = (width - b.width * k) / 2; val top = (height - b.height * k) / 2
+        dst.set(left, top, left + b.width * k, top + b.height * k)
+        canvas.drawBitmap(b, src, dst, paint)
+    }
+}
+
+/** Une page du panneau de l'Aventure (héros, taverne, mondes). */
+internal interface RpgPage {
+    val view: View
+    fun refresh()
+    /** Le retour d'Android : vrai si la page s'en est servie (quitter une sélection) au lieu de fermer. */
+    fun back(): Boolean = false
+}
+
+/**
+ * Ce que les pages de l'Aventure ont en commun : couleurs du thème, tailles (tout grandit sur tablette),
+ * textes, cadres, et des boutons assez hauts pour le doigt.
+ */
+internal class RpgUi(val activity: Activity) {
+    val palette = KitPalette.from(activity)
+    val art = RpgGame.art(activity)
+    val format = RpgGame.format(activity)
+    val res: Resources = activity.resources
+    private val dp = res.displayMetrics.density
+    val wide = res.configuration.smallestScreenWidthDp >= 600
+    val big = if (wide) 1.25f else 1f
+
+    fun px(v: Float) = (v * dp * big).toInt()
+
+    /** L'image d'un dessin, fabriquée une seule fois : le sac en montre des centaines. */
+    private val bitmaps = java.util.IdentityHashMap<PxSprite, Bitmap>()
+    fun bitmap(sprite: PxSprite): Bitmap = bitmaps.getOrPut(sprite) { Bitmap.createBitmap(sprite.px, sprite.w, sprite.h, Bitmap.Config.ARGB_8888) }
+
+    fun label(size: Float, color: Int, bold: Boolean = false) = TextView(activity).apply {
+        textSize = size * big; setTextColor(color)
+        if (bold) typeface = Typeface.DEFAULT_BOLD
+    }
+
+    fun surface(color: Int, radius: Float, stroke: Int = 0, width: Float = 1f) = GradientDrawable().apply {
+        cornerRadius = AppearanceStyle.corner(activity, radius); setColor(color)
+        if (stroke != 0) setStroke((width * dp).toInt().coerceAtLeast(1), stroke)
+    }
+
+    fun row(gravity: Int = Gravity.CENTER_VERTICAL) = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL; this.gravity = gravity }
+    fun column() = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+
+    /**
+     * Un petit bouton à sa largeur naturelle ; [main] le remplit de la couleur d'accent. Éteint, il reste visible
+     * mais pâle. Les boutons restent petits exprès (demande du 20/11 : pas de gros boutons comme dans le Donjon).
+     */
+    fun button(text: CharSequence, main: Boolean = false, enabled: Boolean = true, size: Float = 14f, pad: Float = 16f, action: () -> Unit) = TextView(activity).apply {
+        this.text = text
+        textSize = size * big; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER; maxLines = 1
+        setPadding(px(pad), px(pad - 7f), px(pad), px(pad - 7f))
+        setOnClickListener { action() }
+        setTextColor(if (main) palette.onAccent else palette.text)
+        background = surface(if (main) palette.accent else palette.surface, 16f, if (main) 0 else palette.outline)
+        alpha = if (enabled) 1f else .4f
+    }
+
+    /** Une pastille carrée pour un symbole (aide, fermer). */
+    fun chip(text: CharSequence, action: () -> Unit) = TextView(activity).apply {
+        this.text = text
+        textSize = 15f * big; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+        setTextColor(palette.text)
+        background = surface(palette.raised, 16f, palette.outline)
+        minWidth = px(CHIP); minHeight = px(CHIP)
+        setOnClickListener { action() }
+    }
+
+    /** Ajoute [button] dans une rangée, avec l'écart habituel à sa gauche. */
+    fun add(into: LinearLayout, button: View, gap: Float = 8f) {
+        into.addView(button, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = px(gap) })
+    }
+
+    /** Un prix : l'image de la ressource puis le montant, en rouge s'il en manque. */
+    fun price(into: LinearLayout, icon: PxSprite, text: String, enough: Boolean) {
+        into.addView(RpgPixelView(activity, icon), LinearLayout.LayoutParams(px(18f), px(18f)).apply { leftMargin = px(10f) })
+        into.addView(label(13f, if (enough) palette.text else palette.error).apply { this.text = text; setPadding(px(3f), 0, 0, 0) })
+    }
+
+    companion object {
+        /** Côté d'une pastille et hauteur d'un onglet, avant l'agrandissement de la tablette. */
+        const val CHIP = 36f
+    }
+}

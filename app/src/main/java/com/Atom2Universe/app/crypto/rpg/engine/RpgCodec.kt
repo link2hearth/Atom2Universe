@@ -15,7 +15,7 @@ object RpgCodec {
         line("ores", s.ores.joinToString(","))
         line("allies", s.allies.joinToString(",")); line("team", s.team.joinToString(","))
         line("pets", s.pets.joinToString(",")); line("pet", s.pet)
-        line("bagSize", s.bagSize); line("auto", s.autoDismantle)
+        line("auto", s.autoDismantle)
         line("kills", s.kills); line("nextId", s.nextId); line("rng", s.rng); line("lastSeen", s.lastSeen)
         for (item in s.equipped) if (item != null) line("E", item(item))
         for (item in s.bag) line("B", item(item))
@@ -54,7 +54,7 @@ object RpgCodec {
                 "ores" -> ints(v, s.ores, 0, Int.MAX_VALUE)
                 "allies" -> ints(v, s.allies, 0, Int.MAX_VALUE); "team" -> ints(v, s.team, -1, RpgAlly.ALL.size - 1)
                 "pets" -> ints(v, s.pets, 0, RpgRules.PET_MAX); "pet" -> s.pet = v.toInt().coerceIn(-1, RpgPet.ALL.size - 1)
-                "bagSize" -> s.bagSize = v.toInt().coerceAtLeast(RpgRules.BAG_SIZE); "auto" -> s.autoDismantle = v.toInt()
+                "auto" -> s.autoDismantle = v.toInt()
                 "kills" -> s.kills = v.toLong(); "nextId" -> s.nextId = v.toLong()
                 "rng" -> s.rng = v.toLong().let { if (it == 0L) 1L else it }; "lastSeen" -> s.lastSeen = v.toLong()
                 "E" -> parseItem(v).let { s.equipped[it.slot.ordinal] = it }

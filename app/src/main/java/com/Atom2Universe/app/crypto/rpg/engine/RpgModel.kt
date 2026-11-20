@@ -234,7 +234,6 @@ class RpgState {
 
     val equipped = arrayOfNulls<RpgItem>(RpgSlot.ALL.size)
     val bag = ArrayList<RpgItem>()
-    var bagSize = RpgRules.BAG_SIZE
     /** Rareté jusqu'à laquelle le butin est démonté tout seul ; -1 : jamais. */
     var autoDismantle = -1
     var kills = 0L

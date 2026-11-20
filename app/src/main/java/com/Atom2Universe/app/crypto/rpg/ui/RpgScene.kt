@@ -106,9 +106,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** Un toucher, en pixels du jeu. Rend [BAG] ou [MAP] s'il vise un bouton : c'est alors à l'écran d'ouvrir la fiche. */
     fun tap(x: Float, y: Float): Int {
         if (report != null) { report = null; return 0 }
-        if (y <= 22 && x >= w - 21) return BAG
-        if (y <= 22 && x >= w - 39) return MAP
-        if (y <= 22 && x >= w - 59) return TEAM
+        // Les trois boutons du coin : la zone de toucher déborde un peu de leur image, pour le doigt.
+        if (y <= 26 && x >= w - 21) return BAG
+        if (y <= 26 && x >= w - 39) return MAP
+        if (y <= 26 && x >= w - 61) return TEAM
         engine.tap()
         tapSpark = .12f
         return 0
@@ -475,7 +476,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val bag = art.sprite("bag", 2)
         s.blit(bag, w - 3 - bag.w, 2)
         if (hasBetter && (time * 3f).toInt() and 1 == 0) s.blit(art.sprite("up"), w - 9, 12)
-        if (st.bag.size >= st.bagSize) s.rect(w - 3 - bag.w, 2 + bag.h, bag.w, 1, PxPal.RED)
         val map = art.sprite("map", 1)
         val mapX = w - 8 - bag.w - map.w
         s.blit(map, mapX, 5, if (newWorld && (time * 3f).toInt() and 1 == 0) PxPal.YELLOW else 0)

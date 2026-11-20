@@ -9,7 +9,6 @@ import kotlin.math.sqrt
 object RpgRules {
     /** Vagues par étage ; la dernière est le boss. */
     const val WAVES = 10
-    const val BAG_SIZE = 30
     const val MODELS = 5
 
     // Croissance par étage : les monstres montent un peu plus vite que le butin, la rareté et la forge comblent l'écart.
