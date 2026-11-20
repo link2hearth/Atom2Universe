@@ -114,6 +114,8 @@ class GxSynth(sampleRate: Int, voiceCount: Int = 8, midiChannel: Int = 0) : Inst
     private val voices = Array(voiceCount.coerceAtLeast(1)) { Voice(it + 1) }
     @Volatile var midiChannel: Int = midiChannel
     @Volatile var smoothBass: Boolean = false
+    /** Rapport de hauteur appliqué à toutes les voix (1 = juste) : sert au vibrato des jeux. */
+    @Volatile var bend: Double = 1.0
     private val smoothingStep = 1f / (sampleRate * 0.005f).coerceAtLeast(1f)
     private val channelTuning = DoubleArray(16) { channel ->
         // Profil « Max 14cent » : la même piste garde son propre décalage pour toutes ses notes.
@@ -301,6 +303,7 @@ class GxSynth(sampleRate: Int, voiceCount: Int = 8, midiChannel: Int = 0) : Inst
 
         fun render(out: FloatArray, count: Int) {
             val smoothTarget = if (smoothBass) 1f else 0f
+            val bend = this@GxSynth.bend
             for (i in 0 until count) {
                 when (stage) {
                     Stage.ATTACK -> {
@@ -325,18 +328,19 @@ class GxSynth(sampleRate: Int, voiceCount: Int = 8, midiChannel: Int = 0) : Inst
                     smoothMix = if (smoothTarget > smoothMix) (smoothMix + smoothingStep).coerceAtMost(1f)
                         else (smoothMix - smoothingStep).coerceAtLeast(0f)
                 }
+                val step = width * bend
                 val signal = when {
                     noiseProgram -> noiseLevel
-                    bassWeight >= 1f -> shape.bassSample(phase, width, smoothMix, presence)
+                    bassWeight >= 1f -> shape.bassSample(phase, step, smoothMix, presence)
                     else -> {
-                        val normal = if (piano) shape.pianoSample(phase, width, pianoBand, pianoBlend)
-                            else shape.sample(phase, width)
+                        val normal = if (piano) shape.pianoSample(phase, step, pianoBand, pianoBlend)
+                            else shape.sample(phase, step)
                         if (bassWeight == 0f) normal else
-                            normal + (shape.bassSample(phase, width, smoothMix, presence) - normal) * bassWeight
+                            normal + (shape.bassSample(phase, step, smoothMix, presence) - normal) * bassWeight
                     }
                 }
                 out[i] += signal * (level ushr 14) * (1f / 65536f) * velocity
-                phase += width
+                phase += step
                 if (phase >= 32.0) {
                     phase %= 32.0
                     if (noiseProgram) noiseLevel = nextNoise()

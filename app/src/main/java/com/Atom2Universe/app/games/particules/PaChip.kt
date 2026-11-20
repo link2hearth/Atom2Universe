@@ -6,9 +6,14 @@ import kotlin.math.pow
 import kotlin.math.sin
 
 /**
- * Le son de Particules, sur le modèle de Space Fight et de Survivor : la musique passe par le
- * moteur SCC du Studio ([GxSynth]) — mélodie, arpèges, basse — et la batterie comme les
- * bruitages sont calculés ici. Aucun fichier son : l'hôte ne fait que vider [render].
+ * Le son de Particules. La musique passe par la banque Famicom du Studio ([GxSynth]) et s'écrit comme
+ * sur la console : une voix carrée pour la mélodie, une seconde pour l'écho, la tierce ou les arpèges,
+ * un triangle pour la basse, et une batterie de bruit calculée ici, comme les bruitages.
+ * Aucun fichier son : l'hôte ne fait que vider [render].
+ *
+ * Un thème par mode de jeu (Sans fin, Carré, Rond, Facettes), plus l'accueil et les deux fins de partie.
+ * Chaque morceau est une suite de sections, mise à plat en tableaux à la construction : le fil audio
+ * ne fait que les lire, un pas (une triple croche) à la fois.
  */
 class PaChip(private val rate: Int = 48000) {
     @Volatile var soundOn = true
@@ -17,59 +22,247 @@ class PaChip(private val rate: Int = 48000) {
     private val pending = BooleanArray(PaSfx.entries.size)
 
     fun sfx(s: PaSfx) { pending[s.ordinal] = true }
+
+    /** Change de morceau ([PaApp.TRACK_HOME]…, -1 = silence). Après un silence, le même morceau reprend où il en était. */
     fun music(track: Int) { wantedTrack = track }
 
-    /** Un morceau : un accord et une mesure de mélodie (16 doubles croches) par mesure. */
-    private class Song(val bpm: Int, val loop: Boolean, chords: String, lead: List<String>, val bassStyle: Int, val drumStyle: Int, val programs: IntArray) {
-        val chords: List<String> = chords.split(' ')
-        val lead: List<List<String>> = lead.map { bar -> bar.trim().split(Regex("\\s+")).also { require(it.size == 16) { "Mesure de ${it.size} pas : $bar" } } }
-        val bars: Int get() = this.chords.size
+    // ═══ Écriture de la musique ═══════════════════════════════════════════════════════════════
+
+    /** Un timbre : son programme dans la banque Famicom (numéro General MIDI) et son niveau dans le mélange. */
+    private class Patch(val program: Int, val gain: Float)
+
+    /** Un arpège de seconde voix : une note tous les [speed] pas, prise dans l'accord selon [pattern]. */
+    private class Arp(val speed: Int, val pattern: IntArray)
+
+    /**
+     * Une section. Les mesures sont séparées par `|`.
+     * [chords] : un, deux ou quatre accords par mesure. [lead] : des notes à durées égales dans chaque mesure
+     * (`c5`, `-` tenir, `.` silence). [second] : `echoN` (la mélodie, N pas plus tard), `harm` (la mélodie doublée
+     * par en dessous sur les sons de l'accord) ou le nom d'un arpège de [ARPS]. [bass] et [drums] : une lettre
+     * par mesure, reprises en boucle, voir [BASS] et [DRUMS]. [key] transpose toute la section.
+     */
+    private class Section(
+        val chords: String, val lead: String = "", val second: String = "", val bass: String = "c", val drums: String = "_",
+        val leadPatch: Patch = SQ50, val secondPatch: Patch = BELL, val bassPatch: Patch = TRI, val key: Int = 0
+    )
+
+    /** Un morceau mis à plat : une case par pas et par voix. [beat] : doubles croches par mesure (16, ou 12 pour un 6/8). */
+    private class Song(val bpm: Int, val beat: Int, val loop: Boolean, loopBar: Int, sections: List<Section>) {
+        val tpb = beat * 2
+        val bars = sections.sumOf { cut(it.chords).size }
+        val ticks = bars * tpb
+        val loopTick = loopBar * tpb
+        // Mélodie, seconde voix, basse : note MIDI + force (octet suivant), ou HOLD / OFF.
+        val lead = IntArray(ticks) { HOLD }
+        val second = IntArray(ticks) { HOLD }
+        val bass = IntArray(ticks) { HOLD }
+        val drums = IntArray(ticks)
+        val programs = IntArray(bars * 3)
+        val gains = FloatArray(bars * 3)
+        // L'harmonie, double croche par double croche : fondamentale, note de basse et sons de l'accord.
+        val roots = IntArray(bars * beat)
+        val lows = IntArray(bars * beat)
+        val tones = Array(bars * beat) { QUALITIES.getValue("") }
+
+        init {
+            require(loopBar in 0 until bars)
+            var bar0 = 0
+            for (s in sections) { val n = cut(s.chords).size; arrange(s, bar0, n); bar0 += n }
+            articulate(lead); articulate(second); articulate(bass)
+        }
+
+        private fun arrange(s: Section, bar0: Int, count: Int) {
+            for ((b, text) in cut(s.chords).withIndex()) {
+                val bar = bar0 + b
+                val names = words(text)
+                require(names.size <= 4 && beat % names.size == 0) { "Mesure ${bar + 1} : ${names.size} accords" }
+                for (i in 0 until beat) {
+                    val name = names[i * names.size / beat]
+                    val slash = name.indexOf('/')
+                    val head = if (slash < 0) name else name.substring(0, slash)
+                    val split = if (head.length > 1 && (head[1] == '#' || head[1] == 'b')) 2 else 1
+                    val at = bar * beat + i
+                    roots[at] = (pitchClass(head.substring(0, split)) + s.key + 120) % 12
+                    lows[at] = if (slash < 0) roots[at] else (pitchClass(name.substring(slash + 1)) + s.key + 120) % 12
+                    tones[at] = QUALITIES[head.substring(split)] ?: error("Mesure ${bar + 1} : accord inconnu $name")
+                }
+                val patches = arrayOf(s.leadPatch, s.secondPatch, s.bassPatch)
+                for (v in 0 until 3) { programs[bar * 3 + v] = patches[v].program; gains[bar * 3 + v] = patches[v].gain }
+            }
+            val first = bar0 * tpb
+            val end = first + count * tpb
+
+            // La mélodie.
+            if (s.lead.isEmpty()) lead[first] = OFF else {
+                val lines = cut(s.lead)
+                require(lines.size == count) { "Mesure ${bar0 + 1} : ${lines.size} mesures de mélodie pour $count d'accords" }
+                for ((b, text) in lines.withIndex()) {
+                    val tokens = words(text)
+                    require(beat % tokens.size == 0) { "Mesure ${bar0 + b + 1} : ${tokens.size} notes" }
+                    val span = tpb / tokens.size
+                    for ((i, tok) in tokens.withIndex()) lead[first + b * tpb + i * span] = when (tok) {
+                        "-" -> HOLD
+                        "." -> OFF
+                        else -> (note(tok) + s.key) or (255 shl 8)
+                    }
+                }
+            }
+
+            // La seconde voix.
+            val mode = s.second
+            when {
+                mode.isEmpty() -> second[first] = OFF
+                mode.startsWith("echo") -> {
+                    val delay = mode.removePrefix("echo").toInt()
+                    second[first] = OFF
+                    for (t in first + delay until end) second[t] = soften(lead[t - delay], ECHO)
+                }
+                mode == "harm" -> for (t in first until end) {
+                    val c = lead[t]
+                    second[t] = if (c < 0) c else {
+                        // Le son de l'accord le plus proche, au moins une tierce sous la mélodie.
+                        var h = (c and 0xFF) - 3
+                        while ((h - roots[t / 2] + 120) % 12 !in tones[t / 2]) h--
+                        h or (HARM shl 8)
+                    }
+                }
+                else -> {
+                    val arp = ARPS[mode] ?: error("Seconde voix inconnue : $mode")
+                    for (t in first until end) {
+                        val inBar = t % tpb
+                        if (inBar % arp.speed != 0) continue
+                        val k = inBar / arp.speed
+                        val idx = arp.pattern[k % arp.pattern.size]
+                        val q = tones[t / 2]
+                        val tone = if (idx % 4 < q.size) q[idx % 4] else q[0] + 12
+                        val base = 55 + (roots[t / 2] - 7 + 12) % 12
+                        second[t] = (base + tone + 12 * (idx / 4)) or ((if (k % arp.pattern.size == 0) 255 else 180) shl 8)
+                    }
+                }
+            }
+
+            // La basse et la batterie, une figure par mesure.
+            val bassStyle = s.bass.filter { it != ' ' }
+            val drumStyle = s.drums.filter { it != ' ' }
+            for (b in 0 until count) {
+                val bar = bar0 + b
+                val line = BASS[bassStyle[b % bassStyle.length]] ?: error("Basse inconnue : ${bassStyle[b % bassStyle.length]}")
+                val hits = DRUMS[drumStyle[b % drumStyle.length]] ?: error("Batterie inconnue : ${drumStyle[b % drumStyle.length]}")
+                require(line.length == beat && hits.length == beat) { "Mesure ${bar + 1} : figure de ${line.length} ou ${hits.length} pas pour une mesure de $beat" }
+                for (i in 0 until beat) {
+                    val at = bar * beat + i
+                    val t = at * 2
+                    // La basse reste entre fa grave et mi : assez haut pour un petit haut-parleur.
+                    val root = 41 + (roots[at] - 5 + 12) % 12
+                    val low = 41 + (lows[at] - 5 + 12) % 12
+                    val n = when (line[i]) {
+                        '-' -> HOLD
+                        '.' -> OFF
+                        '0' -> low
+                        '8' -> low + 12
+                        '3' -> root + tones[at][1]
+                        '5' -> root + tones[at][2]
+                        else -> error("Basse : ${line[i]}")
+                    }
+                    bass[t] = if (n >= 0) n or (255 shl 8) else n
+                    when (hits[i]) {
+                        '.' -> Unit
+                        'k' -> drums[t] = KICK
+                        'K' -> drums[t] = KICK or (HAT shl 4)
+                        'c' -> drums[t] = KICK or (CRASH shl 4)
+                        's' -> drums[t] = BODY or (SNARE shl 4)
+                        'r' -> { drums[t] = BODY or (SNARE shl 4); drums[t + 1] = SNARE shl 4 }
+                        'h' -> drums[t] = HAT shl 4
+                        'o' -> drums[t] = OPEN shl 4
+                        't' -> drums[t] = TOM_HIGH
+                        'm' -> drums[t] = TOM_MID
+                        'l' -> drums[t] = TOM_LOW
+                        else -> error("Batterie : ${hits[i]}")
+                    }
+                }
+            }
+        }
+
+        private fun soften(cell: Int, force: Int) = if (cell < 0) cell else (cell and 0xFF) or (force shl 8)
+
+        /** Deux fois la même note à la suite : la première s'arrête un pas plus tôt, pour qu'on entende la reprise. */
+        private fun articulate(line: IntArray) {
+            var last = -1
+            for (t in line.indices) {
+                val c = line[t]
+                if (c == OFF) last = -1
+                else if (c >= 0) {
+                    if ((c and 0xFF) == last && line[t - 1] == HOLD) line[t - 1] = OFF
+                    last = c and 0xFF
+                }
+            }
+        }
     }
+
+    // ═══ Lecture ══════════════════════════════════════════════════════════════════════════════
 
     private var song: Song? = null
     private var track = -1
-    private var stepLeft = 0
-    private var stepIndex = 0
-    private val voices = arrayOf(GxSynth(rate, 2, 0), GxSynth(rate, 2, 1), GxSynth(rate, 2, 2))
+    /** La boucle mise en silence, qui reprendra où elle en était si on la redemande. */
+    private var paused = -1
+    private var tick = 0
+    private var tickLeft = 0f
+    private val dt = 1f / rate
+    // Les trois voix sont accordées à quelques centièmes l'une de l'autre : l'écho épaissit la mélodie.
+    private val voices = arrayOf(GxSynth(rate, 2, 3), GxSynth(rate, 2, 1), GxSynth(rate, 2, 2))
     private val held = IntArray(3) { -1 }
+    private val gain = FloatArray(3)
+    private var leadAge = 0f
     private val tmp = FloatArray(CHUNK)
+    private val bus = FloatArray(CHUNK)
     private val mixBuf = FloatArray(CHUNK)
-    private var drum = 0; private var drumT = 1f; private var drumPhase = 0f
+    private var dcIn = 0f; private var dcOut = 0f
+    // Batterie : un coup de triangle qui chute (grosse caisse, toms, corps de la caisse claire) et un coup de bruit.
+    private var toneKind = 0; private var toneT = 0f; private var tonePhase = 0f
+    private var hissKind = 0; private var hissT = 0f; private var hissPhase = 0f; private var hissHold = 0f
     private var lfsr = 0x4a3f
-    private var noiseHold = 0f; private var noiseT = 0f
 
     private fun startTrack(t: Int) {
-        track = t; song = SONGS.getOrNull(t); stepIndex = 0; stepLeft = 0; drum = 0
-        for (v in voices) v.clear()
-        held.fill(-1)
-        song?.let { s -> for (i in 0 until 3) voices[i].select(false, s.programs[i]) }
-    }
-
-    private fun play(voice: Int, midi: Int, velocity: Float) {
-        if (held[voice] >= 0) voices[voice].noteOff(held[voice])
-        held[voice] = midi
-        if (midi >= 0) voices[voice].noteOn(midi, velocity)
-    }
-
-    private fun stepMusic(s: Song) {
-        val total = s.bars * 16
-        if (stepIndex >= total) { if (s.loop) stepIndex = 0 else { for (i in 0 until 3) play(i, -1, 0f); song = null; return } }
-        val bar = stepIndex / 16; val pos = stepIndex % 16
-        val chord = s.chords[bar]
-        val minor = chord.endsWith("m")
-        val root = note(chord.removeSuffix("m").lowercase() + "3")
-        val triad = intArrayOf(0, if (minor) 3 else 4, 7, 12)
-        when (val tok = s.lead[bar % s.lead.size][pos]) {
-            "-" -> Unit
-            "." -> play(0, -1, 0f)
-            else -> play(0, note(tok), 1f)
+        val before = track
+        track = t
+        if (t < 0) {
+            paused = if (song?.loop == true) before else -1
+            for (v in 0 until 3) play(v, OFF)
+            song = null
+            return
         }
-        play(1, root + 12 + triad[ARP[pos % ARP.size]], .8f)
-        val b = BASS[s.bassStyle][pos]
-        if (b >= 0) play(2, root - 12 + b, 1f) else if (b == -2) play(2, -1, 0f)
-        val d = DRUMS[s.drumStyle][pos]
-        if (d != '.') { drum = when (d) { 'k' -> 1; 's' -> 2; else -> 3 }; drumT = 0f; drumPhase = 0f }
-        stepIndex++
+        val resume = t == paused
+        paused = -1
+        song = SONGS.getOrNull(t)
+        for (v in voices) { v.clear(); v.bend = 1.0 }
+        held.fill(-1)
+        toneKind = 0; hissKind = 0
+        if (!resume) { tick = 0; tickLeft = 0f }
+    }
+
+    private fun play(voice: Int, cell: Int) {
+        if (cell == HOLD) return
+        if (held[voice] >= 0) { voices[voice].noteOff(held[voice]); held[voice] = -1 }
+        if (cell >= 0) {
+            held[voice] = cell and 0xFF
+            voices[voice].noteOn(cell and 0xFF, (cell shr 8) / 255f)
+            if (voice == 0) { leadAge = 0f; voices[0].bend = 1.0 }
+        }
+    }
+
+    private fun tickMusic(s: Song) {
+        if (tick >= s.ticks) {
+            if (s.loop) tick = s.loopTick else { for (v in 0 until 3) play(v, OFF); song = null; return }
+        }
+        if (tick % s.tpb == 0) {
+            val bar = tick / s.tpb
+            for (v in 0 until 3) { voices[v].select(true, s.programs[bar * 3 + v]); gain[v] = s.gains[bar * 3 + v] }
+        }
+        play(0, s.lead[tick]); play(1, s.second[tick]); play(2, s.bass[tick])
+        val d = s.drums[tick]
+        if (d and 15 != 0) { toneKind = d and 15; toneT = 0f; tonePhase = 0f }
+        if (d shr 4 != 0) { hissKind = d shr 4; hissT = 0f }
+        tick++
     }
 
     /** Un morceau de bruitage : une onde ([wave] 0 carrée, 1 triangle, 2 bruit) qui glisse de [f0] à [f1]. */
@@ -84,15 +277,12 @@ class PaChip(private val rate: Int = 48000) {
         for (i in pending.indices) if (pending[i]) { pending[i] = false; if (soundOn) { fxT[i] = 0f; fxPhase[i].fill(0f) } }
         var done = 0
         while (done < n) {
-            val s = song
-            if (s != null && stepLeft <= 0) { stepMusic(s); stepLeft = rate * 15 / s.bpm }
-            val count = minOf(n - done, CHUNK, if (song != null) stepLeft else CHUNK)
+            var s = song
+            if (s != null && tickLeft <= 0f) { tickMusic(s); tickLeft += rate * 7.5f / s.bpm; s = song }
+            var count = minOf(n - done, CHUNK)
+            if (s != null) { val left = tickLeft.toInt() + 1; if (left < count) count = left; tickLeft -= count }
             mixBuf.fill(0f, 0, count)
-            if (song != null) {
-                stepLeft -= count
-                if (musicOn) for (v in 0 until 3) if (voices[v].renderMono(tmp, count)) { val g = GAIN[v]; for (k in 0 until count) mixBuf[k] += tmp[k] * g }
-                if (musicOn) for (k in 0 until count) mixBuf[k] += drumSample()
-            }
+            if (musicOn) musicBus(count)
             if (soundOn) effects(count)
             for (k in 0 until count) {
                 // Limiteur doux : au-delà de 70 %, la crête s'arrondit au lieu de s'écraser.
@@ -104,8 +294,34 @@ class PaChip(private val rate: Int = 48000) {
         }
     }
 
+    private fun musicBus(count: Int) {
+        // Vibrato : une note de mélodie tenue se met à onduler, comme sous les doigts.
+        if (held[0] >= 0) {
+            leadAge += count * dt
+            val a = leadAge - VIBRATO_DELAY
+            if (a > 0f) voices[0].bend = 2.0.pow((minOf(1f, a / .25f) * VIBRATO_DEPTH * sin(a * VIBRATO_RATE * 2f * PI.toFloat())).toDouble())
+        }
+        var sounding = toneKind != 0 || hissKind != 0
+        bus.fill(0f, 0, count)
+        for (v in 0 until 3) if (voices[v].renderMono(tmp, count)) {
+            sounding = true
+            val g = gain[v] * LEVEL
+            for (k in 0 until count) bus[k] += tmp[k] * g
+        }
+        if (!sounding && dcOut > -1e-4f && dcOut < 1e-4f) return
+        if (toneKind != 0 || hissKind != 0) for (k in 0 until count) bus[k] += drumSample() * LEVEL
+        // Les ondes étroites de la Famicom ne sont pas centrées : on retire la composante continue.
+        var x1 = dcIn; var y1 = dcOut
+        for (k in 0 until count) {
+            val x = bus[k]
+            y1 = x - x1 + .997f * y1
+            x1 = x
+            mixBuf[k] += y1
+        }
+        dcIn = x1; dcOut = y1
+    }
+
     private fun effects(count: Int) {
-        val dt = 1f / rate
         for (id in fxT.indices) {
             if (fxT[id] > 4f) continue
             val parts = FX[id]; val ph = fxPhase[id]; val hold = fxHold[id]
@@ -135,16 +351,30 @@ class PaChip(private val rate: Int = 48000) {
     }
 
     private fun drumSample(): Float {
-        if (drum == 0) return 0f
-        val dt = 1f / rate
-        drumT += dt
-        return when (drum) {
-            1 -> { val e = 1f - drumT / .11f; if (e <= 0f) { drum = 0; 0f } else { drumPhase += (48f + 130f * e * e) * dt; sin(drumPhase * 2f * PI.toFloat()) * e * .3f } }
-            2 -> { val e = 1f - drumT / .13f; if (e <= 0f) { drum = 0; 0f } else { noiseT += 9000f * dt; if (noiseT >= 1f) { noiseT -= 1f; noiseHold = noise() }; noiseHold * e * e * .17f } }
-            else -> { val e = 1f - drumT / .035f; if (e <= 0f) { drum = 0; 0f } else noise() * e * .07f }
+        var v = 0f
+        if (toneKind != 0) {
+            val k = toneKind
+            val e = 1f - toneT / TONE_TIME[k]
+            if (e <= 0f) toneKind = 0 else {
+                tonePhase += (TONE_LOW[k] + (TONE_HIGH[k] - TONE_LOW[k]) * e * e) * dt
+                v += tri(tonePhase) * e * TONE_GAIN[k]
+                toneT += dt
+            }
         }
+        if (hissKind != 0) {
+            val k = hissKind
+            val e = 1f - hissT / HISS_TIME[k]
+            if (e <= 0f) hissKind = 0 else {
+                hissPhase += HISS_RATE[k] * dt
+                if (hissPhase >= 1f) { hissPhase -= 1f; hissHold = noise() }
+                v += hissHold * e * e * HISS_GAIN[k]
+                hissT += dt
+            }
+        }
+        return v
     }
 
+    /** Le triangle de la console : seize paliers. */
     private fun tri(p: Float): Float {
         val x = p % 1f
         val v = if (x < .5f) x * 4f - 1f else 3f - x * 4f
@@ -158,6 +388,19 @@ class PaChip(private val rate: Int = 48000) {
     }
 
     companion object {
+        private const val CHUNK = 256
+        private const val HOLD = -1
+        private const val OFF = -2
+        /** Le niveau de toute la musique, sous les bruitages. */
+        private const val LEVEL = .42f
+        // Force de la seconde voix quand elle fait l'écho ou la tierce (sur 255).
+        private const val ECHO = 115
+        private const val HARM = 180
+        private const val VIBRATO_DELAY = .2f
+        private const val VIBRATO_RATE = 5.8f
+        /** En octaves : un huitième de ton de chaque côté. */
+        private const val VIBRATO_DEPTH = .011f
+
         private val NAMES = mapOf('c' to 0, 'd' to 2, 'e' to 4, 'f' to 5, 'g' to 7, 'a' to 9, 'b' to 11)
 
         /** Numéro MIDI d'une note écrite `c4`, `f#3`, `bb4`. */
@@ -167,35 +410,201 @@ class PaChip(private val rate: Int = 48000) {
             return 12 * (name.substring(i).toInt() + 1) + semi
         }
 
-        private const val CHUNK = 256
-        private val GAIN = floatArrayOf(.3f, .15f, .42f)
-        private val ARP = intArrayOf(0, 2, 3, 2, 1, 2, 3, 2)
-        // Basse, en demi-tons au-dessus de la fondamentale ; -1 tenir, -2 couper.
-        private val BASS = arrayOf(
-            intArrayOf(0, -1, -2, 0, 12, -1, -2, 0, 0, -1, -2, 0, 12, -1, 7, -1),
-            intArrayOf(0, -1, -1, -1, -1, -1, 7, -1, 0, -1, -1, -1, -1, -1, 12, -1)
+        private fun pitchClass(name: String): Int {
+            val semi = NAMES.getValue(name[0].lowercaseChar())
+            return if (name.length == 1) semi else if (name[1] == '#') semi + 1 else semi - 1
+        }
+
+        private fun cut(text: String) = text.split('|').map { it.trim() }
+        private fun words(text: String) = text.trim().split(Regex("\\s+"))
+
+        private val QUALITIES = mapOf(
+            "" to intArrayOf(0, 4, 7), "m" to intArrayOf(0, 3, 7), "7" to intArrayOf(0, 4, 7, 10),
+            "m7" to intArrayOf(0, 3, 7, 10), "dim" to intArrayOf(0, 3, 6)
         )
-        private val DRUMS = arrayOf("k.h.s.h.k.khs.h.", "k...h...s...h...")
 
-        private fun bars(vararg b: String) = b.toList()
+        // ─── Les timbres de la banque Famicom ───
+        // Carrés tenus : plein (50 %), creux (25 %), nasillard (12 %).
+        private val SQ50 = Patch(80, 1f)
+        private val SQ25 = Patch(82, 1f)
+        private val SQ12 = Patch(84, 1.05f)
+        /** Carré creux pincé, qui s'éteint tout seul. */
+        private val PLUCK = Patch(3, 1.1f)
+        /** Le triangle en mélodie : une flûte ronde. */
+        private val FLUTE = Patch(87, .42f)
+        // Seconde voix : les mêmes carrés, en retrait, et deux timbres d'arpège (clochette, boîte à musique).
+        private val P2_50 = Patch(80, .6f)
+        private val P2_25 = Patch(82, .6f)
+        private val P2_12 = Patch(84, .6f)
+        private val BELL = Patch(14, .5f)
+        private val BOX = Patch(10, .3f)
+        private val TRI = Patch(38, .5f)
 
-        /** 0 accueil, 1 monde carré, 2 niveau fini, 3 partie perdue. */
+        private val ARPS = mapOf(
+            // Croches tranquilles, doubles croches, et le scintillement en triples croches.
+            "arp8" to Arp(4, intArrayOf(0, 2, 1, 2, 3, 2, 1, 2)),
+            "arp16" to Arp(2, intArrayOf(0, 2, 1, 2, 3, 2, 1, 2)),
+            "arp32" to Arp(1, intArrayOf(0, 1, 2, 3)),
+            // Mesures à 6/8 : une vague par temps, ou une par mesure.
+            "arp12" to Arp(2, intArrayOf(0, 1, 2, 3, 2, 1)),
+            "arp6" to Arp(4, intArrayOf(0, 1, 2, 3, 2, 1))
+        )
+
+        /** Figures de basse : `0` fondamentale, `3` tierce, `5` quinte, `8` octave, `-` tenir, `.` couper. */
+        private val BASS = mapOf(
+            'a' to "0.008.0.0.008.5.",
+            'b' to "0.8.0.8.0.8.0.8.",
+            'c' to "0.0.0.0.0.0.0.0.",
+            'd' to "0-----0-5---8-5-",
+            'e' to "0.000.000.000.00",
+            'f' to "0-------........",
+            'g' to "0--0--0-0--0--5-",
+            'h' to "0-----5-8---5---",
+            // 6/8.
+            'u' to "0.5.8.0.5.8.",
+            'v' to "0-----0---5-",
+            'w' to "0---..5---8."
+        )
+
+        /** Figures de batterie : `k` grosse caisse (`K` avec charleston, `c` avec cymbale), `s` caisse claire (`r` roulée), `h` `o` charleston fermé, ouvert, `t` `m` `l` toms. */
+        private val DRUMS = mapOf(
+            '_' to "................",
+            'A' to "K.h.s.h.K.K.s.h.",
+            'Z' to "c.h.s.h.K.K.s.h.",
+            'B' to "k.o.s.o.k.o.s.o.",
+            'Y' to "c.o.s.o.k.o.s.o.",
+            'C' to "k.h.h.h.h.h.h.h.",
+            'S' to "k.hks.hkh.k.s.h.",
+            'H' to "K...h...s...h.k.",
+            'I' to "k...k...k...k...",
+            'L' to "k...h...s...h...",
+            'M' to "k...h...s.s.h.ss",
+            'R' to "k.s.k.s.ksksksks",
+            'F' to "K.h.s.h.s.s.ttml",
+            'E' to "c...............",
+            // 6/8.
+            'W' to "k.h.h.s.h.h.",
+            'Q' to "c.h.h.s.h.h.",
+            'V' to "k...h.h...h.",
+            'X' to "k.h.h.s.sstm"
+        )
+
+        private const val KICK = 1; private const val TOM_HIGH = 2; private const val TOM_MID = 3; private const val TOM_LOW = 4; private const val BODY = 5
+        private val TONE_HIGH = floatArrayOf(0f, 170f, 330f, 250f, 185f, 250f)
+        private val TONE_LOW = floatArrayOf(0f, 42f, 170f, 125f, 90f, 170f)
+        private val TONE_TIME = floatArrayOf(1f, .12f, .15f, .16f, .18f, .06f)
+        private val TONE_GAIN = floatArrayOf(0f, .34f, .26f, .26f, .28f, .14f)
+        private const val SNARE = 1; private const val HAT = 2; private const val OPEN = 3; private const val CRASH = 4
+        private val HISS_RATE = floatArrayOf(0f, 7000f, 22000f, 18000f, 11000f)
+        private val HISS_TIME = floatArrayOf(1f, .14f, .035f, .17f, .75f)
+        private val HISS_GAIN = floatArrayOf(0f, .17f, .06f, .05f, .12f)
+
+        // ─── Les partitions ───
+
+        // Le thème du Sans fin et celui des Facettes reviennent plusieurs fois, habillés autrement.
+        private const val ENDLESS_CHORDS = "Dm | Dm | Bb | C | Dm | Dm | Bb | A"
+        private const val ENDLESS_THEME =
+            "d5 - - - f5 - a5 - - - g5 - f5 - e5 - | f5 - - - d5 - - - . . a4 - d5 - e5 - | " +
+            "f5 - - - bb5 - a5 - - - g5 - f5 - d5 - | e5 - - - g5 - - - c6 - - - e5 - g5 - | " +
+            "a5 - - - f5 - a5 - - - g5 - f5 - e5 - | f5 - - - d5 - - - . . a5 - d6 - e6 - | " +
+            "f6 - - - d6 - bb5 - - - d6 - f6 - - - | e6 - - - c#6 - a5 - - - c#6 - e6 - - -"
+        private const val FACETS_CHORDS = "Em | Em | C | D | Em | Em | C | B7"
+        private const val FACETS_THEME =
+            "e5 - - g5 - - b5 - e6 - - d6 - - b5 - | d6 - - b5 - - g5 - a5 - b5 - - - . . | " +
+            "c6 - - e6 - - c6 - g5 - - e5 - - g5 - | f#5 - - a5 - - d6 - c6 - b5 - a5 - - - | " +
+            "e5 - - g5 - - b5 - e6 - - d6 - - b5 - | d6 - - b5 - - g5 - b5 - e6 - - - . . | " +
+            "e6 - - c6 - - g5 - e6 - - c6 - - g5 - | d#6 - - b5 - - f#5 - b5 - - - d#6 - f#6 -"
+        private const val SQUARE_HOOK = "c5 d5 e5 g5 - - e5 g5 | a5 - g5 - d5 - - . | c5 d5 e5 a5 - - e5 a5 | g5 - f5 e5 f5 - c5 - | "
+        private const val ROUND_HOOK = "a5 - f#5 g5 - a5 | b5 - a5 f#5 - d5 | g5 - e5 f#5 - g5 | a5 - g5 e5 - c#5 | "
+        private const val ROUND_CHORDS = "D | Bm | G | A | G | D/F# | Em A | D"
+        private const val ROUND_THEME = ROUND_HOOK + "b5 - g5 b5 - d6 | a5 - f#5 a5 - d6 | g5 - e5 a5 - c#6 | d6 - - - - ."
+
+        /** Dans l'ordre des pistes de [PaApp] : accueil, niveau fini, partie perdue, puis Sans fin, Carré, Rond, Facettes. */
         private val SONGS = listOf(
-            Song(96, true, "Am F C G Am F Dm E", bars(
-                "a4 - - - c5 - - - e5 - - - c5 - - -", "a4 - - - c5 - - - f5 - - - c5 - - -",
-                "g4 - - - c5 - - - e5 - - - g5 - - -", "g4 - - - b4 - - - d5 - - - b4 - - -",
-                "a4 - - - e5 - - - a5 - - - e5 - c5 -", "f4 - - - c5 - - - f5 - - - a5 - - -",
-                "d5 - - - f5 - - - a5 - - - f5 - d5 -", "e5 - - - g#5 - - - b5 - - - - - - -"), 1, 1, intArrayOf(80, 46, 38)),
-            Song(138, true, "C Am F G C Am Dm G", bars(
-                "c5 - e5 - g5 - e5 - c6 - - g5 e5 - g5 -", "a4 - c5 - e5 - c5 - a5 - - e5 c5 - e5 -",
-                "f4 - a4 - c5 - a4 - f5 - - c5 a4 - c5 -", "g4 - b4 - d5 - b4 - g5 - - d5 b4 - d5 -",
-                "e5 - - g5 c6 - - e6 d6 - c6 - g5 - e5 -", "e5 - - a5 c6 - - e6 d6 - c6 - a5 - e5 -",
-                "f5 - - a5 d6 - - f6 e6 - d6 - a5 - f5 -", "g5 - b5 - d6 - g6 - - - d6 - b5 - g5 -"), 0, 0, intArrayOf(81, 6, 38)),
-            Song(140, false, "F G C C", bars(
-                "f5 . a5 . c6 - a5 - c6 - - - f6 - - -", "g5 . b5 . d6 - b5 - d6 - - - g6 - - -",
-                "c6 . e6 . g6 - e6 - g6 - - - c7 - - -", "c7 - - - - - - - g6 - - - c6 - . ."), 1, 1, intArrayOf(56, 46, 38)),
-            Song(96, false, "Dm A", bars(
-                "f5 - - - d5 - - - a4 - - - f4 - - -", "e4 - - - c#4 - - - a3 - - - - - . ."), 1, 1, intArrayOf(80, 46, 38))
+            // 0. Accueil, en do, tranquille : do ré mi sol, la matière qui monte d'un état à chaque note.
+            Song(104, 16, true, 0, listOf(
+                Section("C | Am | F | G | C | Am | Dm G | C",
+                    "c5 d5 e5 g5 - - e5 - | a5 - g5 e5 - - c5 - | f5 g5 a5 c6 - - a5 - | b5 - a5 g5 - - d5 - | " +
+                    "c5 d5 e5 g5 - - c6 - | e6 - d6 c6 - - a5 - | f5 a5 d6 - b5 - g5 - | c6 - - - - - . .",
+                    "arp8", "h", "L", PLUCK, BOX),
+                Section("F | Em | Dm | C | F | Em | Dm | G",
+                    "a5 - c6 - a5 f5 - - | g5 - b5 - g5 e5 - - | f5 - a5 - f5 d5 - - | e5 - g5 - c6 - - - | " +
+                    "a5 - c6 - f5 - a5 c6 | b5 - g5 - e5 - g5 b5 | a5 - f5 - d5 - f5 a5 | g5 - - - - - . .",
+                    "harm", "h", "LLLLLLLM", SQ25, P2_25)
+            )),
+            // 1. Niveau fini : une fanfare de quatre mesures.
+            Song(152, 16, false, 0, listOf(
+                Section("Bb | C | F | F",
+                    "d6 . d6 d6 f6 - d6 - | e6 . e6 e6 g6 - e6 - | f6 - c6 - a5 - c6 - | f6 - - - - - . .",
+                    "harm", "cccf", "AAFE", SQ50, P2_25)
+            )),
+            // 2. Partie perdue : la mélodie redescend.
+            Song(100, 16, false, 0, listOf(
+                Section("Dm | A", "f5 - d5 - a4 - f4 - | e4 - c#4 - a3 - - .", "echo3", "f", "_", SQ25, P2_25)
+            )),
+            // 3. Sans fin, en ré mineur : une basse au galop qui ne lâche pas, puis le thème remonte d'un ton.
+            Song(160, 16, true, 4, listOf(
+                Section("Dm | Dm | Dm | Dm", "", "arp16", "e", "CCCF"),
+                Section(ENDLESS_CHORDS, ENDLESS_THEME, "echo6", "e", "ZAAAAAAF", SQ50, P2_50),
+                Section("F | C | Dm | Am | Bb | F | Gm | A",
+                    "c6 - - a5 c6 - f6 - | e6 - - c6 g5 - c6 - | d6 - - a5 d6 - f6 - | e6 - - - c6 a5 e5 - | " +
+                    "d6 - - bb5 d6 - f6 - | c6 - - a5 f5 - a5 - | bb5 - a5 g5 bb5 - d6 - | c#6 - - - e6 - a5 -",
+                    "harm", "b", "YBBBBBBF", SQ25, P2_25),
+                Section(ENDLESS_CHORDS, ENDLESS_THEME, "harm", "e", "ZAAAAAAF", SQ50, P2_25),
+                Section("Dm | Dm | Bb | Bb | Gm | Gm | A | A", "", "arp32", "e", "CCCCRRRF"),
+                Section(ENDLESS_CHORDS, ENDLESS_THEME, "harm", "a", "ZAAAAAAF", SQ50, P2_25, key = 2),
+                Section("A | A", "a5 - c#6 - e6 - c#6 - | a5 - - - . . . .", "harm", "c", "AF", SQ50, P2_25)
+            )),
+            // 4. Monde Carré, en do : la pop d'arcade, bien d'aplomb sur ses temps.
+            Song(148, 16, true, 2, listOf(
+                Section("C | G", "", "arp16", "c", "IF"),
+                Section("C | G | Am | F | C | G | F G | C",
+                    SQUARE_HOOK + "c5 d5 e5 g5 - - e5 g5 | b5 - a5 g5 d5 - - g5 | a5 - c6 - b5 - d6 - | c6 - - - - - g5 e5",
+                    "echo3", "a", "ZAAAAAAF", SQ50, P2_50),
+                Section("C | G | Am | F | F | C | Dm G | C",
+                    SQUARE_HOOK + "a5 - - g5 - - f5 - a5 - - g5 - - f5 - | g5 - - e5 - - c5 - g5 - - e5 - - c5 - | f5 - a5 - g5 - b5 - | c6 - - - - . . .",
+                    "harm", "a", "AAAAAAAF", SQ50, P2_25),
+                Section("F | G | Em | Am | Dm | G | C | G",
+                    "c6 - a5 - f5 a5 c6 - | b5 - g5 - d5 g5 b5 - | b5 a5 g5 - e5 - g5 - | a5 - - - e5 a5 c6 - | " +
+                    "d6 - c6 a5 f5 - a5 - | b5 - a5 g5 d5 - g5 - | e5 g5 c6 e6 - - d6 c6 | d6 - - - b5 g5 d5 .",
+                    "arp16", "b", "YBBBBBBF", SQ25, BELL),
+                Section("Am | Em | F | C | Am | Em | F | G",
+                    "e5 - - - a5 - - - | g5 - - - e5 - - - | f5 - - - a5 - c6 - | g5 - - - - - e5 g5 | " +
+                    "a5 - - - c6 - - - | b5 - - - g5 - - - | a5 - c6 - f6 - e6 d6 | d6 - b5 - g5 a5 b5 -",
+                    "harm", "d", "HHHHHHHF", SQ12, P2_25)
+            )),
+            // 5. Monde Rond, en ré et à 6/8 : ça tangue, une flûte et des bulles.
+            Song(156, 12, true, 2, listOf(
+                Section("D | A", "", "arp6", "v", "V"),
+                Section("D | Bm | G | A | D | Bm | G A | D",
+                    ROUND_HOOK + "a5 - f#5 g5 - a5 | b5 - d6 b5 - a5 | g5 - b5 a5 - e5 | d5 - - f#5 - a5",
+                    "echo4", "wwwwwwvw", "QWWWWWWX", FLUTE, P2_25),
+                Section(ROUND_CHORDS, ROUND_THEME, "harm", "wwwwwwvw", "WWWWWWWX", SQ25, P2_25),
+                Section("Bm | F#m | G | D | Em | Bm | G | A",
+                    "f#5 - - b5 - - | c#6 - - a5 - f#5 | b5 - - d6 - - | a5 - - f#5 - d5 | " +
+                    "g5 - f#5 e5 - g5 | f#5 - e5 d5 - f#5 | d5 - e5 g5 - b5 | a5 - - c#6 - e6",
+                    "arp12", "v", "VVVVVVVX", FLUTE, BELL),
+                Section("G | D | Em | Bm | G | D | A | A",
+                    "d6 - b5 g5 - b5 | a5 - f#5 d5 - f#5 | g5 - e5 g5 - b5 | f#5 - - d5 - - | " +
+                    "g5 - b5 d6 - b5 | a5 - d6 f#6 - d6 | e6 - c#6 a5 - c#6 | e6 - d6 c#6 - b5",
+                    "harm", "u", "QWWWWWWX", SQ25, P2_25),
+                Section(ROUND_CHORDS, ROUND_THEME, "arp12", "uuuuuuvu", "QWWWWWWX", SQ50, BELL)
+            )),
+            // 6. Monde Facettes, en mi mineur : anguleux, syncopé, des arpèges qui scintillent comme du cristal.
+            Song(152, 16, true, 4, listOf(
+                Section("Em | Em | C | B7", "", "arp32", "g", "__CF"),
+                Section(FACETS_CHORDS, FACETS_THEME, "echo6", "g", "ZSSSSSSF", SQ12, P2_12),
+                Section("Am | D | G | C | Am | B7 | Em | B7",
+                    "e6 - d6 c6 - - a5 - c6 - b5 a5 - - e5 - | d6 - c6 b5 - - a5 - f#5 - a5 - d6 - - - | " +
+                    "d6 - c6 b5 - - g5 - b5 - a5 g5 - - d5 - | c6 - b5 a5 - - g5 - e5 - g5 - c6 - - - | " +
+                    "a5 c6 e6 a5 c6 e6 a5 c6 | b5 d#6 f#6 d#6 b5 d#6 f#6 d#6 | e6 - - - b5 - g5 - | f#5 - - b5 - d#6 b5 -",
+                    "harm", "b", "YAAAAAAF", SQ25, P2_25),
+                Section(FACETS_CHORDS, FACETS_THEME, "arp32", "g", "ZSSSSSSF", SQ12, BELL),
+                Section("C | D | Em | Em | C | D | B7 | B7",
+                    "g5 - - - e5 - c5 - | a5 - - - f#5 - d5 - | b5 - - - g5 - e5 - | e6 - - - - - . . | " +
+                    "g5 - - - e5 - c6 - | a5 - - - f#5 - d6 - | d#6 - - - b5 - f#5 - | b5 - d#6 - f#6 - d#6 b5",
+                    "arp32", "d", "HHHHHHHF", PLUCK, BELL)
+            ))
         )
 
         private fun p(at: Float, wave: Int, f0: Float, f1: Float, dur: Float, vol: Float, duty: Float = .5f) = Part(at, wave, f0, f1, dur, vol, duty)

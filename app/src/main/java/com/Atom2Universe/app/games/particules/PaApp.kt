@@ -117,7 +117,7 @@ class PaApp(private val levels: List<PaLevel>, private val font: SfFont, private
                 wd.step(dt)
                 if (wd.status == PaWorld.Status.CLEARED && wd.ended > 1.8f) finish(wd)
                 else if (wd.status == PaWorld.Status.FAILED && wd.ended > 1.1f) finish(wd)
-                else music(if (wd.status == PaWorld.Status.PLAYING) TRACK_PLAY else -1)
+                else music(if (wd.status == PaWorld.Status.PLAYING) TRACK_WORLD + wd.level.world.coerceIn(0, 3) else -1)
             }
             Mode.RESULT -> wd?.step(dt)
             Mode.PAUSE -> Unit
@@ -553,7 +553,8 @@ class PaApp(private val levels: List<PaLevel>, private val font: SfFont, private
         private const val THUMB_W = 90
         private const val THUMB_H = 60
         private const val THUMB_TOP = 24
-        const val TRACK_HOME = 0; const val TRACK_PLAY = 1; const val TRACK_CLEAR = 2; const val TRACK_FAIL = 3
+        /** Les morceaux de [PaChip] : accueil, niveau fini, partie perdue, puis un thème par monde (0 Sans fin, 1 Carré, 2 Rond, 3 Facettes). */
+        const val TRACK_HOME = 0; const val TRACK_CLEAR = 1; const val TRACK_FAIL = 2; const val TRACK_WORLD = 3
         private val GEAR = arrayOf("....#.#....", ".#.#####.#.", "..#######..", ".###...###.", "####...####", ".###...###.", "####...####", ".###...###.", "..#######..", ".#.#####.#.", "....#.#....")
     }
 }
