@@ -2,138 +2,97 @@ package com.Atom2Universe.app.games.particules
 
 import android.content.Context
 import android.os.Bundle
-import android.widget.FrameLayout
-import android.widget.ImageButton
-import com.Atom2Universe.app.ThemedActivity
+import android.view.WindowManager
+import androidx.activity.OnBackPressedCallback
 import androidx.lifecycle.lifecycleScope
-import com.Atom2Universe.app.LocaleHelper
-import com.Atom2Universe.app.R
+import com.Atom2Universe.app.ThemedActivity
 import com.Atom2Universe.app.games.particules.data.ParticulesDatabase
 import com.Atom2Universe.app.games.particules.data.ParticulesMetaEntity
+import com.Atom2Universe.app.games.spacefight.SfFont
 import com.Atom2Universe.app.util.enableImmersiveMode
-import com.Atom2Universe.app.util.showGameRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import java.util.Locale
+import kotlin.math.max
 
-/**
- * Activité Particules – casse-briques avec rogue-like (reliques, méta-progression Room).
- */
-class ParticulesActivity : ThemedActivity() {
-
-    private lateinit var gameView: ParticulesView
-    private lateinit var pauseButton: ImageButton
-    private lateinit var music: ParticulesMusic
-    private val db by lazy { ParticulesDatabase.getInstance(applicationContext) }
-
-    override fun attachBaseContext(newBase: Context) {
-        super.attachBaseContext(LocaleHelper.applyLocale(newBase))
-    }
+/** Particules : l'activité ne fait que relier le jeu ([PaApp]) à Android — écran, son, textes, sauvegarde. */
+class ParticulesActivity : ThemedActivity(), PaHost {
+    private lateinit var view: ParticulesView
+    private val audio = PaAudio()
+    private lateinit var texts: Array<String>
+    private lateinit var locale: Locale
+    private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableImmersiveMode()
-        setContentView(R.layout.activity_particules)
-
-        // Le synthé démarre en onResume et s'arrête en onPause.
-        music = ParticulesMusic(lifecycleScope)
-
-        gameView = ParticulesView(this)
-        gameView.music = music
-        val container = findViewById<FrameLayout>(R.id.particules_container)
-        container.addView(gameView)
-
-        pauseButton = findViewById(R.id.pause_button)
-
-        findViewById<ImageButton>(R.id.back_button).setOnClickListener { finish() }
-
-        pauseButton.setOnClickListener {
-            when {
-                gameView.isPaused() -> {
-                    gameView.resume()
-                    pauseButton.setImageResource(R.drawable.ic_pause)
-                    pauseButton.contentDescription = getString(R.string.particules_pause)
-                }
-                gameView.isPlaying() -> {
-                    gameView.pause()
-                    pauseButton.setImageResource(R.drawable.ic_play)
-                    pauseButton.contentDescription = getString(R.string.particules_resume)
-                }
-            }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        locale = resources.configuration.locales[0]
+        texts = Array(PaText.entries.size) { i ->
+            val id = resources.getIdentifier("pa_" + PaText.entries[i].name.lowercase(Locale.ROOT), "string", packageName)
+            if (id != 0) resources.getString(id) else PaText.entries[i].name
         }
+        val levels = PaLevels.parse(assets.open("particules/levels.txt").bufferedReader().use { it.readText() })
+        // La police est celle de Space Fight : les jeux en pixel art partagent le même moteur d'image.
+        val font = SfFont(assets.open("spacefight/font.txt").bufferedReader().use { it.readText() })
+        val progress = load(levels.size)
+        audioChanged(progress)
+        view = ParticulesView(this)
+        view.attach { width, height -> PaApp(levels, font, this, progress, width, height) }
+        setContentView(view)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() = view.send { it.onBack() }
+        })
+    }
 
-        findViewById<ImageButton>(R.id.info_button).setOnClickListener {
-            if (gameView.isPlaying()) {
-                gameView.pause()
-                pauseButton.setImageResource(R.drawable.ic_play)
-                pauseButton.contentDescription = getString(R.string.particules_resume)
-            }
-            showGameRules(R.string.particules_title, R.string.particules_rules)
-        }
+    override fun onResume() { super.onResume(); audio.start(); view.hostResume() }
+    override fun onPause() { super.onPause(); view.hostPause(); audio.stop() }
 
-        // Load meta progression, then wire callback for saves
-        lifecycleScope.launch {
-            val entity = withContext(Dispatchers.IO) { db.metaDao().getMeta() }
-            val snap = entity?.let {
-                ParticulesView.MetaSnapshot(
-                    highScore = it.highScore,
-                    highestLevel = it.highestLevel,
-                    runsPlayed = it.runsPlayed,
-                    totalGold = it.totalGold,
-                    totalXp = it.totalXp,
-                    bestCombo = it.bestCombo,
-                    shopExtraLives = it.shopExtraLives,
-                    shopSlowBall = it.shopSlowBall,
-                    shopWidePaddle = it.shopWidePaddle,
-                    shopStartShield = it.shopStartShield,
-                    shopGoldMagnet = it.shopGoldMagnet,
-                    shopMultiStart = it.shopMultiStart,
-                    shopStackTimers = it.shopStackTimers
-                )
-            } ?: ParticulesView.MetaSnapshot()
-            gameView.setMeta(snap)
-        }
+    // ── PaHost : appelé depuis le fil du jeu ─────────────────────────────────────────────────
 
-        gameView.onMetaUpdate = { snap ->
-            lifecycleScope.launch {
-                withContext(Dispatchers.IO) {
-                    db.metaDao().upsert(ParticulesMetaEntity(
-                        id = 1,
-                        highScore = snap.highScore,
-                        highestLevel = snap.highestLevel,
-                        runsPlayed = snap.runsPlayed,
-                        totalGold = snap.totalGold,
-                        totalXp = snap.totalXp,
-                        bestCombo = snap.bestCombo,
-                        shopExtraLives = snap.shopExtraLives,
-                        shopSlowBall = snap.shopSlowBall,
-                        shopWidePaddle = snap.shopWidePaddle,
-                        shopStartShield = snap.shopStartShield,
-                        shopGoldMagnet = snap.shopGoldMagnet,
-                        shopMultiStart = snap.shopMultiStart,
-                        shopStackTimers = snap.shopStackTimers
-                    ))
-                }
-            }
+    override fun sfx(s: PaSfx) = audio.chip.sfx(s)
+    override fun music(track: Int) = audio.chip.music(track)
+
+    override fun text(t: PaText, vararg args: Any): String {
+        val template = texts[t.ordinal]
+        return if (args.isEmpty() && '%' !in template) template else try { String.format(locale, template, *args) } catch (_: Exception) { template }
+    }
+
+    override fun audioChanged(p: PaProgress) { audio.chip.soundOn = p.sound; audio.chip.musicOn = p.music }
+
+    override fun exit() = runOnUiThread { finish() }
+
+    override fun save(p: PaProgress) {
+        prefs.edit().putInt("version", VERSION)
+            .putString("stars", p.stars.joinToString(",")).putString("best", p.best.joinToString(","))
+            .putInt("best_chain", p.bestChain).putInt("paddle", p.paddle)
+            .putBoolean("sound", p.sound).putBoolean("music", p.music).putInt("fps", p.fps).apply()
+        record(p.total.toLong(), p.cleared, p.bestChain)
+    }
+
+    /** Les records lus par l'écran des statistiques et la synchronisation vivent dans la base du jeu. */
+    private fun record(total: Long, cleared: Int, chain: Int) = runOnUiThread {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val dao = ParticulesDatabase.getInstance(applicationContext).metaDao()
+            val current = dao.getMeta() ?: ParticulesMetaEntity()
+            val next = current.copy(highScore = max(current.highScore, total), highestLevel = max(current.highestLevel, cleared), bestCombo = max(current.bestCombo, chain))
+            if (next != current) dao.upsert(next)
         }
     }
 
-    override fun onPause() {
-        super.onPause()
-        gameView.pause()
-        // Le synthé (Oboe) ne doit pas calculer en arrière-plan.
-        music.stop()
-        pauseButton.setImageResource(R.drawable.ic_play)
+    private fun load(levels: Int): PaProgress {
+        val p = PaProgress(levels)
+        // Une version d'avant rangeait autre chose au même endroit : on repart de zéro.
+        if (prefs.getInt("version", 0) != VERSION) { prefs.edit().clear().putInt("version", VERSION).apply(); return p }
+        fun ints(key: String, into: IntArray) = prefs.getString(key, "")!!.split(',').forEachIndexed { i, v -> if (i < into.size) v.toIntOrNull()?.let { into[i] = it.coerceAtLeast(0) } }
+        ints("stars", p.stars); ints("best", p.best)
+        for (i in p.stars.indices) p.stars[i] = p.stars[i].coerceAtMost(3)
+        p.bestChain = prefs.getInt("best_chain", 0)
+        p.paddle = prefs.getInt("paddle", 0).coerceIn(0, PaPad.entries.size - 1)
+        p.sound = prefs.getBoolean("sound", true); p.music = prefs.getBoolean("music", true)
+        p.fps = prefs.getInt("fps", 0).coerceIn(0, 2)
+        return p
     }
 
-    override fun onResume() {
-        super.onResume()
-        music.start()
-        music.resumeBackground()
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        music.stop()
-    }
+    private companion object { const val PREFS = "particules_save"; const val VERSION = 1 }
 }
