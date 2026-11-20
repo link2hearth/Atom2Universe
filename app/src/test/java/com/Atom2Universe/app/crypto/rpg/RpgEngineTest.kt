@@ -86,13 +86,14 @@ class RpgEngineTest {
     fun `les raretes tombent dans l'ordre et les plus belles attendent les etages`() {
         val state = RpgState()
         val counts = IntArray(RpgRarity.ALL.size)
-        repeat(40_000) { counts[RpgRules.rollRarity(state, 30, false, 0.0).ordinal]++ }
+        repeat(40_000) { counts[RpgRules.rollRarity(state, 150, false, 0.0).ordinal]++ }
         for (i in 0 until 4) assertTrue("rareté $i moins fréquente que ${i + 1}", counts[i] > counts[i + 1])
         assertEquals("pas de Mythique hors boss", 0, counts[RpgRarity.MYTHIC.ordinal])
         repeat(5_000) { assertTrue(RpgRules.rollRarity(state, 1, true, 1.0).ordinal <= 1) }
         var mythic = 0
-        repeat(40_000) { if (RpgRules.rollRarity(state, 30, true, 0.0) == RpgRarity.MYTHIC) mythic++ }
-        assertTrue("les boss lâchent parfois du Mythique", mythic > 0)
+        repeat(5_000) { assertTrue("pas de Mythique dans le premier monde", RpgRules.rollRarity(state, RpgWorld.GATE, true, 1.0) != RpgRarity.MYTHIC) }
+        repeat(40_000) { if (RpgRules.rollRarity(state, 150, true, 0.0) == RpgRarity.MYTHIC) mythic++ }
+        assertTrue("les boss du deuxième monde lâchent parfois du Mythique", mythic > 0)
     }
 
     @Test
@@ -127,22 +128,40 @@ class RpgEngineTest {
         assertTrue("étage ${engine.state.floor} après 1 h", engine.state.floor >= 18)
     }
 
+    /** Un héros taillé pour la profondeur [depth] : tout son équipement en Mythique de ce niveau. */
+    private fun arm(engine: RpgEngine, depth: Int) {
+        val s = engine.state
+        for (slot in RpgSlot.ALL) {
+            val item = RpgRules.rollItem(s, depth, true, 0.0, slot, RpgRarity.MYTHIC)
+            s.bag.add(item)
+            engine.equip(item)
+        }
+        s.bag.clear()
+        s.level = depth
+        engine.refresh()
+    }
+
     @Test
-    fun `un monde s'ouvre au boss de l'etage dix et garde son etage et son minerai`() {
+    fun `un monde s'ouvre au boss de l'etage cent et garde son etage et son minerai`() {
         val engine = RpgEngine(RpgState())
         val s = engine.state
         assertTrue(s.unlocked(0))
         assertTrue("la Forêt est fermée au départ", !s.unlocked(1))
         assertTrue("on ne part pas dans un monde fermé", !engine.travel(1))
         play(engine, 1200)
-        assertTrue("étage ${s.floor} de la Prairie après 20 min", s.maxFloors[0] > RpgWorld.STEP)
+        assertTrue("vingt minutes ne suffisent plus à ouvrir la Forêt (étage ${s.floor})", !s.unlocked(1))
+        s.maxFloors[0] = RpgWorld.GATE
+        assertTrue("atteindre l'étage 100 ne suffit pas : il faut battre son boss", !s.unlocked(1))
+        s.maxFloors[0] = RpgWorld.GATE + 1
         assertTrue(s.unlocked(1))
         assertTrue("le troisième monde attend le boss du deuxième", !s.unlocked(2))
 
         val prairieFloor = s.floor
         assertTrue(engine.travel(1))
         assertEquals(1, s.floor)
-        assertEquals("la Forêt commence là où la Prairie en est à l'étage 10", 1 + RpgWorld.STEP, s.depth())
+        assertEquals("la Forêt commence un peu en dessous de la fin de la Prairie", 1 + RpgWorld.STEP, s.depth())
+        assertTrue(RpgWorld.STEP < RpgWorld.GATE)
+        arm(engine, RpgWorld.GATE + 10)
         s.autoDismantle = -1
         play(engine, 240, manage = false)
         assertTrue("du minerai de Forêt est tombé", s.ores[1] > 0)
@@ -150,7 +169,7 @@ class RpgEngineTest {
 
         // Une pièce de Forêt se forge avec le minerai de Forêt, pas avec celui de la Prairie.
         val piece = s.bag.first { it.world == 1 }
-        s.gold = 1e12; s.ores[0] = 1000; s.ores[1] = 0
+        s.gold = 1e30; s.ores[0] = 1000; s.ores[1] = 0
         assertEquals(RpgEngine.Forge.REFUSED, engine.upgrade(piece))
         s.ores[1] = 1000
         assertEquals(RpgEngine.Forge.SUCCESS, engine.upgrade(piece))
@@ -257,74 +276,73 @@ class RpgEngineTest {
     }
 
     @Test
-    fun `les compagnons se recrutent s'entrainent et se battent`() {
+    fun `les compagnons se recrutent s'entrainent et se battent tous ensemble`() {
         val engine = RpgEngine(RpgState())
         val s = engine.state
-        s.gold = 1e9
+        s.gold = 1e60
+        assertEquals("un compagnon par monde", RpgWorld.ALL.size, RpgAlly.ALL.size)
+        for (a in RpgAlly.ALL) assertEquals(a.ordinal, a.world)
+        assertTrue("il faut le minerai de la Prairie", !engine.canRecruit(RpgAlly.SQUIRE))
+        s.ores.fill(1000)
         assertTrue("pas d'archère tant que la Forêt est fermée", !engine.canRecruit(RpgAlly.ARCHER))
-        s.maxFloors[0] = RpgWorld.STEP + 1
-        assertTrue("il faut le minerai de la Forêt", !engine.canRecruit(RpgAlly.ARCHER))
-        s.ores[1] = 100
-        assertTrue(!engine.canRecruit(RpgAlly.MAGE))
-        assertEquals(1, s.teamSlots())
         val alone = engine.teamDps()
-        assertTrue(engine.recruit(RpgAlly.ARCHER))
-        assertEquals("elle rejoint l'équipe d'office", RpgAlly.ARCHER.ordinal, s.team[0])
-        assertTrue("l'équipe frappe plus fort que le héros seul", engine.teamDps() > alone)
-        assertTrue("déjà recrutée", !engine.recruit(RpgAlly.ARCHER))
+        assertTrue(engine.recruit(RpgAlly.SQUIRE))
+        assertTrue("recruté, il se bat aussitôt", engine.teamDps() > alone)
+        assertTrue("déjà recruté", !engine.recruit(RpgAlly.SQUIRE))
 
         // Un compagnon ne dépasse pas le niveau du héros.
-        assertTrue(!engine.canTrain(RpgAlly.ARCHER))
+        assertTrue(!engine.canTrain(RpgAlly.SQUIRE))
         s.level = 4
         val before = engine.teamDps()
-        assertTrue(engine.train(RpgAlly.ARCHER))
-        assertEquals(2, s.allies[RpgAlly.ARCHER.ordinal])
+        assertTrue(engine.train(RpgAlly.SQUIRE))
+        assertEquals(2, s.allies[RpgAlly.SQUIRE.ordinal])
         assertTrue(engine.teamDps() > before)
 
-        var hits = 0
-        repeat(600) { engine.step(.05f); for (i in 0 until engine.events.count) if (engine.events.kind[i] == RpgEvents.ALLY_HIT) hits++; engine.events.clear() }
-        assertTrue("l'archère a tiré", hits > 5)
-
-        // La seconde place s'ouvre avec le quatrième monde ; la prêtresse soigne, le voleur rapporte de l'or.
-        s.maxFloors[1] = RpgWorld.STEP + 1; s.maxFloors[2] = RpgWorld.STEP + 1; s.maxFloors[3] = RpgWorld.STEP + 1
-        s.ores[3] = 100; s.ores[4] = 100
-        assertEquals(2, s.teamSlots())
-        assertTrue(engine.recruit(RpgAlly.PRIEST))
-        assertEquals(RpgAlly.PRIEST.ordinal, s.team[1])
-        var heals = 0
-        repeat(600) { engine.step(.05f); for (i in 0 until engine.events.count) if (engine.events.kind[i] == RpgEvents.ALLY_HEAL) heals++; engine.events.clear() }
-        assertTrue("la prêtresse a soigné", heals > 2)
-        assertTrue(engine.recruit(RpgAlly.THIEF))
-        assertTrue("équipe pleine : il attend à la taverne", !s.inTeam(RpgAlly.THIEF.ordinal))
+        // Chaque monde ouvert amène le sien ; le voleur rapporte de l'or.
+        for (w in 0 until RpgWorld.ALL.size - 1) s.maxFloors[w] = RpgWorld.GATE + 1
+        for (a in RpgAlly.ALL) if (a != RpgAlly.SQUIRE && a != RpgAlly.THIEF) assertTrue(a.name, engine.recruit(a))
         val gold = engine.stats.gold
-        assertTrue(engine.toggleTeam(RpgAlly.THIEF))
-        assertEquals("il prend la dernière place", RpgAlly.THIEF.ordinal, s.team[1])
+        assertTrue(engine.recruit(RpgAlly.THIEF))
         assertTrue(engine.stats.gold > gold)
-        assertTrue(engine.toggleTeam(RpgAlly.THIEF))
-        assertEquals(-1, s.team[1])
-        assertEquals(gold, engine.stats.gold, 1e-9)
+
+        // Un combat long : un héros très résistant mais sans arme, à un étage qui tient. Tout le monde agit.
+        val armor = RpgRules.rollItem(s, 60, true, 0.0, RpgSlot.ARMOR, RpgRarity.MYTHIC)
+        s.bag.add(armor); engine.equip(armor)
+        s.floors[0] = 20; s.waves[0] = 1
+        val acted = IntArray(RpgAlly.ALL.size)
+        repeat(2400) {
+            engine.step(.05f)
+            for (i in 0 until engine.events.count)
+                if (engine.events.kind[i] == RpgEvents.ALLY_HIT || engine.events.kind[i] == RpgEvents.ALLY_HEAL) acted[engine.events.flag[i]]++
+            engine.events.clear()
+        }
+        for (a in RpgAlly.ALL) assertTrue("${a.name} a agi ${acted[a.ordinal]} fois", acted[a.ordinal] > 2)
     }
 
     @Test
-    fun `le boss de l'etage dix donne le familier de son monde`() {
+    fun `le boss de l'etage cinquante donne le familier de son monde et tous les familiers comptent`() {
         val engine = RpgEngine(RpgState())
         val s = engine.state
-        play(engine, 1200)
-        assertTrue(s.maxFloors[0] > RpgWorld.STEP)
+        arm(engine, RpgRules.PET_FLOOR + 30)
+        s.floors[0] = RpgRules.PET_FLOOR; s.waves[0] = RpgRules.WAVES
+        var guard = 0
+        while (s.pets[RpgPet.SLIMELET.ordinal] == 0 && guard++ < 2400) { engine.step(.05f); engine.events.clear() }
         assertTrue("le Mini-slime est trouvé", s.pets[RpgPet.SLIMELET.ordinal] >= 1)
-        assertEquals("le premier familier suit le héros d'office", RpgPet.SLIMELET.ordinal, s.pet)
         val bonus = engine.stats.gold
-        assertTrue(bonus >= RpgPet.SLIMELET.base / 100.0)
+        assertTrue("trouvé, il donne son bonus sans rien toucher", bonus >= RpgPet.SLIMELET.base / 100.0)
         val level = s.pets[0]
         s.ores[0] = RpgRules.feedOre(level)
         assertTrue(engine.feed(RpgPet.SLIMELET))
         assertEquals(0, s.ores[0])
         assertTrue("nourri, il donne plus", engine.stats.gold > bonus)
         assertTrue("plus de minerai : il attend", !engine.feed(RpgPet.SLIMELET))
-        assertTrue("un familier pas encore trouvé ne se choisit pas", !engine.choosePet(RpgPet.DRAGONET))
-        assertTrue(engine.choosePet(RpgPet.SLIMELET))
-        assertEquals(-1, s.pet)
-        assertTrue("au repos, plus de bonus", engine.stats.gold < bonus)
+        // Un deuxième familier s'ajoute au premier, il ne le remplace pas.
+        val fed = engine.stats.gold
+        val find = engine.stats.find
+        s.pets[RpgPet.FOX.ordinal] = 1
+        engine.refresh()
+        assertTrue(engine.stats.find > find)
+        assertEquals(fed, engine.stats.gold, 1e-9)
     }
 
     @Test
@@ -412,10 +430,9 @@ class RpgEngineTest {
     fun `la sauvegarde se relit a l'identique`() {
         val engine = RpgEngine(RpgState())
         play(engine, 900)
-        if (engine.state.unlocked(1)) engine.travel(1)
         play(engine, 120, manage = false)
-        engine.state.allies[RpgAlly.MAGE.ordinal] = 3; engine.state.team[0] = RpgAlly.MAGE.ordinal
-        engine.state.pets[RpgPet.FOX.ordinal] = 2; engine.state.pet = RpgPet.FOX.ordinal
+        engine.state.allies[RpgAlly.MAGE.ordinal] = 3
+        engine.state.pets[RpgPet.FOX.ordinal] = 2
         engine.state.bag.add(RpgRules.rollItem(engine.state, 9, true, 0.0, RpgSlot.RING, RpgRarity.LEGENDARY).also { it.rerolls = 2 })
         engine.refresh()
         engine.state.lastSeen = 1_763_600_000_000L

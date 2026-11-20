@@ -34,9 +34,9 @@ class RpgEvents(private val capacity: Int = 64) {
         const val SPAWN = 9
         /** Un nouveau monde vient de s'ouvrir : drapeau = ce monde. */
         const val WORLD_OPEN = 10
-        /** Coup d'un compagnon : valeur = dégâts, drapeau = sa place dans l'équipe. */
+        /** Coup d'un compagnon : valeur = dégâts, drapeau = ce compagnon. */
         const val ALLY_HIT = 11
-        /** Soin d'un compagnon : valeur = vie rendue, drapeau = sa place dans l'équipe. */
+        /** Soin d'un compagnon : valeur = vie rendue, drapeau = ce compagnon. */
         const val ALLY_HEAL = 12
         /** Un boss a lâché le familier de son monde : drapeau = ce familier. */
         const val PET_FOUND = 13
@@ -91,9 +91,9 @@ class RpgEngine(val state: RpgState) {
         private set
     private var revived = false
     private var stormCooldown = 0f
-    private val allyCooldown = FloatArray(RpgRules.TEAM_SLOTS)
-    /** Secondes depuis la dernière action du compagnon de chaque place. */
-    val sinceAlly = FloatArray(RpgRules.TEAM_SLOTS) { 9f }
+    private val allyCooldown = FloatArray(RpgAlly.ALL.size)
+    /** Secondes depuis la dernière action de chaque compagnon, dans l'ordre de [RpgAlly]. */
+    val sinceAlly = FloatArray(RpgAlly.ALL.size) { 9f }
 
     init {
         refresh()
@@ -134,7 +134,8 @@ class RpgEngine(val state: RpgState) {
         foeAttack = RpgRules.foeAttack(s.depth(), s.wave, foe)
         heroCooldown = FIRST_STRIKE
         foeCooldown = foe.interval * 0.6f
-        for (i in allyCooldown.indices) { val a = s.team[i]; if (a >= 0) allyCooldown[i] = RpgAlly.ALL[a].interval * (0.5f + 0.25f * i) }
+        // Chacun part avec un petit décalage : leurs coups ne tombent pas tous ensemble.
+        for (i in allyCooldown.indices) allyCooldown[i] = RpgAlly.ALL[i].interval * (0.4f + 0.1f * i)
         barrier = stats.hp * stats.power(RpgPower.BARRIER)
         revived = false
         stormCooldown = STORM_EVERY
@@ -167,15 +168,14 @@ class RpgEngine(val state: RpgState) {
         }
         // Les compagnons : chacun à son rythme, un coup ou un soin.
         val s = state
-        for (i in 0 until s.teamSlots()) {
-            val a = s.team[i]
-            if (a < 0 || s.allies[a] <= 0) continue
+        for (i in allyCooldown.indices) {
+            if (s.allies[i] <= 0) continue
             allyCooldown[i] -= dt
             if (allyCooldown[i] > 0f) continue
-            val ally = RpgAlly.ALL[a]
+            val ally = RpgAlly.ALL[i]
             allyCooldown[i] += ally.interval
             sinceAlly[i] = 0f
-            val scale = ally.power * RpgRules.allyScale(s.allies[a])
+            val scale = ally.power * RpgRules.allyScale(s.allies[i])
             if (ally.heals) {
                 val heal = stats.hp * scale
                 heroHp = min(stats.hp, heroHp + heal)
@@ -253,14 +253,14 @@ class RpgEngine(val state: RpgState) {
         if (gift != null) receive(RpgRules.rollItem(s, s.depth(), false, 0.0, gift, RpgRarity.COMMON, s.world))
         else if (foe.boss || s.random() < RpgRules.dropChance(stats.find)) receive(RpgRules.rollItem(s, s.depth(), foe.boss, stats.find, world = s.world))
         if (foe.boss && s.random() < stats.power(RpgPower.GREED)) receive(RpgRules.rollItem(s, s.depth(), true, stats.find, world = s.world))
-        if (foe.boss && s.pets[s.world] == 0 && (s.floor >= RpgWorld.STEP || s.random() < RpgRules.PET_CHANCE)) findPet(s.world)
+        if (foe.boss && s.pets[s.world] == 0 && (s.floor >= RpgRules.PET_FLOOR || s.random() < RpgRules.PET_CHANCE)) findPet(s.world)
         enter(Phase.WIN)
     }
 
     private fun findPet(pet: Int) {
         val s = state
         s.pets[pet] = 1
-        if (s.pet < 0) { s.pet = pet; refresh() }
+        refresh()
         events.add(RpgEvents.PET_FOUND, 0.0, pet)
     }
 
@@ -282,7 +282,7 @@ class RpgEngine(val state: RpgState) {
             if (record) {
                 s.newFloors += s.floor - s.maxFloor
                 s.maxFloor = s.floor
-                if (s.floor == RpgWorld.STEP + 1 && s.world < RpgWorld.ALL.size - 1) events.add(RpgEvents.WORLD_OPEN, 0.0, s.world + 1)
+                if (s.floor == RpgWorld.GATE + 1 && s.world < RpgWorld.ALL.size - 1) events.add(RpgEvents.WORLD_OPEN, 0.0, s.world + 1)
             }
             events.add(RpgEvents.FLOOR_UP, s.floor.toDouble(), if (record) 1 else 0)
             return
@@ -507,14 +507,13 @@ class RpgEngine(val state: RpgState) {
     fun canRecruit(ally: RpgAlly): Boolean = state.allies[ally.ordinal] == 0 && state.unlocked(ally.world) &&
         state.gold >= RpgRules.recruitGold(ally) && state.ores[ally.world] >= RpgRules.recruitOre(ally)
 
-    /** Recrute un compagnon ; il rejoint l'équipe s'il y reste une place. */
+    /** Recrute un compagnon : il se bat aussitôt avec le héros. */
     fun recruit(ally: RpgAlly): Boolean {
         if (!canRecruit(ally)) return false
         val s = state
         s.gold -= RpgRules.recruitGold(ally)
         s.ores[ally.world] -= RpgRules.recruitOre(ally)
         s.allies[ally.ordinal] = 1
-        for (i in 0 until s.teamSlots()) if (s.team[i] < 0) { s.team[i] = ally.ordinal; break }
         refresh()
         return true
     }
@@ -536,22 +535,6 @@ class RpgEngine(val state: RpgState) {
         return true
     }
 
-    /** Fait entrer un compagnon recruté dans l'équipe, ou l'en sort. Équipe pleine : il prend la dernière place. */
-    fun toggleTeam(ally: RpgAlly): Boolean {
-        val s = state
-        if (s.allies[ally.ordinal] <= 0) return false
-        val slots = s.teamSlots()
-        var done = false
-        for (i in 0 until slots) if (s.team[i] == ally.ordinal) { s.team[i] = -1; done = true }
-        if (!done) {
-            var slot = slots - 1
-            for (i in slots - 1 downTo 0) if (s.team[i] < 0) slot = i
-            s.team[slot] = ally.ordinal
-        }
-        refresh()
-        return true
-    }
-
     fun canFeed(pet: RpgPet): Boolean {
         val level = state.pets[pet.ordinal]
         return level in 1 until RpgRules.PET_MAX && state.ores[pet.ordinal] >= RpgRules.feedOre(level)
@@ -567,24 +550,15 @@ class RpgEngine(val state: RpgState) {
         return true
     }
 
-    /** Choisit le familier qui suit le héros ; le rechoisir le renvoie au repos. */
-    fun choosePet(pet: RpgPet): Boolean {
-        if (state.pets[pet.ordinal] <= 0) return false
-        state.pet = if (state.pet == pet.ordinal) -1 else pet.ordinal
-        refresh()
-        return true
-    }
-
     /** Dégâts par seconde de toute l'équipe. */
     fun teamDps(): Double {
         val s = state
         // Les pouvoirs qui frappent : second coup, monstre affaibli (le dernier tiers du combat), foudre.
         var total = stats.dps() * (1.0 + min(stats.power(RpgPower.DOUBLE), 0.6)) * (1.0 + stats.power(RpgPower.EXECUTE) * EXECUTE_BELOW) +
             stats.attack * stats.power(RpgPower.STORM) / STORM_EVERY
-        for (i in 0 until s.teamSlots()) {
-            val a = s.team[i]
-            if (a < 0 || s.allies[a] <= 0 || RpgAlly.ALL[a].heals) continue
-            total += stats.attack * RpgAlly.ALL[a].power * RpgRules.allyScale(s.allies[a]) / RpgAlly.ALL[a].interval
+        for (a in RpgAlly.ALL) {
+            if (s.allies[a.ordinal] <= 0 || a.heals) continue
+            total += stats.attack * a.power * RpgRules.allyScale(s.allies[a.ordinal]) / a.interval
         }
         return total
     }
@@ -593,10 +567,9 @@ class RpgEngine(val state: RpgState) {
     private fun healRate(): Double {
         val s = state
         var total = 0.0
-        for (i in 0 until s.teamSlots()) {
-            val a = s.team[i]
-            if (a < 0 || s.allies[a] <= 0 || !RpgAlly.ALL[a].heals) continue
-            total += stats.hp * RpgAlly.ALL[a].power * RpgRules.allyScale(s.allies[a]) / RpgAlly.ALL[a].interval
+        for (a in RpgAlly.ALL) {
+            if (s.allies[a.ordinal] <= 0 || !a.heals) continue
+            total += stats.hp * a.power * RpgRules.allyScale(s.allies[a.ordinal]) / a.interval
         }
         return total
     }
@@ -674,8 +647,8 @@ class RpgEngine(val state: RpgState) {
         s.kills += kills
         s.bossKills += bosses
         s.ore += (kills * RpgRules.ORE_CHANCE).toInt() + bosses * BOSS_ORE
-        // Le familier du monde : donné par le boss de l'étage 10, sinon une chance par boss battu.
-        if (bosses > 0 && s.pets[s.world] == 0 && (s.floor > RpgWorld.STEP || s.random() < 1.0 - Math.pow(1.0 - RpgRules.PET_CHANCE, bosses.toDouble())))
+        // Le familier du monde : donné à coup sûr à partir d'un certain étage, sinon une chance par boss battu.
+        if (bosses > 0 && s.pets[s.world] == 0 && (s.floor > RpgRules.PET_FLOOR || s.random() < 1.0 - Math.pow(1.0 - RpgRules.PET_CHANCE, bosses.toDouble())))
             findPet(s.world)
         // Le butin : les premières pièces sont vraiment tirées, le reste est compté comme démonté.
         var kept = 0; var best = -1

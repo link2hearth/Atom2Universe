@@ -5,6 +5,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEvents
 import com.Atom2Universe.app.crypto.rpg.engine.RpgFeat
 import com.Atom2Universe.app.crypto.rpg.engine.RpgFoe
+import com.Atom2Universe.app.crypto.rpg.engine.RpgPet
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPower
 import com.Atom2Universe.app.crypto.rpg.engine.RpgReport
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
@@ -15,17 +16,21 @@ import com.Atom2Universe.app.games.pixel.PxSprite
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-/** Les nombres courts de l'idle RPG : 950, 1,2k, 34M… Les suffixes et la virgule viennent des textes de l'appli. */
+/** Les nombres courts de l'idle RPG : 950, 1,2k, 34M… puis aa, ab… Les suffixes et la virgule viennent des textes de l'appli. */
 class RpgFormat(private val suffixes: Array<String>, private val decimal: Char) {
     fun short(value: Double): String {
         if (value < 1000.0) return value.toLong().coerceAtLeast(0L).toString()
         var v = value; var k = -1
-        while (v >= 1000.0 && k < suffixes.size - 1) { v /= 1000.0; k++ }
-        if (v >= 1000.0) return "%.1e".format(value).replace('.', decimal)
-        if (v >= 100.0) return v.toInt().toString() + suffixes[k]
+        while (v >= 1000.0) { v /= 1000.0; k++ }
+        // Après les suffixes nommés, des lettres : aa, ab, ac… (de quoi dépasser tout ce que le jeu peut compter).
+        val suffix = if (k < suffixes.size) suffixes[k] else {
+            val n = (k - suffixes.size).coerceAtMost(26 * 26 - 1)
+            "" + ('a' + n / 26) + ('a' + n % 26)
+        }
+        if (v >= 100.0) return v.toInt().toString() + suffix
         val tenths = (v * 10.0).toInt()
-        return if (tenths % 10 == 0 || v >= 10.0) (tenths / 10).toString() + suffixes[k]
-        else (tenths / 10).toString() + decimal + (tenths % 10) + suffixes[k]
+        return if (tenths % 10 == 0 || v >= 10.0) (tenths / 10).toString() + suffix
+        else (tenths / 10).toString() + decimal + (tenths % 10) + suffix
     }
 
     fun short(value: Int): String = short(value.toDouble())
@@ -76,20 +81,33 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         layout()
     }
 
-    /** Le héros se décale vers la droite quand son équipe grandit : compagnons et familier marchent derrière lui. */
+    /** Où se tient chaque compagnon et chaque familier (le milieu de ses pieds), dans l'ordre de leurs listes. */
+    private val allyX = IntArray(RpgAlly.ALL.size)
+    private val petX = IntArray(RpgPet.ALL.size)
+
+    /**
+     * Le héros se bat un peu avant le milieu de la bande, et son équipe se répartit derrière lui sur toute la
+     * place libre : ceux qui frappent au contact près de lui, les tireurs et la prêtresse plus loin. Les familiers
+     * qui trottent se glissent entre deux compagnons, ceux qui volent planent au-dessus des premiers rangs.
+     */
     private fun layout() {
         val st = engine.state
-        var n = 0
-        for (i in 0 until st.teamSlots()) if (st.team[i] >= 0) n++
-        val behind = 14 + n * ALLY_GAP + if (st.pet >= 0) 20 else 0
-        heroX = maxOf((w * 0.27f).roundToInt().coerceIn(34, 110), behind + 12)
-    }
-
-    /** Où se tient le compagnon de la place [slot] (le milieu de ses pieds). */
-    private fun slotX(slot: Int): Int {
-        var n = 0
-        for (i in 0 until slot) if (engine.state.team[i] >= 0) n++
-        return heroX - 21 - n * ALLY_GAP
+        heroX = (w * 0.46f).roundToInt().coerceIn(40, maxOf(40, w - 80))
+        val front = heroX - 24
+        val room = (front - 12).coerceAtLeast(16)
+        var allies = 0; var walkers = 0
+        for (a in st.allies) if (a > 0) allies++
+        for (p in st.pets.indices) if (st.pets[p] > 0 && RpgArt.PET_LIFT[p] == 0) walkers++
+        val gap = if (allies == 0) 0 else minOf(MAX_GAP, room / allies)
+        var i = 0
+        for (a in LINE) if (st.allies[a] > 0) { allyX[a] = front - i * gap; i++ }
+        val petGap = if (walkers == 0) 0 else minOf(MAX_GAP, room / walkers)
+        var walking = 0; var flying = 0
+        for (p in st.pets.indices) {
+            if (st.pets[p] <= 0) continue
+            if (RpgArt.PET_LIFT[p] > 0) { petX[p] = front - 6 - flying * 26; flying++ }
+            else { petX[p] = front - maxOf(petGap, 14) / 2 - walking * petGap; walking++ }
+        }
     }
 
     /** À rappeler quand le sac ou l'équipement a changé hors de la bande (fiches). */
@@ -184,9 +202,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             }
             RpgEvents.WORLD_OPEN -> { newWorld = true; flashColor = PxPal.YELLOW; flashLife = 2f }
             RpgEvents.ALLY_HIT -> {
-                val slot = e.flag[i]
-                val ally = engine.state.team[slot]
-                val x = slotX(slot) + 10f
+                val ally = e.flag[i]
+                val slot = ally % 3
+                val x = allyX[ally] + 10f
                 // La flèche ou le sort part du compagnon ; le voleur, lui, frappe au contact.
                 if (ally == RpgAlly.ARCHER.ordinal) fly(art.sprite("arrow"), x, ground - 18f, foeMid, foeTop + 8f, .12f, 0f)
                 else if (ally == RpgAlly.MAGE.ordinal) fly(art.sprite("fireball", 2), x, ground - 30f, foeMid, foeTop + 8f, .2f, 0f)
@@ -279,32 +297,32 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         report?.let { summary(s, it) }
     }
 
-    /** Les compagnons derrière le héros, puis le familier qui ferme la marche. */
+    /** Toute l'équipe derrière le héros : les compagnons recrutés, puis les familiers trouvés. */
     private fun team(s: PxScreen, phase: RpgEngine.Phase) {
         val st = engine.state
         val walking = phase == RpgEngine.Phase.WALK
         val step = (time * 8f).toInt() and 3
-        var n = 0
-        for (i in 0 until st.teamSlots()) {
-            val a = st.team[i]
-            if (a < 0) continue
+        // Du fond vers le héros : le plus proche se dessine en dernier, par-dessus.
+        for (k in LINE.indices.reversed()) {
+            val a = LINE[k]
+            if (st.allies[a] <= 0) continue
             val frames = art.ally(a)
-            val acting = phase == RpgEngine.Phase.FIGHT && engine.sinceAlly[i] < .22f
-            val sp = if (acting) frames[2] else if (walking && step >= 2) frames[1] else frames[0]
-            var x = heroX - 21 - n * ALLY_GAP
-            if (acting && a == RpgAlly.THIEF.ordinal) x += 5
+            val acting = phase == RpgEngine.Phase.FIGHT && engine.sinceAlly[a] < .22f
+            val sp = if (acting) frames[2] else if (walking && (step + k) and 3 >= 2) frames[1] else frames[0]
+            var x = allyX[a]
+            if (acting && RpgAlly.ALL[a].melee) x += 5
             // Un compagnon en robe n'a qu'une image de marche : il se dandine.
-            val bob = if (walking && frames[0] === frames[1] && step and 1 == 1) 1 else 0
+            val bob = if (walking && frames[0] === frames[1] && (step + k) and 1 == 1) 1 else 0
             s.shade(x - 7, ground + 1, 14, 2, PxPal.MAROON, 2)
             s.blit(sp, x - frames[0].w / 2, ground + 1 - sp.h - bob)
-            n++
         }
-        if (st.pet >= 0 && st.pets[st.pet] > 0) {
-            val frames = art.pet(st.pet)
-            val lift = RpgArt.PET_LIFT[st.pet]
-            val sp = frames[if ((time * 4f).toInt() and 1 == 0) 0 else 1]
-            val x = heroX - 21 - n * ALLY_GAP + 1
-            val up = if (lift > 0) lift + (sin(time * 4f) * 2f).roundToInt() else if (walking && step and 1 == 1) 1 else 0
+        for (p in st.pets.indices) {
+            if (st.pets[p] <= 0) continue
+            val frames = art.pet(p)
+            val lift = RpgArt.PET_LIFT[p]
+            val sp = frames[if ((time * 4f).toInt() + p and 1 == 0) 0 else 1]
+            val x = petX[p]
+            val up = if (lift > 0) lift + (sin(time * 4f + p) * 2f).roundToInt() else if (walking && (step + p) and 1 == 1) 1 else 0
             if (lift == 0) s.shade(x - 6, ground + 1, 12, 2, PxPal.MAROON, 2)
             s.blit(sp, x - sp.w / 2, ground + 1 - sp.h - up)
         }
@@ -443,8 +461,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         const val MAP = 2
         const val TEAM = 3
         const val FEATS = 4
-        /** Écart entre deux membres de l'équipe, en pixels du jeu. */
-        private const val ALLY_GAP = 19
+        /** Écart le plus large entre deux membres de l'équipe, en pixels du jeu ; ils se serrent si la bande est étroite. */
+        private const val MAX_GAP = 30
+        /** Les compagnons du plus proche du héros au plus éloigné : ceux qui frappent au contact, puis les autres. */
+        private val LINE = intArrayOf(RpgAlly.SQUIRE.ordinal, RpgAlly.BERSERKER.ordinal, RpgAlly.THIEF.ordinal,
+            RpgAlly.ARCHER.ordinal, RpgAlly.MAGE.ordinal, RpgAlly.PRIEST.ordinal)
         private const val SPEED = 80f
         private val WALK = intArrayOf(1, 2, 3, 2)
     }

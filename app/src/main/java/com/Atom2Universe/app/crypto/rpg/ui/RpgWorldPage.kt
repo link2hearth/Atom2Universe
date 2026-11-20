@@ -99,7 +99,7 @@ internal class RpgWorldView(context: Context, private val ui: RpgUi, private val
 /**
  * La carte des mondes : une tuile par monde, son paysage au-dessus, son nom, l'étage atteint et son minerai
  * dessous. Toucher un monde ouvert y envoie le héros et referme le panneau ([close]) ; un monde fermé montre
- * ce qui l'ouvre (le boss de l'étage 10 du précédent).
+ * ce qui l'ouvre (le boss de l'étage 100 du précédent).
  */
 internal class RpgWorldPage(private val ui: RpgUi, private val engine: RpgEngine, private val onChanged: () -> Unit,
                             private val close: () -> Unit) : RpgPage {
@@ -130,7 +130,7 @@ internal class RpgWorldPage(private val ui: RpgUi, private val engine: RpgEngine
         caption.addView(ui.label(14f, if (open) palette.text else palette.secondary, bold = true).apply { text = names[world]; maxLines = 1 })
         caption.addView(ui.label(12f, palette.secondary).apply {
             text = if (open) activity.getString(R.string.rpg_floor, s.floors[world])
-            else activity.getString(R.string.rpg_join2, names[world - 1], activity.getString(R.string.rpg_floor, RpgWorld.STEP))
+            else activity.getString(R.string.rpg_join2, names[world - 1], activity.getString(R.string.rpg_floor, RpgWorld.GATE))
             maxLines = 1
             setPadding(px(8f), 0, px(6f), 0)
         }, LinearLayout.LayoutParams(0, wrap, 1f))

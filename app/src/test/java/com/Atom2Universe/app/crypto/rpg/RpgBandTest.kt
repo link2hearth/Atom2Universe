@@ -120,7 +120,7 @@ class RpgBandTest {
         assertEquals(full - 1, engine.state.bag.size)
 
         // Les onglets passent d'une page à l'autre sans refermer : sur la carte, toucher un monde ouvert y envoie le héros.
-        engine.state.maxFloors[0] = 11
+        engine.state.maxFloors[0] = com.Atom2Universe.app.crypto.rpg.engine.RpgWorld.GATE + 1
         fun tab(window: android.app.Dialog, textRes: Int) = tree(window).first { it.contentDescription == activity.getString(textRes) && it.hasOnClickListeners() }
         tab(second, R.string.rpg_worlds_title).performClick()
         fun clickRow(window: android.app.Dialog, text: String) {
@@ -142,7 +142,7 @@ class RpgBandTest {
         assertTrue(!map.isShowing)
         engine.travel(1)
 
-        // La taverne, à gauche de la carte : recruter l'archère, puis nourrir un familier.
+        // La taverne, à gauche de la carte : recruter l'écuyer de la Prairie, puis nourrir un familier.
         engine.state.gold = 1e9; engine.state.ores[1] = 100; engine.state.ores[0] = 100
         engine.state.pets[0] = 1
         band.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 1000f, 20f, 0))
@@ -152,11 +152,8 @@ class RpgBandTest {
             .first { it.text.toString() == activity.getString(textRes) && it.alpha == 1f }
         tavernButton(R.string.rpg_recruit).performClick()
         assertEquals(1, engine.state.allies[0])
-        assertEquals(0, engine.state.team[0])
         tavernButton(R.string.rpg_feed).performClick()
         assertEquals(2, engine.state.pets[0])
-        tavernButton(R.string.rpg_follow).performClick()
-        assertEquals(0, engine.state.pet)
         // Les succès : le héros a un compagnon et un familier, le palier se prend et paie des neutrinos.
         val wallet = com.Atom2Universe.app.crypto.clicker.NeutrinoRepository(activity)
         val balance = wallet.getBalance()

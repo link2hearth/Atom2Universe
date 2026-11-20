@@ -174,10 +174,10 @@ class RpgArt(source: String) {
         private val ACCENT_TINTED = setOf("wasp", "shroom")
 
         /** Les compagnons, dans l'ordre de RpgAlly, et les familiers, dans l'ordre de RpgPet (un par monde). */
-        val ALLY_NAMES = arrayOf("archer", "mage", "priest", "thief")
+        val ALLY_NAMES = arrayOf("squire", "archer", "mage", "priest", "thief", "berserker")
         val PET_NAMES = arrayOf("slimelet", "fox", "bat", "scarab", "penguin", "dragonet")
-        /** À quelle hauteur vole chaque familier ; 0 : il trotte. */
-        val PET_LIFT = intArrayOf(0, 0, 18, 0, 0, 18)
+        /** À quelle hauteur vole chaque familier (au-dessus des têtes) ; 0 : il trotte. */
+        val PET_LIFT = intArrayOf(0, 0, 36, 0, 0, 36)
 
         /** La matière de chaque modèle de pièce : cuir, fer, acier, acier poli, écaille de dragon. */
         val MATERIAL = arrayOf("brown", "stone", "steel", "white", "void")

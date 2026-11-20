@@ -17,7 +17,13 @@ object RpgRules {
     const val REWARD_GROWTH = 1.10
     /** Vie, attaque et défense gagnées par niveau du héros. */
     const val LEVEL_GROWTH = 1.03
-    const val XP_CURVE = 1.14
+    /**
+     * Coût d'un niveau du héros : il grimpe vite jusqu'au niveau [XP_KNEE] (le début file, puis le mur arrive),
+     * ensuite au rythme [XP_CURVE], réglé pour que les étages tombent à peu près à cadence régulière.
+     */
+    const val XP_EARLY = 1.38
+    const val XP_KNEE = 31
+    const val XP_CURVE = 1.066
 
     const val HERO_HP = 80.0
     const val HERO_ATK = 8.0
@@ -40,16 +46,16 @@ object RpgRules {
     const val FORGE_SAFE = 5
     const val PITY_STEP = 10
 
-    const val TEAM_SLOTS = 2
-    /** Le monde dont l'ouverture donne la seconde place de compagnon. */
-    const val SECOND_SLOT_WORLD = 3
     /** Force gagnée par un compagnon à chaque niveau. */
     const val ALLY_STEP = 0.06
-    /** Le voleur dans l'équipe : bonus d'or en points de pourcentage, plus un par niveau. */
+    /** Le voleur recruté : bonus d'or en points de pourcentage, plus un par niveau. */
     const val THIEF_GOLD = 15.0
-    const val PET_MAX = 25
-    /** Chance qu'un boss lâche le familier de son monde ; celui de l'étage 10 le donne à coup sûr. */
-    const val PET_CHANCE = 0.2
+    const val PET_MAX = 50
+    /** Chance qu'un boss lâche le familier de son monde ; à partir de l'étage [PET_FLOOR] il le donne à coup sûr. */
+    const val PET_CHANCE = 0.02
+    const val PET_FLOOR = 50
+    /** Un compagnon se paie au prix de l'étage [RECRUIT_FLOOR] de son monde. */
+    const val RECRUIT_FLOOR = 20
 
     const val OFFLINE_CAP = 12 * 3600L
     const val OFFLINE_RATE = 0.6
@@ -76,7 +82,7 @@ object RpgRules {
 
     fun goldFor(floor: Int, foe: RpgFoe): Double = 4.0 * REWARD_GROWTH.pow(floor - 1) * if (foe.boss) 8.0 else foe.hp
     fun xpFor(floor: Int, foe: RpgFoe): Double = 5.0 * REWARD_GROWTH.pow(floor - 1) * if (foe.boss) 5.0 else foe.hp
-    fun xpToNext(level: Int): Double = 30.0 * XP_CURVE.pow(level - 1)
+    fun xpToNext(level: Int): Double = 30.0 * XP_EARLY.pow(min(level, XP_KNEE) - 1) * XP_CURVE.pow(max(level - XP_KNEE, 0))
 
     /** Calcule les stats du héros ; [with] remplace la pièce portée au même emplacement (pour comparer). */
     fun stats(s: RpgState, out: RpgStats, with: RpgItem? = null): RpgStats {
@@ -101,17 +107,17 @@ object RpgRules {
                 }
             }
         }
-        // Le familier qui suit le héros, puis le voleur s'il est de l'équipe.
-        if (s.pet >= 0 && s.pets[s.pet] > 0) {
-            val pet = RpgPet.ALL[s.pet]
-            val v = petBonus(pet, s.pets[s.pet])
+        // Tous les familiers trouvés, puis le voleur s'il est recruté.
+        for (pet in RpgPet.ALL) {
+            if (s.pets[pet.ordinal] <= 0) continue
+            val v = petBonus(pet, s.pets[pet.ordinal])
             when (pet.stat) {
                 RpgStat.ATTACK -> pAtk += v; RpgStat.HEALTH -> pHp += v; RpgStat.DEFENSE -> pDef += v
                 RpgStat.SPEED -> pSpeed += v; RpgStat.CRIT -> pCrit += v; RpgStat.CRIT_DAMAGE -> pCritDamage += v
                 RpgStat.LIFESTEAL -> pSteal += v; RpgStat.FIND -> pFind += v; RpgStat.GOLD -> pGold += v
             }
         }
-        if (s.inTeam(RpgAlly.THIEF.ordinal)) pGold += THIEF_GOLD + s.allies[RpgAlly.THIEF.ordinal]
+        if (s.allies[RpgAlly.THIEF.ordinal] > 0) pGold += THIEF_GOLD + s.allies[RpgAlly.THIEF.ordinal]
         val lv = LEVEL_GROWTH.pow(s.level - 1)
         out.hp = hp * lv * (1.0 + pHp / 100.0)
         out.attack = atk * lv * (1.0 + pAtk / 100.0)
@@ -128,8 +134,8 @@ object RpgRules {
 
     // ── Butin ─────────────────────────────────────────────────────────────────────────────────
 
-    /** Les belles raretés s'ouvrent avec les étages : la première Épique reste un événement. */
-    fun maxRarity(floor: Int): Int = when { floor < 3 -> 1; floor < 6 -> 2; floor < 12 -> 3; floor < 20 -> 4; else -> 5 }
+    /** Les belles raretés s'ouvrent avec les étages : Rare à l'étage 5, Épique au 20, Légendaire au 45 ; la Mythique attend le deuxième monde. */
+    fun maxRarity(floor: Int): Int = when { floor < 5 -> 1; floor < 20 -> 2; floor < 45 -> 3; floor <= RpgWorld.GATE -> 4; else -> 5 }
 
     fun dropChance(find: Double): Double = min(0.6, DROP_CHANCE * (1.0 + find))
 
@@ -159,7 +165,7 @@ object RpgRules {
             // Arrondi au dixième : ce qui s'affiche est exactement ce qui compte.
             values[i] = rollBonus(s, stat)
         }
-        val model = ((floor - 1) / 6 + rarity.ordinal / 2).coerceIn(0, MODELS - 1)
+        val model = ((floor - 1) / 30 + rarity.ordinal / 2).coerceIn(0, MODELS - 1)
         val power = if (rarity.ordinal >= RpgRarity.LEGENDARY.ordinal) s.randomInt(RpgPower.ALL.size) else -1
         return RpgItem(s.nextId++, slot, rarity, floor, model, stats, values, world = world, power = power)
     }
@@ -171,17 +177,18 @@ object RpgRules {
 
     fun allyScale(level: Int): Double = 1.0 + ALLY_STEP * (level - 1)
 
-    /** Prix d'un compagnon : une soixantaine de monstres du monde qui le fait venir. */
-    fun recruitGold(ally: RpgAlly): Double = 60.0 * goldFor(ally.world * RpgWorld.STEP + 1, RpgFoe.SLIME)
-    fun recruitOre(ally: RpgAlly): Int = 15
+    /** Prix d'un compagnon : une soixantaine de monstres de l'étage [RECRUIT_FLOOR] de son monde. */
+    fun recruitGold(ally: RpgAlly): Double = 60.0 * goldFor(ally.world * RpgWorld.STEP + RECRUIT_FLOOR, RpgFoe.SLIME)
+    fun recruitOre(ally: RpgAlly): Int = 40
     /** Faire passer un compagnon du niveau [level] au suivant. */
     fun trainGold(ally: RpgAlly, level: Int): Double = recruitGold(ally) * 0.5 * 1.35.pow(level - 1)
-    fun trainOre(level: Int): Int = 3 + level
+    /** Le minerai de son monde : de plus en plus à chaque niveau, c'est lui qui renvoie le héros dans les anciens mondes. */
+    fun trainOre(level: Int): Int = 10 + 4 * level
 
     /** Bonus d'un familier, en points de pourcentage. */
     fun petBonus(pet: RpgPet, level: Int): Double = pet.base + pet.step * (level - 1)
     /** Minerai de son monde pour le nourrir du niveau [level] au suivant. */
-    fun feedOre(level: Int): Int = 8 + 4 * level
+    fun feedOre(level: Int): Int = 15 * level
 
     // ── Forge ─────────────────────────────────────────────────────────────────────────────────
 

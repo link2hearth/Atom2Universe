@@ -2,7 +2,7 @@ package com.Atom2Universe.app.crypto.rpg.engine
 
 /** La sauvegarde : un texte d'une ligne par valeur, une ligne par pièce. Illisible ou d'une autre version : partie neuve. */
 object RpgCodec {
-    private const val VERSION = 2
+    private const val VERSION = 3
 
     fun write(s: RpgState): String = buildString {
         line("v", VERSION)
@@ -13,8 +13,7 @@ object RpgCodec {
         line("maxFloors", s.maxFloors.joinToString(",")); line("farms", s.farms.joinToString(","))
         line("pushings", s.pushings.joinToString(",") { if (it) "1" else "0" })
         line("ores", s.ores.joinToString(","))
-        line("allies", s.allies.joinToString(",")); line("team", s.team.joinToString(","))
-        line("pets", s.pets.joinToString(",")); line("pet", s.pet)
+        line("allies", s.allies.joinToString(",")); line("pets", s.pets.joinToString(","))
         line("auto", s.autoDismantle)
         line("bossKills", s.bossKills); line("fusions", s.fusions); line("bestForge", s.bestForge); line("bestRarity", s.bestRarity)
         line("feats", s.feats.joinToString(",")); line("newFloors", s.newFloors)
@@ -54,8 +53,7 @@ object RpgCodec {
                 "maxFloors" -> ints(v, s.maxFloors, 1, Int.MAX_VALUE); "farms" -> ints(v, s.farms, 0, Int.MAX_VALUE)
                 "pushings" -> v.split(',').forEachIndexed { i, x -> if (i < s.pushings.size) s.pushings[i] = x == "1" }
                 "ores" -> ints(v, s.ores, 0, Int.MAX_VALUE)
-                "allies" -> ints(v, s.allies, 0, Int.MAX_VALUE); "team" -> ints(v, s.team, -1, RpgAlly.ALL.size - 1)
-                "pets" -> ints(v, s.pets, 0, RpgRules.PET_MAX); "pet" -> s.pet = v.toInt().coerceIn(-1, RpgPet.ALL.size - 1)
+                "allies" -> ints(v, s.allies, 0, Int.MAX_VALUE); "pets" -> ints(v, s.pets, 0, RpgRules.PET_MAX)
                 "auto" -> s.autoDismantle = v.toInt()
                 "bossKills" -> s.bossKills = v.toLong().coerceAtLeast(0L); "fusions" -> s.fusions = v.toInt().coerceAtLeast(0)
                 "bestForge" -> s.bestForge = v.toInt().coerceAtLeast(0)

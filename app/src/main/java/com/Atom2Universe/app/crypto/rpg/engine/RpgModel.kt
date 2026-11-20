@@ -75,16 +75,19 @@ enum class RpgPower(val value: Double) {
 }
 
 /**
- * Les mondes où le héros peut partir. Chacun garde son étage, a son minerai, ses monstres et son décor.
- * Un monde commence là où le précédent en est à son étage [STEP] : c'est en battant ce boss qu'on l'ouvre.
+ * Les mondes où le héros peut partir. Chacun garde son étage, a son minerai, ses monstres, son décor, son
+ * compagnon et son familier. Le boss de l'étage [GATE] d'un monde ouvre le suivant, qui commence là où le
+ * précédent en est à son étage [STEP] : ses premiers étages sont une promenade, puis le mur revient.
  */
 enum class RpgWorld {
     PRAIRIE, FOREST, CAVE, DESERT, ICE, VOLCANO;
 
     companion object {
         val ALL = entries.toTypedArray()
-        /** Écart de difficulté entre deux mondes, en étages ; c'est aussi l'étage du boss qui ouvre le suivant. */
-        const val STEP = 10
+        /** L'étage dont le boss ouvre le monde suivant. */
+        const val GATE = 100
+        /** Écart de difficulté entre deux mondes, en étages. */
+        const val STEP = 90
     }
 }
 
@@ -103,30 +106,34 @@ enum class RpgFoe(val hp: Double, val atk: Double, val interval: Float, val boss
 }
 
 /**
- * Les compagnons, recrutés à la taverne. Ils se battent derrière le héros et ne tombent jamais : les monstres
- * ne visent que lui. [world] : le monde qu'il faut avoir ouvert pour le recruter (on le paie avec son minerai) ;
- * [interval] : secondes entre deux actions ; [power] : part de l'attaque du héros par coup, ou de sa vie par soin.
+ * Les compagnons, recrutés à la taverne : un par monde, dans l'ordre de [RpgWorld]. Tous ceux qu'on a recrutés
+ * se battent derrière le héros et ne tombent jamais : les monstres ne visent que lui. [world] : le monde qu'il
+ * faut avoir ouvert pour le recruter (on le paie avec son minerai) ; [interval] : secondes entre deux actions ;
+ * [power] : part de l'attaque du héros par coup, ou de sa vie par soin ; [melee] : il frappe au contact.
  */
-enum class RpgAlly(val world: Int, val interval: Float, val power: Double, val heals: Boolean = false) {
+enum class RpgAlly(val world: Int, val interval: Float, val power: Double, val heals: Boolean = false, val melee: Boolean = false) {
+    SQUIRE(0, 1.2f, 0.25, melee = true),
     ARCHER(1, 0.8f, 0.30),
     MAGE(2, 2.5f, 1.0),
     PRIEST(3, 3.0f, 0.06, heals = true),
-    THIEF(4, 0.6f, 0.20);
+    THIEF(4, 0.6f, 0.20, melee = true),
+    BERSERKER(5, 1.8f, 0.90, melee = true);
 
     companion object { val ALL = entries.toTypedArray() }
 }
 
 /**
- * Les familiers : un par monde, dans l'ordre de [RpgWorld], lâché par le boss de ce monde. Celui qui suit le
- * héros lui donne un bonus : [base] points de pourcentage au niveau 1, [step] de plus par niveau.
+ * Les familiers : un par monde, dans l'ordre de [RpgWorld], lâché par un boss de ce monde. Tous ceux qu'on a
+ * trouvés suivent le héros et lui donnent leur bonus : [base] points de pourcentage au niveau 1, [step] de plus
+ * par niveau.
  */
 enum class RpgPet(val stat: RpgStat, val base: Double, val step: Double) {
-    SLIMELET(RpgStat.GOLD, 6.0, 2.0),
-    FOX(RpgStat.FIND, 6.0, 2.0),
-    BAT(RpgStat.LIFESTEAL, 1.0, 0.3),
-    SCARAB(RpgStat.CRIT, 2.0, 0.5),
-    PENGUIN(RpgStat.HEALTH, 5.0, 1.5),
-    DRAGONET(RpgStat.ATTACK, 5.0, 1.5);
+    SLIMELET(RpgStat.GOLD, 6.0, 1.0),
+    FOX(RpgStat.FIND, 6.0, 1.0),
+    BAT(RpgStat.LIFESTEAL, 1.0, 0.15),
+    SCARAB(RpgStat.CRIT, 2.0, 0.25),
+    PENGUIN(RpgStat.HEALTH, 5.0, 0.75),
+    DRAGONET(RpgStat.ATTACK, 5.0, 0.75);
 
     companion object { val ALL = entries.toTypedArray() }
 }
@@ -195,15 +202,15 @@ class RpgStats {
  * [RARITY] compte en raretés (2 : Rare … 5 : Mythique), [FORGE] en niveaux de forge.
  */
 enum class RpgFeat(vararg val goals: Int) {
-    FLOOR(10, 20, 30, 40, 50, 75, 100, 150),
+    FLOOR(10, 25, 50, 75, 100, 125, 150, 200),
     WORLDS(2, 3, 4, 5, 6),
-    LEVEL(10, 20, 30, 40, 50, 60, 80, 100),
-    KILLS(100, 1_000, 5_000, 20_000, 100_000, 500_000),
+    LEVEL(10, 25, 50, 100, 150, 200, 300, 400),
+    KILLS(100, 1_000, 10_000, 50_000, 200_000, 1_000_000),
     BOSSES(10, 50, 100, 250, 500, 1_000),
     RARITY(2, 3, 4, 5),
     FORGE(3, 5, 8, 10, 12, 15),
     FUSIONS(1, 5, 20, 50),
-    ALLIES(1, 2, 3, 4),
+    ALLIES(1, 2, 3, 4, 5, 6),
     PETS(1, 2, 3, 4, 5, 6);
 
     companion object { val ALL = entries.toTypedArray() }
@@ -236,21 +243,12 @@ class RpgState {
     /** La difficulté réelle d'un étage du monde en cours : les mondes s'empilent de [RpgWorld.STEP] en [RpgWorld.STEP]. */
     fun depth(floor: Int = this.floor): Int = floor + world * RpgWorld.STEP
 
-    /** Un monde s'ouvre quand le boss de l'étage [RpgWorld.STEP] du précédent est tombé. */
-    fun unlocked(w: Int): Boolean = w == 0 || maxFloors[w - 1] > RpgWorld.STEP
-    /** Niveau de chaque compagnon ; 0 : pas encore recruté. */
+    /** Un monde s'ouvre quand le boss de l'étage [RpgWorld.GATE] du précédent est tombé. */
+    fun unlocked(w: Int): Boolean = w == 0 || maxFloors[w - 1] > RpgWorld.GATE
+    /** Niveau de chaque compagnon ; 0 : pas encore recruté. Recruté, il se bat avec le héros. */
     val allies = IntArray(RpgAlly.ALL.size)
-    /** Les compagnons qui se battent avec le héros (numéro dans [RpgAlly], -1 : place vide). */
-    val team = IntArray(RpgRules.TEAM_SLOTS) { -1 }
-    /** Niveau de chaque familier ; 0 : pas encore trouvé. */
+    /** Niveau de chaque familier ; 0 : pas encore trouvé. Trouvé, il suit le héros. */
     val pets = IntArray(RpgPet.ALL.size)
-    /** Le familier qui suit le héros, ou -1. */
-    var pet = -1
-
-    /** Places de compagnon ouvertes : une au départ, la seconde avec le quatrième monde. */
-    fun teamSlots(): Int = if (unlocked(RpgRules.SECOND_SLOT_WORLD)) RpgRules.TEAM_SLOTS else 1
-
-    fun inTeam(ally: Int): Boolean { for (i in 0 until teamSlots()) if (team[i] == ally) return true; return false }
 
     val equipped = arrayOfNulls<RpgItem>(RpgSlot.ALL.size)
     val bag = ArrayList<RpgItem>()

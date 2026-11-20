@@ -14,8 +14,8 @@ import com.Atom2Universe.app.games.pixel.PxSprite
 import java.util.Locale
 
 /**
- * La taverne : les compagnons qu'on recrute, qu'on entraîne et qu'on met dans l'équipe, puis les familiers
- * qu'on nourrit et dont un seul suit le héros. Un compagnon se paie en or et avec le minerai de son monde,
+ * La taverne : les compagnons qu'on recrute et qu'on entraîne, puis les familiers qu'on nourrit. Un de chaque
+ * par monde ; tous ceux qu'on a suivent le héros. Un compagnon se paie en or et avec le minerai de son monde,
  * un familier se nourrit du minerai du sien.
  */
 internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine, private val onChanged: () -> Unit) : RpgPage {
@@ -83,10 +83,8 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
         val s = engine.state
         val allyNames = res.getStringArray(R.array.rpg_allies)
         val roles = res.getStringArray(R.array.rpg_ally_roles)
-        var inTeam = 0
-        for (i in 0 until s.teamSlots()) if (s.team[i] >= 0) inTeam++
         section(activity.getString(R.string.rpg_join2, activity.getString(R.string.rpg_companions),
-            activity.getString(R.string.rpg_bag_count, inTeam, s.teamSlots())))
+            activity.getString(R.string.rpg_bag_count, s.allies.count { it > 0 }, RpgAlly.ALL.size)))
         for (ally in RpgAlly.ALL) {
             val level = s.allies[ally.ordinal]
             val open = s.unlocked(ally.world)
@@ -94,7 +92,7 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
             // Fermé : le monde qui l'ouvre, à la place de ce qu'il fait.
             val subtitle = if (open) roles[ally.ordinal] else worlds[ally.world]
             row(picture, allyNames[ally.ordinal], if (level > 0) activity.getString(R.string.rpg_item_level, level) else null,
-                subtitle, level > 0 && s.inTeam(ally.ordinal), !open) { actions ->
+                subtitle, false, !open) { actions ->
                 if (!open) return@row
                 val ore = art.ore(ally.world)
                 if (level == 0) {
@@ -107,13 +105,13 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
                         ui.price(actions, ore, RpgRules.trainOre(level).toString(), s.ores[ally.world] >= RpgRules.trainOre(level))
                     }
                     button(actions, R.string.rpg_train, false, engine.canTrain(ally)) { if (engine.train(ally)) changed() }
-                    button(actions, R.string.rpg_in_team, s.inTeam(ally.ordinal), true) { if (engine.toggleTeam(ally)) changed() }
                 }
             }
         }
 
         val petNames = res.getStringArray(R.array.rpg_pets)
-        section(activity.getString(R.string.rpg_familiars))
+        section(activity.getString(R.string.rpg_join2, activity.getString(R.string.rpg_familiars),
+            activity.getString(R.string.rpg_bag_count, s.pets.count { it > 0 }, RpgPet.ALL.size)))
         for (pet in RpgPet.ALL) {
             val level = s.pets[pet.ordinal]
             val found = level > 0
@@ -122,11 +120,10 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
             val subtitle = if (found) bonus else activity.getString(R.string.rpg_join2, worlds[pet.ordinal], bonus)
             row(if (found) art.pet(pet.ordinal)[0] else art.sprite("lock", 2), petNames[pet.ordinal],
                 if (found) activity.getString(R.string.rpg_item_level, level) else null, subtitle,
-                found && s.pet == pet.ordinal, !found) { actions ->
+                false, !found) { actions ->
                 if (!found) return@row
                 if (level < RpgRules.PET_MAX) ui.price(actions, art.ore(pet.ordinal), RpgRules.feedOre(level).toString(), s.ores[pet.ordinal] >= RpgRules.feedOre(level))
                 button(actions, R.string.rpg_feed, false, engine.canFeed(pet)) { if (engine.feed(pet)) changed() }
-                button(actions, R.string.rpg_follow, s.pet == pet.ordinal, true) { if (engine.choosePet(pet)) changed() }
             }
         }
     }
