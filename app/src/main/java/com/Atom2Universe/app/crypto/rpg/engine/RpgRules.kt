@@ -42,6 +42,11 @@ object RpgRules {
     const val DROP_CHANCE = 0.14
     const val ORE_CHANCE = 0.35
     const val FORGE_STEP = 0.08
+    /** Le prix de la forge : l'or du premier niveau d'une pièce de l'étage 1, et le minerai par niveau déjà atteint. */
+    const val FORGE_GOLD = 9.0
+    const val FORGE_ORE = 6
+    /** De combien l'or de la forge grimpe d'un niveau au suivant (exposant du niveau visé). */
+    const val FORGE_CURVE = 1.25
     /** Jusqu'à ce niveau la forge réussit toujours. */
     const val FORGE_SAFE = 5
     const val PITY_STEP = 10
@@ -192,11 +197,19 @@ object RpgRules {
 
     // ── Forge ─────────────────────────────────────────────────────────────────────────────────
 
+    /**
+     * L'or d'un niveau de forge. Le minerai porte une bonne part du prix : l'or sert déjà à tout le reste
+     * (recruter, entraîner), et le minerai dormait dans le sac.
+     */
     fun upgradeGold(item: RpgItem): Double =
-        15.0 * ITEM_GROWTH.pow(item.level - 1) * (item.forge + 1.0).pow(1.6) * (1.0 + 0.5 * item.rarity.ordinal)
+        FORGE_GOLD * ITEM_GROWTH.pow(item.level - 1) * (item.forge + 1.0).pow(FORGE_CURVE) * (1.0 + 0.5 * item.rarity.ordinal)
 
-    fun upgradeOre(item: RpgItem): Int = 2 + 2 * item.forge
-    fun upgradeDust(item: RpgItem): Int = if (item.forge < FORGE_SAFE) 0 else 2 * (item.forge - FORGE_SAFE + 1)
+    /** Minerai et poussière pour passer du niveau de forge [forge] au suivant. */
+    fun forgeOre(forge: Int): Int = FORGE_ORE * (1 + forge)
+    fun forgeDust(forge: Int): Int = if (forge < FORGE_SAFE) 0 else 2 * (forge - FORGE_SAFE + 1)
+
+    fun upgradeOre(item: RpgItem): Int = forgeOre(item.forge)
+    fun upgradeDust(item: RpgItem): Int = forgeDust(item.forge)
 
     /** Chance de réussite en pourcentage, garantie comprise. */
     fun upgradeChance(item: RpgItem): Int =
@@ -209,6 +222,13 @@ object RpgRules {
     /** La fusion monte jusqu'à Légendaire ; une Mythique ne vient que d'un boss. */
     fun canFuse(rarity: RpgRarity): Boolean = rarity.ordinal < RpgRarity.LEGENDARY.ordinal
 
-    fun dismantleOre(item: RpgItem): Int = item.rarity.ore + item.forge
-    fun dismantleDust(item: RpgItem): Int = item.rarity.dust
+    /**
+     * Ce que rend une pièce démontée (ou fondue dans une fusion) : le minerai et la poussière de sa rareté, plus
+     * la moitié de ce que ses niveaux de forge ont coûté en minerai et en poussière. L'or de la forge est perdu.
+     */
+    fun dismantleOre(item: RpgItem): Int = item.rarity.ore + forgeRefundOre(item)
+    fun dismantleDust(item: RpgItem): Int = item.rarity.dust + forgeRefundDust(item)
+
+    fun forgeRefundOre(item: RpgItem): Int { var spent = 0; for (f in 0 until item.forge) spent += forgeOre(f); return spent / 2 }
+    fun forgeRefundDust(item: RpgItem): Int { var spent = 0; for (f in 0 until item.forge) spent += forgeDust(f); return spent / 2 }
 }

@@ -433,6 +433,8 @@ class RpgEngine(val state: RpgState) {
         val mates = s.bag.filter { it !== item && it.slot == item.slot && it.rarity == item.rarity }.sortedBy { worth(it) }.take(2)
         val best = (mates + item).maxByOrNull { it.level }!!
         s.dust -= RpgRules.fuseDust(item.rarity)
+        // Les trois pièces fondues rendent la moitié de leur forge, comme au démontage.
+        for (gone in mates + item) { s.ores[gone.world] += RpgRules.forgeRefundOre(gone); s.dust += RpgRules.forgeRefundDust(gone) }
         val made = RpgRules.rollItem(s, best.level, false, 0.0, item.slot, RpgRarity.ALL[item.rarity.ordinal + 1], best.world)
         s.bag[s.bag.indexOf(item)] = made
         s.bag.removeAll(mates)

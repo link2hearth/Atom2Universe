@@ -298,8 +298,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             val x = left.roundToInt()
             if (!flying) s.shade(x + 2, ground + 1, anim.restW - 4, 2, PxPal.MAROON, 2)
             anim.put(s, anim.at(time, fl.fps), x + anim.restW / 2, foot, flash)
+            // Sa vie : sous ses pieds, sur le chemin, à la même hauteur que celle du héros.
             if (phase == RpgEngine.Phase.FIGHT || phase == RpgEngine.Phase.DOWN)
-                bar(s, x + 1, maxOf(HUD, foot - anim.restH - 5), anim.restW - 2, (engine.foeHp / engine.foeMaxHp).toFloat(), PxPal.RED)
+                bar(s, x + 1, ground + BAR, anim.restW - 2, (engine.foeHp / engine.foeMaxHp).toFloat(), PxPal.RED)
         }
         team(s, phase)
         hero(s, phase)
@@ -386,12 +387,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             s.shade(x - 8, ground + 1, 16, 2, PxPal.MAROON, 2)
             anim.put(s, sp, x, ground + 1, flash)
         }
-        if (phase != RpgEngine.Phase.DOWN) bar(s, x - 11, ground - 46, 22, (engine.heroHp / engine.stats.hp).toFloat(), PxPal.GREEN)
-        // Le bouclier du pouvoir Barrière : une bulle autour du héros, et sa jauge sur la barre de vie.
+        if (phase != RpgEngine.Phase.DOWN) bar(s, x - 11, ground + BAR, 22, (engine.heroHp / engine.stats.hp).toFloat(), PxPal.GREEN)
+        // Le bouclier du pouvoir Barrière : une bulle autour du héros, et sa jauge sous la barre de vie.
         if (phase == RpgEngine.Phase.FIGHT && engine.barrier > 0.0) {
             s.ring(x.toFloat(), ground - 19f, 24f, PxPal.CYAN, dotted = (time * 6f).toInt() and 1 == 0)
             val full = engine.stats.hp * engine.stats.power(RpgPower.BARRIER)
-            if (full > 0.0) s.rect(x - 11, ground - 48, (22 * (engine.barrier / full)).toInt().coerceIn(1, 22), 1, PxPal.CYAN)
+            if (full > 0.0) s.rect(x - 11, ground + BAR + 3, (22 * (engine.barrier / full)).toInt().coerceIn(1, 22), 1, PxPal.CYAN)
         }
         if (levelGlow > 0f) {
             val y = ground - 58 - ((1f - levelGlow) * 10f).roundToInt()
@@ -528,8 +529,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val ACT_TIME = .4f
         /** À partir de cette hauteur, un monstre vole : il ondule et n'a pas d'ombre au sol. */
         private const val FLY = 20
-        /** La hauteur de la ligne des compteurs : la barre de vie du monstre, qui se bat dessous, ne monte pas plus haut. */
+        /** La hauteur de la ligne des compteurs : les nombres qui sautent du monstre ne partent pas de plus haut. */
         private const val HUD = 13
+        /** Les barres de vie, sous les pieds : à combien de pixels sous le bord du chemin. */
+        private const val BAR = 5
         /** La largeur de la colonne des boutons, le long du bord droit. */
         private const val COLUMN = 14
     }
