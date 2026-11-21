@@ -11,6 +11,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgPower
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRarity
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
+import com.Atom2Universe.app.crypto.rpg.engine.RpgStat
 import com.Atom2Universe.app.crypto.rpg.engine.RpgState
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import org.junit.Assert.assertEquals
@@ -93,6 +94,14 @@ class RpgEngineTest {
         assertEquals("la forge n'a pas bougé", 5, state.forges[RpgSlot.WEAPON.ordinal])
         assertTrue("le héros frappe plus fort, forge gardée", engine.stats.attack > before)
         assertEquals("rien d'autre de meilleur dans le sac", 0, engine.equipBest())
+        // La note ne regarde pas que le combat : une pièce un peu moins solide mais qui rapporte bien plus est meilleure.
+        val helm = RpgItem(900, RpgSlot.HELMET, RpgRarity.UNCOMMON, 13, 0, intArrayOf(RpgStat.ATTACK.ordinal), doubleArrayOf(1.8))
+        val rich = RpgItem(901, RpgSlot.HELMET, RpgRarity.RARE, 13, 0, intArrayOf(RpgStat.FIND.ordinal, RpgStat.GOLD.ordinal), doubleArrayOf(4.8, 11.4))
+        val poor = RpgItem(902, RpgSlot.HELMET, RpgRarity.UNCOMMON, 13, 0, intArrayOf(RpgStat.GOLD.ordinal), doubleArrayOf(5.0))
+        state.equipped[RpgSlot.HELMET.ordinal] = helm; engine.refresh()
+        assertTrue("l'or et la trouvaille comptent", engine.isBetter(rich))
+        assertTrue("au combat seul elle ne gagne presque rien", engine.statsWith(rich).combat < engine.stats.combat * 1.01)
+        assertTrue("un petit bonus d'or ne vaut pas un bonus d'attaque", !engine.isBetter(poor))
         // Un emplacement vide ne se forge pas ; démonter ne rend que le minerai de la rareté.
         assertEquals(RpgEngine.Forge.REFUSED, engine.upgrade(RpgSlot.RING))
         val ore = state.ore

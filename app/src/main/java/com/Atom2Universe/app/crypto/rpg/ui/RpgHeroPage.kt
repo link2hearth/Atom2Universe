@@ -271,6 +271,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private fun forgeOf(item: RpgItem): Int = engine.state.forges[item.slot.ordinal]
 
     private fun decimal(v: Double, digits: Int = 1): String = String.format(Locale.getDefault(), "%.${digits}f", v)
+    /** Un petit chiffre garde une décimale : entre deux pièces l'écart est souvent de quelques dixièmes. */
+    private fun fine(v: Double): String = if (v < 100.0) decimal(v) else format.short(v)
     private fun percent(fraction: Double): String = activity.getString(R.string.rpg_percent, decimal(fraction * 100.0))
     /** La couleur d'une rareté, assez contrastée pour un texte sur les cadres de la page. */
     private fun rarityInk(item: RpgItem) = KitPalette.ensureContrast(RpgArt.rarityColor(item.rarity.ordinal), palette.raised, 4.5)
@@ -279,7 +281,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private fun figures(st: com.Atom2Universe.app.crypto.rpg.engine.RpgStats) =
         doubleArrayOf(st.power, st.attack, st.hp, st.defense, st.speed, st.crit, st.critDamage, st.lifesteal, st.find, st.gold)
     private fun figureName(i: Int) = if (i == 0) activity.getString(R.string.rpg_power) else statNames[i - 1]
-    private fun figureText(i: Int, v: Double) = when { i <= 3 -> format.short(v); i == 4 -> decimal(v, 2); else -> percent(v) }
+    private fun figureText(i: Int, v: Double) = when { i == 0 || i == 3 -> fine(v); i <= 2 -> format.short(v); i == 4 -> decimal(v, 2); else -> percent(v) }
 
     private var resKey = ""
 
@@ -426,10 +428,10 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         val forge = forgeOf(item)
         val base = item.base(forge)
         val line = ui.row().apply { setPadding(0, px(2f), 0, 0) }
-        line.addView(ui.label(14f, palette.text, bold = true).apply { text = activity.getString(R.string.rpg_stat_line, statNames[item.slot.stat.ordinal], format.short(base)) })
+        line.addView(ui.label(14f, palette.text, bold = true).apply { text = activity.getString(R.string.rpg_stat_line, statNames[item.slot.stat.ordinal], fine(base)) })
         val delta = if (against != null) base - against.base(forge) else 0.0
-        if (delta != 0.0) line.addView(ui.label(14f, if (delta > 0) palette.success else palette.error, bold = true).apply {
-            text = activity.getString(if (delta > 0) R.string.rpg_delta_up else R.string.rpg_delta_down, format.short(kotlin.math.abs(delta)))
+        if (fine(kotlin.math.abs(delta)) != fine(0.0)) line.addView(ui.label(14f, if (delta > 0) palette.success else palette.error, bold = true).apply {
+            text = activity.getString(if (delta > 0) R.string.rpg_delta_up else R.string.rpg_delta_down, fine(kotlin.math.abs(delta)))
             setPadding(px(8f), 0, 0, 0)
         })
         box.addView(line)

@@ -208,7 +208,12 @@ class RpgStats {
     var lifesteal = 0.0
     var find = 0.0
     var gold = 0.0
+    /**
+     * La note d'ensemble : c'est elle qui dit si une pièce est « meilleure ». [combat] n'est que la force au
+     * combat (dégâts, vie, défense) ; [power] y ajoute l'or, la trouvaille, le vol de vie et les pouvoirs.
+     */
     var power = 0.0
+    var combat = 0.0
     /** Force de chaque pouvoir porté (0 : aucun), dans l'ordre de [RpgPower]. */
     val powers = DoubleArray(RpgPower.ALL.size)
 

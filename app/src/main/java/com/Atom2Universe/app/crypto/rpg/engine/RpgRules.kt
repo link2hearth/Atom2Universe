@@ -35,6 +35,14 @@ object RpgRules {
     const val XP_KNEE = 20
     const val XP_CURVE = 1.03
 
+    /**
+     * Ce que pèsent, dans la note d'ensemble du héros ([RpgStats.power]), les stats qui ne sont pas dans la force
+     * de combat : l'or et la trouvaille (exposant), le vol de vie (exposant), chaque pouvoir porté (part en plus).
+     */
+    const val SCORE_ECONOMY = 0.125
+    const val SCORE_LIFESTEAL = 1.5
+    const val SCORE_POWER = 0.03
+
     const val HERO_HP = 80.0
     const val HERO_ATK = 8.0
     const val FOE_HP = 28.0
@@ -198,7 +206,13 @@ object RpgRules {
         out.lifesteal = pSteal / 100.0
         out.find = pFind / 100.0
         out.gold = pGold / 100.0
-        out.power = sqrt(out.dps() * out.hp * (1.0 + out.defense / DEF_SCALE))
+        out.combat = sqrt(out.dps() * out.hp * (1.0 + out.defense / DEF_SCALE))
+        // La note d'ensemble : le combat, puis ce qui ne se voit pas dans un combat mais fait avancer la partie.
+        // Les poids sont réglés pour qu'un bonus moyen de chaque sorte pèse à peu près pareil (environ 1 %).
+        var powers = 0.0
+        for (p in out.powers) powers += p
+        out.power = out.combat * ((1.0 + out.gold) * (1.0 + out.find)).pow(SCORE_ECONOMY) *
+            (1.0 + out.lifesteal).pow(SCORE_LIFESTEAL) * (1.0 + SCORE_POWER * powers)
         return out
     }
 
