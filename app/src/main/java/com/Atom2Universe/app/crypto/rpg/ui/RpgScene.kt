@@ -342,7 +342,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 }
                 // Le coup d'épée laisse une traînée devant le héros (plus haute sur un coup critique), puis l'impact.
                 // Le second habit du héros a déjà sa traînée dans le dessin du coup.
-                if (looks[who].ownTrail) Unit
+                // Celui de derrière ne joue pas son coup (voir [fighter]) : pas de traînée non plus, seulement l'impact.
+                if (looks[who].ownTrail || who != engine.state.lead) Unit
                 else if (flag == RpgEvents.CRIT) burst(art.slashFx("fx_slash_up", engine.state, who), from + 38, ground - 20, .25f)
                 else if (flag != RpgEvents.TAP) burst(art.slashFx("fx_slash", engine.state, who), from + 51, ground - 20, .25f)
                 burst(art.slashFx("fx_hit", engine.state, who), (foeMid + jitter).toInt() - 4, foeHeart + (i * 5) % 7 - 3, .2f)
@@ -661,8 +662,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             val anim: PxAnim; val sp: PxSprite
             when {
                 phase == RpgEngine.Phase.WALK -> { anim = look.run; sp = anim.at(time, 16f) }
-                // Le coup : il se fend, l'épée tendue, puis revient en garde.
-                phase == RpgEngine.Phase.FIGHT && strike < SLASH_TIME -> {
+                // Le coup : il se fend, l'épée tendue, puis revient en garde. Seul celui de devant le joue : derrière,
+                // le grand geste passait à travers l'autre héros. Ses coups comptent toujours, on n'en voit que l'impact.
+                phase == RpgEngine.Phase.FIGHT && strike < SLASH_TIME && who == engine.state.lead -> {
                     // Un nouveau coup commence quand son chrono repart de zéro : on les compte pour alterner les dessins.
                     if (strike < before) strikes[who]++
                     anim = look.slashOf(strikes[who]); sp = anim.frames[1 + (strike / SLASH_TIME * (anim.frames.size - 1)).toInt().coerceAtMost(anim.frames.size - 2)]
