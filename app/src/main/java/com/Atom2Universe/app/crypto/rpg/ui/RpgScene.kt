@@ -52,6 +52,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private var look = art.hero(engine.state)
     private var time = 0f
     private var scroll = 0f
+    /** Le chemin déjà parcouru pendant la marche en cours. */
+    private var walked = 0f
 
     private class Fx { var life = 0f; var span = 1f; var x = 0f; var y = 0f; var vx = 0f; var vy = 0f
         var text = ""; var color = 0; var scale = 1; var sprite: PxSprite? = null; var gravity = 0f }
@@ -161,7 +163,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             teamNews = RpgAlly.ALL.any { engine.canRecruit(it) }
             featNews = RpgFeat.ALL.any { engine.canClaim(it) }
         }
-        if (engine.phase == RpgEngine.Phase.WALK) scroll += dt * SPEED
+        // Le décor et le monstre avancent d'un seul tenant : le monstre est posé sur le chemin, il ne glisse jamais dessus.
+        if (engine.phase == RpgEngine.Phase.WALK) {
+            val done = walkTotal() * walkShare((engine.phaseTime / engine.walkTime()).coerceIn(0f, 1f))
+            scroll += done - walked; walked = done
+        } else if (walked > 0f) { scroll += walkTotal() - walked; walked = 0f }
         consume()
         for (f in fx) if (f.life > 0f) { f.life -= dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += f.gravity * dt }
         for (f in bursts) if (f.t < f.span) f.t += dt
@@ -270,6 +276,16 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** Le bord gauche du monstre au combat. */
     private fun fightX(): Int = heroX + 24
 
+    /** Le chemin d'une marche : du bord droit (monstre hors de la bande) jusqu'au contact. */
+    private fun walkTotal(): Float = (w - fightX() + 12).toFloat()
+
+    /** La part du chemin faite au temps [k] (0 à 1 de la marche) : vitesse constante, puis arrêt en douceur. */
+    private fun walkShare(k: Float): Float {
+        val a = WALK_CRUISE
+        val whole = (1f + a) / 2f
+        return if (k <= a) k / whole else (a + (k - a) - (k - a) * (k - a) / (2f * (1f - a))) / whole
+    }
+
     private fun draw() {
         val s = screen
         scenery.draw(s, engine.state.world, w, h, ground, scroll, time, engine.state.kills)
@@ -283,7 +299,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         when (phase) {
             RpgEngine.Phase.WALK -> {
                 val k = (engine.phaseTime / engine.walkTime()).coerceIn(0f, 1f)
-                left += (1f - k) * (1f - k) * (w - fightX() + 12)
+                left += walkTotal() * (1f - walkShare(k))
             }
             RpgEngine.Phase.FIGHT, RpgEngine.Phase.DOWN -> {
                 if (engine.sinceFoeStrike < .12f) left -= 4f
@@ -588,7 +604,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         /** Les compagnons dans le même ordre : c'est celui où ils se dessinent, du fond vers le héros. */
         private val LINE = intArrayOf(RpgAlly.SQUIRE.ordinal, RpgAlly.THIEF.ordinal, RpgAlly.ARCHER.ordinal,
             RpgAlly.MAGE.ordinal, RpgAlly.PRIEST.ordinal, RpgAlly.BERSERKER.ordinal)
-        private const val SPEED = 80f
+        /** La marche : le décor garde sa vitesse sur ce début de la durée, puis ralentit jusqu'à l'arrêt, en même temps que le monstre arrive. */
+        private const val WALK_CRUISE = .35f
         /** Durée du coup d'épée du héros et de l'action d'un compagnon, en secondes. */
         private const val SLASH_TIME = .34f
         private const val ACT_TIME = .4f

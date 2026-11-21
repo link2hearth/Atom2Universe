@@ -272,8 +272,9 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
                     Prop(arrayOf("prop_fire"), 1500, intArrayOf(480), .35f, 2, 150, fps = 9f, lift = 18),
                     Prop(arrayOf("w0_tree"), 740, intArrayOf(250, 580), .6f, 2, 150),
                     Prop(arrayOf("prop_pine"), 1480, intArrayOf(1160, 400), .6f, 2, 150, lift = 8),
-                    Prop(arrayOf("prop_bush", "prop_bushflower", "prop_tuft", "prop_fence", "prop_bushflower", "prop_tuft"), 900,
-                        intArrayOf(90, 250, 410, 560, 700, 820), 1f, 3, 0, lift = 8)),
+                    // Les gros buissons ne sont plus sur le chemin : ils reculent dans le décor, au pied des arbres.
+                    Prop(arrayOf("prop_bush", "prop_bushflower"), 740, intArrayOf(60, 420), .6f, 2, 150),
+                    Prop(arrayOf("prop_tuft", "prop_fence", "prop_tuft"), 900, intArrayOf(90, 410, 700), 1f, 3, 0, lift = 8)),
                 cycle = true),
             WorldLook(arrayOf(Cast("wolf", flip = true, fps = 9f), Cast("crow", lift = 32, fps = 5f), Cast("merman", fps = 3f),
                 Cast("shroom", flip = true, fps = 8f, tint = shift(.78f, 1.1f, .9f)), Cast("treant", lift = -11, fps = 5f), Cast("ogre", fps = 5f)), "stone",
