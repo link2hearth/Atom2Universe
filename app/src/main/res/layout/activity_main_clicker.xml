@@ -141,13 +141,17 @@
             android:layout_margin="16dp"
             android:visibility="gone" />
 
+        <!-- Le bas du widget laisse libre le coin bas droite de la page, qui l'ouvre et le ferme. -->
         <include
             android:id="@+id/civitai_widget"
             layout="@layout/view_civitai_widget"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|end"
-            android:layout_margin="8dp"
+            android:layout_marginStart="8dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="8dp"
+            android:layout_marginBottom="56dp"
             android:visibility="gone" />
 
         <com.Atom2Universe.app.crypto.FloatingWebWidget
@@ -559,5 +563,17 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- Coin invisible, bas droite : ouvre et ferme le widget des images, quel que soit l'écran affiché -->
+    <View
+        android:id="@+id/image_widget_corner"
+        android:layout_width="48dp"
+        android:layout_height="48dp"
+        android:background="@android:color/transparent"
+        android:clickable="true"
+        android:contentDescription="@string/clicker_image_widget"
+        android:focusable="true"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

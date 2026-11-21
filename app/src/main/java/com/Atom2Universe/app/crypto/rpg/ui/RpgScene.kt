@@ -487,19 +487,23 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             s.rect(x, TOP + 2, 3, 3, if (i < st.wave) PxPal.YELLOW else if (i == st.wave) PxPal.WHITE else PxPal.GREY)
             x += 4
         }
-        val boss = st.wave >= RpgRules.WAVES
-        if (st.pushing || (time * 2f).toInt() and 1 == 0)
-            ink(s, skull, x + 2, TOP + (7 - skull.h) / 2, if (boss && (time * 6f).toInt() and 1 == 0) PxPal.RED else 0)
+        // Le boss, au bout : toujours affiché, sans clignoter. Il est grisé tant que le héros s'entraîne après une défaite.
+        ink(s, skull, x + 2, TOP + (7 - skull.h) / 2, if (st.pushing) 0 else PxPal.GREY)
         // À gauche : l'or, le minerai de chaque monde ouvert, la poussière. La première ligne s'arrête avant l'étage.
         penX = LEFT; penY = TOP; penEnd = edge - climb - SPACE
-        resource(s, art.sprite("coin"), format.short(st.gold), edge)
-        for (k in RpgWorld.ALL.indices) {
-            if (!st.unlocked(k)) continue
-            val rock = art.ore(k)
-            val at = resource(s, rock, format.short(st.ores[k]), edge)
-            if (k == st.world) { oreX = at + rock.w / 2; oreY = penY + 3 }
+        val coin = art.sprite("coin")
+        val coinAt = resource(s, coin, format.short(st.gold), edge)
+        // Or seul : le minerai qui vole va se ranger avec l'or (le détail complet est en haut du panneau).
+        if (goldOnly) { oreX = coinAt + coin.w / 2; oreY = TOP + 3 }
+        else {
+            for (k in RpgWorld.ALL.indices) {
+                if (!st.unlocked(k)) continue
+                val rock = art.ore(k)
+                val at = resource(s, rock, format.short(st.ores[k]), edge)
+                if (k == st.world) { oreX = at + rock.w / 2; oreY = penY + 3 }
+            }
+            resource(s, art.sprite("dust"), format.short(st.dust), edge)
         }
-        resource(s, art.sprite("dust"), format.short(st.dust), edge)
         // En bas à gauche, sur le chemin : le niveau du héros, et l'expérience vers le prochain niveau du monde où
         // il se bat. La jauge s'arrête avant la barre de vie du héros.
         val level = st.level.toString()

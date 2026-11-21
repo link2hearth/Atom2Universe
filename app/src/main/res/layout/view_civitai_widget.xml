@@ -7,7 +7,7 @@
 
     <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
         android:orientation="vertical" android:padding="4dp">
-        <LinearLayout android:layout_width="240dp"
+        <LinearLayout android:layout_width="272dp"
             android:layout_height="wrap_content" android:minHeight="48dp" android:gravity="center_vertical"
             android:paddingHorizontal="2dp" android:orientation="horizontal">
             <TextView android:id="@+id/civitai_sort" android:layout_width="wrap_content"
@@ -29,6 +29,11 @@
                 android:contentDescription="@string/crypto_image_previous" app:srcCompat="@drawable/ic_arrow_back"
                 app:tint="?attr/a2uTextColor" />
             <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+            <androidx.appcompat.widget.AppCompatImageButton android:id="@+id/civitai_favorite"
+                android:layout_width="48dp" android:layout_height="48dp" android:padding="12dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/crypto_image_add_favorite" app:srcCompat="@drawable/ic_star_outline_24"
+                app:tint="?attr/a2uTextColor" />
             <androidx.appcompat.widget.AppCompatImageButton android:id="@+id/civitai_accept"
                 android:layout_width="48dp" android:layout_height="48dp" android:padding="12dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
@@ -36,7 +41,7 @@
                 app:tint="?attr/a2uTextColor" />
             <androidx.appcompat.widget.AppCompatImageButton android:id="@+id/civitai_reject"
                 android:layout_width="48dp" android:layout_height="48dp" android:padding="12dp"
-                android:layout_marginStart="24dp"
+                android:layout_marginStart="8dp"
                 android:background="?attr/selectableItemBackgroundBorderless"
                 android:contentDescription="@string/clicker_civitai_hide" app:srcCompat="@drawable/ic_close"
                 app:tint="#E45858" />

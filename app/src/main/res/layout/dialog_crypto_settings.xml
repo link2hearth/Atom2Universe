@@ -51,63 +51,6 @@
         <com.google.android.flexbox.FlexboxLayout
             android:layout_width="match_parent" android:layout_height="wrap_content"
             app:flexWrap="wrap" app:alignItems="center">
-            <com.google.android.material.chip.ChipGroup
-                android:id="@+id/settings_image_source"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                app:singleSelection="true" app:selectionRequired="true">
-
-                <com.google.android.material.chip.Chip
-                    style="@style/Widget.MaterialComponents.Chip.Choice"
-                    android:id="@+id/source_folder"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/clicker_source_folder" />
-
-                <com.google.android.material.chip.Chip
-                    style="@style/Widget.MaterialComponents.Chip.Choice"
-                    android:id="@+id/source_civitai"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/clicker_site_standard" />
-
-                <com.google.android.material.chip.Chip
-                    style="@style/Widget.MaterialComponents.Chip.Choice"
-                    android:id="@+id/source_red"
-                    android:visibility="gone"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/clicker_site_red" />
-
-                <com.google.android.material.chip.Chip
-                    style="@style/Widget.MaterialComponents.Chip.Choice"
-                    android:id="@+id/source_wallhaven"
-                    android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="@string/clicker_site_wallhaven" />
-            </com.google.android.material.chip.ChipGroup>
-
-            <com.google.android.material.chip.ChipGroup
-                android:id="@+id/settings_civitai_sort"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                app:singleSelection="true" app:selectionRequired="true"
-                android:visibility="gone">
-
-                <com.google.android.material.chip.Chip
-                    style="@style/Widget.MaterialComponents.Chip.Choice"
-                    android:id="@+id/source_recent"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/clicker_source_recent" />
-
-                <com.google.android.material.chip.Chip
-                    style="@style/Widget.MaterialComponents.Chip.Choice"
-                    android:id="@+id/source_week"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/clicker_source_week" />
-            </com.google.android.material.chip.ChipGroup>
-
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/civitai_orientation"
                 style="@style/Widget.MaterialComponents.Button.OutlinedButton"
@@ -129,7 +72,7 @@
                 android:text="@string/civitai_default_destination" />
         </com.google.android.flexbox.FlexboxLayout>
 
-        <LinearLayout android:id="@+id/civitai_transparency_row" android:visibility="gone"
+        <LinearLayout android:id="@+id/civitai_transparency_row"
             android:layout_width="match_parent" android:layout_height="wrap_content"
             android:gravity="center_vertical" android:orientation="horizontal">
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
@@ -210,18 +153,15 @@
         <com.google.android.flexbox.FlexboxLayout
             android:layout_width="match_parent" android:layout_height="wrap_content"
             app:flexWrap="wrap" app:alignItems="center">
-            <com.google.android.material.switchmaterial.SwitchMaterial android:textColor="?attr/a2uTextColor"
-                android:id="@+id/settings_image_center"
+            <com.Atom2Universe.app.util.ImmersiveSpinner
+                android:id="@+id/settings_image_fit"
                 android:layout_width="wrap_content"
-                android:layout_marginEnd="12dp" android:minHeight="48dp"
-                android:layout_height="wrap_content"
-                android:text="@string/crypto_image_center_label" />
-            <com.google.android.material.switchmaterial.SwitchMaterial android:textColor="?attr/a2uTextColor"
-                android:id="@+id/settings_favorites_mode"
-                android:layout_width="wrap_content"
-                android:layout_marginEnd="12dp" android:minHeight="48dp"
-                android:layout_height="wrap_content"
-                android:text="@string/crypto_favorites_mode_label" />
+                android:layout_height="44dp"
+                android:layout_marginVertical="2dp"
+                android:background="?attr/a2uChipBackground"
+                android:paddingHorizontal="6dp"
+                android:popupBackground="?attr/a2uPopupBackground"
+                android:spinnerMode="dropdown" />
         </com.google.android.flexbox.FlexboxLayout>
 
         <View

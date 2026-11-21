@@ -215,6 +215,78 @@ internal class GalleryLibrary(private val app: Context) :
     }
 
     @Synchronized fun setFavorite(photo: Photo, favorite: Boolean) = record(photo) { put("favorite", favorite) }
+
+    // ── Étoile du clicker : une seule liste de favoris, celle de la galerie ───
+    // Une image du cache Civitai est recopiée chez nous (le cache peut la perdre) ; ses copies s'appellent « favorite-… ».
+    private fun privateFile(file: File): File = if (file.parentFile == copies) file else File(copies, "favorite-${file.name}")
+
+    private fun favoriteId(uri: Uri): String =
+        if (uri.scheme == "file") Uri.fromFile(privateFile(File(requireNotNull(uri.path)))).toString() else identity(uri)
+
+    private fun describe(uri: Uri): Pair<String, Long>? = runCatching {
+        resolver.query(uri, arrayOf(Doc.COLUMN_DISPLAY_NAME, Doc.COLUMN_LAST_MODIFIED), null, null)?.use {
+            if (it.moveToFirst()) (it.getString(0) ?: return@use null) to it.getLong(1) else null
+        }
+    }.getOrNull()
+
+    fun isFavorite(uri: Uri): Boolean =
+        rows("SELECT favorite FROM photos WHERE id=? AND trashed=0", favoriteId(uri)) { number("favorite") }.firstOrNull() == 1L
+
+    fun favoriteUris(): List<Uri> = collection(Shelf.FAVORITES).map { it.uri }
+
+    fun favoriteCount(): Int = rows("SELECT COUNT(*) AS n FROM photos WHERE favorite=1 AND trashed=0") { number("n") }.first().toInt()
+
+    /** Met l'image en favori ou l'en retire, et renvoie le nouvel état. */
+    @Synchronized fun toggleFavorite(uri: Uri): Boolean {
+        val id = favoriteId(uri)
+        val known = rows("SELECT favorite, trashed FROM photos WHERE id=?", id) { number("favorite") to number("trashed") }.firstOrNull()
+        if (known != null && known.first == 1L && known.second == 0L) {
+            // La copie privée reste jusqu'au prochain nettoyage : un second appui peut remettre l'étoile.
+            writableDatabase.update("photos", ContentValues().apply { put("favorite", false) }, "id=?", arrayOf(id))
+            return false
+        }
+        if (known != null) {
+            val values = ContentValues().apply { put("favorite", true); put("trashed", 0) }
+            writableDatabase.update("photos", values, "id=?", arrayOf(id))
+            return true
+        }
+        if (uri.scheme == "file") {
+            val source = File(requireNotNull(uri.path))
+            val target = privateFile(source)
+            copies.mkdirs()
+            if (!target.isFile) source.copyTo(target)
+            record(Photo(id, Uri.fromFile(target), target.name, System.currentTimeMillis())) { put("favorite", true) }
+        } else {
+            val (name, modified) = requireNotNull(describe(uri)) { "Image unreadable" }
+            record(Photo(id, uri, name, modified)) { put("favorite", true) }
+        }
+        return true
+    }
+
+    /** Anciens favoris du clicker (liste à part, avant la galerie) : ils rejoignent ceux de la galerie. */
+    @Synchronized fun importFavorites(uris: List<Uri>) {
+        for (uri in uris) {
+            val id = identity(uri)
+            val exists = rows("SELECT id FROM photos WHERE id=?", id) { str("id") }.isNotEmpty()
+            if (exists) {
+                writableDatabase.update("photos", ContentValues().apply { put("favorite", true) }, "id=? AND trashed=0", arrayOf(id))
+            } else {
+                val (name, modified) = describe(uri) ?: continue
+                record(Photo(id, uri, name, modified)) { put("favorite", true) }
+            }
+        }
+    }
+
+    /** Copies de favoris Civitai qui n'en sont plus et que la galerie ne montre pas non plus. */
+    @Synchronized fun purgeFavoriteCopies() {
+        val orphans = rows("SELECT id, uri FROM photos WHERE favorite=0 AND recent=0 AND uri LIKE 'file:%'") { str("id") to str("uri") }
+        for ((id, uri) in orphans) {
+            val file = Uri.parse(uri).path?.let(::File) ?: continue
+            if (file.parentFile != copies || !file.name.startsWith("favorite-")) continue
+            file.delete()
+            writableDatabase.delete("photos", "id=?", arrayOf(id))
+        }
+    }
     @Synchronized fun opened(photo: Photo) = record(photo) { put("recent", System.currentTimeMillis()) }
 
     fun canCreateIn(parent: Uri): Boolean = app.checkUriPermission(parent, android.os.Process.myPid(),

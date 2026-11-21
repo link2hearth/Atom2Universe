@@ -48,7 +48,7 @@ object MainClickerPreferences {
     private const val KEY_COLOR_STACK_WIDGET_ENABLED = "color_stack_widget_enabled"
     private const val KEY_COLOR_STACK_WIDGET_OPACITY_PERCENT = "color_stack_widget_opacity_percent"
     private const val KEY_BANNER_TOGGLE_COLOR_STACK_VISIBLE = "banner_toggle_color_stack_visible"
-    private const val KEY_IMAGE_CENTER_ALIGNED = "image_center_aligned"
+    private const val KEY_IMAGE_FIT = "image_fit"
     private const val KEY_CRYPTO_WIDGET_MINIMAL = "crypto_widget_minimal"
     private const val KEY_CRYPTO_WIDGET_EUR = "crypto_widget_eur"
     private const val KEY_CRYPTO_EURUSD_ENABLED = "crypto_eurusd_enabled"
@@ -81,7 +81,6 @@ object MainClickerPreferences {
     private const val KEY_THE_LINE_WIDGET_OPACITY_PERCENT = "the_line_widget_opacity_percent"
     private const val KEY_BANNER_TOGGLE_THE_LINE_VISIBLE = "banner_toggle_the_line_visible"
     private const val KEY_BANNER_TOGGLE_ORDER = "banner_toggle_order"
-    private const val KEY_FAVORITES_MODE = "favorites_mode"
     private const val KEY_CLICKER_SOUND_ENABLED = "clicker_sound_enabled"
     private const val KEY_SLIDESHOW_REMAINING_MS = "slideshow_remaining_ms"
     private const val KEY_RPG_ENABLED = "rpg_enabled"
@@ -419,11 +418,11 @@ object MainClickerPreferences {
         prefs(context).edit { putInt(KEY_EARTH_FIXED_LOCATION_INDEX, index) }
     }
 
-    fun isImageCenterAligned(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_IMAGE_CENTER_ALIGNED, false)
+    fun getImageFit(context: Context): ImageFit =
+        ImageFit.entries.firstOrNull { it.name == prefs(context).getString(KEY_IMAGE_FIT, null) } ?: ImageFit.BOTTOM
 
-    fun setImageCenterAligned(context: Context, center: Boolean) {
-        prefs(context).edit { putBoolean(KEY_IMAGE_CENTER_ALIGNED, center) }
+    fun setImageFit(context: Context, fit: ImageFit) {
+        prefs(context).edit { putString(KEY_IMAGE_FIT, fit.name) }
     }
 
     fun getSlideshowMinutes(context: Context): Int {
@@ -667,13 +666,6 @@ object MainClickerPreferences {
 
     fun setBannerToggleOrder(context: Context, order: List<String>) {
         prefs(context).edit { putString(KEY_BANNER_TOGGLE_ORDER, order.joinToString(",")) }
-    }
-
-    fun isFavoritesModeEnabled(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_FAVORITES_MODE, false)
-
-    fun setFavoritesModeEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit { putBoolean(KEY_FAVORITES_MODE, enabled) }
     }
 
     // ── Idle RPG « Aventure » ────────────────────────────────────────────────

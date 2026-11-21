@@ -47,6 +47,7 @@ internal enum class ImageOrientation(val shape: Int) {
 
 internal enum class ClickerBackgroundSource(val site: CivitaiSite? = null, val weekly: Boolean = false) {
     FOLDER,
+    FAVORITES,
     RECENT(CivitaiSite.STANDARD),
     WEEK(CivitaiSite.STANDARD, true),
     RED_RECENT(CivitaiSite.RED),
@@ -154,6 +155,11 @@ internal class CivitaiSlideshow(
     var exportFolder: Uri?
         get() = folder(source.site ?: CivitaiSite.STANDARD)
         set(value) { setFolder(source.site ?: CivitaiSite.STANDARD, value) }
+
+    // The image widget stays out of sight until the hidden corner of the page opens it.
+    var widgetOpen: Boolean
+        get() = prefs.getBoolean("widget_open", false)
+        set(value) { prefs.edit { putBoolean("widget_open", value) } }
 
     var transparency: Int
         get() = prefs.getInt("widget_transparency", 0)

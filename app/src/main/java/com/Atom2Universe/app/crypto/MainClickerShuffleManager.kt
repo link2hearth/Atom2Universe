@@ -38,6 +38,9 @@ class MainClickerShuffleManager(
 
     fun imageCount(): Int = imageUris.size
 
+    /** Place dans le tour en cours : (image affichée, nombre d'images), 0 tant qu'aucune n'est affichée. */
+    fun position(): Pair<Int, Int> = (historyPosition + 1) to imageUris.size
+
     fun currentUri(): Uri? {
         if (historyPosition !in history.indices) return null
         val index = history[historyPosition]
@@ -196,17 +199,29 @@ class MainClickerShuffleManager(
         )
     }
 
-    fun loadFromFavorites(uris: List<Uri>) {
+    /** Ordre de lecture des favoris, gardé d'une ouverture à l'autre : l'ordre, ce qui a été vu, et l'image affichée. */
+    data class FavoritesSnapshot(val order: List<String>, val history: List<String>, val current: String?)
+
+    fun favoritesSnapshot() = FavoritesSnapshot(
+        shuffledOrderUris().map { it.toString() }, historyUris().map { it.toString() }, currentUri()?.toString())
+
+    /**
+     * Charge la liste de favoris. Avec [saved], l'ordre et l'historique reviennent tels qu'ils étaient ; les favoris
+     * ajoutés depuis se glissent à la suite dans le désordre, ceux qui n'existent plus disparaissent.
+     */
+    fun loadFromFavorites(uris: List<Uri>, saved: FavoritesSnapshot? = null) {
         imageUris = uris.distinctBy { it.toString() }
         lastFolderUriString = null
-        history = mutableListOf()
-        historyPosition = -1
-        shuffledOrder = mutableListOf()
-        if (imageUris.isNotEmpty()) reshufflePreservingHistory()
+        val index = buildIndexMap()
+        history = saved?.history.orEmpty().mapNotNull { index[it] }.distinct().toMutableList()
+        historyPosition = saved?.current?.let { index[it] }?.let { history.indexOf(it) }?.takeIf { it >= 0 }
+            ?: history.lastIndex
+        shuffledOrder = buildShuffleOrder(history, saved?.order.orEmpty().mapNotNull { index[it] })
     }
 
     suspend fun removeInvalidUri(uri: Uri): Boolean {
-        val folderUriString = lastFolderUriString ?: return false
+        // Sans dossier (liste de favoris), la liste ne vit qu'en mémoire : rien à enregistrer.
+        val folderUriString = lastFolderUriString
         val removedIndex = imageUris.indexOfFirst { it.toString() == uri.toString() }
         if (removedIndex < 0) return false
 
@@ -215,7 +230,7 @@ class MainClickerShuffleManager(
         imageUris = imageUris.filterIndexed { index, _ -> index != removedIndex }
         if (imageUris.isEmpty()) {
             clearState()
-            withContext(Dispatchers.IO) {
+            if (folderUriString != null) withContext(Dispatchers.IO) {
                 repository.replaceFolderData(
                     folderUriString = folderUriString,
                     imageUris = emptyList(),
@@ -231,7 +246,7 @@ class MainClickerShuffleManager(
         restoreHistoryPosition(currentUriString)
         reshufflePreservingHistory()
 
-        persistFolderData(folderUriString)
+        if (folderUriString != null) persistFolderData(folderUriString)
 
         return true
     }

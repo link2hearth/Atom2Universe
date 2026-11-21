@@ -165,17 +165,6 @@ class MainClickerRepository private constructor(
         }
     }
 
-    suspend fun addFavorite(uri: Uri) {
-        dao.insertFavorite(MainClickerFavoriteEntity(uri.toString()))
-    }
-
-    suspend fun removeFavorite(uri: Uri) {
-        dao.deleteFavorite(uri.toString())
-    }
-
-    suspend fun isFavorite(uri: Uri): Boolean =
-        dao.isFavorite(uri.toString()) > 0
-
     suspend fun getAllFavoriteUris(): List<Uri> =
         dao.getAllFavorites().map { Uri.parse(it.uriString) }
 

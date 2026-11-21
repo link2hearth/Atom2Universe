@@ -79,6 +79,7 @@ import com.Atom2Universe.app.crypto.clicker.ClickerGameState
 import com.Atom2Universe.app.crypto.clicker.ClickerViewModel
 import com.Atom2Universe.app.crypto.clicker.NeutrinoRewards
 import androidx.core.content.edit
+import androidx.core.view.doOnLayout
 import androidx.core.view.isVisible
 
 class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemBarsPreferenceOwner {
@@ -118,15 +119,13 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
     private val shuffleManager by lazy { MainClickerShuffleManager(backgroundRepository) }
 
     private val civitai by lazy { CivitaiSlideshow(applicationContext, httpClient) }
-    private var refreshSettingsSources: (() -> Unit)? = null
     private val redVisibilityListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key == CivitaiSlideshow.RED_VISIBLE) {
             if (syncBackgroundSource() && clickerInForeground) reloadBackground(force = false)
-            refreshSettingsSources?.invoke()
         }
     }
     private var backgroundSource = ClickerBackgroundSource.FOLDER
-    private val usingCivitai get() = backgroundSource != ClickerBackgroundSource.FOLDER
+    private val usingCivitai get() = backgroundSource.site != null
     private var backgroundReloadJob: Job? = null
     private var civitaiImageJob: Job? = null
     private var civitaiBatchJob: Job? = null
@@ -420,45 +419,11 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
     private var lastReloadReason: MainClickerShuffleManager.ReloadReason = MainClickerShuffleManager.ReloadReason.NO_FOLDER
     private var backgroundRequestToken = 0
     private var displayedBackgroundUri: Uri? = null
-    private var imageOptionsUpdate: ((Uri?) -> Unit)? = null
     private var backgroundDisplayEnabled = true
     private var keepScreenOnEnabled = false
     private var widgetOpacityPercent = 100
     private var statusBarVisible = false
     private var navBarVisible = false
-    private var favoritesMode = false
-
-    private val gestureDetector by lazy {
-        GestureDetector(this, object : GestureDetector.SimpleOnGestureListener() {
-            private val swipeDistanceThreshold = 72f * resources.displayMetrics.density
-            private val swipeVelocityThreshold = 200f * resources.displayMetrics.density
-
-            override fun onFling(
-                e1: MotionEvent?,
-                e2: MotionEvent,
-                velocityX: Float,
-                velocityY: Float
-            ): Boolean {
-                val start = e1 ?: return false
-                val dx = e2.x - start.x
-                val dy = e2.y - start.y
-                if (abs(dx) < abs(dy)) return false
-                if (abs(dx) < swipeDistanceThreshold) return false
-                if (abs(velocityX) < swipeVelocityThreshold) return false
-
-                if (dx < 0) {
-                    showNextBackgroundImage(notifyIfMissing = true)
-                } else {
-                    showPreviousBackgroundImage(notifyIfMissing = true)
-                }
-                return true
-            }
-
-            override fun onLongPress(e: MotionEvent) {
-                openCurrentBackgroundImageOptions()
-            }
-        })
-    }
 
     private val openFolderLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -532,14 +497,19 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         game2048Toggle = findViewById(R.id.main_clicker_2048_toggle)
         newsWidgetView = findViewById(R.id.news_widget)
         civitaiWidget = CivitaiWidget(findViewById(R.id.civitai_widget),
-            navigate = { showCivitaiImage(it, notifyIfMissing = true) },
+            navigate = { if (it > 0) showNextBackgroundImage(notifyIfMissing = usingCivitai)
+                         else showPreviousBackgroundImage(notifyIfMissing = usingCivitai) },
             save = { currentCivitaiFile()?.let(::saveCivitaiPicture) },
             reject = { currentCivitaiFile()?.let(::discardCivitaiPicture) },
             add = ::addCivitaiBatch,
             sort = ::toggleCivitaiSort,
             undo = ::undoCivitaiHide,
-            sorter = ::openCivitaiSorter)
+            sorter = ::openCivitaiSorter,
+            favorite = ::toggleImageFavorite,
+            choose = ::showSourceChooser)
+        findViewById<View>(R.id.image_widget_corner).setOnClickListener { toggleImageWidget() }
         lifecycleScope.launch { civitai.removeOldTrash() }
+        migrateOldFavorites()
         newsToggle = findViewById(R.id.main_clicker_news_toggle)
         solitaireWidgetView = findViewById(R.id.solitaire_widget)
         solitaireToggle = findViewById(R.id.main_clicker_solitaire_toggle)
@@ -626,11 +596,9 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         }
         clickerBannerView.onAtomsClick = {
             val atomVisualActive = clickerToggle.isChecked && MainClickerPreferences.isAtomSpringEnabled(this)
-            if (atomVisualActive && !(usingCivitai && backgroundDisplayEnabled)) {
+            if (atomVisualActive) {
                 val newIndex = atomSpringView.cycleToNext()
                 MainClickerPreferences.setAtomSpringIndex(this, newIndex)
-            } else {
-                openCurrentBackgroundImageOptions()
             }
         }
         clickerBannerView.onAtomsLongClick = {
@@ -700,9 +668,13 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
             add("the_line", theLineWidgetView)
             // Le widget d'actualités se cache aussi quand il n'a rien à montrer.
             add("news", newsWidgetView) { MainClickerPreferences.isNewsWidgetEnabled(this@MainClickerActivity) }
-            add("civitai", findViewById(R.id.civitai_widget))
+            add("civitai", findViewById(R.id.civitai_widget)) { true }
             findViewById<View>(android.R.id.content).viewTreeObserver.addOnGlobalLayoutListener(onLayout)
         }
+
+        val refit = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> applyImageFit() }
+        clickerBannerView.addOnLayoutChangeListener(refit)
+        rpgBandView.addOnLayoutChangeListener(refit)
 
         bannerViewCache = mapOf(
             "earth" to Pair(findViewById(R.id.main_clicker_label_earth), earthToggle),
@@ -882,6 +854,7 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
 
     override fun onPause() {
         clickerInForeground = false
+        sourcePopup?.dismiss()
         cancelCivitaiBatch()
         if (usingCivitai) {
             stopBackgroundLoop()
@@ -948,7 +921,6 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
             }
             return true
         }
-        gestureDetector.onTouchEvent(event)
         return super.onTouchEvent(event)
     }
 
@@ -2043,7 +2015,7 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         blackjackWidgetView.applyBackgroundOpacity(MainClickerPreferences.getBlackjackWidgetOpacityPercent(this))
         colorStackWidgetView.applyBackgroundOpacity(MainClickerPreferences.getColorStackWidgetOpacityPercent(this))
         musicPlayerWidgetView.applyBackgroundOpacity(MainClickerPreferences.getMusicWidgetOpacityPercent(this))
-        backgroundImageView.setAlignCenter(MainClickerPreferences.isImageCenterAligned(this))
+        applyImageFit()
         applyKeepScreenOnPreference()
 
         val newStatusBarVisible = MainClickerPreferences.isStatusBarVisible(this)
@@ -2203,6 +2175,197 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         reloadBackground(force = false)
     }
 
+    // ── Ordre des favoris, gardé d'une ouverture du clicker à l'autre ────────────
+
+    private fun readFavoritesState(): MainClickerShuffleManager.FavoritesSnapshot? = runCatching {
+        val json = org.json.JSONObject(CivitaiSlideshow.preferences(this).getString("favorites_state", null) ?: return null)
+        fun list(key: String) = json.getJSONArray(key).let { a -> List(a.length()) { a.getString(it) } }
+        MainClickerShuffleManager.FavoritesSnapshot(list("order"), list("history"), json.optString("current").takeIf { it.isNotEmpty() })
+    }.getOrNull()
+
+    private fun saveFavoritesState() {
+        val snapshot = shuffleManager.favoritesSnapshot()
+        lifecycleScope.launch(Dispatchers.IO) {
+            val json = org.json.JSONObject()
+                .put("order", org.json.JSONArray(snapshot.order))
+                .put("history", org.json.JSONArray(snapshot.history))
+                .put("current", snapshot.current.orEmpty())
+            CivitaiSlideshow.preferences(this@MainClickerActivity).edit { putString("favorites_state", json.toString()) }
+        }
+    }
+
+    // ── Widget d'images : une seule commande pour toutes les bibliothèques ────
+
+    private val gallery by lazy { com.Atom2Universe.app.gallery.GalleryLibrary.get(applicationContext) }
+    private var favoriteJob: Job? = null
+    private var favoriteChecked: Uri? = null
+    private var favoriteState = false
+    private var sourcePopup: android.widget.PopupWindow? = null
+    private var centerImageWidgetPending = false
+
+    // Dès que le widget est à l'écran, il revient au centre (sa place est ensuite mémorisée comme d'habitude).
+    private fun centerImageWidgetIfPending() {
+        if (!centerImageWidgetPending) return
+        val card = findViewById<View>(R.id.civitai_widget)
+        if (!card.isVisible) return
+        centerImageWidgetPending = false
+        card.translationX = 0f
+        card.translationY = 0f
+        card.doOnLayout {
+            val parent = card.parent as? View ?: return@doOnLayout
+            card.translationX = parent.width / 2f - (card.left + card.width / 2f)
+            card.translationY = parent.height / 2f - (card.top + card.height / 2f)
+        }
+    }
+
+    // Le coin bas droite de la page ouvre et ferme le widget, quel que soit l'écran affiché.
+    private fun toggleImageWidget() {
+        civitai.widgetOpen = !civitai.widgetOpen
+        if (!civitai.widgetOpen) sourcePopup?.dismiss()
+        updateCivitaiWidget()
+    }
+
+    // L'étoile : l'image entre dans la liste de favoris de la galerie (ou en sort), toutes bibliothèques confondues.
+    private fun toggleImageFavorite() {
+        val uri = displayedBackgroundUri ?: return
+        if (favoriteJob?.isActive == true) return
+        favoriteJob = lifecycleScope.launch {
+            val now = withContext(Dispatchers.IO) {
+                runCatching { gallery.toggleFavorite(uri) }
+                    .getOrElse { runCatching { gallery.isFavorite(uri) }.getOrDefault(false) }
+            }
+            if (displayedBackgroundUri == uri) favoriteState = now
+            if (backgroundSource == ClickerBackgroundSource.FAVORITES) {
+                val list = withContext(Dispatchers.IO) { gallery.favoriteUris() }
+                shuffleManager.loadFromFavorites(list, shuffleManager.favoritesSnapshot())
+                saveFavoritesState()
+            }
+            updateCivitaiWidget()
+        }
+    }
+
+    // Les anciens favoris du clicker (liste à part) rejoignent ceux de la galerie, une seule fois.
+    private fun migrateOldFavorites() {
+        val prefs = CivitaiSlideshow.preferences(this)
+        lifecycleScope.launch(Dispatchers.IO) {
+            if (!prefs.getBoolean("old_favorites_imported", false)) {
+                runCatching {
+                    gallery.importFavorites(backgroundRepository.getAllFavoriteUris())
+                    prefs.edit { putBoolean("old_favorites_imported", true) }
+                }
+            }
+            runCatching { gallery.purgeFavoriteCopies() }
+        }
+    }
+
+    private fun selectImageSource(wanted: ClickerBackgroundSource) {
+        if (wanted == backgroundSource) return
+        civitai.source = wanted
+        if (syncBackgroundSource()) reloadBackground(force = false)
+    }
+
+    // Appui long sur le bouton de tri : la liste de toutes les bibliothèques, en bulle sous (ou sur) le bouton.
+    private fun showSourceChooser(anchor: View) {
+        sourcePopup?.dismiss()
+        lifecycleScope.launch {
+            val hasFavorites = withContext(Dispatchers.IO) { runCatching { gallery.favoriteCount() }.getOrDefault(0) } > 0
+            val density = resources.displayMetrics.density
+            fun dp(v: Int) = (v * density).toInt()
+            fun attr(attribute: Int) = TypedValue().also { theme.resolveAttribute(attribute, it, true) }
+            val list = LinearLayout(this@MainClickerActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(attr(R.attr.a2uSurfaceColor).data)
+                    cornerRadius = dp(16).toFloat()
+                    setStroke(dp(1), attr(R.attr.a2uOutlineColor).data)
+                }
+            }
+            val popup = android.widget.PopupWindow(list, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true)
+            popup.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0))
+            popup.elevation = dp(8).toFloat()
+            val weekly = civitai.weeklySort
+            fun choice(label: Int, target: ClickerBackgroundSource, enabled: Boolean = true, onLongPress: (() -> Unit)? = null) {
+                val current = if (target.site != null) backgroundSource.site == target.site else backgroundSource == target
+                list.addView(TextView(this@MainClickerActivity).apply {
+                    setText(label)
+                    textSize = 16f
+                    minHeight = dp(48)
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(dp(16), 0, dp(16), 0)
+                    setTextColor(if (current) attr(android.R.attr.colorAccent).data else attr(R.attr.a2uTextColor).data)
+                    if (current) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    alpha = if (enabled) 1f else .45f
+                    setBackgroundResource(attr(android.R.attr.selectableItemBackground).resourceId)
+                    setOnClickListener {
+                        if (!enabled) return@setOnClickListener
+                        popup.dismiss()
+                        selectImageSource(target)
+                    }
+                    if (onLongPress != null) setOnLongClickListener {
+                        popup.dismiss()
+                        onLongPress()
+                        true
+                    }
+                })
+            }
+            choice(R.string.clicker_source_folder, ClickerBackgroundSource.FOLDER)
+            choice(R.string.clicker_site_standard, ClickerBackgroundSource.feed(CivitaiSite.STANDARD, weekly))
+            // Un appui long sur civitai.red le cache de nouveau, comme le mot secret.
+            if (civitai.redVisible) choice(R.string.clicker_site_red, ClickerBackgroundSource.feed(CivitaiSite.RED, weekly),
+                onLongPress = { CivitaiSlideshow.hideRed(this@MainClickerActivity) })
+            choice(R.string.clicker_site_wallhaven, ClickerBackgroundSource.feed(CivitaiSite.WALLHAVEN, weekly))
+            choice(R.string.clicker_source_favorites, ClickerBackgroundSource.FAVORITES, enabled = hasFavorites)
+            popup.setOnDismissListener { if (sourcePopup === popup) sourcePopup = null }
+            if (!anchor.isAttachedToWindow || !civitai.widgetOpen) return@launch
+            list.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            val screen = resources.displayMetrics
+            val where = IntArray(2).also(anchor::getLocationOnScreen)
+            val below = where[1] + anchor.height + list.measuredHeight <= screen.heightPixels
+            val y = if (below) where[1] + anchor.height else where[1] - list.measuredHeight
+            val x = where[0].coerceIn(0, (screen.widthPixels - list.measuredWidth).coerceAtLeast(0))
+            sourcePopup = popup
+            popup.showAtLocation(anchor, android.view.Gravity.NO_GRAVITY, x, y.coerceAtLeast(0))
+        }
+    }
+
+    // ── Placement de l'image : en bas, centrée, ou entière entre les bandes de jeu ─────────
+
+    private fun setupImageFitSpinner(spinner: android.widget.Spinner) {
+        val choices = listOf(ImageFit.BOTTOM to R.string.crypto_image_fit_bottom, ImageFit.CENTER to R.string.crypto_image_fit_center,
+            ImageFit.FREE to R.string.crypto_image_fit_free)
+        val adapter = android.widget.ArrayAdapter(this, R.layout.item_spinner_selected, choices.map { getString(it.second) })
+        adapter.setDropDownViewResource(R.layout.item_spinner_dropdown)
+        spinner.adapter = adapter
+        spinner.setSelection(choices.indexOfFirst { it.first == MainClickerPreferences.getImageFit(this) })
+        spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val fit = choices[position].first
+                if (fit == MainClickerPreferences.getImageFit(this@MainClickerActivity)) return
+                MainClickerPreferences.setImageFit(this@MainClickerActivity, fit)
+                applyImageFit()
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+        }
+    }
+
+    // En mode « entière », l'image évite les bandes : le clicker en haut, l'Aventure en haut ou en bas.
+    private fun applyImageFit() {
+        val fit = MainClickerPreferences.getImageFit(this)
+        var top = 0
+        var bottom = 0
+        if (fit == ImageFit.FREE) {
+            val gap = (6 * resources.displayMetrics.density).toInt()
+            if (clickerBannerView.visibility == View.VISIBLE) top = maxOf(top, clickerBannerView.bottom)
+            if (rpgBandView.visibility == View.VISIBLE) {
+                if (MainClickerPreferences.isRpgAtBottom(this)) bottom = backgroundImageView.height - rpgBandView.top + gap
+                else top = maxOf(top, rpgBandView.bottom + gap)
+            }
+        }
+        backgroundImageView.setFit(fit, top, bottom)
+    }
+
     private fun toggleCivitaiSort() {
         val site = backgroundSource.site ?: return
         civitai.source = ClickerBackgroundSource.feed(site, !backgroundSource.weekly)
@@ -2213,7 +2376,6 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         backgroundReloadJob?.cancel()
         backgroundFolderUri = MainClickerPreferences.getFolderUri(this)
         slideshowIntervalMs = MainClickerPreferences.getSlideshowMinutes(this) * 60_000L
-        favoritesMode = MainClickerPreferences.isFavoritesModeEnabled(this)
 
         updateCivitaiWidget()
         if (usingCivitai) {
@@ -2221,26 +2383,31 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
             if (displayedBackgroundUri == null) {
                 showCivitaiImage(0, notifyIfMissing = true)
             } else {
-                imageOptionsUpdate?.invoke(displayedBackgroundUri)
                 refreshCivitaiPosition()
                 completeInitialCivitaiBatch()
                 startBackgroundLoop()
             }
             return
         }
-        if (favoritesMode) {
+        if (backgroundSource == ClickerBackgroundSource.FAVORITES) {
             backgroundReloadJob = lifecycleScope.launch {
-                val favUris = withContext(Dispatchers.IO) { backgroundRepository.getAllFavoriteUris() }
-                if (favUris.isEmpty()) {
-                    showToast(getString(R.string.crypto_favorites_empty_toast))
-                    favoritesMode = false
-                    MainClickerPreferences.setFavoritesModeEnabled(this@MainClickerActivity, false)
-                    reloadBackground(force)
+                val favorites = withContext(Dispatchers.IO) { gallery.favoriteUris() }
+                if (favorites.isEmpty()) {
+                    // Plus aucun favori : retour à mes images, sans bruit.
+                    civitai.source = ClickerBackgroundSource.FOLDER
+                    if (syncBackgroundSource()) reloadBackground(force)
                     return@launch
                 }
-                shuffleManager.loadFromFavorites(favUris)
-                showNextBackgroundImage(notifyIfMissing = false)
-                startBackgroundLoop()
+                shuffleManager.loadFromFavorites(favorites, readFavoritesState())
+                saveFavoritesState()
+                if (displayedBackgroundUri == null) {
+                    // Rouvrir le clicker reprend l'image où elle en était, dans le même ordre.
+                    val resume = shuffleManager.currentUri()
+                    if (resume != null) setBackgroundImage(resume) else showNextBackgroundImage(notifyIfMissing = false)
+                } else {
+                    updateCivitaiWidget()
+                    startBackgroundLoop()
+                }
             }
             return
         }
@@ -2307,7 +2474,6 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
     }
 
     private fun startBackgroundLoop() {
-        if (imageOptionsUpdate != null) return
         if (!backgroundDisplayEnabled) return
         if (slideshowIntervalMs <= 0L) return
         if (!clickerInForeground) return
@@ -2397,7 +2563,6 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         ++backgroundRequestToken
         displayedBackgroundUri = null
         backgroundImageView.setImageDrawable(null)
-        imageOptionsUpdate?.invoke(null)
         updateCivitaiWidget()
     }
 
@@ -2408,7 +2573,6 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         val source = backgroundSource
         if (direction != 0) civitaiDirection = direction
         val currentId = targetId ?: displayedBackgroundUri?.lastPathSegment?.substringBeforeLast('.')
-        imageOptionsUpdate?.invoke(null)
         civitaiImageJob = lifecycleScope.launch {
             val file = civitai.select(source, direction, currentId)
             val uri = file?.let { Uri.fromFile(it) }
@@ -2423,7 +2587,6 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
                 if (notifyIfMissing) showToast(getString(R.string.clicker_civitai_unavailable))
             }
             refreshCivitaiPosition()
-            imageOptionsUpdate?.invoke(displayedBackgroundUri)
             restartSlideshowCountdown()
         }
         civitaiImageJob?.invokeOnCompletion { runOnUiThread { updateCivitaiWidget() } }
@@ -2438,13 +2601,29 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
 
     private fun updateCivitaiWidget() {
         if (!::civitaiWidget.isInitialized) return
+        val shown = displayedBackgroundUri
+        if (shown != favoriteChecked) {
+            favoriteChecked = shown
+            favoriteState = false
+            if (shown != null) lifecycleScope.launch {
+                val favorite = withContext(Dispatchers.IO) { runCatching { gallery.isFavorite(shown) }.getOrDefault(false) }
+                if (displayedBackgroundUri == shown) {
+                    favoriteState = favorite
+                    updateCivitaiWidget()
+                }
+            }
+        }
         val file = currentCivitaiFile()
-        civitaiWidget.render(usingCivitai && backgroundDisplayEnabled, file?.let(::civitaiLabel),
-            civitaiPosition, batchProgress ?: initialProgress, file?.let(civitai::saved) == true,
+        val local = !usingCivitai
+        val position = if (local) shuffleManager.position().let { CivitaiSlideshow.Position(it.first, it.second) } else civitaiPosition
+        civitaiWidget.render(civitai.widgetOpen && backgroundDisplayEnabled,
+            if (local) (if (shown != null) "" else null) else file?.let(::civitaiLabel),
+            position, batchProgress ?: initialProgress, file?.let(civitai::saved) == true,
             civitaiImageJob?.isActive == true || civitaiActionJob?.isActive == true,
             civitai.transparency, backgroundSource,
             if (batchProgress != null) backgroundSource.batchSize else backgroundSource.pageSize,
-            civitaiUndoJob?.isActive == true)
+            civitaiUndoJob?.isActive == true, favoriteState)
+        centerImageWidgetIfPending()
     }
 
     private fun refreshCivitaiPosition() {
@@ -2535,16 +2714,16 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
     ) {
         stopBackgroundLoop()
         val requestToken = ++backgroundRequestToken
-        imageOptionsUpdate?.invoke(null)
         lifecycleScope.launch {
             val bitmap = decodeBackgroundBitmap(uri)
             if (requestToken != backgroundRequestToken) return@launch
             if (bitmap != null) {
                 backgroundImageView.setImageBitmap(bitmap)
                 displayedBackgroundUri = uri
-                imageOptionsUpdate?.invoke(uri)
                 restartSlideshowCountdown()
                 shuffleManager.persistPlaybackState()
+                if (backgroundSource == ClickerBackgroundSource.FAVORITES) saveFavoritesState()
+                updateCivitaiWidget()
             } else {
                 handleBackgroundDecodeFailure(uri, advanceOnFailure, requestToken)
             }
@@ -2571,6 +2750,10 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
             }
 
             if (shuffleManager.imageCount() == 0) {
+                if (backgroundSource == ClickerBackgroundSource.FAVORITES) {
+                    selectImageSource(ClickerBackgroundSource.FOLDER)
+                    return@launch
+                }
                 backgroundImageView.setImageDrawable(null)
                 updateAutoBackgroundLoop()
                 notifyMissingBackgroundSource()
@@ -3019,6 +3202,8 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
      * taverne et les succès restent à portée de doigt.
      */
     private fun applyBannerTapZone() {
+        // Le clicker et l'Aventure viennent d'apparaître ou de disparaître : la zone libre de l'image change.
+        backgroundImageView.post { applyImageFit() }
         val lp = bannerTapZone.layoutParams as androidx.constraintlayout.widget.ConstraintLayout.LayoutParams
         val bandOnTop = rpgBandView.visibility == View.VISIBLE && clickerBannerView.visibility != View.VISIBLE &&
             !MainClickerPreferences.isRpgAtBottom(this)
@@ -3322,14 +3507,6 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         } catch (_: Exception) { emptyList() }
     }
 
-    private fun openCurrentBackgroundImageOptions() {
-        val uri = if (usingCivitai) {
-            if (!backgroundDisplayEnabled) return
-            displayedBackgroundUri
-        } else shuffleManager.currentUri()
-        if (uri != null) showImageOptionsDialog(uri)
-    }
-
     private fun saveCivitaiPicture(file: java.io.File) {
         if (civitaiActionJob?.isActive == true || file != currentCivitaiFile()) return
         val site = backgroundSource.site ?: return
@@ -3344,7 +3521,6 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         civitaiActionJob = lifecycleScope.launch {
             val success = if (checked) civitai.unvalidate(file) else civitai.save(file, site)
             if (!success) showToast(getString(R.string.floating_web_image_error_save))
-            imageOptionsUpdate?.invoke(displayedBackgroundUri)
         }
         civitaiActionJob?.invokeOnCompletion { runOnUiThread { updateCivitaiWidget() } }
         updateCivitaiWidget()
@@ -3453,144 +3629,6 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         updateCivitaiWidget()
     }
 
-    // ── Dialog options image (long press) ────────────────────────────────────
-
-    private fun showImageOptionsDialog(uri: Uri) {
-        if (imageOptionsUpdate != null) return
-        val dialog = BottomSheetDialog(this)
-        val view = layoutInflater.inflate(R.layout.dialog_image_options, null)
-
-        val pathView = view.findViewById<TextView>(R.id.image_options_path)
-        val btnFavorite = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_favorite)
-        val btnRemove = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_remove_slideshow)
-        val btnDelete = view.findViewById<com.google.android.material.button.MaterialButton>(R.id.btn_delete_device)
-        val remote = usingCivitai
-        if (remote) {
-            btnFavorite.setText(R.string.clicker_civitai_save)
-            btnRemove.setText(R.string.clicker_civitai_hide)
-            btnDelete.isVisible = false
-            btnFavorite.layoutParams.width = ViewGroup.LayoutParams.WRAP_CONTENT
-            btnRemove.layoutParams.width = ViewGroup.LayoutParams.WRAP_CONTENT
-        }
-        var selectedUri: Uri? = null
-        var favoriteJob: Job? = null
-
-        fun updateSelection(currentUri: Uri?) {
-            selectedUri = currentUri
-            favoriteJob?.cancel()
-            pathView.text = currentUri?.let { uriToDisplayPath(it) }.orEmpty()
-            btnFavorite.isEnabled = false
-            btnRemove.isEnabled = currentUri != null
-            btnDelete.isEnabled = currentUri != null
-            if (currentUri == null) return
-            if (remote) {
-                val file = java.io.File(currentUri.path ?: return)
-                val saved = civitai.saved(file)
-                btnFavorite.isEnabled = civitaiActionJob?.isActive != true
-                btnRemove.isEnabled = btnFavorite.isEnabled
-                btnFavorite.setText(if (saved) R.string.civitai_unvalidate else R.string.clicker_civitai_save)
-                pathView.text = civitaiLabel(file)
-                return
-            }
-            favoriteJob = lifecycleScope.launch {
-                val isFav = withContext(Dispatchers.IO) { backgroundRepository.isFavorite(currentUri) }
-                btnFavorite.text = getString(
-                    if (isFav) R.string.crypto_image_remove_favorite else R.string.crypto_image_add_favorite
-                )
-                btnFavorite.isEnabled = true
-            }
-        }
-
-        stopBackgroundLoop()
-        imageOptionsUpdate = ::updateSelection
-        updateSelection(uri.takeIf { it == displayedBackgroundUri && (!remote || civitaiImageJob?.isActive != true) })
-
-        view.findViewById<View>(R.id.image_options_previous).setOnClickListener {
-            showPreviousBackgroundImage(notifyIfMissing = false)
-        }
-        view.findViewById<View>(R.id.image_options_next).setOnClickListener {
-            showNextBackgroundImage(notifyIfMissing = false)
-        }
-
-        btnFavorite.setOnClickListener {
-            val uri = selectedUri ?: return@setOnClickListener
-            if (remote) {
-                val file = uri.path?.let { java.io.File(it) } ?: return@setOnClickListener
-                dialog.dismiss()
-                saveCivitaiPicture(file)
-                return@setOnClickListener
-            }
-            btnFavorite.isEnabled = false
-            lifecycleScope.launch {
-                val isFav = withContext(Dispatchers.IO) { backgroundRepository.isFavorite(uri) }
-                withContext(Dispatchers.IO) {
-                    if (isFav) backgroundRepository.removeFavorite(uri)
-                    else backgroundRepository.addFavorite(uri)
-                }
-                showToast(getString(
-                    if (isFav) R.string.crypto_image_favorite_removed else R.string.crypto_image_favorite_added
-                ))
-                dialog.dismiss()
-            }
-        }
-
-        btnRemove.setOnClickListener {
-            val uri = selectedUri ?: return@setOnClickListener
-            dialog.dismiss()
-            if (remote) {
-                val file = uri.path?.let { java.io.File(it) } ?: return@setOnClickListener
-                discardCivitaiPicture(file)
-                return@setOnClickListener
-            }
-            lifecycleScope.launch {
-                shuffleManager.removeInvalidUri(uri)
-                if (favoritesMode) {
-                    withContext(Dispatchers.IO) { backgroundRepository.removeFavorite(uri) }
-                }
-                showNextBackgroundImage(notifyIfMissing = false)
-            }
-        }
-
-        btnDelete.setOnClickListener {
-            val uri = selectedUri ?: return@setOnClickListener
-            dialog.dismiss()
-            com.Atom2Universe.app.util.ImmersiveAlertDialogBuilder(this)
-                .setTitle(R.string.crypto_image_delete_confirm_title)
-                .setMessage(R.string.crypto_image_delete_confirm_msg)
-                .setPositiveButton(android.R.string.ok) { _, _ ->
-                    lifecycleScope.launch {
-                        val deleted = withContext(Dispatchers.IO) {
-                            try {
-                                DocumentsContract.deleteDocument(contentResolver, uri)
-                            } catch (e: Exception) {
-                                false
-                            }
-                        }
-                        if (deleted) {
-                            shuffleManager.removeInvalidUri(uri)
-                            if (favoritesMode) {
-                                withContext(Dispatchers.IO) { backgroundRepository.removeFavorite(uri) }
-                            }
-                            showNextBackgroundImage(notifyIfMissing = false)
-                            showToast(getString(R.string.crypto_image_deleted_toast))
-                        } else {
-                            showToast(getString(R.string.crypto_image_delete_failed_toast))
-                        }
-                    }
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-        }
-
-        dialog.setOnDismissListener {
-            favoriteJob?.cancel()
-            imageOptionsUpdate = null
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) startBackgroundLoop()
-        }
-        dialog.setContentView(view)
-        dialog.show()
-    }
-
     // ── Dialog Réglages ───────────────────────────────────────────────────────
 
     private fun showSettingsDialog() {
@@ -3617,6 +3655,8 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
             { MainClickerPreferences.setBackgroundDisplayEnabled(this, it) },
             {
                 backgroundDisplayEnabled = MainClickerPreferences.isBackgroundDisplayEnabled(this)
+                // Le bouton du fond d'écran ramène aussi le widget des images au centre : une porte de secours s'il est perdu.
+                centerImageWidgetPending = true
                 applyBackgroundDisplayPreference()
                 if (usingCivitai && backgroundDisplayEnabled) reloadBackground(force = false)
             }
@@ -3646,23 +3686,8 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
             updateAutoBackgroundLoop()
         }
 
-        val imageCenterSwitch = view.findViewById<SwitchMaterial>(R.id.settings_image_center)
-        imageCenterSwitch.isChecked = MainClickerPreferences.isImageCenterAligned(this)
-        imageCenterSwitch.setOnCheckedChangeListener { _, isChecked ->
-            MainClickerPreferences.setImageCenterAligned(this, isChecked)
-            backgroundImageView.setAlignCenter(isChecked)
-        }
+        setupImageFitSpinner(view.findViewById(R.id.settings_image_fit))
 
-        val favoritesModeSwitch = view.findViewById<SwitchMaterial>(R.id.settings_favorites_mode)
-        favoritesModeSwitch.isChecked = MainClickerPreferences.isFavoritesModeEnabled(this)
-        favoritesModeSwitch.setOnCheckedChangeListener { _, isChecked ->
-            MainClickerPreferences.setFavoritesModeEnabled(this, isChecked)
-            favoritesMode = isChecked
-            reloadBackground(force = true)
-        }
-
-        val sources = view.findViewById<com.google.android.material.chip.ChipGroup>(R.id.settings_image_source)
-        val sorts = view.findViewById<com.google.android.material.chip.ChipGroup>(R.id.settings_civitai_sort)
         val destinationValue = view.findViewById<TextView>(R.id.civitai_destination_value)
         val resetDestination = view.findViewById<View>(R.id.civitai_default_destination)
         fun updateDestination() {
@@ -3706,54 +3731,13 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
             updateOrientationLabel()
             applyCivitaiOrientation()
         }
-        fun updateFolderControls() {
-            updateDestination()
-            view.findViewById<View>(R.id.civitai_transparency_row).isVisible = usingCivitai
-            sorts.isVisible = usingCivitai
-            orientationButton.isVisible = usingCivitai
-            view.findViewById<View>(R.id.civitai_destination_controls).isVisible = usingCivitai
-            view.findViewById<View>(R.id.settings_choose_folder_btn).isVisible = !usingCivitai
-            folderView.isVisible = !usingCivitai
-            favoritesModeSwitch.isVisible = !usingCivitai
-            currentImageNameView.isVisible = !usingCivitai && currentImageNameView.text.isNotEmpty()
-        }
-        fun updateSources() {
-            view.findViewById<View>(R.id.source_red).isVisible = civitai.redVisible
-            sources.check(when (backgroundSource.site) {
-                CivitaiSite.STANDARD -> R.id.source_civitai
-                CivitaiSite.WALLHAVEN -> R.id.source_wallhaven
-                CivitaiSite.RED -> R.id.source_red
-                null -> R.id.source_folder
-            })
-            updateFolderControls()
-        }
-        sorts.check(if (civitai.weeklySort) R.id.source_week else R.id.source_recent)
-        updateSources()
-        refreshSettingsSources = ::updateSources
-        // A long press hides civitai.red again, as if the secret word had been typed in the reset box.
-        view.findViewById<View>(R.id.source_red).setOnLongClickListener {
-            CivitaiSlideshow.hideRed(this)
-            true
-        }
-        fun applySourceSelection() {
-            val site = when (sources.checkedChipId) {
-                R.id.source_civitai -> CivitaiSite.STANDARD
-                R.id.source_wallhaven -> CivitaiSite.WALLHAVEN
-                R.id.source_red -> CivitaiSite.RED
-                else -> null
-            }
-            val newSource = site?.let { ClickerBackgroundSource.feed(it, sorts.checkedChipId == R.id.source_week) }
-                ?: ClickerBackgroundSource.FOLDER
-            if (newSource == backgroundSource) return
-            civitai.source = newSource
-            if (!syncBackgroundSource()) return
-            currentImageNameView.text = ""
-            updateFolderControls()
-            reloadBackground(force = false)
-        }
-
-        sources.setOnCheckedStateChangeListener { _, _ -> applySourceSelection() }
-        sorts.setOnCheckedStateChangeListener { _, _ -> applySourceSelection() }
+        val ownImages = backgroundSource == ClickerBackgroundSource.FOLDER
+        updateDestination()
+        orientationButton.isVisible = usingCivitai
+        view.findViewById<View>(R.id.civitai_destination_controls).isVisible = usingCivitai
+        view.findViewById<View>(R.id.settings_choose_folder_btn).isVisible = ownImages
+        folderView.isVisible = ownImages
+        currentImageNameView.isVisible = ownImages && currentImageNameView.text.isNotEmpty()
 
         setupSwitch(R.id.settings_clicker_sound_enabled,
             { MainClickerPreferences.isClickerSoundEnabled(this) },
@@ -3795,43 +3779,9 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
 
         dialog.setOnDismissListener {
             settingsDialogFolderView = null
-            refreshSettingsSources = null
         }
         dialog.setContentView(view)
         dialog.show()
-    }
-
-    // ── Popup durée de défilement (long-press roue crantée) ───────────────────
-
-    private fun showSlideshowPopup(anchor: View) {
-        val popupView = layoutInflater.inflate(R.layout.popup_slideshow_duration, null)
-        val valueView = popupView.findViewById<TextView>(R.id.popup_slideshow_value)
-        val slider = popupView.findViewById<Slider>(R.id.popup_slideshow_slider)
-        val centerSwitch = popupView.findViewById<SwitchCompat>(R.id.popup_image_center)
-
-        val currentMinutes = MainClickerPreferences.getSlideshowMinutes(this)
-        slider.value = currentMinutes.toFloat()
-        valueView.text = slideshowDurationLabel(currentMinutes)
-
-        slider.addOnChangeListener { _, value, fromUser ->
-            if (!fromUser) return@addOnChangeListener
-            val minutes = value.toInt()
-            MainClickerPreferences.setSlideshowMinutes(this, minutes)
-            slideshowIntervalMs = minutes * 60_000L
-            valueView.text = slideshowDurationLabel(minutes)
-            updateAutoBackgroundLoop()
-        }
-
-        centerSwitch.isChecked = MainClickerPreferences.isImageCenterAligned(this)
-        centerSwitch.setOnCheckedChangeListener { _, isChecked ->
-            MainClickerPreferences.setImageCenterAligned(this, isChecked)
-            backgroundImageView.setAlignCenter(isChecked)
-        }
-
-        val popup = com.Atom2Universe.app.util.ImmersivePopupWindow(popupView, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true)
-        popup.isOutsideTouchable = true
-        popup.elevation = 16f
-        popup.showAsDropDown(anchor, 0, 4)
     }
 
     private fun slideshowDurationLabel(minutes: Int): String = when (minutes) {
