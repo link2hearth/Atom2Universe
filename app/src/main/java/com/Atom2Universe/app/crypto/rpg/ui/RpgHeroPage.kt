@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.LinearLayout
+import android.widget.PopupWindow
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.Atom2Universe.app.AppearanceStyle
@@ -442,6 +443,25 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
      * Ce que vaut une pièce : sa stat (forge de l'emplacement comprise : deux pièces se comparent à forge égale),
      * ses bonus (chacun avec sa refonte si [reroll]) et son pouvoir.
      */
+    /**
+     * La bulle de confirmation d'une refonte, sous le bouton touché : elle nomme le bonus [stat] et son prix [dust]
+     * en poussière. Toucher ailleurs la referme sans rien faire.
+     */
+    private fun confirmReroll(anchor: View, stat: String, dust: String, action: () -> Unit) {
+        val box = ui.row().apply {
+            background = ui.surface(palette.raised, 14f, palette.accent, 2f)
+            setPadding(px(10f), px(6f), px(8f), px(6f))
+        }
+        val bubble = PopupWindow(box, wrap, wrap, true).apply { elevation = px(8f).toFloat() }
+        box.addView(ui.label(13f, palette.text).apply { text = activity.getString(R.string.rpg_reroll_ask, stat) })
+        box.addView(RpgPixelView(activity, art.sprite("dust")), LinearLayout.LayoutParams(px(16f), px(16f)).apply { leftMargin = px(5f) })
+        box.addView(ui.label(13f, palette.text, bold = true).apply { text = activity.getString(R.string.rpg_reroll_price, dust); setPadding(px(2f), 0, 0, 0) })
+        ui.add(box, ui.button(activity.getString(R.string.rpg_reroll_yes), true, true, 13f, 13f) { bubble.dismiss(); action() }, 10f)
+        box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        // Alignée sur le bord droit du bouton, juste dessous.
+        bubble.showAsDropDown(anchor, anchor.width - box.measuredWidth, px(4f))
+    }
+
     private fun describe(item: RpgItem, against: RpgItem?, reroll: Boolean): LinearLayout {
         val box = ui.column()
         val forge = forgeOf(item)
@@ -466,7 +486,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
                 setPadding(px(8f), px(3f), px(8f), px(3f))
                 alpha = if (engine.canReroll(item, i)) 1f else .4f
                 contentDescription = activity.getString(R.string.rpg_reroll)
-                setOnClickListener { if (engine.reroll(item, i)) { changed(); pulse(1.03f) } }
+                // Les refontes sont serrées les unes sous les autres : une petite bulle demande d'abord confirmation.
+                setOnClickListener { chip -> if (engine.canReroll(item, i)) confirmReroll(chip, statNames[item.bonusStats[i]], RpgRules.rerollDust(item).toString()) { if (engine.reroll(item, i)) { changed(); pulse(1.03f) } } }
             }
             chip.addView(ui.label(13f, palette.text, bold = true).apply { text = activity.getString(R.string.rpg_reroll_symbol) })
             chip.addView(RpgPixelView(activity, art.sprite("dust")), LinearLayout.LayoutParams(px(16f), px(16f)).apply { leftMargin = px(4f) })

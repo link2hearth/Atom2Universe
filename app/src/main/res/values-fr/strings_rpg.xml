@@ -104,6 +104,9 @@
     </plurals>
     <string name="rpg_fuse">Fusionner</string>
     <string name="rpg_reroll">Refondre ce bonus</string>
+    <string name="rpg_reroll_ask">Refondre %1$s pour</string>
+    <string name="rpg_reroll_price">%1$s ?</string>
+    <string name="rpg_reroll_yes">Refondre</string>
     <string name="rpg_reroll_symbol">↻</string>
     <string-array name="rpg_shields">
         <item>Bouclier de bois</item><item>Rondache de fer</item><item>Écu d\'acier</item><item>Écu de chevalier</item><item>Bouclier du dragon</item>
