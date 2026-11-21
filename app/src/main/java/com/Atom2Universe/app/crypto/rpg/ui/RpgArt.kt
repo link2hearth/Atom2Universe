@@ -160,7 +160,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
      * y retrouve, image par image, les cheveux (la touffe claire la plus haute) et le visage qui les touche.
      * Une image où le visage ne se voit pas (tête baissée) reste telle quelle.
      */
-    private fun trimmed(anim: PxAnim, raw: PxAnim, back: Int = 0, plain: PxAnim? = null): PxAnim {
+    private fun trimmed(anim: PxAnim, raw: PxAnim, back: Int = 0, plain: PxAnim? = null, sword: IntArray? = null): PxAnim {
         val w = anim.w; val h = anim.h
         val frames = Array(anim.frames.size) { f ->
             val mask = raw.frames[f].px
@@ -210,6 +210,13 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
             lowerPauldron(px, kind, w, h, sumX / count, sumY / count, back)
             // Un point de liseré resté seul contre les cheveux, là où passait l'épaulière : il devient cheveu.
             for (p in px.indices) if (kind[p] == TRIM && p % w < w - 1 && kind[p + 1] in HAIR && (p < w || px[p - w] == 0)) { px[p] = px[p + 1]; kind[p] = kind[p + 1] }
+            if (sword != null) {
+                // La traînée du coup d'épée : ce qui a la couleur des cheveux sans en être.
+                for (p in px.indices) if (!hair[p] && kind[p] == mask[p]) {
+                    if (mask[p] == HAIR_LIGHT) px[p] = sword[2] else if (mask[p] == HAIR_DARK) px[p] = sword[3]
+                }
+                paintSword(px, kind, w, h, sword)
+            }
             PxSprite(w, h, px)
         }
         return PxAnim(frames, anim.ax, anim.ay, anim.restW, anim.restH, anim.base)
@@ -356,6 +363,93 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         }
     }
 
+    /**
+     * L'épée du chevalier prend les couleurs de [sword] : lame claire, lame sombre, (traînée claire, traînée sombre,)
+     * garde. Dans le dessin elle a l'or de l'armure ; on la reconnaît à sa forme : de toutes les taches d'or, la
+     * plus longue. Sa garde est l'endroit où elle s'épaissit.
+     */
+    private fun paintSword(px: IntArray, kind: IntArray, w: Int, h: Int, sword: IntArray) {
+        val seen = BooleanArray(w * h)
+        var best: IntArray? = null; var bestLen = SWORD_MIN - 1
+        val todo = ArrayDeque<Int>()
+        for (s in kind.indices) {
+            if (seen[s] || kind[s] != GOLD && kind[s] != SHADE) continue
+            val blob = ArrayList<Int>(); seen[s] = true; todo.add(s)
+            var x0 = w; var x1 = -1; var y0 = h; var y1 = -1
+            while (todo.isNotEmpty()) {
+                val p = todo.removeLast(); blob.add(p)
+                val x = p % w; val y = p / w
+                if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y
+                for (dy in -1..1) for (dx in -1..1) {
+                    val nx = x + dx; val ny = y + dy
+                    if (nx !in 0 until w || ny !in 0 until h) continue
+                    val q = ny * w + nx
+                    if (!seen[q] && (kind[q] == GOLD || kind[q] == SHADE)) { seen[q] = true; todo.add(q) }
+                }
+            }
+            val len = maxOf(x1 - x0, y1 - y0)
+            if (len > bestLen) { bestLen = len; best = blob.toIntArray() }
+        }
+        val blade = best ?: return
+        val part = BooleanArray(w * h)
+        for (p in blade) { part[p] = true; px[p] = if (kind[p] == GOLD) sword[0] else sword[1] }
+        fun has(x: Int, y: Int) = x in 0 until w && y in 0 until h && part[y * w + x]
+        // La garde : l'endroit le plus épais de l'épée (le plus de pixels d'épée à deux cases à la ronde), soit
+        // un pixel et ses voisins : une petite croix à la couleur de la rareté.
+        var guard = -1; var thick = 0
+        for (p in blade) {
+            val x = p % w; val y = p / w
+            var n = 0
+            for (dy in -2..2) for (dx in -2..2) if (has(x + dx, y + dy)) n++
+            if (n > thick) { thick = n; guard = p }
+        }
+        if (guard < 0) return
+        px[guard] = sword[4]
+        for (d in 0 until 4) { val x = guard % w + NEAR_X[d]; val y = guard / w + NEAR_Y[d]; if (has(x, y)) px[y * w + x] = sword[4] }
+    }
+
+    private val blades = HashMap<PxSprite, Int>()
+
+    /**
+     * La couleur d'une arme : dans son icône, la famille de couleurs la plus présente (les gris de l'acier ou une
+     * teinte franche), en moyenne, traits sombres mis à part.
+     */
+    private fun blade(item: RpgItem): Int = blades.getOrPut(icon(item)) {
+        val n = IntArray(13); val r = IntArray(13); val g = IntArray(13); val b = IntArray(13)
+        for (c in icon(item).px) {
+            if (c ushr 24 < 128) continue
+            var k = -1
+            PxColor.hsv(c) { if (it[2] >= .35f) k = if (it[1] < .25f) 12 else (it[0] * 12f).toInt().coerceIn(0, 11) }
+            if (k < 0) continue
+            n[k]++; r[k] += c shr 16 and 255; g[k] += c shr 8 and 255; b[k] += c and 255
+        }
+        val k = n.indices.maxByOrNull { n[it] } ?: 12
+        if (n[k] == 0) 0xFFB0B4C0.toInt() else (0xFF shl 24) or (r[k] / n[k] shl 16) or (g[k] / n[k] shl 8) or (b[k] / n[k])
+    }
+
+    /** Les couleurs de l'épée portée, pour [paintSword] ; rien sans arme : l'épée garde l'or du dessin. */
+    private fun swordColors(state: RpgState): IntArray? {
+        val weapon = state.equippedIn(RpgSlot.WEAPON) ?: return null
+        val c = blade(weapon)
+        val out = intArrayOf(
+            PxColor.hsv(c) { it[2] = maxOf(it[2] * 1.15f, .8f) },
+            PxColor.hsv(c) { it[2] = maxOf(it[2] * 1.15f, .8f) * .6f },
+            PxColor.hsv(c) { it[1] *= .45f; it[2] = 1f },
+            PxColor.hsv(c) { it[1] *= .8f; it[2] = maxOf(it[2], .8f) * .85f },
+            rarityColor(weapon.rarity.ordinal))
+        pack.filter?.let { f -> for (i in out.indices) out[i] = f(out[i]) }
+        return out
+    }
+
+    /** Un effet de coup d'épée ([name] : `fx_slash`, `fx_slash_up`, l'éclat d'impact `fx_hit`) à la couleur de l'arme portée. */
+    fun slashFx(name: String, state: RpgState): PxAnim {
+        val weapon = state.equippedIn(RpgSlot.WEAPON) ?: return pack.anim(name)
+        val c = blade(weapon)
+        var hue = 0f; var sat = 0f
+        PxColor.hsv(c) { hue = it[0]; sat = it[1] }
+        return pack.anim(name, "blade" + (c and 0xFFFFFF), { color -> PxColor.hsv(color) { it[0] = hue; it[1] = (it[1] * sat / .6f).coerceAtMost(1f) } })
+    }
+
     private val dyes = HashMap<PxSprite, Int>()
 
     /**
@@ -384,10 +478,11 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         best
     }
 
-    /** Ce qui habille le héros, en un seul nombre : son armure (dessin, modèle, rareté) et la couleur de son casque. */
+    /** Ce qui habille le héros, en un seul nombre : son armure (dessin, modèle, rareté), la couleur de son casque, son arme (couleur, rareté). */
     private fun outfit(state: RpgState): Long {
-        val armor = state.equippedIn(RpgSlot.ARMOR)?.let { 1 + (dye(it) and 0xFFFFFF) * 64 + it.model * 8 + it.rarity.ordinal } ?: 0
-        return armor.toLong() shl 32 or (helmColor(state).toLong() and 0xFFFFFFFFL)
+        val armor = state.equippedIn(RpgSlot.ARMOR)?.let { 1L + (dye(it) and 0xFFFFFF) * 64L + it.model * 8 + it.rarity.ordinal } ?: 0L
+        val weapon = state.equippedIn(RpgSlot.WEAPON)?.let { 1L + (blade(it) and 0xFFFFFF) * 8L + it.rarity.ordinal } ?: 0L
+        return (armor * 1000003L + (helmColor(state).toLong() and 0xFFFFFFFFL)) * 1000003L + weapon
     }
 
     /**
@@ -432,10 +527,11 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
                 }
             }
             val recolor = paint(false)
+            val sword = art.swordColors(state)
             val recolorPlain = if (armor == null) null else paint(true)
             fun anim(name: String, back: Int = 0): PxAnim =
                 art.trimmed(if (recolor == null) art.pack.anim(name) else art.pack.fresh(name, recolor), art.pack.raw(name), back,
-                    recolorPlain?.let { art.pack.fresh(name, it) })
+                    recolorPlain?.let { art.pack.fresh(name, it) }, sword)
             idle = anim("knight_idle")
             run = anim("knight_run", PAULDRON_BACK)
             slash = anim("knight_slash")
@@ -500,6 +596,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         private const val TRIM = 0xFFCB0D3F.toInt()
         /** Le ton clair de ses cheveux. */
         private const val HAIR_LIGHT = 0xFFF5D8B9.toInt()
+        /** La longueur au-dessous de laquelle une tache d'or n'est pas l'épée (elle est cachée, ou vue de bout). */
+        private const val SWORD_MIN = 10
         private const val HAIR_DARK = 0xFFA79685.toInt()
         /** Le ton sombre de sa cape. */
         private const val CAPE_DARK = 0xFF6E1138.toInt()

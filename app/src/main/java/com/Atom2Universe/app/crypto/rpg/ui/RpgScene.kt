@@ -225,9 +225,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                     else -> text(format.short(e.value[i]), foeMid + jitter, foeTop - 16f, PxPal.WHITE)
                 }
                 // Le coup d'épée laisse une traînée devant le héros (plus haute sur un coup critique), puis l'impact.
-                if (e.flag[i] == RpgEvents.CRIT) burst(art.anim("fx_slash_up"), heroX + 38, ground - 20, .25f)
-                else if (e.flag[i] != RpgEvents.TAP) burst(art.anim("fx_slash"), heroX + 51, ground - 20, .25f)
-                burst(art.anim("fx_hit"), (foeMid + jitter).toInt() - 4, foeHeart + (i * 5) % 7 - 3, .2f)
+                if (e.flag[i] == RpgEvents.CRIT) burst(art.slashFx("fx_slash_up", engine.state), heroX + 38, ground - 20, .25f)
+                else if (e.flag[i] != RpgEvents.TAP) burst(art.slashFx("fx_slash", engine.state), heroX + 51, ground - 20, .25f)
+                burst(art.slashFx("fx_hit", engine.state), (foeMid + jitter).toInt() - 4, foeHeart + (i * 5) % 7 - 3, .2f)
             }
             RpgEvents.FOE_HIT -> text(format.short(e.value[i]), heroX.toFloat(), ground - 56f, PxPal.FLAME)
             RpgEvents.KILL -> {
