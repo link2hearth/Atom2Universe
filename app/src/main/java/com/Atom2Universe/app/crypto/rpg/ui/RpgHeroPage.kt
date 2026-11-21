@@ -283,15 +283,27 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     private var resKey = ""
 
-    /** Les ressources montent pendant que la fiche est ouverte. */
+    private var gearKey = 0L
+
+    /** Ce que le héros porte et ce que contient le sac, en un nombre : il change dès qu'une pièce arrive ou part. */
+    private fun gearKeyOf(s: com.Atom2Universe.app.crypto.rpg.engine.RpgState): Long {
+        var key = s.bag.size.toLong()
+        for (item in s.bag) key = key * 31 + item.id
+        for (slot in RpgSlot.ALL) key = key * 31 + (s.equippedIn(slot)?.id ?: 0L)
+        return key
+    }
+
+    /** Les ressources montent pendant que la fiche est ouverte, et le butin qui tombe entre dans le sac sous les yeux. */
     override fun tick() {
         val s = engine.state
+        if (gearKeyOf(s) != gearKey) { refresh(); return }
         val key = ui.resourceKey(s)
         if (key != resKey) { resKey = key; ui.fillResources(resources, s) }
     }
 
     override fun refresh() {
         val s = engine.state
+        gearKey = gearKeyOf(s)
         if (selected != null && selected !in s.bag) selected = null
         if (shownLook?.matches(s) != true) { val look = art.hero(s); shownLook = look; portrait.sprite = HeroPainter.portrait(look) }
         headline.text = activity.getString(R.string.rpg_join3, activity.getString(R.string.rpg_hero_level, s.level), worldNames[s.world], activity.getString(R.string.rpg_floor, s.floor))

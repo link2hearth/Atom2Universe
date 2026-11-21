@@ -160,7 +160,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
      * y retrouve, image par image, les cheveux (la touffe claire la plus haute) et le visage qui les touche.
      * Une image où le visage ne se voit pas (tête baissée) reste telle quelle.
      */
-    private fun trimmed(anim: PxAnim, raw: PxAnim, back: Int = 0): PxAnim {
+    private fun trimmed(anim: PxAnim, raw: PxAnim, back: Int = 0, plain: PxAnim? = null): PxAnim {
         val w = anim.w; val h = anim.h
         val frames = Array(anim.frames.size) { f ->
             val mask = raw.frames[f].px
@@ -189,6 +189,18 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
             val top = face - HAIR_ROWS
             val px = anim.frames[f].px.copyOf()
             val kind = mask.copyOf()
+            // Le rouge vif du dessin : [anim] l'a peint à la couleur de la rareté, [plain] à celle de l'armure.
+            // La rareté ne garde que le bord de la cape (un pixel) et l'écharpe, sous le menton.
+            if (plain != null) {
+                val hx = sumX / count; val hy = sumY / count
+                val other = plain.frames[f].px
+                for (p in px.indices) {
+                    if (mask[p] != TRIM) continue
+                    val x = p % w; val y = p / w
+                    if (x - hx in -5..8 && y - hy in 3..12) continue
+                    if (x > 0 && x < w - 1 && y > 0 && y < h - 1 && mask[p - 1] != 0 && mask[p + 1] != 0 && mask[p - w] != 0 && mask[p + w] != 0) px[p] = other[p]
+                }
+            }
             if (face >= 0 && top > start / w) for (p in px.indices) {
                 if (!hair[p]) continue
                 val x = p % w; val y = p / w
@@ -344,15 +356,44 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         }
     }
 
-    /** Ce qui habille le héros, en un seul nombre : son armure (modèle, rareté) et la couleur de son casque. */
+    private val dyes = HashMap<PxSprite, Int>()
+
+    /**
+     * La couleur d'étoffe d'une pièce, pour la cape : dans son icône, la teinte franche la plus présente (un
+     * tabard, un liseré, des dorures) plutôt que le gris de l'acier. Une icône sans vraie couleur donne sa
+     * couleur la plus fréquente.
+     */
+    private fun dye(item: RpgItem): Int = dyes.getOrPut(icon(item)) {
+        val count = HashMap<Int, Int>()
+        val hues = IntArray(12)
+        var total = 0
+        for (c in icon(item).px) {
+            if (c ushr 24 < 128) continue
+            total++
+            count[c] = (count[c] ?: 0) + 1
+            PxColor.hsv(c) { if (it[1] > .4f && it[2] > .3f) hues[(it[0] * 12f).toInt().coerceIn(0, 11)]++ }
+        }
+        val hue = hues.indices.maxByOrNull { hues[it] } ?: 0
+        val vivid = hues[hue] * 12 >= total
+        var best = 0; var bestN = 0
+        for ((c, n) in count) {
+            var ok = maxOf(c shr 16 and 255, c shr 8 and 255, c and 255) >= 90
+            if (ok && vivid) PxColor.hsv(c) { ok = it[1] > .4f && it[2] > .3f && (it[0] * 12f).toInt().coerceIn(0, 11) == hue }
+            if (ok && n > bestN) { bestN = n; best = c }
+        }
+        best
+    }
+
+    /** Ce qui habille le héros, en un seul nombre : son armure (dessin, modèle, rareté) et la couleur de son casque. */
     private fun outfit(state: RpgState): Long {
-        val armor = state.equippedIn(RpgSlot.ARMOR)?.let { 1 + it.model * 8 + it.rarity.ordinal } ?: 0
+        val armor = state.equippedIn(RpgSlot.ARMOR)?.let { 1 + (dye(it) and 0xFFFFFF) * 64 + it.model * 8 + it.rarity.ordinal } ?: 0
         return armor.toLong() shl 32 or (helmColor(state).toLong() and 0xFFFFFFFFL)
     }
 
     /**
      * Le chevalier. Le pack n'en a qu'un : ce qu'il porte lui donne ses couleurs. L'armure fait le métal (selon
-     * son modèle) et la cape (selon sa rareté) ; le casque recouvre sa chevelure, de sa propre couleur.
+     * son modèle) et la cape : l'étoffe sombre à la couleur de son icône ([dye]), le ton vif (liseré, écharpe,
+     * dessus de la cape au vent) à celle de sa rareté. Le casque recouvre sa chevelure, de sa propre couleur.
      * Sans armure il garde l'or et le rouge du dessin, sans casque ses cheveux clairs. Dans tous les cas sa
      * coiffure est celle de [trimmed], basse et ronde.
      */
@@ -367,22 +408,34 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
             val armor = state.equippedIn(RpgSlot.ARMOR)
             val metal = armor?.let { METALS[it.model] }
             val cape = armor?.let { CAPES[it.rarity.ordinal] }
+            var cloth: FloatArray? = null
+            if (armor != null) PxColor.hsv(art.dye(armor)) { cloth = it.copyOf() }
             var helm: FloatArray? = null
             val helmColor = art.helmColor(state)
             if (helmColor != 0) PxColor.hsv(helmColor) { helm = it.copyOf() }
-            val recolor: ((Int) -> Int)? = if (signature == 0L) null else { color ->
+            fun paint(plain: Boolean): ((Int) -> Int)? = if (signature == 0L) null else { color ->
                 // Le visage ne change jamais : sa peau a la teinte de l'or, l'armure la repeignait avec le métal.
                 if (color in SKIN) color else PxColor.hsv(color) {
                     val h = it[0]; val s = it[1]; val v = it[2]
                     val top = helm
-                    if (cape != null && (h > .9f || h < .035f) && s > .45f) { it[0] = cape[0]; it[1] = s * cape[1]; it[2] *= cape[2] }
+                    val dyed = cloth
+                    if (cape != null && (h > .9f || h < .035f) && s > .45f) {
+                        // Les tons sombres de la cape prennent la couleur de l'armure ; son ton vif celle de la
+                        // rareté, ou, dans la variante [plain], la couleur de l'armure en plus clair.
+                        if (dyed == null || v > .6f && !plain) { it[0] = cape[0]; it[1] = s * cape[1]; it[2] *= cape[2] }
+                        else if (v > .6f) { it[0] = dyed[0]; it[1] = dyed[1] * .9f; it[2] = minOf(1f, dyed[2].coerceIn(.3f, .7f) * 1.4f) }
+                        else { it[0] = dyed[0]; it[1] = dyed[1]; it[2] = v / .43f * dyed[2].coerceIn(.3f, .7f) }
+                    }
                     else if (metal != null && h in .035f..0.17f && s > .5f) { it[0] = metal[0]; it[1] = s * metal[1]; it[2] *= metal[2] }
                     // Les cheveux : deux tons clairs et peu colorés, que rien d'autre ne porte.
                     else if (top != null && s < .3f && v > .5f && h in .04f..0.14f) { it[0] = top[0]; it[1] = top[1]; it[2] = maxOf(top[2], .55f) * v / .96f }
                 }
             }
+            val recolor = paint(false)
+            val recolorPlain = if (armor == null) null else paint(true)
             fun anim(name: String, back: Int = 0): PxAnim =
-                art.trimmed(if (recolor == null) art.pack.anim(name) else art.pack.fresh(name, recolor), art.pack.raw(name), back)
+                art.trimmed(if (recolor == null) art.pack.anim(name) else art.pack.fresh(name, recolor), art.pack.raw(name), back,
+                    recolorPlain?.let { art.pack.fresh(name, it) })
             idle = anim("knight_idle")
             run = anim("knight_run", PAULDRON_BACK)
             slash = anim("knight_slash")
