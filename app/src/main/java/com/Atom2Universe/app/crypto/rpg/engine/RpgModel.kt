@@ -349,6 +349,8 @@ class RpgState {
     val equipped = arrayOfNulls<RpgItem>(RpgSlot.ALL.size)
     val equippedHer = arrayOfNulls<RpgItem>(RpgSlot.ALL.size)
     var lead = 0
+    /** L'habit de lui : 0 le chevalier à cape, 1 le chevalier du pack FreeKnight. On en change sur sa fiche. */
+    var heroSkin = 0
     val bag = ArrayList<RpgItem>()
     /** Rareté jusqu'à laquelle le butin est démonté tout seul ; -1 : jamais. */
     var autoDismantle = -1

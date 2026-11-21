@@ -780,6 +780,145 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         return PxAnim(frames, shown.ax, shown.ay, shown.restW, shown.restH, shown.base)
     }
 
+    /**
+     * La couleur que chaque zone du second habit du héros reçoit de son équipement, dans l'ordre de [FK_SLOTS], ou 0 :
+     * la zone garde les couleurs du dessin. L'écharpe prend la teinte franche de l'armure ([dye]), le reste la
+     * couleur la plus présente de la pièce ([blade]).
+     */
+    private fun fkColors(state: RpgState): IntArray = IntArray(FK_SLOTS.size + 1) { z ->
+        val item = (if (z == FK_CREST) RpgSlot.HELMET else FK_SLOTS[z])?.let { state.equippedIn(it) }
+        if (item == null) 0 else when (z) { FK_SCARF -> dye(item); FK_HELM -> helmParts(item)[0]; FK_CREST -> helmParts(item)[1]; else -> blade(item) }
+    }
+
+    private val helmSplit = HashMap<PxSprite, IntArray>()
+
+    /**
+     * Le corps d'un casque et son cimier : (couleur du corps, couleur du plumet ou 0). Un plumet, une crête, des
+     * plumes, des cornes dorées : une famille de teinte vive, différente du corps, posée en haut de l'icône. Sans
+     * cela le rouge d'un panache passait pour la couleur de tout le casque, et le héros avait la tête rouge.
+     * La même règle est dans `tools/rpg/convertir_freeknight.py` (casque), qui en tire une planche de revue des 96 casques.
+     */
+    private fun helmParts(item: RpgItem): IntArray = helmSplit.getOrPut(icon(item)) {
+        val ic = icon(item)
+        val n = IntArray(13); val sum = Array(13) { IntArray(3) }
+        val vn = IntArray(13); val vsum = Array(13) { IntArray(3) }; val vy = IntArray(13); val vtop = IntArray(13)
+        var top = ic.h; var bottom = -1; var total = 0
+        val family = IntArray(ic.px.size) { -1 }; val vivid = BooleanArray(ic.px.size)
+        for (p in ic.px.indices) {
+            val c = ic.px[p]
+            if (c ushr 24 < 128 || maxOf(c shr 16 and 255, c shr 8 and 255, c and 255) < 26) continue
+            val y = p / ic.w
+            if (y < top) top = y
+            if (y > bottom) bottom = y
+            total++
+            PxColor.hsv(c) {
+                family[p] = if (it[1] < .25f || it[2] < .25f) 12 else (it[0] * 12f).toInt().coerceIn(0, 11)
+                vivid[p] = it[1] > .45f && it[2] > .35f
+            }
+        }
+        if (total == 0) return@getOrPut intArrayOf(0xFFB0B4C0.toInt(), 0)
+        val span = maxOf(1, bottom - top)
+        val first = IntArray(13) { Int.MAX_VALUE }
+        for (p in ic.px.indices) {
+            val k = family[p]
+            if (k < 0) continue
+            val c = ic.px[p]; val y = p / ic.w
+            n[k]++; sum[k][0] += c shr 16 and 255; sum[k][1] += c shr 8 and 255; sum[k][2] += c and 255
+            if (vivid[p] && k != 12) {
+                vn[k]++; vsum[k][0] += c shr 16 and 255; vsum[k][1] += c shr 8 and 255; vsum[k][2] += c and 255
+                vy[k] += y
+                if ((y - top) * 2 <= span) vtop[k]++
+                if (y < first[k]) first[k] = y
+            }
+        }
+        var crest = -1
+        for (k in 0..11) {
+            if (vn[k] * 100 < total * CREST_MIN || n[k] * 100 > total * CREST_MAX) continue
+            if (vy[k].toFloat() / vn[k] - top > span * CREST_HIGH || vtop[k] * 100 < vn[k] * 55 || first[k] - top > span * .15f) continue
+            if (crest < 0 || vn[k] > vn[crest]) crest = k
+        }
+        fun largest(skip: Int): Int {
+            var best = -1
+            for (k in 0..12) {
+                if (n[k] == 0) continue
+                if (skip >= 0 && k != 12 && minOf((k - skip + 12) % 12, (skip - k + 12) % 12) <= 1) continue
+                if (best < 0 || n[k] > n[best]) best = k
+            }
+            return best
+        }
+        var body = largest(crest)
+        // Trop peu de casque sous le « plumet » : c'est le casque lui-même qui est de cette couleur.
+        if (body < 0 || crest >= 0 && n[body] * 100 < total * 20) { crest = -1; body = largest(-1) }
+        fun mean(s: IntArray, count: Int) = (0xFF shl 24) or (s[0] / count shl 16) or (s[1] / count shl 8) or (s[2] / count)
+        intArrayOf(mean(sum[body], n[body]), if (crest < 0) 0 else mean(vsum[crest], vn[crest]))
+    }
+
+    private fun fkOutfit(state: RpgState): Long {
+        var key = 7L
+        for (c in fkColors(state)) key = key * 16777259L + (c and 0xFFFFFF) + (if (c == 0) 0 else 1)
+        return key
+    }
+
+    /**
+     * L'animation [name] du second habit du héros (le chevalier du pack FreeKnight, `pack_freeknight.txt`), teinte
+     * zone par zone : `pack_zones_freeknight.txt` dit pour chaque pixel sa zone (casque, armure, gantelets, bottes,
+     * lame, écharpe, ceinture, cuisses). Chaque pièce garde ses tons du clair au sombre ; même le noir du dessin prend
+     * le ton le plus sombre de la pièce, sauf la fente de la visière. `tools/rpg/convertir_freeknight.py` fabrique
+     * les deux planches et montre la même teinte sur une planche de contrôle.
+     */
+    private fun freeKnight(name: String, tints: Array<FloatArray?>, crest: Int): PxAnim {
+        val shown = pack.anim(name)
+        if (crest == 0 && tints.all { it == null }) return shown
+        val raw = pack.raw(name); val zones = pack.raw(name + "_zones")
+        val crestShade = if (crest == 0) 0 else PxColor.hsv(crest) { it[2] *= .62f }
+        val frames = Array(shown.frames.size) { f ->
+            val px = shown.frames[f].px.copyOf()
+            val from = raw.frames[f].px; val zone = zones.frames[f].px
+            for (p in px.indices) {
+                val base = from[p]
+                val z = (zone[p] and 0xFF) - 1
+                if (base == 0) {
+                    // Le cimier : des pixels vides du dessin, au-dessus du casque, peints seulement si le casque porté a un plumet.
+                    if (crest != 0 && (z == FK_CREST || z == FK_CREST + 1)) { val c = if (z == FK_CREST) crest else crestShade; px[p] = pack.filter?.invoke(c) ?: c }
+                    continue
+                }
+                if (z !in FK_SLOTS.indices) continue
+                val t = tints[z] ?: continue
+                if (base == FK_BLACK && z == FK_HELM) continue
+                val metal = base == FK_STEEL || base == FK_LIGHT || base == FK_SHADE || base == FK_BLACK
+                // Un casque sombre reste sombre : son ton descend plus bas que celui des autres pièces.
+                val ton = t[2].coerceIn(if (z == FK_HELM) .3f else .55f, .8f)
+                val c = PxColor.hsv(base) {
+                    val hue = it[0]; val v = it[2]
+                    it[0] = t[0]
+                    when {
+                        // Casque, armure, gantelets, bottes : le reflet, la couleur, son ombre, le creux.
+                        z <= FK_BOOTS && metal -> when (base) {
+                            FK_LIGHT -> if (z == FK_HELM) { it[1] = t[1] * .75f; it[2] = (ton * 1.18f).coerceAtMost(1f) }
+                                        else { it[1] = t[1] * .5f; it[2] = (ton * 1.4f).coerceAtMost(1f) }
+                            FK_STEEL -> { it[1] = (t[1] * .9f).coerceAtMost(1f); it[2] = ton }
+                            FK_SHADE -> { it[1] = (t[1] * .95f).coerceAtMost(1f); it[2] = ton * .55f }
+                            else -> { it[1] = (t[1] * .9f).coerceAtMost(1f); it[2] = ton * .34f }
+                        }
+                        // Le cuir resté dans l'armure.
+                        z == FK_ARMOR -> { it[1] = (t[1] * .9f).coerceAtMost(1f); it[2] = ton * (if (base == FK_HIDE_LIGHT) 1f else if (base == FK_HIDE) .7f else .45f) }
+                        // Les cuisses : la couleur de l'armure, plus sombre et moins colorée que le torse.
+                        z == FK_LEGS -> { it[1] = t[1] * .6f; it[2] = ton * (when (base) { FK_LIGHT -> .95f; FK_STEEL -> .72f; FK_SHADE -> .46f; else -> .3f }) }
+                        // Le cuir des gantelets : ses trois tons.
+                        z == FK_GLOVES -> { it[1] = t[1].coerceAtMost(1f); it[2] = (v / .62f * maxOf(t[2], .6f)).coerceAtMost(1f) }
+                        z == FK_SCARF -> { it[1] = t[1]; it[2] = (v / .51f * t[2].coerceIn(.45f, .85f)).coerceAtMost(1f) }
+                        // La lame et la traînée du coup.
+                        z == FK_BLADE -> if (base == FK_GLINT) { it[1] = t[1] * .35f; it[2] = 1f } else { it[1] = t[1] * .75f; it[2] = .88f }
+                        else -> it[0] = hue
+                    }
+                }
+                px[p] = pack.filter?.invoke(c) ?: c
+            }
+            PxSprite(shown.w, shown.h, px)
+        }
+        return PxAnim(frames, shown.ax, shown.ay, shown.restW, shown.restH, shown.base)
+    }
+
     /** Ce qui habille le héros, en un seul nombre : son armure (dessin, modèle, rareté), la couleur de son casque, son arme (couleur, rareté), ses gants, ses bottes. */
     private fun outfit(state: RpgState): Long {
         val armor = state.equippedIn(RpgSlot.ARMOR)?.let { (1L + (dye(it) and 0xFFFFFF) * 64L + it.model * 8 + it.rarity.ordinal) * 16777259L + (blade(it) and 0xFFFFFF) } ?: 0L
@@ -797,7 +936,14 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
      * coiffure est celle de [trimmed], basse et ronde.
      */
     class HeroLook(private val art: RpgArt, state: RpgState, private val who: Int = 0) {
-        private val signature = if (who == 0) art.outfit(state) else art.herOutfit(state)
+        /** Lui a deux habits ([RpgState.heroSkin]) : le chevalier à cape du pack, ou celui du pack FreeKnight. */
+        private val skin = if (who == 0) state.heroSkin else 0
+        private val signature = sign(state)
+        /** Un second coup d'épée, quand l'habit en a un : il alterne avec le premier ([slashOf]). */
+        private var slash2: PxAnim? = null
+        /** Sa chute, quand l'habit en a une : jouée une fois quand il tombe, avant l'image à terre (la dernière de [hurt]). */
+        var fall: PxAnim? = null
+            private set
         val idle: PxAnim
         val run: PxAnim
         val slash: PxAnim
@@ -810,6 +956,18 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
                 val tints = art.herTints(state)
                 idle = art.heroine("sword_idle", tints); run = art.heroine("sword_run", tints)
                 slash = art.heroine("sword_act", tints); hurt = art.heroine("sword_hurt", tints)
+            } else if (skin == 1) {
+                val colors = art.fkColors(state)
+                val tints = Array(colors.size) { z ->
+                    var t: FloatArray? = null
+                    if (colors[z] != 0) PxColor.hsv(colors[z]) { t = it.copyOf() }
+                    t
+                }
+                val crest = colors[FK_CREST]
+                idle = art.freeKnight("fknight_idle", tints, crest); run = art.freeKnight("fknight_run", tints, crest)
+                slash = art.freeKnight("fknight_slash", tints, crest); hurt = art.freeKnight("fknight_hurt", tints, crest)
+                slash2 = art.freeKnight("fknight_slash2", tints, crest)
+                fall = art.freeKnight("fknight_fall", tints, crest)
             } else {
             val armor = state.equippedIn(RpgSlot.ARMOR)
             val metal = armor?.let { METALS[it.model] }
@@ -866,7 +1024,15 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
             }
         }
 
-        fun matches(state: RpgState): Boolean = signature == if (who == 0) art.outfit(state) else art.herOutfit(state)
+        private fun sign(state: RpgState): Long = if (who == 1) art.herOutfit(state) else if (skin == 1) art.fkOutfit(state) else art.outfit(state)
+
+        fun matches(state: RpgState): Boolean = (who == 1 || skin == state.heroSkin) && signature == sign(state)
+
+        /** Le dessin de son [n]-ième coup : un coup sur deux est le second, pour qui en a deux. */
+        fun slashOf(n: Int): PxAnim = slash2?.takeIf { n and 1 == 1 } ?: slash
+
+        /** Vrai si le coup d'épée est déjà dessiné avec sa traînée : la bande n'en ajoute pas une seconde. */
+        val ownTrail: Boolean get() = skin == 1
 
         private companion object {
             /** Le métal de chaque modèle d'armure (teinte, saturation ×, valeur ×) : cuir, fer, acier, acier poli, écaille. */
@@ -913,8 +1079,32 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     companion object {
         /** La planche d'icônes dessinée à la main et celles des packs, dans `assets/rpg/` : chaque groupe se lit comme une seule. */
         val SHEETS = listOf("sprites")
-        val PACKS = listOf("pack_sprites", "pack_decor", "pack_items", "pack_academie", "pack_zones", "pack_heroine", "pack_zones_heroine", "pack_village", "pack_aura", "pack_mimic")
+        val PACKS = listOf("pack_sprites", "pack_decor", "pack_items", "pack_academie", "pack_zones", "pack_heroine", "pack_zones_heroine", "pack_village", "pack_aura", "pack_mimic",
+            "pack_freeknight", "pack_zones_freeknight")
 
+        /** Les zones du second habit du héros (`pack_zones_freeknight.txt`, lettres a à h) et la pièce qui colore chacune ; la ceinture ne change pas. */
+        private val FK_SLOTS = arrayOf(RpgSlot.HELMET, RpgSlot.ARMOR, RpgSlot.GLOVES, RpgSlot.BOOTS, RpgSlot.WEAPON, RpgSlot.ARMOR, null, RpgSlot.ARMOR)
+        private const val FK_HELM = 0
+        private const val FK_ARMOR = 1
+        private const val FK_GLOVES = 2
+        private const val FK_BOOTS = 3
+        private const val FK_BLADE = 4
+        private const val FK_SCARF = 5
+        private const val FK_LEGS = 7
+        /** Le cimier (lettre i, et j pour son ombre) : après les zones teintes. */
+        private const val FK_CREST = 8
+        /** Un cimier : au moins tant de pour cent de l'icône en pixels vifs, au plus tant pour sa famille de teinte, et leur milieu dans cette part haute de l'icône. */
+        private const val CREST_MIN = 5
+        private const val CREST_MAX = 45
+        private const val CREST_HIGH = .5f
+        /** Dans `pack_freeknight.txt` : l'acier, son reflet, son ombre, le noir ; les trois tons du cuir ; l'éclat de la lame. */
+        private const val FK_STEEL = 0xFF868273.toInt()
+        private const val FK_LIGHT = 0xFFC7C7B0.toInt()
+        private const val FK_SHADE = 0xFF3A3836.toInt()
+        private const val FK_BLACK = 0xFF1A0E13.toInt()
+        private const val FK_HIDE_LIGHT = 0xFF9F803F.toInt()
+        private const val FK_HIDE = 0xFF69552A.toInt()
+        private const val FK_GLINT = 0xFFE6E6D4.toInt()
         /** La hauteur de la coiffe du héros : tant de rangées de cheveux au-dessus de son visage. */
         private const val HAIR_ROWS = 3
         /** Les zones de l'héroïne (`pack_zones_heroine.txt`, lettres a à f) et la pièce qui colore chacune : l'armure fait la tunique, puis le corps. */

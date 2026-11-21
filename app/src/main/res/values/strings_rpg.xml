@@ -84,6 +84,8 @@
     <string name="rpg_symbol_him">♂︎</string>
     <string name="rpg_symbol_her">♀︎</string>
     <string name="rpg_switch_hero">Switch hero</string>
+    <string name="rpg_symbol_look">⇄</string>
+    <string name="rpg_switch_look">Change look</string>
     <string name="rpg_help_symbol">\?</string>
     <string name="rpg_delta_up">▲ %1$s</string>
     <string name="rpg_delta_down">▼ %1$s</string>

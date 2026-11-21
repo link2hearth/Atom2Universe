@@ -145,6 +145,11 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         engine.lead(1 - engine.state.lead)
         selected = null; leaveSelection(); changed()
     }.apply { contentDescription = activity.getString(R.string.rpg_switch_hero) }
+    /** En face, pour lui seulement : passer d'un habit à l'autre (le chevalier à cape, celui du pack FreeKnight). */
+    private val skin = ui.chip(activity.getString(R.string.rpg_symbol_look)) {
+        engine.state.heroSkin = 1 - engine.state.heroSkin
+        changed()
+    }.apply { contentDescription = activity.getString(R.string.rpg_switch_look) }
     private val headline = ui.label(16f, palette.text, bold = true)
     private val statsBox = GridLayout(activity).apply { columnCount = if (ui.wide) 4 else 2 }
     private val resources = ui.row()
@@ -207,6 +212,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         val frame = FrameLayout(activity)
         frame.addView(portrait, FrameLayout.LayoutParams(px(96f), px(128f)))
         frame.addView(switch, FrameLayout.LayoutParams(wrap, wrap, Gravity.TOP or Gravity.START))
+        frame.addView(skin, FrameLayout.LayoutParams(wrap, wrap, Gravity.TOP or Gravity.END))
         top.addView(frame, LinearLayout.LayoutParams(px(96f), px(128f)))
         val side = ui.column().apply { setPadding(px(12f), 0, 0, 0) }
         side.addView(headline)
@@ -328,6 +334,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             val look = art.hero(s, s.lead); shownLook = look; shownWho = s.lead; portrait.sprite = HeroPainter.portrait(look)
         }
         switch.text = symbols[s.lead]
+        skin.visibility = if (s.lead == 0) View.VISIBLE else View.GONE
         headline.text = activity.getString(R.string.rpg_join3, activity.getString(R.string.rpg_hero_level, s.level), worldNames[s.world], activity.getString(R.string.rpg_floor, s.floor))
 
         statsBox.removeAllViews()

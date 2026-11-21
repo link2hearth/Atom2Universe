@@ -63,6 +63,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private var heroX = 60
     /** Les deux héros, lui (0) et elle (1). Celui que le joueur a choisi se tient en [heroX], l'autre [PAIR] pixels derrière. */
     private val looks = arrayOf(art.hero(engine.state, 0), art.hero(engine.state, 1))
+    /** Pour chacun : combien de coups il a donnés, et le chrono de son coup à l'image d'avant. */
+    private val strikes = IntArray(2)
+    private val lastStrike = FloatArray(2)
     private var time = 0f
     private var scroll = 0f
     /** Le chemin déjà parcouru pendant la marche en cours. */
@@ -338,7 +341,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                     else -> text(format.short(e.value[i]), foeMid + jitter, foeTop - 16f, PxPal.WHITE)
                 }
                 // Le coup d'épée laisse une traînée devant le héros (plus haute sur un coup critique), puis l'impact.
-                if (flag == RpgEvents.CRIT) burst(art.slashFx("fx_slash_up", engine.state, who), from + 38, ground - 20, .25f)
+                // Le second habit du héros a déjà sa traînée dans le dessin du coup.
+                if (looks[who].ownTrail) Unit
+                else if (flag == RpgEvents.CRIT) burst(art.slashFx("fx_slash_up", engine.state, who), from + 38, ground - 20, .25f)
                 else if (flag != RpgEvents.TAP) burst(art.slashFx("fx_slash", engine.state, who), from + 51, ground - 20, .25f)
                 burst(art.slashFx("fx_hit", engine.state, who), (foeMid + jitter).toInt() - 4, foeHeart + (i * 5) % 7 - 3, .2f)
             }
@@ -694,9 +699,14 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         var flash = 0
         if (phase == RpgEngine.Phase.FIGHT && hit && engine.sinceFoeStrike < .1f) { flash = PxPal.WHITE; x -= 2 }
         if (levelGlow > .7f && (levelGlow * 20).toInt() and 1 == 0) flash = PxPal.YELLOW
+        val before = lastStrike[who]
+        lastStrike[who] = strike
         if (phase == RpgEngine.Phase.DOWN) {
             // À terre : il se recroqueville sous sa cape et clignote avant de se relever.
-            if (engine.phaseTime < RpgEngine.DOWN_TIME - .5f || (engine.phaseTime * 12).toInt() and 1 == 0)
+            // L'habit qui a une chute la joue d'abord, une fois.
+            val fall = look.fall
+            if (fall != null && engine.phaseTime < FALL_TIME) fall.put(s, fall.once(engine.phaseTime / FALL_TIME), x, ground + 1)
+            else if (engine.phaseTime < RpgEngine.DOWN_TIME - .5f || (engine.phaseTime * 12).toInt() and 1 == 0)
                 look.hurt.put(s, look.hurt.frames[look.hurt.frames.size - 1], x, ground + 1)
         } else {
             val anim: PxAnim; val sp: PxSprite
@@ -704,7 +714,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 phase == RpgEngine.Phase.WALK -> { anim = look.run; sp = anim.at(time, 16f) }
                 // Le coup : il se fend, l'épée tendue, puis revient en garde.
                 phase == RpgEngine.Phase.FIGHT && strike < SLASH_TIME -> {
-                    anim = look.slash; sp = anim.frames[1 + (strike / SLASH_TIME * (anim.frames.size - 1)).toInt().coerceAtMost(anim.frames.size - 2)]
+                    // Un nouveau coup commence quand son chrono repart de zéro : on les compte pour alterner les dessins.
+                    if (strike < before) strikes[who]++
+                    anim = look.slashOf(strikes[who]); sp = anim.frames[1 + (strike / SLASH_TIME * (anim.frames.size - 1)).toInt().coerceAtMost(anim.frames.size - 2)]
                 }
                 phase == RpgEngine.Phase.FIGHT && hit && engine.sinceFoeStrike < .2f -> { anim = look.hurt; sp = anim.frames[1] }
                 else -> { anim = look.idle; sp = anim.at(time, 6f) }
@@ -958,6 +970,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val WALK_CRUISE = .35f
         /** Durée du coup d'épée du héros et de l'action d'un compagnon, en secondes. */
         private const val SLASH_TIME = .34f
+        /** La durée de la chute d'un héros qui en a une, au début de la phase à terre. */
+        private const val FALL_TIME = .6f
         private const val ACT_TIME = .4f
         /** À partir de cette hauteur, un monstre vole : il ondule et n'a pas d'ombre au sol. */
         private const val FLY = 20

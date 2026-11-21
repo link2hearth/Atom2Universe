@@ -21,7 +21,7 @@ object RpgCodec {
         line("bossKills", s.bossKills); line("fusions", s.fusions); line("bestRarity", s.bestRarity)
         line("feats", s.feats.joinToString(",")); line("newFloors", s.newFloors)
         line("kills", s.kills); line("nextId", s.nextId); line("rng", s.rng); line("lastSeen", s.lastSeen)
-        line("lead", s.lead)
+        line("lead", s.lead); line("heroSkin", s.heroSkin)
         line("slain", s.slain.joinToString(",")); line("auraSlain", s.auraSlain.joinToString(","))
         line("found", s.found.joinToString(",") { w -> w.joinToString(",") { it.joinToString(",") } })
         line("spots", s.spotSet.indices.joinToString(",") { if (s.spotSet[it]) "${s.spotBack[it]}:${s.spotUp[it]}" else "" })
@@ -77,6 +77,7 @@ object RpgCodec {
                 "kills" -> s.kills = v.toLong(); "nextId" -> s.nextId = v.toLong()
                 "rng" -> s.rng = v.toLong().let { if (it == 0L) 1L else it }; "lastSeen" -> s.lastSeen = v.toLong()
                 "lead" -> s.lead = v.toInt().coerceIn(0, 1)
+                "heroSkin" -> s.heroSkin = v.toInt().coerceIn(0, 1)
                 "heroShift" -> s.heroShift = v.toInt()
                 "found" -> v.split(',').forEachIndexed { i, x ->
                     val per = RpgSlot.ALL.size * RpgRarity.ALL.size
