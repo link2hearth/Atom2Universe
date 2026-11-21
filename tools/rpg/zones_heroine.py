@@ -28,6 +28,11 @@ Les zones sont trouvées par les couleurs et la forme, pas notées à la main :
 CORRECTIONS force une zone là où cette règle se trompe : par animation et par image, des rectangles
 (zone ou "." pour retirer, x0, y0, x1, y1), bords compris. Avec un nom de fichier en argument, le script dessine une
 planche de contrôle : chaque image en grand, et la même avec ses zones en couleurs franches.
+
+Le cou et le menton : le pack les dessine dans le brun le plus sombre des cheveux, juste sous un visage de trois
+pixels de large ; teints comme la chevelure, ils lui faisaient une barbe (21/11/2026). Ils sont repeints en peau
+(`cou_de`) : la rangée juste sous la peau du visage devient le menton, le reste du cou et le bord du visage qui ne
+touche aucun cheveu une ombre de peau. Ces pixels sortent dans `<animation>_plus`, comme la tresse, hors de toute zone.
 """
 import os
 import sys
@@ -93,6 +98,7 @@ CEINTURE = {
     },
 }
 TON_TRESSE, OMBRE_TRESSE, CLAIR_TRESSE = "bc6c17", "983e1d", "ffcc61"
+OMBRE_PEAU = "a85530"
 
 VOISINS8 = [(dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy]
 
@@ -262,6 +268,9 @@ def zones_de(nom, numero, grille):
     # La tresse ajoutée : des cheveux, quoi qu'il y ait dessous.
     for (x, y) in tresse_de(nom, numero, grille):
         zone[y][x] = CHEVEUX
+    # Le cou et le menton repeints en peau : plus des cheveux.
+    for (x, y) in cou_de(grille):
+        zone[y][x] = None
     for (z, x0, y0, x1, y1) in CORRECTIONS.get(nom, {}).get(numero, []):
         for y in range(y0, y1 + 1):
             for x in range(x0, x1 + 1):
@@ -269,6 +278,41 @@ def zones_de(nom, numero, grille):
                 if grille[y][x] is not None and (z not in (GANT, BOTTE) or grille[y][x] in GRIS or grille[y][x] == CREME):
                     zone[y][x] = None if z == "." else z
     return zone
+
+
+def cou_de(grille):
+    """Le cou et le menton à repeindre en peau : {(x, y): couleur}. Ce sont les pixels du brun le plus sombre des
+    cheveux posés sous la peau du visage (colonne par colonne, tant que ce brun continue) et ceux qui bordent la peau,
+    plus bas que son haut, sans toucher aucun autre cheveu (le contour de la mâchoire, devant elle quand elle court).
+    Juste sous la peau : le menton, en peau ; le reste : une ombre de peau."""
+    haut, large = len(grille), len(grille[0])
+    blonds = [y for y in range(haut) for x in range(large) if grille[y][x] in BLOND]
+    if not blonds:
+        return {}
+    y0 = min(blonds)
+    # La peau du visage : dans la tête seulement (les mains nues plus bas ont la même couleur).
+    peau = {(x, y) for y in range(haut) for x in range(large) if grille[y][x] == VISAGE and y < y0 + 16}
+    if not peau:
+        return {}
+    dessus = min(p[1] for p in peau)
+    sous = {}
+    for x in {p[0] for p in peau}:
+        y = max(p[1] for p in peau if p[0] == x) + 1
+        premier = True
+        while y < haut and grille[y][x] == OMBRE_TRESSE:
+            sous[(x, y)] = VISAGE if premier else OMBRE_PEAU
+            premier = False
+            y += 1
+    bord = {}
+    for (x, y) in peau:
+        for dx, dy in VOISINS4:
+            a, b = x + dx, y + dy
+            if not (0 <= a < large and 0 <= b < haut) or b <= dessus or grille[b][a] != OMBRE_TRESSE or (a, b) in sous:
+                continue
+            if any(0 <= a + ex < large and 0 <= b + ey < haut and grille[b + ey][a + ex] in (TON_TRESSE, CLAIR_TRESSE) for ex, ey in VOISINS4):
+                continue
+            bord[(a, b)] = OMBRE_PEAU
+    return {**bord, **sous}
 
 
 def tresse_de(nom, numero, grille):
@@ -335,22 +379,26 @@ def main():
             for rang in carte:
                 sortie.append(rangee([z or "." for z in rang]))
         sortie.append("")
-        if nom in TRESSE:
-            # Le dessin des pixels ajoutés, dans le dégradé de sa chevelure : clair sur le dessus (rien de blond
-            # au-dessus), sombre dessous (rien de blond en dessous), le ton moyen entre les deux.
-            sortie.append("@" + nom + "_plus " + " ".join(tete[1:]))
-            sortie.append("~" + TON_TRESSE + " " + OMBRE_TRESSE + " " + CLAIR_TRESSE)
-            for k, grille in enumerate(images):
-                cases = tresse_de(nom, k, grille)
+        # Le dessin des pixels ajoutés : la tresse, dans le dégradé de sa chevelure (clair sur le dessus, rien de blond
+        # au-dessus ; sombre dessous, rien de blond en dessous ; le ton moyen entre les deux), puis le cou en peau.
+        lettre_cou = {VISAGE: "d", OMBRE_PEAU: "e"}
+        sortie.append("@" + nom + "_plus " + " ".join(tete[1:]))
+        sortie.append("~" + " ".join([TON_TRESSE, OMBRE_TRESSE, CLAIR_TRESSE, VISAGE, OMBRE_PEAU]))
+        for k, grille in enumerate(images):
+            cases = tresse_de(nom, k, grille)
+            cou = cou_de(grille)
 
-                def cheveu(x, y, grille=grille, cases=cases):
-                    return (x, y) in cases or (0 <= y < len(grille) and 0 <= x < len(grille[0]) and grille[y][x] in BLOND)
+            def cheveu(x, y, grille=grille, cases=cases):
+                return (x, y) in cases or (0 <= y < len(grille) and 0 <= x < len(grille[0]) and grille[y][x] in BLOND)
 
-                for y, rang in enumerate(grille):
-                    sortie.append(rangee(["." if (x, y) not in cases else
-                                          ("c" if not cheveu(x, y - 1) else "b" if not cheveu(x, y + 1) else "a")
-                                          for x in range(len(rang))]))
-            sortie.append("")
+            for y, rang in enumerate(grille):
+                sortie.append(rangee([lettre_cou[cou[(x, y)]] if (x, y) in cou else "." if (x, y) not in cases else
+                                      ("c" if not cheveu(x, y - 1) else "b" if not cheveu(x, y + 1) else "a")
+                                      for x in range(len(rang))]))
+        sortie.append("")
+        # La planche de contrôle montre le cou repeint.
+        cartes[nom] = ([[[cou_de(g).get((x, y), c) for x, c in enumerate(rang)] for y, rang in enumerate(g)] for g in images],
+                       cartes[nom][1])
     with open(os.path.join(ASSETS, "pack_zones_heroine.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(sortie))
     print("pack_zones_heroine.txt :", ", ".join(n + " (" + str(len(c[0])) + ")" for n, c in cartes.items()))
