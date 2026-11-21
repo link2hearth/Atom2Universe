@@ -13,7 +13,14 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 /** Toutes les images du jeu, prêtes à l'emploi : celles de la planche et celles qui se calculent. */
-class SfArt(val sheet: PxSheet) {
+class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? = { null }) {
+    /** Le fond choisi dans les options : vrai pour les nébuleuses peintes, là où un décor en a une. */
+    var painted = false
+    private val nebulae = HashMap<String, SfNebula?>()
+
+    /** La nébuleuse peinte [name], lue une seule fois ; null si les nébuleuses sont écartées ou la donnée absente. */
+    fun nebula(name: String): SfNebula? = if (!painted) null else nebulae.getOrPut(name) { nebulaData(name)?.let(SfNebula::read) }?.fresh()
+
     // Le vaisseau du joueur : une coque (sa forme) et une livrée (ses couleurs), choisies au hangar.
     // Une livrée animée a plusieurs jeux d'images qui se relaient.
     private var frames: Array<Array<PxSprite>> = arrayOf(Array(5) { sheet["player${it + 1}"] })

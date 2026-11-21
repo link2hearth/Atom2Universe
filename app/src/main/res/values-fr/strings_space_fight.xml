@@ -133,6 +133,9 @@
     <string name="sf_fps_60">60</string>
     <string name="sf_fps_120">120</string>
     <string name="sf_fps_max">Illimité</string>
+    <string name="sf_sky">Fond</string>
+    <string name="sf_sky_classic">Classique</string>
+    <string name="sf_sky_nebula">Nébuleuses</string>
     <string name="sf_mission_9">Tempête ionique</string>
     <string name="sf_mission_10">La Ruche</string>
     <string name="sf_mission_11">Le Portail</string>

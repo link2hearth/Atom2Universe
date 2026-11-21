@@ -133,6 +133,9 @@
     <string name="sf_fps_60">60</string>
     <string name="sf_fps_120">120</string>
     <string name="sf_fps_max">Unlimited</string>
+    <string name="sf_sky">Background</string>
+    <string name="sf_sky_classic">Classic</string>
+    <string name="sf_sky_nebula">Nebulae</string>
     <string name="sf_mission_9">Ion Storm</string>
     <string name="sf_mission_10">The Hive</string>
     <string name="sf_mission_11">The Gate</string>

@@ -31,7 +31,7 @@ enum class SfText {
     MISSION_9, MISSION_10, MISSION_11, MISSION_12, BRIEF_9, BRIEF_10, BRIEF_11, BRIEF_12,
     GOAL_SQUADS, GOAL_GOLD, GOAL_CARAVAN, HUD_SQUADS, HUD_GOLD, BOSS_9, BOSS_10, BOSS_11, BOSS_12,
     POP_SQUAD, POP_GOLD, WEAPON_WAVE, WEAPON_SPARK, WEAPON_PRISM, WEAPON_NOVA, WEAPON_BLADE,
-    MENU_MODES, MODE_RUSH, MODE_CARAVAN, BRIEF_RUSH, BRIEF_CARAVAN, HELP_SQUAD, HELP_BEAM
+    MENU_MODES, MODE_RUSH, MODE_CARAVAN, BRIEF_RUSH, BRIEF_CARAVAN, HELP_SQUAD, HELP_BEAM, SKY, SKY_CLASSIC, SKY_NEBULA
 }
 
 /** La progression sauvegardée. */
@@ -53,6 +53,8 @@ class SfProgress {
     var ownedHulls = 1
     /** Cadence d'affichage en mission : 0 pour 60 images par seconde, 1 pour 120, 2 sans limite. */
     var fps = 0
+    /** Le fond : 0 la nébuleuse calculée, 1 les nébuleuses peintes là où un décor en a une. */
+    var sky = 0
     /** Livrées possédées, un bit chacune ; la première est offerte. */
     var owned = 1
     val cleared: Int get() = rank.count { it > 0 }
@@ -82,7 +84,8 @@ class SfApp(private val art: SfArt, private val font: PxFont, private val host: 
     private var clock = 0f
     private var acc = 0f
     private var track = -2
-    private var back = SfBackdrop(SfScene.TITLE, W, 7)
+    init { art.painted = progress.sky == 1 }
+    private var back = SfBackdrop(SfScene.TITLE, W, 7, art)
     private var seed = 1
 
     private var selected = 0
@@ -227,7 +230,7 @@ class SfApp(private val art: SfArt, private val font: PxFont, private val host: 
         return host.arcadeReward(arcadeZone)
     }
 
-    private fun toTitle() { world = null; back = SfBackdrop(SfScene.TITLE, W, 7); go(Mode.TITLE) }
+    private fun toTitle() { world = null; back = SfBackdrop(SfScene.TITLE, W, 7, art); go(Mode.TITLE) }
 
     /** Bouton retour du système. */
     fun onBack() {
@@ -407,10 +410,15 @@ class SfApp(private val art: SfArt, private val font: PxFont, private val host: 
         back.draw(s)
         button(s, "◀", 12, 12) { go(Mode.TITLE) }
         s.text(font, t(SfText.OPTIONS), W / 2, 14, PxPal.WHITE, 1, 2, PxPal.BLACK)
-        panel(s, 24, 60, W - 48, 106)
+        panel(s, 24, 60, W - 48, 136)
         audioButtons(s, W - 40, 74)
         s.text(font, t(SfText.FPS), 40, 130, PxPal.PALE)
         dropdown(s, 2, "", listOf(t(SfText.FPS_60), t(SfText.FPS_120), t(SfText.FPS_MAX)), progress.fps.coerceIn(0, 2), W - 40, 124) { progress.fps = it; host.save(progress) }
+        s.text(font, t(SfText.SKY), 40, 160, PxPal.PALE)
+        // Le fond derrière les options change aussitôt : on voit ce qu'on choisit.
+        dropdown(s, 3, "", listOf(t(SfText.SKY_CLASSIC), t(SfText.SKY_NEBULA)), progress.sky.coerceIn(0, 1), W - 40, 154) {
+            progress.sky = it; art.painted = it == 1; back = SfBackdrop(SfScene.TITLE, W, 7, art); host.save(progress)
+        }
     }
 
     private fun unlocked(lock: Int) = when (lock) {

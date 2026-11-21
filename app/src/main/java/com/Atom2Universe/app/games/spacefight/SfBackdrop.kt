@@ -14,9 +14,13 @@ enum class SfScene(val ground: Boolean) {
 /**
  * Le fond qui défile. Une grande bande (nébuleuse tramée, terrain ou coque) est calculée une fois
  * puis recopiée ligne à ligne ; les étoiles passent devant sur trois plans de vitesses différentes.
+ * Avec les nébuleuses peintes ([SfArt.painted]), un décor qui en a une la prend à la place de la bande calculée.
  */
-class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
-    private val tile = IntArray(w * TILE)
+class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int, art: SfArt? = null) {
+    private val painted = PAINTED[scene]
+    private val nebula = painted?.let { p -> art?.nebula(p.file)?.takeIf { it.w == w && it.h == TILE }?.also { it.colors(p.veil, p.accent) } }
+    private var bossMood = false
+    private val tile = IntArray(if (nebula != null) 0 else w * TILE)
     private var scroll = 0f
     /** Vitesse du sol, en pixels par seconde : les cibles au sol descendent à la même allure. */
     val speed: Float = if (scene.ground) 42f else 9f
@@ -37,7 +41,16 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
 
     init { paint(seed) }
 
+    /** Le duel final : la nébuleuse peinte vire lentement à ses couleurs d'orage, puis les garde. */
+    fun boss(on: Boolean) {
+        if (on == bossMood) return
+        bossMood = on
+        val p = painted ?: return
+        nebula?.colors(if (on) p.bossVeil else p.veil, if (on) p.bossAccent else p.accent, seconds = 2.5f)
+    }
+
     fun update(dt: Float) {
+        nebula?.update(dt)
         scroll = (scroll + speed * dt) % TILE
         for (k in 0 until bodies.size) {
             val b = bodies[k]
@@ -70,9 +83,11 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
     fun draw(s: PxScreen) {
         // La bande et l'écran ont la même largeur : deux copies de bloc suffisent, de part et d'autre du raccord.
         val top = (TILE - scroll.toInt()) % TILE
-        val first = minOf(s.h, TILE - top)
-        System.arraycopy(tile, top * w, s.buf, 0, first * w)
-        if (first < s.h) System.arraycopy(tile, 0, s.buf, first * w, (s.h - first) * w)
+        if (nebula != null) nebula.draw(s, top) else {
+            val first = minOf(s.h, TILE - top)
+            System.arraycopy(tile, top * w, s.buf, 0, first * w)
+            if (first < s.h) System.arraycopy(tile, 0, s.buf, first * w, (s.h - first) * w)
+        }
         if (scene.ground) return
         stars(s, false)
         if (scene == SfScene.STORM && boltT > 0f) {
@@ -129,7 +144,7 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
     }
 
     private fun paint(seed: Int) {
-        when (scene) {
+        if (nebula == null) when (scene) {
             SfScene.SURFACE -> surface()
             SfScene.HULL -> hull(seed)
             SfScene.ORBIT, SfScene.TITLE -> nebula("001h", .52f, 2.6f)
@@ -259,7 +274,13 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int) {
             tile[y * w + x + dx] = if (dx == 0 || dx == 11) PxPal.BLACK else if (y % 16 < 2) PxPal.STEEL else PxPal.NAVY
     }
 
+    /** Une nébuleuse peinte et ses dégradés (lettres de [PxPal]) : en temps normal, puis pendant le duel final. */
+    private class Painted(val file: String, val veil: String, val accent: String, val bossVeil: String, val bossAccent: String)
+
     private companion object {
+        /** Les décors qui ont leur nébuleuse peinte ; les autres gardent la leur, calculée. */
+        val ORBIT_SKY = Painted("purple_08", "01hi", "01lm", "01l", "017")
+        val PAINTED = mapOf(SfScene.ORBIT to ORBIT_SKY, SfScene.TITLE to ORBIT_SKY)
         const val TILE = 1024
         const val STARS = 110
         const val FIELD = 820f

@@ -46,7 +46,7 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
     var h = height; private set
     val rnd = Random(seed)
     init { art.faction = SfArt.MISSION_FACTIONS[mission.index % SfArt.MISSION_FACTIONS.size] }
-    val back = SfBackdrop(mission.scene, W, seed)
+    val back = SfBackdrop(mission.scene, W, seed, art)
     var time = 0f; private set
     var status = Status.PLAYING; private set
     /** Temps écoulé depuis la fin (victoire ou échec) : l'écran de résultat attend qu'il ait couru. */
@@ -186,6 +186,7 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
         var i = 0
         while (i < later.size) { val l = later[i]; l.t -= dt; if (l.t <= 0f) { later.removeAt(i); l.f() } else i++ }
         if (status == Status.PLAYING) script.update(dt)
+        back.boss(script.bossFight)
         formation.update(dt)
         stepPlayer(dt)
         stepShots(dt)
