@@ -45,6 +45,8 @@ object RpgRules {
 
     const val HERO_HP = 80.0
     const val HERO_ATK = 8.0
+    /** Ce que vaut chacun des deux héros, en part d'un héros seul : la vie et l'attaque de chacun sont multipliées par cela. */
+    const val DUO_SHARE = 0.6
     const val FOE_HP = 28.0
     const val FOE_ATK = 5.0
     const val DEF_SCALE = 25.0
@@ -148,19 +150,67 @@ object RpgRules {
     fun worldBonus(world: RpgWorld, level: Int): Double =
         if (world.compound) ((1.0 + world.step / 100.0).pow(level) - 1.0) * 100.0 else world.step * level
 
+    private val pairA = RpgStats()
+    private val pairB = RpgStats()
+
     /**
-     * Calcule les stats du héros ; [with] remplace la pièce portée au même emplacement (pour comparer). La forge
-     * étant celle de l'emplacement, les deux pièces sont comparées à forge égale.
+     * Calcule les stats des deux héros réunis : celles que montre la fiche et qui notent une pièce. [with] remplace
+     * la pièce portée par le héros [who] au même emplacement (pour comparer). La forge étant celle de
+     * l'emplacement, les deux pièces sont comparées à forge égale.
      */
-    fun stats(s: RpgState, out: RpgStats, with: RpgItem? = null): RpgStats {
+    fun stats(s: RpgState, out: RpgStats, with: RpgItem? = null, who: Int = 0): RpgStats {
+        fighter(s, pairA, 0, if (who == 0) with else null)
+        fighter(s, pairB, 1, if (who == 1) with else null)
+        return combine(pairA, pairB, out)
+    }
+
+    /**
+     * Les deux héros réunis : leurs vies s'ajoutent en une seule barre, leurs coups s'ajoutent, l'or, la trouvaille
+     * et les pouvoirs de leurs pièces aussi. Le reste (défense, vitesse, critiques, vol de vie) est leur moyenne :
+     * au combat chacun garde les siens.
+     */
+    fun combine(a: RpgStats, b: RpgStats, out: RpgStats): RpgStats {
+        out.hp = a.hp + b.hp
+        out.attack = a.attack + b.attack
+        out.defense = (a.defense + b.defense) / 2.0
+        out.speed = (a.speed + b.speed) / 2.0
+        out.crit = (a.crit + b.crit) / 2.0
+        out.critDamage = (a.critDamage + b.critDamage) / 2.0
+        out.lifesteal = (a.lifesteal + b.lifesteal) / 2.0
+        out.find = a.find + b.find
+        out.gold = a.gold + b.gold
+        for (i in out.powers.indices) out.powers[i] = a.powers[i] + b.powers[i]
+        out.dpsSum = a.dps() + b.dps()
+        return score(out)
+    }
+
+    /** La note d'ensemble de [out] : le combat, puis ce qui ne se voit pas dans un combat mais fait avancer la partie. */
+    private fun score(out: RpgStats): RpgStats {
+        out.combat = sqrt(out.dps() * out.hp * (1.0 + out.defense / DEF_SCALE))
+        // Les poids sont réglés pour qu'un bonus moyen de chaque sorte pèse à peu près pareil (environ 1 %).
+        var powers = 0.0
+        for (p in out.powers) powers += p
+        out.power = out.combat * ((1.0 + out.gold) * (1.0 + out.find)).pow(SCORE_ECONOMY) *
+            (1.0 + out.lifesteal).pow(SCORE_LIFESTEAL) * (1.0 + SCORE_POWER * powers)
+        return out
+    }
+
+    /**
+     * Les stats du héros [who] seul (0 lui, 1 elle), d'après son équipement. Chacun vaut [DUO_SHARE] d'un héros
+     * d'avant : à deux, tout équipés, ils font un peu mieux que l'ancien héros et sa bretteuse. Les familiers et
+     * les niveaux des mondes servent aux deux ; ce qu'ils donnent en or et en trouvaille n'est compté qu'une fois.
+     */
+    fun fighter(s: RpgState, out: RpgStats, who: Int, with: RpgItem? = null): RpgStats {
+        val gear = s.gear(who)
+        val once = who == 0
         var hp = HERO_HP; var atk = HERO_ATK; var def = 0.0
         var pAtk = 0.0; var pHp = 0.0; var pDef = 0.0; var pSpeed = 0.0; var pCrit = 0.0
         var pCritDamage = 0.0; var pSteal = 0.0; var pFind = 0.0; var pGold = 0.0
         java.util.Arrays.fill(out.powers, 0.0)
         for (slot in RpgSlot.ALL) {
-            val item = (if (with != null && with.slot == slot) with else s.equipped[slot.ordinal]) ?: continue
+            val item = (if (with != null && with.slot == slot) with else gear[slot.ordinal]) ?: continue
             if (item.power >= 0) out.powers[item.power] += item.powerStrength()
-            val base = item.base(s.forges[slot.ordinal])
+            val base = item.base(s.forgesOf(who)[slot.ordinal])
             when (slot.stat) {
                 RpgStat.ATTACK -> atk += base
                 RpgStat.HEALTH -> hp += base
@@ -182,10 +232,10 @@ object RpgRules {
             when (pet.stat) {
                 RpgStat.ATTACK -> pAtk += v; RpgStat.HEALTH -> pHp += v; RpgStat.DEFENSE -> pDef += v
                 RpgStat.SPEED -> pSpeed += v; RpgStat.CRIT -> pCrit += v; RpgStat.CRIT_DAMAGE -> pCritDamage += v
-                RpgStat.LIFESTEAL -> pSteal += v; RpgStat.FIND -> pFind += v; RpgStat.GOLD -> pGold += v
+                RpgStat.LIFESTEAL -> pSteal += v; RpgStat.FIND -> if (once) pFind += v; RpgStat.GOLD -> if (once) pGold += v
             }
         }
-        if (s.allies[RpgAlly.THIEF.ordinal] > 0) pGold += THIEF_GOLD + s.allies[RpgAlly.THIEF.ordinal]
+        if (once && s.allies[RpgAlly.THIEF.ordinal] > 0) pGold += THIEF_GOLD + s.allies[RpgAlly.THIEF.ordinal]
         // Ce que chaque monde a appris au héros : un multiplicateur à part pour l'attaque, la vie, la défense et
         // la vitesse (il ne se dilue pas dans les bonus des pièces), des points en plus pour le reste.
         var wAtk = 0.0; var wHp = 0.0; var wDef = 0.0; var wSpeed = 0.0
@@ -194,11 +244,12 @@ object RpgRules {
             when (world.stat) {
                 RpgStat.ATTACK -> wAtk += v; RpgStat.HEALTH -> wHp += v; RpgStat.DEFENSE -> wDef += v
                 RpgStat.SPEED -> wSpeed += v; RpgStat.CRIT -> pCrit += v; RpgStat.CRIT_DAMAGE -> pCritDamage += v
-                RpgStat.LIFESTEAL -> pSteal += v; RpgStat.FIND -> pFind += v; RpgStat.GOLD -> pGold += v
+                RpgStat.LIFESTEAL -> pSteal += v; RpgStat.FIND -> if (once) pFind += v; RpgStat.GOLD -> if (once) pGold += v
             }
         }
-        out.hp = hp * (1.0 + pHp / 100.0) * (1.0 + wHp / 100.0)
-        out.attack = atk * (1.0 + pAtk / 100.0) * (1.0 + wAtk / 100.0)
+        out.dpsSum = -1.0
+        out.hp = hp * (1.0 + pHp / 100.0) * (1.0 + wHp / 100.0) * DUO_SHARE
+        out.attack = atk * (1.0 + pAtk / 100.0) * (1.0 + wAtk / 100.0) * DUO_SHARE
         out.defense = def * (1.0 + pDef / 100.0) * (1.0 + wDef / 100.0)
         out.speed = (1.0 + pSpeed / 100.0) * (1.0 + wSpeed / 100.0)
         out.crit = min(0.75, 0.05 + pCrit / 100.0)
@@ -206,14 +257,7 @@ object RpgRules {
         out.lifesteal = pSteal / 100.0
         out.find = pFind / 100.0
         out.gold = pGold / 100.0
-        out.combat = sqrt(out.dps() * out.hp * (1.0 + out.defense / DEF_SCALE))
-        // La note d'ensemble : le combat, puis ce qui ne se voit pas dans un combat mais fait avancer la partie.
-        // Les poids sont réglés pour qu'un bonus moyen de chaque sorte pèse à peu près pareil (environ 1 %).
-        var powers = 0.0
-        for (p in out.powers) powers += p
-        out.power = out.combat * ((1.0 + out.gold) * (1.0 + out.find)).pow(SCORE_ECONOMY) *
-            (1.0 + out.lifesteal).pow(SCORE_LIFESTEAL) * (1.0 + SCORE_POWER * powers)
-        return out
+        return score(out)
     }
 
     // ── Butin ─────────────────────────────────────────────────────────────────────────────────

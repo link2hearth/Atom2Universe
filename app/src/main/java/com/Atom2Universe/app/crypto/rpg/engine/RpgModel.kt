@@ -125,13 +125,12 @@ enum class RpgFoe(val hp: Double, val atk: Double, val interval: Float, val boss
 }
 
 /**
- * Les compagnons, recrutés à la taverne : un par monde, dans l'ordre de [RpgWorld]. Tous ceux qu'on a recrutés
- * se battent derrière le héros et ne tombent jamais : les monstres ne visent que lui. [world] : le monde qu'il
- * faut avoir ouvert pour le recruter ; [interval] : secondes entre deux actions ;
- * [power] : part de l'attaque du héros par coup, ou de sa vie par soin ; [melee] : il frappe au contact.
+ * Les compagnons, recrutés à la taverne : un par monde à partir du deuxième. Tous ceux qu'on a recrutés
+ * se battent derrière les deux héros et ne tombent jamais : les monstres ne visent qu'eux. [world] : le monde
+ * qu'il faut avoir ouvert pour le recruter ; [interval] : secondes entre deux actions ;
+ * [power] : part des dégâts des héros par coup, ou de leur vie par soin ; [melee] : il frappe au contact.
  */
 enum class RpgAlly(val world: Int, val interval: Float, val power: Double, val heals: Boolean = false, val melee: Boolean = false) {
-    SQUIRE(0, 1.2f, 0.40, melee = true),
     ARCHER(1, 0.8f, 0.30),
     MAGE(2, 2.5f, 1.0),
     PRIEST(3, 3.0f, 0.06, heals = true),
@@ -214,6 +213,8 @@ class RpgStats {
      */
     var power = 0.0
     var combat = 0.0
+    /** Pour les stats des deux héros réunis ([RpgRules.combine]) : la somme de leurs dégâts par seconde ; négatif pour un héros seul. */
+    var dpsSum = -1.0
     /** Force de chaque pouvoir porté (0 : aucun), dans l'ordre de [RpgPower]. */
     val powers = DoubleArray(RpgPower.ALL.size)
 
@@ -221,7 +222,7 @@ class RpgStats {
     fun power(p: RpgPower): Double = powers[p.ordinal] * p.value / 100.0
 
     /** Dégâts par seconde, critiques compris. */
-    fun dps(): Double = attack * speed * (1.0 + crit * (critDamage - 1.0))
+    fun dps(): Double = if (dpsSum >= 0.0) dpsSum else attack * speed * (1.0 + crit * (critDamage - 1.0))
 }
 
 /**
@@ -238,7 +239,7 @@ enum class RpgFeat(vararg val goals: Int) {
     RARITY(2, 3, 4, 5),
     FORGE(3, 5, 8, 10, 12, 15),
     FUSIONS(1, 5, 20, 50),
-    ALLIES(1, 2, 3, 4, 5, 6),
+    ALLIES(1, 2, 3, 4, 5),
     PETS(1, 2, 3, 4, 5, 6);
 
     companion object { val ALL = entries.toTypedArray() }
@@ -259,6 +260,12 @@ class RpgState {
     /** Niveau de forge de chaque emplacement, et sa garantie : points de pourcentage gagnés par les échecs passés. */
     val forges = IntArray(RpgSlot.ALL.size)
     val pities = IntArray(RpgSlot.ALL.size)
+    /** Les mêmes pour elle : chacun des deux héros forge ses propres emplacements. */
+    val forgesHer = IntArray(RpgSlot.ALL.size)
+    val pitiesHer = IntArray(RpgSlot.ALL.size)
+
+    fun forgesOf(who: Int): IntArray = if (who == 0) forges else forgesHer
+    fun pitiesOf(who: Int): IntArray = if (who == 0) pities else pitiesHer
     /** Le monde où le héros se bat. Étage et vague ci-dessous sont ceux de ce monde. */
     var world = 0
     val floors = IntArray(RpgWorld.ALL.size) { 1 }
@@ -289,7 +296,13 @@ class RpgState {
     /** Les monstres battus dans son monde depuis son dernier niveau (en nombre de monstres, un boss en vaut plusieurs). */
     val petXps = DoubleArray(RpgPet.ALL.size)
 
+    /**
+     * Les héros sont deux, lui (0) et elle (1), chacun avec son équipement ; ils se battent côte à côte et
+     * partagent une seule barre de vie. [lead] : celui que le joueur a choisi, qui marche devant.
+     */
     val equipped = arrayOfNulls<RpgItem>(RpgSlot.ALL.size)
+    val equippedHer = arrayOfNulls<RpgItem>(RpgSlot.ALL.size)
+    var lead = 0
     val bag = ArrayList<RpgItem>()
     /** Rareté jusqu'à laquelle le butin est démonté tout seul ; -1 : jamais. */
     var autoDismantle = -1
@@ -307,7 +320,10 @@ class RpgState {
     /** Dernier instant où la partie a tourné (millisecondes d'horloge), 0 : jamais. */
     var lastSeen = 0L
 
-    fun equippedIn(slot: RpgSlot): RpgItem? = equipped[slot.ordinal]
+    /** L'équipement du héros [who] : 0 lui, 1 elle. */
+    fun gear(who: Int): Array<RpgItem?> = if (who == 0) equipped else equippedHer
+
+    fun equippedIn(slot: RpgSlot, who: Int = 0): RpgItem? = gear(who)[slot.ordinal]
 
     /** Hasard reproductible, gardé dans la sauvegarde : un nombre dans [0, 1). */
     fun random(): Double {

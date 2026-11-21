@@ -143,8 +143,9 @@ class RpgBandTest {
         assertTrue(!map.isShowing)
         engine.travel(1)
 
-        // La taverne, sous la carte : recruter le compagnon de la Prairie, puis un familier qui grandit seul.
+        // La taverne, sous la carte : recruter le premier compagnon (celui de la Forêt, une fois ouverte), puis un familier qui grandit seul.
         engine.state.gold = 1e9; engine.state.food = 100
+        engine.state.maxFloors[0] = com.Atom2Universe.app.crypto.rpg.engine.RpgWorld.GATE + 1
         engine.state.pets[0] = 1
         band.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 1180f, 190f, 0))
         val tavern = ShadowDialog.getLatestDialog()

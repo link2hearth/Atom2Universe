@@ -2,7 +2,7 @@ package com.Atom2Universe.app.crypto.rpg.engine
 
 /** La sauvegarde : un texte d'une ligne par valeur, une ligne par pièce. Illisible ou d'une autre version : partie neuve. */
 object RpgCodec {
-    private const val VERSION = 5
+    private const val VERSION = 6
 
     fun write(s: RpgState): String = buildString {
         line("v", VERSION)
@@ -14,12 +14,15 @@ object RpgCodec {
         line("pushings", s.pushings.joinToString(",") { if (it) "1" else "0" })
         line("ore", s.ore); line("food", s.food)
         line("forges", s.forges.joinToString(",")); line("pities", s.pities.joinToString(","))
+        line("forgesHer", s.forgesHer.joinToString(",")); line("pitiesHer", s.pitiesHer.joinToString(","))
         line("allies", s.allies.joinToString(",")); line("pets", s.pets.joinToString(",")); line("petXps", s.petXps.joinToString(","))
         line("auto", s.autoDismantle)
         line("bossKills", s.bossKills); line("fusions", s.fusions); line("bestRarity", s.bestRarity)
         line("feats", s.feats.joinToString(",")); line("newFloors", s.newFloors)
         line("kills", s.kills); line("nextId", s.nextId); line("rng", s.rng); line("lastSeen", s.lastSeen)
+        line("lead", s.lead)
         for (item in s.equipped) if (item != null) line("E", item(item))
+        for (item in s.equippedHer) if (item != null) line("F", item(item))
         for (item in s.bag) line("B", item(item))
     }
 
@@ -56,6 +59,7 @@ object RpgCodec {
                 "pushings" -> v.split(',').forEachIndexed { i, x -> if (i < s.pushings.size) s.pushings[i] = x == "1" }
                 "ore" -> s.ore = v.toInt().coerceAtLeast(0); "food" -> s.food = v.toInt().coerceAtLeast(0)
                 "forges" -> ints(v, s.forges, 0, Int.MAX_VALUE); "pities" -> ints(v, s.pities, 0, 100)
+                "forgesHer" -> ints(v, s.forgesHer, 0, Int.MAX_VALUE); "pitiesHer" -> ints(v, s.pitiesHer, 0, 100)
                 "allies" -> ints(v, s.allies, 0, Int.MAX_VALUE); "pets" -> ints(v, s.pets, 0, RpgRules.PET_MAX)
                 "petXps" -> v.split(',').forEachIndexed { i, x -> if (i < s.petXps.size) s.petXps[i] = x.toDouble().coerceAtLeast(0.0) }
                 "auto" -> s.autoDismantle = v.toInt()
@@ -65,7 +69,9 @@ object RpgCodec {
                 "newFloors" -> s.newFloors = v.toInt().coerceAtLeast(0)
                 "kills" -> s.kills = v.toLong(); "nextId" -> s.nextId = v.toLong()
                 "rng" -> s.rng = v.toLong().let { if (it == 0L) 1L else it }; "lastSeen" -> s.lastSeen = v.toLong()
+                "lead" -> s.lead = v.toInt().coerceIn(0, 1)
                 "E" -> parseItem(v).let { s.equipped[it.slot.ordinal] = it }
+                "F" -> parseItem(v).let { s.equippedHer[it.slot.ordinal] = it }
                 "B" -> s.bag.add(parseItem(v))
             }
         }

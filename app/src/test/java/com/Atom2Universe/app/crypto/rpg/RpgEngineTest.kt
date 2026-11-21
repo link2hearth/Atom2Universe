@@ -403,31 +403,34 @@ class RpgEngineTest {
         val engine = RpgEngine(RpgState())
         val s = engine.state
         s.gold = 1e60
-        assertEquals("un compagnon par monde", RpgWorld.ALL.size, RpgAlly.ALL.size)
-        for (a in RpgAlly.ALL) assertEquals(a.ordinal, a.world)
-        assertTrue("il faut des vivres", !engine.canRecruit(RpgAlly.SQUIRE))
-        s.ore = 1000
-        assertTrue("le minerai ne nourrit personne", !engine.canRecruit(RpgAlly.SQUIRE))
+        assertEquals("un compagnon par monde à partir du deuxième", RpgWorld.ALL.size - 1, RpgAlly.ALL.size)
+        for (a in RpgAlly.ALL) assertEquals(a.ordinal + 1, a.world)
         s.food = 1000
-        assertTrue("pas d'archère tant que la Forêt est fermée", !engine.canRecruit(RpgAlly.ARCHER))
+        assertTrue("pas de fusilier tant que la Forêt est fermée", !engine.canRecruit(RpgAlly.ARCHER))
+        s.maxFloors[RpgWorld.PRAIRIE.ordinal] = RpgWorld.GATE + 1
+        s.food = 0
+        assertTrue("il faut des vivres", !engine.canRecruit(RpgAlly.ARCHER))
+        s.ore = 1000
+        assertTrue("le minerai ne nourrit personne", !engine.canRecruit(RpgAlly.ARCHER))
+        s.food = 1000
         val alone = engine.teamDps()
-        assertTrue(engine.recruit(RpgAlly.SQUIRE))
+        assertTrue(engine.recruit(RpgAlly.ARCHER))
         assertTrue("recruté, il se bat aussitôt", engine.teamDps() > alone)
-        assertTrue("déjà recruté", !engine.recruit(RpgAlly.SQUIRE))
+        assertTrue("déjà recruté", !engine.recruit(RpgAlly.ARCHER))
 
         // Un compagnon ne dépasse pas le niveau de son monde : celui d'un autre monde ne compte pas.
-        assertTrue(!engine.canTrain(RpgAlly.SQUIRE))
-        s.levels[RpgWorld.FOREST.ordinal] = 9
-        assertTrue(!engine.canTrain(RpgAlly.SQUIRE))
-        s.levels[RpgWorld.PRAIRIE.ordinal] = 4
+        assertTrue(!engine.canTrain(RpgAlly.ARCHER))
+        s.levels[RpgWorld.PRAIRIE.ordinal] = 9
+        assertTrue(!engine.canTrain(RpgAlly.ARCHER))
+        s.levels[RpgWorld.FOREST.ordinal] = 4
         val before = engine.teamDps()
-        assertTrue(engine.train(RpgAlly.SQUIRE))
-        assertEquals(2, s.allies[RpgAlly.SQUIRE.ordinal])
+        assertTrue(engine.train(RpgAlly.ARCHER))
+        assertEquals(2, s.allies[RpgAlly.ARCHER.ordinal])
         assertTrue(engine.teamDps() > before)
 
         // Chaque monde ouvert amène le sien ; le voleur rapporte de l'or.
         for (w in 0 until RpgWorld.ALL.size - 1) s.maxFloors[w] = RpgWorld.GATE + 1
-        for (a in RpgAlly.ALL) if (a != RpgAlly.SQUIRE && a != RpgAlly.THIEF) assertTrue(a.name, engine.recruit(a))
+        for (a in RpgAlly.ALL) if (a != RpgAlly.ARCHER && a != RpgAlly.THIEF) assertTrue(a.name, engine.recruit(a))
         val gold = engine.stats.gold
         assertTrue(engine.recruit(RpgAlly.THIEF))
         assertTrue(engine.stats.gold > gold)

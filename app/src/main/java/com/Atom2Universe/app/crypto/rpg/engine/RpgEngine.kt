@@ -18,8 +18,9 @@ class RpgEvents(private val capacity: Int = 64) {
     fun clear() { count = 0 }
 
     companion object {
-        /** Coup du héros : valeur = dégâts, drapeau = [CRIT] ou [TAP]. */
+        /** Coup d'un héros : valeur = dégâts, drapeau = [CRIT] ou [TAP], plus [HER] si c'est elle qui frappe. */
         const val HERO_HIT = 1
+        /** Coup du monstre : valeur = dégâts, drapeau = le héros visé (0 lui, 1 elle). */
         const val FOE_HIT = 2
         /** Monstre tué : valeur = or gagné. */
         const val KILL = 3
@@ -49,6 +50,7 @@ class RpgEvents(private val capacity: Int = 64) {
 
         const val CRIT = 1
         const val TAP = 2
+        const val HER = 4
     }
 }
 
@@ -60,7 +62,9 @@ class RpgEngine(val state: RpgState) {
     enum class Phase { WALK, FIGHT, WIN, DOWN }
     enum class Forge { REFUSED, SUCCESS, FAILED }
 
+    /** Les stats des deux héros réunis ; [duo] : celles de chacun (0 lui, 1 elle), qui servent au combat. */
     val stats = RpgStats()
+    val duo = arrayOf(RpgStats(), RpgStats())
     private val probe = RpgStats()
     val events = RpgEvents()
 
@@ -78,13 +82,16 @@ class RpgEngine(val state: RpgState) {
     var foeMaxHp = 1.0
         private set
     private var foeAttack = 0.0
-    private var heroCooldown = 0f
+    private val strikeCooldown = FloatArray(2)
     private var foeCooldown = 0f
     private var tapCooldown = 0f
-    /** Secondes depuis le dernier coup porté par le héros, par le monstre : pour les animations. */
-    var sinceHeroStrike = 9f
-        private set
+    /** Secondes depuis le dernier coup porté par chaque héros, par le monstre : pour les animations. */
+    val sinceStrike = FloatArray(2) { 9f }
+    val sinceHeroStrike: Float get() = sinceStrike[0]
     var sinceFoeStrike = 9f
+        private set
+    /** Le héros que le monstre vient de frapper : il vise l'un, puis l'autre. */
+    var foeTarget = 0
         private set
     /** Ce qu'il reste du bouclier du pouvoir [RpgPower.BARRIER] : il encaisse avant la vie. */
     var barrier = 0.0
@@ -102,14 +109,16 @@ class RpgEngine(val state: RpgState) {
 
     /** À rappeler après tout changement d'équipement ou de niveau. */
     fun refresh() {
-        RpgRules.stats(state, stats)
+        RpgRules.fighter(state, duo[0], 0)
+        RpgRules.fighter(state, duo[1], 1)
+        RpgRules.combine(duo[0], duo[1], stats)
         if (heroHp > stats.hp) heroHp = stats.hp
     }
 
     private fun enter(p: Phase) { phase = p; phaseTime = 0f }
 
     fun step(dt: Float) {
-        phaseTime += dt; sinceHeroStrike += dt; sinceFoeStrike += dt
+        phaseTime += dt; sinceStrike[0] += dt; sinceStrike[1] += dt; sinceFoeStrike += dt
         for (i in sinceAlly.indices) sinceAlly[i] += dt
         if (tapCooldown > 0f) tapCooldown -= dt
         when (phase) {
@@ -132,7 +141,9 @@ class RpgEngine(val state: RpgState) {
         foeMaxHp = RpgRules.foeHp(s.depth(), s.wave, foe)
         foeHp = foeMaxHp
         foeAttack = RpgRules.foeAttack(s.depth(), s.wave, foe)
-        heroCooldown = FIRST_STRIKE
+        // Celui qui marche devant frappe le premier, l'autre un quart de seconde après ; le monstre vise d'abord celui de devant.
+        strikeCooldown[s.lead] = FIRST_STRIKE; strikeCooldown[1 - s.lead] = FIRST_STRIKE + 0.25f
+        foeTarget = 1 - s.lead
         foeCooldown = foe.interval * 0.6f
         // Chacun part avec un petit décalage : leurs coups ne tombent pas tous ensemble.
         for (i in allyCooldown.indices) allyCooldown[i] = RpgAlly.ALL[i].interval * (0.4f + 0.1f * i)
@@ -153,14 +164,15 @@ class RpgEngine(val state: RpgState) {
             enter(Phase.DOWN)
             return
         }
-        heroCooldown -= dt
-        if (heroCooldown <= 0f) {
-            heroCooldown += (1.0 / stats.speed).toFloat()
-            strike()
+        for (who in 0..1) {
+            strikeCooldown[who] -= dt
+            if (strikeCooldown[who] > 0f) continue
+            strikeCooldown[who] += (1.0 / duo[who].speed).toFloat()
+            strike(who)
             if (phase != Phase.FIGHT) return
             // Pouvoir : un second coup dans la foulée.
             if (stats.powers[RpgPower.DOUBLE.ordinal] > 0.0 && state.random() < min(stats.power(RpgPower.DOUBLE), 0.6)) {
-                strike()
+                strike(who)
                 if (phase != Phase.FIGHT) return
             }
         }
@@ -199,14 +211,15 @@ class RpgEngine(val state: RpgState) {
         foeCooldown -= dt
         if (foeCooldown <= 0f) {
             foeCooldown += foe.interval
-            val raw = RpgRules.damageTaken(foeAttack, stats.defense) * (0.9 + 0.2 * state.random())
+            foeTarget = 1 - foeTarget
+            val raw = RpgRules.damageTaken(foeAttack, duo[foeTarget].defense) * (0.9 + 0.2 * state.random())
             // Le bouclier encaisse d'abord.
             val absorbed = min(barrier, raw)
             barrier -= absorbed
             val damage = raw - absorbed
             heroHp -= damage
             sinceFoeStrike = 0f
-            events.add(RpgEvents.FOE_HIT, damage)
+            events.add(RpgEvents.FOE_HIT, damage, foeTarget)
             if (heroHp <= 0.0) {
                 if (stats.powers[RpgPower.PHOENIX.ordinal] > 0.0 && !revived) {
                     revived = true
@@ -241,15 +254,17 @@ class RpgEngine(val state: RpgState) {
         if (foeHp <= 0.0) kill()
     }
 
-    private fun strike() {
-        val crit = state.random() < stats.crit
-        var damage = stats.attack * (if (crit) stats.critDamage else 1.0) * (0.9 + 0.2 * state.random())
+    /** Un coup du héros [who], avec son attaque et ses critiques à lui ; les pouvoirs des pièces servent aux deux. */
+    private fun strike(who: Int) {
+        val own = duo[who]
+        val crit = state.random() < own.crit
+        var damage = own.attack * (if (crit) own.critDamage else 1.0) * (0.9 + 0.2 * state.random())
         if (foe.boss) damage *= 1.0 + stats.power(RpgPower.SLAYER)
         if (foeHp < foeMaxHp * EXECUTE_BELOW) damage *= 1.0 + stats.power(RpgPower.EXECUTE)
         foeHp -= damage
-        if (stats.lifesteal > 0.0) heroHp = min(stats.hp, heroHp + damage * stats.lifesteal)
-        sinceHeroStrike = 0f
-        events.add(RpgEvents.HERO_HIT, damage, if (crit) RpgEvents.CRIT else 0)
+        if (own.lifesteal > 0.0) heroHp = min(stats.hp, heroHp + damage * own.lifesteal)
+        sinceStrike[who] = 0f
+        events.add(RpgEvents.HERO_HIT, damage, (if (crit) RpgEvents.CRIT else 0) or (if (who == 1) RpgEvents.HER else 0))
         if (foeHp <= 0.0) kill()
     }
 
@@ -265,8 +280,8 @@ class RpgEngine(val state: RpgState) {
         else { if (s.random() < RpgRules.ORE_CHANCE) s.ore++; if (s.random() < RpgRules.FOOD_CHANCE) s.food++ }
         if (addXp(RpgRules.xpFor(s.world, s.floor, foe)) > 0) { heroHp = stats.hp; events.add(RpgEvents.LEVEL_UP, s.level.toDouble()) }
         addPetXp(s.world, if (foe.boss) RpgRules.PET_BOSS_KILLS else 1.0)
-        // Les quatre premières pièces sont offertes : le héros s'habille dès la première minute.
-        val gift = when (s.kills) { 1L -> RpgSlot.WEAPON; 3L -> RpgSlot.ARMOR; 6L -> RpgSlot.HELMET; 10L -> RpgSlot.BOOTS; else -> null }
+        // Les premières pièces sont offertes, une pour chacun : les deux héros s'habillent dès la première minute.
+        val gift = when (s.kills) { 1L, 2L -> RpgSlot.WEAPON; 3L, 4L -> RpgSlot.ARMOR; 6L, 7L -> RpgSlot.HELMET; 10L, 11L -> RpgSlot.BOOTS; else -> null }
         if (gift != null) receive(RpgRules.rollItem(s, s.depth(), false, 0.0, gift, RpgRarity.COMMON))
         else if (foe.boss || s.random() < RpgRules.dropChance(stats.find)) receive(RpgRules.rollItem(s, s.depth(), foe.boss, stats.find))
         if (foe.boss && s.random() < stats.power(RpgPower.GREED)) receive(RpgRules.rollItem(s, s.depth(), true, stats.find))
@@ -320,14 +335,21 @@ class RpgEngine(val state: RpgState) {
 
     // ── Butin ─────────────────────────────────────────────────────────────────────────────────
 
-    /** Vrai si la pièce rendrait le héros plus fort que celle qu'il porte au même emplacement (à forge égale : c'est celle de l'emplacement). */
-    fun isBetter(item: RpgItem): Boolean = RpgRules.stats(state, probe, item).power > stats.power * 1.001
+    /**
+     * Vrai si la pièce rendrait l'équipe plus forte, portée par le héros [who] à la place de la sienne (à forge
+     * égale : c'est celle de l'emplacement). [who] négatif : par l'un ou par l'autre.
+     */
+    fun isBetter(item: RpgItem, who: Int = -1): Boolean =
+        if (who < 0) isBetter(item, 0) || isBetter(item, 1) else RpgRules.stats(state, probe, item, who).power > stats.power * 1.001
 
-    /** Puissance du héros s'il portait [item]. */
-    fun powerWith(item: RpgItem): Double = RpgRules.stats(state, probe, item).power
+    /** Puissance de l'équipe si le héros [who] portait [item]. */
+    fun powerWith(item: RpgItem, who: Int = state.lead): Double = RpgRules.stats(state, probe, item, who).power
 
-    /** Les stats du héros s'il portait [item] ; l'objet rendu est réutilisé d'un appel à l'autre. */
-    fun statsWith(item: RpgItem): RpgStats = RpgRules.stats(state, probe, item)
+    /** Les stats de l'équipe si le héros [who] portait [item] ; l'objet rendu est réutilisé d'un appel à l'autre. */
+    fun statsWith(item: RpgItem, who: Int = state.lead): RpgStats = RpgRules.stats(state, probe, item, who)
+
+    /** Le joueur choisit qui marche devant : c'est aussi celui que sa fiche habille. */
+    fun lead(who: Int) { state.lead = who.coerceIn(0, 1) }
 
     private fun worth(item: RpgItem): Double = item.base() / item.slot.base
 
@@ -353,27 +375,28 @@ class RpgEngine(val state: RpgState) {
 
     // ── Actions du joueur ─────────────────────────────────────────────────────────────────────
 
-    /** Équipe une pièce du sac ; celle qu'elle remplace prend sa place dans le sac. */
-    fun equip(item: RpgItem): Boolean {
+    /** Équipe le héros [who] d'une pièce du sac ; celle qu'elle remplace prend sa place dans le sac. */
+    fun equip(item: RpgItem, who: Int = state.lead): Boolean {
         val s = state
         val index = s.bag.indexOf(item)
         if (index < 0) return false
-        val old = s.equipped[item.slot.ordinal]
-        s.equipped[item.slot.ordinal] = item
+        val gear = s.gear(who)
+        val old = gear[item.slot.ordinal]
+        gear[item.slot.ordinal] = item
         if (old != null) s.bag[index] = old else s.bag.removeAt(index)
         refresh()
         return true
     }
 
-    /** Équipe d'un coup tout ce que le sac a de meilleur ; rend le nombre de pièces changées. */
-    fun equipBest(): Int {
+    /** Équipe d'un coup le héros [who] de tout ce que le sac a de meilleur pour lui ; rend le nombre de pièces changées. */
+    fun equipBest(who: Int = state.lead): Int {
         var changed = 0
-        // Chaque échange rend le héros plus fort : la boucle s'arrête d'elle-même, la limite n'est qu'une sécurité.
+        // Chaque échange rend l'équipe plus forte : la boucle s'arrête d'elle-même, la limite n'est qu'une sécurité.
         while (changed < 64) {
             var best: RpgItem? = null
             var bestPower = stats.power * 1.001
-            for (item in state.bag) { val p = powerWith(item); if (p > bestPower) { bestPower = p; best = item } }
-            if (best == null || !equip(best)) break
+            for (item in state.bag) { val p = powerWith(item, who); if (p > bestPower) { bestPower = p; best = item } }
+            if (best == null || !equip(best, who)) break
             changed++
         }
         return changed
@@ -416,9 +439,9 @@ class RpgEngine(val state: RpgState) {
     }
 
     /** La forge d'un emplacement : il faut y porter une pièce, et de quoi payer le niveau suivant. */
-    fun canUpgrade(slot: RpgSlot): Boolean {
-        val s = state; val forge = s.forges[slot.ordinal]
-        return s.equipped[slot.ordinal] != null &&
+    fun canUpgrade(slot: RpgSlot, who: Int = state.lead): Boolean {
+        val s = state; val forge = s.forgesOf(who)[slot.ordinal]
+        return s.gear(who)[slot.ordinal] != null &&
             s.gold >= RpgRules.forgeGold(forge) && s.ore >= RpgRules.forgeOre(forge) && s.dust >= RpgRules.forgeDust(forge)
     }
 
@@ -463,19 +486,21 @@ class RpgEngine(val state: RpgState) {
     }
 
     /** Forge l'emplacement [slot]. Un échec ne fait rien perdre d'acquis : il coûte les matériaux et fait monter la garantie. */
-    fun upgrade(slot: RpgSlot): Forge {
-        if (!canUpgrade(slot)) return Forge.REFUSED
-        val s = state; val k = slot.ordinal; val forge = s.forges[k]
-        val chance = RpgRules.forgeChance(forge, s.pities[k])
+    fun upgrade(slot: RpgSlot, who: Int = state.lead): Forge {
+        if (!canUpgrade(slot, who)) return Forge.REFUSED
+        val s = state; val k = slot.ordinal
+        val forges = s.forgesOf(who); val pities = s.pitiesOf(who)
+        val forge = forges[k]
+        val chance = RpgRules.forgeChance(forge, pities[k])
         s.gold -= RpgRules.forgeGold(forge)
         s.ore -= RpgRules.forgeOre(forge)
         s.dust -= RpgRules.forgeDust(forge)
         if (s.random() * 100.0 >= chance) {
-            s.pities[k] += RpgRules.PITY_STEP
+            pities[k] += RpgRules.PITY_STEP
             return Forge.FAILED
         }
-        s.forges[k] = forge + 1
-        s.pities[k] = 0
+        forges[k] = forge + 1
+        pities[k] = 0
         refresh()
         return Forge.SUCCESS
     }
@@ -494,11 +519,11 @@ class RpgEngine(val state: RpgState) {
             RpgFeat.BOSSES -> maxOf(s.bossKills, s.maxFloors.sumOf { it - 1 }.toLong())
             RpgFeat.RARITY -> {
                 var best = s.bestRarity
-                for (i in s.equipped) if (i != null && i.rarity.ordinal > best) best = i.rarity.ordinal
+                for (who in 0..1) for (i in s.gear(who)) if (i != null && i.rarity.ordinal > best) best = i.rarity.ordinal
                 for (i in s.bag) if (i.rarity.ordinal > best) best = i.rarity.ordinal
                 best.toLong()
             }
-            RpgFeat.FORGE -> s.forges.max().toLong()
+            RpgFeat.FORGE -> maxOf(s.forges.max(), s.forgesHer.max()).toLong()
             RpgFeat.FUSIONS -> s.fusions.toLong()
             RpgFeat.ALLIES -> s.allies.count { it > 0 }.toLong()
             RpgFeat.PETS -> s.pets.count { it > 0 }.toLong()

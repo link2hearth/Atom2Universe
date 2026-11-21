@@ -49,7 +49,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private var h = 84
     private var ground = 72
     private var heroX = 60
-    private var look = art.hero(engine.state)
+    /** Les deux héros, lui (0) et elle (1). Celui que le joueur a choisi se tient en [heroX], l'autre [PAIR] pixels derrière. */
+    private val looks = arrayOf(art.hero(engine.state, 0), art.hero(engine.state, 1))
     private var time = 0f
     private var scroll = 0f
     /** Le chemin déjà parcouru pendant la marche en cours. */
@@ -117,7 +118,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             fileWho[n] = who; fileWide[n] = wide; n++
             need += wide + GAP
         }
-        val start = heroX - BEHIND
+        val start = heroX - PAIR - BEHIND
         val room = (start - 2).coerceAtLeast(1)
         val k = if (need > room) room.toFloat() / need else 1f
         var edge = start.toFloat()
@@ -126,7 +127,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             if (fileWho[i] >= 0) allyX[fileWho[i]] = x else petX[-fileWho[i] - 1] = x
             edge -= (fileWide[i] + GAP) * k
         }
-        petX[RpgPet.PENGUIN.ordinal] = heroX - 24
+        petX[RpgPet.PENGUIN.ordinal] = heroX - PAIR / 2
         petX[RpgPet.BAT.ordinal] = petX[RpgPet.FOX.ordinal]
         petX[RpgPet.DRAGONET.ordinal] = petX[RpgPet.SCARAB.ordinal]
     }
@@ -139,7 +140,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         newWorld = st.maxFloors.indices.any { it != st.world && st.unlocked(it) && st.maxFloors[it] == 1 }
         teamNews = RpgAlly.ALL.any { engine.canRecruit(it) }
         featNews = RpgFeat.ALL.any { engine.canClaim(it) }
-        if (!look.matches(engine.state)) look = art.hero(engine.state)
+        for (who in 0..1) if (!looks[who].matches(engine.state)) looks[who] = art.hero(engine.state, who)
     }
 
     /** Un toucher, en pixels du jeu. Rend [BAG], [MAP], [TEAM] ou [FEATS] (dans l'ordre de la colonne) s'il vise un bouton : c'est alors à l'écran d'ouvrir la fiche. */
@@ -219,17 +220,20 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         for (i in 0 until e.count) when (e.kind[i]) {
             RpgEvents.HERO_HIT -> {
                 val jitter = ((i * 7 + (time * 60).toInt()) % 9 - 4).toFloat()
-                when (e.flag[i]) {
+                val who = if (e.flag[i] and RpgEvents.HER != 0) 1 else 0
+                val flag = e.flag[i] and RpgEvents.HER.inv()
+                val from = standX(who)
+                when (flag) {
                     RpgEvents.CRIT -> text(format.short(e.value[i]) + "!", foeMid + jitter, foeTop - 22f, PxPal.YELLOW, 2, .8f)
                     RpgEvents.TAP -> text(format.short(e.value[i]), foeMid + jitter - 8f, foeTop - 12f, PxPal.CYAN)
                     else -> text(format.short(e.value[i]), foeMid + jitter, foeTop - 16f, PxPal.WHITE)
                 }
                 // Le coup d'épée laisse une traînée devant le héros (plus haute sur un coup critique), puis l'impact.
-                if (e.flag[i] == RpgEvents.CRIT) burst(art.slashFx("fx_slash_up", engine.state), heroX + 38, ground - 20, .25f)
-                else if (e.flag[i] != RpgEvents.TAP) burst(art.slashFx("fx_slash", engine.state), heroX + 51, ground - 20, .25f)
-                burst(art.slashFx("fx_hit", engine.state), (foeMid + jitter).toInt() - 4, foeHeart + (i * 5) % 7 - 3, .2f)
+                if (flag == RpgEvents.CRIT) burst(art.slashFx("fx_slash_up", engine.state, who), from + 38, ground - 20, .25f)
+                else if (flag != RpgEvents.TAP) burst(art.slashFx("fx_slash", engine.state, who), from + 51, ground - 20, .25f)
+                burst(art.slashFx("fx_hit", engine.state, who), (foeMid + jitter).toInt() - 4, foeHeart + (i * 5) % 7 - 3, .2f)
             }
-            RpgEvents.FOE_HIT -> text(format.short(e.value[i]), heroX.toFloat(), ground - 56f, PxPal.FLAME)
+            RpgEvents.FOE_HIT -> text(format.short(e.value[i]), standX(e.flag[i]).toFloat(), ground - 56f, PxPal.FLAME)
             RpgEvents.KILL -> {
                 text("+" + format.short(e.value[i]), foeMid, foeTop + 2f, PxPal.YELLOW, 1, 1f)
                 burst(art.anim(if (foeNow().boss) "fx_boom" else "fx_death"), foeMid.toInt(), foeHeart, .55f)
@@ -395,11 +399,38 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         }
     }
 
+    /** Où se tient le héros [who] : celui que le joueur a choisi devant, l'autre juste derrière. */
+    private fun standX(who: Int): Int = if (who == engine.state.lead) heroX else heroX - PAIR
+
+    /** Les deux héros, celui de derrière d'abord, puis ce qu'ils partagent : la barre de vie, le bouclier, le niveau. */
     private fun hero(s: PxScreen, phase: RpgEngine.Phase) {
-        val strike = engine.sinceHeroStrike
-        var x = heroX
+        val lead = engine.state.lead
+        fighter(s, phase, 1 - lead)
+        fighter(s, phase, lead)
+        val x = heroX
+        val left = heroX - PAIR - 11; val wide = PAIR + 22
+        if (phase != RpgEngine.Phase.DOWN) bar(s, left, ground + BAR, wide, (engine.heroHp / engine.stats.hp).toFloat(), PxPal.GREEN)
+        // Le bouclier du pouvoir Barrière : une bulle autour du héros de devant, et sa jauge sous la barre de vie.
+        if (phase == RpgEngine.Phase.FIGHT && engine.barrier > 0.0) {
+            s.ring(x.toFloat(), ground - 19f, 24f, PxPal.CYAN, dotted = (time * 6f).toInt() and 1 == 0)
+            val full = engine.stats.hp * engine.stats.power(RpgPower.BARRIER)
+            if (full > 0.0) s.rect(left, ground + BAR + 3, (wide * (engine.barrier / full)).toInt().coerceIn(1, wide), 1, PxPal.CYAN)
+        }
+        if (levelGlow > 0f) {
+            val y = ground - 58 - ((1f - levelGlow) * 10f).roundToInt()
+            s.blit(art.sprite("level"), x - 12, y)
+            s.text(font, engine.state.level.toString(), x - 5, y - 1, PxPal.YELLOW, 0, 1, PxPal.BLACK)
+        }
+    }
+
+    /** Un des deux héros : il marche, frappe à son rythme, encaisse quand c'est lui que le monstre vise. */
+    private fun fighter(s: PxScreen, phase: RpgEngine.Phase, who: Int) {
+        val look = looks[who]
+        val strike = engine.sinceStrike[who]
+        val hit = engine.foeTarget == who
+        var x = standX(who)
         var flash = 0
-        if (phase == RpgEngine.Phase.FIGHT && engine.sinceFoeStrike < .1f) { flash = PxPal.WHITE; x -= 2 }
+        if (phase == RpgEngine.Phase.FIGHT && hit && engine.sinceFoeStrike < .1f) { flash = PxPal.WHITE; x -= 2 }
         if (levelGlow > .7f && (levelGlow * 20).toInt() and 1 == 0) flash = PxPal.YELLOW
         if (phase == RpgEngine.Phase.DOWN) {
             // À terre : il se recroqueville sous sa cape et clignote avant de se relever.
@@ -413,23 +444,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 phase == RpgEngine.Phase.FIGHT && strike < SLASH_TIME -> {
                     anim = look.slash; sp = anim.frames[1 + (strike / SLASH_TIME * (anim.frames.size - 1)).toInt().coerceAtMost(anim.frames.size - 2)]
                 }
-                phase == RpgEngine.Phase.FIGHT && engine.sinceFoeStrike < .2f -> { anim = look.hurt; sp = anim.frames[1] }
+                phase == RpgEngine.Phase.FIGHT && hit && engine.sinceFoeStrike < .2f -> { anim = look.hurt; sp = anim.frames[1] }
                 else -> { anim = look.idle; sp = anim.at(time, 6f) }
             }
             s.shade(x - 8, ground + 1, 16, 2, PxPal.MAROON, 2)
             anim.put(s, sp, x, ground + 1, flash)
-        }
-        if (phase != RpgEngine.Phase.DOWN) bar(s, x - 11, ground + BAR, 22, (engine.heroHp / engine.stats.hp).toFloat(), PxPal.GREEN)
-        // Le bouclier du pouvoir Barrière : une bulle autour du héros, et sa jauge sous la barre de vie.
-        if (phase == RpgEngine.Phase.FIGHT && engine.barrier > 0.0) {
-            s.ring(x.toFloat(), ground - 19f, 24f, PxPal.CYAN, dotted = (time * 6f).toInt() and 1 == 0)
-            val full = engine.stats.hp * engine.stats.power(RpgPower.BARRIER)
-            if (full > 0.0) s.rect(x - 11, ground + BAR + 3, (22 * (engine.barrier / full)).toInt().coerceIn(1, 22), 1, PxPal.CYAN)
-        }
-        if (levelGlow > 0f) {
-            val y = ground - 58 - ((1f - levelGlow) * 10f).roundToInt()
-            s.blit(art.sprite("level"), x - 12, y)
-            s.text(font, engine.state.level.toString(), x - 5, y - 1, PxPal.YELLOW, 0, 1, PxPal.BLACK)
         }
     }
 
@@ -507,7 +526,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val level = st.level.toString()
         val badge = art.sprite("level")
         val head = badge.w + 2 + wide(level)
-        val room = heroX - 11 - SPACE - LEFT
+        val room = heroX - PAIR - 11 - SPACE - LEFT
         if (room < head) return
         val y = h - 9
         ink(s, badge, LEFT, y + (7 - badge.h) / 2)
@@ -596,6 +615,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         /** Le jour entre deux voisins de la file (leurs dessins ont déjà une marge), et la place laissée derrière le héros pour sa cape. */
         private const val GAP = 0
         private const val BEHIND = 24
+        /** L'écart entre les deux héros. */
+        private const val PAIR = 26
         /** Où se tient le héros, en part de la largeur. */
         private const val HERO_AT = .7f
         /** La place gardée à droite du héros pour le monstre, même sur un écran étroit (le plus gros boss fait 100 pixels). */
@@ -604,13 +625,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
          * La file au sol, du plus proche du héros au plus éloigné. Un nombre positif est un compagnon (son rang dans
          * RpgAlly), un nombre négatif un familier qui trotte (moins son rang dans RpgPet, moins un).
          */
-        private val FILE = intArrayOf(RpgAlly.SQUIRE.ordinal, -RpgPet.SLIMELET.ordinal - 1, RpgAlly.THIEF.ordinal,
+        private val FILE = intArrayOf(-RpgPet.SLIMELET.ordinal - 1, RpgAlly.THIEF.ordinal,
             -RpgPet.FOX.ordinal - 1, RpgAlly.ARCHER.ordinal, -RpgPet.SCARAB.ordinal - 1, RpgAlly.MAGE.ordinal,
             RpgAlly.PRIEST.ordinal, RpgAlly.BERSERKER.ordinal)
         /** Quel familier volant plane au-dessus de chaque familier (rang dans RpgPet), ou -1 : le corbeau sur le loup, le diablotin sur le lézard. */
         private val PERCH = intArrayOf(-1, RpgPet.BAT.ordinal, -1, RpgPet.DRAGONET.ordinal, -1, -1)
         /** Les compagnons dans le même ordre : c'est celui où ils se dessinent, du fond vers le héros. */
-        private val LINE = intArrayOf(RpgAlly.SQUIRE.ordinal, RpgAlly.THIEF.ordinal, RpgAlly.ARCHER.ordinal,
+        private val LINE = intArrayOf(RpgAlly.THIEF.ordinal, RpgAlly.ARCHER.ordinal,
             RpgAlly.MAGE.ordinal, RpgAlly.PRIEST.ordinal, RpgAlly.BERSERKER.ordinal)
         /** La marche : le décor garde sa vitesse sur ce début de la durée, puis ralentit jusqu'à l'arrêt, en même temps que le monstre arrive. */
         private const val WALK_CRUISE = .35f

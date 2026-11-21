@@ -138,6 +138,12 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private val columns = (inner / ui.px(58f)).coerceIn(4, 8)
     private val tileSize = inner / columns
     private val portrait = RpgPixelView(activity, null)
+    /** Sur le portrait, le symbole du héros montré : le toucher passe à l'autre, qui prend aussi la tête de la file. */
+    private val symbols = arrayOf(activity.getString(R.string.rpg_symbol_him), activity.getString(R.string.rpg_symbol_her))
+    private val switch = ui.chip(symbols[0]) {
+        engine.lead(1 - engine.state.lead)
+        selected = null; leaveSelection(); changed()
+    }.apply { contentDescription = activity.getString(R.string.rpg_switch_hero) }
     private val headline = ui.label(16f, palette.text, bold = true)
     private val statsBox = GridLayout(activity).apply { columnCount = if (ui.wide) 4 else 2 }
     private val resources = ui.row()
@@ -165,6 +171,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private var cardAt = -1
     private var card: View? = null
     private var shownLook: RpgArt.HeroLook? = null
+    private var shownWho = -1
     private var pendingPulse = 0f
     private var pendingShake = false
 
@@ -196,7 +203,10 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     init {
         val top = ui.row(Gravity.TOP).apply { setPadding(0, 0, 0, px(4f)) }
-        top.addView(portrait, LinearLayout.LayoutParams(px(96f), px(128f)))
+        val frame = FrameLayout(activity)
+        frame.addView(portrait, FrameLayout.LayoutParams(px(96f), px(128f)))
+        frame.addView(switch, FrameLayout.LayoutParams(wrap, wrap, Gravity.TOP or Gravity.START))
+        top.addView(frame, LinearLayout.LayoutParams(px(96f), px(128f)))
         val side = ui.column().apply { setPadding(px(12f), 0, 0, 0) }
         side.addView(headline)
         side.addView(statsBox)
@@ -268,7 +278,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private fun itemName(item: RpgItem): String = if (item.book) bookNames[item.model] else names[item.slot.ordinal][item.model]
 
     /** La forge de l'emplacement où va cette pièce : elle vaut pour la pièce portée comme pour celles du sac. */
-    private fun forgeOf(item: RpgItem): Int = engine.state.forges[item.slot.ordinal]
+    private fun forgeOf(item: RpgItem): Int = engine.state.forgesOf(engine.state.lead)[item.slot.ordinal]
 
     private fun decimal(v: Double, digits: Int = 1): String = String.format(Locale.getDefault(), "%.${digits}f", v)
     /** Un petit chiffre garde une décimale : entre deux pièces l'écart est souvent de quelques dixièmes. */
@@ -291,7 +301,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private fun gearKeyOf(s: com.Atom2Universe.app.crypto.rpg.engine.RpgState): Long {
         var key = s.bag.size.toLong()
         for (item in s.bag) key = key * 31 + item.id
-        for (slot in RpgSlot.ALL) key = key * 31 + (s.equippedIn(slot)?.id ?: 0L)
+        for (who in 0..1) for (slot in RpgSlot.ALL) key = key * 31 + (s.equippedIn(slot, who)?.id ?: 0L)
+        key = key * 31 + s.lead
         return key
     }
 
@@ -307,7 +318,10 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         val s = engine.state
         gearKey = gearKeyOf(s)
         if (selected != null && selected !in s.bag) selected = null
-        if (shownLook?.matches(s) != true) { val look = art.hero(s); shownLook = look; portrait.sprite = HeroPainter.portrait(look) }
+        if (shownWho != s.lead || shownLook?.matches(s) != true) {
+            val look = art.hero(s, s.lead); shownLook = look; shownWho = s.lead; portrait.sprite = HeroPainter.portrait(look)
+        }
+        switch.text = symbols[s.lead]
         headline.text = activity.getString(R.string.rpg_join3, activity.getString(R.string.rpg_hero_level, s.level), worldNames[s.world], activity.getString(R.string.rpg_floor, s.floor))
 
         statsBox.removeAllViews()
@@ -337,11 +351,11 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         var line = ui.row(Gravity.TOP)
         for (slot in RpgSlot.ALL) {
             if (slot.ordinal % perRow == 0) { line = ui.row(Gravity.TOP); slotsBox.addView(line) }
-            val item = s.equippedIn(slot)
+            val item = s.equippedIn(slot, s.lead)
             val on = focus == slot
             val cell = ui.column().apply { gravity = Gravity.CENTER_HORIZONTAL }
             cell.addView(RpgTile(activity, ui).apply {
-                bind(item, false, on, forge = s.forges[slot.ordinal])
+                bind(item, false, on, forge = s.forgesOf(s.lead)[slot.ordinal])
                 contentDescription = slots[slot.ordinal]
                 setOnClickListener {
                     focus = if (on) null else slot
@@ -353,7 +367,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             line.addView(cell, LinearLayout.LayoutParams(tileSize, wrap))
         }
         // La pièce portée à l'emplacement touché, tant qu'aucune pièce du sac n'est ouverte.
-        val worn = focus?.let { s.equippedIn(it) }
+        val worn = focus?.let { s.equippedIn(it, s.lead) }
         if (worn != null && selected == null && !picking)
             slotsBox.addView(card(worn, inBag = false), LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
     }
@@ -362,7 +376,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private fun buildBag() {
         val s = engine.state
         val slot = focus
-        best.visibility = if (s.bag.any { engine.isBetter(it) }) View.VISIBLE else View.GONE
+        best.visibility = if (s.bag.any { engine.isBetter(it, s.lead) }) View.VISIBLE else View.GONE
         shownItems = when {
             // Un emplacement touché : ses pièces, la plus utile d'abord.
             slot != null -> s.bag.filter { it.slot == slot }.sortedByDescending { engine.powerWith(it) }
@@ -388,7 +402,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     }
 
     private fun bindTile(tile: RpgTile, item: RpgItem) {
-        tile.bind(item, engine.isBetter(item), item === selected, item in picked)
+        tile.bind(item, engine.isBetter(item, engine.state.lead), item === selected, item in picked)
         tile.contentDescription = itemName(item)
         tile.setOnClickListener {
             if (picking) toggle(item) else selected = if (selected === item) null else item
@@ -505,7 +519,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
      */
     private fun card(item: RpgItem, inBag: Boolean): View {
         val s = engine.state
-        val worn = if (inBag) s.equippedIn(item.slot) else null
+        val worn = if (inBag) s.equippedIn(item.slot, s.lead) else null
         val box = ui.column().apply {
             background = ui.surface(palette.raised, 14f, RpgArt.rarityColor(item.rarity.ordinal), 2f)
             setPadding(px(12f), px(8f), px(12f), px(8f))
@@ -544,7 +558,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             ui.price(cost, art.sprite("coin"), format.short(RpgRules.forgeGold(forge)), s.gold >= RpgRules.forgeGold(forge))
             ui.price(cost, art.ore(), format.short(RpgRules.forgeOre(forge)), s.ore >= RpgRules.forgeOre(forge))
             if (RpgRules.forgeDust(forge) > 0) ui.price(cost, art.sprite("dust"), format.short(RpgRules.forgeDust(forge)), s.dust >= RpgRules.forgeDust(forge))
-            val chance = RpgRules.forgeChance(forge, s.pities[item.slot.ordinal])
+            val chance = RpgRules.forgeChance(forge, s.pitiesOf(s.lead)[item.slot.ordinal])
             if (chance < 100) cost.addView(ui.label(13f, palette.secondary, bold = true).apply { text = activity.getString(R.string.rpg_chance, chance); setPadding(px(12f), 0, 0, 0) })
             if (ui.wide) ui.add(cost, upgrade, 12f)
             box.addView(cost)
