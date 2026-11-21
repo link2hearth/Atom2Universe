@@ -140,6 +140,17 @@ class SfSky(seed: Int) {
         return PxSprite(size, size, px)
     }
 
+    /** Une planète de même sorte que [planet], mais qui tourne, avec ses nuages, ses anneaux et ses lunes ([SfPlanet]). */
+    fun world(kind: Int, r: Int): SfPlanet {
+        val ringed = (kind == GAS && rnd.nextInt(5) < 3) || (kind == ICE && rnd.nextInt(3) == 0) || (kind == ROCKY && rnd.nextInt(6) == 0)
+        val style = when (kind) {
+            GAS -> SfPlanet.gas(rnd); ICE -> SfPlanet.icy(rnd); LAVA -> SfPlanet.lava(rnd); MOON -> SfPlanet.moonStyle(rnd)
+            else -> SfPlanet.rocky(rnd)
+        }
+        val moons = if (r >= 34 && kind != MOON) rnd.nextInt(3) else 0
+        return SfPlanet(r, style, rnd, ringed, moons)
+    }
+
     /** Des anneaux tramés : la moitié arrière passe derrière la planète, l'avant devant. */
     private fun ring(px: IntArray, size: Int, half: Int, r: Int, outer: Float, tilt: Float, flat: Float, ramp: String, salt: Int, front: Boolean) {
         val c = cos(tilt); val s = sin(tilt); val inner = r * 1.22f

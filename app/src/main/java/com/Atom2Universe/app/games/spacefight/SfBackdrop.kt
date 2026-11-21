@@ -3,6 +3,12 @@ package com.Atom2Universe.app.games.spacefight
 import com.Atom2Universe.app.games.pixel.PxPal
 import com.Atom2Universe.app.games.pixel.PxScreen
 import com.Atom2Universe.app.games.pixel.PxSprite
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 /** Les décors : chacun donne son ambiance et ses couleurs à une mission. */
@@ -30,8 +36,20 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int, art: SfArt? 
     private val starLayer = IntArray(STARS) { if (it % 6 == 0) 2 else if (it % 3 == 0) 1 else 0 }
     private val lattice = FloatArray(4096) { rnd.nextFloat() }
     // Les astres sont des objets à part : chacun passe à son allure, les plus petits (lointains) derrière.
-    private class Body(val sprite: PxSprite, var x: Float, var y: Float, val vx: Float, val vy: Float, val gap: Float)
+    // Un astre est une image fixe ou une planète qui tourne ; [hw] et [hh] sont ses demi-dimensions.
+    // [drift] : une planète qui tourne, de passage (elle ne revient pas).
+    private class Body(val sprite: PxSprite?, val planet: SfPlanet?, val hw: Int, val hh: Int, var x: Float, var y: Float, val vx: Float, val vy: Float, val gap: Float,
+                       val drift: Boolean = false)
     private val bodies = ArrayList<Body>()
+    // Les planètes qui tournent ne reviennent pas : chacune est tirée au hasard, arrive du haut à n'importe quelle
+    // abscisse et sort par le bas ; il y en a une ou deux à l'écran en permanence. La suivante se calcule à
+    // l'avance, à côté du jeu, pour ne jamais le faire attendre.
+    private var driftKinds: IntArray? = null
+    private var nextPlanet: Future<SfPlanet>? = null
+    private var lastDrift: Body? = null
+    private var driftGap = 0f
+    /** Hauteur de l'écran, connue au premier dessin : une planète est partie quand elle l'a quittée. */
+    private var viewH = FIELD
     // Étoiles filantes : un trait bref, de temps en temps, parfois en pluie.
     private val shootX = FloatArray(6); private val shootY = FloatArray(6); private val shootT = FloatArray(6)
     private var shootWait = 4f + rnd.nextFloat() * 6f
@@ -52,11 +70,16 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int, art: SfArt? 
     fun update(dt: Float) {
         nebula?.update(dt)
         scroll = (scroll + speed * dt) % TILE
-        for (k in 0 until bodies.size) {
+        var k = 0
+        while (k < bodies.size) {
             val b = bodies[k]
             b.x += b.vx * dt; b.y += b.vy * dt
-            if (b.y - b.sprite.h / 2 > FIELD) { b.y = -b.sprite.h / 2f - rnd.nextFloat() * b.gap; b.x = place(b.sprite) }
+            b.planet?.update(dt)
+            if (b.drift && b.y - b.hh > viewH) { bodies.removeAt(k); continue }
+            if (b.y - b.hh > FIELD) { b.y = -b.hh - rnd.nextFloat() * b.gap; b.x = place(b.hw) }
+            k++
         }
+        stepDrift()
         if (!scene.ground) {
             shootWait -= dt
             if (shootWait <= 0f) {
@@ -81,6 +104,7 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int, art: SfArt? 
     }
 
     fun draw(s: PxScreen) {
+        viewH = s.h.toFloat()
         // La bande et l'écran ont la même largeur : deux copies de bloc suffisent, de part et d'autre du raccord.
         val top = (TILE - scroll.toInt()) % TILE
         if (nebula != null) nebula.draw(s, top) else {
@@ -94,7 +118,11 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int, art: SfArt? 
             val c = if (boltT > .15f) PxPal.GREY else PxPal.STEEL
             for (k in 0 until boltX.size - 1) { s.line(boltX[k], boltY[k], boltX[k + 1], boltY[k + 1], c); s.line(boltX[k] + 1, boltY[k], boltX[k + 1] + 1, boltY[k + 1], PxPal.SLATE) }
         }
-        for (k in 0 until bodies.size) { val b = bodies[k]; if (b.y - b.sprite.h / 2 < s.h && b.y + b.sprite.h / 2 > 0) s.blitC(b.sprite, b.x, b.y) }
+        for (k in 0 until bodies.size) {
+            val b = bodies[k]
+            if (b.y - b.hh >= s.h || b.y + b.hh <= 0) continue
+            if (b.planet != null) b.planet.draw(s, b.x.roundToInt(), b.y.roundToInt()) else s.blitC(b.sprite!!, b.x, b.y)
+        }
         for (i in shootT.indices) if (shootT[i] > 0f && shootT[i] < 1.4f) {
             val x = shootX[i].toInt(); val y = shootY[i].toInt()
             for (k in 0 until 9) s.px(x + k * 4 / 7, y - k, if (k < 2) PxPal.WHITE else if (k < 5) PxPal.PALE else PxPal.STEEL)
@@ -164,21 +192,29 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int, art: SfArt? 
     /** Peuple le ciel : un grand astre visible d'entrée, puis d'autres qui se relaient tout au long de la mission. */
     private fun populate(sky: SfSky) {
         fun size(r: Int) = (r * (.8f + rnd.nextFloat() * .4f)).toInt()
-        fun add(sprite: PxSprite, first: Boolean = false) {
-            val big = sprite.h
+        fun put(sprite: PxSprite?, planet: SfPlanet?, first: Boolean) {
+            // La vitesse (la profondeur) suit la taille de l'astre lui-même, sans ses anneaux ni ses lunes.
+            val big = planet?.let { it.r * 2 } ?: sprite!!.h
+            val hw = planet?.reach ?: (sprite!!.w / 2); val hh = planet?.reach ?: (sprite!!.h / 2)
             val vy = when { big > 110 -> 7.5f; big > 60 -> 5.5f; else -> 3.6f }
             val gap = 250f + rnd.nextFloat() * 500f
-            val y = if (first) 110f + rnd.nextFloat() * 160f else FIELD - rnd.nextFloat() * (FIELD + big + gap) - 260f
-            bodies.add(Body(sprite, if (first) (if (rnd.nextBoolean()) 60f + rnd.nextFloat() * 40f else w - 60f - rnd.nextFloat() * 40f) else place(sprite), y, 0f, vy, gap))
+            val y = if (first) 110f + rnd.nextFloat() * 160f else FIELD - rnd.nextFloat() * (FIELD + hh * 2 + gap) - 260f
+            val x = if (first) (if (rnd.nextBoolean()) 60f + rnd.nextFloat() * 40f else w - 60f - rnd.nextFloat() * 40f) else place(hw)
+            bodies.add(Body(sprite, planet, hw, hh, x, y, 0f, vy, gap))
         }
+        fun add(sprite: PxSprite, first: Boolean = false) = put(sprite, null, first)
+        fun add(planet: SfPlanet, first: Boolean = false) = put(null, planet, first)
         fun rocks(n: Int) = repeat(n) {
             val sp = sky.rock(3 + rnd.nextInt(if (it % 4 == 0) 14 else 6))
-            bodies.add(Body(sp, rnd.nextFloat() * w, rnd.nextFloat() * FIELD, (rnd.nextFloat() - .5f) * 14f, 12f + rnd.nextFloat() * 26f, 60f + rnd.nextFloat() * 240f))
+            bodies.add(Body(sp, null, sp.w / 2, sp.h / 2, rnd.nextFloat() * w, rnd.nextFloat() * FIELD, (rnd.nextFloat() - .5f) * 14f, 12f + rnd.nextFloat() * 26f, 60f + rnd.nextFloat() * 240f))
         }
         when (scene) {
             SfScene.ORBIT, SfScene.TITLE -> {
-                add(sky.planet(SfSky.ROCKY, size(80)), true); add(sky.planet(SfSky.MOON, size(18))); add(sky.planet(SfSky.GAS, size(42)))
-                add(sky.station(size(30), false)); add(sky.planet(SfSky.ICE, size(24))); add(sky.galaxy(size(34))); add(sky.star(5)); rocks(2)
+                // Pilote des planètes qui tournent : ici seulement pour l'instant. La première est déjà là.
+                driftKinds = ORBIT_KINDS
+                val kind = ORBIT_KINDS[rnd.nextInt(ORBIT_KINDS.size)]
+                launchDrift(SfSky(rnd.nextInt()).world(kind, driftRadius(kind)), FIELD * (.15f + rnd.nextFloat() * .3f))
+                add(sky.galaxy(size(34))); add(sky.star(5)); rocks(2)
             }
             SfScene.BELT -> {
                 add(sky.planet(SfSky.GAS, size(66)), true); add(sky.planet(SfSky.MOON, size(22))); add(sky.planet(SfSky.MOON, size(12)))
@@ -204,8 +240,45 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int, art: SfArt? 
         bodies.sortBy { it.vy }
     }
 
+    private fun stepDrift() {
+        if (driftKinds == null) return
+        val next = nextPlanet ?: run { orderPlanet(); return }
+        if (!next.isDone) return
+        // De la place : rien à l'écran, ou une seule planète, entrée tout entière depuis un moment.
+        val count = bodies.count { it.drift }
+        val last = lastDrift
+        if (count >= 2 || (count == 1 && last != null && last.y - last.hh < driftGap)) return
+        nextPlanet = null
+        val p = try { next.get() } catch (_: Exception) { null }
+        if (p != null) launchDrift(p, -p.reachY - 2f)
+        orderPlanet()
+    }
+
+    private fun orderPlanet() {
+        val kinds = driftKinds ?: return
+        val kind = kinds[rnd.nextInt(kinds.size)]; val r = driftRadius(kind); val seed = rnd.nextInt()
+        nextPlanet = POOL.submit(Callable { SfSky(seed).world(kind, r) })
+    }
+
+    /** Un rayon pour une sorte d'astre ; les petits sont plus fréquents que les géants. */
+    private fun driftRadius(kind: Int): Int {
+        val (lo, hi) = when (kind) { SfSky.MOON -> 9 to 24; SfSky.GAS -> 30 to 84; SfSky.ICE -> 16 to 46; SfSky.LAVA -> 18 to 52; else -> 20 to 82 }
+        return lo + ((hi - lo) * rnd.nextFloat().let { it * sqrt(it) }).toInt()
+    }
+
+    private fun launchDrift(p: SfPlanet, y: Float) {
+        // Les gros passent plus vite : ils sont plus près.
+        val b = Body(null, p, p.reach, p.reachY, rnd.nextFloat() * w, y, 0f, 3.5f + p.r * .05f, 0f, drift = true)
+        val at = bodies.indexOfFirst { it.vy > b.vy }
+        bodies.add(if (at < 0) bodies.size else at, b)
+        lastDrift = b; driftGap = 20f + rnd.nextFloat() * 160f
+    }
+
+    /** Combien de planètes qui tournent se voient sur un écran de hauteur [h]. */
+    internal fun planetsInView(h: Int) = bodies.count { it.drift && it.y - it.planet!!.r < h && it.y + it.planet.r > 0 }
+
     /** Une abscisse pour un astre qui entre : les gros débordent volontiers du cadre. */
-    private fun place(sprite: PxSprite): Float = if (sprite.w > 90) rnd.nextFloat() * w else 24f + rnd.nextFloat() * (w - 48f)
+    private fun place(hw: Int): Float = if (hw * 2 > 90) rnd.nextFloat() * w else 24f + rnd.nextFloat() * (w - 48f)
 
     private fun nebula(colors: String, floor: Float, gain: Float) {
         for (y in 0 until TILE) for (x in 0 until w) {
@@ -278,6 +351,12 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int, art: SfArt? 
     private class Painted(val file: String, val veil: String, val accent: String, val bossVeil: String, val bossAccent: String)
 
     private companion object {
+        /** Les sortes de planètes de passage en orbite : surtout des telluriques, quelques géantes et lunes. */
+        val ORBIT_KINDS = intArrayOf(SfSky.ROCKY, SfSky.ROCKY, SfSky.ROCKY, SfSky.GAS, SfSky.GAS, SfSky.ICE, SfSky.MOON, SfSky.MOON, SfSky.LAVA)
+        /** Un seul fil, à part, pour calculer la planète suivante pendant que le jeu tourne. */
+        val POOL: ExecutorService by lazy {
+            Executors.newSingleThreadExecutor { r -> Thread(r, "SpaceFight-planetes").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 2 } }
+        }
         /** Les décors qui ont leur nébuleuse peinte ; les autres gardent la leur, calculée. */
         val ORBIT_SKY = Painted("purple_08", "01hi", "01lm", "01l", "017")
         val PAINTED = mapOf(SfScene.ORBIT to ORBIT_SKY, SfScene.TITLE to ORBIT_SKY)

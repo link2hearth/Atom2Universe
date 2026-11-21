@@ -10,6 +10,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.random.Random
 
 /** Tous les textes du jeu. Chaque nom correspond à la chaîne Android `sf_<nom en minuscules>`. */
 enum class SfText {
@@ -85,8 +86,9 @@ class SfApp(private val art: SfArt, private val font: PxFont, private val host: 
     private var acc = 0f
     private var track = -2
     init { art.painted = progress.sky == 1 }
-    private var back = SfBackdrop(SfScene.TITLE, W, 7, art)
-    private var seed = 1
+    // Tout est tiré au hasard à chaque lancement : le ciel du titre comme celui des missions.
+    private var back = SfBackdrop(SfScene.TITLE, W, Random.nextInt(), art)
+    private var seed = Random.nextInt(1, 1 shl 20)
 
     private var selected = 0
     private var arcade = false
@@ -230,7 +232,7 @@ class SfApp(private val art: SfArt, private val font: PxFont, private val host: 
         return host.arcadeReward(arcadeZone)
     }
 
-    private fun toTitle() { world = null; back = SfBackdrop(SfScene.TITLE, W, 7, art); go(Mode.TITLE) }
+    private fun toTitle() { world = null; back = SfBackdrop(SfScene.TITLE, W, Random.nextInt(), art); go(Mode.TITLE) }
 
     /** Bouton retour du système. */
     fun onBack() {
@@ -417,7 +419,7 @@ class SfApp(private val art: SfArt, private val font: PxFont, private val host: 
         s.text(font, t(SfText.SKY), 40, 160, PxPal.PALE)
         // Le fond derrière les options change aussitôt : on voit ce qu'on choisit.
         dropdown(s, 3, "", listOf(t(SfText.SKY_CLASSIC), t(SfText.SKY_NEBULA)), progress.sky.coerceIn(0, 1), W - 40, 154) {
-            progress.sky = it; art.painted = it == 1; back = SfBackdrop(SfScene.TITLE, W, 7, art); host.save(progress)
+            progress.sky = it; art.painted = it == 1; back = SfBackdrop(SfScene.TITLE, W, Random.nextInt(), art); host.save(progress)
         }
     }
 
