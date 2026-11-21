@@ -70,6 +70,12 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     /** Un dessin du pack tel quel (effets, décors). */
     fun anim(name: String): PxAnim = pack.anim(name)
 
+    /**
+     * Une bande de décor à l'heure [tone] : 0 le jour, puis l'après-midi doré, le crépuscule, la nuit. Seuls les
+     * décors changent d'heure, jamais les personnages.
+     */
+    fun layer(name: String, tone: Int): PxAnim = if (tone == 0) pack.anim(name) else pack.anim(name, "tone$tone", TONES[tone])
+
     /** Un dessin du pack, repeint et retourné au besoin. */
     private fun cast(name: String, flip: Boolean, key: String = "", recolor: ((Int) -> Int)? = null): PxAnim {
         val a = pack.anim(name, key, recolor)
@@ -213,8 +219,13 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     /** Une bande de décor : elle se répète et défile à [speed] fois la vitesse du chemin, plus [drift] pixels par seconde. */
     class Layer(val name: String, val speed: Float, val drift: Float = 0f)
 
-    /** Un élément de décor posé de loin en loin : tous les [period] pixels, aux abscisses [at], dessiné avant la bande [before]. */
-    class Prop(val names: Array<String>, val period: Int, val at: IntArray, val speed: Float, val before: Int, val margin: Int)
+    /**
+     * Un élément de décor posé de loin en loin : tous les [period] pixels, aux abscisses [at], dessiné avant la bande
+     * [before]. [fps] > 0 : il s'anime (feu de camp, bougie). [lift] : de combien de pixels il est relevé au-dessus du bas de la bande.
+     * [glow] : la couleur de sa lumière (0 : aucune), un halo tramé autour du haut du dessin, la flamme.
+     */
+    class Prop(val names: Array<String>, val period: Int, val at: IntArray, val speed: Float, val before: Int, val margin: Int,
+               val fps: Float = 0f, val lift: Int = 0, val glow: Int = 0)
 
     /**
      * Ce qui fait un monde à l'écran. [foes] : ses quatre monstres dans l'ordre de [RpgFoe] (équilibré, rapide,
@@ -222,12 +233,12 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
      * chemin, son ombre et son liseré, quand le décor du pack n'a pas de sol.
      */
     class WorldLook(val foes: Array<Cast>, val ore: String, val layers: Array<Layer>, val props: Array<Prop> = emptyArray(),
-                    val path: IntArray? = null, val weather: Int = NONE)
+                    val path: IntArray? = null, val weather: Int = NONE, val cycle: Boolean = false)
 
     companion object {
         /** La planche d'icônes dessinée à la main et celles des packs, dans `assets/rpg/` : chaque groupe se lit comme une seule. */
         val SHEETS = listOf("sprites")
-        val PACKS = listOf("pack_sprites", "pack_decor", "pack_items")
+        val PACKS = listOf("pack_sprites", "pack_decor", "pack_items", "pack_academie")
 
         const val NONE = 0
         const val SNOW = 1
@@ -242,19 +253,38 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
 
         private fun rgb(r: Int, g: Int, b: Int): Int = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
 
+        /** Chaque couleur multipliée canal par canal : l'heure du jour d'un décor. */
+        private fun light(r: Float, g: Float, b: Float): (Int) -> Int = { c ->
+            rgb(((c shr 16 and 255) * r).toInt().coerceIn(0, 255), ((c shr 8 and 255) * g).toInt().coerceIn(0, 255), ((c and 255) * b).toInt().coerceIn(0, 255))
+        }
+
+        /** Les heures d'un décor : le jour (rien à changer), l'après-midi doré, le crépuscule rose, la nuit bleue. */
+        private val TONES = arrayOf(light(1f, 1f, 1f), light(1.18f, 1f, .66f), light(.98f, .66f, .82f), light(.34f, .42f, .72f))
+
         /** Les mondes, dans l'ordre de RpgWorld : Prairie, Forêt, Grotte, Désert, Glace, Volcan. */
         val WORLDS = arrayOf(
             WorldLook(arrayOf(Cast("snake", flip = true), Cast("bird", flip = true, lift = 30, fps = 10f), Cast("froggy", fps = 9f),
                 Cast("shroom", flip = true, fps = 8f), Cast("lancer", fps = 5f), Cast("toad", flip = true, fps = 5f)), "lava",
                 arrayOf(Layer("w0_back", .04f), Layer("w0_forest", .18f), Layer("w0_grass", 1f)),
-                arrayOf(Prop(arrayOf("w0_tree"), 740, intArrayOf(250, 580), .6f, 2, 150))),
+                // Du plus loin au plus près : un hameau (trois couleurs de toit) et son feu de camp, plus loin que les arbres ;
+                // puis les arbres et les pins ; enfin des buissons et des barrières devant l'herbe.
+                arrayOf(Prop(arrayOf("house_a0", "house_a1", "house_a2"), 1500, intArrayOf(400, 1000, 1400), .35f, 2, 150, lift = 20),
+                    Prop(arrayOf("prop_fire"), 1500, intArrayOf(480), .35f, 2, 150, fps = 9f, lift = 18),
+                    Prop(arrayOf("w0_tree"), 740, intArrayOf(250, 580), .6f, 2, 150),
+                    Prop(arrayOf("prop_pine"), 1480, intArrayOf(1160, 400), .6f, 2, 150, lift = 8),
+                    Prop(arrayOf("prop_bush", "prop_bushflower", "prop_tuft", "prop_fence", "prop_bushflower", "prop_tuft"), 900,
+                        intArrayOf(90, 250, 410, 560, 700, 820), 1f, 3, 0, lift = 8)),
+                cycle = true),
             WorldLook(arrayOf(Cast("wolf", flip = true, fps = 9f), Cast("crow", lift = 32, fps = 5f), Cast("merman", fps = 3f),
                 Cast("shroom", flip = true, fps = 8f, tint = shift(.78f, 1.1f, .9f)), Cast("treant", lift = -11, fps = 5f), Cast("ogre", fps = 5f)), "stone",
                 arrayOf(Layer("w1_back", .12f), Layer("w1_middle", .35f), Layer("w1_front", 1f))),
             WorldLook(arrayOf(Cast("reaper", flip = true, fps = 7f), Cast("wisp", flip = true, lift = 24), Cast("ghost", lift = 4),
                 Cast("lizard", flip = true, fps = 8f, tint = shift(-.3f, .9f, 1.1f)), Cast("skull", lift = 6, fps = 5f), Cast("jumper", fps = 5f)), "white",
                 arrayOf(Layer("w2_back", .1f), Layer("w2_arch", .22f), Layer("w2_walls", .4f), Layer("w2_floor", 1f)),
-                arrayOf(Prop(arrayOf("w2_crystal1", "w2_crystal2"), 570, intArrayOf(60, 250, 440), 1f, 4, 40))),
+                arrayOf(Prop(arrayOf("w2_crystal1", "w2_crystal2"), 570, intArrayOf(60, 250, 440), 1f, 4, 40),
+                    // Des bougies de toutes les couleurs, posées au sol : elles éclairent autour d'elles.
+                    Prop(arrayOf("prop_candle_red", "prop_candle_blue", "prop_candle_green", "prop_candle_violet", "prop_candle_cream"), 880,
+                        intArrayOf(150, 330, 520, 640, 790), 1f, 4, 20, fps = 7f, lift = 10, glow = rgb(255, 170, 60)))),
             WorldLook(arrayOf(Cast("bug", fps = 8f), Cast("crow", lift = 32, fps = 5f, tint = shift(.45f, .6f, 1.5f)),
                 Cast("snake", flip = true, tint = shift(-.28f, 1.1f, 1.1f)), Cast("reaper", flip = true, fps = 7f, tint = shift(.12f, .8f, 1.2f)),
                 Cast("mummy", lift = -4, fps = 5f), Cast("beast", tint = paint(.11f, .75f, 1.15f, .05f))), "sun",

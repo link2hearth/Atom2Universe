@@ -9,6 +9,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgPet
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPower
 import com.Atom2Universe.app.crypto.rpg.engine.RpgReport
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
+import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.games.pixel.PxAnim
 import com.Atom2Universe.app.games.pixel.PxFont
 import com.Atom2Universe.app.games.pixel.PxPal
@@ -226,7 +227,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 if (e.flag[i] >= 2) { flashColor = RpgArt.rarityColor(e.flag[i]); flashLife = 1.2f }
                 if (e.value[i] > 0.0) hasBetter = true
             }
-            RpgEvents.SCRAP -> fly(art.ore(engine.state.world), foeMid, foeTop, oreX.toFloat(), 5f, .6f)
+            RpgEvents.SCRAP -> fly(art.ore(engine.state.world), foeMid, foeTop, oreX.toFloat(), oreY.toFloat(), .6f)
             RpgEvents.LEVEL_UP -> { levelGlow = 1f; refreshBag() }
             RpgEvents.FLOOR_UP -> {
                 floorBanner = 1.6f
@@ -271,7 +272,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
 
     private fun draw() {
         val s = screen
-        scenery.draw(s, engine.state.world, w, h, ground, scroll, time)
+        scenery.draw(s, engine.state.world, w, h, ground, scroll, time, engine.state.kills)
         val phase = engine.phase
         // Le monstre.
         val fl = foeLook()
@@ -424,10 +425,21 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
 
     /** Où est dessiné le minerai dans la ligne du haut : c'est là que vole celui que lâche un monstre. */
     private var oreX = 0
+    private var oreY = 5
+
+    private val bigDigits = Array(10) { art.sprite("big$it") }
+
+    /** Où en est la ligne des ressources pendant qu'elle s'écrit : la prochaine place, et le bord à ne pas dépasser. */
+    private var penX = 0
+    private var penY = 0
+    private var penEnd = 0
 
     /**
-     * Les compteurs tiennent sur une seule ligne, en haut : à gauche l'étage, les vagues et le niveau, à droite
-     * l'or, le minerai et la poussière. Les quatre boutons descendent en colonne le long du bord droit.
+     * En haut à gauche, la ligne des ressources : l'or, le minerai de chaque monde ouvert, la poussière. Elle
+     * s'allonge à chaque monde ouvert, et continue dessous si la place manque. En haut à droite, contre la colonne
+     * des boutons : l'étage en grands chiffres et les vagues jusqu'au boss. En bas à gauche, sur le chemin : le
+     * niveau du héros et sa jauge d'expérience. Chaque compteur est cerné d'un large trait noir, sans plaque
+     * derrière : le décor qui défile est tantôt clair, tantôt sombre.
      */
     private fun hud(s: PxScreen) {
         val st = engine.state
@@ -442,46 +454,91 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         button(2, art.sprite("mug", 2), if (teamNews && blink) PxPal.YELLOW else 0)
         // La coupe clignote quand un palier est à prendre.
         button(3, art.sprite("trophy", 2), if (featNews && blink) PxPal.WHITE else 0)
-        // À droite, de droite à gauche : la poussière, le minerai du monde, l'or.
-        var right = w - COLUMN - 7
-        right -= resource(s, art.sprite("dust"), format.short(st.dust), right, 3) + 5
-        val ore = resource(s, art.ore(st.world), format.short(st.ore), right, 3)
-        oreX = right - ore + 3
-        right -= ore + 5
-        right -= resource(s, art.sprite("coin"), format.short(st.gold), right, 3)
-        // À gauche : l'étage, puis les vagues jusqu'au boss.
-        var x = 3
-        s.blit(art.sprite("stairs"), x, 3)
-        x += 8
-        val floor = st.floor.toString()
-        s.text(font, floor, x, 3, PxPal.WHITE, 0, 1, PxPal.BLACK)
-        x += font.width(floor) + 5
+        val edge = w - BUTTONS - 3
+        // À droite, contre la colonne : l'étage, puis les vagues jusqu'au boss.
+        val stairs = art.sprite("stairs"); val skull = art.sprite("skull")
+        val climb = stairs.w + 2 + bigWidth(st.floor) + 5 + (RpgRules.WAVES - 1) * 4 + 2 + skull.w
+        var x = edge - climb
+        ink(s, stairs, x, TOP + 8 - stairs.h)
+        x += stairs.w + 2
+        big(s, st.floor, x, TOP - 1)
+        x += bigWidth(st.floor) + 5
+        s.rect(x - 2, TOP, (RpgRules.WAVES - 1) * 4 + 3, 7, PxPal.BLACK)
         for (i in 1 until RpgRules.WAVES) {
-            s.rect(x, 5, 3, 3, PxPal.BLACK)
-            s.rect(x, 5, 2, 2, if (i < st.wave) PxPal.YELLOW else if (i == st.wave) PxPal.WHITE else PxPal.STEEL)
+            s.rect(x, TOP + 2, 3, 3, if (i < st.wave) PxPal.YELLOW else if (i == st.wave) PxPal.WHITE else PxPal.GREY)
             x += 4
         }
         val boss = st.wave >= RpgRules.WAVES
-        if (st.pushing || (time * 2f).toInt() and 1 == 0) s.blit(art.sprite("skull"), x + 1, 3, if (boss && (time * 6f).toInt() and 1 == 0) PxPal.RED else 0)
-        x += 14
-        // Le niveau du héros, et l'expérience vers le prochain niveau du monde où il se bat, s'il reste de la place.
+        if (st.pushing || (time * 2f).toInt() and 1 == 0)
+            ink(s, skull, x + 2, TOP + (7 - skull.h) / 2, if (boss && (time * 6f).toInt() and 1 == 0) PxPal.RED else 0)
+        // À gauche : l'or, le minerai de chaque monde ouvert, la poussière. La première ligne s'arrête avant l'étage.
+        penX = LEFT; penY = TOP; penEnd = edge - climb - SPACE
+        resource(s, art.sprite("coin"), format.short(st.gold), edge)
+        for (k in RpgWorld.ALL.indices) {
+            if (!st.unlocked(k)) continue
+            val rock = art.ore(k)
+            val at = resource(s, rock, format.short(st.ores[k]), edge)
+            if (k == st.world) { oreX = at + rock.w / 2; oreY = penY + 3 }
+        }
+        resource(s, art.sprite("dust"), format.short(st.dust), edge)
+        // En bas à gauche, sur le chemin : le niveau du héros, et l'expérience vers le prochain niveau du monde où
+        // il se bat. La jauge s'arrête avant la barre de vie du héros.
         val level = st.level.toString()
-        if (x + 7 + font.width(level) > right - 4) return
-        s.blit(art.sprite("level"), x, 4)
-        s.text(font, level, x + 7, 3, PxPal.CREAM, 0, 1, PxPal.BLACK)
-        x += 10 + font.width(level)
-        val wide = minOf(26, right - 4 - x)
-        if (wide < 8) return
-        s.rect(x, 5, wide, 3, PxPal.BLACK)
-        s.rect(x, 5, (wide * (st.xp / RpgRules.xpToNext(st.worldLevel))).toInt().coerceIn(0, wide), 2, PxPal.CYAN)
+        val badge = art.sprite("level")
+        val head = badge.w + 2 + wide(level)
+        val room = heroX - 11 - SPACE - LEFT
+        if (room < head) return
+        val y = h - 9
+        ink(s, badge, LEFT, y + (7 - badge.h) / 2)
+        ink(s, level, LEFT + badge.w + 2, y, if (levelGlow > 0f && (levelGlow * 12f).toInt() and 1 == 0) PxPal.YELLOW else PxPal.CREAM)
+        val gauge = minOf(GAUGE, room - head - 4)
+        if (gauge < GAUGE_MIN) return
+        x = LEFT + head + 4
+        s.rect(x - 2, y - 1, gauge + 4, 9, PxPal.BLACK)
+        s.rect(x, y + 1, gauge, 5, PxPal.STEEL)
+        val done = (gauge * (st.xp / RpgRules.xpToNext(st.worldLevel))).toInt().coerceIn(0, gauge)
+        s.rect(x, y + 1, done, 5, PxPal.CYAN)
+        s.rect(x, y + 1, done, 1, PxPal.WHITE)
     }
 
-    /** Écrit une ressource calée à droite sur [right] ; rend la largeur occupée. */
-    private fun resource(s: PxScreen, sp: PxSprite, value: String, right: Int, y: Int): Int {
-        val tw = font.width(font.prepare(value))
-        s.text(font, value, right, y, PxPal.WHITE, 2, 1, PxPal.BLACK)
-        s.blit(sp, right - tw - sp.w - 2, y - 1)
-        return tw + sp.w + 2
+    private fun wide(value: String): Int = font.width(font.prepare(value))
+
+    /**
+     * Écrit une ressource à la suite de la ligne : son icône, puis son compte. Si elle ne tient plus, elle passe
+     * à la ligne dessous, qui peut aller jusqu'à [edge]. Rend l'endroit où son icône est posée.
+     */
+    private fun resource(s: PxScreen, sp: PxSprite, value: String, edge: Int): Int {
+        val need = sp.w + 2 + wide(value)
+        if (penX > LEFT && penX + need > penEnd) { penX = LEFT; penY += 13; penEnd = edge }
+        val at = penX
+        ink(s, sp, at, penY + (7 - sp.h) / 2)
+        ink(s, value, at + sp.w + 2, penY, PxPal.WHITE)
+        penX += need + SPACE
+        return at
+    }
+
+    /** Une icône cernée d'un large trait noir. */
+    private fun ink(s: PxScreen, sp: PxSprite, x: Int, y: Int, flash: Int = 0) {
+        var i = 0
+        while (i < HALO.size) { s.blit(sp, x + HALO[i], y + HALO[i + 1], PxPal.BLACK); i += 2 }
+        s.blit(sp, x, y, flash)
+    }
+
+    /** Un texte cerné d'un large trait noir. */
+    private fun ink(s: PxScreen, value: String, x: Int, y: Int, color: Int) {
+        var i = 0
+        while (i < HALO.size) { s.text(font, value, x + HALO[i], y + HALO[i + 1], PxPal.BLACK); i += 2 }
+        s.text(font, value, x, y, color)
+    }
+
+    private fun bigWidth(value: Int): Int { var n = 1; var v = value; while (v >= 10) { v /= 10; n++ }; return n * 7 - 1 }
+
+    /** L'étage, en grands chiffres cernés de noir. */
+    private fun big(s: PxScreen, value: Int, x: Int, y: Int) {
+        var div = 1
+        while (value / div >= 10) div *= 10
+        var cx = x
+        while (div > 0) { ink(s, bigDigits[(value / div) % 10], cx, y); cx += 7; div /= 10 }
     }
 
     private fun summary(s: PxScreen, r: RpgReport) {
@@ -538,9 +595,20 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         /** À partir de cette hauteur, un monstre vole : il ondule et n'a pas d'ombre au sol. */
         private const val FLY = 20
         /** La hauteur de la ligne des compteurs : les nombres qui sautent du monstre ne partent pas de plus haut. */
-        private const val HUD = 13
+        private const val HUD = 15
         /** Les barres de vie, sous les pieds : à combien de pixels sous le bord du chemin. */
         private const val BAR = 5
+        /** La ligne des compteurs : son bord gauche, le haut de ses textes, l'écart entre deux compteurs. */
+        private const val LEFT = 4
+        private const val TOP = 4
+        private const val SPACE = 8
+        /** La jauge d'expérience, en bas à gauche : sa largeur quand elle a la place, et la plus petite qui vaille d'être montrée. */
+        private const val GAUGE = 72
+        private const val GAUGE_MIN = 14
+        /** Le large trait noir autour des compteurs : tous les décalages à deux pixels au plus (dx, dy, dx, dy…). */
+        private val HALO = ArrayList<Int>().also {
+            for (dy in -2..2) for (dx in -2..2) if ((dx != 0 || dy != 0) && dx * dx + dy * dy <= 5) { it += dx; it += dy }
+        }.toIntArray()
         /** La largeur de la colonne des boutons, le long du bord droit, et celle de sa zone de toucher. */
         private const val COLUMN = 14
         const val BUTTONS = COLUMN + 5
@@ -553,24 +621,35 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
  * pour chacune de ses tuiles. Les bandes sont calées sur le bas : une bande d'écran plus haute montre plus de ciel.
  */
 class RpgBackdrop(private val art: RpgArt) {
-    /** Peint le monde [world] sur [w] × [h] pixels, le sol à [ground] ; [scroll] le fait défiler, [time] anime la météo. */
-    fun draw(s: PxScreen, world: Int, w: Int, h: Int, ground: Int, scroll: Float, time: Float) {
+    private companion object {
+        /** Combien de monstres battus font avancer le décor d'une heure : 25 étages de 10 vagues, même en rebouclant le même (une journée = 100 étages). */
+        const val KILLS_PER_HOUR = 250L
+    }
+
+    /**
+     * Peint le monde [world] sur [w] × [h] pixels, le sol à [ground] ; [scroll] le fait défiler, [time] anime la météo
+     * et les feux. Dans les mondes qui suivent le soleil, [kills] (les monstres battus depuis le début de la partie)
+     * donne l'heure : le jour, l'après-midi doré, le crépuscule, la nuit, par tranches de 25 étages (250 monstres). Le temps
+     * passe donc en jouant, même en rebouclant le même étage.
+     */
+    fun draw(s: PxScreen, world: Int, w: Int, h: Int, ground: Int, scroll: Float, time: Float, kills: Long = 0L) {
         val look = RpgArt.WORLDS[world]
+        val tone = if (look.cycle) ((kills / KILLS_PER_HOUR) % 4).toInt() else 0
         // Les bandes ont été découpées pour un chemin de douze pixels sous le bord du sol.
         val bottom = ground + 12
         // Au-dessus de la plus haute bande, le ciel continue de la couleur de son premier pixel.
-        s.rect(0, 0, w, h, art.anim(look.layers[0].name).frames[0].px[0])
+        s.rect(0, 0, w, h, art.layer(look.layers[0].name, tone).frames[0].px[0])
         for (i in look.layers.indices) {
-            props(s, look, i, w, bottom, scroll)
+            props(s, look, i, w, bottom, scroll, time, tone)
             val layer = look.layers[i]
-            val a = art.anim(layer.name)
+            val a = art.layer(layer.name, tone)
             val sp = a.frames[0]
             val shift = (scroll * layer.speed + time * layer.drift).toInt()
             var x = -(((shift % sp.w) + sp.w) % sp.w)
             val y = bottom - a.base - sp.h
             while (x < w) { s.blit(sp, x, y); x += sp.w }
         }
-        props(s, look, look.layers.size, w, bottom, scroll)
+        props(s, look, look.layers.size, w, bottom, scroll, time, tone)
         look.path?.let { c ->
             s.rect(0, ground, w, h - ground, c[0])
             s.rect(0, ground, w, 1, c[2])
@@ -596,15 +675,28 @@ class RpgBackdrop(private val art: RpgArt) {
     }
 
     /** Les éléments à dessiner juste avant la bande [index] : l'arbre de la Prairie, les cristaux de la Grotte. */
-    private fun props(s: PxScreen, look: RpgArt.WorldLook, index: Int, w: Int, bottom: Int, scroll: Float) {
+    private fun props(s: PxScreen, look: RpgArt.WorldLook, index: Int, w: Int, bottom: Int, scroll: Float, time: Float, tone: Int) {
         for (p in look.props) {
             if (p.before != index) continue
             val g = (scroll * p.speed).toInt()
             for (k in p.at.indices) {
-                val a = art.anim(p.names[k % p.names.size])
-                val sp = a.frames[0]
+                val a = art.layer(p.names[k % p.names.size], tone)
+                val sp = if (p.fps > 0f) a.at(time + k * .37f, p.fps) else a.frames[0]
                 var x = ((p.at[k] - g) % p.period + p.period) % p.period - p.margin
-                while (x < w) { s.blit(sp, x, bottom - a.base - sp.h); x += p.period }
+                while (x < w) {
+                    val y = bottom - p.lift - a.base - sp.h
+                    if (p.glow != 0) {
+                        // La lumière d'une flamme : un halo tramé, plus dense au centre, qui vacille un peu.
+                        val cx = x + sp.w / 2; val cy = y + 5
+                        val r = 11 + (a.frames.indexOf(sp) % 2)
+                        for (dy in -r..r) for (dx in -r..r) {
+                            val d = dx * dx + dy * dy
+                            if (d <= r * r / 4) { if ((dx + dy) and 1 == 0) s.px(cx + dx, cy + dy, p.glow) }
+                            else if (d <= r * r && (dx and 1) == 0 && (dy and 1) == 0) s.px(cx + dx, cy + dy, p.glow)
+                        }
+                    }
+                    s.blit(sp, x, y); x += p.period
+                }
             }
         }
     }
