@@ -263,6 +263,7 @@ class RpgEngine(val state: RpgState) {
         events.add(RpgEvents.KILL, gold, foe.ordinal)
         if (foe.boss) s.ore += BOSS_ORE else if (s.random() < RpgRules.ORE_CHANCE) s.ore++
         if (addXp(RpgRules.xpFor(s.world, s.floor, foe)) > 0) { heroHp = stats.hp; events.add(RpgEvents.LEVEL_UP, s.level.toDouble()) }
+        addPetXp(s.world, if (foe.boss) RpgRules.PET_BOSS_KILLS else 1.0)
         // Les quatre premières pièces sont offertes : le héros s'habille dès la première minute.
         val gift = when (s.kills) { 1L -> RpgSlot.WEAPON; 3L -> RpgSlot.ARMOR; 6L -> RpgSlot.HELMET; 10L -> RpgSlot.BOOTS; else -> null }
         if (gift != null) receive(RpgRules.rollItem(s, s.depth(), false, 0.0, gift, RpgRarity.COMMON, s.world))
@@ -552,19 +553,21 @@ class RpgEngine(val state: RpgState) {
         return true
     }
 
-    fun canFeed(pet: RpgPet): Boolean {
-        val level = state.pets[pet.ordinal]
-        return level in 1 until RpgRules.PET_MAX && state.ores[pet.ordinal] >= RpgRules.feedOre(level)
-    }
-
-    /** Nourrit un familier avec le minerai de son monde : un niveau de plus. */
-    fun feed(pet: RpgPet): Boolean {
-        if (!canFeed(pet)) return false
-        val level = state.pets[pet.ordinal]
-        state.ores[pet.ordinal] -= RpgRules.feedOre(level)
-        state.pets[pet.ordinal] = level + 1
-        refresh()
-        return true
+    /**
+     * Le familier du monde [world] grandit avec les monstres que le héros y bat ([kills] : un boss en compte plusieurs).
+     * Rien à dépenser ; il s'arrête au niveau de son monde.
+     */
+    fun addPetXp(world: Int, kills: Double) {
+        val s = state
+        var level = s.pets[world]
+        if (level <= 0) return
+        val cap = RpgRules.petCap(s, world)
+        if (level >= cap) return
+        var xp = s.petXps[world] + kills
+        val from = level
+        while (level < cap && xp >= RpgRules.petKills(level)) { xp -= RpgRules.petKills(level); level++ }
+        s.petXps[world] = if (level >= cap) 0.0 else xp
+        if (level != from) { s.pets[world] = level; refresh() }
     }
 
     /** Dégâts par seconde de toute l'équipe. */
@@ -636,6 +639,7 @@ class RpgEngine(val state: RpgState) {
             val f = RpgRules.foeAt(floor, wave)
             gold += RpgRules.goldFor(s.depth(floor), f) * (1.0 + stats.gold) * times
             addXp(RpgRules.xpFor(s.world, floor, f) * times)
+            addPetXp(s.world, (if (wave >= RpgRules.WAVES) RpgRules.PET_BOSS_KILLS else 1.0) * times)
         }
         val pause = (walkTime() + WIN_TIME).toDouble()
         var guard = 0

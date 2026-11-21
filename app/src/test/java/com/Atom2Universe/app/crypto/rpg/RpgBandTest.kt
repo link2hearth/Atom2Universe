@@ -142,7 +142,7 @@ class RpgBandTest {
         assertTrue(!map.isShowing)
         engine.travel(1)
 
-        // La taverne, sous la carte : recruter le compagnon de la Prairie, puis nourrir un familier.
+        // La taverne, sous la carte : recruter le compagnon de la Prairie, puis un familier qui grandit seul.
         engine.state.gold = 1e9; engine.state.ores[1] = 100; engine.state.ores[0] = 100
         engine.state.pets[0] = 1
         band.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 1180f, 190f, 0))
@@ -152,8 +152,6 @@ class RpgBandTest {
             .first { it.text.toString() == activity.getString(textRes) && it.alpha == 1f }
         tavernButton(R.string.rpg_recruit).performClick()
         assertEquals(1, engine.state.allies[0])
-        tavernButton(R.string.rpg_feed).performClick()
-        assertEquals(2, engine.state.pets[0])
         // Les succès : le héros a un compagnon et un familier, le palier se prend et paie des neutrinos.
         val wallet = com.Atom2Universe.app.crypto.clicker.NeutrinoRepository(activity)
         val balance = wallet.getBalance()

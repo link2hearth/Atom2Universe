@@ -119,6 +119,15 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         }
         open(tab)
         dialog.show()
+        // Le combat continue derrière : la page ouverte se met à jour deux fois par seconde, tant que la fenêtre est là.
+        val tick = object : Runnable {
+            override fun run() {
+                if (!dialog.isShowing) return
+                pages[current]?.tick()
+                root.postDelayed(this, 500L)
+            }
+        }
+        root.postDelayed(tick, 500L)
     }
 
     private fun markFeats() { featDot.visibility = if (RpgFeat.ALL.any { engine.canClaim(it) }) View.VISIBLE else View.GONE }

@@ -78,11 +78,40 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
     private fun button(into: LinearLayout, textRes: Int, main: Boolean, enabled: Boolean, action: () -> Unit) =
         ui.add(into, ui.button(activity.getString(textRes), main, enabled, 13f, 13f, action), 8f)
 
+    /** La jauge d'un familier, à mettre à jour en direct. */
+    private class Live(val pet: Int, val gauge: RpgGauge)
+    private val live = ArrayList<Live>()
+    private var resRow: LinearLayout? = null
+    private var resKey = ""
+    private var shape = ""
+
+    /** Où en est le familier vers son prochain niveau (0 à 1) ; plein quand il a atteint le niveau de son monde. */
+    private fun fraction(s: com.Atom2Universe.app.crypto.rpg.engine.RpgState, pet: Int): Float {
+        val level = s.pets[pet]
+        return if (level >= RpgRules.petCap(s, pet)) 1f else (s.petXps[pet] / RpgRules.petKills(level)).toFloat().coerceIn(0f, 1f)
+    }
+
+    /** Ce qui change la page elle-même : le niveau de chaque familier, et s'il grandit encore ou a atteint son monde. */
+    private fun shapeOf(s: com.Atom2Universe.app.crypto.rpg.engine.RpgState) =
+        RpgPet.ALL.joinToString(",") { "${s.pets[it.ordinal]}${if (s.pets[it.ordinal] in 1 until RpgRules.petCap(s, it.ordinal)) "+" else ""}" }
+
+    /** Pendant que la taverne est ouverte : les ressources et les compteurs des familiers montent, la page se refait si un familier change de niveau. */
+    override fun tick() {
+        val s = engine.state
+        if (shapeOf(s) != shape) { refresh(); return }
+        for (l in live) l.gauge.fraction = fraction(s, l.pet)
+        val key = ui.resourceKey(s)
+        if (key != resKey) { resKey = key; resRow?.let { ui.fillResources(it, s) } }
+    }
+
     override fun refresh() {
         list.removeAllViews()
+        live.clear()
         val s = engine.state
+        shape = shapeOf(s)
         // En haut, le détail des ressources : ce qu'on peut dépenser ici.
-        list.addView(ui.row().also { ui.fillResources(it, s) })
+        resKey = ui.resourceKey(s)
+        list.addView(ui.row().also { resRow = it; ui.fillResources(it, s) })
         val allyNames = res.getStringArray(R.array.rpg_allies)
         val roles = res.getStringArray(R.array.rpg_ally_roles)
         section(activity.getString(R.string.rpg_join2, activity.getString(R.string.rpg_companions),
@@ -116,17 +145,39 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
             activity.getString(R.string.rpg_bag_count, s.pets.count { it > 0 }, RpgPet.ALL.size)))
         for (pet in RpgPet.ALL) {
             val level = s.pets[pet.ordinal]
-            val found = level > 0
-            val bonus = activity.getString(R.string.rpg_bonus_line,
-                String.format(Locale.getDefault(), "%.1f", RpgRules.petBonus(pet, level.coerceAtLeast(1))), stats[pet.stat.ordinal])
-            val subtitle = if (found) bonus else activity.getString(R.string.rpg_join2, worlds[pet.ordinal], bonus)
-            row(if (found) art.pet(pet.ordinal).frames[0] else art.sprite("lock", 2), petNames[pet.ordinal],
-                if (found) activity.getString(R.string.rpg_item_level, level) else null, subtitle,
-                false, !found) { actions ->
-                if (!found) return@row
-                if (level < RpgRules.PET_MAX) ui.price(actions, art.ore(pet.ordinal), RpgRules.feedOre(level).toString(), s.ores[pet.ordinal] >= RpgRules.feedOre(level))
-                button(actions, R.string.rpg_feed, false, engine.canFeed(pet)) { if (engine.feed(pet)) changed() }
-            }
+            val value = String.format(Locale.getDefault(), "%.1f", RpgRules.petBonus(pet, level.coerceAtLeast(1)))
+            if (level > 0) { petRow(s, pet, petNames[pet.ordinal], level, value); continue }
+            // Pas encore trouvé : son monde et le bonus qu'il donnera.
+            row(art.sprite("lock", 2), petNames[pet.ordinal], null,
+                activity.getString(R.string.rpg_join2, worlds[pet.ordinal], activity.getString(R.string.rpg_bonus_line, value, stats[pet.stat.ordinal])),
+                false, true) { }
         }
+    }
+
+    /**
+     * Un familier trouvé. À gauche, sous son nom : une jauge sans chiffres qui monte avec les monstres battus dans son
+     * monde (elle reste pleine quand il a atteint le niveau de ce monde), puis son niveau au bout. À droite, en grand,
+     * son bonus sur une seule ligne, centré en hauteur (« +30 % Or »).
+     */
+    private fun petRow(s: com.Atom2Universe.app.crypto.rpg.engine.RpgState, pet: RpgPet, name: String, level: Int, value: String) {
+        val box = ui.row().apply {
+            background = ui.surface(palette.raised, 12f, palette.outline, 1f)
+            setPadding(px(8f), px(5f), px(8f), px(5f))
+        }
+        box.addView(RpgPixelView(activity, art.pet(pet.ordinal).frames[0]), LinearLayout.LayoutParams(px(34f), px(34f)))
+        val left = ui.column().apply { setPadding(px(8f), 0, 0, 0) }
+        left.addView(ui.label(14f, palette.text, bold = true).apply { text = name; maxLines = 1 })
+        val progress = ui.row()
+        val gauge = RpgGauge(activity, palette).apply { fraction = fraction(s, pet.ordinal) }
+        live.add(Live(pet.ordinal, gauge))
+        progress.addView(gauge, LinearLayout.LayoutParams(px(96f), px(8f)))
+        progress.addView(ui.label(12f, palette.secondary).apply { text = activity.getString(R.string.rpg_item_level, level); maxLines = 1; setPadding(px(8f), 0, 0, 0) })
+        left.addView(progress, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = px(3f) })
+        box.addView(left, LinearLayout.LayoutParams(0, wrap, 1f))
+        // Une seule ligne, centrée en hauteur : « +30 % Or ».
+        box.addView(ui.label(18f, palette.text, bold = true).apply {
+            text = activity.getString(R.string.rpg_bonus_line, value, stats[pet.stat.ordinal]); maxLines = 1; gravity = Gravity.END
+        }, LinearLayout.LayoutParams(wrap, wrap).apply { leftMargin = px(8f) })
+        list.addView(box, LinearLayout.LayoutParams(fillWidth, wrap).apply { topMargin = px(5f) })
     }
 }

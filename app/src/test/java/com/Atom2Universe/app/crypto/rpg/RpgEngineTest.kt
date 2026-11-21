@@ -423,12 +423,18 @@ class RpgEngineTest {
         assertTrue("le Mini-slime est trouvé", s.pets[RpgPet.SLIMELET.ordinal] >= 1)
         val bonus = engine.stats.gold
         assertTrue("trouvé, il donne son bonus sans rien toucher", bonus >= RpgPet.SLIMELET.base / 100.0)
+        // Il grandit avec les monstres battus dans son monde, sans rien dépenser, et s'arrête au niveau de son monde.
+        s.levels[0] = 30
         val level = s.pets[0]
-        s.ores[0] = RpgRules.feedOre(level)
-        assertTrue(engine.feed(RpgPet.SLIMELET))
-        assertEquals(0, s.ores[0])
-        assertTrue("nourri, il donne plus", engine.stats.gold > bonus)
-        assertTrue("plus de minerai : il attend", !engine.feed(RpgPet.SLIMELET))
+        engine.addPetXp(0, RpgRules.petKills(level) - .5)
+        assertEquals("pas encore assez de monstres", level, s.pets[0])
+        engine.addPetXp(0, 1.0)
+        assertEquals(level + 1, s.pets[0])
+        assertTrue("grandi, il donne plus", engine.stats.gold > bonus)
+        engine.addPetXp(0, 1e9)
+        assertEquals("il ne dépasse pas son monde", 30, s.pets[0])
+        engine.addPetXp(0, 1e9)
+        assertEquals(30, s.pets[0])
         // Un deuxième familier s'ajoute au premier, il ne le remplace pas.
         val fed = engine.stats.gold
         val find = engine.stats.find

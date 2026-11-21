@@ -277,6 +277,15 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private fun figureName(i: Int) = if (i == 0) activity.getString(R.string.rpg_power) else statNames[i - 1]
     private fun figureText(i: Int, v: Double) = when { i <= 3 -> format.short(v); i == 4 -> decimal(v, 2); else -> percent(v) }
 
+    private var resKey = ""
+
+    /** Les ressources montent pendant que la fiche est ouverte. */
+    override fun tick() {
+        val s = engine.state
+        val key = ui.resourceKey(s)
+        if (key != resKey) { resKey = key; ui.fillResources(resources, s) }
+    }
+
     override fun refresh() {
         val s = engine.state
         if (selected != null && selected !in s.bag) selected = null
@@ -293,7 +302,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             statsBox.addView(ui.label(13f, palette.text, strong).apply { text = figureText(i, now[i]); setPadding(0, 0, px(22f), 0) })
         }
 
-        ui.fillResources(resources, s)
+        ui.fillResources(resources, s); resKey = ui.resourceKey(s)
 
         card = null; pendingPulse = 0f; pendingShake = false
         buildSlots()

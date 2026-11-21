@@ -77,6 +77,10 @@ object RpgRules {
     /** Le voleur recruté : bonus d'or en points de pourcentage, plus un par niveau. */
     const val THIEF_GOLD = 15.0
     const val PET_MAX = 150
+    /** L'expérience d'un familier : il grandit en regardant le héros combattre dans son monde. */
+    const val PET_KILLS_BASE = 6.0
+    const val PET_KILLS_STEP = 0.6
+    const val PET_BOSS_KILLS = 3.0
     /** Chance qu'un boss lâche le familier de son monde ; à partir de l'étage [PET_FLOOR] il le donne à coup sûr. */
     const val PET_CHANCE = 0.02
     const val PET_FLOOR = 50
@@ -233,8 +237,10 @@ object RpgRules {
 
     /** Bonus d'un familier, en points de pourcentage. */
     fun petBonus(pet: RpgPet, level: Int): Double = pet.base + pet.step * (level - 1)
-    /** Minerai de son monde pour le nourrir du niveau [level] au suivant. */
-    fun feedOre(level: Int): Int = 15 * level
+    /** Monstres battus dans son monde pour que le familier passe du niveau [level] au suivant (un boss en compte [PET_BOSS_KILLS]). */
+    fun petKills(level: Int): Double = PET_KILLS_BASE + PET_KILLS_STEP * level
+    /** Un familier ne dépasse jamais le niveau de son monde (comme les compagnons) : pour le faire grandir, on y retourne. */
+    fun petCap(s: RpgState, pet: Int): Int = max(1, min(PET_MAX, s.levels[pet]))
 
     // ── Forge ─────────────────────────────────────────────────────────────────────────────────
 

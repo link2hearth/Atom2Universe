@@ -280,6 +280,8 @@ class RpgState {
     val allies = IntArray(RpgAlly.ALL.size)
     /** Niveau de chaque familier ; 0 : pas encore trouvé. Trouvé, il suit le héros. */
     val pets = IntArray(RpgPet.ALL.size)
+    /** Les monstres battus dans son monde depuis son dernier niveau (en nombre de monstres, un boss en vaut plusieurs). */
+    val petXps = DoubleArray(RpgPet.ALL.size)
 
     val equipped = arrayOfNulls<RpgItem>(RpgSlot.ALL.size)
     val bag = ArrayList<RpgItem>()

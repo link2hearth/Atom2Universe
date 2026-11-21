@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -46,6 +47,28 @@ class RpgPixelView(context: Context, sprite: PxSprite?) : View(context) {
     }
 }
 
+/** Une jauge sans chiffres : un fond arrondi et son remplissage à la couleur d'accent, de 0 à 1. */
+@SuppressLint("ViewConstructor")
+internal class RpgGauge(context: Context, private val palette: KitPalette) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+    var fraction = 0f
+        set(value) {
+            val v = value.coerceIn(0f, 1f)
+            if (v != field) { field = v; invalidate() }
+        }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat(); val h = height.toFloat(); val r = h / 2f
+        paint.color = palette.outline
+        rect.set(0f, 0f, w, h); canvas.drawRoundRect(rect, r, r, paint)
+        if (fraction > 0f) {
+            paint.color = palette.accent
+            rect.set(0f, 0f, maxOf(w * fraction, h), h); canvas.drawRoundRect(rect, r, r, paint)
+        }
+    }
+}
+
 /**
  * L'agrandissement d'un dessin de [size] pixels quand la place permettrait [exact] fois sa taille. Un petit
  * dessin garde un agrandissement entier, pour des pixels bien carrés. Une grande icône (celles du pack d'objets,
@@ -61,6 +84,8 @@ internal fun pixelScale(exact: Float, size: Int): Float = when {
 internal interface RpgPage {
     val view: View
     fun refresh()
+    /** Appelé deux fois par seconde tant que la fenêtre est ouverte : la page met à jour ce qui bouge pendant le combat. */
+    fun tick() {}
     /** Le retour d'Android : vrai si la page s'en est servie (quitter une sélection) au lieu de fermer. */
     fun back(): Boolean = false
 }
@@ -141,10 +166,14 @@ internal class RpgUi(val activity: Activity) {
     }
 
     /** Un prix : l'image de la ressource puis le montant, en rouge s'il en manque. */
-    fun price(into: LinearLayout, icon: PxSprite, text: String, enough: Boolean) {
+    fun price(into: LinearLayout, icon: PxSprite, text: String, enough: Boolean): TextView {
         into.addView(RpgPixelView(activity, icon), LinearLayout.LayoutParams(px(18f), px(18f)).apply { leftMargin = px(10f) })
-        into.addView(label(13f, if (enough) palette.text else palette.error).apply { this.text = text; setPadding(px(3f), 0, 0, 0) })
+        return label(13f, if (enough) palette.text else palette.error).apply { this.text = text; setPadding(px(3f), 0, 0, 0) }.also { into.addView(it) }
     }
+
+    /** Ce qui change le détail des ressources : si c'est pareil qu'avant, inutile de le redessiner. */
+    fun resourceKey(s: com.Atom2Universe.app.crypto.rpg.engine.RpgState): String =
+        "${s.gold.toLong()}|${s.dust}|${s.world}|${s.ores.joinToString(",")}"
 
     companion object {
         /** Côté d'une pastille et hauteur d'un onglet, avant l'agrandissement de la tablette. */

@@ -64,7 +64,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private var flashLife = 0f
     private var floorBanner = 0f
     private var levelGlow = 0f
-    private var tapSpark = 0f
     private var hasBetter = false
     private var newWorld = false
     private var teamNews = false
@@ -157,7 +156,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** Un coup de main au combat (un toucher n'importe où sur la page). */
     fun helpTap() {
         engine.tap()
-        tapSpark = .12f
     }
 
     /** La ligne des ressources en haut à gauche : l'or seul, ou le détail complet (le minerai de chaque monde, la poussière). */
@@ -184,7 +182,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (flashLife > 0f) flashLife -= dt
         if (floorBanner > 0f) floorBanner -= dt
         if (levelGlow > 0f) levelGlow -= dt
-        if (tapSpark > 0f) tapSpark -= dt
         draw()
     }
 
@@ -433,10 +430,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             val y = ground - 58 - ((1f - levelGlow) * 10f).roundToInt()
             s.blit(art.sprite("level"), x - 12, y)
             s.text(font, engine.state.level.toString(), x - 5, y - 1, PxPal.YELLOW, 0, 1, PxPal.BLACK)
-        }
-        if (tapSpark > 0f) {
-            val cx = fightX() + 6; val cy = ground - 12
-            s.line(cx - 4, cy, cx + 4, cy, PxPal.CYAN); s.line(cx, cy - 4, cx, cy + 4, PxPal.CYAN)
         }
     }
 
