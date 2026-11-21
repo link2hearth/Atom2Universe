@@ -1,6 +1,7 @@
 package com.Atom2Universe.app.crypto.rpg.ui
 
 import com.Atom2Universe.app.crypto.rpg.engine.RpgAlly
+import com.Atom2Universe.app.crypto.rpg.engine.RpgAura
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEvents
 import com.Atom2Universe.app.crypto.rpg.engine.RpgFeat
@@ -376,6 +377,18 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 text(format.short(e.value[i]), foeMid - 6f, foeTop - 24f, PxPal.YELLOW, 1, .8f)
             }
             RpgEvents.THORNS -> text(format.short(e.value[i]), foeMid - 10f, foeTop - 4f, PxPal.ORANGE)
+            RpgEvents.AURA -> {
+                // Le butin d'un monstre à aura : il jaillit en gerbe vers les compteurs, à la couleur de sa flamme.
+                val kind = e.flag[i]
+                flashColor = AURA[kind * 3 + 1]; flashLife = if (kind == RpgAura.LOOT.ordinal) 1.2f else .5f
+                val sp = when (RpgAura.ALL[kind]) {
+                    RpgAura.ORE -> art.ore(); RpgAura.DUST -> art.sprite("dust"); RpgAura.FOOD -> art.food(); else -> null
+                }
+                if (sp != null) {
+                    text("+" + e.value[i].toInt(), foeMid, foeTop - 12f, AURA[kind * 3 + 2], 2, 1.1f)
+                    for (n in 0 until 6) fly(sp, foeMid + (n - 2.5f) * 5f, foeHeart.toFloat(), oreX.toFloat(), oreY.toFloat(), .5f + n * .09f)
+                }
+            }
             RpgEvents.REVIVED -> { levelGlow = 1f; flashColor = PxPal.YELLOW; flashLife = .8f }
         }
         e.clear()
@@ -443,8 +456,14 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (visible) {
             val x = left.roundToInt()
             if (!flying) s.shade(x + 2, ground + 1, fl.restW - 4, 2, PxPal.MAROON, 2)
-            if (layered) anim.put(fine!!, anim.at(time, fl.fps), (x + fl.restW / 2) * fl.fine, foot * fl.fine, flash)
-            else anim.put(s, anim.at(time, fl.fps), x + fl.restW / 2, foot, flash)
+            val sp = anim.at(time, fl.fps)
+            // Un monstre fin se pose sur sa couche, les autres sur la bande ; son aura, s'il en a une, juste derrière
+            // lui : une flamme qui l'enveloppe et le dépasse, à la couleur de ce qu'il laisse.
+            val k = if (layered) fl.fine else 1
+            val on = if (layered) fine!! else s
+            val cx = (x + fl.restW / 2) * k
+            if (engine.aura != 0) art.aura(engine.aura, anim.restW, anim.restH).let { it.put(on, it.at(time, 11f), cx, (foot + 3) * k) }
+            anim.put(on, sp, cx, foot * k, flash)
             // Sa vie : sous ses pieds, sur le chemin, à la même hauteur que celle du héros.
             if (phase == RpgEngine.Phase.FIGHT || phase == RpgEngine.Phase.DOWN)
                 bar(s, x + 1, ground + BAR, fl.restW - 2, (engine.foeHp / engine.foeMaxHp).toFloat(), PxPal.RED)
@@ -825,6 +844,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         /** La largeur de la colonne des boutons, le long du bord droit, et celle de sa zone de toucher. */
         private const val COLUMN = 14
         const val BUTTONS = COLUMN + 5
+        private val AURA = RpgArt.AURA
     }
 }
 

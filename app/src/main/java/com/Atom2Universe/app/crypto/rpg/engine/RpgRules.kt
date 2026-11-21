@@ -13,6 +13,83 @@ object RpgRules {
     const val ZOMBIE_CHANCE = 0.05
     const val ZOMBIE_DROP = 2.0
     const val MODELS = 5
+    /** Les zombies ordinaires sont de [ZOMBIE_KINDS] sortes, qui tournent d'une vague et d'un étage à l'autre ; leur chef est à part. */
+    const val ZOMBIE_KINDS = 13
+    fun zombieKind(floor: Int, wave: Int): Int = (wave - 1 + floor * 4) % ZOMBIE_KINDS
+
+    /**
+     * Chance qu'un monstre ordinaire arrive avec une aura, et le poids de chacune dans l'ordre de [RpgAura] (la
+     * dorée est rare). Un monstre à aura a [AURA_HP] fois plus de vie, et rapporte d'autant plus d'or et
+     * d'expérience : le temps passé sur lui n'est pas perdu. En plus, selon sa couleur : [AURA_ORE] minerais,
+     * [AURA_DUST] poussières, [AURA_FOOD] vivres, ou une pièce tirée comme celle d'un boss, qui est une fois sur
+     * cinq ([AURA_LEGEND]) de la plus belle rareté ouverte à cet étage (Légendaire au plus).
+     */
+    const val AURA_CHANCE = 0.05
+    private val AURA_WEIGHT = doubleArrayOf(0.0, 3.0, 3.0, 3.0, 1.0)
+    const val AURA_HP = 2.5
+    const val AURA_ORE = 8
+    const val AURA_DUST = 6
+    const val AURA_FOOD = 8
+    const val AURA_LEGEND = 0.2
+
+    /** L'aura du prochain monstre ordinaire : le plus souvent aucune. Sans compagnon à nourrir, pas d'aura verte. */
+    fun rollAura(s: RpgState): Int {
+        if (s.random() >= AURA_CHANCE) return 0
+        var total = 0.0
+        for (i in AURA_WEIGHT.indices) if (i != RpgAura.FOOD.ordinal || s.foodOpen) total += AURA_WEIGHT[i]
+        var pick = s.random() * total
+        for (i in AURA_WEIGHT.indices) {
+            if (i == RpgAura.FOOD.ordinal && !s.foodOpen) continue
+            pick -= AURA_WEIGHT[i]
+            if (pick < 0.0) return i
+        }
+        return RpgAura.ORE.ordinal
+    }
+
+    /** La rareté de la pièce d'un monstre à aura dorée, à la profondeur [depth]. */
+    fun auraRarity(s: RpgState, depth: Int, find: Double): RpgRarity =
+        if (s.random() < AURA_LEGEND) RpgRarity.ALL[min(maxRarity(depth), RpgRarity.LEGENDARY.ordinal)] else rollRarity(s, depth, true, find)
+
+    // ── Bestiaire ─────────────────────────────────────────────────────────────────────────────
+
+    /** Chaque monde a six monstres : ses quatre ordinaires, le boss de ses étages 1 à 50 et celui des suivants. */
+    const val WORLD_BEASTS = 6
+    /** Tous les monstres du bestiaire : ceux des mondes, puis les zombies et leur chef. */
+    val BEASTS = RpgWorld.ALL.size * WORLD_BEASTS + ZOMBIE_KINDS + 1
+    /**
+     * Les paliers d'un monstre : [BEAST_GOAL] fois battu, puis dix fois plus à chaque palier, sans fin ([BEAST_BOSS_GOAL]
+     * pour un boss, qu'on croise dix fois moins). Chaque palier donne [BEAST_STEP] pour cent de dégâts contre lui.
+     */
+    const val BEAST_GOAL = 100L
+    const val BEAST_BOSS_GOAL = 10L
+    const val BEAST_STEP = 2.0
+
+    /** Le rang, dans le bestiaire, du monstre de la vague [wave] de l'étage [floor] du monde [world]. */
+    fun beast(world: Int, floor: Int, wave: Int, zombie: Boolean): Int {
+        val boss = wave >= WAVES
+        if (zombie) return RpgWorld.ALL.size * WORLD_BEASTS + if (boss) ZOMBIE_KINDS else zombieKind(floor, wave)
+        return world * WORLD_BEASTS + if (!boss) foeAt(floor, wave).ordinal else if (floor > RpgWorld.GATE / 2) 5 else 4
+    }
+
+    fun beastBoss(beast: Int): Boolean =
+        if (beast >= RpgWorld.ALL.size * WORLD_BEASTS) beast == BEASTS - 1 else beast % WORLD_BEASTS >= 4
+
+    /** Combien de fois il faut l'avoir battu pour le palier [tier] (0 : le premier). */
+    fun beastGoal(beast: Int, tier: Int): Long {
+        var goal = if (beastBoss(beast)) BEAST_BOSS_GOAL else BEAST_GOAL
+        for (i in 0 until min(tier, 15)) goal *= 10L
+        return goal
+    }
+
+    /** Les paliers atteints par un monstre battu [kills] fois. */
+    fun beastTier(beast: Int, kills: Long): Int {
+        var tier = 0
+        while (tier < 15 && kills >= beastGoal(beast, tier)) tier++
+        return tier
+    }
+
+    /** Les dégâts en plus contre ce monstre, en points de pourcentage. */
+    fun beastBonus(s: RpgState, beast: Int): Double = BEAST_STEP * beastTier(beast, s.slain[beast])
 
     // De petits chiffres : les monstres ne gagnent que 2 % par étage (quelques millions de vie au bout du sixième
     // monde, pas des puissances de dix). Le butin suit un peu moins vite ; l'écart, ce sont la rareté, la forge,

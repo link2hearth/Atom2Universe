@@ -22,6 +22,7 @@ object RpgCodec {
         line("feats", s.feats.joinToString(",")); line("newFloors", s.newFloors)
         line("kills", s.kills); line("nextId", s.nextId); line("rng", s.rng); line("lastSeen", s.lastSeen)
         line("lead", s.lead)
+        line("slain", s.slain.joinToString(",")); line("auraSlain", s.auraSlain.joinToString(","))
         line("spots", s.spotSet.indices.joinToString(",") { if (s.spotSet[it]) "${s.spotBack[it]}:${s.spotUp[it]}" else "" })
         line("spotOrder", s.spotOrder.joinToString(",")); line("heroShift", s.heroShift)
         for (item in s.equipped) if (item != null) line("E", item(item))
@@ -75,6 +76,8 @@ object RpgCodec {
                 "rng" -> s.rng = v.toLong().let { if (it == 0L) 1L else it }; "lastSeen" -> s.lastSeen = v.toLong()
                 "lead" -> s.lead = v.toInt().coerceIn(0, 1)
                 "heroShift" -> s.heroShift = v.toInt()
+                "slain" -> v.split(',').forEachIndexed { i, x -> if (i < s.slain.size) s.slain[i] = x.toLong().coerceAtLeast(0L) }
+                "auraSlain" -> v.split(',').forEachIndexed { i, x -> if (i < s.auraSlain.size) s.auraSlain[i] = x.toLong().coerceAtLeast(0L) }
                 "spots" -> v.split(',').forEachIndexed { i, x ->
                     if (i < s.spotSet.size && ':' in x) {
                         s.spotBack[i] = x.substringBefore(':').toInt(); s.spotUp[i] = x.substringAfter(':').toInt(); s.spotSet[i] = true

@@ -18,7 +18,7 @@ import com.Atom2Universe.app.util.ImmersiveAlertDialogBuilder
 import com.Atom2Universe.app.util.ImmersiveDialog
 
 /**
- * Le panneau de l'Aventure : quatre onglets (héros et sac, taverne, mondes, succès) dans une seule fenêtre, pour passer
+ * Le panneau de l'Aventure : cinq onglets (héros et sac, taverne, mondes, succès, bestiaire) dans une seule fenêtre, pour passer
  * de l'un à l'autre sans la refermer. La fenêtre prend la hauteur de ce qu'elle montre, pas plus, et se pose
  * sous la bande [band] (ou au-dessus) quand la place le permet : le combat reste visible. [onChanged] prévient
  * la bande quand quelque chose a changé ; [onArrange] lui demande de laisser le joueur ranger son équipe.
@@ -27,7 +27,7 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
                private val onArrange: (() -> Unit)? = null, private val onChanged: () -> Unit) {
     private val ui = RpgUi(activity)
     private val palette = ui.palette
-    private val pages = arrayOfNulls<RpgPage>(4)
+    private val pages = arrayOfNulls<RpgPage>(5)
     private val tabs = ArrayList<LinearLayout>()
     private val tabLabels = ArrayList<TextView?>()
     /** La pastille de l'onglet des succès : visible quand un palier est à prendre. */
@@ -80,8 +80,8 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         // En-tête : les onglets, puis l'aide et la fermeture.
         val header = ui.row()
         // Chaque onglet porte l'image de son bouton sur la bande ; son nom s'y ajoute quand la place le permet.
-        val titles = intArrayOf(R.string.rpg_sheet_title, R.string.rpg_tavern_title, R.string.rpg_worlds_title, R.string.rpg_feats_title)
-        val icons = arrayOf("bag", "mug", "map", "trophy")
+        val titles = intArrayOf(R.string.rpg_sheet_title, R.string.rpg_tavern_title, R.string.rpg_worlds_title, R.string.rpg_feats_title, R.string.rpg_beasts_title)
+        val icons = arrayOf("bag", "mug", "map", "trophy", "skull")
         for (i in titles.indices) {
             val tab = ui.row(Gravity.CENTER).apply {
                 minimumHeight = ui.px(RpgUi.CHIP)
@@ -139,7 +139,9 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         current = tab
         for (i in tabs.indices) {
             val on = i == tab
-            tabLabels[i]?.setTextColor(if (on) palette.text else palette.secondary)
+            // Cinq onglets : seul celui qui est ouvert écrit son nom, et il prend la place de deux.
+            tabLabels[i]?.let { it.setTextColor(palette.text); it.visibility = if (on) View.VISIBLE else View.GONE }
+            (tabs[i].layoutParams as? LinearLayout.LayoutParams)?.let { lp -> lp.weight = if (on && tabLabels[i] != null) 2.4f else 1f; tabs[i].layoutParams = lp }
             tabs[i].background = ui.surface(if (on) palette.cellHighlight else palette.raised, 18f, if (on) palette.accent else palette.outline, if (on) 2f else 1f)
             tabs[i].isSelected = on
         }
@@ -147,6 +149,7 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
             TAVERN -> RpgTeamPage(ui, engine, changed, onArrange?.let { go -> { dialog.dismiss(); go() } })
             WORLDS -> RpgWorldPage(ui, engine, changed) { dialog.dismiss() }
             FEATS -> RpgFeatPage(ui, engine, changed)
+            BEASTS -> RpgBeastPage(ui, engine)
             else -> RpgHeroPage(ui, engine, inner, changed)
         }.also { pages[tab] = it }
         page.refresh()
@@ -168,6 +171,7 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         const val TAVERN = 1
         const val WORLDS = 2
         const val FEATS = 3
+        const val BEASTS = 4
         /** La hauteur qu'il faut à côté de la bande pour s'y poser sans la couvrir (avant l'agrandissement de la tablette). */
         private const val MIN_ROOM = 440f
     }

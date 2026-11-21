@@ -629,4 +629,77 @@ class RpgEngineTest {
         assertEquals(1, RpgCodec.read("n'importe quoi\nE=1,2").floor)
         assertEquals(1, RpgCodec.read(null).level)
     }
+
+    /** Fait tourner le moteur jusqu'à la fin du combat en cours (victoire ou défaite). */
+    private fun fightOut(engine: RpgEngine): RpgEngine.Phase {
+        var guard = 0
+        while (engine.phase != RpgEngine.Phase.FIGHT && guard++ < 2000) { engine.step(.05f); engine.events.clear() }
+        while (engine.phase == RpgEngine.Phase.FIGHT && guard++ < 20000) { engine.step(.05f); engine.events.clear() }
+        return engine.phase
+    }
+
+    @Test
+    fun `un monstre a aura est plus costaud, laisse son butin, et ne coute rien quand on tombe devant lui`() {
+        // Chaque couleur laisse la ressource de sa flamme.
+        for (kind in 1..3) {
+            val state = RpgState()
+            state.maxFloors[0] = RpgWorld.GATE + 1 // le premier compagnon peut être recruté : les vivres tombent
+            val engine = RpgEngine(state)
+            engine.aura = kind
+            engine.step(2f)
+            assertEquals(RpgEngine.Phase.FIGHT, engine.phase)
+            assertEquals(RpgRules.foeHp(1, 1, engine.foe) * RpgRules.AURA_HP, engine.foeMaxHp, 1e-9)
+            val ore = state.ore; val dust = state.dust; val food = state.food
+            assertEquals(RpgEngine.Phase.WIN, fightOut(engine))
+            assertTrue(state.ore - ore >= if (kind == 1) RpgRules.AURA_ORE else 0)
+            assertEquals(if (kind == 2) RpgRules.AURA_DUST else 0, state.dust - dust)
+            assertTrue(state.food - food >= if (kind == 3) RpgRules.AURA_FOOD else 0)
+            assertEquals(1L, state.auraSlain.sum())
+        }
+        // La dorée laisse une pièce à coup sûr.
+        val gold = RpgEngine(RpgState())
+        gold.state.kills = 100 // passé les pièces offertes du début
+        gold.aura = 4
+        gold.step(2f)
+        assertEquals(RpgEngine.Phase.WIN, fightOut(gold))
+        assertEquals(1, gold.state.bag.size)
+        // Trop fort pour le héros : il tombe, mais ne redescend pas et ne part pas s'entraîner ; le même revient sans aura.
+        val weak = RpgEngine(RpgState())
+        val s = weak.state
+        s.floor = 60; s.maxFloor = 60; s.wave = 4
+        weak.aura = 1
+        weak.step(2f)
+        assertEquals(RpgEngine.Phase.DOWN, fightOut(weak))
+        while (weak.phase == RpgEngine.Phase.DOWN) weak.step(.05f)
+        assertEquals(60, s.floor); assertEquals(4, s.wave); assertTrue(s.pushing)
+        assertEquals(0, weak.aura)
+    }
+
+    @Test
+    fun `le bestiaire compte les monstres battus et ses paliers les fragilisent`() {
+        val state = RpgState()
+        val engine = RpgEngine(state)
+        play(engine, 300, manage = false)
+        assertEquals(state.kills, state.slain.sum())
+        // Les paliers : 100, 1 000, 10 000… pour un monstre ordinaire, dix fois moins pour un boss.
+        val snake = RpgRules.beast(0, 1, 1, false); val boss = RpgRules.beast(0, 1, RpgRules.WAVES, false)
+        assertEquals(0, RpgRules.beastTier(snake, 99)); assertEquals(1, RpgRules.beastTier(snake, 100)); assertEquals(3, RpgRules.beastTier(snake, 10_000))
+        assertEquals(2, RpgRules.beastTier(boss, 100))
+        assertTrue(RpgRules.beast(0, 60, RpgRules.WAVES, false) != boss)
+        // Chaque monstre de chaque monde et chaque zombie a sa place, sans doublon.
+        val seen = HashSet<Int>()
+        for (w in RpgWorld.ALL.indices) for (f in intArrayOf(1, 2, 3, 4, 5, 60)) for (wave in 1..RpgRules.WAVES) seen += RpgRules.beast(w, f, wave, false)
+        for (f in 1..20) for (wave in 1..RpgRules.WAVES) seen += RpgRules.beast(0, f, wave, true)
+        assertEquals(RpgRules.BEASTS, seen.size)
+        // Deux paliers : 4 % de dégâts en plus, donc autant de vie en moins à abattre.
+        val fresh = RpgEngine(RpgState())
+        fresh.state.slain[snake] = 1_000
+        fresh.step(2f)
+        assertEquals(RpgRules.foeHp(1, 1, fresh.foe) / 1.04, fresh.foeMaxHp, 1e-9)
+        // Le bestiaire survit à la sauvegarde.
+        state.auraSlain[snake] = 3
+        val back = RpgCodec.read(RpgCodec.write(state))
+        assertEquals(state.slain.toList(), back.slain.toList())
+        assertEquals(state.auraSlain.toList(), back.auraSlain.toList())
+    }
 }

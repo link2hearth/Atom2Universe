@@ -125,6 +125,17 @@ enum class RpgFoe(val hp: Double, val atk: Double, val interval: Float, val boss
 }
 
 /**
+ * Les auras : de temps en temps un monstre ordinaire arrive enveloppé d'une flamme. Il est plus costaud, et laisse
+ * un butin à lui : du minerai (flamme rouge), de la poussière d'étoile (bleue), des vivres (verte), ou une belle
+ * pièce, parfois Légendaire (dorée, bien plus rare que les autres).
+ */
+enum class RpgAura {
+    NONE, ORE, DUST, FOOD, LOOT;
+
+    companion object { val ALL = entries.toTypedArray() }
+}
+
+/**
  * Les compagnons, recrutés à la taverne : un par monde à partir du deuxième. Tous ceux qu'on a recrutés
  * se battent derrière les deux héros et ne tombent jamais : les monstres ne visent qu'eux. [world] : le monde
  * qu'il faut avoir ouvert pour le recruter ; [interval] : secondes entre deux actions ;
@@ -328,6 +339,12 @@ class RpgState {
     /** Rareté jusqu'à laquelle le butin est démonté tout seul ; -1 : jamais. */
     var autoDismantle = -1
     var kills = 0L
+    /**
+     * Le bestiaire : combien de fois chaque monstre a été battu ([RpgRules.beast] donne son rang), et combien de
+     * fois il portait une aura. Chaque palier atteint le rend un peu plus facile à battre, pour toujours.
+     */
+    val slain = LongArray(RpgRules.BEASTS)
+    val auraSlain = LongArray(RpgRules.BEASTS)
     /** Pour les succès : boss battus, fusions faites et plus belle rareté obtenue. */
     var bossKills = 0L
     var fusions = 0

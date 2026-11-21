@@ -2,6 +2,7 @@ package com.Atom2Universe.app.crypto.rpg.ui
 
 import com.Atom2Universe.app.crypto.rpg.engine.RpgFoe
 import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
+import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
 import com.Atom2Universe.app.crypto.rpg.engine.RpgState
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
@@ -102,9 +103,37 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
      * Le zombie de la vague [wave] d'un étage de zombies : neuf zombies différents, qui changent d'un étage à
      * l'autre, puis leur chef au marteau. Leurs dessins sont deux fois plus fins que la bande ([ZOMBIE_FINE]).
      */
-    fun zombie(foe: RpgFoe, floor: Int, wave: Int): FoeLook {
-        val name = if (foe.boss) ZOMBIE_CHIEF else ZOMBIES[(wave - 1 + floor * 4) % ZOMBIES.size]
-        return undead.getOrPut(name) { FoeLook(cast(name, true), 0, if (foe.boss) 6f else 9f, ZOMBIE_FINE) }
+    fun zombie(foe: RpgFoe, floor: Int, wave: Int): FoeLook =
+        undeadLook(if (foe.boss) RpgRules.ZOMBIE_KINDS else RpgRules.zombieKind(floor, wave))
+
+    /** Le zombie de la sorte [kind] ; au-delà de la dernière : leur chef. */
+    private fun undeadLook(kind: Int): FoeLook {
+        val chief = kind >= ZOMBIES.size
+        val name = if (chief) ZOMBIE_CHIEF else ZOMBIES[kind]
+        return undead.getOrPut(name) { FoeLook(cast(name, true), 0, if (chief) 6f else 9f, ZOMBIE_FINE) }
+    }
+
+    private val auras = HashMap<Int, PxAnim>()
+
+    /**
+     * La flamme de l'aura [kind] (rang dans RpgAura), étirée pour envelopper un monstre de [w] × [h] pixels : elle le
+     * dépasse de tous les côtés, surtout vers le haut. Son point des pieds est le milieu de son bas.
+     */
+    fun aura(kind: Int, w: Int, h: Int): PxAnim = auras.getOrPut((kind shl 20) or (w shl 10) or h) {
+        val src = pack.anim("aura_flame", "aura$kind") { c -> AURA_MARKS.indexOf(c).let { if (it < 0) c else AURA[kind * 3 + it] } }
+        val tw = (w * 3 / 2 + 12).coerceAtLeast(16); val th = (h * 3 / 2 + 14).coerceAtLeast(16)
+        PxAnim(Array(src.frames.size) { i ->
+            val f = src.frames[i]
+            PxSprite(tw, th, IntArray(tw * th) { f.px[(it / tw) * f.h / th * f.w + (it % tw) * f.w / tw] })
+        }, tw / 2, th, tw, th)
+    }
+
+    /** Le monstre de rang [beast] dans le bestiaire ([RpgRules.beast]), dans ses couleurs des premiers étages. */
+    fun beast(beast: Int): FoeLook {
+        val worlds = RpgWorld.ALL.size * RpgRules.WORLD_BEASTS
+        if (beast >= worlds) return undeadLook(beast - worlds)
+        val slot = beast % RpgRules.WORLD_BEASTS
+        return foe(beast / RpgRules.WORLD_BEASTS, if (slot >= 4) RpgFoe.KING else RpgFoe.COMMON[slot], if (slot == 5) RpgWorld.GATE / 2 + 1 else 1)
     }
 
     private val undead = HashMap<String, FoeLook>()
@@ -780,7 +809,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     companion object {
         /** La planche d'icônes dessinée à la main et celles des packs, dans `assets/rpg/` : chaque groupe se lit comme une seule. */
         val SHEETS = listOf("sprites")
-        val PACKS = listOf("pack_sprites", "pack_decor", "pack_items", "pack_academie", "pack_zones", "pack_heroine", "pack_zones_heroine", "pack_village")
+        val PACKS = listOf("pack_sprites", "pack_decor", "pack_items", "pack_academie", "pack_zones", "pack_heroine", "pack_zones_heroine", "pack_village", "pack_aura")
 
         /** La hauteur de la coiffe du héros : tant de rangées de cheveux au-dessus de son visage. */
         private const val HAIR_ROWS = 3
@@ -819,6 +848,15 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         private val SKIN = setOf(0xFFCD9152.toInt(), 0xFFFFC88D.toInt())
         private val NEAR_X = intArrayOf(1, -1, 0, 0)
         private val NEAR_Y = intArrayOf(0, 0, 1, -1)
+
+        /** Les trois tons de chaque aura (sombre, franc, clair), dans l'ordre de RpgAura : aucune, rouge braise, bleue, verte, dorée. */
+        val AURA = intArrayOf(0, 0, 0,
+            0xFFB3261E.toInt(), 0xFFFF5A2A.toInt(), 0xFFFFC27A.toInt(),
+            0xFF1F4FC4.toInt(), 0xFF3F9BFF.toInt(), 0xFFBFE6FF.toInt(),
+            0xFF1E8A3C.toInt(), 0xFF4FD964.toInt(), 0xFFCFFFB8.toInt(),
+            0xFFC47A10.toInt(), 0xFFFFC62E.toInt(), 0xFFFFF6B8.toInt())
+        /** Dans `pack_aura.txt`, les couleurs repères du bord, du milieu et du cœur de la flamme. */
+        private val AURA_MARKS = intArrayOf(0xFF800000.toInt(), 0xFFFF0000.toInt(), 0xFFFFFF00.toInt())
 
         const val NONE = 0
         const val SNOW = 1
