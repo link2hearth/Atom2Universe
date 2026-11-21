@@ -63,7 +63,7 @@ object RpgRules {
     const val MIMIC_MIN = 150f
     const val MIMIC_MAX = 270f
     const val MIMIC_CROSS = 11f
-    const val MIMIC_HP = 1.1
+    const val MIMIC_HP = 1.3
     const val MIMIC_GOLD = 6.0
     const val MIMIC_ORE = 10
     const val MIMIC_DUST = 8
@@ -237,10 +237,12 @@ object RpgRules {
     const val WALK_HEAL = 0.25
     /**
      * Un toucher sur la bande : un coup en plus, qui vaut cette part des dégâts par seconde de toute l'équipe.
-     * Au plus un toucher tous les [TAP_DELAY] : en s'y mettant, on frappe presque deux fois plus fort, pas dix.
+     * Un toucher ne frappe pas plus fort, mais tous ceux d'une main rapide comptent : [TAP_DELAY] ne retient
+     * qu'une quinzaine de touchers par seconde, ce qu'aucun doigt ne dépasse. À deux doigts (dix touchers par
+     * seconde), l'équipe frappe deux à trois fois plus fort.
      */
     const val TAP_SHARE = 0.16
-    const val TAP_DELAY = 0.2f
+    const val TAP_DELAY = 0.06f
     /**
      * Un combat ne dure jamais plus longtemps : passé ce délai, le héros est à bout et tombe. Encaisser ne suffit
      * donc pas, il faut aussi frapper assez fort ; et c'est sur un boss, contre la montre, qu'un coup de main

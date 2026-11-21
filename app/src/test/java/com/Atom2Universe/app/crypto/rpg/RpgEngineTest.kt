@@ -329,8 +329,8 @@ class RpgEngineTest {
         }
         assertTrue("touchers comptés : $taps", taps in 40..(10f / RpgRules.TAP_DELAY).toInt() + 1)
         val perSecond = tapped / t
-        assertTrue("en s'y mettant on aide bien", perSecond > helped.teamDps() * .5)
-        assertTrue("mais on ne remplace pas l'équipe", perSecond < helped.teamDps() * 1.1)
+        assertTrue("en s'y mettant on aide bien", perSecond > helped.teamDps() * 1.0)
+        assertTrue("sans dépasser le plafond", perSecond < helped.teamDps() * RpgRules.TAP_SHARE / RpgRules.TAP_DELAY * 1.1)
     }
 
     @Test
@@ -747,6 +747,12 @@ class RpgEngineTest {
         assertEquals(floor, state.floor); assertEquals(wave, state.wave); assertEquals(kills, state.kills)
         assertEquals(RpgEngine.Phase.WALK, engine.phase)
         assertEquals(1L, RpgCodec.read(RpgCodec.write(state)).slain[RpgRules.MIMIC])
+        // Quitter et revenir ne ramène pas le coffre plus vite : l'attente est dans la sauvegarde.
+        val back = RpgEngine(RpgCodec.read(RpgCodec.write(state)))
+        assertTrue(back.state.chestIn >= RpgRules.MIMIC_MIN - 1f)
+        var waited = 0f
+        while (waited < RpgRules.MIMIC_MIN - 2f) { back.step(.05f); waited += .05f }
+        assertTrue(back.chest < 0f)
         // Trop fort pour les héros : ils ne perdent rien, pas même leur étage.
         while (engine.chest < 0f && guard++ < 200_000) engine.step(.05f)
         state.floor = 400; state.maxFloor = 400
