@@ -20,7 +20,7 @@ object RpgCodec {
         line("auto", s.autoDismantle)
         line("bossKills", s.bossKills); line("fusions", s.fusions); line("bestRarity", s.bestRarity)
         line("feats", s.feats.joinToString(",")); line("newFloors", s.newFloors)
-        line("kills", s.kills); line("nextId", s.nextId); line("rng", s.rng); line("lastSeen", s.lastSeen)
+        line("kills", s.kills); line("nextId", s.nextId); line("bagSeen", s.bagSeen); line("rng", s.rng); line("lastSeen", s.lastSeen)
         line("lead", s.lead); line("heroSkin", s.heroSkin)
         line("slain", s.slain.joinToString(",")); line("auraSlain", s.auraSlain.joinToString(","))
         line("found", s.found.joinToString(",") { w -> w.joinToString(",") { it.joinToString(",") } })
@@ -42,6 +42,7 @@ object RpgCodec {
         if (i.power >= 0) append(",p=").append(i.power)
         if (i.rerolls > 0) append(",r=").append(i.rerolls)
         append(",w=").append(i.world)
+        if (i.favorite) append(",fav")
     }
 
     fun read(text: String?): RpgState {
@@ -76,7 +77,7 @@ object RpgCodec {
                 "bestRarity" -> s.bestRarity = v.toInt().coerceIn(0, RpgRarity.ALL.size - 1)
                 "feats" -> v.split(',').forEachIndexed { i, x -> if (i < s.feats.size) s.feats[i] = x.toInt().coerceIn(0, RpgFeat.ALL[i].goals.size) }
                 "newFloors" -> s.newFloors = v.toInt().coerceAtLeast(0)
-                "kills" -> s.kills = v.toLong(); "nextId" -> s.nextId = v.toLong()
+                "kills" -> s.kills = v.toLong(); "nextId" -> s.nextId = v.toLong(); "bagSeen" -> s.bagSeen = v.toLong()
                 "rng" -> s.rng = v.toLong().let { if (it == 0L) 1L else it }; "lastSeen" -> s.lastSeen = v.toLong()
                 "lead" -> s.lead = v.toInt().coerceIn(0, 1)
                 "heroSkin" -> s.heroSkin = v.toInt().coerceIn(0, 1)
@@ -126,6 +127,6 @@ object RpgCodec {
         // Une pièce d'avant les mondes à dessins : son monde se devine à sa profondeur.
         val world = (p.firstOrNull { it.startsWith("w=") }?.substring(2)?.toInt() ?: ((level - 1) / RpgWorld.STEP)).coerceIn(0, RpgWorld.ALL.size - 1)
         return RpgItem(p[0].toLong(), RpgSlot.ALL[p[1].toInt()], RpgRarity.ALL[p[2].toInt()], level,
-            p[4].toInt().coerceIn(0, RpgRules.MODELS - 1), stats, values, power, rerolls, world)
+            p[4].toInt().coerceIn(0, RpgRules.MODELS - 1), stats, values, power, rerolls, world, "fav" in p)
     }
 }

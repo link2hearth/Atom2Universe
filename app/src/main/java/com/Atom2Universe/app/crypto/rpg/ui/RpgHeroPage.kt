@@ -41,20 +41,22 @@ internal class RpgTile(context: Context, private val ui: RpgUi) : View(context) 
     private val src = Rect()
     private val dst = Rect()
     private val tick = Path()
+    private val star = Path()
     private var bitmap: Bitmap? = null
     private var item: RpgItem? = null
     private var forge = 0
     private var better = false
     private var chosen = false
     private var picked = false
+    private var favorite = false
 
     /**
      * [chosen] : la case ouverte (cadre d'accent) ; [picked] : cochée pendant une sélection de plusieurs pièces ;
-     * [forge] : le niveau de forge de l'emplacement, pour une case de l'équipement.
+     * [forge] : le niveau de forge de l'emplacement, pour une case de l'équipement ; [favorite] : l'étoile du coin.
      */
-    fun bind(item: RpgItem?, better: Boolean, chosen: Boolean, picked: Boolean = false, forge: Int = 0) {
+    fun bind(item: RpgItem?, better: Boolean, chosen: Boolean, picked: Boolean = false, forge: Int = 0, favorite: Boolean = false) {
         bitmap = item?.let { ui.bitmap(ui.art.icon(it)) }
-        this.item = item; this.forge = forge; this.better = better; this.chosen = chosen; this.picked = picked
+        this.item = item; this.forge = forge; this.better = better; this.chosen = chosen; this.picked = picked; this.favorite = favorite
         isSelected = chosen || picked
         invalidate()
     }
@@ -96,6 +98,20 @@ internal class RpgTile(context: Context, private val ui: RpgUi) : View(context) 
         } else if (forge > 0) {
             paint.color = palette.text; paint.textAlign = Paint.Align.RIGHT
             canvas.drawText(context.getString(R.string.rpg_item_forge, forge), width - 6f * dp, paint.textSize + 4f * dp, paint)
+        } else if (favorite) {
+            // L'étoile des favorites, dorée et cernée de sombre : elle se lit sur toutes les icônes.
+            val r = width * .15f; val cx = width - r - 4f * dp; val cy = r + 4f * dp
+            star.rewind()
+            for (k in 0 until 10) {
+                val a = Math.PI * (k / 5.0 - .5); val d = if (k % 2 == 0) r else r * .45f
+                val x = cx + (d * Math.cos(a)).toFloat(); val y = cy + (d * Math.sin(a)).toFloat()
+                if (k == 0) star.moveTo(x, y) else star.lineTo(x, y)
+            }
+            star.close()
+            paint.color = STAR; canvas.drawPath(star, paint)
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f * dp; paint.strokeJoin = Paint.Join.ROUND; paint.color = STAR_EDGE
+            canvas.drawPath(star, paint)
+            paint.style = Paint.Style.FILL
         }
         paint.color = palette.secondary; paint.textAlign = Paint.Align.LEFT
         canvas.drawText(it.level.toString(), 6f * dp, height - 6f * dp, paint)
@@ -105,6 +121,12 @@ internal class RpgTile(context: Context, private val ui: RpgUi) : View(context) 
             src.set(0, 0, b.width, b.height); dst.set(left, top, left + b.width * k, top + b.height * k)
             canvas.drawBitmap(b, src, dst, pixel)
         }
+    }
+
+    companion object {
+        /** L'or de l'étoile des favorites, et son trait. */
+        const val STAR = 0xFFFFC83D.toInt()
+        const val STAR_EDGE = 0xFF5A3A00.toInt()
     }
 }
 
@@ -263,7 +285,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         val tickLabels = listOf(activity.getString(R.string.rpg_tick), activity.getString(R.string.rpg_select_all)) + rarities
         lateinit var tick: android.widget.Spinner
         tick = KitDropdown.create(activity, palette, tickLabels, { 0 }) { choice ->
-            for (item in shownItems) if ((choice == 1 || item.rarity.ordinal == choice - 2) && !engine.isBetter(item)) picked.add(item)
+            for (item in shownItems) if ((choice == 1 || item.rarity.ordinal == choice - 2) && !item.favorite && !engine.isBetter(item)) picked.add(item)
             tick.setSelection(0, false)
             refresh()
         }
@@ -354,6 +376,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         buildBag()
         selectionBar.visibility = if (picking) View.VISIBLE else View.GONE
         pickedCount.text = res.getQuantityString(R.plurals.rpg_pieces, picked.size, picked.size)
+        // Le sac est sous ses yeux : tout ce qu'il contient est vu, la flèche de la bande s'éteint.
+        if (s.bagSeen < s.nextId - 1) { s.bagSeen = s.nextId - 1; onChanged() }
     }
 
     /** Les huit emplacements : sur une rangée si la page est assez large, sinon sur deux. */
@@ -416,7 +440,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     }
 
     private fun bindTile(tile: RpgTile, item: RpgItem) {
-        tile.bind(item, engine.isBetter(item, engine.state.lead), item === selected, item in picked)
+        tile.bind(item, engine.isBetter(item, engine.state.lead), item === selected, item in picked, favorite = item.favorite)
         tile.contentDescription = itemName(item)
         tile.setOnClickListener {
             if (picking) toggle(item) else selected = if (selected === item) null else item
@@ -425,7 +449,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         tile.setOnLongClickListener { selected = null; picking = true; toggle(item); refresh(); true }
     }
 
-    private fun toggle(item: RpgItem) { if (!picked.remove(item)) picked.add(item) }
+    private fun toggle(item: RpgItem) { if (!item.favorite && !picked.remove(item)) picked.add(item) }
 
     /** Fait défiler juste assez pour que la fiche de la pièce ouverte se voie. */
     private fun reveal() {
@@ -434,7 +458,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     }
 
     /** L'image d'une pièce, son nom à la couleur de sa rareté (avec la forge de l'emplacement si [forged]), puis [subtitle]. */
-    private fun title(item: RpgItem, subtitle: String, size: Float, forged: Boolean = false): LinearLayout {
+    private fun title(item: RpgItem, subtitle: String, size: Float, forged: Boolean = false, star: Boolean = false): LinearLayout {
         val forge = if (forged) forgeOf(item) else 0
         val row = ui.row()
         row.addView(RpgPixelView(activity, art.icon(item)), LinearLayout.LayoutParams(px(size), px(size)))
@@ -444,8 +468,20 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         })
         words.addView(ui.label(12f, palette.secondary).apply { text = subtitle })
         row.addView(words, LinearLayout.LayoutParams(0, wrap, 1f))
+        if (star) ui.add(row, favoriteChip(item))
         return row
     }
+
+    /** L'étoile des favorites : vide, elle se remplit d'or au toucher ; une favorite n'est ni démontée, ni fondue, ni proposée. */
+    private fun favoriteChip(item: RpgItem): View =
+        ui.chip(activity.getString(if (item.favorite) R.string.rpg_symbol_favorite else R.string.rpg_symbol_not_favorite)) {
+            item.favorite = !item.favorite
+            picked.remove(item)
+            changed()
+        }.apply {
+            contentDescription = activity.getString(R.string.rpg_favorite)
+            if (item.favorite) setTextColor(KitPalette.ensureContrast(RpgTile.STAR, palette.raised, 3.0))
+        }
 
     /**
      * Ce que vaut une pièce : sa stat (forge de l'emplacement comprise : deux pièces se comparent à forge égale),
@@ -511,11 +547,11 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     }
 
     /** Un des deux cadres de la comparaison : d'où vient la pièce ([heading]), son image, son nom, ce qu'elle vaut. */
-    private fun side(item: RpgItem, against: RpgItem?, heading: Int): LinearLayout = ui.column().apply {
+    private fun side(item: RpgItem, against: RpgItem?, heading: Int, star: Boolean = false): LinearLayout = ui.column().apply {
         background = ui.surface(palette.surface, 12f, RpgArt.rarityColor(item.rarity.ordinal))
         setPadding(px(10f), px(8f), px(10f), px(8f))
         addView(ui.label(12f, palette.tertiary, bold = true).apply { setText(heading); setPadding(0, 0, 0, px(4f)) })
-        addView(title(item, activity.getString(R.string.rpg_join2, rarities[item.rarity.ordinal], activity.getString(R.string.rpg_item_level, item.level)), 34f))
+        addView(title(item, activity.getString(R.string.rpg_join2, rarities[item.rarity.ordinal], activity.getString(R.string.rpg_item_level, item.level)), 34f, star = star))
         addView(describe(item, against, reroll = false), LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(4f) })
     }
 
@@ -565,12 +601,12 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
         if (worn != null) {
             val both = ui.row(Gravity.TOP).apply { isBaselineAligned = false }
-            both.addView(side(item, worn, R.string.rpg_in_bag), LinearLayout.LayoutParams(0, fill, 1f))
+            both.addView(side(item, worn, R.string.rpg_in_bag, star = true), LinearLayout.LayoutParams(0, fill, 1f))
             both.addView(side(worn, null, R.string.rpg_worn), LinearLayout.LayoutParams(0, fill, 1f).apply { leftMargin = px(8f) })
             box.addView(both)
         } else {
             box.addView(title(item, activity.getString(R.string.rpg_join3, rarities[item.rarity.ordinal],
-                activity.getString(R.string.rpg_item_level, item.level), if (art.isBook(item)) bookWord else slots[item.slot.ordinal]), 40f, forged = true))
+                activity.getString(R.string.rpg_item_level, item.level), if (art.isBook(item)) bookWord else slots[item.slot.ordinal]), 40f, forged = true, star = true))
             box.addView(describe(item, null, reroll = !inBag), LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
         }
         if (inBag) changes(item)?.let { box.addView(it) }
@@ -607,9 +643,9 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
         // Les autres actions : sur une rangée si la place le permet, sinon sur deux.
         var actions = ui.row(Gravity.CENTER_VERTICAL or Gravity.END).apply { setPadding(0, px(6f), 0, 0) }
-        if (inBag) ui.add(actions, ui.button(activity.getString(R.string.rpg_dismantle), pad = 14f) { engine.dismantle(item); changed() })
+        if (inBag && !item.favorite) ui.add(actions, ui.button(activity.getString(R.string.rpg_dismantle), pad = 14f) { engine.dismantle(item); changed() })
         // Fusion : cette pièce et deux semblables du sac en donnent une de la rareté au-dessus.
-        if (inBag && RpgRules.canFuse(item.rarity)) {
+        if (inBag && !item.favorite && RpgRules.canFuse(item.rarity)) {
             ui.price(actions, art.sprite("dust"), RpgRules.fuseDust(item.rarity).toString(), s.dust >= RpgRules.fuseDust(item.rarity))
             ui.add(actions, ui.button(activity.getString(R.string.rpg_fuse), enabled = engine.canFuse(item), pad = 14f) {
                 val made = engine.fuse(item)

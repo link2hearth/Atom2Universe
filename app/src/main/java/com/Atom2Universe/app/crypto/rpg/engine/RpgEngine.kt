@@ -462,7 +462,7 @@ class RpgEngine(val state: RpgState) {
      * égale : c'est celle de l'emplacement). [who] négatif : par l'un ou par l'autre.
      */
     fun isBetter(item: RpgItem, who: Int = -1): Boolean =
-        if (who < 0) isBetter(item, 0) || isBetter(item, 1) else RpgRules.stats(state, probe, item, who).power > stats.power * BETTER
+        if (item.favorite) false else if (who < 0) isBetter(item, 0) || isBetter(item, 1) else RpgRules.stats(state, probe, item, who).power > stats.power * BETTER
 
     /** Puissance de l'équipe si le héros [who] portait [item]. */
     fun powerWith(item: RpgItem, who: Int = state.lead): Double = RpgRules.stats(state, probe, item, who).power
@@ -546,8 +546,10 @@ class RpgEngine(val state: RpgState) {
         s.bag.add(item)
         var kept = true
         while (s.bag.size > s.bagRoom) {
-            var worst = s.bag[0]; var low = score(worst)
-            for (i in 1 until s.bag.size) { val v = score(s.bag[i]); if (v < low) { low = v; worst = s.bag[i] } }
+            // Les favorites ne partent jamais : la moins utile des autres (la nouvelle venue n'en est jamais une).
+            var worst: RpgItem? = null; var low = 0.0
+            for (other in s.bag) { if (other.favorite) continue; val v = score(other); if (worst == null || v < low) { low = v; worst = other } }
+            if (worst == null) break
             s.bag.remove(worst)
             scores.remove(worst)
             scrap(worst)
@@ -618,7 +620,7 @@ class RpgEngine(val state: RpgState) {
         while (changed < 64) {
             var best: RpgItem? = null
             var bestPower = stats.power * BETTER
-            for (item in state.bag) { val p = powerWith(item, who); if (p > bestPower) { bestPower = p; best = item } }
+            for (item in state.bag) { if (item.favorite) continue; val p = powerWith(item, who); if (p > bestPower) { bestPower = p; best = item } }
             if (best == null || !equip(best, who)) break
             changed++
         }
@@ -626,7 +628,7 @@ class RpgEngine(val state: RpgState) {
     }
 
     fun dismantle(item: RpgItem): Boolean {
-        if (!state.bag.remove(item)) return false
+        if (item.favorite || !state.bag.remove(item)) return false
         state.ore += RpgRules.dismantleOre(item)
         state.dust += RpgRules.dismantleDust(item)
         return true
@@ -640,7 +642,7 @@ class RpgEngine(val state: RpgState) {
         val each = state.bag.iterator()
         while (each.hasNext()) {
             val item = each.next()
-            if (item !in chosen) continue
+            if (item !in chosen || item.favorite) continue
             each.remove()
             state.ore += RpgRules.dismantleOre(item)
             state.dust += RpgRules.dismantleDust(item)
@@ -686,10 +688,12 @@ class RpgEngine(val state: RpgState) {
         return true
     }
 
-    private fun fuseMates(item: RpgItem): Int = state.bag.count { it !== item && it.slot == item.slot && it.rarity == item.rarity }
+    /** Les pièces du sac qui peuvent être fondues avec [item] : même emplacement, même rareté, et pas favorites. */
+    private fun isMate(item: RpgItem, other: RpgItem) = other !== item && !other.favorite && other.slot == item.slot && other.rarity == item.rarity
+    private fun fuseMates(item: RpgItem): Int = state.bag.count { isMate(item, it) }
 
-    /** Fusion possible : la pièce est dans le sac avec deux autres du même emplacement et de la même rareté. */
-    fun canFuse(item: RpgItem): Boolean = RpgRules.canFuse(item.rarity) && item in state.bag &&
+    /** Fusion possible : la pièce (pas favorite) est dans le sac avec deux autres du même emplacement et de la même rareté. */
+    fun canFuse(item: RpgItem): Boolean = !item.favorite && RpgRules.canFuse(item.rarity) && item in state.bag &&
         fuseMates(item) >= 2 && state.dust >= RpgRules.fuseDust(item.rarity)
 
     /**
@@ -699,7 +703,7 @@ class RpgEngine(val state: RpgState) {
     fun fuse(item: RpgItem): RpgItem? {
         if (!canFuse(item)) return null
         val s = state
-        val mates = s.bag.filter { it !== item && it.slot == item.slot && it.rarity == item.rarity }.sortedBy { worth(it) }.take(2)
+        val mates = s.bag.filter { isMate(item, it) }.sortedBy { worth(it) }.take(2)
         val best = (mates + item).maxByOrNull { it.level }!!
         s.dust -= RpgRules.fuseDust(item.rarity)
         val made = RpgRules.rollItem(s, best.level, false, 0.0, item.slot, RpgRarity.ALL[item.rarity.ordinal + 1], item.world)

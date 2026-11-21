@@ -633,6 +633,7 @@ class RpgEngineTest {
         engine.state.bag.add(RpgRules.rollItem(engine.state, 9, true, 0.0, RpgSlot.RING, RpgRarity.LEGENDARY).also { it.rerolls = 2 })
         engine.refresh()
         engine.state.lastSeen = 1_763_600_000_000L
+        engine.state.bagSeen = 5L
         val text = RpgCodec.write(engine.state)
         val back = RpgCodec.read(text)
         assertEquals(text, RpgCodec.write(back))
@@ -640,6 +641,27 @@ class RpgEngineTest {
         // Un fichier abîmé ou vide donne une partie neuve, pas un plantage.
         assertEquals(1, RpgCodec.read("n'importe quoi\nE=1,2").floor)
         assertEquals(1, RpgCodec.read(null).level)
+    }
+
+    @Test
+    fun `une favorite reste au sac quoi qu'il arrive`() {
+        val engine = RpgEngine(RpgState())
+        val s = engine.state
+        // Une arme bien plus forte que celle du départ : sans l'étoile, elle serait proposée.
+        val fav = RpgRules.rollItem(s, 60, false, 0.0, RpgSlot.WEAPON, RpgRarity.COMMON)
+        s.bag.add(fav)
+        assertTrue(engine.isBetter(fav))
+        fav.favorite = true
+        assertTrue(!engine.isBetter(fav))
+        assertEquals(0, engine.equipBest())
+        assertTrue(!engine.dismantle(fav)); assertEquals(0, engine.dismantleAll(listOf(fav)))
+        // Deux semblables et de quoi payer : la fusion ne la prend ni comme pièce fondue, ni comme compagne.
+        repeat(2) { s.bag.add(RpgRules.rollItem(s, 60, false, 0.0, RpgSlot.WEAPON, RpgRarity.COMMON)) }
+        s.dust = 1_000_000
+        assertTrue(!engine.canFuse(fav)); assertTrue(!engine.canFuse(s.bag[1]))
+        assertTrue(fav in s.bag)
+        // La sauvegarde garde l'étoile.
+        assertTrue(RpgCodec.read(RpgCodec.write(s)).bag.first { it.id == fav.id }.favorite)
     }
 
     /** Fait tourner le moteur jusqu'à la fin du combat en cours (victoire ou défaite). */

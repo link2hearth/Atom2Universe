@@ -204,6 +204,8 @@ class RpgItem(
     var rerolls: Int = 0,
     /** Le monde où elle est tombée : chaque monde a ses propres dessins de pièces, c'est lui qui dit lesquels. */
     val world: Int = 0,
+    /** Favorite : jamais démontée ni fondue, jamais proposée (ni flèche, ni « Équiper le mieux ») ; elle reste au sac. */
+    var favorite: Boolean = false,
 ) {
 
     /** Force de son pouvoir : 1 pour une Légendaire, 1,5 pour une Mythique. */
@@ -391,6 +393,8 @@ class RpgState {
     /** Étages atteints pour la première fois dont la récompense n'a pas encore été versée ([RpgEngine.takeNewFloors]). */
     var newFloors = 0
     var nextId = 1L
+    /** La plus récente pièce déjà vue dans le sac : celles d'après seules font clignoter la flèche de la bande. */
+    var bagSeen = 0L
     var rng = 0x2545F4914F6CDD1DL
     /** Dernier instant où la partie a tourné (millisecondes d'horloge), 0 : jamais. */
     var lastSeen = 0L

@@ -238,7 +238,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** À rappeler quand le sac ou l'équipement a changé hors de la bande (fiches). */
     fun refreshBag() {
         val st = engine.state
-        hasBetter = st.bag.any { engine.isBetter(it) }
+        // Seules les pièces arrivées depuis la dernière visite du sac comptent : une pièce vue et laissée ne clignote plus.
+        hasBetter = st.bag.any { it.id > st.bagSeen && engine.isBetter(it) }
         // Un monde ouvert où il n'a encore rien fait : la carte le signale.
         newWorld = st.maxFloors.indices.any { it != st.world && st.unlocked(it) && st.maxFloors[it] == 1 }
         teamNews = RpgAlly.ALL.any { engine.canRecruit(it) }
