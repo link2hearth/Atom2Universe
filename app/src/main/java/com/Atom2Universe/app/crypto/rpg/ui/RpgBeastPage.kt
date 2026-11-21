@@ -11,6 +11,7 @@ import android.graphics.RectF
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.Atom2Universe.app.R
@@ -18,7 +19,6 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRarity
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
-import com.Atom2Universe.app.crypto.rpg.engine.RpgStat
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.games.kit.KitDropdown
 import com.Atom2Universe.app.games.pixel.PxSprite
@@ -85,8 +85,9 @@ internal class RpgDesignGrid(context: Context, private val ui: RpgUi) : View(con
 }
 
 /**
- * Le bestiaire, en deux volets. Les monstres : une case par monstre, rangées par monde (ceux qui sont ouverts),
- * puis le cimetière des zombies une fois le premier battu, et le caveau du mimic ; chaque case montre le monstre, combien de fois il a
+ * Le bestiaire, en deux volets. Les monstres : une case par monstre, un onglet par zone (les mondes ouverts, puis
+ * le cimetière des zombies une fois le premier battu) et un dernier pour tous les boss, dont le chef des zombies
+ * et le mimic ; chaque case montre le monstre, combien de fois il a
  * été battu et le palier suivant, ce que ses paliers donnent contre lui, et combien de fois il portait une aura.
  * Un monstre jamais battu reste une ombre. Les objets : chaque monde a ses dessins de pièces ; pour le monde et
  * l'emplacement choisis, une collection par rareté (tous ces dessins, trouvés dans cette rareté), et l'album de
@@ -99,15 +100,16 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     private val art = ui.art
     private val names = ui.res.getStringArray(R.array.rpg_beasts)
     private val worlds = ui.res.getStringArray(R.array.rpg_worlds)
-    private val stats = ui.res.getStringArray(R.array.rpg_stats)
     private val slots = ui.res.getStringArray(R.array.rpg_slots)
     private val rarities = ui.res.getStringArray(R.array.rpg_rarities)
-    private val attack = stats[RpgStat.ATTACK.ordinal]
+    private val damage = activity.getString(R.string.rpg_damage)
     private val list = ui.column()
     override val view = ScrollView(activity).apply { addView(list); isVerticalScrollBarEnabled = false }
 
     /** Le volet montré : les monstres, ou les objets ; et, pour les objets, le monde, l'emplacement et la rareté choisis. */
     private var items = false
+    /** La zone montrée dans le volet des monstres : un monde, le cimetière ([YARD]) ou les boss ([BOSSES]). */
+    private var zone = engine.state.world
     private var world = engine.state.world
     private var slot = 0
     private var rarity = 0
@@ -136,7 +138,7 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
             count.text = activity.getString(R.string.rpg_progress, ui.format.short(kills.toDouble()), ui.format.short(goal.toDouble()))
             gauge.fraction = (kills - from).toFloat() / (goal - from)
             bonus.text = if (tier == 0) "" else activity.getString(R.string.rpg_bonus_line,
-                String.format(Locale.getDefault(), "%.0f", RpgRules.BEAST_STEP * tier), attack)
+                String.format(Locale.getDefault(), "%.0f", RpgRules.BEAST_STEP * tier), damage)
             val n = s.auraSlain[beast]
             auras.text = ui.format.short(n.toDouble())
             auras.visibility = if (n > 0) View.VISIBLE else View.GONE
@@ -152,6 +154,7 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
         val s = engine.state
         if (items) return "i$world.$slot.$rarity." + s.found[world][slot].joinToString(",") + RpgWorld.ALL.indices.count { s.unlocked(it) }
         return buildString {
+            append(zone)
             for (w in RpgWorld.ALL.indices) append(if (s.unlocked(w)) '1' else '0')
             for (k in s.slain) append(if (k > 0) 'x' else '.')
         }
@@ -194,23 +197,46 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
         return box
     }
 
-    private fun group(title: String, from: Int, count: Int) {
-        list.addView(ui.label(13f, palette.secondary, bold = true).apply {
-            text = title
-            setPadding(px(2f), px(10f), 0, px(2f))
-        })
-        // Deux cases par rangée quand la page est large, une seule sinon.
+    /** Les cases des monstres [beasts] : deux par rangée quand la page est large, une seule sinon. */
+    private fun grid(beasts: List<Int>) {
         val perRow = if (ui.wide) 2 else 1
         var line = ui.row()
-        for (k in 0 until count) {
+        for (k in beasts.indices) {
             if (k % perRow == 0) {
                 line = ui.row().apply { isBaselineAligned = false }
                 list.addView(line, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(4f) })
             }
-            line.addView(cell(from + k), LinearLayout.LayoutParams(0, wrap, 1f).apply { leftMargin = px(if (k % perRow == 0) 0f else 5f) })
+            line.addView(cell(beasts[k]), LinearLayout.LayoutParams(0, wrap, 1f).apply { leftMargin = px(if (k % perRow == 0) 0f else 5f) })
         }
         // Une rangée incomplète garde des cases de la même largeur.
-        if (count % perRow != 0) line.addView(View(activity), LinearLayout.LayoutParams(0, 0, 1f).apply { leftMargin = px(5f) })
+        if (beasts.size % perRow != 0) line.addView(View(activity), LinearLayout.LayoutParams(0, 0, 1f).apply { leftMargin = px(5f) })
+    }
+
+    private fun yardSeen(): Boolean = (RpgWorld.ALL.size * RpgRules.WORLD_BEASTS until RpgRules.MIMIC).any { engine.state.slain[it] > 0 }
+
+    /** Les onglets des zones : les mondes ouverts, le cimetière s'il a été vu, les boss. Ils défilent de côté si la place manque. */
+    private fun zones() {
+        val s = engine.state
+        val line = ui.row()
+        var chosen: View? = null
+        fun tab(title: String, id: Int) {
+            val on = zone == id
+            val view = ui.label(12f, if (on) palette.text else palette.secondary, bold = true).apply {
+                text = title; gravity = Gravity.CENTER; maxLines = 1
+                setPadding(px(9f), px(5f), px(9f), px(5f))
+                background = ui.surface(if (on) palette.cellHighlight else palette.raised, 12f, if (on) palette.accent else palette.outline, if (on) 2f else 1f)
+                setOnClickListener { if (!on) { zone = id; refresh() } }
+            }
+            if (on) chosen = view
+            line.addView(view, LinearLayout.LayoutParams(wrap, wrap).apply { leftMargin = px(if (line.childCount == 0) 0f else 5f) })
+        }
+        for (w in RpgWorld.ALL.indices) if (s.unlocked(w)) tab(worlds[w], w)
+        if (yardSeen()) tab(activity.getString(R.string.rpg_graveyard), YARD)
+        tab(activity.getString(R.string.rpg_bosses), BOSSES)
+        val strip = HorizontalScrollView(activity).apply { isHorizontalScrollBarEnabled = false; addView(line) }
+        list.addView(strip, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(8f); bottomMargin = px(2f) })
+        // L'onglet choisi reste en vue quand la rangée défile.
+        strip.post { chosen?.let { strip.scrollTo((it.left - px(40f)).coerceAtLeast(0), 0) } }
     }
 
     /** Les deux volets, en haut de la page : monstres, objets. */
@@ -231,11 +257,21 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
 
     private fun monsters() {
         val s = engine.state
-        for (w in RpgWorld.ALL.indices) if (s.unlocked(w)) group(worlds[w], w * RpgRules.WORLD_BEASTS, RpgRules.WORLD_BEASTS)
         val yard = RpgWorld.ALL.size * RpgRules.WORLD_BEASTS
-        if ((yard until RpgRules.MIMIC).any { s.slain[it] > 0 }) group(activity.getString(R.string.rpg_graveyard), yard, RpgRules.MIMIC - yard)
-        // Le mimic a son caveau : une ombre tant qu'aucun coffre n'a été battu.
-        group(activity.getString(R.string.rpg_vault), RpgRules.MIMIC, 1)
+        if (zone < RpgWorld.ALL.size && !s.unlocked(zone) || zone == YARD && !yardSeen()) zone = s.world
+        zones()
+        val shown = ArrayList<Int>()
+        when (zone) {
+            // Tous les boss : les deux de chaque monde ouvert, le chef des zombies, le mimic.
+            BOSSES -> {
+                for (w in RpgWorld.ALL.indices) if (s.unlocked(w)) { shown += w * RpgRules.WORLD_BEASTS + 4; shown += w * RpgRules.WORLD_BEASTS + 5 }
+                if (yardSeen()) shown += RpgRules.MIMIC - 1
+                shown += RpgRules.MIMIC
+            }
+            YARD -> for (k in yard until RpgRules.MIMIC - 1) shown += k
+            else -> for (k in 0 until 4) shown += zone * RpgRules.WORLD_BEASTS + k
+        }
+        grid(shown)
     }
 
     /** Les collections du monde et de l'emplacement choisis : une ligne par rareté, puis l'album de celle qui est choisie. */
@@ -296,5 +332,11 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
 
     override fun tick() {
         if (shapeKey() != shape) refresh() else for (c in cells) c.bind()
+    }
+
+    private companion object {
+        /** Les deux onglets qui ne sont pas un monde. */
+        const val YARD = 100
+        const val BOSSES = 101
     }
 }

@@ -77,7 +77,7 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
             background = ui.surface(palette.surface, 20f, palette.outline)
             setPadding(ui.px(14f), ui.px(10f), ui.px(14f), ui.px(12f))
         }
-        // En-tête : les onglets, puis l'aide et la fermeture.
+        // En-tête : les onglets, puis l'aide. Pas de bouton pour fermer : un toucher hors de la fenêtre suffit.
         val header = ui.row()
         // Chaque onglet porte l'image de son bouton sur la bande ; son nom s'y ajoute quand la place le permet.
         val titles = intArrayOf(R.string.rpg_sheet_title, R.string.rpg_tavern_title, R.string.rpg_worlds_title, R.string.rpg_feats_title, R.string.rpg_beasts_title)
@@ -103,7 +103,6 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
             header.addView(tab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = ui.px(6f) })
         }
         header.addView(ui.chip(activity.getString(R.string.rpg_help_symbol)) { showHelp() }.apply { contentDescription = activity.getString(R.string.rpg_help) })
-        ui.add(header, ui.chip(activity.getString(R.string.rpg_close_symbol)) { dialog.dismiss() }.apply { contentDescription = activity.getString(R.string.rpg_close) }, 6f)
         root.addView(header)
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = ui.px(8f) })
 

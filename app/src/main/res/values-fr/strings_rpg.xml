@@ -35,7 +35,6 @@
     <string name="rpg_equip">Équiper</string>
     <string name="rpg_upgrade">Améliorer</string>
     <string name="rpg_dismantle">Démonter</string>
-    <string name="rpg_close">Fermer</string>
     <string name="rpg_help">Aide</string>
     <string name="rpg_sort_desc">Trier le sac</string>
     <string name="rpg_auto_desc">Démontage automatique</string>
@@ -86,7 +85,6 @@
     <string name="rpg_symbol_her">♀︎</string>
     <string name="rpg_switch_hero">Changer de héros</string>
     <string name="rpg_help_symbol">\?</string>
-    <string name="rpg_close_symbol">✕</string>
     <string name="rpg_delta_up">▲ %1$s</string>
     <string name="rpg_delta_down">▼ %1$s</string>
     <string name="rpg_equip_best">Équiper le mieux</string>
@@ -151,7 +149,8 @@
     <string name="rpg_beasts_monsters">Monstres</string>
     <string name="rpg_beasts_items">Objets</string>
     <string name="rpg_plus_percent">+%1$d %%</string>
-    <string name="rpg_vault">Caveau</string>
+    <string name="rpg_bosses">Boss</string>
+    <string name="rpg_damage">Dégâts</string>
     <string name="rpg_graveyard">Cimetière</string>
     <string name="rpg_unknown">\?\?\?</string>
     <string-array name="rpg_beasts">
