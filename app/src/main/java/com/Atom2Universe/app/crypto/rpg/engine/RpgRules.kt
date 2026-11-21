@@ -15,7 +15,7 @@ object RpgRules {
     // monde, pas des puissances de dix). Le butin suit un peu moins vite ; l'écart, ce sont la rareté, la forge,
     // les compagnons et les niveaux des mondes qui le comblent.
     const val FOE_GROWTH = 1.02
-    const val ITEM_GROWTH = 1.005
+    const val ITEM_GROWTH = 1.0045
     /** L'or suit le prix de la forge. */
     const val GOLD_GROWTH = 1.01
     /**
@@ -60,13 +60,29 @@ object RpgRules {
     const val FARM_BEFORE_RETRY = 9
 
     const val DROP_CHANCE = 0.14
+    /** Chance qu'un monstre ordinaire laisse un minerai, des vivres ; un boss en donne toujours [BOSS_ORE], [BOSS_FOOD]. */
     const val ORE_CHANCE = 0.35
+    const val FOOD_CHANCE = 0.35
+    const val BOSS_ORE = 5
+    const val BOSS_FOOD = 5
+    /**
+     * La forge appartient à l'emplacement : elle reste quand le héros change de pièce, et vaut pour toute la partie.
+     * [FORGE_STEP] de la stat de base par niveau, sans plafond : on forge toute la partie, de plus en plus
+     * doucement. Le prix du premier niveau ([FORGE_GOLD], [FORGE_ORE]) est multiplié à chaque niveau
+     * ([FORGE_GOLD_GROWTH], [FORGE_ORE_GROWTH]) jusqu'au niveau [FORGE_KNEE] : ceux-là se prennent en quelques
+     * jours. Ensuite il ne grimpe plus que de [FORGE_GOLD_SLOW], [FORGE_ORE_SLOW] par niveau : un niveau de temps
+     * en temps, sans jamais s'arrêter.
+     */
     const val FORGE_STEP = 0.02
-    /** Le prix de la forge : l'or du premier niveau d'une pièce de l'étage 1, et le minerai par niveau déjà atteint. */
     const val FORGE_GOLD = 9.0
-    const val FORGE_ORE = 6
-    /** De combien l'or de la forge grimpe d'un niveau au suivant (exposant du niveau visé). */
-    const val FORGE_CURVE = 1.25
+    const val FORGE_GOLD_GROWTH = 2.0
+    const val FORGE_GOLD_SLOW = 1.5
+    const val FORGE_ORE = 6.0
+    const val FORGE_ORE_GROWTH = 1.75
+    const val FORGE_ORE_SLOW = 1.10
+    const val FORGE_KNEE = 12
+    /** Au-delà de [FORGE_SAFE], un niveau coûte aussi de la poussière : cette part de son minerai. */
+    const val FORGE_DUST = 0.35
     /** Jusqu'à ce niveau la forge réussit toujours. */
     const val FORGE_SAFE = 5
     const val PITY_STEP = 10
@@ -124,7 +140,10 @@ object RpgRules {
     fun worldBonus(world: RpgWorld, level: Int): Double =
         if (world.compound) ((1.0 + world.step / 100.0).pow(level) - 1.0) * 100.0 else world.step * level
 
-    /** Calcule les stats du héros ; [with] remplace la pièce portée au même emplacement (pour comparer). */
+    /**
+     * Calcule les stats du héros ; [with] remplace la pièce portée au même emplacement (pour comparer). La forge
+     * étant celle de l'emplacement, les deux pièces sont comparées à forge égale.
+     */
     fun stats(s: RpgState, out: RpgStats, with: RpgItem? = null): RpgStats {
         var hp = HERO_HP; var atk = HERO_ATK; var def = 0.0
         var pAtk = 0.0; var pHp = 0.0; var pDef = 0.0; var pSpeed = 0.0; var pCrit = 0.0
@@ -133,10 +152,11 @@ object RpgRules {
         for (slot in RpgSlot.ALL) {
             val item = (if (with != null && with.slot == slot) with else s.equipped[slot.ordinal]) ?: continue
             if (item.power >= 0) out.powers[item.power] += item.powerStrength()
+            val base = item.base(s.forges[slot.ordinal])
             when (slot.stat) {
-                RpgStat.ATTACK -> atk += item.base()
-                RpgStat.HEALTH -> hp += item.base()
-                else -> def += item.base()
+                RpgStat.ATTACK -> atk += base
+                RpgStat.HEALTH -> hp += base
+                else -> def += base
             }
             for (i in item.bonusStats.indices) {
                 val v = item.bonusValues[i]
@@ -204,7 +224,7 @@ object RpgRules {
 
     fun rollItem(s: RpgState, floor: Int, boss: Boolean, find: Double,
                  slot: RpgSlot = RpgSlot.ALL[s.randomInt(RpgSlot.ALL.size)],
-                 rarity: RpgRarity = rollRarity(s, floor, boss, find), world: Int = 0): RpgItem {
+                 rarity: RpgRarity = rollRarity(s, floor, boss, find)): RpgItem {
         val n = rarity.bonuses + slot.extra
         val stats = IntArray(n); val values = DoubleArray(n)
         for (i in 0 until n) {
@@ -217,7 +237,7 @@ object RpgRules {
         }
         val model = ((floor - 1) / 30 + rarity.ordinal / 2).coerceIn(0, MODELS - 1)
         val power = if (rarity.ordinal >= RpgRarity.LEGENDARY.ordinal) s.randomInt(RpgPower.ALL.size) else -1
-        return RpgItem(s.nextId++, slot, rarity, floor, model, stats, values, world = world, power = power)
+        return RpgItem(s.nextId++, slot, rarity, floor, model, stats, values, power)
     }
 
     /** La valeur d'un bonus secondaire, arrondie au dixième : ce qui s'affiche est exactement ce qui compte. */
@@ -229,11 +249,11 @@ object RpgRules {
 
     /** Prix d'un compagnon : une soixantaine de monstres de l'étage [RECRUIT_FLOOR] de son monde. */
     fun recruitGold(ally: RpgAlly): Double = 60.0 * goldFor(ally.world * RpgWorld.STEP + RECRUIT_FLOOR, RpgFoe.SLIME)
-    fun recruitOre(ally: RpgAlly): Int = 40
+    fun recruitFood(ally: RpgAlly): Int = 40
     /** Faire passer un compagnon du niveau [level] au suivant. */
     fun trainGold(ally: RpgAlly, level: Int): Double = recruitGold(ally) * 0.5 * TRAIN_GROWTH.pow(level - 1)
-    /** Le minerai de son monde : de plus en plus à chaque niveau, c'est lui qui renvoie le héros dans les anciens mondes. */
-    fun trainOre(level: Int): Int = 10 + 4 * level
+    /** Les vivres : de plus en plus à chaque niveau. */
+    fun trainFood(level: Int): Int = 10 + 6 * level
 
     /** Bonus d'un familier, en points de pourcentage. */
     fun petBonus(pet: RpgPet, level: Int): Double = pet.base + pet.step * (level - 1)
@@ -244,23 +264,16 @@ object RpgRules {
 
     // ── Forge ─────────────────────────────────────────────────────────────────────────────────
 
-    /**
-     * L'or d'un niveau de forge. Le minerai porte une bonne part du prix : l'or sert déjà à tout le reste
-     * (recruter, entraîner), et le minerai dormait dans le sac.
-     */
-    fun upgradeGold(item: RpgItem): Double =
-        FORGE_GOLD * GOLD_GROWTH.pow(item.level - 1) * (item.forge + 1.0).pow(FORGE_CURVE) * (1.0 + 0.5 * item.rarity.ordinal)
+    /** Or, minerai et poussière pour faire passer un emplacement du niveau de forge [forge] au suivant. */
+    fun forgeGold(forge: Int): Double =
+        Math.round(FORGE_GOLD * FORGE_GOLD_GROWTH.pow(min(forge, FORGE_KNEE)) * FORGE_GOLD_SLOW.pow(max(forge - FORGE_KNEE, 0))).toDouble()
+    fun forgeOre(forge: Int): Int =
+        min(1e9, FORGE_ORE * FORGE_ORE_GROWTH.pow(min(forge, FORGE_KNEE)) * FORGE_ORE_SLOW.pow(max(forge - FORGE_KNEE, 0))).let { Math.round(it).toInt() }
+    fun forgeDust(forge: Int): Int = if (forge < FORGE_SAFE) 0 else Math.round(forgeOre(forge) * FORGE_DUST).toInt()
 
-    /** Minerai et poussière pour passer du niveau de forge [forge] au suivant. */
-    fun forgeOre(forge: Int): Int = FORGE_ORE * (1 + forge)
-    fun forgeDust(forge: Int): Int = if (forge < FORGE_SAFE) 0 else 2 * (forge - FORGE_SAFE + 1)
-
-    fun upgradeOre(item: RpgItem): Int = forgeOre(item.forge)
-    fun upgradeDust(item: RpgItem): Int = forgeDust(item.forge)
-
-    /** Chance de réussite en pourcentage, garantie comprise. */
-    fun upgradeChance(item: RpgItem): Int =
-        if (item.forge < FORGE_SAFE) 100 else min(100, max(15, 90 - 8 * (item.forge - FORGE_SAFE)) + item.pity)
+    /** Chance de réussite en pourcentage, garantie [pity] comprise. */
+    fun forgeChance(forge: Int, pity: Int): Int =
+        if (forge < FORGE_SAFE) 100 else min(100, max(15, 90 - 8 * (forge - FORGE_SAFE)) + pity)
 
     /** Poussière pour refondre un bonus : plus chère à chaque refonte de la même pièce. */
     fun rerollDust(item: RpgItem): Int = (3 + 2 * item.rarity.ordinal) * (1 + item.rerolls)
@@ -269,13 +282,7 @@ object RpgRules {
     /** La fusion monte jusqu'à Légendaire ; une Mythique ne vient que d'un boss. */
     fun canFuse(rarity: RpgRarity): Boolean = rarity.ordinal < RpgRarity.LEGENDARY.ordinal
 
-    /**
-     * Ce que rend une pièce démontée (ou fondue dans une fusion) : le minerai et la poussière de sa rareté, plus
-     * la moitié de ce que ses niveaux de forge ont coûté en minerai et en poussière. L'or de la forge est perdu.
-     */
-    fun dismantleOre(item: RpgItem): Int = item.rarity.ore + forgeRefundOre(item)
-    fun dismantleDust(item: RpgItem): Int = item.rarity.dust + forgeRefundDust(item)
-
-    fun forgeRefundOre(item: RpgItem): Int { var spent = 0; for (f in 0 until item.forge) spent += forgeOre(f); return spent / 2 }
-    fun forgeRefundDust(item: RpgItem): Int { var spent = 0; for (f in 0 until item.forge) spent += forgeDust(f); return spent / 2 }
+    /** Ce que rend une pièce démontée : le minerai et la poussière de sa rareté. */
+    fun dismantleOre(item: RpgItem): Int = item.rarity.ore
+    fun dismantleDust(item: RpgItem): Int = item.rarity.dust
 }

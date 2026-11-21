@@ -125,15 +125,15 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
             row(picture, allyNames[ally.ordinal], if (level > 0) activity.getString(R.string.rpg_item_level, level) else null,
                 subtitle, false, !open) { actions ->
                 if (!open) return@row
-                val ore = art.ore(ally.world)
+                val food = art.food()
                 if (level == 0) {
                     ui.price(actions, art.sprite("coin"), format.short(RpgRules.recruitGold(ally)), s.gold >= RpgRules.recruitGold(ally))
-                    ui.price(actions, ore, RpgRules.recruitOre(ally).toString(), s.ores[ally.world] >= RpgRules.recruitOre(ally))
+                    ui.price(actions, food, RpgRules.recruitFood(ally).toString(), s.food >= RpgRules.recruitFood(ally))
                     button(actions, R.string.rpg_recruit, true, engine.canRecruit(ally)) { if (engine.recruit(ally)) changed() }
                 } else {
                     if (level < s.levels[ally.world]) {
                         ui.price(actions, art.sprite("coin"), format.short(RpgRules.trainGold(ally, level)), s.gold >= RpgRules.trainGold(ally, level))
-                        ui.price(actions, ore, RpgRules.trainOre(level).toString(), s.ores[ally.world] >= RpgRules.trainOre(level))
+                        ui.price(actions, food, RpgRules.trainFood(level).toString(), s.food >= RpgRules.trainFood(level))
                     }
                     button(actions, R.string.rpg_train, false, engine.canTrain(ally)) { if (engine.train(ally)) changed() }
                 }

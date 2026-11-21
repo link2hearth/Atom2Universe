@@ -261,14 +261,15 @@ class RpgEngine(val state: RpgState) {
         val gold = RpgRules.goldFor(s.depth(), foe) * (1.0 + stats.gold)
         s.gold += gold
         events.add(RpgEvents.KILL, gold, foe.ordinal)
-        if (foe.boss) s.ore += BOSS_ORE else if (s.random() < RpgRules.ORE_CHANCE) s.ore++
+        if (foe.boss) { s.ore += RpgRules.BOSS_ORE; s.food += RpgRules.BOSS_FOOD }
+        else { if (s.random() < RpgRules.ORE_CHANCE) s.ore++; if (s.random() < RpgRules.FOOD_CHANCE) s.food++ }
         if (addXp(RpgRules.xpFor(s.world, s.floor, foe)) > 0) { heroHp = stats.hp; events.add(RpgEvents.LEVEL_UP, s.level.toDouble()) }
         addPetXp(s.world, if (foe.boss) RpgRules.PET_BOSS_KILLS else 1.0)
         // Les quatre premières pièces sont offertes : le héros s'habille dès la première minute.
         val gift = when (s.kills) { 1L -> RpgSlot.WEAPON; 3L -> RpgSlot.ARMOR; 6L -> RpgSlot.HELMET; 10L -> RpgSlot.BOOTS; else -> null }
-        if (gift != null) receive(RpgRules.rollItem(s, s.depth(), false, 0.0, gift, RpgRarity.COMMON, s.world))
-        else if (foe.boss || s.random() < RpgRules.dropChance(stats.find)) receive(RpgRules.rollItem(s, s.depth(), foe.boss, stats.find, world = s.world))
-        if (foe.boss && s.random() < stats.power(RpgPower.GREED)) receive(RpgRules.rollItem(s, s.depth(), true, stats.find, world = s.world))
+        if (gift != null) receive(RpgRules.rollItem(s, s.depth(), false, 0.0, gift, RpgRarity.COMMON))
+        else if (foe.boss || s.random() < RpgRules.dropChance(stats.find)) receive(RpgRules.rollItem(s, s.depth(), foe.boss, stats.find))
+        if (foe.boss && s.random() < stats.power(RpgPower.GREED)) receive(RpgRules.rollItem(s, s.depth(), true, stats.find))
         if (foe.boss && s.pets[s.world] == 0 && (s.floor >= RpgRules.PET_FLOOR || s.random() < RpgRules.PET_CHANCE)) findPet(s.world)
         enter(Phase.WIN)
     }
@@ -319,7 +320,7 @@ class RpgEngine(val state: RpgState) {
 
     // ── Butin ─────────────────────────────────────────────────────────────────────────────────
 
-    /** Vrai si la pièce rendrait le héros plus fort que celle qu'il porte au même emplacement. */
+    /** Vrai si la pièce rendrait le héros plus fort que celle qu'il porte au même emplacement (à forge égale : c'est celle de l'emplacement). */
     fun isBetter(item: RpgItem): Boolean = RpgRules.stats(state, probe, item).power > stats.power * 1.001
 
     /** Puissance du héros s'il portait [item]. */
@@ -345,7 +346,7 @@ class RpgEngine(val state: RpgState) {
     }
 
     private fun scrap(item: RpgItem) {
-        state.ores[item.world] += RpgRules.dismantleOre(item)
+        state.ore += RpgRules.dismantleOre(item)
         state.dust += RpgRules.dismantleDust(item)
         events.add(RpgEvents.SCRAP, 0.0, item.rarity.ordinal)
     }
@@ -380,7 +381,7 @@ class RpgEngine(val state: RpgState) {
 
     fun dismantle(item: RpgItem): Boolean {
         if (!state.bag.remove(item)) return false
-        state.ores[item.world] += RpgRules.dismantleOre(item)
+        state.ore += RpgRules.dismantleOre(item)
         state.dust += RpgRules.dismantleDust(item)
         return true
     }
@@ -395,7 +396,7 @@ class RpgEngine(val state: RpgState) {
             val item = each.next()
             if (item !in chosen) continue
             each.remove()
-            state.ores[item.world] += RpgRules.dismantleOre(item)
+            state.ore += RpgRules.dismantleOre(item)
             state.dust += RpgRules.dismantleDust(item)
             count++
         }
@@ -414,8 +415,12 @@ class RpgEngine(val state: RpgState) {
         return true
     }
 
-    fun canUpgrade(item: RpgItem): Boolean = item.forge < item.rarity.forgeMax &&
-        state.gold >= RpgRules.upgradeGold(item) && state.ores[item.world] >= RpgRules.upgradeOre(item) && state.dust >= RpgRules.upgradeDust(item)
+    /** La forge d'un emplacement : il faut y porter une pièce, et de quoi payer le niveau suivant. */
+    fun canUpgrade(slot: RpgSlot): Boolean {
+        val s = state; val forge = s.forges[slot.ordinal]
+        return s.equipped[slot.ordinal] != null &&
+            s.gold >= RpgRules.forgeGold(forge) && s.ore >= RpgRules.forgeOre(forge) && s.dust >= RpgRules.forgeDust(forge)
+    }
 
     fun canReroll(item: RpgItem, index: Int): Boolean = index in item.bonusStats.indices && state.dust >= RpgRules.rerollDust(item)
 
@@ -449,9 +454,7 @@ class RpgEngine(val state: RpgState) {
         val mates = s.bag.filter { it !== item && it.slot == item.slot && it.rarity == item.rarity }.sortedBy { worth(it) }.take(2)
         val best = (mates + item).maxByOrNull { it.level }!!
         s.dust -= RpgRules.fuseDust(item.rarity)
-        // Les trois pièces fondues rendent la moitié de leur forge, comme au démontage.
-        for (gone in mates + item) { s.ores[gone.world] += RpgRules.forgeRefundOre(gone); s.dust += RpgRules.forgeRefundDust(gone) }
-        val made = RpgRules.rollItem(s, best.level, false, 0.0, item.slot, RpgRarity.ALL[item.rarity.ordinal + 1], best.world)
+        val made = RpgRules.rollItem(s, best.level, false, 0.0, item.slot, RpgRarity.ALL[item.rarity.ordinal + 1])
         s.bag[s.bag.indexOf(item)] = made
         s.bag.removeAll(mates)
         s.fusions++
@@ -459,28 +462,27 @@ class RpgEngine(val state: RpgState) {
         return made
     }
 
-    /** Un échec ne casse jamais la pièce : il coûte les matériaux et fait monter la garantie. */
-    fun upgrade(item: RpgItem): Forge {
-        if (!canUpgrade(item)) return Forge.REFUSED
-        val s = state
-        val chance = RpgRules.upgradeChance(item)
-        s.gold -= RpgRules.upgradeGold(item)
-        s.ores[item.world] -= RpgRules.upgradeOre(item)
-        s.dust -= RpgRules.upgradeDust(item)
+    /** Forge l'emplacement [slot]. Un échec ne fait rien perdre d'acquis : il coûte les matériaux et fait monter la garantie. */
+    fun upgrade(slot: RpgSlot): Forge {
+        if (!canUpgrade(slot)) return Forge.REFUSED
+        val s = state; val k = slot.ordinal; val forge = s.forges[k]
+        val chance = RpgRules.forgeChance(forge, s.pities[k])
+        s.gold -= RpgRules.forgeGold(forge)
+        s.ore -= RpgRules.forgeOre(forge)
+        s.dust -= RpgRules.forgeDust(forge)
         if (s.random() * 100.0 >= chance) {
-            item.pity += RpgRules.PITY_STEP
+            s.pities[k] += RpgRules.PITY_STEP
             return Forge.FAILED
         }
-        item.forge++
-        item.pity = 0
-        if (item.forge > s.bestForge) s.bestForge = item.forge
+        s.forges[k] = forge + 1
+        s.pities[k] = 0
         refresh()
         return Forge.SUCCESS
     }
 
     // ── Succès ────────────────────────────────────────────────────────────────────────────────
 
-    /** Le chiffre que suit un succès. Rareté et forge comptent aussi ce que le héros possède déjà. */
+    /** Le chiffre que suit un succès. La rareté compte aussi ce que le héros possède déjà. */
     fun featValue(feat: RpgFeat): Long {
         val s = state
         return when (feat) {
@@ -496,12 +498,7 @@ class RpgEngine(val state: RpgState) {
                 for (i in s.bag) if (i.rarity.ordinal > best) best = i.rarity.ordinal
                 best.toLong()
             }
-            RpgFeat.FORGE -> {
-                var best = s.bestForge
-                for (i in s.equipped) if (i != null && i.forge > best) best = i.forge
-                for (i in s.bag) if (i.forge > best) best = i.forge
-                best.toLong()
-            }
+            RpgFeat.FORGE -> s.forges.max().toLong()
             RpgFeat.FUSIONS -> s.fusions.toLong()
             RpgFeat.ALLIES -> s.allies.count { it > 0 }.toLong()
             RpgFeat.PETS -> s.pets.count { it > 0 }.toLong()
@@ -523,14 +520,14 @@ class RpgEngine(val state: RpgState) {
     // ── Compagnons et familiers ───────────────────────────────────────────────────────────────
 
     fun canRecruit(ally: RpgAlly): Boolean = state.allies[ally.ordinal] == 0 && state.unlocked(ally.world) &&
-        state.gold >= RpgRules.recruitGold(ally) && state.ores[ally.world] >= RpgRules.recruitOre(ally)
+        state.gold >= RpgRules.recruitGold(ally) && state.food >= RpgRules.recruitFood(ally)
 
     /** Recrute un compagnon : il se bat aussitôt avec le héros. */
     fun recruit(ally: RpgAlly): Boolean {
         if (!canRecruit(ally)) return false
         val s = state
         s.gold -= RpgRules.recruitGold(ally)
-        s.ores[ally.world] -= RpgRules.recruitOre(ally)
+        s.food -= RpgRules.recruitFood(ally)
         s.allies[ally.ordinal] = 1
         refresh()
         return true
@@ -539,7 +536,7 @@ class RpgEngine(val state: RpgState) {
     /** Un compagnon ne dépasse jamais le niveau de son monde : pour le faire grandir, on y retourne. */
     fun canTrain(ally: RpgAlly): Boolean {
         val level = state.allies[ally.ordinal]
-        return level in 1 until state.levels[ally.world] && state.gold >= RpgRules.trainGold(ally, level) && state.ores[ally.world] >= RpgRules.trainOre(level)
+        return level in 1 until state.levels[ally.world] && state.gold >= RpgRules.trainGold(ally, level) && state.food >= RpgRules.trainFood(level)
     }
 
     fun train(ally: RpgAlly): Boolean {
@@ -547,7 +544,7 @@ class RpgEngine(val state: RpgState) {
         val s = state
         val level = s.allies[ally.ordinal]
         s.gold -= RpgRules.trainGold(ally, level)
-        s.ores[ally.world] -= RpgRules.trainOre(level)
+        s.food -= RpgRules.trainFood(level)
         s.allies[ally.ordinal] = level + 1
         refresh()
         return true
@@ -668,7 +665,8 @@ class RpgEngine(val state: RpgState) {
         s.gold += gold
         s.kills += kills
         s.bossKills += bosses
-        s.ore += (kills * RpgRules.ORE_CHANCE).toInt() + bosses * BOSS_ORE
+        s.ore += ((kills - bosses) * RpgRules.ORE_CHANCE).toInt() + bosses * RpgRules.BOSS_ORE
+        s.food += ((kills - bosses) * RpgRules.FOOD_CHANCE).toInt() + bosses * RpgRules.BOSS_FOOD
         // Le familier du monde : donné à coup sûr à partir d'un certain étage, sinon une chance par boss battu.
         if (bosses > 0 && s.pets[s.world] == 0 && (s.floor > RpgRules.PET_FLOOR || s.random() < 1.0 - Math.pow(1.0 - RpgRules.PET_CHANCE, bosses.toDouble())))
             findPet(s.world)
@@ -676,7 +674,7 @@ class RpgEngine(val state: RpgState) {
         var kept = 0; var best = -1
         val rolled = min(drops + bosses, MAX_OFFLINE_ROLLS.toDouble()).toInt()
         for (i in 0 until rolled) {
-            val item = RpgRules.rollItem(s, s.depth(), i < bosses, stats.find, world = s.world)
+            val item = RpgRules.rollItem(s, s.depth(), i < bosses, stats.find)
             if (receive(item)) { kept++; if (item.rarity.ordinal > best) best = item.rarity.ordinal }
         }
         val rest = (drops + bosses - rolled).toInt().coerceAtLeast(0)
@@ -695,7 +693,6 @@ class RpgEngine(val state: RpgState) {
         const val FIRST_STRIKE = 0.3f
         const val WIN_TIME = 0.45f
         const val DOWN_TIME = 1.6f
-        const val BOSS_ORE = 5
         /** La foudre du pouvoir [RpgPower.STORM] tombe toutes les quatre secondes. */
         const val STORM_EVERY = 4f
         /** En dessous de cette part de sa vie, un monstre est « affaibli » pour le pouvoir [RpgPower.EXECUTE]. */

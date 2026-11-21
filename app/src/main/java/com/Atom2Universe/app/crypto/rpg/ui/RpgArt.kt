@@ -107,8 +107,9 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         }
     }
 
-    /** Le minerai d'un monde : la même pépite, à sa couleur. */
-    fun ore(world: Int): PxSprite = plain.getOrPut("ore#$world") { sheet.custom("ore", 1, hull = WORLDS[world].ore) }
+    /** Le minerai (il forge les emplacements) et les vivres (ils paient les compagnons). */
+    fun ore(): PxSprite = sprite("ore")
+    fun food(): PxSprite = sprite("food")
 
     /** Un compagnon : au repos, en marche, en action. Il regarde à droite. */
     class AllyLook(val idle: PxAnim, val run: PxAnim, val act: PxAnim, val idleFps: Float)
@@ -159,7 +160,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
      * y retrouve, image par image, les cheveux (la touffe claire la plus haute) et le visage qui les touche.
      * Une image où le visage ne se voit pas (tête baissée) reste telle quelle.
      */
-    private fun trimmed(anim: PxAnim, raw: PxAnim): PxAnim {
+    private fun trimmed(anim: PxAnim, raw: PxAnim, back: Int = 0): PxAnim {
         val w = anim.w; val h = anim.h
         val frames = Array(anim.frames.size) { f ->
             val mask = raw.frames[f].px
@@ -170,8 +171,10 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
             val hair = BooleanArray(w * h); hair[start] = true
             val todo = ArrayDeque<Int>(); todo.add(start)
             var x0 = w; var x1 = -1; var y1 = -1
+            var sumX = 0; var sumY = 0; var count = 0
             while (todo.isNotEmpty()) {
                 val p = todo.removeLast(); val x = p % w; val y = p / w
+                sumX += x; sumY += y; count++
                 if (x < x0) x0 = x; if (x > x1) x1 = x; if (y > y1) y1 = y
                 for (d in 0 until 4) {
                     val nx = x + NEAR_X[d]; val ny = y + NEAR_Y[d]
@@ -184,17 +187,161 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
             var face = -1
             scan@ for (y in start / w..minOf(h - 1, y1 + 4)) for (x in maxOf(0, x0 - 2)..minOf(w - 1, x1 + 3)) if (mask[y * w + x] in SKIN) { face = y; break@scan }
             val top = face - HAIR_ROWS
-            if (face < 0 || top <= start / w) return@Array anim.frames[f]
             val px = anim.frames[f].px.copyOf()
-            for (p in px.indices) {
+            val kind = mask.copyOf()
+            if (face >= 0 && top > start / w) for (p in px.indices) {
                 if (!hair[p]) continue
                 val x = p % w; val y = p / w
                 // Au-dessus de la coiffe : rien. Sa rangée du haut : seulement au-dessus de trois pixels de cheveux.
-                if (y < top || y == top && !(x > 0 && x < w - 1 && hair[p + w - 1] && hair[p + w] && hair[p + w + 1])) px[p] = 0
+                if (y < top || y == top && !(x > 0 && x < w - 1 && hair[p + w - 1] && hair[p + w] && hair[p + w + 1])) { px[p] = 0; kind[p] = 0 }
             }
+            lowerPauldron(px, kind, w, h, sumX / count, sumY / count, back)
+            // Un point de liseré resté seul contre les cheveux, là où passait l'épaulière : il devient cheveu.
+            for (p in px.indices) if (kind[p] == TRIM && p % w < w - 1 && kind[p + 1] in HAIR && (p < w || px[p - w] == 0)) { px[p] = px[p + 1]; kind[p] = kind[p + 1] }
             PxSprite(w, h, px)
         }
         return PxAnim(frames, anim.ax, anim.ay, anim.restW, anim.restH, anim.base)
+    }
+
+    /**
+     * L'épaulière du chevalier, dans le pack aussi grosse que sa tête et posée à sa hauteur : elle descend de
+     * [PAULDRON_DOWN] pixels et perd [PAULDRON_CUT] rangée. [px] est l'image à retoucher, [kind] la même dans les
+     * couleurs du fichier (retouchée de pair) ; ([headX], [headY]) est le milieu de la chevelure. L'épaulière est
+     * la tache d'or clair la plus proche de la tête, avec son ombre ; chacune de ses colonnes glisse vers le bas
+     * avec le liseré de cape qui la coiffe. [back] > 0 (la course, où elle mordait sur la tête) : elle recule en
+     * plus jusqu'à laisser [back] pixels entre elle et le visage, et l'arrière de la tête reparaît.
+     */
+    private fun lowerPauldron(px: IntArray, kind: IntArray, w: Int, h: Int, headX: Int, headY: Int, back: Int) {
+        // La tache d'or la plus proche de la tête (les autres sont les gants, l'épée, les bottes).
+        val seen = BooleanArray(w * h)
+        var best: IntArray? = null; var bestD = PAULDRON_NEAR + 1
+        val todo = ArrayDeque<Int>()
+        for (s in kind.indices) {
+            if (kind[s] != GOLD || seen[s]) continue
+            val blob = ArrayList<Int>(); seen[s] = true; todo.add(s)
+            var sx = 0; var sy = 0
+            while (todo.isNotEmpty()) {
+                val p = todo.removeLast(); blob.add(p); sx += p % w; sy += p / w
+                for (d in 0 until 4) {
+                    val nx = p % w + NEAR_X[d]; val ny = p / w + NEAR_Y[d]
+                    if (nx !in 0 until w || ny !in 0 until h) continue
+                    val q = ny * w + nx
+                    if (!seen[q] && kind[q] == GOLD) { seen[q] = true; todo.add(q) }
+                }
+            }
+            if (blob.size < 6) continue
+            val d = kotlin.math.abs(sx / blob.size - headX) + kotlin.math.abs(sy / blob.size - headY)
+            if (d < bestD) { bestD = d; best = blob.toIntArray() }
+        }
+        val gold = best ?: return
+        // Avec son ombre, sans s'éloigner de la tache : plus bas, le même or sombre est le bras.
+        var bx0 = w; var bx1 = -1; var by0 = h; var by1 = -1
+        for (p in gold) { val x = p % w; val y = p / w; if (x < bx0) bx0 = x; if (x > bx1) bx1 = x; if (y < by0) by0 = y; if (y > by1) by1 = y }
+        bx0 -= 1; bx1 += 2; by0 -= 2; by1 += 2
+        val part = BooleanArray(w * h)
+        part[gold[0]] = true; todo.add(gold[0])
+        var x0 = w; var x1 = -1
+        while (todo.isNotEmpty()) {
+            val p = todo.removeLast(); val x = p % w; val y = p / w
+            if (x < x0) x0 = x; if (x > x1) x1 = x
+            for (d in 0 until 4) {
+                val nx = x + NEAR_X[d]; val ny = y + NEAR_Y[d]
+                if (nx !in maxOf(0, bx0)..minOf(w - 1, bx1) || ny !in maxOf(0, by0)..minOf(h - 1, by1)) continue
+                val q = ny * w + nx
+                if (!part[q] && (kind[q] == GOLD || kind[q] == SHADE)) { part[q] = true; todo.add(q) }
+            }
+        }
+        val oldPx = px.copyOf(); val oldKind = kind.copyOf()
+        var edge = false
+        val now = BooleanArray(w * h)
+        for (x in x0..x1) {
+            var t = -1; var b = -1
+            for (y in 0 until h) if (part[y * w + x]) { if (t < 0) t = y; b = y }
+            if (t < 0) continue
+            // Le liseré de cape posé sur la colonne descend avec elle.
+            var t0 = t
+            while (t0 > 0 && oldKind[(t0 - 1) * w + x] == TRIM) t0--
+            val above = if (t0 > 0) (t0 - 1) * w + x else -1
+            val open = above < 0 || oldPx[above] == 0
+            if (x == x0) edge = open
+            val lead = t - t0
+            val cut = minOf(PAULDRON_CUT, maxOf(0, b - t))
+            for (y in t0..minOf(h - 1, b + PAULDRON_DOWN)) {
+                var k = y - t0 - PAULDRON_DOWN - cut
+                // La rangée retirée est la première de l'épaulière, juste sous le liseré.
+                val from = when {
+                    k >= lead -> t0 + k + cut
+                    k >= 0 -> t0 + k
+                    else -> -1
+                }
+                val p = y * w + x
+                now[p] = false
+                if (from >= 0) { px[p] = oldPx[from * w + x]; kind[p] = oldKind[from * w + x]; now[p] = lead <= 2 || part[from * w + x]; continue }
+                // La place libérée : ce qu'il y avait au-dessus, sinon la cape si elle passe là, sinon le vide.
+                k = when {
+                    !open -> above
+                    x0 > 0 && y > 0 && oldPx[y * w + x0 - 1] != 0 && oldPx[(y - 1) * w + x0 - 1] != 0 && x1 < w - 1 && oldPx[y * w + x1 + 1] != 0 -> y * w + x0 - 1
+                    else -> -1
+                }
+                px[p] = if (k < 0) 0 else oldPx[k]; kind[p] = if (k < 0) 0 else oldKind[k]
+            }
+        }
+        if (back > 0) {
+            // Le visage, autour de la tête, et le bord droit de l'épaulière.
+            var faceLeft = w; var faceTop = h; var right = -1
+            for (y in maxOf(0, headY - 6)..minOf(h - 1, headY + 8)) for (x in maxOf(0, headX - 7)..minOf(w - 1, headX + 7)) if (kind[y * w + x] in SKIN) {
+                if (x < faceLeft) faceLeft = x; if (y < faceTop) faceTop = y
+            }
+            for (p in now.indices) if (now[p] && p % w > right) right = p % w
+            val shift = if (faceLeft == w) 0 else (back - (faceLeft - right)).coerceIn(0, 4)
+            val hairAt = kind.indexOf(HAIR_LIGHT); val shadeAt = kind.indexOf(HAIR_DARK); val capeAt = kind.indexOf(CAPE_DARK)
+            val hairPx = intArrayOf(if (hairAt < 0) 0 else px[hairAt], if (shadeAt < 0) 0 else px[shadeAt])
+            if (shift > 0) {
+                val rowPx = IntArray(w); val rowKind = IntArray(w)
+                for (y in 0 until h) {
+                    var a = -1; var b = -1
+                    for (x in 0 until w) if (now[y * w + x]) { if (a < 0) a = x; b = x }
+                    if (a < 0) continue
+                    // Un pixel de liseré la suit, pour qu'elle garde son bord.
+                    if (a > 0 && kind[y * w + a - 1] == TRIM) a--
+                    System.arraycopy(px, y * w, rowPx, 0, w); System.arraycopy(kind, y * w, rowKind, 0, w)
+                    // Derrière elle : les cheveux à hauteur du crâne, sinon ce qui la touchait à droite (cou, écharpe, cape).
+                    val next = if (b + 1 < w) b + 1 else -1
+                    // L'arrière du crâne : trois pixels de cheveux à hauteur du front, puis deux, puis un à la nuque.
+                    val skull = if (hairAt < 0 || next < 0 || rowPx[next] == 0) 0 else when (y - faceTop) { -1, 0 -> 3; 1 -> 2; 2 -> 1; else -> 0 }
+                    // Le reste est de la cape, dans son ton sombre : celle que l'épaulière recouvrait.
+                    val cape = when {
+                        capeAt >= 0 -> capeAt
+                        a > 0 && rowPx[a - 1] != 0 -> y * w + a - 1
+                        next >= 0 -> y * w + next
+                        else -> -1
+                    }
+                    val capePx = if (cape < 0) 0 else if (cape == capeAt) px[cape] else rowPx[cape - y * w]
+                    val capeKind = if (cape < 0) 0 else if (cape == capeAt) kind[cape] else rowKind[cape - y * w]
+                    for (x in maxOf(0, a - shift)..b) {
+                        val p = y * w + x
+                        when {
+                            x + shift <= b -> { px[p] = rowPx[x + shift]; kind[p] = rowKind[x + shift] }
+                            b - x < skull -> { val from = if (b - x == skull - 1 && skull > 1 && shadeAt >= 0) shadeAt else hairAt; px[p] = hairPx[if (from == shadeAt) 1 else 0]; kind[p] = if (from == shadeAt) HAIR_DARK else HAIR_LIGHT }
+                            else -> { px[p] = capePx; kind[p] = capeKind }
+                        }
+                    }
+                }
+                x0 = maxOf(0, x0 - shift)
+            }
+        }
+        if (!edge) return
+        // L'épaulière faisait le bord de la silhouette : à sa gauche, le liseré qui montait vers elle redescend
+        // lui aussi, sinon il reste en bourrelet.
+        var top0 = 0
+        while (top0 < h && px[top0 * w + x0] == 0) top0++
+        for (k in 1..3) {
+            val x = x0 - k
+            if (x < 0) break
+            var y = 0
+            while (y < h && px[y * w + x] == 0) y++
+            while (y < minOf(h, top0 + k - 1) && kind[y * w + x] == TRIM) { px[y * w + x] = 0; kind[y * w + x] = 0; y++ }
+        }
     }
 
     /** Ce qui habille le héros, en un seul nombre : son armure (modèle, rareté) et la couleur de son casque. */
@@ -224,7 +371,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
             val helmColor = art.helmColor(state)
             if (helmColor != 0) PxColor.hsv(helmColor) { helm = it.copyOf() }
             val recolor: ((Int) -> Int)? = if (signature == 0L) null else { color ->
-                PxColor.hsv(color) {
+                // Le visage ne change jamais : sa peau a la teinte de l'or, l'armure la repeignait avec le métal.
+                if (color in SKIN) color else PxColor.hsv(color) {
                     val h = it[0]; val s = it[1]; val v = it[2]
                     val top = helm
                     if (cape != null && (h > .9f || h < .035f) && s > .45f) { it[0] = cape[0]; it[1] = s * cape[1]; it[2] *= cape[2] }
@@ -233,10 +381,10 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
                     else if (top != null && s < .3f && v > .5f && h in .04f..0.14f) { it[0] = top[0]; it[1] = top[1]; it[2] = maxOf(top[2], .55f) * v / .96f }
                 }
             }
-            fun anim(name: String): PxAnim =
-                art.trimmed(if (recolor == null) art.pack.anim(name) else art.pack.fresh(name, recolor), art.pack.raw(name))
+            fun anim(name: String, back: Int = 0): PxAnim =
+                art.trimmed(if (recolor == null) art.pack.anim(name) else art.pack.fresh(name, recolor), art.pack.raw(name), back)
             idle = anim("knight_idle")
-            run = anim("knight_run")
+            run = anim("knight_run", PAULDRON_BACK)
             slash = anim("knight_slash")
             hurt = anim("knight_hurt")
         }
@@ -279,7 +427,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
      * costaud, fragile), puis le boss des étages 1 à 50 et celui des étages 51 à 100. [path] : la couleur du
      * chemin, son ombre et son liseré, quand le décor du pack n'a pas de sol.
      */
-    class WorldLook(val foes: Array<Cast>, val ore: String, val layers: Array<Layer>, val props: Array<Prop> = emptyArray(),
+    class WorldLook(val foes: Array<Cast>, val layers: Array<Layer>, val props: Array<Prop> = emptyArray(),
                     val path: IntArray? = null, val weather: Int = NONE, val cycle: Boolean = false)
 
     companion object {
@@ -289,6 +437,21 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
 
         /** La hauteur de la coiffe du héros : tant de rangées de cheveux au-dessus de son visage. */
         private const val HAIR_ROWS = 3
+        /** L'épaulière du héros : de combien elle descend, combien de rangées elle perd, à quelle distance de la tête on la cherche. */
+        private const val PAULDRON_DOWN = 2
+        private const val PAULDRON_CUT = 1
+        private const val PAULDRON_NEAR = 16
+        /** Dans `pack_sprites.txt`, l'or clair et l'or sombre de l'armure du chevalier, et le rouge vif de sa cape. */
+        private const val GOLD = 0xFFFFCB68.toInt()
+        private const val SHADE = 0xFFA96C25.toInt()
+        private const val TRIM = 0xFFCB0D3F.toInt()
+        /** Le ton clair de ses cheveux. */
+        private const val HAIR_LIGHT = 0xFFF5D8B9.toInt()
+        private const val HAIR_DARK = 0xFFA79685.toInt()
+        /** Le ton sombre de sa cape. */
+        private const val CAPE_DARK = 0xFF6E1138.toInt()
+        /** En course, l'écart gardé entre l'épaulière et le visage. */
+        private const val PAULDRON_BACK = 5
         /** Dans `pack_sprites.txt`, les deux tons des cheveux du chevalier et les deux de sa peau. */
         private val HAIR = setOf(0xFFF5D8B9.toInt(), 0xFFA79685.toInt())
         private val SKIN = setOf(0xFFCD9152.toInt(), 0xFFFFC88D.toInt())
@@ -319,7 +482,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         /** Les mondes, dans l'ordre de RpgWorld : Prairie, Forêt, Grotte, Désert, Glace, Volcan. */
         val WORLDS = arrayOf(
             WorldLook(arrayOf(Cast("snake", flip = true), Cast("bird", flip = true, lift = 30, fps = 10f), Cast("froggy", fps = 9f),
-                Cast("shroom", flip = true, fps = 8f), Cast("lancer", fps = 5f), Cast("toad", flip = true, fps = 5f)), "lava",
+                Cast("shroom", flip = true, fps = 8f), Cast("lancer", fps = 5f), Cast("toad", flip = true, fps = 5f)),
                 arrayOf(Layer("w0_back", .04f), Layer("w0_forest", .18f), Layer("w0_grass", 1f)),
                 // Du plus loin au plus près : un hameau (trois couleurs de toit) et son feu de camp, plus loin que les arbres ;
                 // puis les arbres et les pins ; enfin des buissons et des barrières devant l'herbe.
@@ -332,10 +495,10 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
                     Prop(arrayOf("prop_tuft", "prop_fence", "prop_tuft"), 900, intArrayOf(90, 410, 700), 1f, 3, 0, lift = 8)),
                 cycle = true),
             WorldLook(arrayOf(Cast("wolf", flip = true, fps = 9f), Cast("crow", lift = 32, fps = 5f), Cast("merman", fps = 3f),
-                Cast("shroom", flip = true, fps = 8f, tint = shift(.78f, 1.1f, .9f)), Cast("treant", lift = -11, fps = 5f), Cast("ogre", fps = 5f)), "stone",
+                Cast("shroom", flip = true, fps = 8f, tint = shift(.78f, 1.1f, .9f)), Cast("treant", lift = -11, fps = 5f), Cast("ogre", fps = 5f)),
                 arrayOf(Layer("w1_back", .12f), Layer("w1_middle", .35f), Layer("w1_front", 1f))),
             WorldLook(arrayOf(Cast("reaper", flip = true, fps = 7f), Cast("wisp", flip = true, lift = 24), Cast("ghost", lift = 4),
-                Cast("lizard", flip = true, fps = 8f, tint = shift(-.3f, .9f, 1.1f)), Cast("skull", lift = 6, fps = 5f), Cast("jumper", fps = 5f)), "white",
+                Cast("lizard", flip = true, fps = 8f, tint = shift(-.3f, .9f, 1.1f)), Cast("skull", lift = 6, fps = 5f), Cast("jumper", fps = 5f)),
                 arrayOf(Layer("w2_back", .1f), Layer("w2_arch", .22f), Layer("w2_walls", .4f), Layer("w2_floor", 1f)),
                 arrayOf(Prop(arrayOf("w2_crystal1", "w2_crystal2"), 570, intArrayOf(60, 250, 440), 1f, 4, 40),
                     // Des bougies de toutes les couleurs, posées au sol : elles éclairent autour d'elles.
@@ -343,16 +506,16 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
                         intArrayOf(150, 330, 520, 640, 790), 1f, 4, 20, fps = 7f, lift = 10, glow = rgb(255, 170, 60)))),
             WorldLook(arrayOf(Cast("bug", fps = 8f), Cast("crow", lift = 32, fps = 5f, tint = shift(.45f, .6f, 1.5f)),
                 Cast("snake", flip = true, tint = shift(-.28f, 1.1f, 1.1f)), Cast("reaper", flip = true, fps = 7f, tint = shift(.12f, .8f, 1.2f)),
-                Cast("mummy", lift = -4, fps = 5f), Cast("beast", tint = paint(.11f, .75f, 1.15f, .05f))), "sun",
+                Cast("mummy", lift = -4, fps = 5f), Cast("beast", tint = paint(.11f, .75f, 1.15f, .05f))),
                 arrayOf(Layer("w3_back", 0f), Layer("w3_clouds", .03f, 2f), Layer("w3_far", .08f), Layer("w3_canyon", .2f), Layer("w3_front", .6f)),
                 path = intArrayOf(rgb(214, 150, 96), rgb(150, 86, 70), rgb(244, 196, 130))),
             WorldLook(arrayOf(Cast("wolf", flip = true, fps = 9f, tint = shift(0f, .3f, 1.25f)), Cast("bird_white", flip = true, lift = 30, fps = 10f),
                 Cast("ghost", lift = 4, tint = shift(0f, .7f, 1.6f)), Cast("wisp", flip = true, lift = 24, tint = shift(-.3f)),
-                Cast("ogre_bare", fps = 5f, tint = paint(.58f, .45f, .95f, .06f)), Cast("nightmare", lift = -9, fps = 5f)), "ice",
+                Cast("ogre_bare", fps = 5f, tint = paint(.58f, .45f, .95f, .06f)), Cast("nightmare", lift = -9, fps = 5f)),
                 arrayOf(Layer("w4_back", 0f), Layer("w4_far", .05f), Layer("w4_mid", .1f), Layer("w4_firs", .3f), Layer("w4_near", .6f)),
                 path = intArrayOf(rgb(214, 228, 244), rgb(150, 176, 214), rgb(244, 248, 255)), weather = SNOW),
             WorldLook(arrayOf(Cast("hound", fps = 10f), Cast("imp", lift = 28, fps = 8f), Cast("merman", fps = 3f, tint = paint(.03f, 1.3f, 1.15f)),
-                Cast("skull", lift = 6, fps = 5f, tint = shift(-.05f, 1.6f, 1f)), Cast("beast"), Cast("dragon")), "void",
+                Cast("skull", lift = 6, fps = 5f, tint = shift(-.05f, 1.6f, 1f)), Cast("beast"), Cast("dragon")),
                 arrayOf(Layer("w5_back", .15f), Layer("w5_rocks", .45f), Layer("w5_lava", .8f, 6f)),
                 path = intArrayOf(rgb(58, 34, 48), rgb(30, 18, 30), rgb(120, 60, 50)), weather = EMBERS),
         )

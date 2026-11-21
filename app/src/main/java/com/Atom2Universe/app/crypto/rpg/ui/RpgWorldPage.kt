@@ -140,8 +140,6 @@ internal class RpgWorldPage(private val ui: RpgUi, private val engine: RpgEngine
             setPadding(px(8f), 0, px(6f), 0)
         }, LinearLayout.LayoutParams(0, wrap, 1f))
         if (open) {
-            caption.addView(RpgPixelView(activity, art.ore(world)), LinearLayout.LayoutParams(px(18f), px(18f)))
-            caption.addView(ui.label(13f, palette.text, bold = true).apply { text = ui.format.short(s.ores[world]); setPadding(px(4f), 0, 0, 0) })
             if (!here) tile.setOnClickListener {
                 if (engine.travel(world)) onChanged()
                 close()

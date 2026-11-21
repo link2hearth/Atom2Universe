@@ -92,9 +92,10 @@ class RpgBandTest {
         // Toucher un emplacement ouvre la pièce portée : Améliorer la fait monter d'un niveau.
         val slot = engine.state.equipped.filterNotNull().first().slot
         tiles().first { it.contentDescription == slotNames[slot.ordinal] }.performClick()
-        val before = engine.state.equipped.filterNotNull().sumOf { it.forge }
+        val before = engine.state.forges.sum()
         button(R.string.rpg_upgrade)!!.performClick()
-        assertEquals(before + 1, engine.state.equipped.filterNotNull().sumOf { it.forge })
+        assertEquals(before + 1, engine.state.forges.sum())
+        assertEquals("c'est cet emplacement qui est forgé", 1, engine.state.forges[slot.ordinal])
         // Le sac ne montre plus que les pièces de cet emplacement ; le toucher à nouveau les remontre toutes.
         assertEquals(slotNames.size + engine.state.bag.count { it.slot == slot }, tiles().size)
         tiles().first { it.contentDescription == slotNames[slot.ordinal] }.performClick()
@@ -143,7 +144,7 @@ class RpgBandTest {
         engine.travel(1)
 
         // La taverne, sous la carte : recruter le compagnon de la Prairie, puis un familier qui grandit seul.
-        engine.state.gold = 1e9; engine.state.ores[1] = 100; engine.state.ores[0] = 100
+        engine.state.gold = 1e9; engine.state.food = 100
         engine.state.pets[0] = 1
         band.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 1180f, 190f, 0))
         val tavern = ShadowDialog.getLatestDialog()

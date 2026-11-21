@@ -42,14 +42,18 @@ internal class RpgTile(context: Context, private val ui: RpgUi) : View(context) 
     private val tick = Path()
     private var bitmap: Bitmap? = null
     private var item: RpgItem? = null
+    private var forge = 0
     private var better = false
     private var chosen = false
     private var picked = false
 
-    /** [chosen] : la case ouverte (cadre d'accent) ; [picked] : cochée pendant une sélection de plusieurs pièces. */
-    fun bind(item: RpgItem?, better: Boolean, chosen: Boolean, picked: Boolean = false) {
+    /**
+     * [chosen] : la case ouverte (cadre d'accent) ; [picked] : cochée pendant une sélection de plusieurs pièces ;
+     * [forge] : le niveau de forge de l'emplacement, pour une case de l'équipement.
+     */
+    fun bind(item: RpgItem?, better: Boolean, chosen: Boolean, picked: Boolean = false, forge: Int = 0) {
         bitmap = item?.let { ui.bitmap(ui.art.icon(it)) }
-        this.item = item; this.better = better; this.chosen = chosen; this.picked = picked
+        this.item = item; this.forge = forge; this.better = better; this.chosen = chosen; this.picked = picked
         isSelected = chosen || picked
         invalidate()
     }
@@ -88,9 +92,9 @@ internal class RpgTile(context: Context, private val ui: RpgUi) : View(context) 
             tick.rewind(); tick.moveTo(cx - r * .5f, cy); tick.lineTo(cx - r * .12f, cy + r * .4f); tick.lineTo(cx + r * .5f, cy - r * .35f)
             canvas.drawPath(tick, paint)
             paint.style = Paint.Style.FILL
-        } else if (it.forge > 0) {
+        } else if (forge > 0) {
             paint.color = palette.text; paint.textAlign = Paint.Align.RIGHT
-            canvas.drawText(context.getString(R.string.rpg_item_forge, it.forge), width - 6f * dp, paint.textSize + 4f * dp, paint)
+            canvas.drawText(context.getString(R.string.rpg_item_forge, forge), width - 6f * dp, paint.textSize + 4f * dp, paint)
         }
         paint.color = palette.secondary; paint.textAlign = Paint.Align.LEFT
         canvas.drawText(it.level.toString(), 6f * dp, height - 6f * dp, paint)
@@ -261,10 +265,10 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     // ── Contenu ───────────────────────────────────────────────────────────────────────────────
 
-    private fun itemName(item: RpgItem): String {
-        val name = if (item.book) bookNames[item.model] else names[item.slot.ordinal][item.model]
-        return if (item.forge > 0) activity.getString(R.string.rpg_item_title, name, item.forge) else name
-    }
+    private fun itemName(item: RpgItem): String = if (item.book) bookNames[item.model] else names[item.slot.ordinal][item.model]
+
+    /** La forge de l'emplacement où va cette pièce : elle vaut pour la pièce portée comme pour celles du sac. */
+    private fun forgeOf(item: RpgItem): Int = engine.state.forges[item.slot.ordinal]
 
     private fun decimal(v: Double, digits: Int = 1): String = String.format(Locale.getDefault(), "%.${digits}f", v)
     private fun percent(fraction: Double): String = activity.getString(R.string.rpg_percent, decimal(fraction * 100.0))
@@ -323,7 +327,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             val on = focus == slot
             val cell = ui.column().apply { gravity = Gravity.CENTER_HORIZONTAL }
             cell.addView(RpgTile(activity, ui).apply {
-                bind(item, false, on)
+                bind(item, false, on, forge = s.forges[slot.ordinal])
                 contentDescription = slots[slot.ordinal]
                 setOnClickListener {
                     focus = if (on) null else slot
@@ -348,7 +352,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         shownItems = when {
             // Un emplacement touché : ses pièces, la plus utile d'abord.
             slot != null -> s.bag.filter { it.slot == slot }.sortedByDescending { engine.powerWith(it) }
-            prefs.getInt(KEY_SORT, 0) == 1 -> s.bag.sortedWith(compareBy<RpgItem> { it.slot.ordinal }.thenByDescending { it.base() })
+            prefs.getInt(KEY_SORT, 0) == 1 -> s.bag.sortedWith(compareBy<RpgItem> { it.slot.ordinal }.thenByDescending { it.base() / it.slot.base })
             prefs.getInt(KEY_SORT, 0) == 2 -> s.bag.sortedWith(compareByDescending<RpgItem> { it.level }.thenByDescending { it.rarity.ordinal })
             else -> s.bag.sortedWith(compareByDescending<RpgItem> { it.rarity.ordinal }.thenByDescending { it.level })
         }
@@ -387,24 +391,31 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         if (position >= 0) list.post { if (position < adapter.itemCount) list.smoothScrollToPosition(position) }
     }
 
-    /** L'image d'une pièce, son nom à la couleur de sa rareté, puis [subtitle]. */
-    private fun title(item: RpgItem, subtitle: String, size: Float): LinearLayout {
+    /** L'image d'une pièce, son nom à la couleur de sa rareté (avec la forge de l'emplacement si [forged]), puis [subtitle]. */
+    private fun title(item: RpgItem, subtitle: String, size: Float, forged: Boolean = false): LinearLayout {
+        val forge = if (forged) forgeOf(item) else 0
         val row = ui.row()
         row.addView(RpgPixelView(activity, art.icon(item)), LinearLayout.LayoutParams(px(size), px(size)))
         val words = ui.column().apply { setPadding(px(8f), 0, 0, 0) }
-        words.addView(ui.label(if (size >= 40f) 16f else 14f, rarityInk(item), bold = true).apply { text = itemName(item) })
+        words.addView(ui.label(if (size >= 40f) 16f else 14f, rarityInk(item), bold = true).apply {
+            text = if (forge > 0) activity.getString(R.string.rpg_item_title, itemName(item), forge) else itemName(item)
+        })
         words.addView(ui.label(12f, palette.secondary).apply { text = subtitle })
         row.addView(words, LinearLayout.LayoutParams(0, wrap, 1f))
         return row
     }
 
-    /** Ce que vaut une pièce : sa stat, ses bonus (chacun avec sa refonte si [reroll]) et son pouvoir. */
+    /**
+     * Ce que vaut une pièce : sa stat (forge de l'emplacement comprise : deux pièces se comparent à forge égale),
+     * ses bonus (chacun avec sa refonte si [reroll]) et son pouvoir.
+     */
     private fun describe(item: RpgItem, against: RpgItem?, reroll: Boolean): LinearLayout {
         val box = ui.column()
-        val base = item.base()
+        val forge = forgeOf(item)
+        val base = item.base(forge)
         val line = ui.row().apply { setPadding(0, px(2f), 0, 0) }
         line.addView(ui.label(14f, palette.text, bold = true).apply { text = activity.getString(R.string.rpg_stat_line, statNames[item.slot.stat.ordinal], format.short(base)) })
-        val delta = if (against != null) base - against.base() else 0.0
+        val delta = if (against != null) base - against.base(forge) else 0.0
         if (delta != 0.0) line.addView(ui.label(14f, if (delta > 0) palette.success else palette.error, bold = true).apply {
             text = activity.getString(if (delta > 0) R.string.rpg_delta_up else R.string.rpg_delta_down, format.short(kotlin.math.abs(delta)))
             setPadding(px(8f), 0, 0, 0)
@@ -476,7 +487,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     /**
      * La fiche d'une pièce. Du sac : elle et celle du héros dans deux cadres côte à côte, puis ce que l'échange
-     * changerait. Portée : ses bonus avec leur refonte. Puis la forge et les actions.
+     * changerait. Portée : ses bonus avec leur refonte, puis la forge de son emplacement. Enfin les actions.
      */
     private fun card(item: RpgItem, inBag: Boolean): View {
         val s = engine.state
@@ -497,16 +508,18 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             box.addView(both)
         } else {
             box.addView(title(item, activity.getString(R.string.rpg_join3, rarities[item.rarity.ordinal],
-                activity.getString(R.string.rpg_item_level, item.level), if (item.book) bookWord else slots[item.slot.ordinal]), 40f))
+                activity.getString(R.string.rpg_item_level, item.level), if (item.book) bookWord else slots[item.slot.ordinal]), 40f, forged = true))
             box.addView(describe(item, null, reroll = !inBag), LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
         }
         if (inBag) changes(item)?.let { box.addView(it) }
 
-        // La forge : ce que coûte le niveau suivant, sa chance de réussir, et son bouton au bout de la même ligne
-        // (sur un téléphone la ligne serait trop longue : le bouton y rejoint les autres actions).
-        val canForge = item.forge < item.rarity.forgeMax
-        val upgrade = if (!canForge) null else ui.button(activity.getString(R.string.rpg_upgrade), main = !inBag, enabled = engine.canUpgrade(item), pad = 14f) {
-            when (engine.upgrade(item)) {
+        // La forge de l'emplacement, sur la pièce portée : ce que coûte le niveau suivant, sa chance de réussir, et
+        // son bouton au bout de la même ligne (sur un téléphone la ligne serait trop longue : le bouton y rejoint
+        // les autres actions).
+        val forge = forgeOf(item)
+        val canForge = !inBag
+        val upgrade = if (!canForge) null else ui.button(activity.getString(R.string.rpg_upgrade), main = true, enabled = engine.canUpgrade(item.slot), pad = 14f) {
+            when (engine.upgrade(item.slot)) {
                 RpgEngine.Forge.SUCCESS -> { changed(); pulse(1.06f) }
                 RpgEngine.Forge.FAILED -> { changed(); shake() }
                 RpgEngine.Forge.REFUSED -> Unit
@@ -514,10 +527,10 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         }
         if (upgrade != null) {
             val cost = ui.row(Gravity.CENTER_VERTICAL or Gravity.END).apply { setPadding(0, px(6f), 0, 0) }
-            ui.price(cost, art.sprite("coin"), format.short(RpgRules.upgradeGold(item)), s.gold >= RpgRules.upgradeGold(item))
-            ui.price(cost, art.ore(item.world), RpgRules.upgradeOre(item).toString(), s.ores[item.world] >= RpgRules.upgradeOre(item))
-            if (RpgRules.upgradeDust(item) > 0) ui.price(cost, art.sprite("dust"), RpgRules.upgradeDust(item).toString(), s.dust >= RpgRules.upgradeDust(item))
-            val chance = RpgRules.upgradeChance(item)
+            ui.price(cost, art.sprite("coin"), format.short(RpgRules.forgeGold(forge)), s.gold >= RpgRules.forgeGold(forge))
+            ui.price(cost, art.ore(), format.short(RpgRules.forgeOre(forge)), s.ore >= RpgRules.forgeOre(forge))
+            if (RpgRules.forgeDust(forge) > 0) ui.price(cost, art.sprite("dust"), format.short(RpgRules.forgeDust(forge)), s.dust >= RpgRules.forgeDust(forge))
+            val chance = RpgRules.forgeChance(forge, s.pities[item.slot.ordinal])
             if (chance < 100) cost.addView(ui.label(13f, palette.secondary, bold = true).apply { text = activity.getString(R.string.rpg_chance, chance); setPadding(px(12f), 0, 0, 0) })
             if (ui.wide) ui.add(cost, upgrade, 12f)
             box.addView(cost)

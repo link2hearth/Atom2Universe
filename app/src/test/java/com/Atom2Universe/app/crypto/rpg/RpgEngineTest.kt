@@ -35,7 +35,7 @@ class RpgEngineTest {
                 for (item in s.bag.toList()) engine.dismantle(item)
                 var again = true
                 while (again) {
-                    val target = s.equipped.filterNotNull().filter { engine.canUpgrade(it) }.minByOrNull { RpgRules.upgradeGold(it) }
+                    val target = RpgSlot.ALL.filter { engine.canUpgrade(it) }.minByOrNull { s.forges[it.ordinal] }
                     again = target != null && engine.upgrade(target) != RpgEngine.Forge.REFUSED
                 }
             }
@@ -43,30 +43,61 @@ class RpgEngineTest {
     }
 
     @Test
-    fun `la forge ne casse jamais une piece et la garantie finit par passer`() {
+    fun `la forge d'un emplacement ne casse rien et la garantie finit par passer`() {
         val state = RpgState()
         val engine = RpgEngine(state)
         val sword = RpgRules.rollItem(state, 10, false, 0.0, RpgSlot.WEAPON, RpgRarity.MYTHIC)
         state.bag.add(sword)
         assertTrue(engine.equip(sword))
         var attempts = 0; var fails = 0
-        while (sword.forge < sword.rarity.forgeMax && attempts < 400) {
-            state.gold = 1e30; state.ore = 100_000; state.dust = 100_000
-            val before = sword.forge
-            when (engine.upgrade(sword)) {
-                RpgEngine.Forge.SUCCESS -> assertEquals(before + 1, sword.forge)
-                RpgEngine.Forge.FAILED -> { fails++; assertEquals(before, sword.forge) }
+        val k = RpgSlot.WEAPON.ordinal
+        while (state.forges[k] < 20 && attempts < 400) {
+            state.gold = 1e30; state.ore = 1_000_000; state.dust = 1_000_000
+            val before = state.forges[k]
+            when (engine.upgrade(RpgSlot.WEAPON)) {
+                RpgEngine.Forge.SUCCESS -> assertEquals(before + 1, state.forges[k])
+                RpgEngine.Forge.FAILED -> { fails++; assertEquals(before, state.forges[k]) }
                 RpgEngine.Forge.REFUSED -> throw AssertionError("refusé avec des ressources illimitées")
             }
             assertSame(sword, state.equippedIn(RpgSlot.WEAPON))
             attempts++
         }
-        assertEquals(sword.rarity.forgeMax, sword.forge)
+        assertEquals("la forge n'a pas de plafond", 20, state.forges[k])
         assertTrue("des échecs doivent arriver au-delà de +5", fails > 0)
         // Garantie : après assez d'échecs la chance atteint 100 %.
-        val probe = RpgItem(99, RpgSlot.WEAPON, RpgRarity.MYTHIC, 1, 0, IntArray(0), DoubleArray(0), forge = 14, pity = 90)
-        assertEquals(100, RpgRules.upgradeChance(probe))
-        assertEquals(RpgEngine.Forge.REFUSED, engine.upgrade(sword))
+        assertEquals(100, RpgRules.forgeChance(14, 90))
+        assertEquals("seul l'emplacement forgé a bougé", 20, state.forges.sum())
+        // Chaque niveau coûte plus que le précédent, mais de moins en moins vite : ça ne s'arrête jamais.
+        for (f in 0 until 60) assertTrue(RpgRules.forgeOre(f + 1) > RpgRules.forgeOre(f) && RpgRules.forgeGold(f + 1) > RpgRules.forgeGold(f))
+        assertTrue(RpgRules.forgeOre(40).toDouble() / RpgRules.forgeOre(39) < RpgRules.forgeOre(5).toDouble() / RpgRules.forgeOre(4))
+    }
+
+    @Test
+    fun `la forge reste a l'emplacement et deux pieces se comparent a forge egale`() {
+        val state = RpgState()
+        val engine = RpgEngine(state)
+        val old = RpgRules.rollItem(state, 10, false, 0.0, RpgSlot.WEAPON, RpgRarity.COMMON)
+        state.bag.add(old)
+        assertTrue(engine.equip(old))
+        state.gold = 1e30; state.ore = 1_000_000; state.dust = 100_000
+        repeat(5) { assertEquals(RpgEngine.Forge.SUCCESS, engine.upgrade(RpgSlot.WEAPON)) }
+        // Une épée à peine meilleure : la forge de l'ancienne ne la cache plus.
+        val better = RpgRules.rollItem(state, 12, false, 0.0, RpgSlot.WEAPON, RpgRarity.COMMON)
+        val worse = RpgRules.rollItem(state, 8, false, 0.0, RpgSlot.WEAPON, RpgRarity.COMMON)
+        state.bag.add(better); state.bag.add(worse)
+        assertTrue("meilleure à forge égale", engine.isBetter(better))
+        assertTrue(!engine.isBetter(worse))
+        val before = engine.stats.attack
+        assertEquals(1, engine.equipBest())
+        assertSame(better, state.equippedIn(RpgSlot.WEAPON))
+        assertEquals("la forge n'a pas bougé", 5, state.forges[RpgSlot.WEAPON.ordinal])
+        assertTrue("le héros frappe plus fort, forge gardée", engine.stats.attack > before)
+        assertEquals("rien d'autre de meilleur dans le sac", 0, engine.equipBest())
+        // Un emplacement vide ne se forge pas ; démonter ne rend que le minerai de la rareté.
+        assertEquals(RpgEngine.Forge.REFUSED, engine.upgrade(RpgSlot.RING))
+        val ore = state.ore
+        assertTrue(engine.dismantle(old))
+        assertEquals(ore + RpgRarity.COMMON.ore, state.ore)
     }
 
     @Test
@@ -75,11 +106,12 @@ class RpgEngineTest {
         val engine = RpgEngine(state)
         val helm = RpgRules.rollItem(state, 5, false, 0.0, RpgSlot.HELMET, RpgRarity.RARE)
         state.bag.add(helm)
+        assertTrue(engine.equip(helm))
         state.gold = 1.0; state.ore = 50
-        assertEquals(RpgEngine.Forge.REFUSED, engine.upgrade(helm))
+        assertEquals(RpgEngine.Forge.REFUSED, engine.upgrade(RpgSlot.HELMET))
         assertEquals(1.0, state.gold, 0.0)
         assertEquals(50, state.ore)
-        assertEquals(0, helm.forge)
+        assertEquals(0, state.forges[RpgSlot.HELMET.ordinal])
     }
 
     @Test
@@ -255,16 +287,8 @@ class RpgEngineTest {
         arm(engine, RpgWorld.GATE + 10)
         s.autoDismantle = -1
         play(engine, 240, manage = false)
-        assertTrue("du minerai de Forêt est tombé", s.ores[1] > 0)
-        assertTrue("le butin de Forêt porte son monde et sa profondeur", s.bag.any { it.world == 1 && it.level > RpgWorld.STEP })
-
-        // Une pièce de Forêt se forge avec le minerai de Forêt, pas avec celui de la Prairie.
-        val piece = s.bag.first { it.world == 1 }
-        s.gold = 1e30; s.ores[0] = 1000; s.ores[1] = 0
-        assertEquals(RpgEngine.Forge.REFUSED, engine.upgrade(piece))
-        s.ores[1] = 1000
-        assertEquals(RpgEngine.Forge.SUCCESS, engine.upgrade(piece))
-        assertEquals(1000, s.ores[0])
+        assertTrue("le minerai et les vivres tombent dans tous les mondes", s.ore > 0 && s.food > 0)
+        assertTrue("le butin de Forêt porte sa profondeur", s.bag.any { it.level > RpgWorld.STEP })
 
         assertTrue(engine.travel(0))
         assertEquals("la Prairie a gardé son étage", prairieFloor, s.floor)
@@ -295,8 +319,8 @@ class RpgEngineTest {
     fun `trois pieces semblables fusionnent en une de la rarete au-dessus`() {
         val engine = RpgEngine(RpgState())
         val s = engine.state
-        fun piece(level: Int, slot: RpgSlot, rarity: RpgRarity, world: Int = 0) = RpgRules.rollItem(s, level, false, 0.0, slot, rarity, world)
-        val strong = piece(12, RpgSlot.HELMET, RpgRarity.RARE, world = 1)
+        fun piece(level: Int, slot: RpgSlot, rarity: RpgRarity) = RpgRules.rollItem(s, level, false, 0.0, slot, rarity)
+        val strong = piece(12, RpgSlot.HELMET, RpgRarity.RARE)
         val chosen = piece(5, RpgSlot.HELMET, RpgRarity.RARE)
         val third = piece(8, RpgSlot.HELMET, RpgRarity.RARE)
         val other = piece(30, RpgSlot.BOOTS, RpgRarity.RARE)
@@ -307,8 +331,7 @@ class RpgEngineTest {
         val made = engine.fuse(chosen)!!
         assertEquals(RpgRarity.EPIC, made.rarity)
         assertEquals(RpgSlot.HELMET, made.slot)
-        assertEquals("niveau et monde de la meilleure des trois", 12, made.level)
-        assertEquals(1, made.world)
+        assertEquals("niveau de la meilleure des trois", 12, made.level)
         assertEquals("la nouvelle pièce prend la place de celle choisie, les deux autres disparaissent", listOf(made, other), s.bag)
         assertEquals(100 - RpgRules.fuseDust(RpgRarity.RARE), s.dust)
 
@@ -373,8 +396,10 @@ class RpgEngineTest {
         s.gold = 1e60
         assertEquals("un compagnon par monde", RpgWorld.ALL.size, RpgAlly.ALL.size)
         for (a in RpgAlly.ALL) assertEquals(a.ordinal, a.world)
-        assertTrue("il faut le minerai de la Prairie", !engine.canRecruit(RpgAlly.SQUIRE))
-        s.ores.fill(1000)
+        assertTrue("il faut des vivres", !engine.canRecruit(RpgAlly.SQUIRE))
+        s.ore = 1000
+        assertTrue("le minerai ne nourrit personne", !engine.canRecruit(RpgAlly.SQUIRE))
+        s.food = 1000
         assertTrue("pas d'archère tant que la Forêt est fermée", !engine.canRecruit(RpgAlly.ARCHER))
         val alone = engine.teamDps()
         assertTrue(engine.recruit(RpgAlly.SQUIRE))
@@ -510,10 +535,10 @@ class RpgEngineTest {
         assertEquals(1, engine.claim(RpgFeat.LEVEL))
         assertEquals("le palier 30 n'est pas atteint", -1, engine.claim(RpgFeat.LEVEL))
         assertEquals(2, state.feats[RpgFeat.LEVEL.ordinal])
-        // Rareté et forge comptent ce que le héros porte déjà.
-        state.bag.clear(); state.equipped.fill(null); state.bestRarity = 0; state.bestForge = 0
-        val ring = RpgRules.rollItem(state, 9, true, 0.0, RpgSlot.RING, RpgRarity.EPIC).also { it.forge = 6 }
-        state.bag.add(ring)
+        // La rareté compte ce que le héros possède déjà, la forge l'emplacement le plus forgé.
+        state.bag.clear(); state.equipped.fill(null); state.bestRarity = 0; state.forges.fill(0)
+        val ring = RpgRules.rollItem(state, 9, true, 0.0, RpgSlot.RING, RpgRarity.EPIC)
+        state.bag.add(ring); state.forges[RpgSlot.RING.ordinal] = 6
         assertEquals(RpgRarity.EPIC.ordinal.toLong(), engine.featValue(RpgFeat.RARITY))
         assertEquals(6L, engine.featValue(RpgFeat.FORGE))
         // Un succès terminé n'a plus rien à donner.

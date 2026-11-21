@@ -154,15 +154,15 @@ internal class RpgUi(val activity: Activity) {
         into.addView(button, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = px(gap) })
     }
 
-    /** Le détail des ressources, sur une ligne : l'or, la poussière, puis le minerai du monde en cours et ceux qu'il a en réserve. */
+    /** Le détail des ressources, sur une ligne : l'or, le minerai, la poussière, les vivres. */
     fun fillResources(into: LinearLayout, s: com.Atom2Universe.app.crypto.rpg.engine.RpgState) {
         into.removeAllViews()
         fun resource(icon: PxSprite, value: String) {
             into.addView(RpgPixelView(activity, icon), LinearLayout.LayoutParams(px(20f), px(20f)))
             into.addView(label(14f, palette.text, bold = true).apply { text = value; setPadding(px(4f), 0, px(12f), 0) })
         }
-        resource(art.sprite("coin"), format.short(s.gold)); resource(art.sprite("dust"), format.short(s.dust))
-        for (w in s.ores.indices) if (w == s.world || s.ores[w] > 0) resource(art.ore(w), format.short(s.ores[w]))
+        resource(art.sprite("coin"), format.short(s.gold)); resource(art.ore(), format.short(s.ore))
+        resource(art.sprite("dust"), format.short(s.dust)); resource(art.food(), format.short(s.food))
     }
 
     /** Un prix : l'image de la ressource puis le montant, en rouge s'il en manque. */
@@ -173,7 +173,7 @@ internal class RpgUi(val activity: Activity) {
 
     /** Ce qui change le détail des ressources : si c'est pareil qu'avant, inutile de le redessiner. */
     fun resourceKey(s: com.Atom2Universe.app.crypto.rpg.engine.RpgState): String =
-        "${s.gold.toLong()}|${s.dust}|${s.world}|${s.ores.joinToString(",")}"
+        "${s.gold.toLong()}|${s.dust}|${s.ore}|${s.food}"
 
     companion object {
         /** Côté d'une pastille et hauteur d'un onglet, avant l'agrandissement de la tablette. */

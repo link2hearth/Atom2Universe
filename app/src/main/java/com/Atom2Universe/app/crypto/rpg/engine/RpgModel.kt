@@ -18,17 +18,17 @@ enum class RpgSlot(val stat: RpgStat, val base: Double, val extra: Int = 0) {
 }
 
 /**
- * [mult] : stat de base ; [bonuses] : nombre de bonus secondaires ; [forgeMax] : dernier niveau de forge.
- * Le butin ne gagne qu'un demi pour cent par étage : une Légendaire garde des dizaines d'étages d'avance sur
+ * [mult] : stat de base ; [bonuses] : nombre de bonus secondaires ; [ore], [dust] : ce que rend la pièce démontée.
+ * Le butin gagne moins d'un demi pour cent par étage : une Légendaire garde des dizaines d'étages d'avance sur
  * une Commune, elle se garde longtemps.
  */
-enum class RpgRarity(val mult: Double, val bonuses: Int, val forgeMax: Int, val ore: Int, val dust: Int) {
-    COMMON(1.0, 0, 5, 1, 1),
-    UNCOMMON(1.1, 1, 7, 2, 2),
-    RARE(1.2, 2, 9, 4, 4),
-    EPIC(1.32, 3, 11, 7, 8),
-    LEGENDARY(1.46, 3, 13, 12, 16),
-    MYTHIC(1.62, 4, 15, 20, 32);
+enum class RpgRarity(val mult: Double, val bonuses: Int, val ore: Int, val dust: Int) {
+    COMMON(1.0, 0, 1, 1),
+    UNCOMMON(1.1, 1, 2, 2),
+    RARE(1.2, 2, 4, 4),
+    EPIC(1.32, 3, 7, 8),
+    LEGENDARY(1.46, 3, 12, 16),
+    MYTHIC(1.62, 4, 20, 32);
 
     companion object { val ALL = entries.toTypedArray() }
 }
@@ -80,7 +80,7 @@ enum class RpgPower(val value: Double) {
 }
 
 /**
- * Les mondes où le héros peut partir. Chacun garde son étage, a son minerai, ses monstres, son décor, son
+ * Les mondes où le héros peut partir. Chacun garde son étage, a ses monstres, son décor, son
  * compagnon et son familier. Le boss de l'étage [GATE] d'un monde ouvre le suivant, qui commence là où le
  * précédent en est à son étage [STEP] : ses premiers étages sont une promenade, puis le mur revient.
  *
@@ -127,7 +127,7 @@ enum class RpgFoe(val hp: Double, val atk: Double, val interval: Float, val boss
 /**
  * Les compagnons, recrutés à la taverne : un par monde, dans l'ordre de [RpgWorld]. Tous ceux qu'on a recrutés
  * se battent derrière le héros et ne tombent jamais : les monstres ne visent que lui. [world] : le monde qu'il
- * faut avoir ouvert pour le recruter (on le paie avec son minerai) ; [interval] : secondes entre deux actions ;
+ * faut avoir ouvert pour le recruter ; [interval] : secondes entre deux actions ;
  * [power] : part de l'attaque du héros par coup, ou de sa vie par soin ; [melee] : il frappe au contact.
  */
 enum class RpgAlly(val world: Int, val interval: Float, val power: Double, val heals: Boolean = false, val melee: Boolean = false) {
@@ -157,7 +157,10 @@ enum class RpgPet(val stat: RpgStat, val base: Double, val step: Double) {
     companion object { val ALL = entries.toTypedArray() }
 }
 
-/** Une pièce d'équipement. Tout ce qui la décrit est tiré une fois, à sa chute. */
+/**
+ * Une pièce d'équipement. Tout ce qui la décrit est tiré une fois, à sa chute. La forge n'est pas à elle : elle
+ * appartient à l'emplacement ([RpgState.forges]) et reste quand le héros change de pièce.
+ */
 class RpgItem(
     val id: Long,
     val slot: RpgSlot,
@@ -168,11 +171,6 @@ class RpgItem(
     val model: Int,
     val bonusStats: IntArray,
     val bonusValues: DoubleArray,
-    var forge: Int = 0,
-    /** Garantie de forge : points de pourcentage gagnés par les échecs passés. */
-    var pity: Int = 0,
-    /** Monde où elle est tombée : c'est son minerai qu'il faut pour l'améliorer. */
-    val world: Int = 0,
     /** Son pouvoir (numéro dans [RpgPower]), ou -1 : seules les Légendaires et les Mythiques en ont un. */
     val power: Int = -1,
     /** Nombre de refontes déjà faites : chacune coûte plus cher que la précédente. */
@@ -187,8 +185,8 @@ class RpgItem(
     /** Force de son pouvoir : 1 pour une Légendaire, 1,5 pour une Mythique. */
     fun powerStrength(): Double = if (power < 0) 0.0 else if (rarity == RpgRarity.MYTHIC) 1.5 else 1.0
 
-    /** Sa stat de base, forge comprise. */
-    fun base(): Double = RpgRules.itemBase(slot, level) * rarity.mult * (1.0 + RpgRules.FORGE_STEP * forge)
+    /** Sa stat de base, dans un emplacement forgé au niveau [forge]. */
+    fun base(forge: Int = 0): Double = RpgRules.itemBase(slot, level) * rarity.mult * (1.0 + RpgRules.FORGE_STEP * forge)
 
     fun bonus(stat: RpgStat): Double {
         var total = 0.0
@@ -224,7 +222,7 @@ class RpgStats {
 /**
  * Les succès : chacun suit un chiffre de la partie ([RpgEngine.featValue]) et a plusieurs paliers, [goals].
  * Un palier atteint se réclame une fois ; ce qu'il rapporte (des neutrinos du clicker) est fixé hors du moteur.
- * [RARITY] compte en raretés (2 : Rare … 5 : Mythique), [FORGE] en niveaux de forge.
+ * [RARITY] compte en raretés (2 : Rare … 5 : Mythique), [FORGE] en niveaux de forge de l'emplacement le plus forgé.
  */
 enum class RpgFeat(vararg val goals: Int) {
     FLOOR(10, 25, 50, 75, 100, 125, 150, 200),
@@ -250,15 +248,19 @@ class RpgState {
     val xps = DoubleArray(RpgWorld.ALL.size)
     /** Le niveau du héros : tout ce qu'il a appris, tous mondes confondus. */
     val level: Int get() = 1 + levels.sum()
-    /** Le monde où le héros se bat. Étage, vague et minerai ci-dessous sont ceux de ce monde. */
+    /** Le minerai, qui tombe dans tous les mondes : il forge les emplacements. Les vivres : ils paient les compagnons. */
+    var ore = 0
+    var food = 0
+    /** Niveau de forge de chaque emplacement, et sa garantie : points de pourcentage gagnés par les échecs passés. */
+    val forges = IntArray(RpgSlot.ALL.size)
+    val pities = IntArray(RpgSlot.ALL.size)
+    /** Le monde où le héros se bat. Étage et vague ci-dessous sont ceux de ce monde. */
     var world = 0
     val floors = IntArray(RpgWorld.ALL.size) { 1 }
     val waves = IntArray(RpgWorld.ALL.size) { 1 }
     val maxFloors = IntArray(RpgWorld.ALL.size) { 1 }
     val pushings = BooleanArray(RpgWorld.ALL.size) { true }
     val farms = IntArray(RpgWorld.ALL.size)
-    /** Un minerai par monde. */
-    val ores = IntArray(RpgWorld.ALL.size)
 
     var floor: Int get() = floors[world]; set(v) { floors[world] = v }
     var wave: Int get() = waves[world]; set(v) { waves[world] = v }
@@ -266,7 +268,6 @@ class RpgState {
     /** Faux après une défaite : le héros tourne sur les vagues ordinaires avant de retenter le boss. */
     var pushing: Boolean get() = pushings[world]; set(v) { pushings[world] = v }
     var farmWaves: Int get() = farms[world]; set(v) { farms[world] = v }
-    var ore: Int get() = ores[world]; set(v) { ores[world] = v }
     /** Niveau et expérience du monde en cours. */
     var worldLevel: Int get() = levels[world]; set(v) { levels[world] = v }
     var xp: Double get() = xps[world]; set(v) { xps[world] = v }
@@ -288,10 +289,9 @@ class RpgState {
     /** Rareté jusqu'à laquelle le butin est démonté tout seul ; -1 : jamais. */
     var autoDismantle = -1
     var kills = 0L
-    /** Pour les succès : boss battus, fusions faites, plus haut niveau de forge et plus belle rareté obtenus. */
+    /** Pour les succès : boss battus, fusions faites et plus belle rareté obtenue. */
     var bossKills = 0L
     var fusions = 0
-    var bestForge = 0
     var bestRarity = 0
     /** Paliers déjà réclamés de chaque succès, dans l'ordre de [RpgFeat]. */
     val feats = IntArray(RpgFeat.ALL.size)
