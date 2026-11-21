@@ -152,6 +152,51 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         }
     }
 
+    /**
+     * L'animation [anim] du chevalier, recoiffé. Dans le pack sa chevelure monte en une haute mèche pointée vers
+     * l'avant ; ici elle est ramenée à une coiffe basse et ronde : [HAIR_ROWS] rangées au-dessus du visage, la
+     * plus haute rognée d'un pixel de chaque côté. [raw] est la même animation dans les couleurs du fichier : on
+     * y retrouve, image par image, les cheveux (la touffe claire la plus haute) et le visage qui les touche.
+     * Une image où le visage ne se voit pas (tête baissée) reste telle quelle.
+     */
+    private fun trimmed(anim: PxAnim, raw: PxAnim): PxAnim {
+        val w = anim.w; val h = anim.h
+        val frames = Array(anim.frames.size) { f ->
+            val mask = raw.frames[f].px
+            // Les cheveux : les pixels de leur couleur reliés au plus haut d'entre eux (le reste, de la même
+            // couleur, est la traînée de l'épée).
+            val start = mask.indexOfFirst { it in HAIR }
+            if (start < 0) return@Array anim.frames[f]
+            val hair = BooleanArray(w * h); hair[start] = true
+            val todo = ArrayDeque<Int>(); todo.add(start)
+            var x0 = w; var x1 = -1; var y1 = -1
+            while (todo.isNotEmpty()) {
+                val p = todo.removeLast(); val x = p % w; val y = p / w
+                if (x < x0) x0 = x; if (x > x1) x1 = x; if (y > y1) y1 = y
+                for (d in 0 until 4) {
+                    val nx = x + NEAR_X[d]; val ny = y + NEAR_Y[d]
+                    if (nx !in 0 until w || ny !in 0 until h) continue
+                    val q = ny * w + nx
+                    if (!hair[q] && mask[q] in HAIR) { hair[q] = true; todo.add(q) }
+                }
+            }
+            // Le haut du visage : la première rangée de peau sous les cheveux ou juste devant.
+            var face = -1
+            scan@ for (y in start / w..minOf(h - 1, y1 + 4)) for (x in maxOf(0, x0 - 2)..minOf(w - 1, x1 + 3)) if (mask[y * w + x] in SKIN) { face = y; break@scan }
+            val top = face - HAIR_ROWS
+            if (face < 0 || top <= start / w) return@Array anim.frames[f]
+            val px = anim.frames[f].px.copyOf()
+            for (p in px.indices) {
+                if (!hair[p]) continue
+                val x = p % w; val y = p / w
+                // Au-dessus de la coiffe : rien. Sa rangée du haut : seulement au-dessus de trois pixels de cheveux.
+                if (y < top || y == top && !(x > 0 && x < w - 1 && hair[p + w - 1] && hair[p + w] && hair[p + w + 1])) px[p] = 0
+            }
+            PxSprite(w, h, px)
+        }
+        return PxAnim(frames, anim.ax, anim.ay, anim.restW, anim.restH, anim.base)
+    }
+
     /** Ce qui habille le héros, en un seul nombre : son armure (modèle, rareté) et la couleur de son casque. */
     private fun outfit(state: RpgState): Long {
         val armor = state.equippedIn(RpgSlot.ARMOR)?.let { 1 + it.model * 8 + it.rarity.ordinal } ?: 0
@@ -160,8 +205,9 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
 
     /**
      * Le chevalier. Le pack n'en a qu'un : ce qu'il porte lui donne ses couleurs. L'armure fait le métal (selon
-     * son modèle) et la cape (selon sa rareté) ; le casque recouvre sa chevelure claire, de sa propre couleur.
-     * Sans armure il garde l'or et le rouge du dessin, sans casque ses cheveux.
+     * son modèle) et la cape (selon sa rareté) ; le casque recouvre sa chevelure, de sa propre couleur.
+     * Sans armure il garde l'or et le rouge du dessin, sans casque ses cheveux clairs. Dans tous les cas sa
+     * coiffure est celle de [trimmed], basse et ronde.
      */
     class HeroLook(private val art: RpgArt, state: RpgState) {
         private val signature = art.outfit(state)
@@ -187,7 +233,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
                     else if (top != null && s < .3f && v > .5f && h in .04f..0.14f) { it[0] = top[0]; it[1] = top[1]; it[2] = maxOf(top[2], .55f) * v / .96f }
                 }
             }
-            fun anim(name: String) = if (recolor == null) art.pack.anim(name) else art.pack.fresh(name, recolor)
+            fun anim(name: String): PxAnim =
+                art.trimmed(if (recolor == null) art.pack.anim(name) else art.pack.fresh(name, recolor), art.pack.raw(name))
             idle = anim("knight_idle")
             run = anim("knight_run")
             slash = anim("knight_slash")
@@ -239,6 +286,14 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         /** La planche d'icônes dessinée à la main et celles des packs, dans `assets/rpg/` : chaque groupe se lit comme une seule. */
         val SHEETS = listOf("sprites")
         val PACKS = listOf("pack_sprites", "pack_decor", "pack_items", "pack_academie")
+
+        /** La hauteur de la coiffe du héros : tant de rangées de cheveux au-dessus de son visage. */
+        private const val HAIR_ROWS = 3
+        /** Dans `pack_sprites.txt`, les deux tons des cheveux du chevalier et les deux de sa peau. */
+        private val HAIR = setOf(0xFFF5D8B9.toInt(), 0xFFA79685.toInt())
+        private val SKIN = setOf(0xFFCD9152.toInt(), 0xFFFFC88D.toInt())
+        private val NEAR_X = intArrayOf(1, -1, 0, 0)
+        private val NEAR_Y = intArrayOf(0, 0, 1, -1)
 
         const val NONE = 0
         const val SNOW = 1

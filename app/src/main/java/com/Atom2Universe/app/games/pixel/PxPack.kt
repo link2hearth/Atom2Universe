@@ -118,10 +118,13 @@ class PxPack(private val source: String) {
     /** Le dessin [name] repeint par [recolor], sans le garder : pour une variante qui change souvent (la tenue d'un héros). */
     fun fresh(name: String, recolor: ((Int) -> Int)?): PxAnim = decode(name, recolor)
 
+    /** Le dessin [name] dans les couleurs du fichier, sans [filter] : pour y reconnaître une partie à sa couleur. */
+    fun raw(name: String): PxAnim = cache.getOrPut("$name|raw") { decode(name, null, filtered = false) }
+
     /** La fin de la ligne qui commence en [from]. */
     private fun lineEnd(from: Int): Int = source.indexOf('\n', from).let { if (it < 0) source.length else it }
 
-    private fun decode(name: String, recolor: ((Int) -> Int)?): PxAnim {
+    private fun decode(name: String, recolor: ((Int) -> Int)?, filtered: Boolean = true): PxAnim {
         val at = index[name] ?: error("Dessin inconnu : $name")
         var end = lineEnd(at)
         val head = source.substring(at, end).trim().split(' ')
@@ -135,7 +138,7 @@ class PxPack(private val source: String) {
             if (hex.isEmpty()) continue
             var c = hex.toInt(16) or (0xFF shl 24)
             if (recolor != null) c = recolor(c)
-            filter?.let { c = it(c) }
+            if (filtered) filter?.let { c = it(c) }
             table[ALPHABET[k++].code] = c
         }
         pos = end + 1
