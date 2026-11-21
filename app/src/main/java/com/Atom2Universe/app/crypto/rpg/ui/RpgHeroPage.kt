@@ -293,14 +293,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             statsBox.addView(ui.label(13f, palette.text, strong).apply { text = figureText(i, now[i]); setPadding(0, 0, px(22f), 0) })
         }
 
-        resources.removeAllViews()
-        fun resource(icon: PxSprite, value: String) {
-            resources.addView(RpgPixelView(activity, icon), LinearLayout.LayoutParams(px(20f), px(20f)))
-            resources.addView(ui.label(14f, palette.text, bold = true).apply { text = value; setPadding(px(4f), 0, px(12f), 0) })
-        }
-        resource(art.sprite("coin"), format.short(s.gold)); resource(art.sprite("dust"), format.short(s.dust))
-        // Un minerai par monde : celui du monde en cours, et ceux qu'il a en réserve.
-        for (w in s.ores.indices) if (w == s.world || s.ores[w] > 0) resource(art.ore(w), format.short(s.ores[w]))
+        ui.fillResources(resources, s)
 
         card = null; pendingPulse = 0f; pendingShake = false
         buildSlots()

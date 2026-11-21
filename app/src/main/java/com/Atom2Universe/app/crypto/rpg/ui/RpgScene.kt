@@ -148,10 +148,20 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (report != null) { report = null; return 0 }
         // Les quatre boutons, en colonne le long du bord droit : la zone de toucher déborde un peu de leur image, pour le doigt.
         if (x >= w - BUTTONS && y < 1 + 4 * buttonStep()) return 1 + (y / buttonStep()).toInt().coerceIn(0, 3)
-        engine.tap()
-        tapSpark = .12f
+        // Le bouton invisible du coin haut gauche : la ligne des ressources passe de l'or seul au détail complet, et inversement.
+        if (x < SWITCH_W && y < SWITCH_H) { goldOnly = !goldOnly; return 0 }
+        helpTap()
         return 0
     }
+
+    /** Un coup de main au combat (un toucher n'importe où sur la page). */
+    fun helpTap() {
+        engine.tap()
+        tapSpark = .12f
+    }
+
+    /** La ligne des ressources en haut à gauche : l'or seul, ou le détail complet (le minerai de chaque monde, la poussière). */
+    var goldOnly = false
 
     fun frame(dt: Float) {
         time += dt
@@ -585,6 +595,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         const val MAP = 2
         const val TEAM = 3
         const val FEATS = 4
+        /** Le bouton invisible du coin haut gauche, en pixels du jeu. */
+        private const val SWITCH_W = 40
+        private const val SWITCH_H = 16
         /** Le jour entre deux voisins de la file (leurs dessins ont déjà une marge), et la place laissée derrière le héros pour sa cape. */
         private const val GAP = 0
         private const val BEHIND = 24

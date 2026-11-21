@@ -96,6 +96,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     var onOpenFeats: (() -> Unit)? = null
 
     init {
+        scene.goldOnly = MainClickerPreferences.isRpgGoldOnly(context)
         val radius = 10f * resources.displayMetrics.density
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, radius)
@@ -140,9 +141,13 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         val report = scene.report; val clock = scene.reportClock
         scene = RpgScene(RpgGame.art(context), PxFont.load(context.assets), engine, RpgGame.format(context))
         scene.report = report; scene.reportClock = clock
+        scene.goldOnly = MainClickerPreferences.isRpgGoldOnly(context)
         if (width > 0 && height > 0) { scene.resize((width + scale - 1) / scale, (height + scale - 1) / scale); scene.frame(0f) }
         invalidate()
     }
+
+    /** Un toucher ailleurs sur la page du clicker (la bande Aventure seule) : un coup de main au combat. */
+    fun helpTap() = scene.helpTap()
 
     /** Le sac ou l'équipement a changé dans la fiche. */
     fun refresh() { scene.refreshBag(); if (!running) { scene.frame(0f); invalidate() } }
@@ -177,11 +182,17 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = event.actionIndex
+                val before = scene.goldOnly
                 when (scene.tap(event.getX(i) / scale, event.getY(i) / scale)) {
                     RpgScene.BAG -> onOpenBag?.invoke()
                     RpgScene.MAP -> onOpenMap?.invoke()
                     RpgScene.TEAM -> onOpenTeam?.invoke()
                     RpgScene.FEATS -> onOpenFeats?.invoke()
+                }
+                // Le bouton invisible du coin haut gauche : on retient le choix.
+                if (scene.goldOnly != before) {
+                    MainClickerPreferences.setRpgGoldOnly(context, scene.goldOnly)
+                    if (!running) { scene.frame(0f); invalidate() }
                 }
             }
         }

@@ -926,6 +926,11 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         // Appelé seulement si aucune vue enfant n'a consommé l'event.
+        // L'Aventure seule (sans le clicker) : un toucher n'importe où sur la page donne un coup de main au combat.
+        if (clickerBannerView.visibility != View.VISIBLE && rpgBandView.visibility == View.VISIBLE &&
+            (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_POINTER_DOWN)) {
+            rpgBandView.helpTap()
+        }
         if (clickerBannerView.visibility == View.VISIBLE) {
             // Chaque nouveau doigt posé = 1 clic. On retourne true pour continuer
             // à recevoir ACTION_POINTER_DOWN (multi-touch).

@@ -81,6 +81,8 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
     override fun refresh() {
         list.removeAllViews()
         val s = engine.state
+        // En haut, le détail des ressources : ce qu'on peut dépenser ici.
+        list.addView(ui.row().also { ui.fillResources(it, s) })
         val allyNames = res.getStringArray(R.array.rpg_allies)
         val roles = res.getStringArray(R.array.rpg_ally_roles)
         section(activity.getString(R.string.rpg_join2, activity.getString(R.string.rpg_companions),
