@@ -12,6 +12,7 @@ object RpgCodec {
         line("floors", s.floors.joinToString(",")); line("waves", s.waves.joinToString(","))
         line("maxFloors", s.maxFloors.joinToString(",")); line("farms", s.farms.joinToString(","))
         line("pushings", s.pushings.joinToString(",") { if (it) "1" else "0" })
+        line("zombies", s.zombies.joinToString(",") { if (it) "1" else "0" })
         line("ore", s.ore); line("food", s.food)
         line("forges", s.forges.joinToString(",")); line("pities", s.pities.joinToString(","))
         line("forgesHer", s.forgesHer.joinToString(",")); line("pitiesHer", s.pitiesHer.joinToString(","))
@@ -57,6 +58,7 @@ object RpgCodec {
                 "floors" -> ints(v, s.floors, 1, Int.MAX_VALUE); "waves" -> ints(v, s.waves, 1, RpgRules.WAVES)
                 "maxFloors" -> ints(v, s.maxFloors, 1, Int.MAX_VALUE); "farms" -> ints(v, s.farms, 0, Int.MAX_VALUE)
                 "pushings" -> v.split(',').forEachIndexed { i, x -> if (i < s.pushings.size) s.pushings[i] = x == "1" }
+                "zombies" -> v.split(',').forEachIndexed { i, x -> if (i < s.zombies.size) s.zombies[i] = x == "1" }
                 "ore" -> s.ore = v.toInt().coerceAtLeast(0); "food" -> s.food = v.toInt().coerceAtLeast(0)
                 "forges" -> ints(v, s.forges, 0, Int.MAX_VALUE); "pities" -> ints(v, s.pities, 0, 100)
                 "forgesHer" -> ints(v, s.forgesHer, 0, Int.MAX_VALUE); "pitiesHer" -> ints(v, s.pitiesHer, 0, 100)

@@ -82,6 +82,9 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     View(context, attrs), Choreographer.FrameCallback {
 
     private val presenter = PxPresenter()
+    /** Les deux couches d'un monstre dessiné plus fin que la bande (voir [RpgScene.fine]). */
+    private val finePresenter = PxPresenter()
+    private val topPresenter = PxPresenter()
     val engine: RpgEngine = RpgGame.engine(context)
     private var scene = RpgScene(RpgGame.art(context), PxFont.load(context.assets), engine, RpgGame.format(context))
     private var scale = 4
@@ -175,6 +178,10 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     override fun onDraw(canvas: Canvas) {
         presenter.draw(canvas, scene.screen, 0, 0, scale.toFloat())
+        if (scene.layered) {
+            scene.fine?.let { finePresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
+            scene.top?.let { topPresenter.draw(canvas, it, 0, 0, scale.toFloat()) }
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -201,7 +208,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     override fun onDetachedFromWindow() {
         stop()
-        presenter.release()
+        presenter.release(); finePresenter.release(); topPresenter.release()
         super.onDetachedFromWindow()
     }
 

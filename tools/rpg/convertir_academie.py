@@ -13,14 +13,17 @@ import os
 import sys
 import numpy as np
 from scipy import ndimage
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter
 
 ACAD = sys.argv[1]
 BASIC = sys.argv[2]
 LEGACY = sys.argv[3] if len(sys.argv) > 3 else None
 sys.argv = [sys.argv[0], ACAD]  # convertir_pack lit argv[1] au chargement ; il n'en fait rien ici
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from convertir_pack import encode, recolor, OUT  # noqa: E402
+from convertir_pack import encode, recolor, strip, OUT  # noqa: E402
+
+# Combien de fois plus fins que la bande sont les zombies (voir fine).
+FINE = 2
 
 # nom, fichier dans le dossier Academie, hauteur voulue du personnage au repos (en lignes de la bande),
 # et (colonnes, lignes) quand la grille ne se devine pas (un dessin qui touche le bord de sa case)
@@ -154,13 +157,78 @@ def whiten_ribbons(frames):
 FIXES = {"z_redhair": whiten_ribbons}
 
 
+def palette_of(frames, n):
+    """Les n couleurs qui résument le mieux les pixels pleins de ces images."""
+    px = np.concatenate([np.array(f)[np.array(f)[:, :, 3] >= 200][:, :3] for f in frames])
+    q = Image.fromarray(px.reshape(1, -1, 3)).quantize(colors=n, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
+    return np.array(q.getpalette()[:3 * n], dtype=np.int32).reshape(-1, 3)
+
+
+def snap(im, pal):
+    """Chaque pixel plein prend la couleur la plus proche de la palette ; les autres deviennent vides."""
+    a = np.array(im)
+    m = a[:, :, 3] >= 128
+    px = a[m][:, :3].astype(np.int32)
+    d = ((px[:, None, :] - pal[None, :, :]) ** 2 * np.array([2, 4, 3])).sum(axis=2)
+    a[m, :3] = pal[d.argmin(axis=1)]
+    a[~m] = 0
+    a[m, 3] = 255
+    return Image.fromarray(a, "RGBA")
+
+
+def average(f, k):
+    """Réduit par moyenne, sans mêler le noir des pixels vides aux bords."""
+    w, h = max(1, round(f.width * k)), max(1, round(f.height * k))
+    color = Image.fromarray(np.clip(bleed(np.array(f)), 0, 255).astype(np.uint8), "RGB").resize((w, h), Image.BOX)
+    return color, f.getchannel("A").resize((w, h), Image.BOX)
+
+
+def fine(frames, target, colors=24, edge=.35):
+    """Les zombies : leurs planches sont trop détaillées pour tenir dans les pixels de la bande (réduits à 44 lignes,
+    ce n'est plus que de la bouillie). Ils sont donc gardés deux fois plus fins que le reste, et le jeu les dessine
+    sur une couche à part, en demi-pixels (RpgScene.fine). Réduction par moyenne, un peu de contraste, peu de
+    couleurs (les mêmes pour toutes les images), et le bord de la silhouette assombri pour qu'elle se détache."""
+    first = frames[0].getbbox()
+    k = FINE * target / (first[3] - first[1])
+    pal = palette_of(frames, colors)
+    out = []
+    for f in frames:
+        color, alpha = average(f, k)
+        color = color.filter(ImageFilter.UnsharpMask(radius=1.2, percent=70, threshold=2))
+        im = ImageEnhance.Contrast(color).enhance(1.12).convert("RGBA")
+        im.putalpha(alpha)
+        a = np.array(snap(im, pal))
+        m = a[:, :, 3] > 0
+        p = np.pad(m, 1)
+        rim = m & ~(p[:-2, 1:-1] & p[2:, 1:-1] & p[1:-1, :-2] & p[1:-1, 2:])
+        rgb = a[:, :, :3].astype(np.float32)
+        rgb[rim] = rgb[rim] * (1 - edge) + np.array([18, 16, 22]) * edge
+        a[:, :, :3] = rgb.astype(np.uint8)
+        out.append(Image.fromarray(a, "RGBA"))
+    return out
+
+
+def small(im, k, colors=14, tint=None):
+    """Un élément de décor réduit (au loin, le flou ne gêne pas) et, au besoin, assombri et bleui par la nuit."""
+    im = im.crop(im.getbbox())
+    color, alpha = average(im, k)
+    out = color.convert("RGBA")
+    out.putalpha(alpha)
+    out = snap(out, palette_of([im], colors))
+    if tint:
+        a = np.array(out).astype(np.float32)
+        a[:, :, :3] *= np.array(tint)
+        out = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA")
+    return out.crop(out.getbbox())
+
+
 def sprite(name, path, target, grid=None, frames=None):
     if frames is None:
         frames, cell = cells_of(path, grid)
         print("   %s : cases %dx%d, %d images" % (name, cell[0], cell[1], len(frames)))
         if name in FIXES:
             frames = FIXES[name](frames)
-    frames = quantize(shrink(frames, target))
+    frames = fine(frames, target) if name.startswith("z_") else quantize(shrink(frames, target))
     cw, ch = frames[0].size
     bb = [f.getbbox() for f in frames if f.getbbox()]
     box = (min(b[0] for b in bb), min(b[1] for b in bb), max(b[2] for b in bb), max(b[3] for b in bb))
@@ -212,7 +280,7 @@ def houses():
     return out
 
 
-def candles():
+def candles(prefix="prop_candle_", target=30):
     frames, _ = cells_of(os.path.join(ACAD, "torch candle camp fire/Candle.png"))
     out = []
     for tint, how in CANDLES:
@@ -220,7 +288,7 @@ def candles():
         if how:
             hue, sat, val = how
             fr = [recolor(f, lambda h, s, v: (hue, s * sat, min(1, v * val)) if s > .35 and (h < .06 or h > .9) else (h, s, v)) for f in frames]
-        out.append(sprite("prop_candle_" + tint, None, 30, frames=fr))
+        out.append(sprite(prefix + tint, None, target, frames=fr))
     return out
 
 
@@ -238,6 +306,111 @@ def legacy_props():
     return out
 
 
+# ---- Le cimetière de l'étage des zombies : la ville de nuit du pack Legacy, des ruines, des arbres morts, et des tombes
+# dessinées ici (aucun pack n'en a).
+DARK, STONE, LIGHT, MOSS, CUT = (48, 56, 70), (104, 116, 126), (160, 174, 172), (58, 96, 72), (66, 76, 90)
+TOMBS = ["cross", "stele", "arch", "obelisk", "celtic", "broken", "slab", "leaning"]
+
+
+def tomb(name):
+    """Une forme pleine, puis la lumière à gauche et en haut, l'ombre à droite et en bas, une gravure, de la mousse au pied."""
+    w, h = 20, 26
+    m = Image.new("L", (w, h), 0)
+    d = ImageDraw.Draw(m)
+    cut = []
+    if name == "cross":
+        d.rectangle((8, 3, 11, 23), fill=255)
+        d.rectangle((4, 8, 15, 11), fill=255)
+        d.rectangle((5, 23, 14, 25), fill=255)
+    elif name in ("stele", "leaning"):
+        d.ellipse((4, 6, 15, 17), fill=255)
+        d.rectangle((4, 12, 15, 25), fill=255)
+        d.rectangle((3, 24, 16, 25), fill=255)
+        cut = [(9, 11, 10, 16), (7, 13, 12, 13), (7, 19, 12, 19), (7, 21, 11, 21)]
+    elif name == "arch":
+        d.polygon([(4, 25), (4, 12), (9, 4), (10, 4), (15, 12), (15, 25)], fill=255)
+        cut = [(8, 12, 11, 12), (7, 15, 12, 15), (7, 18, 12, 18), (8, 21, 11, 21)]
+    elif name == "obelisk":
+        d.polygon([(7, 22), (8, 4), (9, 1), (10, 1), (11, 4), (12, 22)], fill=255)
+        d.rectangle((5, 22, 14, 23), fill=255)
+        d.rectangle((4, 24, 15, 25), fill=255)
+        cut = [(9, 8, 10, 8), (9, 11, 10, 11), (9, 14, 10, 14)]
+    elif name == "celtic":
+        d.rectangle((8, 2, 11, 23), fill=255)
+        d.rectangle((3, 7, 16, 10), fill=255)
+        d.ellipse((5, 4, 14, 13), outline=255, width=2)
+        d.rectangle((5, 23, 14, 25), fill=255)
+    elif name == "broken":
+        d.polygon([(4, 25), (4, 13), (8, 15), (11, 11), (15, 16), (15, 25)], fill=255)
+        d.rectangle((16, 23, 19, 25), fill=255)
+        d.rectangle((0, 24, 2, 25), fill=255)
+        cut = [(7, 19, 12, 19), (7, 22, 11, 22)]
+    elif name == "slab":
+        d.rectangle((1, 22, 18, 25), fill=255)
+        d.rectangle((2, 21, 17, 21), fill=255)
+        d.ellipse((6, 13, 13, 20), fill=255)
+        d.rectangle((6, 17, 13, 22), fill=255)
+        cut = [(9, 16, 10, 19), (8, 17, 11, 17)]
+    if name == "leaning":
+        m = m.rotate(-13, resample=Image.NEAREST, center=(10, 25))
+        cut = []
+    a = np.array(m) > 0
+    p = np.pad(a, 1)
+    out = np.zeros((h, w, 4), np.uint8)
+    out[a] = STONE + (255,)
+    out[a & (~p[1:-1, :-2] | ~p[:-2, 1:-1])] = LIGHT + (255,)
+    out[a & (~p[1:-1, 2:] | ~p[2:, 1:-1])] = DARK + (255,)
+    for x0, y0, x1, y1 in cut:
+        out[y0:y1 + 1, x0:x1 + 1] = CUT + (255,)
+    for x in range(w):
+        if a[h - 1, x] and (x * 7 + len(name)) % 3:
+            out[h - 1, x] = MOSS + (255,)
+            if a[h - 2, x] and x % 2:
+                out[h - 2, x] = MOSS + (255,)
+    im = Image.fromarray(out, "RGBA")
+    return im.crop(im.getbbox())
+
+
+def moon():
+    im = Image.new("RGBA", (19, 19))
+    d = ImageDraw.Draw(im)
+    d.ellipse((0, 0, 18, 18), fill=(74, 110, 108, 255))
+    d.ellipse((2, 2, 16, 16), fill=(214, 226, 190, 255))
+    for x, y, r in ((6, 7, 2), (11, 12, 1), (12, 6, 1)):
+        d.ellipse((x - r, y - r, x + r, y + r), fill=(170, 190, 160, 255))
+    return im
+
+
+def graveyard():
+    """Les bandes (textes) et les éléments posés (nom, image) du cimetière. Les bandes sont calées comme celles de convertir_pack."""
+    if not LEGACY:
+        return [], []
+    env = os.path.join(LEGACY, "Gothicvania", "Environments")
+
+    def img(*rel):
+        return Image.open(os.path.join(env, *rel)).convert("RGBA")
+    night = ("night-town-background-files", "layers")
+    town = img(*night, "night-town-background-town.png")
+    poles = img(*night, "night-town-background-far-buildings.png")
+    strips = [strip("g_sky", img(*night, "night-town-background-sky.png"), 110),
+              strip("g_clouds", img(*night, "night-town-background-clouds.png"), 30),
+              strip("g_mountains", img(*night, "night-town-background-mountains-lights.png"), 85, 22),
+              strip("g_forest", img(*night, "night-town-background-forest.png"), 5, 36)]
+    tiles = img("Gothic-Horror-Files", "PNG", "layers", "tiles.png")
+    arch = img("HauntedForest", "Layers", "back-tileset.png").crop((40, 16, 200, 160))
+    heads = img("HauntedForest", "Layers", "Props", "pillars.png")
+    haze, near = (.5, .62, .7), (.8, .86, .9)
+    props = [("g_town", town.crop(town.getbbox())), ("g_poles", poles.crop(poles.getbbox())),
+             ("g_tower", small(tiles.crop((785, 0, 1040, 176)), .4, tint=haze)),
+             ("g_crypt", small(arch, .32, tint=(.45, .6, .72))),
+             ("g_tree1", small(img("HauntedForest", "Layers", "Props", "tree.png"), .36, tint=haze)),
+             ("g_tree2", small(img("HauntedForest", "Layers", "Props", "tree-2.png"), .33, tint=(.42, .5, .6))),
+             ("g_head1", small(heads.crop((0, 0, 34, 48)), .5, tint=near)), ("g_head2", small(heads.crop((92, 0, 128, 48)), .5, tint=near)),
+             ("g_moon", moon())]
+    props += [("g_tomb%d" % i, tomb(n)) for i, n in enumerate(TOMBS)]
+    return strips, props
+
+
 def solid(name, im, target):
     k = target / im.height
     im = im.resize((max(1, round(im.width * k)), target), Image.LANCZOS)
@@ -253,8 +426,13 @@ if __name__ == "__main__":
     for name, rel, target, *grid in FOES + PROPS:
         parts.append(sprite(name, os.path.join(ACAD, rel), target, *grid))
     parts += candles()
+    parts += candles("g_candle_", 15)  # les mêmes, petites, entre les tombes du cimetière
     for name, im, target in houses() + legacy_props():
         parts.append(solid(name, im, target))
+    strips, props = graveyard()
+    parts += strips
+    for name, im in props:
+        parts.append(encode(name, [im], im.width // 2, im.height, im.width, im.height))
     text = HEAD + "\n".join(parts)
     with open(os.path.join(OUT, "pack_academie.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write(text)

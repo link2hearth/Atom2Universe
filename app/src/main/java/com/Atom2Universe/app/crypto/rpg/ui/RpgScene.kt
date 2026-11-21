@@ -47,6 +47,17 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private set
     private var w = 240
     private var h = 84
+    /**
+     * Deux couches de plus, posées sur [screen], quand le monstre est dessiné plus fin que la bande (les zombies) :
+     * [fine], [RpgArt.ZOMBIE_FINE] fois plus de pixels dans chaque sens, ne porte que lui ; [top], à la taille de la
+     * bande, porte ce qui passe devant lui (effets, nombres, compteurs). [layered] dit si elles servent à cette image.
+     */
+    var fine: PxScreen? = null
+        private set
+    var top: PxScreen? = null
+        private set
+    var layered = false
+        private set
     private var ground = 72
     private var heroX = 60
     /** Les deux héros, lui (0) et elle (1). Celui que le joueur a choisi se tient en [heroX], l'autre [PAIR] pixels derrière. */
@@ -214,9 +225,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val e = engine.events
         val fl = foeLook()
         // Les nombres partent du haut du monstre, mais jamais de sous la ligne des compteurs (un grand boss y monte).
-        val foeTop = maxOf(ground + 1 - fl.lift - fl.anim.restH, HUD + 24).toFloat()
-        val foeMid = fightX() + fl.anim.restW / 2f
-        val foeHeart = ground + 1 - fl.lift - fl.anim.restH / 2
+        val foeTop = maxOf(ground + 1 - fl.lift - fl.restH, HUD + 24).toFloat()
+        val foeMid = fightX() + fl.restW / 2f
+        val foeHeart = ground + 1 - fl.lift - fl.restH / 2
         for (i in 0 until e.count) when (e.kind[i]) {
             RpgEvents.HERO_HIT -> {
                 val jitter = ((i * 7 + (time * 60).toInt()) % 9 - 4).toFloat()
@@ -282,7 +293,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun foeNow(): RpgFoe =
         if (engine.phase == RpgEngine.Phase.WALK) RpgRules.foeAt(engine.state.floor, engine.state.wave) else engine.foe
 
-    private fun foeLook(): RpgArt.FoeLook = art.foe(engine.state.world, foeNow(), engine.state.floor)
+    private fun foeLook(): RpgArt.FoeLook = engine.state.let {
+        if (it.zombie) art.zombie(foeNow(), it.floor, it.wave) else art.foe(it.world, foeNow(), it.floor)
+    }
 
     /** Le bord gauche du monstre au combat. */
     private fun fightX(): Int = heroX + 24
@@ -299,11 +312,23 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
 
     private fun draw() {
         val s = screen
-        scenery.draw(s, engine.state.world, w, h, ground, scroll, time, engine.state.kills)
+        val zombie = engine.state.zombie
+        scenery.draw(s, engine.state.world, w, h, ground, scroll, time, engine.state.kills, if (zombie) RpgArt.GRAVEYARD else null)
         val phase = engine.phase
         // Le monstre.
         val fl = foeLook()
         val anim = fl.anim
+        // Un monstre dessiné plus fin que la bande a sa couche ; ce qui passe devant lui va alors sur une troisième.
+        layered = fl.fine > 1
+        var o = s
+        if (layered) {
+            val k = fl.fine
+            val f = fine?.takeIf { it.w == w * k } ?: PxScreen(w * k, h * k).also { fine = it }
+            val t = top?.takeIf { it.w == w } ?: PxScreen(w, h).also { top = it }
+            f.resize(h * k); t.resize(h)
+            f.clear(0); t.clear(0)
+            o = t
+        }
         var left = fightX().toFloat()
         var visible = true
         var flash = 0
@@ -324,18 +349,19 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val foot = ground + 1 - fl.lift - if (flying) (sin(time * 5f) * 2f).roundToInt() else 0
         if (visible) {
             val x = left.roundToInt()
-            if (!flying) s.shade(x + 2, ground + 1, anim.restW - 4, 2, PxPal.MAROON, 2)
-            anim.put(s, anim.at(time, fl.fps), x + anim.restW / 2, foot, flash)
+            if (!flying) s.shade(x + 2, ground + 1, fl.restW - 4, 2, PxPal.MAROON, 2)
+            if (layered) anim.put(fine!!, anim.at(time, fl.fps), (x + fl.restW / 2) * fl.fine, foot * fl.fine, flash)
+            else anim.put(s, anim.at(time, fl.fps), x + fl.restW / 2, foot, flash)
             // Sa vie : sous ses pieds, sur le chemin, à la même hauteur que celle du héros.
             if (phase == RpgEngine.Phase.FIGHT || phase == RpgEngine.Phase.DOWN)
-                bar(s, x + 1, ground + BAR, anim.restW - 2, (engine.foeHp / engine.foeMaxHp).toFloat(), PxPal.RED)
+                bar(s, x + 1, ground + BAR, fl.restW - 2, (engine.foeHp / engine.foeMaxHp).toFloat(), PxPal.RED)
             // Le temps qu'il reste pour en finir : un filet sous sa vie, toujours face à un boss, sinon seulement
             // quand le combat traîne. Il clignote en rouge sur la fin.
             val clock = engine.fightLeft()
             if (phase == RpgEngine.Phase.FIGHT && (engine.foe.boss || clock < .5f)) {
                 val late = clock < .25f
                 if (!late || (time * 8f).toInt() and 1 == 0)
-                    s.rect(x + 1, ground + BAR + 3, ((anim.restW - 2) * clock).roundToInt().coerceAtLeast(1), 1, if (late) PxPal.RED else PxPal.YELLOW)
+                    s.rect(x + 1, ground + BAR + 3, ((fl.restW - 2) * clock).roundToInt().coerceAtLeast(1), 1, if (late) PxPal.RED else PxPal.YELLOW)
             }
         }
         team(s, phase)
@@ -345,25 +371,25 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             val a = f.anim ?: continue
             if (f.t >= f.span) continue
             val sp = a.once(f.t / f.span)
-            if (f.foot) a.put(s, sp, f.x, f.y) else s.blit(sp, f.x - sp.w / 2, f.y - sp.h / 2)
+            if (f.foot) a.put(o, sp, f.x, f.y) else o.blit(sp, f.x - sp.w / 2, f.y - sp.h / 2)
         }
         for (f in fx) if (f.life > 0f) {
             val sp = f.sprite
-            if (sp != null) s.blitC(sp, f.x, f.y)
+            if (sp != null) o.blitC(sp, f.x, f.y)
             else if (f.life > f.span * .25f || (f.life * 30).toInt() and 1 == 0)
-                s.text(font, f.text, f.x.roundToInt(), f.y.roundToInt(), f.color, 1, f.scale, PxPal.BLACK)
+                o.text(font, f.text, f.x.roundToInt(), f.y.roundToInt(), f.color, 1, f.scale, PxPal.BLACK)
         }
-        hud(s)
-        if (flashLife > 0f && (flashLife * 8).toInt() and 1 == 0) { s.frame(0, 0, w, h, flashColor); s.frame(1, 1, w - 2, h - 2, flashColor) }
+        hud(o)
+        if (flashLife > 0f && (flashLife * 8).toInt() and 1 == 0) { o.frame(0, 0, w, h, flashColor); o.frame(1, 1, w - 2, h - 2, flashColor) }
         if (floorBanner > 0f) {
             val label = engine.state.floor.toString()
             val bw = font.width(label) * 2 + 22
             val x = w / 2 - bw / 2; val y = h / 2 - 12
-            s.rect(x - 2, y - 2, bw + 4, 20, PxPal.BLACK); s.rect(x - 1, y - 1, bw + 2, 18, PxPal.NAVY)
-            s.blit(art.sprite("stairs", 2), x + 1, y + 1)
-            s.text(font, label, x + 18, y + 1, PxPal.YELLOW, 0, 2, PxPal.BLACK)
+            o.rect(x - 2, y - 2, bw + 4, 20, PxPal.BLACK); o.rect(x - 1, y - 1, bw + 2, 18, PxPal.NAVY)
+            o.blit(art.sprite("stairs", 2), x + 1, y + 1)
+            o.text(font, label, x + 18, y + 1, PxPal.YELLOW, 0, 2, PxPal.BLACK)
         }
-        report?.let { summary(s, it) }
+        report?.let { summary(o, it) }
     }
 
     /** Toute l'équipe derrière le héros : les compagnons recrutés, puis les familiers trouvés. */
@@ -474,8 +500,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
 
     /**
      * En haut à gauche, la ligne des ressources : l'or, le minerai de chaque monde ouvert, la poussière. Elle
-     * s'allonge à chaque monde ouvert, et continue dessous si la place manque. En haut à droite, contre la colonne
-     * des boutons : l'étage en grands chiffres et les vagues jusqu'au boss. En bas à gauche, sur le chemin : le
+     * s'allonge à chaque monde ouvert, et continue dessous si la place manque. En haut, au milieu de la bande :
+     * l'étage en grands chiffres et les vagues jusqu'au boss. En bas à gauche, sur le chemin : le
      * niveau du héros et sa jauge d'expérience. Chaque compteur est cerné d'un large trait noir, sans plaque
      * derrière : le décor qui défile est tantôt clair, tantôt sombre.
      */
@@ -493,10 +519,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // La coupe clignote quand un palier est à prendre.
         button(3, art.sprite("trophy", 2), if (featNews && blink) PxPal.WHITE else 0)
         val edge = w - BUTTONS - 3
-        // À droite, contre la colonne : l'étage, puis les vagues jusqu'au boss.
+        // En haut, au milieu de la bande (jamais sous la colonne des boutons) : l'étage, puis les vagues jusqu'au boss.
         val stairs = art.sprite("stairs"); val skull = art.sprite("skull")
         val climb = stairs.w + 2 + bigWidth(st.floor) + 5 + (RpgRules.WAVES - 1) * 4 + 2 + skull.w
-        var x = edge - climb
+        val climbAt = minOf((w - climb) / 2, edge - climb)
+        var x = climbAt
         ink(s, stairs, x, TOP + 8 - stairs.h)
         x += stairs.w + 2
         big(s, st.floor, x, TOP - 1)
@@ -509,7 +536,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // Le boss, au bout : toujours affiché, sans clignoter. Il est grisé tant que le héros s'entraîne après une défaite.
         ink(s, skull, x + 2, TOP + (7 - skull.h) / 2, if (st.pushing) 0 else PxPal.GREY)
         // À gauche : l'or, le minerai, la poussière, les vivres. La première ligne s'arrête avant l'étage.
-        penX = LEFT; penY = TOP; penEnd = edge - climb - SPACE
+        penX = LEFT; penY = TOP; penEnd = climbAt - SPACE
         val coin = art.sprite("coin")
         val coinAt = resource(s, coin, format.short(st.gold), edge)
         // Or seul : le minerai qui vole va se ranger avec l'or (le détail complet est en haut du panneau).
@@ -670,6 +697,8 @@ class RpgBackdrop(private val art: RpgArt) {
     private companion object {
         /** Combien de monstres battus font avancer le décor d'une heure : 25 étages de 10 vagues, même en rebouclant le même (une journée = 100 étages). */
         const val KILLS_PER_HOUR = 250L
+        /** La couleur de la brume du cimetière. */
+        const val MIST_COLOR = 0xFF3F5C5E.toInt()
     }
 
     /**
@@ -678,8 +707,8 @@ class RpgBackdrop(private val art: RpgArt) {
      * donne l'heure : le jour, l'après-midi doré, le crépuscule, la nuit, par tranches de 25 étages (250 monstres). Le temps
      * passe donc en jouant, même en rebouclant le même étage.
      */
-    fun draw(s: PxScreen, world: Int, w: Int, h: Int, ground: Int, scroll: Float, time: Float, kills: Long = 0L) {
-        val look = RpgArt.WORLDS[world]
+    fun draw(s: PxScreen, world: Int, w: Int, h: Int, ground: Int, scroll: Float, time: Float, kills: Long = 0L, special: RpgArt.WorldLook? = null) {
+        val look = special ?: RpgArt.WORLDS[world]
         val tone = if (look.cycle) ((kills / KILLS_PER_HOUR) % 4).toInt() else 0
         // Les bandes ont été découpées pour un chemin de douze pixels sous le bord du sol.
         val bottom = ground + 12
@@ -711,6 +740,15 @@ class RpgBackdrop(private val art: RpgArt) {
                 val x = ((k * 37 + time * (6f + k % 3 * 5f) + scroll * .2f).toInt() % w + w) % w
                 val y = (k * 53 + (time * (12f + k % 5 * 4f)).toInt()) % ground
                 s.px(w - 1 - x, y, PxPal.WHITE)
+            }
+            // La brume du cimetière : des nappes tramées qui glissent au ras du sol.
+            RpgArt.MIST -> for (k in 0 until 5) {
+                val wide = 70 + k * 23 % 60
+                val x = ((k * 131 - scroll * .9f + time * (3f + k % 3 * 2f)).toInt() % (w + wide) + w + wide) % (w + wide) - wide
+                val y = ground - 9 + k * 3 % 7
+                s.shade(x + 10, y, wide - 30, 1, MIST_COLOR, 1)
+                s.shade(x, y + 1, wide, 2, MIST_COLOR, 2)
+                s.shade(x + 16, y + 3, wide - 24, 1, MIST_COLOR, 1)
             }
             RpgArt.EMBERS -> for (k in 0 until 18) {
                 val x = ((k * 41 - scroll * .3f + sin(time * 2f + k) * 3f).toInt() % w + w) % w

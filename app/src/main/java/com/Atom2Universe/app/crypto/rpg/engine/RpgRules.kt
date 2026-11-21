@@ -9,6 +9,9 @@ import kotlin.math.sqrt
 object RpgRules {
     /** Vagues par étage ; la dernière est le boss. */
     const val WAVES = 10
+    /** Chance qu'un nouvel étage soit un étage de zombies ; ses monstres lâchent [ZOMBIE_DROP] fois plus souvent une pièce, son chef une de plus. */
+    const val ZOMBIE_CHANCE = 0.05
+    const val ZOMBIE_DROP = 2.0
     const val MODELS = 5
 
     // De petits chiffres : les monstres ne gagnent que 2 % par étage (quelques millions de vie au bout du sixième

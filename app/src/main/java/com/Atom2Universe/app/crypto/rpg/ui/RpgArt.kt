@@ -83,7 +83,22 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     }
 
     /** Un monstre à l'écran : son animation (il regarde à gauche), la hauteur où il vole, sa cadence. */
-    class FoeLook(val anim: PxAnim, val lift: Int, val fps: Float)
+    class FoeLook(val anim: PxAnim, val lift: Int, val fps: Float, val fine: Int = 1) {
+        /** Sa taille au repos, en pixels de la bande ([fine] > 1 : son dessin est [fine] fois plus fin qu'elle). */
+        val restW: Int get() = anim.restW / fine
+        val restH: Int get() = anim.restH / fine
+    }
+
+    /**
+     * Le zombie de la vague [wave] d'un étage de zombies : neuf zombies différents, qui changent d'un étage à
+     * l'autre, puis leur chef au marteau. Leurs dessins sont deux fois plus fins que la bande ([ZOMBIE_FINE]).
+     */
+    fun zombie(foe: RpgFoe, floor: Int, wave: Int): FoeLook {
+        val name = if (foe.boss) ZOMBIE_CHIEF else ZOMBIES[(wave - 1 + floor * 4) % ZOMBIES.size]
+        return undead.getOrPut(name) { FoeLook(cast(name, true), 0, if (foe.boss) 6f else 9f, ZOMBIE_FINE) }
+    }
+
+    private val undead = HashMap<String, FoeLook>()
 
     /**
      * Le monstre [foe] du monde [world]. Sa couleur change tous les dix étages ; le boss n'est pas le même
@@ -762,6 +777,13 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         const val NONE = 0
         const val SNOW = 1
         const val EMBERS = 2
+        const val MIST = 3
+
+        /** Les zombies d'un étage de zombies, du plus petit au plus gros, et leur chef. Leurs dessins (`pack_academie.txt`) sont [ZOMBIE_FINE] fois plus fins que la bande. */
+        private val ZOMBIES = arrayOf("z_mouse", "z_dog", "z_grey", "z_spider", "z_mushroom", "z_purple", "z_warrior", "z_redhair",
+            "z_hooded", "z_twohead", "z_belly", "z_big", "z_fat")
+        private const val ZOMBIE_CHIEF = "z_hammer"
+        const val ZOMBIE_FINE = 2
 
         private fun shift(h: Float = 0f, s: Float = 1f, v: Float = 1f): (Int) -> Int =
             { color -> PxColor.hsv(color) { it[0] += h; it[1] *= s; it[2] *= v } }
@@ -820,6 +842,26 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
                 arrayOf(Layer("w5_back", .15f), Layer("w5_rocks", .45f), Layer("w5_lava", .8f, 6f)),
                 path = intArrayOf(rgb(58, 34, 48), rgb(30, 18, 30), rgb(120, 60, 50)), weather = EMBERS),
         )
+
+        /**
+         * Le cimetière d'un étage de zombies, quel que soit le monde. Du plus loin au plus près : le ciel de nuit et sa
+         * lune, les nuages, les montagnes, la forêt ; puis la ville endormie et ses poteaux, une tour en ruine, une
+         * crypte, deux arbres morts ; enfin, au bord du chemin, les tombes, des têtes de pierre et des bougies.
+         */
+        val GRAVEYARD = WorldLook(emptyArray(),
+            arrayOf(Layer("g_sky", 0f), Layer("g_clouds", .02f, 1.5f), Layer("g_mountains", .05f), Layer("g_forest", .12f)),
+            arrayOf(Prop(arrayOf("g_moon"), 4000, intArrayOf(150), 0f, 1, 0, lift = 52),
+                Prop(arrayOf("g_poles"), 1300, intArrayOf(200), .2f, 4, 300, lift = 14),
+                Prop(arrayOf("g_town"), 1300, intArrayOf(760), .2f, 4, 450, lift = 10),
+                Prop(arrayOf("g_tower"), 900, intArrayOf(160), .45f, 4, 110, lift = 6),
+                Prop(arrayOf("g_crypt"), 900, intArrayOf(560), .45f, 4, 110, lift = 10),
+                Prop(arrayOf("g_tree1", "g_tree2"), 900, intArrayOf(380, 800), .45f, 4, 110, lift = 10),
+                Prop(arrayOf("g_tomb0", "g_tomb7", "g_tomb2", "g_tomb1", "g_tomb6", "g_tomb3", "g_tomb4", "g_tomb5"), 640,
+                    intArrayOf(30, 52, 104, 160, 186, 240, 300, 326, 392, 414, 480, 546, 600), .8f, 4, 24, lift = 12),
+                Prop(arrayOf("g_head1", "g_head2"), 640, intArrayOf(78, 440), .8f, 4, 24, lift = 12),
+                Prop(arrayOf("g_candle_red", "g_candle_cream", "g_candle_violet"), 640, intArrayOf(126, 270, 520), .8f, 4, 30,
+                    fps = 7f, lift = 12, glow = rgb(255, 170, 60))),
+            path = intArrayOf(rgb(40, 38, 50), rgb(28, 26, 38), rgb(84, 92, 96)), weather = MIST)
 
         /**
          * Les compagnons, dans l'ordre de RpgAlly : Bretteuse, Fusilier, Porte-lanterne, Danseuse, Lapin, Loup-garou

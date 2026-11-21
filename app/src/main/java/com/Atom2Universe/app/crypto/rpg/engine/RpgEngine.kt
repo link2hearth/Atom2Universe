@@ -283,8 +283,11 @@ class RpgEngine(val state: RpgState) {
         // Les premières pièces sont offertes, une pour chacun : les deux héros s'habillent dès la première minute.
         val gift = when (s.kills) { 1L, 2L -> RpgSlot.WEAPON; 3L, 4L -> RpgSlot.ARMOR; 6L, 7L -> RpgSlot.HELMET; 10L, 11L -> RpgSlot.BOOTS; else -> null }
         if (gift != null) receive(RpgRules.rollItem(s, s.depth(), false, 0.0, gift, RpgRarity.COMMON))
-        else if (foe.boss || s.random() < RpgRules.dropChance(stats.find)) receive(RpgRules.rollItem(s, s.depth(), foe.boss, stats.find))
+        else if (foe.boss || s.random() < RpgRules.dropChance(stats.find) * (if (s.zombie) RpgRules.ZOMBIE_DROP else 1.0))
+            receive(RpgRules.rollItem(s, s.depth(), foe.boss, stats.find))
         if (foe.boss && s.random() < stats.power(RpgPower.GREED)) receive(RpgRules.rollItem(s, s.depth(), true, stats.find))
+        // Le chef des zombies laisse une pièce de plus.
+        if (foe.boss && s.zombie) receive(RpgRules.rollItem(s, s.depth(), true, stats.find))
         if (foe.boss && s.pets[s.world] == 0 && (s.floor >= RpgRules.PET_FLOOR || s.random() < RpgRules.PET_CHANCE)) findPet(s.world)
         enter(Phase.WIN)
     }
@@ -310,6 +313,8 @@ class RpgEngine(val state: RpgState) {
         val s = state
         if (foe.boss) {
             s.floor++; s.wave = 1
+            // Le nouvel étage est parfois un étage de zombies.
+            s.zombie = s.random() < RpgRules.ZOMBIE_CHANCE
             val record = s.floor > s.maxFloor
             if (record) {
                 s.newFloors += s.floor - s.maxFloor
@@ -328,7 +333,7 @@ class RpgEngine(val state: RpgState) {
     private fun revive() {
         val s = state
         if (!foe.boss && s.floor > 1) s.floor--
-        s.pushing = false; s.farmWaves = 0; s.wave = 1
+        s.pushing = false; s.farmWaves = 0; s.wave = 1; s.zombie = false
         heroHp = stats.hp
         enter(Phase.WALK)
     }
@@ -655,6 +660,8 @@ class RpgEngine(val state: RpgState) {
         var budget = min(seconds, RpgRules.OFFLINE_CAP) * RpgRules.OFFLINE_RATE
         val floor0 = s.floor; val level0 = s.level
         var kills = 0L; var gold = 0.0; var drops = 0.0; var bosses = 0
+        // L'absence se compte par formule, sans étage spécial : les zombies ne viennent que sous les yeux du joueur.
+        s.zombie = false
         while (s.floor > 1 && !sustains(s.floor)) s.floor--
 
         fun reward(floor: Int, wave: Int, times: Double) {
