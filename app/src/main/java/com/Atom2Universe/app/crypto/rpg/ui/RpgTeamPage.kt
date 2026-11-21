@@ -82,7 +82,7 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
     /** La jauge d'un familier, à mettre à jour en direct. */
     private class Live(val pet: Int, val gauge: RpgGauge)
     private val live = ArrayList<Live>()
-    private var resRow: LinearLayout? = null
+    private var resRow: android.view.ViewGroup? = null
     private var resKey = ""
     private var shape = ""
 
@@ -113,7 +113,7 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
         // En haut, le détail des ressources : ce qu'on peut dépenser ici.
         resKey = ui.resourceKey(s)
         val top = ui.row()
-        top.addView(ui.row().also { resRow = it; ui.fillResources(it, s) }, LinearLayout.LayoutParams(0, wrap, 1f))
+        top.addView(ui.flow().also { resRow = it; ui.fillResources(it, s) }, LinearLayout.LayoutParams(0, wrap, 1f))
         // À droite : ranger l'équipe sur la bande, dès qu'il y a quelqu'un à déplacer.
         val arrange = onArrange
         if (arrange != null && (s.allies.any { it > 0 } || s.pets.any { it > 0 }))

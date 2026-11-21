@@ -87,6 +87,13 @@ internal class RpgChestScene(private val art: RpgArt) {
 
     private var icon: PxSprite? = null
     private var rarity = 0
+    /** Le contenu est dessiné [RpgArt.ZOMBIE_FINE] fois plus fin que la scène (une pierre runique) : il se pose sur [fine]. */
+    private var fineIcon = false
+    /** La couche fine, posée par-dessus la scène quand [layered] ; elle ne porte que le contenu du coffre. */
+    var fine: PxScreen? = null
+        private set
+    var layered = false
+        private set
     /** Secondes depuis l'achat du coffre montré, et depuis toujours (ce qui bouge sans arrêt). */
     private var time = 0f
     private var clock = 0f
@@ -98,9 +105,9 @@ internal class RpgChestScene(private val art: RpgArt) {
 
     private fun shake(): Float = SHAKE + SHAKE_MORE * rarity
 
-    /** Un coffre vient d'être acheté : il contient [icon], de rareté [rarity] (rang dans RpgRarity). */
-    fun show(icon: PxSprite, rarity: Int) {
-        this.icon = icon; this.rarity = rarity.coerceIn(0, ramps.size - 1); time = 0f
+    /** Un coffre vient d'être acheté : il contient [icon], de rareté [rarity] (rang dans RpgRarity) ; [fine] : dessin fin. */
+    fun show(icon: PxSprite, rarity: Int, fine: Boolean = false) {
+        this.icon = icon; this.rarity = rarity.coerceIn(0, ramps.size - 1); time = 0f; fineIcon = fine
     }
 
     /** Le joueur ne veut pas attendre : le contenu est tout de suite là. */
@@ -117,6 +124,7 @@ internal class RpgChestScene(private val art: RpgArt) {
 
     fun draw(s: PxScreen) {
         val w = s.w; val h = s.h
+        layered = false
         val ground = h - 14
         val cx = w / 2
         val foot = ground - 2
@@ -182,7 +190,14 @@ internal class RpgChestScene(private val art: RpgArt) {
                 s.disc(ix, iy, HALO, HALO_COLOR)
                 s.ring(ix, iy, HALO + 1f, ramp[1]); s.ring(ix, iy, HALO + 2f, ramp[2], dotted = r < 2)
             }
-            s.blitC(shown, ix, iy, if (r >= 2 && out < RISE * .5f) PxPal.WHITE else 0)
+            val glare = if (r >= 2 && out < RISE * .5f) PxPal.WHITE else 0
+            if (fineIcon) {
+                val k = RpgArt.ZOMBIE_FINE
+                val f = fine?.takeIf { it.w == w * k && it.h == h * k } ?: PxScreen(w * k, h * k).also { fine = it }
+                f.clear(0)
+                f.blitC(shown, ix * k, iy * k, glare)
+                layered = true
+            } else s.blitC(shown, ix, iy, glare)
             if (r >= 3 && rise >= 1f) art.glow(RpgArt.AURA_SPARKLE, r, 46, 46).let { it.put(s, it.at(clock, 10f), ix.roundToInt(), iy.roundToInt() + 23) }
             if (r >= 4) art.glow(RpgArt.AURA_BOLT, r, 60, 60).let { it.put(s, it.at(clock, 10f), cx, foot + 18) }
             if (r >= 5) rain(s, w, ground, ramp)

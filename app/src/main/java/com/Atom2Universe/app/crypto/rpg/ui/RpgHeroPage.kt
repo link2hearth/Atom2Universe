@@ -174,7 +174,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     }.apply { contentDescription = activity.getString(R.string.rpg_switch_look) }
     private val headline = ui.label(16f, palette.text, bold = true)
     private val statsBox = GridLayout(activity).apply { columnCount = if (ui.wide) 4 else 2 }
-    private val resources = ui.row()
+    private val resources = ui.flow()
     private val slotsBox = ui.column()
     private val bagCount = ui.label(13f, palette.secondary).apply { maxLines = 1 }
     private val best = ui.button(activity.getString(R.string.rpg_equip_best), main = true) {
@@ -506,6 +506,73 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         bubble.showAsDropDown(anchor, anchor.width - box.measuredWidth, px(4f))
     }
 
+    /**
+     * Les pierres runiques qu'on a, une pastille par sorte (« +10 ×3 ») : toucher l'une demande confirmation, puis la
+     * grave sur la pièce, qui monte d'autant de niveaux sans dépasser le plus haut étage atteint. Rien à montrer sans
+     * pierre, ou quand la pièce y est déjà.
+     */
+    private fun runes(item: RpgItem): View? {
+        val s = engine.state
+        if (s.runes.all { it <= 0 } || item.level >= RpgRules.runeCap(s)) return null
+        val row = ui.flow().apply { justifyContent = com.google.android.flexbox.JustifyContent.FLEX_END }
+        row.addView(ui.label(13f, palette.tertiary, bold = true).apply { setText(R.string.rpg_runes); setPadding(0, 0, px(4f), 0) })
+        for (rank in s.runes.indices) {
+            if (s.runes[rank] <= 0) continue
+            val ink = KitPalette.ensureContrast(RpgArt.rarityColor(RpgRules.runeRarity(rank)), palette.surface, 4.5)
+            val chip = ui.row().apply {
+                gravity = Gravity.CENTER
+                background = ui.surface(palette.surface, 12f, RpgArt.rarityColor(RpgRules.runeRarity(rank)))
+                setPadding(px(6f), px(2f), px(8f), px(2f))
+                contentDescription = activity.getString(R.string.rpg_rune_name, RpgRules.RUNE_LEVELS[rank])
+                setOnClickListener { confirmRune(it, item, rank) }
+            }
+            chip.addView(RpgPixelView(activity, art.rune(rank)), LinearLayout.LayoutParams(px(20f), px(24f)))
+            chip.addView(ui.label(13f, ink, bold = true).apply { text = activity.getString(R.string.rpg_reward, RpgRules.RUNE_LEVELS[rank]); setPadding(px(3f), 0, 0, 0) })
+            chip.addView(ui.label(12f, palette.secondary).apply { text = activity.getString(R.string.rpg_rune_count, s.runes[rank]); setPadding(px(4f), 0, 0, 0) })
+            row.addView(chip, com.google.android.flexbox.FlexboxLayout.LayoutParams(wrap, wrap).apply { leftMargin = px(6f); topMargin = px(2f); bottomMargin = px(2f) })
+        }
+        return row
+    }
+
+    /**
+     * La bulle de confirmation d'une pierre runique, sous la pastille touchée : le niveau avant et après, puis ce que
+     * la pièce y gagne, sa stat de base et chacun de ses affixes (« Critique 1,2 % → 1,3 % ▲ »).
+     */
+    private fun confirmRune(anchor: View, item: RpgItem, rank: Int) {
+        if (!engine.canEngrave(item, rank)) return
+        val to = RpgRules.engraved(engine.state, item, rank)
+        val box = ui.column().apply {
+            background = ui.surface(palette.raised, 14f, palette.accent, 2f)
+            setPadding(px(10f), px(6f), px(8f), px(6f))
+        }
+        val bubble = PopupWindow(box, wrap, wrap, true).apply { elevation = px(8f).toFloat() }
+        val head = ui.row()
+        head.addView(RpgPixelView(activity, art.rune(rank)), LinearLayout.LayoutParams(px(20f), px(24f)))
+        head.addView(ui.label(13f, palette.text, bold = true).apply {
+            text = activity.getString(R.string.rpg_rune_ask, item.level, to); setPadding(px(5f), 0, 0, 0)
+        })
+        box.addView(head)
+        fun gain(name: String, before: String, after: String) {
+            if (before == after) return
+            box.addView(ui.label(13f, palette.success).apply {
+                text = activity.getString(R.string.rpg_stat_line, name, activity.getString(R.string.rpg_change_up, before, after))
+                setPadding(px(25f), px(1f), 0, 0)
+            })
+        }
+        val forge = forgeOf(item)
+        gain(statNames[item.slot.stat.ordinal], fine(item.base(forge)), fine(item.base(forge, to)))
+        for (i in item.bonusStats.indices)
+            gain(statNames[item.bonusStats[i]], percent(item.affix(i) / 100.0), percent(item.affix(i, to) / 100.0))
+        val foot = ui.row(Gravity.END).apply { setPadding(0, px(4f), 0, 0) }
+        foot.addView(ui.button(activity.getString(R.string.rpg_rune_yes), true, true, 13f, 13f) {
+            bubble.dismiss()
+            if (engine.engrave(item, rank)) { changed(); pulse(1.06f) }
+        })
+        box.addView(foot, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap))
+        box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        bubble.showAsDropDown(anchor, anchor.width - box.measuredWidth, px(4f))
+    }
+
     private fun describe(item: RpgItem, against: RpgItem?, reroll: Boolean): LinearLayout {
         val box = ui.column()
         val forge = forgeOf(item)
@@ -519,7 +586,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         })
         box.addView(line)
         for (i in item.bonusStats.indices) {
-            val bonus = ui.label(13f, palette.secondary).apply { text = activity.getString(R.string.rpg_bonus_line, decimal(item.bonusValues[i]), statNames[item.bonusStats[i]]) }
+            val bonus = ui.label(13f, palette.secondary).apply { text = activity.getString(R.string.rpg_bonus_line, decimal(item.affix(i)), statNames[item.bonusStats[i]]) }
             if (!reroll) { box.addView(bonus.apply { setPadding(0, px(2f), 0, 0) }); continue }
             // Refonte : le bonus devient un autre contre de la poussière ; le prix monte à chaque refonte de la pièce.
             val row = ui.row()
@@ -640,6 +707,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             if (ui.wide) ui.add(cost, upgrade, 12f)
             box.addView(cost)
         }
+        runes(item)?.let { box.addView(it, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) }) }
 
         // Les autres actions : sur une rangée si la place le permet, sinon sur deux.
         var actions = ui.row(Gravity.CENTER_VERTICAL or Gravity.END).apply { setPadding(0, px(6f), 0, 0) }

@@ -75,6 +75,45 @@ class RpgEngineTest {
     }
 
     @Test
+    fun `une pierre runique monte une piece sans depasser le plus haut etage atteint`() {
+        val state = RpgState()
+        val engine = RpgEngine(state)
+        state.maxFloors[0] = 40
+        val sword = RpgRules.rollItem(state, 1, false, 0.0, RpgSlot.WEAPON, RpgRarity.RARE)
+        state.bag.add(sword)
+        val bonuses = sword.bonusValues.copyOf()
+        val affixes = DoubleArray(sword.bonusStats.size) { sword.affix(it) }
+        val base = sword.base()
+        // Sans pierre, rien.
+        assertTrue(!engine.canEngrave(sword, 1) && !engine.engrave(sword, 1))
+        state.runes[1] = 1; state.runes[3] = 2
+        assertTrue(engine.engrave(sword, 1))
+        assertEquals("+10 niveaux", 11, sword.level)
+        assertEquals("la pierre est dépensée", 0, state.runes[1])
+        assertTrue("plus forte qu'avant", sword.base() > base)
+        assertTrue("les bonus tirés à la chute ne changent pas", bonuses.contentEquals(sword.bonusValues))
+        // +50 depuis le niveau 11 : arrêtée à l'étage 40, le plus haut atteint.
+        assertTrue(engine.engrave(sword, 3))
+        assertEquals(40, sword.level)
+        assertEquals(1, state.runes[3])
+        // Les affixes suivent le niveau : chacun au moins aussi fort, à la valeur tirée × la croissance de son niveau.
+        assertTrue(RpgRules.affixScale(40) > 1.1)
+        for (i in affixes.indices) {
+            assertTrue(sword.affix(i) >= affixes[i])
+            assertEquals(Math.round(bonuses[i] * RpgRules.affixScale(40) * 10.0) / 10.0, sword.affix(i), 1e-9)
+        }
+        assertTrue("au plafond, la pierre ne sert plus", !engine.canEngrave(sword, 3) && !engine.engrave(sword, 3))
+        assertEquals(1, state.runes[3])
+        // Un monde plus loin ouvert : le plafond suit sa profondeur.
+        state.maxFloors[0] = RpgWorld.GATE + 1; state.maxFloors[1] = 30
+        assertEquals(30 + RpgWorld.STEP, RpgRules.runeCap(state))
+        // Les pierres et le niveau gravé sont dans la sauvegarde.
+        val again = RpgCodec.read(RpgCodec.write(state))
+        assertEquals(1, again.runes[3])
+        assertEquals(40, again.bag.single().level)
+    }
+
+    @Test
     fun `la forge reste a l'emplacement et deux pieces se comparent a forge egale`() {
         val state = RpgState()
         val engine = RpgEngine(state)
@@ -848,20 +887,23 @@ class RpgEngineTest {
         }
         assertTrue(state.bag.size <= state.bagRoom)
         // Sans viser : parfois un lot de ressources, qui arrive bien.
-        var lots = 0
+        var lots = 0; var runes = 0
         repeat(200) {
-            val ore = state.ore; val dust = state.dust; val food = state.food
+            val ore = state.ore; val dust = state.dust; val food = state.food; val stones = state.runes.sum()
             val chest = engine.openChest()!!
             if (chest.item == null) {
                 lots++
                 when (chest.lot) {
                     RpgChest.ORE -> assertEquals(ore + chest.amount, state.ore)
                     RpgChest.DUST -> assertEquals(dust + chest.amount, state.dust)
+                    // Une pierre runique vient seule, avec la couleur de sa rareté.
+                    RpgChest.RUNE -> { runes++; assertEquals(stones + 1, state.runes.sum()); assertEquals(RpgRules.runeRarity(chest.rune), chest.rarity) }
                     else -> assertEquals(food + chest.amount, state.food)
                 }
             }
         }
         assertTrue(lots in 20..90)
+        assertTrue("des pierres runiques parmi les lots", runes > 0)
         assertEquals(800L, state.chests)
         val back = RpgCodec.read(RpgCodec.write(state))
         assertEquals(state.chestEpic.toList(), back.chestEpic.toList())

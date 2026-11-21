@@ -53,6 +53,8 @@ class RpgEvents(private val capacity: Int = 64) {
         const val AURA = 17
         /** Le mimic : drapeau 0, il se montre ; 1, il est battu (valeur = or gagné) ; 2, il s'est refermé avant la fin. */
         const val MIMIC = 19
+        /** Une pierre runique est tombée : drapeau = son rang dans [RpgRules.RUNE_LEVELS]. */
+        const val RUNE = 20
 
         const val CRIT = 1
         const val TAP = 2
@@ -214,7 +216,15 @@ class RpgEngine(val state: RpgState) {
         if (s.foodOpen) s.food += RpgRules.MIMIC_FOOD
         events.add(RpgEvents.MIMIC, gold, 1)
         receive(RpgRules.rollItem(s, s.depth(), true, stats.find))
+        if (s.random() < RpgRules.RUNE_MIMIC) gainRune(rich = true)
         enter(Phase.WIN)
+    }
+
+    /** Une pierre runique tombe : elle va avec les autres, l'écran la fait voler vers le sac. */
+    private fun gainRune(rich: Boolean) {
+        val rune = RpgRules.rollRune(state, rich)
+        state.runes[rune]++
+        events.add(RpgEvents.RUNE, 0.0, rune)
     }
 
     /** Secondes de marche entre deux monstres : moins avec le pouvoir [RpgPower.HASTE]. */
@@ -400,8 +410,9 @@ class RpgEngine(val state: RpgState) {
         else if (foe.boss || s.random() < RpgRules.dropChance(stats.find) * (if (s.zombie) RpgRules.ZOMBIE_DROP else 1.0))
             receive(RpgRules.rollItem(s, s.depth(), foe.boss, stats.find))
         if (foe.boss && s.random() < stats.power(RpgPower.GREED)) receive(RpgRules.rollItem(s, s.depth(), true, stats.find))
-        // Le chef des zombies laisse une pièce de plus.
-        if (foe.boss && s.zombie) receive(RpgRules.rollItem(s, s.depth(), true, stats.find))
+        // Le chef des zombies laisse une pièce de plus, et toujours une pierre runique ; un autre boss, parfois.
+        if (foe.boss && s.zombie) { receive(RpgRules.rollItem(s, s.depth(), true, stats.find)); gainRune(rich = true) }
+        else if (foe.boss && s.random() < RpgRules.RUNE_BOSS) gainRune(rich = false)
         if (foe.boss && s.pets[s.world] == 0 && (s.floor >= RpgRules.PET_FLOOR || s.random() < RpgRules.PET_CHANCE)) findPet(s.world)
         enter(Phase.WIN)
     }
@@ -586,8 +597,14 @@ class RpgEngine(val state: RpgState) {
         if (aim < 0 && s.random() < RpgRules.CHEST_LOT) {
             val big = s.random() < RpgRules.CHEST_BIG
             val times = if (big) 3 else 1
-            // Sans compagnon à nourrir, pas de vivres.
-            val lot = 1 + s.randomInt(if (s.foodOpen) 3 else 2)
+            // Sans compagnon à nourrir, pas de vivres : minerai, poussière ou pierre runique.
+            val lot = if (s.foodOpen) 1 + s.randomInt(4) else intArrayOf(RpgChest.ORE, RpgChest.DUST, RpgChest.RUNE)[s.randomInt(3)]
+            // Une pierre runique vient seule ; dans un gros lot, elle est plus belle.
+            if (lot == RpgChest.RUNE) {
+                val rune = RpgRules.rollRune(s, rich = big)
+                s.runes[rune]++
+                return RpgChest(null, true, false, lot, 1, RpgRules.runeRarity(rune), rune)
+            }
             val amount = times * when (lot) { RpgChest.ORE -> RpgRules.CHEST_ORE; RpgChest.DUST -> RpgRules.CHEST_DUST; else -> RpgRules.CHEST_FOOD }
             when (lot) { RpgChest.ORE -> s.ore += amount; RpgChest.DUST -> s.dust += amount; else -> s.food += amount }
             return RpgChest(null, true, false, lot, amount, if (big) RpgRarity.UNCOMMON.ordinal else RpgRarity.COMMON.ordinal)
@@ -684,6 +701,19 @@ class RpgEngine(val state: RpgState) {
         item.bonusStats[index] = pick
         item.bonusValues[index] = RpgRules.rollBonus(s, RpgStat.ALL[pick])
         item.rerolls++
+        refresh()
+        return true
+    }
+
+    /** Une pierre de rang [rune] peut graver [item] : il en reste une, et la pièce est sous le plus haut étage atteint. */
+    fun canEngrave(item: RpgItem, rune: Int): Boolean =
+        rune in state.runes.indices && state.runes[rune] > 0 && RpgRules.engraved(state, item, rune) > item.level
+
+    /** Grave une pierre runique sur une pièce (du sac ou portée) : elle monte de niveau, comme tombée plus haut. */
+    fun engrave(item: RpgItem, rune: Int): Boolean {
+        if (!canEngrave(item, rune)) return false
+        item.level = RpgRules.engraved(state, item, rune)
+        state.runes[rune]--
         refresh()
         return true
     }
@@ -929,6 +959,8 @@ class RpgEngine(val state: RpgState) {
         // Le familier du monde : donné à coup sûr à partir d'un certain étage, sinon une chance par boss battu.
         if (bosses > 0 && s.pets[s.world] == 0 && (s.floor > RpgRules.PET_FLOOR || s.random() < 1.0 - Math.pow(1.0 - RpgRules.PET_CHANCE, bosses.toDouble())))
             findPet(s.world)
+        // Les pierres runiques des boss battus (les zombies, qui en laissent toujours, ne viennent pas pendant l'absence).
+        for (i in 0 until bosses) if (s.random() < RpgRules.RUNE_BOSS) s.runes[RpgRules.rollRune(s, rich = false)]++
         // Le butin : les premières pièces sont vraiment tirées, le reste est compté comme démonté.
         var kept = 0; var best = -1
         val rolled = min(drops + bosses, MAX_OFFLINE_ROLLS.toDouble()).toInt()

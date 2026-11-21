@@ -72,7 +72,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private var walked = 0f
 
     private class Fx { var life = 0f; var span = 1f; var x = 0f; var y = 0f; var vx = 0f; var vy = 0f
-        var text = ""; var color = 0; var scale = 1; var sprite: PxSprite? = null; var gravity = 0f }
+        var text = ""; var color = 0; var scale = 1; var sprite: PxSprite? = null; var gravity = 0f
+        /** Un dessin plus fin que la bande (une pierre runique) : il vole sur la couche fine. */
+        var fine = false }
     private val fx = Array(28) { Fx() }
     private class Burst { var anim: PxAnim? = null; var t = 1f; var span = 1f; var x = 0; var y = 0; var foot = false }
     private val bursts = Array(10) { Burst() }
@@ -306,14 +308,14 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun text(s: String, x: Float, y: Float, color: Int, scale: Int = 1, span: Float = .7f) {
         val f = spawn()
         f.life = span; f.span = span; f.x = x; f.y = y; f.vx = 0f; f.vy = -22f; f.gravity = 0f
-        f.text = s; f.color = color; f.scale = scale; f.sprite = null
+        f.text = s; f.color = color; f.scale = scale; f.sprite = null; f.fine = false
     }
 
-    private fun fly(sprite: PxSprite, x: Float, y: Float, toX: Float, toY: Float, span: Float = .7f, gravity: Float = 260f) {
+    private fun fly(sprite: PxSprite, x: Float, y: Float, toX: Float, toY: Float, span: Float = .7f, gravity: Float = 260f, fine: Boolean = false) {
         val f = spawn()
         f.life = span; f.span = span; f.x = x; f.y = y; f.gravity = gravity
         f.vx = (toX - x) / span; f.vy = (toY - y) / span - f.gravity * span / 2f
-        f.text = ""; f.sprite = sprite
+        f.text = ""; f.sprite = sprite; f.fine = fine
     }
 
     /** Une animation d'effet jouée une fois : coup d'épée, impact, nuage d'un monstre vaincu, foudre. */
@@ -356,7 +358,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             }
             RpgEvents.LOOT -> {
                 val item = engine.state.bag.lastOrNull()
-                if (item != null) fly(art.loot(item), foeMid, foeTop, w - 10f, 9f, .9f)
+                if (item != null) fly(art.icon(item), foeMid, foeTop, w - 10f, 9f, .9f, fine = true)
                 if (e.flag[i] >= 2) { flashColor = RpgArt.rarityColor(e.flag[i]); flashLife = 1.2f }
                 if (e.value[i] > 0.0) hasBetter = true
             }
@@ -403,6 +405,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 }
             }
             RpgEvents.REVIVED -> { levelGlow = 1f; flashColor = PxPal.YELLOW; flashLife = .8f }
+            RpgEvents.RUNE -> {
+                // Une pierre runique : un éclat à la couleur de sa rareté, et elle vole vers le sac, dessinée fin.
+                val rank = e.flag[i]
+                flashColor = RpgArt.rarityColor(RpgRules.runeRarity(rank)); flashLife = 1.2f
+                fly(art.rune(rank), foeMid, foeTop, w - 10f, 9f, 1.1f, fine = true)
+            }
             RpgEvents.MIMIC -> when (e.flag[i]) {
                 0 -> { flashColor = PxPal.WHITE; flashLife = .5f }
                 // Battu : son or jaillit vers le compteur, son minerai aussi ; sa pièce suit.
@@ -471,10 +479,14 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val fl = foeLook()
         val anim = fl.anim
         // Un monstre dessiné plus fin que la bande a sa couche ; ce qui passe devant lui va alors sur une troisième.
-        layered = fl.fine > 1
+        // Une pierre runique qui vole se pose aussi sur la couche fine.
+        val fineFoe = fl.fine > 1
+        var fineFx = false
+        for (f in fx) if (f.life > 0f && f.fine) fineFx = true
+        layered = fineFoe || fineFx
         var o = s
         if (layered) {
-            val k = fl.fine
+            val k = if (fineFoe) fl.fine else RpgArt.ZOMBIE_FINE
             val f = fine?.takeIf { it.w == w * k } ?: PxScreen(w * k, h * k).also { fine = it }
             val t = top?.takeIf { it.w == w } ?: PxScreen(w, h).also { top = it }
             f.resize(h * k); t.resize(h)
@@ -507,8 +519,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             val sp = if (engine.mimic && poseAt >= 0f) pose.once(poseAt) else pose.at(time, fl.fps)
             // Un monstre fin se pose sur sa couche, les autres sur la bande ; son aura, s'il en a une, juste derrière
             // lui : une flamme qui l'enveloppe et le dépasse, à la couleur de ce qu'il laisse.
-            val k = if (layered) fl.fine else 1
-            val on = if (layered) fine!! else s
+            val k = if (fineFoe) fl.fine else 1
+            val on = if (fineFoe) fine!! else s
             val cx = (x + fl.restW / 2) * k
             val kind = engine.aura
             if (kind != 0) {
@@ -545,7 +557,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         }
         for (f in fx) if (f.life > 0f) {
             val sp = f.sprite
-            if (sp != null) o.blitC(sp, f.x, f.y)
+            if (sp != null && f.fine) fine?.let { it.blitC(sp, f.x * it.w / w, f.y * it.w / w) }
+            else if (sp != null) o.blitC(sp, f.x, f.y)
             else if (f.life > f.span * .25f || (f.life * 30).toInt() and 1 == 0)
                 o.text(font, f.text, f.x.roundToInt(), f.y.roundToInt(), f.color, 1, f.scale, PxPal.BLACK)
         }

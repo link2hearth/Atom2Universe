@@ -16,6 +16,7 @@ import com.Atom2Universe.app.R
 import com.Atom2Universe.app.crypto.rpg.engine.RpgChest
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
+import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.games.kit.KitDropdown
 import com.Atom2Universe.app.games.pixel.PxScreen
 
@@ -30,6 +31,8 @@ internal class RpgChestView(context: Context, val scene: RpgChestScene, private 
     private val dst = Rect()
     private var screen: PxScreen? = null
     private var bitmap: Bitmap? = null
+    /** La couche fine de la scène (une pierre runique), posée par-dessus. */
+    private var fineBitmap: Bitmap? = null
     private var last = 0L
     private var told = true
 
@@ -62,6 +65,14 @@ internal class RpgChestView(context: Context, val scene: RpgChestScene, private 
         b.setPixels(s.buf, 0, gw, 0, 0, gw, RpgChestScene.HEIGHT)
         src.set(0, 0, gw, RpgChestScene.HEIGHT); dst.set(0, 0, gw * k, RpgChestScene.HEIGHT * k)
         canvas.drawBitmap(b, src, dst, paint)
+        val f = scene.fine
+        if (scene.layered && f != null) {
+            val fb = fineBitmap?.takeIf { it.width == f.w && it.height == f.h }
+                ?: Bitmap.createBitmap(f.w, f.h, Bitmap.Config.ARGB_8888).also { fineBitmap = it }
+            fb.setPixels(f.buf, 0, f.w, 0, 0, f.w, f.h)
+            src.set(0, 0, f.w, f.h)
+            canvas.drawBitmap(fb, src, dst, paint)
+        }
         if (!told && scene.revealed) { told = true; post(onRevealed) }
         postInvalidateOnAnimation()
     }
@@ -94,7 +105,7 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
     private val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
     private val fill = ViewGroup.LayoutParams.MATCH_PARENT
 
-    private val purse = ui.row()
+    private val purse = ui.flow()
     private var purseKey = ""
     private val scene = RpgChestView(activity, RpgChestScene(art)) { hidden = false; result() }
     private val found = ui.row().apply { minimumHeight = px(30f) }
@@ -129,10 +140,14 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
     private fun open() {
         val got = engine.openChest(target) ?: return
         chest = got; hidden = true
-        scene.scene.show(when (got.lot) {
-            RpgChest.ORE -> art.sprite("ore", 2); RpgChest.DUST -> art.sprite("dust", 2); RpgChest.FOOD -> art.sprite("food", 2)
-            else -> art.loot(got.item!!)
-        }, got.rarity)
+        // Une pièce ou une pierre runique garde ses pixels fins : elle se pose sur la couche fine de la scène.
+        when (got.lot) {
+            RpgChest.ITEM -> scene.scene.show(art.icon(got.item!!), got.rarity, fine = true)
+            RpgChest.RUNE -> scene.scene.show(art.rune(got.rune), got.rarity, fine = true)
+            RpgChest.ORE -> scene.scene.show(art.sprite("ore", 2), got.rarity)
+            RpgChest.DUST -> scene.scene.show(art.sprite("dust", 2), got.rarity)
+            else -> scene.scene.show(art.sprite("food", 2), got.rarity)
+        }
         scene.arm()
         // Tout de suite sur le disque : un coffre payé ne doit pas pouvoir se rouvrir.
         RpgGame.save(activity)
@@ -146,9 +161,11 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         val got = chest?.takeUnless { hidden } ?: return
         val item = got.item
         if (item == null) {
-            val icon = when (got.lot) { RpgChest.ORE -> art.ore(); RpgChest.DUST -> art.sprite("dust"); else -> art.food() }
+            val icon = when (got.lot) { RpgChest.ORE -> art.ore(); RpgChest.DUST -> art.sprite("dust"); RpgChest.RUNE -> art.rune(got.rune); else -> art.food() }
             found.addView(RpgPixelView(activity, icon), LinearLayout.LayoutParams(px(22f), px(22f)))
-            found.addView(ui.label(15f, palette.text, bold = true).apply { text = activity.getString(R.string.rpg_reward, got.amount); setPadding(px(5f), 0, 0, 0) })
+            // Une pierre runique se nomme par ce qu'elle donne (« Rune +10 »), un lot par sa quantité.
+            val words = if (got.lot == RpgChest.RUNE) activity.getString(R.string.rpg_rune_name, RpgRules.RUNE_LEVELS[got.rune]) else activity.getString(R.string.rpg_reward, got.amount)
+            found.addView(ui.label(15f, if (got.lot == RpgChest.RUNE) RpgArt.rarityColor(got.rarity) else palette.text, bold = true).apply { text = words; setPadding(px(5f), 0, 0, 0) })
             return
         }
         val color = RpgArt.rarityColor(got.rarity)

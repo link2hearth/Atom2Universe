@@ -91,18 +91,6 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
      */
     fun icon(item: RpgItem): PxSprite = icon(designName(item))
 
-    private val small = HashMap<PxSprite, PxSprite>()
-
-    /** La même icône à la moitié de sa taille : le butin qui vole vers le sac, dans la bande. */
-    fun loot(item: RpgItem): PxSprite {
-        val big = icon(item)
-        if (big.w <= 36) return big
-        return small.getOrPut(big) {
-            val w = big.w / 2; val h = big.h / 2
-            PxSprite(w, h, IntArray(w * h) { big.px[(it / w) * 2 * big.w + (it % w) * 2] })
-        }
-    }
-
     /** Un dessin du pack tel quel (effets, décors). */
     fun anim(name: String): PxAnim = pack.anim(name)
 
@@ -232,6 +220,12 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     /** Le minerai (il forge les emplacements) et les vivres (ils paient les compagnons). */
     fun ore(): PxSprite = sprite("ore")
     fun food(): PxSprite = sprite("food")
+
+    /**
+     * Une pierre runique (0 : +5 niveaux … 3 : +50), toujours en taille réelle : sur la bande et dans la scène des
+     * coffres, elle se pose sur une couche [ZOMBIE_FINE] fois plus fine, comme les zombies.
+     */
+    fun rune(rank: Int): PxSprite = icon("rune_$rank")
 
     /** Un compagnon : au repos, en marche, en action. Il regarde à droite. */
     class AllyLook(val idle: PxAnim, val run: PxAnim, val act: PxAnim, val idleFps: Float)
@@ -1095,7 +1089,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     companion object {
         /** La planche d'icônes dessinée à la main et celles des packs, dans `assets/rpg/` : chaque groupe se lit comme une seule. */
         val SHEETS = listOf("sprites")
-        val PACKS = listOf("pack_sprites", "pack_decor", "pack_items", "pack_academie", "pack_zones", "pack_heroine", "pack_zones_heroine", "pack_village", "pack_aura", "pack_mimic",
+        val PACKS = listOf("pack_sprites", "pack_decor", "pack_items", "pack_academie", "pack_zones", "pack_heroine", "pack_zones_heroine", "pack_village", "pack_aura", "pack_mimic", "pack_rune",
             "pack_freeknight", "pack_zones_freeknight")
 
         /** Les zones du second habit du héros (`pack_zones_freeknight.txt`, lettres a à h) et la pièce qui colore chacune ; la ceinture ne change pas. */

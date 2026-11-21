@@ -124,6 +124,44 @@ object RpgRules {
         return RpgRarity.ALL[rarity]
     }
 
+    // ── Pierres runiques ──────────────────────────────────────────────────────────────────────
+
+    /**
+     * Une pierre runique fait monter le niveau d'une pièce de [RUNE_LEVELS] (de la plus modeste à la plus belle),
+     * comme si elle était tombée plus haut, sans jamais dépasser le plus haut étage atteint ([runeCap]). Ses bonus ne
+     * changent pas : c'est ce qui permet de garder longtemps une belle pièce.
+     *
+     * Un boss en laisse une [RUNE_BOSS] fois sur cent, le mimic [RUNE_MIMIC] fois sur cent, le chef des zombies
+     * toujours ; un coffre de la boutique sans viser peut en contenir une (un lot sur quatre). Leur rang se tire dans
+     * [RUNE_WEIGHT], ou dans [RUNE_RICH] pour le chef des zombies, le mimic et un gros lot de coffre.
+     */
+    val RUNE_LEVELS = intArrayOf(5, 10, 25, 50)
+    const val RUNE_BOSS = 0.06
+    const val RUNE_MIMIC = 0.15
+    private val RUNE_WEIGHT = doubleArrayOf(60.0, 28.0, 10.0, 2.0)
+    private val RUNE_RICH = doubleArrayOf(30.0, 38.0, 24.0, 8.0)
+
+    /** La rareté dont une pierre prend la couleur (cadre, éclat) : Peu commune pour la première, Légendaire pour la dernière. */
+    fun runeRarity(rune: Int): Int = rune + 1
+
+    /** Le rang d'une pierre qui tombe. */
+    fun rollRune(s: RpgState, rich: Boolean): Int {
+        val weights = if (rich) RUNE_RICH else RUNE_WEIGHT
+        var pick = s.random() * weights.sum()
+        for (i in weights.indices) { pick -= weights[i]; if (pick < 0.0) return i }
+        return 0
+    }
+
+    /** Le plus haut étage atteint, tous mondes confondus (en profondeur) : aucune pièce n'est gravée plus haut. */
+    fun runeCap(s: RpgState): Int {
+        var top = 1
+        for (w in RpgWorld.ALL.indices) if (s.unlocked(w)) top = max(top, s.maxFloors[w] + w * RpgWorld.STEP)
+        return top
+    }
+
+    /** Le niveau où une pierre de rang [rune] porterait [item] : jamais plus bas qu'avant, jamais plus haut que [runeCap]. */
+    fun engraved(s: RpgState, item: RpgItem, rune: Int): Int = max(item.level, min(runeCap(s), item.level + RUNE_LEVELS[rune]))
+
     // ── Collections d'objets, sac ─────────────────────────────────────────────────────────────
 
     /**
@@ -193,7 +231,8 @@ object RpgRules {
     const val FOE_GROWTH = 1.02
     /** En plus, leur vie seule prend 1 % tous les dix étages : ce que les collections d'objets donnent aux héros. */
     const val FOE_TOUGH = 0.001
-    const val ITEM_GROWTH = 1.0045
+    /** La stat de base d'une pièce, par étage ; ses affixes suivent [AFFIX_GROWTH]. Réglés ensemble au banc (22/11). */
+    const val ITEM_GROWTH = 1.0035
     /** L'or suit le prix de la forge. */
     const val GOLD_GROWTH = 1.01
     /**
@@ -307,6 +346,15 @@ object RpgRules {
 
     fun itemBase(slot: RpgSlot, level: Int): Double = slot.base * ITEM_GROWTH.pow(level - 1)
 
+    /**
+     * Les bonus secondaires d'une pièce grandissent avec son niveau, moins vite que sa stat de base : une pièce tombée
+     * plus haut, ou gravée d'une pierre runique, a de meilleurs affixes. La valeur tirée à la chute est celle d'une
+     * pièce de l'étage 1 ; elle compte multipliée par [affixScale] (× 1,35 à l'étage 100, × 5 au bout du sixième
+     * monde). Une rune +10 fait gagner 3 % aux affixes et 3,5 % à la stat de base, une +50 environ 16 et 19 %.
+     */
+    const val AFFIX_GROWTH = 1.003
+    fun affixScale(level: Int): Double = AFFIX_GROWTH.pow(level - 1)
+
     fun foeAt(floor: Int, wave: Int): RpgFoe =
         if (wave >= WAVES) RpgFoe.KING else RpgFoe.COMMON[PATTERN[(wave - 1 + (floor - 1) * 2) % PATTERN.size]]
 
@@ -402,7 +450,7 @@ object RpgRules {
                 else -> def += base
             }
             for (i in item.bonusStats.indices) {
-                val v = item.bonusValues[i] * set
+                val v = item.affix(i) * set
                 when (RpgStat.ALL[item.bonusStats[i]]) {
                     RpgStat.ATTACK -> pAtk += v; RpgStat.HEALTH -> pHp += v; RpgStat.DEFENSE -> pDef += v
                     RpgStat.SPEED -> pSpeed += v; RpgStat.CRIT -> pCrit += v; RpgStat.CRIT_DAMAGE -> pCritDamage += v

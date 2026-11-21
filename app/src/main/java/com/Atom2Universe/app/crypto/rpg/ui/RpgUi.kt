@@ -154,15 +154,28 @@ internal class RpgUi(val activity: Activity) {
         into.addView(button, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = px(gap) })
     }
 
-    /** Le détail des ressources, sur une ligne : l'or, le minerai, la poussière, les vivres. */
-    fun fillResources(into: LinearLayout, s: com.Atom2Universe.app.crypto.rpg.engine.RpgState) {
+    /** Une rangée qui passe à la ligne quand la place manque (le détail des ressources). */
+    fun flow() = com.google.android.flexbox.FlexboxLayout(activity).apply {
+        flexWrap = com.google.android.flexbox.FlexWrap.WRAP
+        alignItems = com.google.android.flexbox.AlignItems.CENTER
+    }
+
+    /**
+     * Le détail des ressources : l'or, le minerai, la poussière, les vivres, puis les pierres runiques qu'on a. Dans
+     * une [flow], il continue à la ligne suivante sur un écran étroit ; une icône ne quitte jamais son compte.
+     */
+    fun fillResources(into: android.view.ViewGroup, s: com.Atom2Universe.app.crypto.rpg.engine.RpgState) {
         into.removeAllViews()
         fun resource(icon: PxSprite, value: String) {
-            into.addView(RpgPixelView(activity, icon), LinearLayout.LayoutParams(px(20f), px(20f)))
-            into.addView(label(14f, palette.text, bold = true).apply { text = value; setPadding(px(4f), 0, px(12f), 0) })
+            val pair = row()
+            pair.addView(RpgPixelView(activity, icon), LinearLayout.LayoutParams(px(20f), px(20f)))
+            pair.addView(label(14f, palette.text, bold = true).apply { text = value; setPadding(px(4f), 0, px(12f), 0) })
+            into.addView(pair)
         }
         resource(art.sprite("coin"), format.short(s.gold)); resource(art.ore(), format.short(s.ore))
         resource(art.sprite("dust"), format.short(s.dust)); if (s.foodOpen) resource(art.food(), format.short(s.food))
+        // Les pierres runiques : seulement celles qu'on a.
+        for (rank in s.runes.indices) if (s.runes[rank] > 0) resource(art.rune(rank), s.runes[rank].toString())
     }
 
     /** Un prix : l'image de la ressource puis le montant, en rouge s'il en manque. */
@@ -173,7 +186,7 @@ internal class RpgUi(val activity: Activity) {
 
     /** Ce qui change le détail des ressources : si c'est pareil qu'avant, inutile de le redessiner. */
     fun resourceKey(s: com.Atom2Universe.app.crypto.rpg.engine.RpgState): String =
-        "${s.gold.toLong()}|${s.dust}|${s.ore}|${s.food}|${s.foodOpen}"
+        "${s.gold.toLong()}|${s.dust}|${s.ore}|${s.food}|${s.foodOpen}|${s.runes.joinToString(",")}"
 
     companion object {
         /** Côté d'une pastille et hauteur d'un onglet, avant l'agrandissement de la tablette. */

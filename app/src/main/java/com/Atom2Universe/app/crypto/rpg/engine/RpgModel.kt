@@ -192,8 +192,11 @@ class RpgItem(
     val id: Long,
     val slot: RpgSlot,
     val rarity: RpgRarity,
-    /** Étage où elle est tombée : c'est lui qui fait sa force. */
-    val level: Int,
+    /**
+     * Étage où elle est tombée (en profondeur) : c'est lui qui fait sa force. Une pierre runique le fait monter
+     * ([RpgEngine.engrave]), jamais plus haut que le plus haut étage atteint ([RpgRules.runeCap]).
+     */
+    var level: Int,
     /** Son dessin (0 à [RpgRules.MODELS] - 1). */
     val model: Int,
     val bonusStats: IntArray,
@@ -211,12 +214,19 @@ class RpgItem(
     /** Force de son pouvoir : 1 pour une Légendaire, 1,5 pour une Mythique. */
     fun powerStrength(): Double = if (power < 0) 0.0 else if (rarity == RpgRarity.MYTHIC) 1.5 else 1.0
 
-    /** Sa stat de base, dans un emplacement forgé au niveau [forge]. */
-    fun base(forge: Int = 0): Double = RpgRules.itemBase(slot, level) * rarity.mult * (1.0 + RpgRules.FORGE_STEP * forge)
+    /** Sa stat de base, dans un emplacement forgé au niveau [forge] ; [at] : à un autre niveau (ce que donnerait une rune). */
+    fun base(forge: Int = 0, at: Int = level): Double = RpgRules.itemBase(slot, at) * rarity.mult * (1.0 + RpgRules.FORGE_STEP * forge)
+
+    /**
+     * Son bonus secondaire [i], en points de pourcentage : la valeur tirée à sa chute ([bonusValues], celle d'une pièce
+     * de l'étage 1) grandie selon son niveau ([RpgRules.affixScale]), arrondie au dixième : ce qui s'affiche est ce qui
+     * compte. [at] : à un autre niveau.
+     */
+    fun affix(i: Int, at: Int = level): Double = Math.round(bonusValues[i] * RpgRules.affixScale(at) * 10.0) / 10.0
 
     fun bonus(stat: RpgStat): Double {
         var total = 0.0
-        for (i in bonusStats.indices) if (bonusStats[i] == stat.ordinal) total += bonusValues[i]
+        for (i in bonusStats.indices) if (bonusStats[i] == stat.ordinal) total += affix(i)
         return total
     }
 }
@@ -284,6 +294,11 @@ class RpgState {
     /** Le minerai, qui tombe dans tous les mondes : il forge les emplacements. Les vivres : ils paient les compagnons. */
     var ore = 0
     var food = 0
+    /**
+     * Les pierres runiques, de la plus modeste à la plus belle ([RpgRules.RUNE_LEVELS] : +5 à +50 niveaux). Rares :
+     * un boss, le mimic, le chef des zombies ou un coffre de la boutique en laisse parfois une.
+     */
+    val runes = IntArray(RpgRules.RUNE_LEVELS.size)
     /** Niveau de forge de chaque emplacement, et sa garantie : points de pourcentage gagnés par les échecs passés. */
     val forges = IntArray(RpgSlot.ALL.size)
     val pities = IntArray(RpgSlot.ALL.size)
@@ -417,15 +432,16 @@ class RpgState {
 
 /**
  * Ce qu'un coffre de la boutique contenait. Une pièce ([item], gardée dans le sac ou non : [kept]), ou un lot de
- * ressources : [lot] vaut alors [ORE], [DUST] ou [FOOD] et [amount] dit combien. [rarity] règle la fête de
- * l'ouverture : celle de la pièce, ou Peu commune pour un gros lot.
+ * ressources : [lot] vaut alors [ORE], [DUST] ou [FOOD] et [amount] dit combien, ou [RUNE] : une pierre runique de
+ * rang [rune]. [rarity] règle la fête de l'ouverture : celle de la pièce ou de la pierre, Peu commune pour un gros lot.
  */
-class RpgChest(val item: RpgItem?, val kept: Boolean, val better: Boolean, val lot: Int, val amount: Int, val rarity: Int) {
+class RpgChest(val item: RpgItem?, val kept: Boolean, val better: Boolean, val lot: Int, val amount: Int, val rarity: Int, val rune: Int = -1) {
     companion object {
         const val ITEM = 0
         const val ORE = 1
         const val DUST = 2
         const val FOOD = 3
+        const val RUNE = 4
     }
 }
 
