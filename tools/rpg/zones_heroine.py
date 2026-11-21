@@ -12,16 +12,19 @@ pack_heroine.txt, et écrit app/src/main/assets/rpg/pack_zones_heroine.txt : pou
     c  gants
     d  bottes
     e  traînée du coup d'épée (la couleur de l'arme : son épée ne se voit pas)
+    f  corps     (manches et pantalon sombres : la couleur la plus présente de l'armure, en sombre)
 
 RpgArt s'en sert pour teindre chaque zone à la couleur de la pièce portée. Le reste (peau, ceinture, col de
-fourrure, vêtements sombres) ne change jamais.
+fourrure, yeux) ne change jamais.
 
 Les zones sont trouvées par les couleurs et la forme, pas notées à la main :
   - cheveux : tout le blond (tête, longue tresse), sauf la ceinture : une barre blonde large posée contre la tunique ;
   - tunique : les deux rouges, sauf un pixel rouge isolé (son œil) ;
+  - corps : le noir et le violet sombre des manches et du pantalon, sauf dans le visage (le noir qui touche la
+    peau du visage ou l'œil, ce sont ses yeux et l'ombre de sa frange) ;
   - le gris et le crème habillent le col de fourrure, les gants et les bottes : une tache qui touche les cheveux et
     la tunique est le col (il ne change pas) ; une tache qui touche le pantalon ou le sol est une botte ; le reste,
-    au bout des manches, un gant.
+    au bout des manches, un gant, avec le sombre pris dedans (entre les doigts, le creux du poing).
 CORRECTIONS force une zone là où cette règle se trompe : par animation et par image, des rectangles
 (zone ou "." pour retirer, x0, y0, x1, y1), bords compris. Avec un nom de fichier en argument, le script dessine une
 planche de contrôle : chaque image en grand, et la même avec ses zones en couleurs franches.
@@ -39,7 +42,9 @@ GRIS = {"8a7a71", "8a7970", "4e423d", "4d413c"}
 CREME = "ffd9b9"
 PANTALON = "573b60"
 TRAINEE = {"ffffff", "2b92c9"}
-CHEVEUX, TUNIQUE, GANT, BOTTE, COUP = "a", "b", "c", "d", "e"
+SOMBRE = {"130a1b", "573b60", "3c2d32"}
+VISAGE = "e1924d"
+CHEVEUX, TUNIQUE, GANT, BOTTE, COUP, CORPS = "a", "b", "c", "d", "e", "f"
 
 ANIMATIONS = [("sword_idle", "pack_sprites.txt"), ("sword_run", "pack_sprites.txt"), ("sword_act", "pack_sprites.txt"),
               ("sword_hurt", "pack_heroine.txt")]
@@ -62,7 +67,50 @@ CORRECTIONS = {
     },
 }
 
+# La tresse dessinée en plus, là où le pack la laisse flotter loin de la tête pendant la course : par animation et
+# par image, les points d'un trait (x, y) du haut vers le bas, pointés par le propriétaire sur la planche de contrôle
+# (21/11/2026). Le script relie chaque point au plus proche des suivants ; ces pixels deviennent des cheveux, même
+# par-dessus le col. Ils sortent dans un dessin `<animation>_plus` que RpgArt pose sur l'image.
+TRESSE = {
+    "sword_run": {
+        0: [(20, 6), (19, 6), (18, 6), (18, 7), (17, 7), (18, 8), (17, 8), (16, 8), (17, 9), (15, 9), (17, 10), (16, 10), (15, 10),
+            (14, 10), (15, 11), (13, 11), (14, 12), (13, 12), (12, 12)],
+        1: [(17, 7), (17, 8), (16, 8), (15, 8), (15, 9), (14, 9), (14, 11), (13, 11), (12, 11), (11, 11), (13, 12), (11, 12),
+            (12, 13), (11, 14), (13, 15), (12, 15), (11, 15), (11, 16), (9, 16), (10, 17), (11, 18), (11, 19), (10, 19), (8, 20), (7, 22)],
+        3: [(17, 4), (16, 5), (17, 5), (18, 5), (19, 5), (17, 6), (18, 6), (19, 6)],
+        4: [(19, 6), (19, 7), (18, 7), (18, 8), (17, 8), (16, 8), (16, 9), (15, 9), (14, 9), (13, 9), (11, 9), (15, 10), (14, 10),
+            (13, 10), (12, 10), (14, 11), (14, 12), (13, 12)],
+    },
+}
+# Les pixels blonds qui sont la ceinture et que la règle prend pour des cheveux (course : la ceinture y est courte et
+# de travers), pointés de la même façon.
+CEINTURE = {
+    "sword_run": {
+        0: [(13, 17), (14, 17), (15, 18), (16, 19), (17, 19)],
+        1: [(13, 17), (14, 17), (17, 18), (18, 18), (19, 18)],
+        3: [(11, 17), (12, 17), (14, 18), (15, 18), (16, 18)],
+        6: [(12, 17), (14, 16), (14, 17), (15, 17)],
+    },
+}
+TON_TRESSE, OMBRE_TRESSE, CLAIR_TRESSE = "bc6c17", "983e1d", "ffcc61"
+
 VOISINS8 = [(dx, dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy]
+
+
+def trait(points):
+    """Les cases d'un trait continu qui passe par tous les points, chacun relié au plus proche de ceux qui restent."""
+    reste = list(points)
+    ici = reste.pop(0)
+    cases = {ici}
+    while reste:
+        suivant = min(reste, key=lambda p: (p[0] - ici[0]) ** 2 + (p[1] - ici[1]) ** 2)
+        reste.remove(suivant)
+        (x0, y0), (x1, y1) = ici, suivant
+        pas = max(abs(x1 - x0), abs(y1 - y0))
+        for i in range(pas + 1):
+            cases.add((round(x0 + (x1 - x0) * i / max(pas, 1)), round(y0 + (y1 - y0) * i / max(pas, 1))))
+        ici = suivant
+    return cases
 VOISINS4 = [(1, 0), (-1, 0), (0, 1), (0, -1)]
 
 
@@ -162,10 +210,21 @@ def zones_de(nom, numero, grille):
     for (x, y) in cheveux:
         zone[y][x] = CHEVEUX
     # La tunique : les rouges, sauf un pixel isolé (l'œil).
+    yeux = set()
     for t in taches(grille, lambda c: c in ROUGE, VOISINS4):
         if len(t) >= 2:
             for (x, y) in t:
                 zone[y][x] = TUNIQUE
+        else:
+            yeux |= t
+    # Le corps : tout le sombre, sauf ce qui touche la peau du visage ou l'œil (ses yeux, l'ombre sous sa frange).
+    for y in range(haut):
+        for x in range(large):
+            if grille[y][x] not in SOMBRE:
+                continue
+            if any(couleur(x + dx, y + dy) == VISAGE or (x + dx, y + dy) in yeux for dx, dy in VOISINS8):
+                continue
+            zone[y][x] = CORPS
     pieds = max((y for y in range(haut) for x in range(large) if grille[y][x] is not None), default=haut - 1)
     # Le gris et le crème qui l'éclaire habillent trois choses : le col de fourrure, les gants, les bottes.
     # Le col est posé sur les épaules : il touche à la fois les cheveux et la tunique. Une botte touche le pantalon
@@ -183,10 +242,26 @@ def zones_de(nom, numero, grille):
             z = GANT
         for (x, y) in t:
             zone[y][x] = z
+    # Toute la main : le sombre pris dans un gant (entre les doigts, le creux du poing, le bord du poignet) en fait
+    # partie. Un pixel sombre entouré d'au moins trois pixels de gant devient gant, en deux passes pour le cœur du poing.
+    for _ in range(2):
+        pris = [(x, y) for y in range(haut) for x in range(large)
+                if grille[y][x] in SOMBRE and zone[y][x] != GANT
+                and sum(1 for dx, dy in VOISINS8 if 0 <= x + dx < large and 0 <= y + dy < haut and zone[y + dy][x + dx] == GANT) >= 3]
+        for (x, y) in pris:
+            zone[y][x] = GANT
     for y in range(haut):
         for x in range(large):
             if grille[y][x] in TRAINEE:
                 zone[y][x] = COUP
+    # La ceinture pointée à la main : ces pixels blonds, et les blonds qui les touchent par un côté, ne sont pas des cheveux.
+    for (x, y) in CEINTURE.get(nom, {}).get(numero, []):
+        for (a, b) in [(x, y)] + [(x + dx, y + dy) for dx, dy in VOISINS4]:
+            if couleur(a, b) in BLOND and zone[b][a] == CHEVEUX and abs(b - y) + abs(a - x) <= 1 and b >= y - 0:
+                zone[b][a] = None
+    # La tresse ajoutée : des cheveux, quoi qu'il y ait dessous.
+    for (x, y) in tresse_de(nom, numero, grille):
+        zone[y][x] = CHEVEUX
     for (z, x0, y0, x1, y1) in CORRECTIONS.get(nom, {}).get(numero, []):
         for y in range(y0, y1 + 1):
             for x in range(x0, x1 + 1):
@@ -194,6 +269,41 @@ def zones_de(nom, numero, grille):
                 if grille[y][x] is not None and (z not in (GANT, BOTTE) or grille[y][x] in GRIS or grille[y][x] == CREME):
                     zone[y][x] = None if z == "." else z
     return zone
+
+
+def tresse_de(nom, numero, grille):
+    """Les cases de tresse à dessiner sur cette image (celles qui ne sont pas déjà blondes), dans le cadre."""
+    points = TRESSE.get(nom, {}).get(numero)
+    if not points:
+        return set()
+    haut, large = len(grille), len(grille[0])
+    cases = {(x, y) for (x, y) in trait(points) if 0 <= x < large and 0 <= y < haut and grille[y][x] not in BLOND}
+    # Une chevelure pleine, pas un trait : autour du tracé, toute case vide prise entre deux cheveux (à gauche et à
+    # droite, au-dessus et au-dessous, ou en diagonale) est bouchée, en trois passes.
+    x0 = min(p[0] for p in cases) - 3; x1 = max(p[0] for p in cases) + 3
+    y0 = min(p[1] for p in cases) - 3; y1 = max(p[1] for p in cases) + 3
+
+    def cheveu(x, y):
+        return (x, y) in cases or (0 <= x < large and 0 <= y < haut and grille[y][x] in BLOND)
+
+    def plein(x, y):
+        return (x, y) in cases or (0 <= x < large and 0 <= y < haut and grille[y][x] is not None)
+
+    for _ in range(3):
+        trous = set()
+        for y in range(max(0, y0), min(haut, y1 + 1)):
+            for x in range(max(0, x0), min(large, x1 + 1)):
+                if grille[y][x] is not None or (x, y) in cases:
+                    continue
+                if (cheveu(x - 1, y) and cheveu(x + 1, y)) or (cheveu(x, y - 1) and cheveu(x, y + 1))                         or (cheveu(x - 1, y - 1) and cheveu(x + 1, y + 1)) or (cheveu(x + 1, y - 1) and cheveu(x - 1, y + 1)):
+                    trous.add((x, y))
+                # Le fond qui se voit dans son dos, entre la chevelure et le corps : bouché lui aussi.
+                elif (cheveu(x - 1, y) and plein(x + 1, y)) or (plein(x - 1, y) and cheveu(x + 1, y))                         or (cheveu(x, y - 1) and plein(x, y + 1)) or (plein(x, y - 1) and cheveu(x, y + 1)):
+                    trous.add((x, y))
+        if not trous:
+            break
+        cases |= trous
+    return cases
 
 
 def rangee(lettres):
@@ -212,7 +322,7 @@ def rangee(lettres):
 def main():
     sources = {}
     cartes = {}
-    sortie = ["; Les zones de l'héroïne, image par image : a cheveux, b tunique, c gants, d bottes, e traînée du coup d'épée.",
+    sortie = ["; Les zones de l'héroïne, image par image : a cheveux, b tunique, c gants, d bottes, e traînée du coup d'épée, f corps sombre.",
               "; Fabriqué par tools/rpg/zones_heroine.py. Ne pas retoucher à la main : corriger CORRECTIONS dans le script et le relancer.", ""]
     for nom, fichier in ANIMATIONS:
         if fichier not in sources:
@@ -220,11 +330,27 @@ def main():
         tete, _, images = sources[fichier][nom]
         cartes[nom] = (images, [zones_de(nom, k, g) for k, g in enumerate(images)])
         sortie.append("@" + nom + "_zones " + " ".join(tete[1:]))
-        sortie.append("~000001 000002 000003 000004 000005")
+        sortie.append("~000001 000002 000003 000004 000005 000006")
         for carte in cartes[nom][1]:
             for rang in carte:
                 sortie.append(rangee([z or "." for z in rang]))
         sortie.append("")
+        if nom in TRESSE:
+            # Le dessin des pixels ajoutés, dans le dégradé de sa chevelure : clair sur le dessus (rien de blond
+            # au-dessus), sombre dessous (rien de blond en dessous), le ton moyen entre les deux.
+            sortie.append("@" + nom + "_plus " + " ".join(tete[1:]))
+            sortie.append("~" + TON_TRESSE + " " + OMBRE_TRESSE + " " + CLAIR_TRESSE)
+            for k, grille in enumerate(images):
+                cases = tresse_de(nom, k, grille)
+
+                def cheveu(x, y, grille=grille, cases=cases):
+                    return (x, y) in cases or (0 <= y < len(grille) and 0 <= x < len(grille[0]) and grille[y][x] in BLOND)
+
+                for y, rang in enumerate(grille):
+                    sortie.append(rangee(["." if (x, y) not in cases else
+                                          ("c" if not cheveu(x, y - 1) else "b" if not cheveu(x, y + 1) else "a")
+                                          for x in range(len(rang))]))
+            sortie.append("")
     with open(os.path.join(ASSETS, "pack_zones_heroine.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(sortie))
     print("pack_zones_heroine.txt :", ", ".join(n + " (" + str(len(c[0])) + ")" for n, c in cartes.items()))
@@ -234,7 +360,7 @@ def main():
 
 def planche(cartes, chemin):
     from PIL import Image
-    teintes = {CHEVEUX: (255, 0, 255), TUNIQUE: (0, 230, 255), GANT: (40, 90, 255), BOTTE: (40, 220, 60), COUP: (255, 235, 0)}
+    teintes = {CHEVEUX: (255, 0, 255), TUNIQUE: (0, 230, 255), GANT: (40, 90, 255), BOTTE: (40, 220, 60), COUP: (255, 235, 0), CORPS: (255, 130, 20)}
     zoom = 6
     bandes = []
     for nom, (images, zones) in cartes.items():
@@ -244,6 +370,10 @@ def planche(cartes, chemin):
             for y in range(haut):
                 for x in range(large):
                     c = grille[y][x]
+                    if zone[y][x] == CHEVEUX and c not in BLOND:
+                        dessus = y > 0 and (zone[y - 1][x] == CHEVEUX)
+                        dessous = y + 1 < haut and (zone[y + 1][x] == CHEVEUX)
+                        c = CLAIR_TRESSE if not dessus else OMBRE_TRESSE if not dessous else TON_TRESSE
                     if c is None:
                         continue
                     rgb = tuple(int(c[j:j + 2], 16) for j in (0, 2, 4))
