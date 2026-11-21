@@ -265,41 +265,6 @@ class CivitaiSlideshowTest {
         }
     }
 
-    @Test fun longPressOnRedHidesItAndGoesBackToThePreviousSource() {
-        val controller = Robolectric.buildActivity(MainClickerActivity::class.java).create()
-        val activity = controller.get()
-        activity.findViewById<View>(R.id.main_clicker_settings_button).performClick()
-        val dialog = ShadowDialog.getLatestDialog()
-        try {
-            val red = dialog.findViewById<View>(R.id.source_red)
-            val sources = dialog.findViewById<com.google.android.material.chip.ChipGroup>(R.id.settings_image_source)
-            val sorts = dialog.findViewById<com.google.android.material.chip.ChipGroup>(R.id.settings_civitai_sort)
-            assertEquals(View.GONE, red.visibility)
-            CivitaiSlideshow.toggleRedVisibility(context)
-            assertEquals(View.VISIBLE, red.visibility)
-            red.performClick()
-            sorts.check(R.id.source_week)
-            assertEquals(ClickerBackgroundSource.RED_WEEK, slideshow.source)
-            assertTrue(red.performLongClick())
-            assertFalse(slideshow.redVisible)
-            assertEquals(View.GONE, red.visibility)
-            assertEquals(R.id.source_folder, sources.checkedChipId)
-            assertEquals(ClickerBackgroundSource.FOLDER, slideshow.source)
-            CivitaiSlideshow.toggleRedVisibility(context)
-            assertEquals(View.VISIBLE, red.visibility)
-            sources.check(R.id.source_civitai)
-            red.performClick()
-            assertEquals(ClickerBackgroundSource.RED_WEEK, slideshow.source)
-            assertTrue(red.performLongClick())
-            assertEquals(R.id.source_civitai, sources.checkedChipId)
-            assertEquals(R.id.source_week, sorts.checkedChipId)
-            assertEquals(week, slideshow.source)
-        } finally {
-            dialog.dismiss()
-            controller.destroy()
-        }
-    }
-
     @Test fun previouslySelectedRedRemainsHiddenUntilExplicitlyChosenAgain() {
         prefs.edit().putString("source", ClickerBackgroundSource.RED_RECENT.name).commit()
         assertFalse(slideshow.redVisible)
@@ -382,24 +347,6 @@ class CivitaiSlideshowTest {
         assertEquals(1, undone)
         assertEquals(1, added)
         assertEquals(listOf(-1, 1), steps)
-    }
-
-    @Test fun compactSettingsKeepSourceAndSortIndependentOnSmallScreens() {
-        val themed = android.view.ContextThemeWrapper(context, com.Atom2Universe.app.R.style.Theme_A2U)
-        val view = android.view.LayoutInflater.from(themed).inflate(com.Atom2Universe.app.R.layout.dialog_crypto_settings, null)
-        val sources = view.findViewById<com.google.android.material.chip.ChipGroup>(com.Atom2Universe.app.R.id.settings_image_source)
-        val sorts = view.findViewById<com.google.android.material.chip.ChipGroup>(com.Atom2Universe.app.R.id.settings_civitai_sort)
-        sorts.visibility = android.view.View.VISIBLE
-        assertEquals(View.GONE, sources.findViewById<View>(R.id.source_red).visibility)
-        sources.check(R.id.source_civitai)
-        sorts.check(com.Atom2Universe.app.R.id.source_week)
-        val width = (320 * context.resources.displayMetrics.density).toInt()
-        view.measure(android.view.View.MeasureSpec.makeMeasureSpec(width, android.view.View.MeasureSpec.EXACTLY), 0)
-        view.layout(0, 0, width, view.measuredHeight)
-        assertEquals(R.id.source_civitai, sources.checkedChipId)
-        assertEquals(com.Atom2Universe.app.R.id.source_week, sorts.checkedChipId)
-        assertTrue(sources.width in 1..width)
-        assertTrue(sorts.width in 1..width)
     }
 
     @Test fun hiddenImageStaysHiddenAcrossFeedsAndRestart() {

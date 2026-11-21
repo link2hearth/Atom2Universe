@@ -251,11 +251,16 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         selectionBar.background = ui.surface(palette.raised, 16f, palette.accent, 2f)
         selectionBar.setPadding(px(12f), px(8f), px(8f), px(8f))
         selectionBar.addView(pickedCount, LinearLayout.LayoutParams(0, wrap, 1f))
-        ui.add(selectionBar, ui.button(activity.getString(R.string.rpg_select_all)) {
-            // « Tout » ne coche jamais une pièce meilleure que celle portée.
-            for (item in shownItems) if (!engine.isBetter(item)) picked.add(item)
+        // « Cocher » déroule Tout puis chaque rareté : le choix s'ajoute aux pièces déjà cochées, sans jamais prendre
+        // une pièce meilleure que celle portée. Le bouton revient ensuite sur son nom, prêt pour une autre rareté.
+        val tickLabels = listOf(activity.getString(R.string.rpg_tick), activity.getString(R.string.rpg_select_all)) + rarities
+        lateinit var tick: android.widget.Spinner
+        tick = KitDropdown.create(activity, palette, tickLabels, { 0 }) { choice ->
+            for (item in shownItems) if ((choice == 1 || item.rarity.ordinal == choice - 2) && !engine.isBetter(item)) picked.add(item)
+            tick.setSelection(0, false)
             refresh()
-        })
+        }
+        ui.add(selectionBar, tick)
         ui.add(selectionBar, ui.button(activity.getString(android.R.string.cancel)) { leaveSelection(); refresh() })
         ui.add(selectionBar, ui.button(activity.getString(R.string.rpg_dismantle), main = true) {
             engine.dismantleAll(picked)

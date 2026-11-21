@@ -38,8 +38,11 @@ object RpgRules {
     /**
      * Ce que pèsent, dans la note d'ensemble du héros ([RpgStats.power]), les stats qui ne sont pas dans la force
      * de combat : l'or et la trouvaille (exposant), le vol de vie (exposant), chaque pouvoir porté (part en plus).
+     * Depuis qu'ils sont deux, un bonus d'attaque ou de vie ne sert qu'à celui qui porte la pièce (la moitié de
+     * l'équipe) alors que l'or et la trouvaille servent à tous : leur poids est divisé par deux pour qu'un bonus
+     * moyen de chaque sorte pèse toujours à peu près pareil.
      */
-    const val SCORE_ECONOMY = 0.125
+    const val SCORE_ECONOMY = 0.0625
     const val SCORE_LIFESTEAL = 1.5
     const val SCORE_POWER = 0.03
 

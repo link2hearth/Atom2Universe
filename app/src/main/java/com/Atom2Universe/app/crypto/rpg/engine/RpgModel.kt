@@ -289,6 +289,8 @@ class RpgState {
 
     /** Un monde s'ouvre quand le boss de l'étage [RpgWorld.GATE] du précédent est tombé. */
     fun unlocked(w: Int): Boolean = w == 0 || maxFloors[w - 1] > RpgWorld.GATE
+    /** Les vivres ne servent qu'aux compagnons : ils ne tombent et ne s'affichent qu'une fois le premier à recruter. */
+    val foodOpen: Boolean get() = unlocked(RpgAlly.ALL[0].world)
     /** Niveau de chaque compagnon ; 0 : pas encore recruté. Recruté, il se bat avec le héros. */
     val allies = IntArray(RpgAlly.ALL.size)
     /** Niveau de chaque familier ; 0 : pas encore trouvé. Trouvé, il suit le héros. */

@@ -276,8 +276,8 @@ class RpgEngine(val state: RpgState) {
         val gold = RpgRules.goldFor(s.depth(), foe) * (1.0 + stats.gold)
         s.gold += gold
         events.add(RpgEvents.KILL, gold, foe.ordinal)
-        if (foe.boss) { s.ore += RpgRules.BOSS_ORE; s.food += RpgRules.BOSS_FOOD }
-        else { if (s.random() < RpgRules.ORE_CHANCE) s.ore++; if (s.random() < RpgRules.FOOD_CHANCE) s.food++ }
+        if (foe.boss) { s.ore += RpgRules.BOSS_ORE; if (s.foodOpen) s.food += RpgRules.BOSS_FOOD }
+        else { if (s.random() < RpgRules.ORE_CHANCE) s.ore++; if (s.foodOpen && s.random() < RpgRules.FOOD_CHANCE) s.food++ }
         if (addXp(RpgRules.xpFor(s.world, s.floor, foe)) > 0) { heroHp = stats.hp; events.add(RpgEvents.LEVEL_UP, s.level.toDouble()) }
         addPetXp(s.world, if (foe.boss) RpgRules.PET_BOSS_KILLS else 1.0)
         // Les premières pièces sont offertes, une pour chacun : les deux héros s'habillent dès la première minute.
@@ -340,7 +340,7 @@ class RpgEngine(val state: RpgState) {
      * égale : c'est celle de l'emplacement). [who] négatif : par l'un ou par l'autre.
      */
     fun isBetter(item: RpgItem, who: Int = -1): Boolean =
-        if (who < 0) isBetter(item, 0) || isBetter(item, 1) else RpgRules.stats(state, probe, item, who).power > stats.power * 1.001
+        if (who < 0) isBetter(item, 0) || isBetter(item, 1) else RpgRules.stats(state, probe, item, who).power > stats.power * BETTER
 
     /** Puissance de l'équipe si le héros [who] portait [item]. */
     fun powerWith(item: RpgItem, who: Int = state.lead): Double = RpgRules.stats(state, probe, item, who).power
@@ -394,7 +394,7 @@ class RpgEngine(val state: RpgState) {
         // Chaque échange rend l'équipe plus forte : la boucle s'arrête d'elle-même, la limite n'est qu'une sécurité.
         while (changed < 64) {
             var best: RpgItem? = null
-            var bestPower = stats.power * 1.001
+            var bestPower = stats.power * BETTER
             for (item in state.bag) { val p = powerWith(item, who); if (p > bestPower) { bestPower = p; best = item } }
             if (best == null || !equip(best, who)) break
             changed++
@@ -691,7 +691,7 @@ class RpgEngine(val state: RpgState) {
         s.kills += kills
         s.bossKills += bosses
         s.ore += ((kills - bosses) * RpgRules.ORE_CHANCE).toInt() + bosses * RpgRules.BOSS_ORE
-        s.food += ((kills - bosses) * RpgRules.FOOD_CHANCE).toInt() + bosses * RpgRules.BOSS_FOOD
+        if (s.foodOpen) s.food += ((kills - bosses) * RpgRules.FOOD_CHANCE).toInt() + bosses * RpgRules.BOSS_FOOD
         // Le familier du monde : donné à coup sûr à partir d'un certain étage, sinon une chance par boss battu.
         if (bosses > 0 && s.pets[s.world] == 0 && (s.floor > RpgRules.PET_FLOOR || s.random() < 1.0 - Math.pow(1.0 - RpgRules.PET_CHANCE, bosses.toDouble())))
             findPet(s.world)
@@ -723,5 +723,10 @@ class RpgEngine(val state: RpgState) {
         /** En dessous de cette part de sa vie, un monstre est « affaibli » pour le pouvoir [RpgPower.EXECUTE]. */
         const val EXECUTE_BELOW = 0.3
         const val MAX_OFFLINE_ROLLS = 40
+        /**
+         * Une pièce est « meilleure » si elle fait monter la note de l'équipe d'au moins cela. Très peu : à deux
+         * héros, un petit gain sur l'un pèse moitié moins dans la note, et il doit rester visible.
+         */
+        const val BETTER = 1.0002
     }
 }

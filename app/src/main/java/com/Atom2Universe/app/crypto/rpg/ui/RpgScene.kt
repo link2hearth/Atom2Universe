@@ -519,7 +519,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             val at = resource(s, rock, format.short(st.ore), edge)
             oreX = at + rock.w / 2; oreY = penY + 3
             resource(s, art.sprite("dust"), format.short(st.dust), edge)
-            resource(s, art.food(), format.short(st.food), edge)
+            if (st.foodOpen) resource(s, art.food(), format.short(st.food), edge)
         }
         // En bas à gauche, sur le chemin : le niveau du héros, et l'expérience vers le prochain niveau du monde où
         // il se bat. La jauge s'arrête avant la barre de vie du héros.

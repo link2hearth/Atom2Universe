@@ -86,27 +86,75 @@ class RpgEngineTest {
         val better = RpgRules.rollItem(state, 12, false, 0.0, RpgSlot.WEAPON, RpgRarity.COMMON)
         val worse = RpgRules.rollItem(state, 8, false, 0.0, RpgSlot.WEAPON, RpgRarity.COMMON)
         state.bag.add(better); state.bag.add(worse)
-        assertTrue("meilleure à forge égale", engine.isBetter(better))
-        assertTrue(!engine.isBetter(worse))
+        // Pour lui : elle n'a pas d'arme, n'importe quelle épée lui servirait.
+        assertTrue("meilleure à forge égale", engine.isBetter(better, 0))
+        assertTrue(!engine.isBetter(worse, 0))
+        assertTrue("elle, sans arme, y gagnerait", engine.isBetter(worse, 1))
         val before = engine.stats.attack
-        assertEquals(1, engine.equipBest())
+        assertEquals(1, engine.equipBest(0))
         assertSame(better, state.equippedIn(RpgSlot.WEAPON))
         assertEquals("la forge n'a pas bougé", 5, state.forges[RpgSlot.WEAPON.ordinal])
         assertTrue("le héros frappe plus fort, forge gardée", engine.stats.attack > before)
-        assertEquals("rien d'autre de meilleur dans le sac", 0, engine.equipBest())
+        assertEquals("rien d'autre de meilleur dans le sac", 0, engine.equipBest(0))
         // La note ne regarde pas que le combat : une pièce un peu moins solide mais qui rapporte bien plus est meilleure.
         val helm = RpgItem(900, RpgSlot.HELMET, RpgRarity.UNCOMMON, 13, 0, intArrayOf(RpgStat.ATTACK.ordinal), doubleArrayOf(1.8))
         val rich = RpgItem(901, RpgSlot.HELMET, RpgRarity.RARE, 13, 0, intArrayOf(RpgStat.FIND.ordinal, RpgStat.GOLD.ordinal), doubleArrayOf(4.8, 11.4))
         val poor = RpgItem(902, RpgSlot.HELMET, RpgRarity.UNCOMMON, 13, 0, intArrayOf(RpgStat.GOLD.ordinal), doubleArrayOf(5.0))
         state.equipped[RpgSlot.HELMET.ordinal] = helm; engine.refresh()
-        assertTrue("l'or et la trouvaille comptent", engine.isBetter(rich))
-        assertTrue("au combat seul elle ne gagne presque rien", engine.statsWith(rich).combat < engine.stats.combat * 1.01)
-        assertTrue("un petit bonus d'or ne vaut pas un bonus d'attaque", !engine.isBetter(poor))
+        assertTrue("l'or et la trouvaille comptent", engine.isBetter(rich, 0))
+        assertTrue("au combat seul elle ne gagne presque rien", engine.statsWith(rich, 0).combat < engine.stats.combat * 1.01)
+        assertTrue("un petit bonus d'or ne vaut pas un bonus d'attaque", !engine.isBetter(poor, 0))
         // Un emplacement vide ne se forge pas ; démonter ne rend que le minerai de la rareté.
         assertEquals(RpgEngine.Forge.REFUSED, engine.upgrade(RpgSlot.RING))
         val ore = state.ore
         assertTrue(engine.dismantle(old))
         assertEquals(ore + RpgRarity.COMMON.ore, state.ore)
+    }
+
+    @Test
+    fun `les deux heros ont chacun leur equipement et leur forge`() {
+        val state = RpgState()
+        val engine = RpgEngine(state)
+        val k = RpgSlot.WEAPON.ordinal
+        val his = RpgRules.rollItem(state, 10, false, 0.0, RpgSlot.WEAPON, RpgRarity.COMMON)
+        val hers = RpgRules.rollItem(state, 10, false, 0.0, RpgSlot.WEAPON, RpgRarity.COMMON)
+        state.bag.add(his); state.bag.add(hers)
+        assertTrue(engine.equip(his, 0))
+        val alone = engine.stats.attack
+        assertTrue("une épée de plus ne lui sert pas, à elle si", !engine.isBetter(hers, 0) && engine.isBetter(hers, 1))
+        assertTrue(engine.equip(hers, 1))
+        assertSame(his, state.equippedIn(RpgSlot.WEAPON, 0))
+        assertSame(hers, state.equippedIn(RpgSlot.WEAPON, 1))
+        assertTrue("le sac est commun : il est vide", state.bag.isEmpty())
+        assertTrue("à deux ils frappent plus fort", engine.stats.attack > alone)
+        assertEquals("une seule barre de vie : la somme des deux", engine.duo[0].hp + engine.duo[1].hp, engine.stats.hp, 1e-9)
+        assertEquals(engine.duo[0].dps() + engine.duo[1].dps(), engine.stats.dps(), 1e-9)
+        // Chacun sa forge : forger son épée à elle ne touche pas la sienne à lui.
+        state.gold = 1e30; state.ore = 1_000_000; state.dust = 100_000
+        val before = engine.duo[0].attack
+        assertEquals(RpgEngine.Forge.SUCCESS, engine.upgrade(RpgSlot.WEAPON, 1))
+        assertEquals(0, state.forges[k]); assertEquals(1, state.forgesHer[k])
+        assertEquals(before, engine.duo[0].attack, 1e-9)
+        // Celui qu'on choisit marche devant, et tout cela se sauvegarde.
+        engine.lead(1)
+        val back = RpgCodec.read(RpgCodec.write(state))
+        assertEquals(1, back.lead)
+        assertEquals(his.id, back.equippedIn(RpgSlot.WEAPON, 0)!!.id)
+        assertEquals(hers.id, back.equippedIn(RpgSlot.WEAPON, 1)!!.id)
+        assertEquals(1, back.forgesHer[k])
+        // Au combat les deux frappent, et le monstre vise l'un puis l'autre.
+        val hits = BooleanArray(2); val targets = BooleanArray(2)
+        var guard = 0
+        while (guard++ < 20000 && !(hits.all { it } && targets.all { it })) {
+            engine.step(0.05f)
+            for (i in 0 until engine.events.count) when (engine.events.kind[i]) {
+                RpgEvents.HERO_HIT -> hits[if (engine.events.flag[i] and RpgEvents.HER != 0) 1 else 0] = true
+                RpgEvents.FOE_HIT -> targets[engine.events.flag[i]] = true
+            }
+            engine.events.clear()
+        }
+        assertTrue("les deux héros ont frappé", hits.all { it })
+        assertTrue("les deux ont été visés", targets.all { it })
     }
 
     @Test
