@@ -581,6 +581,13 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         }
         if (upgrade != null) {
             val cost = ui.row(Gravity.CENTER_VERTICAL or Gravity.END).apply { setPadding(0, px(6f), 0, 0) }
+            // À gauche, ce que rapporte le niveau suivant : la stat de la pièce et son gain (« Attaque ▲ 0,4 »).
+            val gain = item.base(forge + 1) - item.base(forge)
+            cost.addView(ui.label(13f, palette.success, bold = true).apply {
+                text = activity.getString(R.string.rpg_stat_line, statNames[item.slot.stat.ordinal],
+                    activity.getString(R.string.rpg_delta_up, if (gain < 1.0) decimal(gain, 2) else fine(gain)))
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, wrap, 1f))
             ui.price(cost, art.sprite("coin"), format.short(RpgRules.forgeGold(forge)), s.gold >= RpgRules.forgeGold(forge))
             ui.price(cost, art.ore(), format.short(RpgRules.forgeOre(forge)), s.ore >= RpgRules.forgeOre(forge))
             if (RpgRules.forgeDust(forge) > 0) ui.price(cost, art.sprite("dust"), format.short(RpgRules.forgeDust(forge)), s.dust >= RpgRules.forgeDust(forge))
