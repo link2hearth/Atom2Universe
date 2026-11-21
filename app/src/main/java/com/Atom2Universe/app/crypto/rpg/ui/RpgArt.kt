@@ -191,6 +191,21 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
             val top = face - HAIR_ROWS
             val px = anim.frames[f].px.copyOf()
             val kind = mask.copyOf()
+            // L'œil : dans le dessin, un pixel du rouge de la cape, seul contre la peau. Il ne suit pas
+            // l'équipement : il reste bleu.
+            for (p in px.indices) {
+                if (mask[p] != TRIM) continue
+                val x = p % w; val y = p / w
+                var skin = false; var cloth = false
+                for (d in 0 until 4) {
+                    val nx = x + NEAR_X[d]; val ny = y + NEAR_Y[d]
+                    if (nx !in 0 until w || ny !in 0 until h) continue
+                    val c = mask[ny * w + nx]
+                    if (c in SKIN) skin = true
+                    if (c == TRIM || c == CAPE_DARK || c == CAPE_DEEP) cloth = true
+                }
+                if (skin && !cloth) { px[p] = pack.filter?.invoke(EYE) ?: EYE; kind[p] = EYE }
+            }
             // Les gants et les bottes : [zones] dit, pixel par pixel, lesquels ce sont (`pack_zones.txt`) ; ils
             // prennent les tons de [wear]. Ils quittent du même coup le cuir et l'or du reste : ni l'épaulière
             // ni l'épée, cherchées plus bas parmi les taches d'or, ne peuvent plus les prendre pour elles.
@@ -211,7 +226,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
                 val hx = sumX / count; val hy = sumY / count
                 val other = plain.frames[f].px
                 for (p in px.indices) {
-                    if (mask[p] != TRIM) continue
+                    if (mask[p] != TRIM || kind[p] == EYE) continue
                     val x = p % w; val y = p / w
                     if (x - hx in -5..8 && y - hy in 3..12) continue
                     if (x > 0 && x < w - 1 && y > 0 && y < h - 1 && mask[p - 1] != 0 && mask[p + 1] != 0 && mask[p - w] != 0 && mask[p + w] != 0) px[p] = other[p]
@@ -512,6 +527,69 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         return out
     }
 
+    /**
+     * La couleur que chaque zone de l'héroïne reçoit de son équipement, dans l'ordre de [HER_SLOTS] (cheveux,
+     * tunique, gants, bottes, traînée du coup), ou 0 : la zone garde les couleurs du dessin. Elle ne porte pas de
+     * casque sur la tête : c'est sa chevelure qui en prend la couleur, la plus franche de l'icône, comme sa tunique
+     * prend celle de l'armure. Gants, bottes et arme donnent leur couleur la plus présente.
+     */
+    private fun herColors(state: RpgState): IntArray = IntArray(HER_SLOTS.size) { z ->
+        val item = state.equippedIn(HER_SLOTS[z], 1)
+        if (item == null) 0 else if (z < 2) dye(item) else blade(item)
+    }
+
+    private fun herOutfit(state: RpgState): Long {
+        var key = 1L
+        for (c in herColors(state)) key = key * 16777259L + (c and 0xFFFFFF) + (if (c == 0) 0 else 1)
+        return key
+    }
+
+    private fun herTints(state: RpgState): Array<FloatArray?> {
+        val colors = herColors(state)
+        return Array(colors.size) { z ->
+            var t: FloatArray? = null
+            if (colors[z] != 0) PxColor.hsv(colors[z]) { t = it.copyOf() }
+            t
+        }
+    }
+
+    /**
+     * L'animation [name] de l'héroïne, teinte par [tints] (teinte, saturation, valeur par zone ; null : inchangée).
+     * `pack_zones_heroine.txt` dit pour chaque pixel sa zone ; les ombres et les lumières du dessin restent : seule
+     * la couleur change. Le crème qui éclaire gants et bottes garde un reflet pâle.
+     */
+    private fun heroine(name: String, tints: Array<FloatArray?>): PxAnim {
+        val shown = pack.anim(name)
+        if (tints.all { it == null } || !pack.has(name + "_zones")) return shown
+        val raw = pack.raw(name); val zones = pack.raw(name + "_zones")
+        val frames = Array(shown.frames.size) { f ->
+            val px = shown.frames[f].px.copyOf()
+            val from = raw.frames[f].px; val zone = zones.frames[f].px
+            for (p in px.indices) {
+                val z = (zone[p] and 0xFF) - 1
+                if (z !in tints.indices || from[p] == 0) continue
+                val t = tints[z] ?: continue
+                val c = PxColor.hsv(from[p]) {
+                    val s = it[1]; val v = it[2]
+                    it[0] = t[0]
+                    when (z) {
+                        // Cheveux : trois tons du clair au sombre, la saturation du dessin modulée par celle de la pièce.
+                        0 -> { it[1] = (s * t[1] / .7f).coerceAtMost(1f); it[2] = v * (.45f + .55f * t[2]) }
+                        // Tunique : deux rouges, le clair et l'ombre.
+                        1 -> { it[1] = t[1]; it[2] = v / .93f * t[2].coerceIn(.35f, .9f) }
+                        // Gants, bottes : des gris, et le crème de leurs reflets, plus pâle.
+                        2, 3 -> { it[1] = if (v > .8f) t[1] * .45f else t[1]; it[2] = (v / .62f * maxOf(t[2], .5f)).coerceAtMost(1f) }
+                        // Traînée du coup : blanc et bleu, comme les effets du héros.
+                        else -> it[1] = (s * t[1] / .6f).coerceAtMost(1f)
+                    }
+                }
+                px[p] = pack.filter?.invoke(c) ?: c
+            }
+            PxSprite(shown.w, shown.h, px)
+        }
+        return PxAnim(frames, shown.ax, shown.ay, shown.restW, shown.restH, shown.base)
+    }
+
     /** Ce qui habille le héros, en un seul nombre : son armure (dessin, modèle, rareté), la couleur de son casque, son arme (couleur, rareté), ses gants, ses bottes. */
     private fun outfit(state: RpgState): Long {
         val armor = state.equippedIn(RpgSlot.ARMOR)?.let { (1L + (dye(it) and 0xFFFFFF) * 64L + it.model * 8 + it.rarity.ordinal) * 16777259L + (blade(it) and 0xFFFFFF) } ?: 0L
@@ -529,7 +607,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
      * coiffure est celle de [trimmed], basse et ronde.
      */
     class HeroLook(private val art: RpgArt, state: RpgState, private val who: Int = 0) {
-        private val signature = if (who == 0) art.outfit(state) else -1L
+        private val signature = if (who == 0) art.outfit(state) else art.herOutfit(state)
         val idle: PxAnim
         val run: PxAnim
         val slash: PxAnim
@@ -537,10 +615,11 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
 
         init {
             if (who == 1) {
-                // Elle : la bretteuse du pack, telle quelle pour l'instant (ses couleurs suivront son équipement).
-                // Le pack ne la montre ni touchée ni à terre : ces images-là sont dessinées à la main (pack_heroine.txt).
-                idle = art.pack.anim("sword_idle"); run = art.pack.anim("sword_run"); slash = art.pack.anim("sword_act")
-                hurt = if (art.pack.has("sword_hurt")) art.pack.anim("sword_hurt") else idle.pick(0, 1, 0)
+                // Elle : la bretteuse du pack, teinte zone par zone selon ce qu'elle porte ([heroine]). Le pack ne la
+                // montre ni touchée ni à terre : ces images-là sont dessinées à la main (pack_heroine.txt).
+                val tints = art.herTints(state)
+                idle = art.heroine("sword_idle", tints); run = art.heroine("sword_run", tints)
+                slash = art.heroine("sword_act", tints); hurt = art.heroine("sword_hurt", tints)
             } else {
             val armor = state.equippedIn(RpgSlot.ARMOR)
             val metal = armor?.let { METALS[it.model] }
@@ -596,7 +675,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
             }
         }
 
-        fun matches(state: RpgState): Boolean = who == 1 || signature == art.outfit(state)
+        fun matches(state: RpgState): Boolean = signature == if (who == 0) art.outfit(state) else art.herOutfit(state)
 
         private companion object {
             /** Le métal de chaque modèle d'armure (teinte, saturation ×, valeur ×) : cuir, fer, acier, acier poli, écaille. */
@@ -640,10 +719,12 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     companion object {
         /** La planche d'icônes dessinée à la main et celles des packs, dans `assets/rpg/` : chaque groupe se lit comme une seule. */
         val SHEETS = listOf("sprites")
-        val PACKS = listOf("pack_sprites", "pack_decor", "pack_items", "pack_academie", "pack_zones", "pack_heroine")
+        val PACKS = listOf("pack_sprites", "pack_decor", "pack_items", "pack_academie", "pack_zones", "pack_heroine", "pack_zones_heroine")
 
         /** La hauteur de la coiffe du héros : tant de rangées de cheveux au-dessus de son visage. */
         private const val HAIR_ROWS = 3
+        /** Les zones de l'héroïne (`pack_zones_heroine.txt`, lettres a à e) et la pièce qui colore chacune. */
+        private val HER_SLOTS = arrayOf(RpgSlot.HELMET, RpgSlot.ARMOR, RpgSlot.GLOVES, RpgSlot.BOOTS, RpgSlot.WEAPON)
         /** L'épaulière du héros : de combien elle descend, combien de rangées elle perd, à quelle distance de la tête on la cherche. */
         private const val PAULDRON_DOWN = 2
         private const val PAULDRON_CUT = 1
@@ -660,6 +741,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         /** Le ton sombre de sa cape. */
         private const val CAPE_DARK = 0xFF6E1138.toInt()
         private const val CAPE_DEEP = 0xFF6D1037.toInt()
+        /** L'œil du héros. */
+        private const val EYE = 0xFF3D8BFF.toInt()
         /** Le corps du chevalier : son noir, et les deux violets de ses reflets (manche, pantalon). */
         private const val BODY_DARK = 0xFF181220.toInt()
         private const val BODY_MID = 0xFF513D5F.toInt()
