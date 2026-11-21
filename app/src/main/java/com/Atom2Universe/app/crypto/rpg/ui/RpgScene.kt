@@ -114,7 +114,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
      */
     private fun layout() {
         val st = engine.state
-        heroX = minOf((w * HERO_AT).roundToInt(), w - FOE_ROOM).coerceAtLeast(40)
+        heroX = heroHome() + st.heroShift
+        // Déplacés par le joueur, les héros restent entre le bord gauche et la place du monstre.
+        if (st.heroShift != 0) heroX = heroX.coerceIn(minOf(HERO_MIN, heroHome()), maxOf(w - FOE_MIN, heroHome()))
         var n = 0; var need = 0
         for (who in FILE) {
             // Un compagnon prend la place de sa plus large allure : le loup-garou s'allonge quand il court.
@@ -141,7 +143,92 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         petX[RpgPet.PENGUIN.ordinal] = heroX - PAIR / 2
         petX[RpgPet.BAT.ordinal] = petX[RpgPet.FOX.ordinal]
         petX[RpgPet.DRAGONET.ordinal] = petX[RpgPet.SCARAB.ordinal]
+        // Les pieds de chacun : sa place dans la file, ou celle où le joueur l'a posé (gardée dans la zone de l'équipe).
+        for (i in spotX.indices) {
+            if (st.spotSet[i]) {
+                spotX[i] = (zoneRight() - st.spotBack[i]).coerceIn(ZONE_LEFT, zoneRight())
+                spotY[i] = (ground + 1 - st.spotUp[i]).coerceIn(ZONE_TOP, h - 1)
+            } else if (i < ALLIES) { spotX[i] = allyX[i]; spotY[i] = ground + 1 }
+            else { spotX[i] = petX[i - ALLIES]; spotY[i] = ground + 1 - RpgArt.PET_LIFT[i - ALLIES] }
+        }
     }
+
+    // ── Réarranger l'équipe ───────────────────────────────────────────────────────────────────
+
+    /** Les pieds de chaque compagnon puis de chaque familier (dans l'ordre de [RpgState.spotOrder] pour le dessin). */
+    private val spotX = IntArray(ALLIES + RpgPet.ALL.size)
+    private val spotY = IntArray(spotX.size)
+
+    /**
+     * Le joueur range son équipe : chaque compagnon et chaque familier se tire au doigt n'importe où derrière les
+     * héros ([grab], [drag], [drop]). Le dernier déplacé passe par-dessus les autres. Les deux héros se tirent aussi,
+     * ensemble : c'est le bord de la zone. Le combat continue.
+     */
+    var arranging = false
+        set(v) { field = v; held = -1 }
+    private var held = -1
+    private var holdX = 0f
+    private var holdY = 0f
+
+    /** Où se tiennent les héros tant que le joueur ne les a pas déplacés. */
+    private fun heroHome(): Int = minOf((w * HERO_AT).roundToInt(), w - FOE_ROOM).coerceAtLeast(40)
+
+    /** Le bord droit de la zone de l'équipe : juste derrière le second héros. */
+    private fun zoneRight(): Int = (heroX - PAIR - ZONE_GAP).coerceAtLeast(ZONE_LEFT)
+
+    private fun present(i: Int): Boolean = if (i < ALLIES) engine.state.allies[i] > 0 else engine.state.pets[i - ALLIES] > 0
+
+    private fun rest(i: Int): PxAnim = if (i < ALLIES) art.ally(i).idle else art.pet(i - ALLIES)
+
+    /** Le doigt se pose : il prend celui qui est dessous, le plus en avant d'abord. Rend vrai s'il en tient un. */
+    fun grab(x: Float, y: Float): Boolean {
+        val st = engine.state
+        held = -1
+        for (k in st.spotOrder.indices.reversed()) {
+            val i = st.spotOrder[k]
+            if (!present(i)) continue
+            val a = rest(i)
+            // Une marge autour du dessin, pour le doigt.
+            if (x < spotX[i] - a.restW / 2f - REACH || x > spotX[i] + a.restW / 2f + REACH || y < spotY[i] - a.restH - REACH || y > spotY[i] + REACH) continue
+            held = i; holdX = spotX[i] - x; holdY = spotY[i] - y
+            // Le dernier touché se dessine en dernier.
+            for (j in k until st.spotOrder.size - 1) st.spotOrder[j] = st.spotOrder[j + 1]
+            st.spotOrder[st.spotOrder.size - 1] = i
+            drag(x, y)
+            return true
+        }
+        // Personne de l'équipe sous le doigt : les deux héros se tirent ensemble, de gauche à droite, et la zone suit.
+        if (x >= heroX - PAIR - 14 && x <= heroX + 16 && y >= ground - 46 && y <= ground + 10) {
+            held = HEROES; holdX = heroX - x
+            return true
+        }
+        return false
+    }
+
+    fun drag(x: Float, y: Float) {
+        val i = held
+        val st = engine.state
+        if (i == HEROES) {
+            val before = zoneRight()
+            st.heroShift = (x + holdX).roundToInt() - heroHome()
+            // Zéro veut dire « à leur place d'origine » : un déplacement garde toujours au moins un pixel d'écart.
+            if (st.heroShift == 0) st.heroShift = 1
+            layout()
+            // Ceux qui sont déjà posés ne bougent pas avec les héros (sauf si la zone se referme sur eux).
+            val moved = zoneRight() - before
+            for (k in st.spotSet.indices) if (st.spotSet[k]) st.spotBack[k] += moved
+            st.heroShift = heroX - heroHome()
+            layout()
+            return
+        }
+        if (i < 0) return
+        st.spotSet[i] = true
+        st.spotBack[i] = zoneRight() - (x + holdX).roundToInt().coerceIn(ZONE_LEFT, zoneRight())
+        st.spotUp[i] = ground + 1 - (y + holdY).roundToInt().coerceIn(ZONE_TOP, h - 1)
+        layout()
+    }
+
+    fun drop() { held = -1 }
 
     /** À rappeler quand le sac ou l'équipement a changé hors de la bande (fiches). */
     fun refreshBag() {
@@ -157,6 +244,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** Un toucher, en pixels du jeu. Rend [BAG], [MAP], [TEAM] ou [FEATS] (dans l'ordre de la colonne) s'il vise un bouton : c'est alors à l'écran d'ouvrir la fiche. */
     fun tap(x: Float, y: Float): Int {
         if (report != null) { report = null; return 0 }
+        // L'équipe se range : un seul bouton, qui valide ; le reste de la bande sert à tirer les personnages.
+        if (arranging) {
+            if (x >= w - BUTTONS && y < 1 + buttonStep()) { arranging = false; return DONE }
+            return 0
+        }
         // Les quatre boutons, en colonne le long du bord droit : la zone de toucher déborde un peu de leur image, pour le doigt.
         if (x >= w - BUTTONS && y < 1 + 4 * buttonStep()) return 1 + (y / buttonStep()).toInt().coerceIn(0, 3)
         // Le bouton invisible du coin haut gauche : la ligne des ressources passe de l'or seul au détail complet, et inversement.
@@ -266,10 +358,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             RpgEvents.ALLY_HIT -> {
                 val ally = e.flag[i]
                 val slot = ally % 3
-                val x = allyX[ally] + 10f
-                // La balle ou le sort part du compagnon ; les autres frappent au contact.
-                if (ally == RpgAlly.ARCHER.ordinal) fly(art.anim("fx_orb").frames[0], x + 8f, ground - 22f, foeMid, foeHeart.toFloat(), .1f, 0f)
-                else if (ally == RpgAlly.MAGE.ordinal) fly(art.anim("fx_fireball").frames[0], x, ground - 18f, foeMid, foeHeart.toFloat(), .22f, 0f)
+                val x = spotX[ally] + 10f
+                val feet = spotY[ally].toFloat()
+                // La balle ou le sort part du compagnon, où qu'il soit posé ; les autres frappent au contact.
+                if (ally == RpgAlly.ARCHER.ordinal) fly(art.anim("fx_orb").frames[0], x + 8f, feet - 23f, foeMid, foeHeart.toFloat(), .1f, 0f)
+                else if (ally == RpgAlly.MAGE.ordinal) fly(art.anim("fx_fireball").frames[0], x, feet - 19f, foeMid, foeHeart.toFloat(), .22f, 0f)
                 text(format.short(e.value[i]), foeMid + 6f + slot * 5, foeTop - 6f - slot * 6, if (ally == RpgAlly.MAGE.ordinal) PxPal.PINK else PxPal.LIME)
             }
             RpgEvents.ALLY_HEAL -> {
@@ -360,8 +453,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             val clock = engine.fightLeft()
             if (phase == RpgEngine.Phase.FIGHT && (engine.foe.boss || clock < .5f)) {
                 val late = clock < .25f
-                if (!late || (time * 8f).toInt() and 1 == 0)
-                    s.rect(x + 1, ground + BAR + 3, ((fl.restW - 2) * clock).roundToInt().coerceAtLeast(1), 1, if (late) PxPal.RED else PxPal.YELLOW)
+                under(s, x + 1, fl.restW - 2, if (!late || (time * 8f).toInt() and 1 == 0) clock else 0f, if (late) PxPal.RED else PxPal.YELLOW)
             }
         }
         team(s, phase)
@@ -396,33 +488,54 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun team(s: PxScreen, phase: RpgEngine.Phase) {
         val st = engine.state
         val walking = phase == RpgEngine.Phase.WALK
-        // Du fond vers le héros : le plus proche se dessine en dernier, par-dessus.
-        for (k in LINE.indices.reversed()) {
-            val a = LINE[k]
-            if (st.allies[a] <= 0) continue
-            val look = art.ally(a)
-            val since = engine.sinceAlly[a]
-            var x = allyX[a]
-            val anim: PxAnim; val sp: PxSprite
-            if (phase == RpgEngine.Phase.FIGHT && since < ACT_TIME) {
-                anim = look.act; sp = anim.once(since / ACT_TIME)
-                if (RpgAlly.ALL[a].melee) x += 4
-            } else if (walking) { anim = look.run; sp = anim.at(time + k * .13f, 12f) }
-            else { anim = look.idle; sp = anim.at(time + k * .21f, look.idleFps) }
-            s.shade(x - 7, ground + 1, 14, 2, PxPal.MAROON, 2)
-            anim.put(s, sp, x, ground + 1)
+        if (arranging) zone(s)
+        // Dans l'ordre choisi : le dernier déplacé se dessine en dernier, par-dessus.
+        for (i in st.spotOrder) {
+            if (!present(i)) continue
+            var x = spotX[i]
+            val y = spotY[i]
+            // Une ombre seulement pour qui a les pieds près du chemin : posé en l'air, il n'en a pas.
+            val grounded = y >= ground + 1 - SHADOW_UP
+            if (i < ALLIES) {
+                val look = art.ally(i)
+                val since = engine.sinceAlly[i]
+                val anim: PxAnim; val sp: PxSprite
+                // Tenu au doigt, il ne joue pas son coup : il sauterait de côté sous le doigt.
+                if (phase == RpgEngine.Phase.FIGHT && since < ACT_TIME && i != held) {
+                    anim = look.act; sp = anim.once(since / ACT_TIME)
+                    if (RpgAlly.ALL[i].melee) x += 4
+                } else if (walking) { anim = look.run; sp = anim.at(time + i * .13f, 12f) }
+                else { anim = look.idle; sp = anim.at(time + i * .21f, if (anim.frames.size <= 2) BREATH else look.idleFps) }
+                if (grounded) s.shade(x - 7, y, 14, 2, PxPal.MAROON, 2)
+                anim.put(s, sp, x, y)
+            } else {
+                val p = i - ALLIES
+                val flying = RpgArt.PET_LIFT[p] > 0
+                // En marche il trotte ; au combat il se tient debout et respire. Celui qui vole bat toujours des ailes
+                // (deux images seulement : un battement lent) et ondule.
+                val anim = if (walking) art.pet(p) else art.petIdle(p)
+                val fps = if (!flying && !walking) BREATH else if (anim.frames.size <= 2) 5f else 10f
+                val up = if (flying) (sin(time * 4f + p) * 2f).roundToInt() else 0
+                if (!flying && grounded) s.shade(x - 6, y, 12, 2, PxPal.MAROON, 2)
+                anim.put(s, anim.at(time + p * .37f, fps), x, y - up)
+            }
+            if (i == held) rest(i).let { corners(s, x - it.restW / 2 - 2, y - it.restH - 2, it.restW + 4, it.restH + 5) }
         }
-        for (p in st.pets.indices) {
-            if (st.pets[p] <= 0) continue
-            val anim = art.pet(p)
-            val lift = RpgArt.PET_LIFT[p]
-            // Deux images seulement : un battement lent. Au combat, celui qui trotte piétine doucement.
-            val fps = if (anim.frames.size <= 2) 5f else if (lift > 0 || walking) 10f else 3f
-            val x = petX[p]
-            val up = if (lift > 0) lift + (sin(time * 4f + p) * 2f).roundToInt() else 0
-            if (lift == 0) s.shade(x - 6, ground + 1, 12, 2, PxPal.MAROON, 2)
-            anim.put(s, anim.at(time + p * .17f, fps), x, ground + 1 - up)
-        }
+    }
+
+    /** Pendant qu'on range l'équipe : le contour de la zone où on peut la poser, en pointillés qui tournent. */
+    private fun zone(s: PxScreen) {
+        val x1 = zoneRight() + ZONE_GAP / 2; val y1 = h - 2
+        val t = (time * 6f).toInt()
+        for (x in 1..x1) { if ((x + t) and 3 < 2) s.px(x, 1, PxPal.WHITE); if ((x - t) and 3 < 2) s.px(x, y1, PxPal.WHITE) }
+        for (y in 1..y1) { if ((y - t) and 3 < 2) s.px(1, y, PxPal.WHITE); if ((y + t) and 3 < 2) s.px(x1, y, PxPal.WHITE) }
+    }
+
+    /** Quatre coins jaunes autour de celui que le doigt tient. */
+    private fun corners(s: PxScreen, x: Int, y: Int, bw: Int, bh: Int) {
+        val c = PxPal.YELLOW; val x1 = x + bw - 1; val y1 = y + bh - 1
+        s.rect(x, y, 3, 1, c); s.rect(x, y, 1, 3, c); s.rect(x1 - 2, y, 3, 1, c); s.rect(x1, y, 1, 3, c)
+        s.rect(x, y1, 3, 1, c); s.rect(x, y1 - 2, 1, 3, c); s.rect(x1 - 2, y1, 3, 1, c); s.rect(x1, y1 - 2, 1, 3, c)
     }
 
     /** Où se tient le héros [who] : celui que le joueur a choisi devant, l'autre juste derrière. */
@@ -433,6 +546,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val lead = engine.state.lead
         fighter(s, phase, 1 - lead)
         fighter(s, phase, lead)
+        if (held == HEROES) corners(s, heroX - PAIR - 13, ground - 44, PAIR + 28, 48)
         val x = heroX
         val left = heroX - PAIR - 11; val wide = PAIR + 22
         if (phase != RpgEngine.Phase.DOWN) bar(s, left, ground + BAR, wide, (engine.heroHp / engine.stats.hp).toFloat(), PxPal.GREEN)
@@ -440,7 +554,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (phase == RpgEngine.Phase.FIGHT && engine.barrier > 0.0) {
             s.ring(x.toFloat(), ground - 19f, 24f, PxPal.CYAN, dotted = (time * 6f).toInt() and 1 == 0)
             val full = engine.stats.hp * engine.stats.power(RpgPower.BARRIER)
-            if (full > 0.0) s.rect(left, ground + BAR + 3, (wide * (engine.barrier / full)).toInt().coerceIn(1, wide), 1, PxPal.CYAN)
+            if (full > 0.0) under(s, left, wide, (engine.barrier / full).toFloat(), PxPal.CYAN)
         }
         if (levelGlow > 0f) {
             val y = ground - 58 - ((1f - levelGlow) * 10f).roundToInt()
@@ -484,6 +598,14 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         s.rect(x, y, (width * ratio.coerceIn(0f, 1f)).roundToInt(), 2, color)
     }
 
+    /** Une seconde jauge collée sous une barre de vie, cernée de noir comme elle : le bouclier du héros, le temps face au monstre. */
+    private fun under(s: PxScreen, x: Int, width: Int, ratio: Float, color: Int) {
+        val y = ground + BAR + 3
+        s.rect(x - 1, y - 1, width + 2, 4, PxPal.BLACK)
+        s.rect(x, y, width, 2, PxPal.SLATE)
+        if (ratio > 0f) s.rect(x, y, (width * ratio.coerceAtMost(1f)).roundToInt().coerceAtLeast(1), 2, color)
+    }
+
     /** L'écart entre deux boutons de la colonne : ils s'espacent un peu quand la bande est plus haute. */
     private fun buttonStep(): Int = ((h - 4) / 4).coerceIn(16, 20)
 
@@ -512,12 +634,16 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val step = buttonStep()
         val mid = w - 3 - COLUMN / 2
         fun button(k: Int, sp: PxSprite, flash: Int) = s.blit(sp, mid - sp.w / 2, 2 + k * step + (14 - sp.h) / 2, flash)
-        button(0, art.sprite("bag", 2), 0)
-        if (hasBetter && blink) s.blit(art.sprite("up"), w - 9, 12)
-        button(1, art.sprite("map", 1), if (newWorld && blink) PxPal.YELLOW else 0)
-        button(2, art.sprite("mug", 2), if (teamNews && blink) PxPal.YELLOW else 0)
-        // La coupe clignote quand un palier est à prendre.
-        button(3, art.sprite("trophy", 2), if (featNews && blink) PxPal.WHITE else 0)
+        // L'équipe se range : la colonne laisse la place à un seul bouton, la coche qui valide.
+        if (arranging) art.sprite("check", 2).let { ink(s, it, mid - it.w / 2, 2 + (14 - it.h) / 2) }
+        else {
+            button(0, art.sprite("bag", 2), 0)
+            if (hasBetter && blink) s.blit(art.sprite("up"), w - 9, 12)
+            button(1, art.sprite("map", 1), if (newWorld && blink) PxPal.YELLOW else 0)
+            button(2, art.sprite("mug", 2), if (teamNews && blink) PxPal.YELLOW else 0)
+            // La coupe clignote quand un palier est à prendre.
+            button(3, art.sprite("trophy", 2), if (featNews && blink) PxPal.WHITE else 0)
+        }
         val edge = w - BUTTONS - 3
         // En haut, au milieu de la bande (jamais sous la colonne des boutons) : l'étage, puis les vagues jusqu'au boss.
         val stairs = art.sprite("stairs"); val skull = art.sprite("skull")
@@ -636,6 +762,23 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         const val MAP = 2
         const val TEAM = 3
         const val FEATS = 4
+        /** Ce que rend [tap] quand le joueur valide le rangement de son équipe. */
+        const val DONE = 5
+        private val ALLIES = RpgAlly.ALL.size
+        /** Ce que tient le doigt quand il tire les deux héros ; où ils peuvent aller : pas plus à gauche, et la place laissée au monstre. */
+        private const val HEROES = -2
+        private const val HERO_MIN = 70
+        private const val FOE_MIN = 100
+        /** La zone de l'équipe : l'écart gardé avec le second héros, le bord gauche et le plus haut où poser des pieds. */
+        private const val ZONE_GAP = 12
+        private const val ZONE_LEFT = 6
+        private const val ZONE_TOP = 14
+        /** La marge autour d'un dessin où le doigt le prend encore, en pixels du jeu. */
+        private const val REACH = 3f
+        /** Jusqu'à cette hauteur au-dessus du chemin, un personnage posé a encore son ombre. */
+        private const val SHADOW_UP = 16
+        /** La cadence d'un repos à deux images : une respiration. */
+        private const val BREATH = 1.6f
         /** Le bouton invisible du coin haut gauche, en pixels du jeu. */
         private const val SWITCH_W = 40
         private const val SWITCH_H = 16
@@ -657,9 +800,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             RpgAlly.PRIEST.ordinal, RpgAlly.BERSERKER.ordinal)
         /** Quel familier volant plane au-dessus de chaque familier (rang dans RpgPet), ou -1 : le corbeau sur le loup, le diablotin sur le lézard. */
         private val PERCH = intArrayOf(-1, RpgPet.BAT.ordinal, -1, RpgPet.DRAGONET.ordinal, -1, -1)
-        /** Les compagnons dans le même ordre : c'est celui où ils se dessinent, du fond vers le héros. */
-        private val LINE = intArrayOf(RpgAlly.THIEF.ordinal, RpgAlly.ARCHER.ordinal,
-            RpgAlly.MAGE.ordinal, RpgAlly.PRIEST.ordinal, RpgAlly.BERSERKER.ordinal)
         /** La marche : le décor garde sa vitesse sur ce début de la durée, puis ralentit jusqu'à l'arrêt, en même temps que le monstre arrive. */
         private const val WALK_CRUISE = .35f
         /** Durée du coup d'épée du héros et de l'action d'un compagnon, en secondes. */

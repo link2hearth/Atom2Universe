@@ -135,13 +135,35 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     fun ally(ally: Int): AllyLook = team.getOrPut(ally) {
         val a = ALLIES[ally]
         val run = cast(a.run, a.flip)
-        // Le porte-lanterne n'a que sa marche : au repos, il se balance sur ses deux premières images.
-        val idle = if (a.idle == a.run) run.pick(0, 1) else cast(a.idle, a.flip)
+        // Le porte-lanterne n'a que sa marche : au repos, il se tient debout et respire.
+        val idle = if (a.idle == a.run) breathing(run, a.rest) else cast(a.idle, a.flip)
         AllyLook(idle, run, cast(a.act, a.flip), a.idleFps)
     }
 
     /** Un familier, qui regarde à droite. */
     fun pet(pet: Int): PxAnim = pets.getOrPut(pet) { cast(PETS[pet].name, PETS[pet].flip) }
+
+    private val petIdles = HashMap<Int, PxAnim>()
+
+    /** Le même au repos, pendant le combat : celui qui trotte se tient debout et respire, celui qui vole bat toujours des ailes. */
+    fun petIdle(pet: Int): PxAnim = petIdles.getOrPut(pet) { if (PET_LIFT[pet] > 0) pet(pet) else breathing(pet(pet), PET_REST[pet]) }
+
+    /**
+     * Une pose de repos tirée d'une seule image d'une marche : debout, puis le haut du corps un pixel plus bas
+     * (il respire). Le pack ne donne que la marche de ces personnages, et une marche ralentie ne fait pas un repos.
+     */
+    private fun breathing(a: PxAnim, frame: Int): PxAnim {
+        val f = a.frames[frame]
+        var top = f.h; var bottom = -1
+        for (y in 0 until f.h) for (x in 0 until f.w) if (f.px[y * f.w + x] != 0) { if (y < top) top = y; if (y > bottom) bottom = y }
+        if (bottom - top < 4) return a.pick(frame)
+        // La rangée qui disparaît, un peu sous le milieu du corps : tout ce qui est au-dessus descend d'un pixel.
+        val cut = top + (bottom - top) * 6 / 10
+        val px = f.px.copyOf()
+        for (y in cut downTo top + 1) System.arraycopy(f.px, (y - 1) * f.w, px, y * f.w, f.w)
+        java.util.Arrays.fill(px, top * f.w, (top + 1) * f.w, 0)
+        return PxAnim(arrayOf(f, PxSprite(f.w, f.h, px)), a.ax, a.ay, a.restW, a.restH, a.base)
+    }
 
     private val lastHero = arrayOfNulls<HeroLook>(2)
     private val helmColors = HashMap<PxSprite, Int>()
@@ -722,7 +744,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
                val tint: ((Int) -> Int)? = null)
 
     /** Un compagnon : ses trois dessins du pack ([idle] = [run] : il n'a que sa marche). */
-    class AllyCast(val idle: String, val run: String, val act: String, val flip: Boolean = false, val idleFps: Float = 6f)
+    class AllyCast(val idle: String, val run: String, val act: String, val flip: Boolean = false, val idleFps: Float = 6f, val rest: Int = 0)
 
     /** Une bande de décor : elle se répète et défile à [speed] fois la vitesse du chemin, plus [drift] pixels par seconde. */
     class Layer(val name: String, val speed: Float, val drift: Float = 0f)
@@ -893,6 +915,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
          * diablotin au-dessus du lézard, l'oiseau blanc au-dessus des têtes du héros et de la bretteuse.
          */
         val PET_LIFT = intArrayOf(0, 0, 25, 0, 42, 16)
+        /** Pour ceux qui trottent : l'image de leur marche où ils se tiennent le mieux debout, celle de leur repos. */
+        private val PET_REST = intArrayOf(2, 1, 0, 0, 0, 0)
 
         /** La couleur de chaque rareté, de Commune à Mythique. */
         val RARITY = arrayOf("white", "green", "blue", "purple", "fire", "ruby")

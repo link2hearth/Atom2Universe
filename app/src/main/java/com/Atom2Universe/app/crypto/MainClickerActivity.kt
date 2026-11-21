@@ -635,7 +635,7 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         rpgBandView = findViewById(R.id.rpg_band)
         // Sac, carte et chope ouvrent le même panneau, chacun sur son onglet.
         fun openRpgPanel(tab: Int) =
-            com.Atom2Universe.app.crypto.rpg.ui.RpgPanel(this, rpgBandView.engine, rpgBandView) { rpgBandView.refresh() }.show(tab)
+            com.Atom2Universe.app.crypto.rpg.ui.RpgPanel(this, rpgBandView.engine, rpgBandView, { rpgBandView.arrange() }) { rpgBandView.refresh() }.show(tab)
         rpgBandView.onOpenBag = { openRpgPanel(com.Atom2Universe.app.crypto.rpg.ui.RpgPanel.HERO) }
         rpgBandView.onOpenMap = { openRpgPanel(com.Atom2Universe.app.crypto.rpg.ui.RpgPanel.WORLDS) }
         rpgBandView.onOpenTeam = { openRpgPanel(com.Atom2Universe.app.crypto.rpg.ui.RpgPanel.TAVERN) }

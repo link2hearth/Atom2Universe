@@ -305,6 +305,19 @@ class RpgState {
     val petXps = DoubleArray(RpgPet.ALL.size)
 
     /**
+     * Les places choisies par le joueur sur la bande, pour chaque compagnon puis chaque familier (à la suite, dans
+     * l'ordre de leurs listes) : [spotBack] pixels derrière les héros, [spotUp] pixels au-dessus du chemin (négatif :
+     * plus bas). [spotSet] faux : il garde sa place dans la file. [spotOrder] : l'ordre où ils se dessinent, le
+     * dernier déplacé en dernier, par-dessus les autres.
+     */
+    val spotBack = IntArray(RpgAlly.ALL.size + RpgPet.ALL.size)
+    val spotUp = IntArray(spotBack.size)
+    val spotSet = BooleanArray(spotBack.size)
+    val spotOrder = IntArray(spotBack.size) { it }
+    /** De combien de pixels le joueur a déplacé les deux héros sur la bande (négatif : vers la gauche) ; 0 : à leur place. */
+    var heroShift = 0
+
+    /**
      * Les héros sont deux, lui (0) et elle (1), chacun avec son équipement ; ils se battent côte à côte et
      * partagent une seule barre de vie. [lead] : celui que le joueur a choisi, qui marche devant.
      */

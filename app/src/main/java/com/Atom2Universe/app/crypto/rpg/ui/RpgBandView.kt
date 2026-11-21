@@ -98,6 +98,11 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     var onOpenTeam: (() -> Unit)? = null
     var onOpenFeats: (() -> Unit)? = null
 
+    /** Le joueur range son équipe : compagnons et familiers se tirent au doigt, jusqu'à la coche de la bande. */
+    fun arrange() { scene.arranging = true; redraw() }
+
+    private fun redraw() { if (!running) { scene.frame(0f); invalidate() } }
+
     init {
         scene.goldOnly = MainClickerPreferences.isRpgGoldOnly(context)
         val radius = 10f * resources.displayMetrics.density
@@ -123,6 +128,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     }
 
     fun stop() {
+        scene.drop()
         if (!running) return
         running = false
         Choreographer.getInstance().removeFrameCallback(this)
@@ -142,8 +148,10 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     fun reloadArt() {
         RpgGame.reloadArt()
         val report = scene.report; val clock = scene.reportClock
+        val arranging = scene.arranging
         scene = RpgScene(RpgGame.art(context), PxFont.load(context.assets), engine, RpgGame.format(context))
         scene.report = report; scene.reportClock = clock
+        scene.arranging = arranging
         scene.goldOnly = MainClickerPreferences.isRpgGoldOnly(context)
         if (width > 0 && height > 0) { scene.resize((width + scale - 1) / scale, (height + scale - 1) / scale); scene.frame(0f) }
         invalidate()
@@ -186,6 +194,20 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        // L'équipe se range : un seul doigt, qui prend un personnage, le tire et le pose ; la coche valide.
+        if (scene.arranging && scene.report == null) {
+            val x = event.x / scale; val y = event.y / scale
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    if (scene.tap(x, y) == RpgScene.DONE) RpgGame.save(context)
+                    else if (scene.grab(x, y)) parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                MotionEvent.ACTION_MOVE -> scene.drag(x, y)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { scene.drop(); RpgGame.save(context) }
+            }
+            redraw()
+            return true
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = event.actionIndex

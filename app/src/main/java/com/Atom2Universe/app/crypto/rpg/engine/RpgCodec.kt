@@ -22,6 +22,8 @@ object RpgCodec {
         line("feats", s.feats.joinToString(",")); line("newFloors", s.newFloors)
         line("kills", s.kills); line("nextId", s.nextId); line("rng", s.rng); line("lastSeen", s.lastSeen)
         line("lead", s.lead)
+        line("spots", s.spotSet.indices.joinToString(",") { if (s.spotSet[it]) "${s.spotBack[it]}:${s.spotUp[it]}" else "" })
+        line("spotOrder", s.spotOrder.joinToString(",")); line("heroShift", s.heroShift)
         for (item in s.equipped) if (item != null) line("E", item(item))
         for (item in s.equippedHer) if (item != null) line("F", item(item))
         for (item in s.bag) line("B", item(item))
@@ -72,6 +74,16 @@ object RpgCodec {
                 "kills" -> s.kills = v.toLong(); "nextId" -> s.nextId = v.toLong()
                 "rng" -> s.rng = v.toLong().let { if (it == 0L) 1L else it }; "lastSeen" -> s.lastSeen = v.toLong()
                 "lead" -> s.lead = v.toInt().coerceIn(0, 1)
+                "heroShift" -> s.heroShift = v.toInt()
+                "spots" -> v.split(',').forEachIndexed { i, x ->
+                    if (i < s.spotSet.size && ':' in x) {
+                        s.spotBack[i] = x.substringBefore(':').toInt(); s.spotUp[i] = x.substringAfter(':').toInt(); s.spotSet[i] = true
+                    }
+                }
+                // L'ordre n'est gardé que s'il nomme bien chacun une fois.
+                "spotOrder" -> v.split(',').map { it.toInt() }.let { o ->
+                    if (o.sorted() == s.spotOrder.indices.toList()) for (i in o.indices) s.spotOrder[i] = o[i]
+                }
                 "E" -> parseItem(v).let { s.equipped[it.slot.ordinal] = it }
                 "F" -> parseItem(v).let { s.equippedHer[it.slot.ordinal] = it }
                 "B" -> s.bag.add(parseItem(v))

@@ -18,7 +18,8 @@ import java.util.Locale
  * par monde ; tous ceux qu'on a suivent le héros. Un compagnon se paie en or et avec le minerai de son monde,
  * un familier se nourrit du minerai du sien.
  */
-internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine, private val onChanged: () -> Unit) : RpgPage {
+internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine, private val onChanged: () -> Unit,
+                           private val onArrange: (() -> Unit)? = null) : RpgPage {
     private val activity = ui.activity
     private val palette = ui.palette
     private val art = ui.art
@@ -111,7 +112,13 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
         shape = shapeOf(s)
         // En haut, le détail des ressources : ce qu'on peut dépenser ici.
         resKey = ui.resourceKey(s)
-        list.addView(ui.row().also { resRow = it; ui.fillResources(it, s) })
+        val top = ui.row()
+        top.addView(ui.row().also { resRow = it; ui.fillResources(it, s) }, LinearLayout.LayoutParams(0, wrap, 1f))
+        // À droite : ranger l'équipe sur la bande, dès qu'il y a quelqu'un à déplacer.
+        val arrange = onArrange
+        if (arrange != null && (s.allies.any { it > 0 } || s.pets.any { it > 0 }))
+            top.addView(ui.button(activity.getString(R.string.rpg_arrange), false, true, 13f, 13f, arrange))
+        list.addView(top)
         val allyNames = res.getStringArray(R.array.rpg_allies)
         val roles = res.getStringArray(R.array.rpg_ally_roles)
         section(activity.getString(R.string.rpg_join2, activity.getString(R.string.rpg_companions),
