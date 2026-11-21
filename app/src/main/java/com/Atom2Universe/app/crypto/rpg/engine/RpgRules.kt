@@ -56,14 +56,14 @@ object RpgRules {
      * De temps en temps un coffre traverse le bas de la bande : le premier après [MIMIC_FIRST] secondes, puis un
      * toutes les [MIMIC_MIN] à [MIMIC_MAX] secondes ; il met [MIMIC_CROSS] secondes à passer. Touché, c'est un
      * mimic : un combat à part, qui ne coûte rien s'il est perdu. Il a [MIMIC_HP] fois la vie du boss de l'étage
-     * et frappe comme un monstre ordinaire ; battu, il laisse [MIMIC_GOLD] fois l'or de ce boss, du minerai, de
+     * (c'est le joueur qui le réveille : il est là pour aider de ses touchers) et frappe comme un monstre ordinaire ; battu, il laisse [MIMIC_GOLD] fois l'or de ce boss, du minerai, de
      * la poussière, des vivres et une pièce tirée comme celle d'un boss.
      */
     const val MIMIC_FIRST = 60f
     const val MIMIC_MIN = 150f
     const val MIMIC_MAX = 270f
     const val MIMIC_CROSS = 11f
-    const val MIMIC_HP = 0.6
+    const val MIMIC_HP = 1.1
     const val MIMIC_GOLD = 6.0
     const val MIMIC_ORE = 10
     const val MIMIC_DUST = 8
@@ -93,11 +93,13 @@ object RpgRules {
 
     /** Chaque monde a six monstres : ses quatre ordinaires, le boss de ses étages 1 à 50 et celui des suivants. */
     const val WORLD_BEASTS = 6
-    /** Tous les monstres du bestiaire : ceux des mondes, puis les zombies et leur chef. */
-    val BEASTS = RpgWorld.ALL.size * WORLD_BEASTS + ZOMBIE_KINDS + 1
+    /** Le rang du mimic dans le bestiaire : après les monstres des mondes, les zombies et leur chef. */
+    val MIMIC = RpgWorld.ALL.size * WORLD_BEASTS + ZOMBIE_KINDS + 1
+    /** Tous les monstres du bestiaire. */
+    val BEASTS = MIMIC + 1
     /**
      * Les paliers d'un monstre : [BEAST_GOAL] fois battu, puis dix fois plus à chaque palier, sans fin ([BEAST_BOSS_GOAL]
-     * pour un boss, qu'on croise dix fois moins). Chaque palier donne [BEAST_STEP] pour cent de dégâts contre lui.
+     * pour un boss ou le mimic, qu'on croise bien moins). Chaque palier donne [BEAST_STEP] pour cent de dégâts contre lui.
      */
     const val BEAST_GOAL = 100L
     const val BEAST_BOSS_GOAL = 10L
@@ -111,7 +113,7 @@ object RpgRules {
     }
 
     fun beastBoss(beast: Int): Boolean =
-        if (beast >= RpgWorld.ALL.size * WORLD_BEASTS) beast == BEASTS - 1 else beast % WORLD_BEASTS >= 4
+        if (beast >= RpgWorld.ALL.size * WORLD_BEASTS) beast >= MIMIC - 1 else beast % WORLD_BEASTS >= 4
 
     /** Combien de fois il faut l'avoir battu pour le palier [tier] (0 : le premier). */
     fun beastGoal(beast: Int, tier: Int): Long {

@@ -93,10 +93,11 @@ class PxPack(private val source: String) {
     /** Où commence chaque dessin dans le texte (la position de son `@`) : rien n'est découpé ni copié d'avance. */
     private val index = HashMap<String, Int>()
     private val cache = HashMap<String, PxAnim>()
+    private val plain = HashMap<String, PxAnim>()
 
     /** Appliquée à toutes les couleurs, après celle du dessin demandé (la variante 32 couleurs). */
     var filter: ((Int) -> Int)? = null
-        set(value) { field = value; cache.clear() }
+        set(value) { field = value; cache.clear(); plain.clear() }
 
     init {
         var at = if (source.startsWith("@")) 0 else source.indexOf("\n@") + 1
@@ -110,7 +111,8 @@ class PxPack(private val source: String) {
 
     fun has(name: String): Boolean = name in index
 
-    fun anim(name: String): PxAnim = anim(name, "", null)
+    /** Le dessin [name] tel quel. Rangé à part, sous son seul nom : le demander à chaque image ne fabrique rien. */
+    fun anim(name: String): PxAnim = plain.getOrPut(name) { decode(name, null) }
 
     /** Le dessin [name] repeint par [recolor] ; [key] nomme cette variante, pour ne la fabriquer qu'une fois. */
     fun anim(name: String, key: String, recolor: ((Int) -> Int)?): PxAnim = cache.getOrPut("$name|$key") { decode(name, recolor) }

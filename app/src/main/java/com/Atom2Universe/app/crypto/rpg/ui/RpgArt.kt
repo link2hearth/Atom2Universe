@@ -26,13 +26,14 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     val sheet = PxSheet(source)
     val pack = PxPack(packSource).also { if (retro) it.filter = PxColor::retro }
     private val icons = HashMap<String, PxSprite>()
-    private val foes = HashMap<Int, FoeLook>()
-    private val plain = HashMap<String, PxSprite>()
+    private val foes = arrayOfNulls<FoeLook>(RpgWorld.ALL.size * 8 * 16)
+    /** Les images de la planche déjà agrandies, par échelle puis par nom : les demander à chaque image ne fabrique rien. */
+    private val plain = Array(4) { HashMap<String, PxSprite>() }
     private val flips = HashMap<String, PxAnim>()
     private val touched = HashMap<String, PxAnim>()
 
     /** Une image de la planche, à l'échelle 1 (icônes) ou 2 (décor). */
-    fun sprite(name: String, scale: Int = 1): PxSprite = plain.getOrPut("$name@$scale") { sheet.custom(name, scale) }
+    fun sprite(name: String, scale: Int = 1): PxSprite = plain[scale].getOrPut(name) { sheet.custom(name, scale) }
 
     /** Le début du nom des dessins d'un emplacement dans `pack_items.txt` (`item_<pièce>_<modèle>_<numéro>`). */
     private fun pieceName(slot: RpgSlot, book: Boolean): String = when (slot) {
@@ -106,7 +107,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     fun anim(name: String): PxAnim = pack.anim(name)
 
     /** Le mimic, qui regarde à gauche : une de ses animations (walk, idle, reveal, bite, tongue, death, hide). */
-    fun mimic(name: String): PxAnim = pack.anim("mimic_$name")
+    fun mimic(name: String): PxAnim = mimics.getOrPut(name) { pack.anim("mimic_$name") }
+    private val mimics = HashMap<String, PxAnim>()
 
     /** Le mimic au combat, à la place du monstre. */
     val mimicLook: FoeLook by lazy { FoeLook(mimic("idle"), 0, 10f) }
@@ -118,10 +120,16 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     /** Un élément de décor à l'heure [tone], dans les couleurs que lui donne son monde. */
     fun prop(p: Prop, name: String, tone: Int): PxAnim {
         val tint = p.tint ?: return layer(name, tone)
-        return pack.anim(name, "${p.key}.tone$tone", if (tone == 0) tint else { c -> TONES[tone](tint(c)) })
+        return tinted[tone].getOrPut(p) { HashMap() }.getOrPut(name) {
+            pack.anim(name, "${p.key}.tone$tone", if (tone == 0) tint else { c -> TONES[tone](tint(c)) })
+        }
     }
 
-    fun layer(name: String, tone: Int): PxAnim = if (tone == 0) pack.anim(name) else pack.anim(name, "tone$tone", TONES[tone])
+    fun layer(name: String, tone: Int): PxAnim = if (tone == 0) pack.anim(name) else toned[tone].getOrPut(name) { pack.anim(name, "tone$tone", TONES[tone]) }
+
+    /** Les décors déjà repeints, par heure : la bande les redemande à chaque image. */
+    private val toned = Array(TONES.size) { HashMap<String, PxAnim>() }
+    private val tinted = Array(TONES.size) { java.util.IdentityHashMap<Prop, HashMap<String, PxAnim>>() }
 
     /** Un dessin du pack, repeint et retourné au besoin. */
     private fun cast(name: String, flip: Boolean, key: String = "", recolor: ((Int) -> Int)? = null,
@@ -174,6 +182,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     /** Le monstre de rang [beast] dans le bestiaire ([RpgRules.beast]), dans ses couleurs des premiers étages. */
     fun beast(beast: Int): FoeLook {
         val worlds = RpgWorld.ALL.size * RpgRules.WORLD_BEASTS
+        if (beast == RpgRules.MIMIC) return mimicLook
         if (beast >= worlds) return undeadLook(beast - worlds)
         val slot = beast % RpgRules.WORLD_BEASTS
         return foe(beast / RpgRules.WORLD_BEASTS, if (slot >= 4) RpgFoe.KING else RpgFoe.COMMON[slot], if (slot == 5) RpgWorld.GATE / 2 + 1 else 1)
@@ -190,7 +199,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         val slot = if (foe.boss && late) 5 else foe.ordinal
         // Le second boss arrive dans ses propres couleurs : pour lui, les dizaines se comptent depuis son premier étage.
         val tier = ((floor - 1 - if (slot == 5) RpgWorld.GATE / 2 else 0) / 10) % TIERS.size
-        return foes.getOrPut((world * 8 + slot) * 16 + tier) {
+        val key = (world * 8 + slot) * 16 + tier
+        return foes[key] ?: run {
             val c = WORLDS[world].foes[slot]
             val t = TIERS[tier]
             val base = c.tint
@@ -199,7 +209,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
                 base == null -> { color -> PxColor.hsv(color) { it[0] += t[0]; it[1] *= t[1]; it[2] *= t[2] } }
                 else -> { color -> PxColor.hsv(base(color)) { it[0] += t[0]; it[1] *= t[1]; it[2] *= t[2] } }
             }
-            FoeLook(cast(c.name, c.flip, "w$world.$slot.$tier", recolor, c.touch), c.lift, c.fps)
+            FoeLook(cast(c.name, c.flip, "w$world.$slot.$tier", recolor, c.touch), c.lift, c.fps).also { foes[key] = it }
         }
     }
 

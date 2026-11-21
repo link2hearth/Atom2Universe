@@ -359,8 +359,6 @@ class RpgState {
      */
     val slain = LongArray(RpgRules.BEASTS)
     val auraSlain = LongArray(RpgRules.BEASTS)
-    /** Les mimics battus. */
-    var mimics = 0
     /**
      * Les collections d'objets. Chaque monde a ses dessins de pièces ; une collection, ce sont tous les dessins
      * d'un emplacement dans un monde, trouvés dans une même rareté (« les bottes communes de la Prairie »).

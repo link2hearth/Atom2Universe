@@ -187,7 +187,7 @@ class RpgEngine(val state: RpgState) {
         caught = false; mimic = true
         keptAura = aura; aura = 0
         foe = RpgFoe.BOAR
-        foeMaxHp = RpgRules.foeHp(s.depth(), RpgRules.WAVES, RpgFoe.KING) * RpgRules.MIMIC_HP
+        foeMaxHp = RpgRules.foeHp(s.depth(), RpgRules.WAVES, RpgFoe.KING) * RpgRules.MIMIC_HP / hunted(RpgRules.MIMIC)
         foeHp = foeMaxHp
         foeAttack = RpgRules.foeAttack(s.depth(), 1, RpgFoe.SLIME)
         heroHp = stats.hp
@@ -207,7 +207,7 @@ class RpgEngine(val state: RpgState) {
     private fun lootMimic() {
         val s = state
         foeHp = 0.0
-        s.mimics++
+        s.slain[RpgRules.MIMIC]++
         val gold = RpgRules.goldFor(s.depth(), RpgFoe.KING) * RpgRules.MIMIC_GOLD * (1.0 + stats.gold)
         s.gold += gold
         s.ore += RpgRules.MIMIC_ORE; s.dust += RpgRules.MIMIC_DUST

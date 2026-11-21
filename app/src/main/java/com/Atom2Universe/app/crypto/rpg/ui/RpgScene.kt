@@ -477,10 +477,19 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
 
     /** Un tas d'or au pied du mur, avec un éclat qui s'y promène. */
     private fun heap(s: PxScreen, cx: Int, r: Int) {
-        val rows = r / 2
-        for (k in 0 until rows) s.rect(cx - r + k * 2, ground - 1 - k, (r - k * 2) * 2, 1, if (k and 1 == 0) PxPal.ORANGE else PxPal.YELLOW)
+        // Un dôme : sombre à sa base, des pièces claires semées dessus, un bord éclairé en haut.
+        val rows = r * 3 / 5
+        for (k in 0 until rows) {
+            val half = (r * kotlin.math.sqrt(1f - k * k / (rows * rows).toFloat())).roundToInt()
+            val y = ground - 1 - k
+            s.rect(cx - half, y, half * 2, 1, PxPal.ORANGE)
+            var x = cx - half + (k * 3 + r) % 4
+            while (x < cx + half - 1) { s.rect(x, y, 2, 1, PxPal.YELLOW); x += 4 }
+            s.px(cx - half, y, PxPal.MAROON); s.px(cx + half - 1, y, PxPal.MAROON)
+        }
+        s.rect(cx - r / 3, ground - rows, r * 2 / 3, 1, PxPal.CREAM)
         val t = (time * 3f).toInt() + r
-        s.px(cx - r / 2 + t * 5 % r, ground - 1 - t % rows / 2, PxPal.WHITE)
+        s.px(cx - r / 2 + t * 5 % r, ground - 2 - t % (rows - 1), PxPal.WHITE)
     }
 
     /** Le bord gauche du monstre au combat. */
@@ -777,26 +786,26 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // À gauche : l'or, le minerai, la poussière, les vivres. La première ligne s'arrête avant l'étage.
         penX = LEFT; penY = TOP; penEnd = climbAt - SPACE
         val coin = art.sprite("coin")
-        val coinAt = resource(s, coin, format.short(st.gold), edge)
+        val coinAt = resource(s, coin, 0, st.gold, edge)
         // Or seul : le minerai qui vole va se ranger avec l'or (le détail complet est en haut du panneau).
         if (goldOnly) { oreX = coinAt + coin.w / 2; oreY = TOP + 3 }
         else {
             val rock = art.ore()
-            val at = resource(s, rock, format.short(st.ore), edge)
+            val at = resource(s, rock, 1, st.ore.toDouble(), edge)
             oreX = at + rock.w / 2; oreY = penY + 3
-            resource(s, art.sprite("dust"), format.short(st.dust), edge)
-            if (st.foodOpen) resource(s, art.food(), format.short(st.food), edge)
+            resource(s, art.sprite("dust"), 2, st.dust.toDouble(), edge)
+            if (st.foodOpen) resource(s, art.food(), 3, st.food.toDouble(), edge)
         }
         // En bas à gauche, sur le chemin : le niveau du héros, et l'expérience vers le prochain niveau du monde où
         // il se bat. La jauge s'arrête avant la barre de vie du héros.
-        val level = st.level.toString()
+        val level = label(4, st.level.toDouble(), if (levelGlow > 0f && (levelGlow * 12f).toInt() and 1 == 0) PxPal.YELLOW else PxPal.CREAM)
         val badge = art.sprite("level")
-        val head = badge.w + 2 + wide(level)
+        val head = badge.w + 2 + level.wide
         val room = heroX - PAIR - 11 - SPACE - LEFT
         if (room < head) return
         val y = h - 9
         ink(s, badge, LEFT, y + (7 - badge.h) / 2)
-        ink(s, level, LEFT + badge.w + 2, y, if (levelGlow > 0f && (levelGlow * 12f).toInt() and 1 == 0) PxPal.YELLOW else PxPal.CREAM)
+        s.blit(level.sprite!!, LEFT + badge.w + 2 - INK, y - INK)
         val gauge = minOf(GAUGE, room - head - 4)
         if (gauge < GAUGE_MIN) return
         x = LEFT + head + 4
@@ -807,34 +816,66 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         s.rect(x, y + 1, done, 1, PxPal.WHITE)
     }
 
-    private fun wide(value: String): Int = font.width(font.prepare(value))
+    /**
+     * Un compteur de la bande, dessiné une fois avec son trait noir puis posé d'un bloc : il n'est refait que si sa
+     * valeur ou sa couleur change (à chaque image, cela ferait vingt textes par compteur).
+     */
+    private class Label { var value = Double.NaN; var color = 0; var sprite: PxSprite? = null; var wide = 0 }
+    /** L'or, le minerai, la poussière, les vivres, le niveau. */
+    private val labels = Array(5) { Label() }
+
+    private fun label(k: Int, value: Double, color: Int): Label {
+        val l = labels[k]
+        if (l.sprite != null && l.value == value && l.color == color) return l
+        // Le niveau s'écrit en entier, les ressources en nombres courts.
+        val text = font.prepare(if (k == 4) value.toInt().toString() else format.short(value))
+        l.value = value; l.color = color; l.wide = font.width(text)
+        // Toujours sur le même brouillon : l'or change à chaque monstre battu.
+        val t = draft
+        val tw = (l.wide + 2 * INK).coerceAtMost(t.w)
+        t.clear(0)
+        var i = 0
+        while (i < HALO.size) { t.text(font, text, INK + HALO[i], INK + HALO[i + 1], PxPal.BLACK); i += 2 }
+        t.text(font, text, INK, INK, color)
+        val px = IntArray(tw * LABEL_H)
+        for (y in 0 until LABEL_H) System.arraycopy(t.buf, y * t.w, px, y * tw, tw)
+        l.sprite = PxSprite(tw, LABEL_H, px)
+        return l
+    }
+
+    private val draft = PxScreen(96, LABEL_H)
 
     /**
      * Écrit une ressource à la suite de la ligne : son icône, puis son compte. Si elle ne tient plus, elle passe
      * à la ligne dessous, qui peut aller jusqu'à [edge]. Rend l'endroit où son icône est posée.
      */
-    private fun resource(s: PxScreen, sp: PxSprite, value: String, edge: Int): Int {
-        val need = sp.w + 2 + wide(value)
+    private fun resource(s: PxScreen, sp: PxSprite, k: Int, value: Double, edge: Int): Int {
+        val l = label(k, value, PxPal.WHITE)
+        val need = sp.w + 2 + l.wide
         if (penX > LEFT && penX + need > penEnd) { penX = LEFT; penY += 13; penEnd = edge }
         val at = penX
         ink(s, sp, at, penY + (7 - sp.h) / 2)
-        ink(s, value, at + sp.w + 2, penY, PxPal.WHITE)
+        s.blit(l.sprite!!, at + sp.w + 2 - INK, penY - INK)
         penX += need + SPACE
         return at
     }
 
-    /** Une icône cernée d'un large trait noir. */
-    private fun ink(s: PxScreen, sp: PxSprite, x: Int, y: Int, flash: Int = 0) {
-        var i = 0
-        while (i < HALO.size) { s.blit(sp, x + HALO[i], y + HALO[i + 1], PxPal.BLACK); i += 2 }
-        s.blit(sp, x, y, flash)
-    }
+    /** Les icônes déjà cernées de noir : telles quelles, et grisées (le crâne du boss pendant l'entraînement). */
+    private val inked = java.util.IdentityHashMap<PxSprite, PxSprite>()
+    private val inkedGrey = java.util.IdentityHashMap<PxSprite, PxSprite>()
 
-    /** Un texte cerné d'un large trait noir. */
-    private fun ink(s: PxScreen, value: String, x: Int, y: Int, color: Int) {
-        var i = 0
-        while (i < HALO.size) { s.text(font, value, x + HALO[i], y + HALO[i + 1], PxPal.BLACK); i += 2 }
-        s.text(font, value, x, y, color)
+    /** Une icône cernée d'un large trait noir : dessinée une fois avec son trait, puis posée d'un bloc. */
+    private fun ink(s: PxScreen, sp: PxSprite, x: Int, y: Int, flash: Int = 0) {
+        val map = if (flash == 0) inked else inkedGrey
+        val done = map[sp] ?: run {
+            val t = PxScreen(sp.w + 2 * INK, sp.h + 2 * INK)
+            t.clear(0)
+            var i = 0
+            while (i < HALO.size) { t.blit(sp, INK + HALO[i], INK + HALO[i + 1], PxPal.BLACK); i += 2 }
+            t.blit(sp, INK, INK, flash)
+            PxSprite(t.w, t.h, t.buf.copyOf(t.w * t.h)).also { map[sp] = it }
+        }
+        s.blit(done, x - INK, y - INK)
     }
 
     private fun bigWidth(value: Int): Int { var n = 1; var v = value; while (v >= 10) { v /= 10; n++ }; return n * 7 - 1 }
@@ -939,6 +980,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val COLUMN = 14
         const val BUTTONS = COLUMN + 5
         private val AURA = RpgArt.AURA
+        /** L'épaisseur du trait noir des compteurs, et la hauteur d'un compteur dessiné avec son trait. */
+        private const val INK = 2
+        private const val LABEL_H = 16
         /** Le coffre qui passe : jusqu'où le doigt le prend, de part et d'autre de son milieu et vers le haut. */
         private const val CHEST_REACH = 24
         private const val CHEST_TALL = 36

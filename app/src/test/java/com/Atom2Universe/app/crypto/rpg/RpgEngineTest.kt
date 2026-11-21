@@ -741,11 +741,11 @@ class RpgEngineTest {
         engine.events.clear()
         while (engine.mimic && guard++ < 100_000) { engine.step(.05f); engine.tap() }
         // Battu : de l'or, du minerai, une pièce ; ni l'étage, ni la vague, ni le bestiaire n'ont bougé.
-        assertEquals(1, state.mimics)
+        assertEquals(1L, state.slain[RpgRules.MIMIC])
         assertTrue(state.gold > gold); assertEquals(ore + RpgRules.MIMIC_ORE, state.ore)
         assertEquals(floor, state.floor); assertEquals(wave, state.wave); assertEquals(kills, state.kills)
         assertEquals(RpgEngine.Phase.WALK, engine.phase)
-        assertEquals(1, RpgCodec.read(RpgCodec.write(state)).mimics)
+        assertEquals(1L, RpgCodec.read(RpgCodec.write(state)).slain[RpgRules.MIMIC])
         // Trop fort pour les héros : ils ne perdent rien, pas même leur étage.
         while (engine.chest < 0f && guard++ < 200_000) engine.step(.05f)
         state.floor = 400; state.maxFloor = 400
@@ -753,7 +753,7 @@ class RpgEngineTest {
         while (!engine.mimic && guard++ < 200_000) engine.step(.05f)
         val floor2 = state.floor; val wave2 = state.wave
         while (engine.mimic && guard++ < 200_000) engine.step(.05f)
-        assertEquals(1, state.mimics)
+        assertEquals(1L, state.slain[RpgRules.MIMIC])
         assertEquals(floor2, state.floor); assertEquals(wave2, state.wave)
         assertEquals(engine.stats.hp, engine.heroHp, 1e-9)
     }
@@ -764,6 +764,7 @@ class RpgEngineTest {
         val engine = RpgEngine(state)
         play(engine, 300, manage = false)
         assertEquals(state.kills, state.slain.sum())
+        assertTrue(RpgRules.beastBoss(RpgRules.MIMIC) && RpgRules.beastBoss(RpgRules.MIMIC - 1) && !RpgRules.beastBoss(RpgRules.MIMIC - 2))
         // Les paliers : 100, 1 000, 10 000… pour un monstre ordinaire, dix fois moins pour un boss.
         val snake = RpgRules.beast(0, 1, 1, false); val boss = RpgRules.beast(0, 1, RpgRules.WAVES, false)
         assertEquals(0, RpgRules.beastTier(snake, 99)); assertEquals(1, RpgRules.beastTier(snake, 100)); assertEquals(3, RpgRules.beastTier(snake, 10_000))
@@ -773,7 +774,7 @@ class RpgEngineTest {
         val seen = HashSet<Int>()
         for (w in RpgWorld.ALL.indices) for (f in intArrayOf(1, 2, 3, 4, 5, 60)) for (wave in 1..RpgRules.WAVES) seen += RpgRules.beast(w, f, wave, false)
         for (f in 1..20) for (wave in 1..RpgRules.WAVES) seen += RpgRules.beast(0, f, wave, true)
-        assertEquals(RpgRules.BEASTS, seen.size)
+        assertEquals(RpgRules.MIMIC, seen.size)
         // Deux paliers : 4 % de dégâts en plus, donc autant de vie en moins à abattre.
         val fresh = RpgEngine(RpgState())
         fresh.state.slain[snake] = 1_000

@@ -86,7 +86,7 @@ internal class RpgDesignGrid(context: Context, private val ui: RpgUi) : View(con
 
 /**
  * Le bestiaire, en deux volets. Les monstres : une case par monstre, rangées par monde (ceux qui sont ouverts),
- * puis le cimetière des zombies une fois le premier battu ; chaque case montre le monstre, combien de fois il a
+ * puis le cimetière des zombies une fois le premier battu, et le caveau du mimic ; chaque case montre le monstre, combien de fois il a
  * été battu et le palier suivant, ce que ses paliers donnent contre lui, et combien de fois il portait une aura.
  * Un monstre jamais battu reste une ombre. Les objets : chaque monde a ses dessins de pièces ; pour le monde et
  * l'emplacement choisis, une collection par rareté (tous ces dessins, trouvés dans cette rareté), et l'album de
@@ -233,7 +233,9 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
         val s = engine.state
         for (w in RpgWorld.ALL.indices) if (s.unlocked(w)) group(worlds[w], w * RpgRules.WORLD_BEASTS, RpgRules.WORLD_BEASTS)
         val yard = RpgWorld.ALL.size * RpgRules.WORLD_BEASTS
-        if ((yard until RpgRules.BEASTS).any { s.slain[it] > 0 }) group(activity.getString(R.string.rpg_graveyard), yard, RpgRules.BEASTS - yard)
+        if ((yard until RpgRules.MIMIC).any { s.slain[it] > 0 }) group(activity.getString(R.string.rpg_graveyard), yard, RpgRules.MIMIC - yard)
+        // Le mimic a son caveau : une ombre tant qu'aucun coffre n'a été battu.
+        group(activity.getString(R.string.rpg_vault), RpgRules.MIMIC, 1)
     }
 
     /** Les collections du monde et de l'emplacement choisis : une ligne par rareté, puis l'album de celle qui est choisie. */
