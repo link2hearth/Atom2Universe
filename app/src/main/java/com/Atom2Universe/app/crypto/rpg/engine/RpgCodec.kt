@@ -26,6 +26,8 @@ object RpgCodec {
         line("found", s.found.joinToString(",") { w -> w.joinToString(",") { it.joinToString(",") } })
         line("spots", s.spotSet.indices.joinToString(",") { if (s.spotSet[it]) "${s.spotBack[it]}:${s.spotUp[it]}" else "" })
         line("spotOrder", s.spotOrder.joinToString(",")); line("heroShift", s.heroShift)
+        line("chestEpic", s.chestEpic.joinToString(",")); line("chestLegend", s.chestLegend.joinToString(",")); line("chests", s.chests)
+        line("chestIn", s.chestIn)
         for (item in s.equipped) if (item != null) line("E", item(item))
         for (item in s.equippedHer) if (item != null) line("F", item(item))
         for (item in s.bag) line("B", item(item))
@@ -79,6 +81,9 @@ object RpgCodec {
                 "lead" -> s.lead = v.toInt().coerceIn(0, 1)
                 "heroSkin" -> s.heroSkin = v.toInt().coerceIn(0, 1)
                 "heroShift" -> s.heroShift = v.toInt()
+                "chestEpic" -> ints(v, s.chestEpic, 0, RpgRules.CHEST_EPIC); "chestLegend" -> ints(v, s.chestLegend, 0, RpgRules.CHEST_LEGEND)
+                "chests" -> s.chests = v.toLong().coerceAtLeast(0L)
+                "chestIn" -> s.chestIn = v.toFloat().coerceIn(0f, RpgRules.MIMIC_MAX)
                 "found" -> v.split(',').forEachIndexed { i, x ->
                     val per = RpgSlot.ALL.size * RpgRarity.ALL.size
                     if (i < RpgWorld.ALL.size * per) s.found[i / per][i % per / RpgRarity.ALL.size][i % RpgRarity.ALL.size] = x.toLong()

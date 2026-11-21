@@ -446,57 +446,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         }
     }
 
-    /** La salle du mimic : un caveau de pierre, deux torches, des tas d'or. Rien n'y défile : on ne marche pas ici. */
-    private fun vault(s: PxScreen) {
-        s.rect(0, 0, w, ground, VAULT_WALL)
-        var row = 0
-        var y = ground - 9
-        while (y > -9) {
-            s.rect(0, y + 8, w, 1, VAULT_JOINT)
-            var x = if (row and 1 == 0) 0 else 11
-            while (x < w) { s.rect(x, y, 1, 8, VAULT_JOINT); x += 22 }
-            y -= 9; row++
-        }
-        // Deux torches : une lueur tramée qui vacille, la flamme, son support.
-        for (k in 0..1) {
-            val cx = if (k == 0) w / 4 else w * 3 / 4 - 10
-            val cy = ground - 36
-            val r = 15 + ((time * 9f).toInt() + k) % 2
-            for (dy in -r..r) for (dx in -r..r) {
-                val d = dx * dx + dy * dy
-                if (d <= r * r / 4) { if ((dx + dy) and 1 == 0) s.px(cx + dx, cy + dy, VAULT_GLOW) }
-                else if (d <= r * r && (dx and 1) == 0 && (dy and 1) == 0) s.px(cx + dx, cy + dy, VAULT_GLOW)
-            }
-            s.rect(cx - 1, cy + 2, 3, 7, PxPal.MAROON); s.rect(cx - 2, cy + 1, 5, 2, PxPal.STEEL)
-            val f = ((time * 10f).toInt() + k * 2) % 3
-            s.rect(cx - 2, cy - 4, 5, 5, PxPal.ORANGE); s.rect(cx - 1, cy - 6 - f % 2, 3, 3, PxPal.ORANGE)
-            s.rect(cx - 1, cy - 3, 3, 3, PxPal.YELLOW); s.px(cx - 1 + f, cy - 7, PxPal.YELLOW)
-        }
-        heap(s, w / 8, 13); heap(s, w / 2 - 20, 9); heap(s, w - 34, 16); heap(s, w * 5 / 8, 7)
-        // Le sol dallé.
-        s.rect(0, ground, w, h - ground, VAULT_FLOOR)
-        s.rect(0, ground, w, 1, VAULT_EDGE)
-        var x = 7
-        while (x < w) { s.rect(x, ground + 1, 1, h - ground - 1, VAULT_JOINT); x += 26 }
-    }
-
-    /** Un tas d'or au pied du mur, avec un éclat qui s'y promène. */
-    private fun heap(s: PxScreen, cx: Int, r: Int) {
-        // Un dôme : sombre à sa base, des pièces claires semées dessus, un bord éclairé en haut.
-        val rows = r * 3 / 5
-        for (k in 0 until rows) {
-            val half = (r * kotlin.math.sqrt(1f - k * k / (rows * rows).toFloat())).roundToInt()
-            val y = ground - 1 - k
-            s.rect(cx - half, y, half * 2, 1, PxPal.ORANGE)
-            var x = cx - half + (k * 3 + r) % 4
-            while (x < cx + half - 1) { s.rect(x, y, 2, 1, PxPal.YELLOW); x += 4 }
-            s.px(cx - half, y, PxPal.MAROON); s.px(cx + half - 1, y, PxPal.MAROON)
-        }
-        s.rect(cx - r / 3, ground - rows, r * 2 / 3, 1, PxPal.CREAM)
-        val t = (time * 3f).toInt() + r
-        s.px(cx - r / 2 + t * 5 % r, ground - 2 - t % (rows - 1), PxPal.WHITE)
-    }
-
     /** Le bord gauche du monstre au combat. */
     private fun fightX(): Int = heroX + 24
 
@@ -513,7 +462,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun draw() {
         val s = screen
         val zombie = engine.state.zombie
-        if (engine.mimic) vault(s)
+        if (engine.mimic) RpgVault.draw(s, w, h, ground, time)
         else scenery.draw(s, engine.state.world, w, h, ground, scroll, time, engine.state.kills, if (zombie) RpgArt.GRAVEYARD else null)
         val phase = engine.phase
         // Le monstre.
@@ -1002,12 +951,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val CHEST_TALL = 36
         /** Durée de la morsure ou du coup de langue du mimic, en secondes. */
         private const val BITE_TIME = .7f
-        /** Le caveau du mimic : le mur, ses joints, la lueur des torches, les dalles et leur bord. */
-        private const val VAULT_WALL = 0xFF2A2233.toInt()
-        private const val VAULT_JOINT = 0xFF1A1420.toInt()
-        private const val VAULT_GLOW = 0xFF5A3A2E.toInt()
-        private const val VAULT_FLOOR = 0xFF3E3340.toInt()
-        private const val VAULT_EDGE = 0xFF6A5A66.toInt()
     }
 }
 

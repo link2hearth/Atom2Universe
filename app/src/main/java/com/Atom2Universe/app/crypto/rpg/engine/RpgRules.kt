@@ -69,6 +69,61 @@ object RpgRules {
     const val MIMIC_DUST = 8
     const val MIMIC_FOOD = 8
 
+    // ── Boutique : les coffres ────────────────────────────────────────────────────────────────
+
+    /**
+     * Un coffre de la boutique coûte l'or de [CHEST_KILLS] monstres de l'étage le plus haut atteint dans le monde en
+     * cours (quelques minutes de combat) ; viser un emplacement le multiplie par [CHEST_TARGET]. Sans viser, il
+     * contient [CHEST_LOT] fois sur cent un lot de ressources ([CHEST_ORE] minerais, [CHEST_DUST] poussières ou
+     * [CHEST_FOOD] vivres ; [CHEST_BIG] fois sur cent le lot est triple), sinon une pièce de cet étage. Visé, c'est
+     * toujours une pièce de l'emplacement choisi.
+     *
+     * La rareté se tire dans [CHEST_WEIGHT]. Chaque emplacement a sa propre garantie, que le joueur ne voit pas : à
+     * chaque pièce de cet emplacement qui n'est pas au moins Épique (Légendaire), les chances de l'être grandissent
+     * de [CHEST_RAMP], et la [CHEST_EPIC]e ([CHEST_LEGEND]e) l'est à coup sûr.
+     */
+    const val CHEST_KILLS = 70.0
+    const val CHEST_TARGET = 1.5
+    const val CHEST_LOT = 0.25
+    const val CHEST_BIG = 0.2
+    const val CHEST_ORE = 15
+    const val CHEST_DUST = 10
+    const val CHEST_FOOD = 15
+    const val CHEST_EPIC = 10
+    const val CHEST_LEGEND = 40
+    const val CHEST_RAMP = 0.2
+    private val CHEST_WEIGHT = doubleArrayOf(380.0, 320.0, 200.0, 80.0, 18.0, 2.0)
+
+    /** La profondeur dont viennent les coffres : l'étage le plus haut atteint dans le monde en cours. */
+    fun chestDepth(s: RpgState): Int = s.depth(s.maxFloor)
+
+    /** Le prix d'un coffre ; [target] : l'emplacement visé, ou négatif. Arrondi à deux chiffres : un prix rond se lit mieux. */
+    fun chestPrice(s: RpgState, target: Int = -1): Double {
+        val raw = CHEST_KILLS * goldFor(chestDepth(s), RpgFoe.SLIME) * if (target >= 0) CHEST_TARGET else 1.0
+        var unit = 1.0
+        while (raw / unit >= 100.0) unit *= 10.0
+        return Math.round(raw / unit) * unit
+    }
+
+    /** La rareté de la pièce d'un coffre pour l'emplacement [slot], garantie comprise ; les compteurs de l'emplacement suivent. */
+    fun chestRarity(s: RpgState, slot: Int): RpgRarity {
+        val top = maxRarity(chestDepth(s))
+        val epic = RpgRarity.EPIC.ordinal; val legend = RpgRarity.LEGENDARY.ordinal
+        // Une garantie ne donne jamais plus que ce que l'étage sait donner : elle attend alors son heure.
+        val floor = if (top >= legend && s.chestLegend[slot] >= CHEST_LEGEND - 1) legend
+            else if (top >= epic && s.chestEpic[slot] >= CHEST_EPIC - 1) epic else 0
+        var total = 0.0
+        fun weight(i: Int): Double = if (i < floor) 0.0 else CHEST_WEIGHT[i] *
+            (if (i >= legend) 1.0 + CHEST_RAMP * s.chestLegend[slot] else if (i >= epic) 1.0 + CHEST_RAMP * s.chestEpic[slot] else 1.0)
+        for (i in 0..top) total += weight(i)
+        var pick = s.random() * total
+        var rarity = floor
+        for (i in 0..top) { pick -= weight(i); if (pick < 0.0) { rarity = i; break } }
+        s.chestEpic[slot] = if (rarity >= epic) 0 else min(s.chestEpic[slot] + 1, CHEST_EPIC)
+        s.chestLegend[slot] = if (rarity >= legend) 0 else min(s.chestLegend[slot] + 1, CHEST_LEGEND)
+        return RpgRarity.ALL[rarity]
+    }
+
     // ── Collections d'objets, sac ─────────────────────────────────────────────────────────────
 
     /**

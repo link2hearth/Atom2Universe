@@ -179,6 +179,22 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         }, tw / 2, th, tw, th)
     }
 
+    /**
+     * L'effet [shape] (rang dans [AURA_SHAPES]) aux couleurs de la rareté [rarity], pour un objet de [w] × [h] pixels :
+     * ce qui brûle et crépite autour d'un coffre de la boutique. Mêmes tailles que [aura].
+     */
+    fun glow(shape: Int, rarity: Int, w: Int, h: Int): PxAnim = auras.getOrPut((1 shl 30) or (shape shl 26) or (rarity shl 22) or (w shl 11) or h) {
+        val ramp = PxPal.RAMPS.getValue(RARITY[rarity])
+        val src = pack.anim(AURA_SHAPES[shape], "glow$rarity") { c -> AURA_MARKS.indexOf(c).let { if (it < 0) c else PxPal.of(ramp[it + 1]) } }
+        val side = maxOf(w, h) * 5 / 4 + 8
+        val tw = if (shape < AURA_FLAMES) (w * 3 / 2 + 12).coerceAtLeast(16) else side
+        val th = if (shape < AURA_FLAMES) (h * 3 / 2 + 14).coerceAtLeast(16) else side
+        PxAnim(Array(src.frames.size) { i ->
+            val f = src.frames[i]
+            PxSprite(tw, th, IntArray(tw * th) { f.px[(it / tw) * f.h / th * f.w + (it % tw) * f.w / tw] })
+        }, tw / 2, th, tw, th)
+    }
+
     /** Le monstre de rang [beast] dans le bestiaire ([RpgRules.beast]), dans ses couleurs des premiers étages. */
     fun beast(beast: Int): FoeLook {
         val worlds = RpgWorld.ALL.size * RpgRules.WORLD_BEASTS

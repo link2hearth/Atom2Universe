@@ -101,7 +101,6 @@ class RpgEngine(val state: RpgState) {
      */
     var chest = -1f
         private set
-    private var chestIn = RpgRules.MIMIC_FIRST
     private var caught = false
     /** Vrai pendant le combat contre le mimic : il remplace le monstre en cours, qui revient ensuite. */
     var mimic = false
@@ -163,14 +162,15 @@ class RpgEngine(val state: RpgState) {
     private fun roam(dt: Float) {
         if (caught) { if (phase == Phase.WALK || phase == Phase.FIGHT) ambush(); return }
         if (mimic) return
-        if (chest < 0f) { chestIn -= dt; if (chestIn <= 0f) chest = 0f; return }
+        // L'attente est dans la sauvegarde : quitter et revenir ne fait pas venir le coffre plus vite.
+        if (chest < 0f) { state.chestIn -= dt; if (state.chestIn <= 0f) chest = 0f; return }
         chest += dt / RpgRules.MIMIC_CROSS
         if (chest >= 1f) nextChest()
     }
 
     private fun nextChest() {
         chest = -1f
-        chestIn = RpgRules.MIMIC_MIN + (RpgRules.MIMIC_MAX - RpgRules.MIMIC_MIN) * state.random().toFloat()
+        state.chestIn = RpgRules.MIMIC_MIN + (RpgRules.MIMIC_MAX - RpgRules.MIMIC_MIN) * state.random().toFloat()
     }
 
     /** Le joueur touche le coffre qui passe : rend vrai s'il y en avait un. */
@@ -536,12 +536,13 @@ class RpgEngine(val state: RpgState) {
      * le butin ordinaire, jamais une pièce meilleure que celle portée. Quand le sac est plein ([RpgState.bagRoom]),
      * la pièce la moins utile est démontée pour faire de la place : parfois celle qui vient de tomber.
      */
-    private fun receive(item: RpgItem): Boolean {
+    private fun receive(item: RpgItem, bought: Boolean = false): Boolean {
         val s = state
         collect(item)
         val better = isBetter(item)
         if (item.rarity.ordinal > s.bestRarity) s.bestRarity = item.rarity.ordinal
-        if (!better && item.rarity.ordinal <= s.autoDismantle) { scrap(item); return false }
+        // Une pièce achetée n'est pas démontée d'office : le joueur vient de la payer, il la voit d'abord.
+        if (!bought && !better && item.rarity.ordinal <= s.autoDismantle) { scrap(item); return false }
         s.bag.add(item)
         var kept = true
         while (s.bag.size > s.bagRoom) {
@@ -563,6 +564,39 @@ class RpgEngine(val state: RpgState) {
     }
 
     // ── Actions du joueur ─────────────────────────────────────────────────────────────────────
+
+    /** Le prix d'un coffre de la boutique ; [target] : l'emplacement visé (rang dans [RpgSlot]), ou négatif. */
+    fun chestPrice(target: Int = -1): Double = RpgRules.chestPrice(state, target)
+
+    fun canOpenChest(target: Int = -1): Boolean = state.gold >= chestPrice(target)
+
+    /**
+     * Achète et ouvre un coffre ; rend ce qu'il contenait, ou null si l'or manque. Tout est décidé et rangé ici,
+     * tout de suite : l'écran n'a plus qu'à le montrer.
+     */
+    fun openChest(target: Int = -1): RpgChest? {
+        val s = state
+        val aim = if (target in RpgSlot.ALL.indices) target else -1
+        val price = chestPrice(aim)
+        if (s.gold < price) return null
+        s.gold -= price
+        s.chests++
+        if (aim < 0 && s.random() < RpgRules.CHEST_LOT) {
+            val big = s.random() < RpgRules.CHEST_BIG
+            val times = if (big) 3 else 1
+            // Sans compagnon à nourrir, pas de vivres.
+            val lot = 1 + s.randomInt(if (s.foodOpen) 3 else 2)
+            val amount = times * when (lot) { RpgChest.ORE -> RpgRules.CHEST_ORE; RpgChest.DUST -> RpgRules.CHEST_DUST; else -> RpgRules.CHEST_FOOD }
+            when (lot) { RpgChest.ORE -> s.ore += amount; RpgChest.DUST -> s.dust += amount; else -> s.food += amount }
+            return RpgChest(null, true, false, lot, amount, if (big) RpgRarity.UNCOMMON.ordinal else RpgRarity.COMMON.ordinal)
+        }
+        val slot = if (aim >= 0) aim else s.randomInt(RpgSlot.ALL.size)
+        val rarity = RpgRules.chestRarity(s, slot)
+        val item = RpgRules.rollItem(s, RpgRules.chestDepth(s), true, 0.0, RpgSlot.ALL[slot], rarity)
+        val better = isBetter(item)
+        val kept = receive(item, bought = true)
+        return RpgChest(item, kept, better, RpgChest.ITEM, 1, rarity.ordinal)
+    }
 
     /** Équipe le héros [who] d'une pièce du sac ; celle qu'elle remplace prend sa place dans le sac. */
     fun equip(item: RpgItem, who: Int = state.lead): Boolean {

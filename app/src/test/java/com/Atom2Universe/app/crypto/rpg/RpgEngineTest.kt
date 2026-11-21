@@ -1,6 +1,7 @@
 package com.Atom2Universe.app.crypto.rpg
 
 import com.Atom2Universe.app.crypto.rpg.engine.RpgAlly
+import com.Atom2Universe.app.crypto.rpg.engine.RpgChest
 import com.Atom2Universe.app.crypto.rpg.engine.RpgCodec
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEvents
@@ -785,5 +786,58 @@ class RpgEngineTest {
         val back = RpgCodec.read(RpgCodec.write(state))
         assertEquals(state.slain.toList(), back.slain.toList())
         assertEquals(state.auraSlain.toList(), back.auraSlain.toList())
+    }
+
+    @Test
+    fun `un coffre de la boutique se paie, et chaque emplacement a sa propre garantie`() {
+        val state = RpgState()
+        val engine = RpgEngine(state)
+        // Sans or, rien.
+        assertNull(engine.openChest())
+        state.maxFloors[0] = 60
+        state.gold = 1e12
+        val boots = RpgSlot.BOOTS.ordinal
+        val price = engine.chestPrice(boots)
+        assertTrue(price > engine.chestPrice() * 1.4 && price < engine.chestPrice() * 1.6)
+        // Visé : toujours une pièce de l'emplacement, de l'étage le plus haut ; jamais dix de suite sans une Épique,
+        // ni quarante sans une Légendaire.
+        var sinceEpic = 0; var sinceLegend = 0
+        repeat(600) {
+            val before = state.gold
+            val chest = engine.openChest(boots)!!
+            assertEquals(before - price, state.gold, 1e-6)
+            assertSame(RpgSlot.BOOTS, chest.item!!.slot)
+            assertEquals(60, chest.item!!.level)
+            assertEquals(chest.item!!.rarity.ordinal, chest.rarity)
+            sinceEpic = if (chest.rarity >= RpgRarity.EPIC.ordinal) 0 else sinceEpic + 1
+            sinceLegend = if (chest.rarity >= RpgRarity.LEGENDARY.ordinal) 0 else sinceLegend + 1
+            assertTrue(sinceEpic < RpgRules.CHEST_EPIC)
+            assertTrue(sinceLegend < RpgRules.CHEST_LEGEND)
+        }
+        // La garantie des bottes n'a touché aucun autre emplacement.
+        for (slot in RpgSlot.ALL) if (slot != RpgSlot.BOOTS) {
+            assertEquals(0, state.chestEpic[slot.ordinal]); assertEquals(0, state.chestLegend[slot.ordinal])
+        }
+        assertTrue(state.bag.size <= state.bagRoom)
+        // Sans viser : parfois un lot de ressources, qui arrive bien.
+        var lots = 0
+        repeat(200) {
+            val ore = state.ore; val dust = state.dust; val food = state.food
+            val chest = engine.openChest()!!
+            if (chest.item == null) {
+                lots++
+                when (chest.lot) {
+                    RpgChest.ORE -> assertEquals(ore + chest.amount, state.ore)
+                    RpgChest.DUST -> assertEquals(dust + chest.amount, state.dust)
+                    else -> assertEquals(food + chest.amount, state.food)
+                }
+            }
+        }
+        assertTrue(lots in 20..90)
+        assertEquals(800L, state.chests)
+        val back = RpgCodec.read(RpgCodec.write(state))
+        assertEquals(state.chestEpic.toList(), back.chestEpic.toList())
+        assertEquals(state.chestLegend.toList(), back.chestLegend.toList())
+        assertEquals(state.chests, back.chests)
     }
 }

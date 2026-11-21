@@ -14,9 +14,11 @@ import com.Atom2Universe.app.games.pixel.PxSprite
 /**
  * Les succès : une ligne par succès, avec où il en est de son palier et ce que ce palier rapporte en neutrinos
  * (la monnaie que les jeux versent au clicker). Les paliers atteints d'un succès se prennent tous d'une seule
- * touche ; les succès à prendre viennent en tête, ceux qui sont terminés à la fin.
+ * touche ; les succès à prendre viennent en tête, ceux qui sont terminés à la fin. En haut, l'aide du jeu ([onHelp])
+ * à gauche, les neutrinos du joueur à droite.
  */
-internal class RpgFeatPage(private val ui: RpgUi, private val engine: RpgEngine, private val onChanged: () -> Unit) : RpgPage {
+internal class RpgFeatPage(private val ui: RpgUi, private val engine: RpgEngine, private val onChanged: () -> Unit,
+                           private val onHelp: () -> Unit) : RpgPage {
     private val activity = ui.activity
     private val palette = ui.palette
     private val art = ui.art
@@ -115,8 +117,10 @@ internal class RpgFeatPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     override fun refresh() {
         list.removeAllViews()
-        // Ce que le joueur possède, à droite.
-        val purse = ui.row(android.view.Gravity.CENTER_VERTICAL or android.view.Gravity.END)
+        // L'aide à gauche ; ce que le joueur possède, à droite.
+        val purse = ui.row()
+        purse.addView(ui.chip(activity.getString(R.string.rpg_help_symbol)) { onHelp() }.apply { contentDescription = activity.getString(R.string.rpg_help) })
+        purse.addView(View(activity), LinearLayout.LayoutParams(0, 0, 1f))
         neutrinos(purse, ui.format.short(wallet.getBalance().toDouble()), 14f)
         list.addView(purse)
         val state = engine.state

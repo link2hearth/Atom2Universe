@@ -1,0 +1,181 @@
+package com.Atom2Universe.app.crypto.rpg.ui
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import com.Atom2Universe.app.R
+import com.Atom2Universe.app.crypto.rpg.engine.RpgChest
+import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
+import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
+import com.Atom2Universe.app.games.kit.KitDropdown
+import com.Atom2Universe.app.games.pixel.PxScreen
+
+/**
+ * La scène des coffres, dans la page : [RpgChestScene] agrandie d'un facteur entier, qui s'anime tant qu'elle est à
+ * l'écran. Un toucher passe l'animation en cours. [onRevealed] : le contenu vient de sortir du coffre.
+ */
+@SuppressLint("ViewConstructor")
+internal class RpgChestView(context: Context, val scene: RpgChestScene, private val onRevealed: () -> Unit) : View(context) {
+    private val paint = Paint().apply { isFilterBitmap = false }
+    private val src = Rect()
+    private val dst = Rect()
+    private var screen: PxScreen? = null
+    private var bitmap: Bitmap? = null
+    private var last = 0L
+    private var told = true
+
+    init { setOnClickListener { scene.skip() } }
+
+    /** Un coffre vient d'être ouvert : [onRevealed] sera rappelé quand son contenu se montrera. */
+    fun arm() { told = false }
+
+    /** Le zoom : environ 210 pixels de jeu dans la largeur, quel que soit l'écran. */
+    private fun zoom(width: Int): Int = (width / 210).coerceAtLeast(2)
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val w = getDefaultSize(suggestedMinimumWidth, widthSpec)
+        setMeasuredDimension(w, RpgChestScene.HEIGHT * zoom(w))
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val k = zoom(width)
+        val gw = (width + k - 1) / k
+        if (gw <= 0) return
+        val s = screen?.takeIf { it.w == gw } ?: PxScreen(gw, RpgChestScene.HEIGHT).also {
+            screen = it; bitmap = Bitmap.createBitmap(gw, RpgChestScene.HEIGHT, Bitmap.Config.ARGB_8888)
+        }
+        val b = bitmap ?: return
+        val now = System.nanoTime()
+        val dt = if (last == 0L) 0f else ((now - last) / 1e9f).coerceIn(0f, .1f)
+        last = now
+        scene.step(dt)
+        scene.draw(s)
+        b.setPixels(s.buf, 0, gw, 0, 0, gw, RpgChestScene.HEIGHT)
+        src.set(0, 0, gw, RpgChestScene.HEIGHT); dst.set(0, 0, gw * k, RpgChestScene.HEIGHT * k)
+        canvas.drawBitmap(b, src, dst, paint)
+        if (!told && scene.revealed) { told = true; post(onRevealed) }
+        postInvalidateOnAnimation()
+    }
+}
+
+/**
+ * La boutique : des coffres à acheter avec l'or. La scène en haut montre le coffre et l'ouvre ; dessous, ce qu'il
+ * contenait, puis l'emplacement visé (un seul bouton qui déroule : n'importe lequel, ou l'un des huit), le prix et
+ * le bouton pour ouvrir. Rouvrir pendant l'animation la passe : on peut enchaîner les coffres aussi vite qu'on veut.
+ */
+internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine, private val onChanged: () -> Unit) : RpgPage {
+    private val activity = ui.activity
+    private val palette = ui.palette
+    private val art = ui.art
+    private val res = ui.res
+    private val rarities = res.getStringArray(R.array.rpg_rarities)
+    private val slots = res.getStringArray(R.array.rpg_slots)
+    private val names = arrayOf(res.getStringArray(R.array.rpg_weapons), res.getStringArray(R.array.rpg_helmets),
+        res.getStringArray(R.array.rpg_armors), res.getStringArray(R.array.rpg_boots), res.getStringArray(R.array.rpg_shields),
+        res.getStringArray(R.array.rpg_gloves), res.getStringArray(R.array.rpg_rings), res.getStringArray(R.array.rpg_amulets))
+    private val bookNames = res.getStringArray(R.array.rpg_books)
+
+    /** L'emplacement visé : -1, n'importe lequel. */
+    private var target = -1
+    /** Le dernier coffre ouvert, et vrai tant que son contenu n'est pas encore sorti. */
+    private var chest: RpgChest? = null
+    private var hidden = false
+
+    private fun px(v: Float) = ui.px(v)
+    private val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
+    private val fill = ViewGroup.LayoutParams.MATCH_PARENT
+
+    private val purse = ui.row()
+    private var purseKey = ""
+    private val scene = RpgChestView(activity, RpgChestScene(art)) { hidden = false; result() }
+    private val found = ui.row().apply { minimumHeight = px(30f) }
+    private val cost = ui.row()
+    private var costLabel: TextView? = null
+    private val openButton = ui.button(activity.getString(R.string.rpg_shop_open), main = true) { open() }
+    private val list = ui.column()
+    override val view = ScrollView(activity).apply { addView(list); isVerticalScrollBarEnabled = false }
+
+    init {
+        list.addView(purse)
+        // La scène est rognée aux coins arrondis de son cadre.
+        val frame = ui.column().apply {
+            background = ui.surface(palette.raised, 12f); clipToOutline = true
+            foreground = ui.surface(0, 12f, palette.outline)
+        }
+        frame.addView(scene, LinearLayout.LayoutParams(fill, wrap))
+        list.addView(frame, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
+        list.addView(found, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
+        // Les commandes, posées à droite : l'emplacement visé, le prix, le bouton.
+        val bar = ui.row(Gravity.CENTER_VERTICAL or Gravity.END)
+        bar.addView(KitDropdown.create(activity, palette, listOf(activity.getString(R.string.rpg_select_all)) + slots, { target + 1 }) {
+            target = it - 1; price()
+        })
+        bar.addView(cost)
+        ui.add(bar, openButton, 10f)
+        list.addView(bar, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(4f) })
+    }
+
+    private fun itemName(item: RpgItem): String = art.model(item).let { if (art.isBook(item)) bookNames[it] else names[item.slot.ordinal][it] }
+
+    private fun open() {
+        val got = engine.openChest(target) ?: return
+        chest = got; hidden = true
+        scene.scene.show(when (got.lot) {
+            RpgChest.ORE -> art.sprite("ore", 2); RpgChest.DUST -> art.sprite("dust", 2); RpgChest.FOOD -> art.sprite("food", 2)
+            else -> art.loot(got.item!!)
+        }, got.rarity)
+        scene.arm()
+        // Tout de suite sur le disque : un coffre payé ne doit pas pouvoir se rouvrir.
+        RpgGame.save(activity)
+        result(); price()
+        onChanged()
+    }
+
+    /** Ce que le dernier coffre contenait : rien tant qu'il n'est pas sorti du coffre. */
+    private fun result() {
+        found.removeAllViews()
+        val got = chest?.takeUnless { hidden } ?: return
+        val item = got.item
+        if (item == null) {
+            val icon = when (got.lot) { RpgChest.ORE -> art.ore(); RpgChest.DUST -> art.sprite("dust"); else -> art.food() }
+            found.addView(RpgPixelView(activity, icon), LinearLayout.LayoutParams(px(22f), px(22f)))
+            found.addView(ui.label(15f, palette.text, bold = true).apply { text = activity.getString(R.string.rpg_reward, got.amount); setPadding(px(5f), 0, 0, 0) })
+            return
+        }
+        val color = RpgArt.rarityColor(got.rarity)
+        found.addView(View(activity).apply { background = ui.surface(color, 5f) }, LinearLayout.LayoutParams(px(10f), px(10f)))
+        found.addView(ui.label(15f, palette.text, bold = true).apply { text = itemName(item); maxLines = 1; setPadding(px(7f), 0, px(8f), 0) })
+        found.addView(ui.label(13f, palette.secondary).apply { text = rarities[got.rarity]; maxLines = 1 })
+        // Meilleure que celle portée : la même flèche verte que dans le sac.
+        if (got.better) found.addView(RpgPixelView(activity, art.sprite("up")), LinearLayout.LayoutParams(px(18f), px(18f)).apply { leftMargin = px(6f) })
+    }
+
+    private fun price() {
+        val enough = engine.canOpenChest(target)
+        cost.removeAllViews()
+        costLabel = ui.price(cost, art.sprite("coin"), ui.format.short(engine.chestPrice(target)), enough)
+        openButton.alpha = if (enough) 1f else .4f
+    }
+
+    override fun refresh() {
+        purseKey = ""
+        tick()
+    }
+
+    override fun tick() {
+        val key = ui.resourceKey(engine.state)
+        if (key == purseKey) return
+        purseKey = key
+        ui.fillResources(purse, engine.state)
+        price()
+    }
+}

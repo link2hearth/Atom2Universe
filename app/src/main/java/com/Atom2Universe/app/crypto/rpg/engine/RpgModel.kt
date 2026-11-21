@@ -372,6 +372,16 @@ class RpgState {
     val complete = IntArray(RpgSlot.ALL.size)
     /** Les places du sac : [RpgRules.BAG_BASE] au début, [RpgRules.BAG_STEP] de plus à chaque monde ouvert. */
     val bagRoom: Int get() = RpgRules.BAG_BASE + RpgRules.BAG_STEP * (RpgWorld.ALL.indices.count { unlocked(it) } - 1)
+    /**
+     * Les coffres de la boutique : pour chaque emplacement, combien de pièces de coffre de suite n'ont pas été au
+     * moins Épiques, au moins Légendaires ([RpgRules.chestRarity] s'en sert pour sa garantie, que le joueur ne voit
+     * pas). [chests] : combien de coffres ouverts en tout.
+     */
+    val chestEpic = IntArray(RpgSlot.ALL.size)
+    val chestLegend = IntArray(RpgSlot.ALL.size)
+    var chests = 0L
+    /** Secondes de jeu avant le prochain coffre baladeur (le mimic) : gardées d'une séance à l'autre. */
+    var chestIn = RpgRules.MIMIC_FIRST
     /** Pour les succès : boss battus, fusions faites et plus belle rareté obtenue. */
     var bossKills = 0L
     var fusions = 0
@@ -399,6 +409,20 @@ class RpgState {
     }
 
     fun randomInt(bound: Int): Int = (random() * bound).toInt().coerceIn(0, bound - 1)
+}
+
+/**
+ * Ce qu'un coffre de la boutique contenait. Une pièce ([item], gardée dans le sac ou non : [kept]), ou un lot de
+ * ressources : [lot] vaut alors [ORE], [DUST] ou [FOOD] et [amount] dit combien. [rarity] règle la fête de
+ * l'ouverture : celle de la pièce, ou Peu commune pour un gros lot.
+ */
+class RpgChest(val item: RpgItem?, val kept: Boolean, val better: Boolean, val lot: Int, val amount: Int, val rarity: Int) {
+    companion object {
+        const val ITEM = 0
+        const val ORE = 1
+        const val DUST = 2
+        const val FOOD = 3
+    }
 }
 
 /** Ce que le héros a fait pendant l'absence du joueur. */
