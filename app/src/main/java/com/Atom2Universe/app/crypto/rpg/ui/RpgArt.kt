@@ -27,6 +27,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     private val foes = HashMap<Int, FoeLook>()
     private val plain = HashMap<String, PxSprite>()
     private val flips = HashMap<String, PxAnim>()
+    private val touched = HashMap<String, PxAnim>()
 
     /** Une image de la planche, à l'échelle 1 (icônes) ou 2 (décor). */
     fun sprite(name: String, scale: Int = 1): PxSprite = plain.getOrPut("$name@$scale") { sheet.custom(name, scale) }
@@ -74,11 +75,19 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
      * Une bande de décor à l'heure [tone] : 0 le jour, puis l'après-midi doré, le crépuscule, la nuit. Seuls les
      * décors changent d'heure, jamais les personnages.
      */
+    /** Un élément de décor à l'heure [tone], dans les couleurs que lui donne son monde. */
+    fun prop(p: Prop, name: String, tone: Int): PxAnim {
+        val tint = p.tint ?: return layer(name, tone)
+        return pack.anim(name, "${p.key}.tone$tone", if (tone == 0) tint else { c -> TONES[tone](tint(c)) })
+    }
+
     fun layer(name: String, tone: Int): PxAnim = if (tone == 0) pack.anim(name) else pack.anim(name, "tone$tone", TONES[tone])
 
     /** Un dessin du pack, repeint et retourné au besoin. */
-    private fun cast(name: String, flip: Boolean, key: String = "", recolor: ((Int) -> Int)? = null): PxAnim {
-        val a = pack.anim(name, key, recolor)
+    private fun cast(name: String, flip: Boolean, key: String = "", recolor: ((Int) -> Int)? = null,
+                     touch: ((PxAnim, PxAnim) -> PxAnim)? = null): PxAnim {
+        // Une retouche se fait une fois, sur le dessin déjà repeint, en se repérant aux couleurs du fichier.
+        val a = pack.anim(name, key, recolor).let { if (touch == null) it else touched.getOrPut("$name|$key") { touch(it, pack.raw(name)) } }
         return if (flip) flips.getOrPut("$name|$key") { a.flipped() } else a
     }
 
@@ -118,7 +127,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
                 base == null -> { color -> PxColor.hsv(color) { it[0] += t[0]; it[1] *= t[1]; it[2] *= t[2] } }
                 else -> { color -> PxColor.hsv(base(color)) { it[0] += t[0]; it[1] *= t[1]; it[2] *= t[2] } }
             }
-            FoeLook(cast(c.name, c.flip, "w$world.$slot.$tier", recolor), c.lift, c.fps)
+            FoeLook(cast(c.name, c.flip, "w$world.$slot.$tier", recolor, c.touch), c.lift, c.fps)
         }
     }
 
@@ -738,10 +747,11 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
 
     /**
      * Un rôle tenu par un dessin : [name] dans le pack, [flip] s'il faut le retourner, [lift] la hauteur où il
-     * vole (négative : les pieds plus bas que le bord du chemin), [tint] ses couleurs.
+     * vole (négative : les pieds plus bas que le bord du chemin), [tint] ses couleurs, [touch] une retouche de
+     * quelques pixels (elle reçoit le dessin repeint et le même dans les couleurs du fichier, et rend le dessin retouché).
      */
     class Cast(val name: String, val flip: Boolean = false, val lift: Int = 0, val fps: Float = 6f,
-               val tint: ((Int) -> Int)? = null)
+               val tint: ((Int) -> Int)? = null, val touch: ((PxAnim, PxAnim) -> PxAnim)? = null)
 
     /** Un compagnon : ses trois dessins du pack ([idle] = [run] : il n'a que sa marche). */
     class AllyCast(val idle: String, val run: String, val act: String, val flip: Boolean = false, val idleFps: Float = 6f, val rest: Int = 0)
@@ -753,9 +763,11 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
      * Un élément de décor posé de loin en loin : tous les [period] pixels, aux abscisses [at], dessiné avant la bande
      * [before]. [fps] > 0 : il s'anime (feu de camp, bougie). [lift] : de combien de pixels il est relevé au-dessus du bas de la bande.
      * [glow] : la couleur de sa lumière (0 : aucune), un halo tramé autour du haut du dessin, la flamme.
+     * [before] = nombre de bandes : devant toutes les bandes ; un de plus : devant le chemin aussi (le tout premier plan).
+     * [tint] : ses couleurs dans ce monde (la touffe d'herbe devient givre ou braise), [key] nomme cette variante.
      */
     class Prop(val names: Array<String>, val period: Int, val at: IntArray, val speed: Float, val before: Int, val margin: Int,
-               val fps: Float = 0f, val lift: Int = 0, val glow: Int = 0)
+               val fps: Float = 0f, val lift: Int = 0, val glow: Int = 0, val tint: ((Int) -> Int)? = null, val key: String = "")
 
     /**
      * Ce qui fait un monde à l'écran. [foes] : ses quatre monstres dans l'ordre de [RpgFoe] (équilibré, rapide,
@@ -768,7 +780,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     companion object {
         /** La planche d'icônes dessinée à la main et celles des packs, dans `assets/rpg/` : chaque groupe se lit comme une seule. */
         val SHEETS = listOf("sprites")
-        val PACKS = listOf("pack_sprites", "pack_decor", "pack_items", "pack_academie", "pack_zones", "pack_heroine", "pack_zones_heroine")
+        val PACKS = listOf("pack_sprites", "pack_decor", "pack_items", "pack_academie", "pack_zones", "pack_heroine", "pack_zones_heroine", "pack_village")
 
         /** La hauteur de la coiffe du héros : tant de rangées de cheveux au-dessus de son visage. */
         private const val HAIR_ROWS = 3
@@ -836,28 +848,90 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         /** Les heures d'un décor : le jour (rien à changer), l'après-midi doré, le crépuscule rose, la nuit bleue. */
         private val TONES = arrayOf(light(1f, 1f, 1f), light(1.18f, 1f, .66f), light(.98f, .66f, .82f), light(.34f, .42f, .72f))
 
+        /** Certaines couleurs d'un dessin remplacées une à une (de, vers, de, vers…) ; les autres restent. */
+        private fun swap(vararg pairs: Int): (Int) -> Int = { color ->
+            var out = color
+            var i = 0
+            while (i < pairs.size) { if (pairs[i] == color) { out = pairs[i + 1]; break }; i += 2 }
+            out
+        }
+
+        /**
+         * L'oiseau de la Prairie : dans le pack ses ailes sont un grand aplat bleu très clair, presque la couleur du
+         * ciel, où il se perdait. Ses trois bleus sont foncés d'un cran : l'aile se détache, ses plumes se lisent.
+         */
+        private val BIRD_WINGS = swap(0xFF6AD8E5.toInt(), 0xFF2B8296.toInt(), 0xFF2E8DA3.toInt(), 0xFF1C5F70.toInt(), 0xFF1A505A.toInt(), 0xFF123A44.toInt())
+
+        /**
+         * L'oiseau encore : sur l'image où l'aile s'abaisse (la deuxième), elle n'était qu'un aplat. Le haut de l'aile
+         * prend le ton du dessous, sur trois pixels puis un rang tramé : un léger volume.
+         */
+        private val BIRD_SHADE: (PxAnim, PxAnim) -> PxAnim = { a, raw ->
+            val light = 0xFF6AD8E5.toInt(); val mid = 0xFF2E8DA3.toInt()
+            // Le ton du dessous tel qu'il est repeint ici (palier de couleur, couleurs rétro) : on le lit dans le dessin.
+            var shade = 0
+            for (k in raw.frames.indices) { val i = raw.frames[k].px.indexOf(mid); if (i >= 0) { shade = a.frames[k].px[i]; break } }
+            val f = a.frames[1]; val r = raw.frames[1]
+            val px = f.px.copyOf()
+            if (shade != 0) for (x in 0 until f.w) {
+                var n = 0
+                for (y in 0 until f.h) if (r.px[y * f.w + x] == light) { if (n < 3 || (n == 3 && (x + y) and 1 == 0)) px[y * f.w + x] = shade; n++ }
+            }
+            PxAnim(Array(a.frames.size) { if (it == 1) PxSprite(f.w, f.h, px) else a.frames[it] }, a.ax, a.ay, a.restW, a.restH, a.base)
+        }
+
+        /** De combien une touffe, une barrière et un buisson du premier plan dépassent sous le bas de l'image (leur pied est caché). */
+        private const val TUFT = -3
+        private const val FENCE = -4
+        private const val BUSH = -8
+
+        /** Un élément du tout premier plan, au bas de l'image : il défile avec le chemin, devant lui. */
+        private fun front(names: Array<String>, period: Int, at: IntArray, lift: Int, layer: Int, tint: ((Int) -> Int)? = null, key: String = "") =
+            Prop(names, period, at, 1f, layer, 40, lift = lift, tint = tint, key = key)
+
+        /** Des barrières de plusieurs longueurs : pour chaque paire (abscisse, nombre de pans), les pans mis bout à bout. */
+        private fun fences(vararg runs: Int): IntArray = ArrayList<Int>().also {
+            var i = 0
+            while (i < runs.size) { for (k in 0 until runs[i + 1]) it += runs[i] + k * 16; i += 2 }
+        }.toIntArray()
+
         /** Les mondes, dans l'ordre de RpgWorld : Prairie, Forêt, Grotte, Désert, Glace, Volcan. */
         val WORLDS = arrayOf(
-            WorldLook(arrayOf(Cast("snake", flip = true), Cast("bird", flip = true, lift = 30, fps = 10f), Cast("froggy", fps = 9f),
+            WorldLook(arrayOf(Cast("snake", flip = true), Cast("bird", flip = true, lift = 30, fps = 10f, tint = BIRD_WINGS, touch = BIRD_SHADE), Cast("froggy", fps = 9f),
                 Cast("shroom", flip = true, fps = 8f), Cast("lancer", fps = 5f), Cast("toad", flip = true, fps = 5f)),
                 arrayOf(Layer("w0_back", .04f), Layer("w0_forest", .18f), Layer("w0_grass", 1f)),
-                // Du plus loin au plus près : un hameau (trois couleurs de toit) et son feu de camp, plus loin que les arbres ;
+                // Du plus loin au plus près : un village à la place de la forêt du fond, de loin en loin (il défile avec elle) ; un hameau (chaumière,
+                // maison à étage, cabane : `tools/rpg/dessiner_village.py`) et son feu de camp, plus loin que les arbres ;
                 // puis les arbres et les pins ; enfin des buissons et des barrières devant l'herbe.
-                arrayOf(Prop(arrayOf("house_a0", "house_a1", "house_a2"), 1500, intArrayOf(400, 1000, 1400), .35f, 2, 150, lift = 20),
+                arrayOf(
+                    // Un seul à la fois : l'écart entre deux villages dépasse la plus large des bandes (environ dix étages de marche).
+                    Prop(arrayOf("w0_village"), 2000, intArrayOf(170), .18f, 2, 150, lift = 21),
+                    Prop(arrayOf("house_cottage", "house_manor", "house_cabin"), 1500, intArrayOf(400, 1000, 1400), .35f, 2, 150, lift = 20),
                     Prop(arrayOf("prop_fire"), 1500, intArrayOf(480), .35f, 2, 150, fps = 9f, lift = 18),
                     Prop(arrayOf("w0_tree"), 740, intArrayOf(250, 580), .6f, 2, 150),
                     Prop(arrayOf("prop_pine"), 1480, intArrayOf(1160, 400), .6f, 2, 150, lift = 8),
                     // Les gros buissons ne sont plus sur le chemin : ils reculent dans le décor, au pied des arbres.
                     Prop(arrayOf("prop_bush", "prop_bushflower"), 740, intArrayOf(60, 420), .6f, 2, 150),
-                    Prop(arrayOf("prop_tuft", "prop_fence", "prop_tuft"), 900, intArrayOf(90, 410, 700), 1f, 3, 0, lift = 8)),
+                    // Tout devant, au bas de l'image (plus rien n'est posé sur le chemin) : des touffes, des bouts de
+                    // barrière d'un, trois ou cinq pans, un buisson de loin en loin.
+                    front(arrayOf("prop_tuft"), 1310, intArrayOf(40, 300, 372, 720, 1010, 1180), TUFT, 3),
+                    front(arrayOf("prop_fence"), 1900, fences(500, 3, 1150, 5, 1700, 1), FENCE, 3),
+                    front(arrayOf("prop_bushflower", "prop_bush"), 2300, intArrayOf(860, 2000), BUSH, 3)),
                 cycle = true),
             WorldLook(arrayOf(Cast("wolf", flip = true, fps = 9f), Cast("crow", lift = 32, fps = 5f), Cast("merman", fps = 3f),
                 Cast("shroom", flip = true, fps = 8f, tint = shift(.78f, 1.1f, .9f)), Cast("treant", lift = -11, fps = 5f), Cast("ogre", fps = 5f)),
-                arrayOf(Layer("w1_back", .12f), Layer("w1_middle", .35f), Layer("w1_front", 1f))),
+                arrayOf(Layer("w1_back", .12f), Layer("w1_middle", .35f), Layer("w1_front", 1f)),
+                // Le sous-bois, tout devant : fougères sombres, buissons, une vieille barrière.
+                arrayOf(front(arrayOf("prop_tuft"), 1100, intArrayOf(60, 410, 470, 800), TUFT, 3, shift(.08f, .8f, .55f), "f"),
+                    front(arrayOf("prop_bush", "prop_bushflower"), 1700, intArrayOf(250, 1200), BUSH, 3, shift(.08f, .8f, .5f), "f"),
+                    front(arrayOf("prop_fence"), 2100, fences(900, 4, 1800, 2), FENCE, 3, shift(0f, .7f, .5f), "f"))),
             WorldLook(arrayOf(Cast("reaper", flip = true, fps = 7f), Cast("wisp", flip = true, lift = 24), Cast("ghost", lift = 4),
                 Cast("lizard", flip = true, fps = 8f, tint = shift(-.3f, .9f, 1.1f)), Cast("skull", lift = 6, fps = 5f), Cast("jumper", fps = 5f)),
                 arrayOf(Layer("w2_back", .1f), Layer("w2_arch", .22f), Layer("w2_walls", .4f), Layer("w2_floor", 1f)),
-                arrayOf(Prop(arrayOf("w2_crystal1", "w2_crystal2"), 570, intArrayOf(60, 250, 440), 1f, 4, 40),
+                arrayOf(Prop(arrayOf("w2_crystal1", "w2_crystal2"), 1140, intArrayOf(60, 440, 820), 1f, 4, 40),
+                    // Les mêmes cristaux en bleu et en vert, entre les rouges.
+                    Prop(arrayOf("w2_crystal2", "w2_crystal1"), 1140, intArrayOf(250, 1010), 1f, 4, 40, tint = shift(.58f), key = "blue"),
+                    Prop(arrayOf("w2_crystal1"), 1140, intArrayOf(630), 1f, 4, 40, tint = shift(.38f, .9f, .9f), key = "green"),
                     // Des bougies de toutes les couleurs, posées au sol : elles éclairent autour d'elles.
                     Prop(arrayOf("prop_candle_red", "prop_candle_blue", "prop_candle_green", "prop_candle_violet", "prop_candle_cream"), 880,
                         intArrayOf(150, 330, 520, 640, 790), 1f, 4, 20, fps = 7f, lift = 10, glow = rgb(255, 170, 60)))),
@@ -865,15 +939,26 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
                 Cast("snake", flip = true, tint = shift(-.28f, 1.1f, 1.1f)), Cast("reaper", flip = true, fps = 7f, tint = shift(.12f, .8f, 1.2f)),
                 Cast("mummy", lift = -4, fps = 5f), Cast("beast", tint = paint(.11f, .75f, 1.15f, .05f))),
                 arrayOf(Layer("w3_back", 0f), Layer("w3_clouds", .03f, 2f), Layer("w3_far", .08f), Layer("w3_canyon", .2f), Layer("w3_front", .6f)),
+                // Devant le chemin : des herbes sèches, une barrière blanchie par le soleil.
+                arrayOf(front(arrayOf("prop_tuft"), 1250, intArrayOf(90, 330, 760, 820, 1100), TUFT, 6, paint(.1f, .9f, 1.1f), "d"),
+                    front(arrayOf("prop_fence"), 2000, fences(450, 2, 1300, 4), FENCE, 6, shift(0f, .5f, 1.15f), "d")),
                 path = intArrayOf(rgb(214, 150, 96), rgb(150, 86, 70), rgb(244, 196, 130))),
             WorldLook(arrayOf(Cast("wolf", flip = true, fps = 9f, tint = shift(0f, .3f, 1.25f)), Cast("bird_white", flip = true, lift = 30, fps = 10f),
                 Cast("ghost", lift = 4, tint = shift(0f, .7f, 1.6f)), Cast("wisp", flip = true, lift = 24, tint = shift(-.3f)),
                 Cast("ogre_bare", fps = 5f, tint = paint(.58f, .45f, .95f, .06f)), Cast("nightmare", lift = -9, fps = 5f)),
                 arrayOf(Layer("w4_back", 0f), Layer("w4_far", .05f), Layer("w4_mid", .1f), Layer("w4_firs", .3f), Layer("w4_near", .6f)),
+                // Devant le chemin : des herbes givrées, une barrière grise de froid, un buisson sous la neige.
+                arrayOf(front(arrayOf("prop_tuft"), 1200, intArrayOf(70, 380, 440, 900), TUFT, 6, paint(.58f, .35f, 1.5f), "i"),
+                    front(arrayOf("prop_fence"), 2200, fences(600, 5, 1500, 1, 1900, 3), FENCE, 6, paint(.6f, .35f, .8f), "i"),
+                    front(arrayOf("prop_bush"), 1900, intArrayOf(1050), BUSH, 6, paint(.58f, .25f, 1.6f, .1f), "i")),
                 path = intArrayOf(rgb(214, 228, 244), rgb(150, 176, 214), rgb(244, 248, 255)), weather = SNOW),
             WorldLook(arrayOf(Cast("hound", fps = 10f), Cast("imp", lift = 28, fps = 8f), Cast("merman", fps = 3f, tint = paint(.03f, 1.3f, 1.15f)),
                 Cast("skull", lift = 6, fps = 5f, tint = shift(-.05f, 1.6f, 1f)), Cast("beast"), Cast("dragon")),
                 arrayOf(Layer("w5_back", .15f), Layer("w5_rocks", .45f), Layer("w5_lava", .8f, 6f)),
+                // Devant le chemin : des herbes calcinées, une barrière brûlée, de petits feux.
+                arrayOf(front(arrayOf("prop_tuft"), 1150, intArrayOf(50, 300, 700, 760), TUFT, 4, paint(.02f, .8f, .5f), "v"),
+                    front(arrayOf("prop_fence"), 2100, fences(520, 3, 1600, 2), FENCE, 4, paint(.03f, .5f, .35f), "v"),
+                    Prop(arrayOf("prop_fire"), 1700, intArrayOf(980, 1420), 1f, 4, 40, fps = 9f, lift = -9)),
                 path = intArrayOf(rgb(58, 34, 48), rgb(30, 18, 30), rgb(120, 60, 50)), weather = EMBERS),
         )
 

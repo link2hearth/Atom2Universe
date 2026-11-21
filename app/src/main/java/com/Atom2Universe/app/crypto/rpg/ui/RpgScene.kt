@@ -874,6 +874,8 @@ class RpgBackdrop(private val art: RpgArt) {
                 val x = ((k * 53 + 11 - g) % w + w) % w
                 s.rect(x, ground + 3 + k * 5 % 7, 2, 1, c[1])
             }
+            // Le tout premier plan : ce qui est posé devant le chemin, au bas de l'image.
+            props(s, look, look.layers.size + 1, w, bottom, scroll, time, tone)
         }
         when (look.weather) {
             RpgArt.SNOW -> for (k in 0 until 30) {
@@ -904,7 +906,7 @@ class RpgBackdrop(private val art: RpgArt) {
             if (p.before != index) continue
             val g = (scroll * p.speed).toInt()
             for (k in p.at.indices) {
-                val a = art.layer(p.names[k % p.names.size], tone)
+                val a = art.prop(p, p.names[k % p.names.size], tone)
                 val sp = if (p.fps > 0f) a.at(time + k * .37f, p.fps) else a.frames[0]
                 var x = ((p.at[k] - g) % p.period + p.period) % p.period - p.margin
                 while (x < w) {
