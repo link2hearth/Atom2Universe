@@ -45,7 +45,7 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
 
     var h = height; private set
     val rnd = Random(seed)
-    init { art.faction = SfArt.MISSION_FACTIONS[mission.index % SfArt.MISSION_FACTIONS.size] }
+    init { art.faction = SfArt.MISSION_FACTIONS[mission.index % SfArt.MISSION_FACTIONS.size]; art.mission = mission.index }
     val back = SfBackdrop(mission.scene, W, seed, art)
     var time = 0f; private set
     var status = Status.PLAYING; private set
@@ -717,6 +717,8 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
                 b.life -= dt
                 if (alive && invuln <= 0f && abs(px - b.x) < b.half + HIT_R && py > b.y) playerHit()
             }
+            // Le coup reçu peut avoir vidé la liste (bombe de secours) : on reprend où elle en est.
+            if (i >= beams.size || beams[i] !== b) continue
             if (b.life <= 0f) beams.removeAt(i) else i++
         }
     }
@@ -884,9 +886,6 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
         val ship = art.shipAt(power, time)
         val fy = y + (ship.h + 1) / 2 - 1
         s.blit(f, x - 5, fy); s.blit(f, x + 3, fy)
-        // Les nacelles des plus gros niveaux ont leurs propres réacteurs.
-        val o = art.pods(power)
-        if (o > 0) { val g = art.flame[(time * 30f).toInt() + 1 and 1]; s.blit(g, x - o - 1, fy + 1); s.blit(g, x + o - 1, fy + 1) }
         s.blitC(ship, px, py)
         // Le point vulnérable : tout le reste du vaisseau traverse les balles.
         val core = if ((time * 8f).toInt() and 1 == 0) PxPal.WHITE else PxPal.PINK

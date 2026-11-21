@@ -110,11 +110,15 @@ class SfEnemy(val kind: EKind, private val art: SfArt, var x: Float, var y: Floa
         EKind.ROCK_L -> arrayOf(art.rocks[0][salt and 1]); EKind.ROCK_M -> arrayOf(art.rocks[1][salt and 1]); EKind.ROCK_S -> arrayOf(art.rocks[2][salt and 1])
         EKind.INVADER_A -> arrayOf(art.sheet["invader_a1"], art.sheet["invader_a2"])
         EKind.INVADER_B -> arrayOf(art.sheet["invader_b1"], art.sheet["invader_b2"])
-        else -> arrayOf(art.foe(kind.sprite, salt) ?: art.sheet["boss1"])
+        EKind.MINE -> art.mine(salt) ?: arrayOf(art.sheet["pod"])
+        else -> arrayOf(art.foe(kind.sprite, salt) ?: art.sheet["pod"])
     }
     val sprite get() = frames[0]
-    val hw = frames[0].w * .42f
-    val hh = frames[0].h * .40f
+    // Les dessins du pack sont plus grands que les nôtres, ailes comprises : leur zone de touche est prise plus serrée.
+    val hw = frames[0].w * if (art.isPack(frames[0])) .32f else .42f
+    val hh = frames[0].h * if (art.isPack(frames[0])) .30f else .40f
+    /** Le canon des chars et des tourelles, tiré du pack : il suit le joueur, en huit directions. */
+    private val gun = if (kind == EKind.TANK || kind == EKind.TURRET) art.turret(1 + salt % 3, art.familyColor(salt)) else null
 
     /** La barrière de ce pylône (le gauche de la paire) est-elle dangereuse dans [ahead] secondes ? */
     fun fenceLive(ahead: Float): Boolean {
@@ -209,13 +213,17 @@ class SfEnemy(val kind: EKind, private val art: SfArt, var x: Float, var y: Floa
     }
 
     fun draw(w: SfWorld, s: PxScreen) {
-        val raw = frames[if (frames.size > 1) ((w.formation.beat + salt) and 1) else 0]
+        // Les envahisseurs battent la mesure de la formation ; la mine tourne sur elle-même.
+        val raw = frames[(if (kind == EKind.MINE) (t * 12f).toInt() + salt else w.formation.beat + salt).mod(frames.size)]
         // Une escadrille qui porte une gemme est bordée de la couleur de l'arme.
         val f = if (tint > 0) art.rim(raw, tint - 1) else raw
         val white = if (flash > 0f) PxPal.WHITE else 0
         if (kind == EKind.PYLON) drawFence(w, s)
+        // La tourelle du pack n'est qu'un canon ; sur un char, il se pose au milieu de la caisse.
+        if (kind == EKind.TURRET && gun != null) { gun.draw(s, x.roundToInt(), y.roundToInt(), w.aim(x, y), white); return }
         s.blitC(f, x, y, white)
         when (kind) {
+            EKind.TANK -> gun?.draw(s, x.roundToInt(), y.roundToInt(), w.aim(x, y), white)
             // Le canon de la tourelle suit le joueur : c'est lui qui annonce d'où viendra le tir.
             EKind.TURRET -> {
                 val a = w.aim(x, y)

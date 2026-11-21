@@ -10,6 +10,7 @@ import com.Atom2Universe.app.crypto.clicker.NeutrinoRewards
 import com.Atom2Universe.app.games.pixel.PxAudio
 import com.Atom2Universe.app.games.pixel.PxFit
 import com.Atom2Universe.app.games.pixel.PxFont
+import com.Atom2Universe.app.games.pixel.PxPack
 import com.Atom2Universe.app.games.pixel.PxSheet
 import com.Atom2Universe.app.games.pixel.PxView
 import com.Atom2Universe.app.util.enableImmersiveMode
@@ -32,12 +33,14 @@ class SpaceFightActivity : ThemedActivity(), SfHost {
             val id = resources.getIdentifier("sf_" + SfText.entries[i].name.lowercase(Locale.ROOT), "string", packageName)
             if (id != 0) resources.getString(id) else SfText.entries[i].name
         }
-        val sheet = PxSheet(assets.open("spacefight/sprites.txt").bufferedReader().use { it.readText() })
+        fun text(path: String) = assets.open(path).bufferedReader().use { it.readText() }
+        val sheet = PxSheet(text("spacefight/sprites.txt"))
+        val ships = PxPack(text("spacefight/pack_ships.txt")); val zones = PxPack(text("spacefight/pack_ships_zones.txt"))
         val font = PxFont.load(assets)
         val progress = load()
         audioChanged(progress)
         view = PxView(this, "SpaceFight", PxFit.column(SfApp.W, 480))
-        view.attach { _, height -> SfApp(SfArt(sheet) { name -> runCatching { assets.open("spacefight/nebula/$name.bin").use { it.readBytes() } }.getOrNull() }, font, this, progress, height) }
+        view.attach { _, height -> SfApp(SfArt(sheet, { name -> runCatching { assets.open("spacefight/nebula/$name.bin").use { it.readBytes() } }.getOrNull() }, ships, zones), font, this, progress, height) }
         setContentView(view)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = view.send { it.onBack() }

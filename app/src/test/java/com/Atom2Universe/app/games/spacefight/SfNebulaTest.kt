@@ -24,7 +24,7 @@ class SfNebulaTest {
     }
 
     @Test fun paintedSkyDrawsAndTurnsForTheBoss() {
-        val art = SfArt(SpaceFightTest.sheet) { name -> File(dir, "$name.bin").takeIf { it.exists() }?.readBytes() }
+        val art = SfArt(SpaceFightTest.sheet, { name -> File(dir, "$name.bin").takeIf { it.exists() }?.readBytes() })
         art.painted = true
         val back = SfBackdrop(SfScene.ORBIT, SfWorld.W, 3, art)
         val s = PxScreen(SfWorld.W, 700)

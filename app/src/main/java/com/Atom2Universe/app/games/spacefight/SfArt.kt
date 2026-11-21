@@ -1,19 +1,132 @@
 package com.Atom2Universe.app.games.spacefight
 
+import com.Atom2Universe.app.games.pixel.PxColor
+import com.Atom2Universe.app.games.pixel.PxPack
 import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxScreen
 import com.Atom2Universe.app.games.pixel.PxSheet
 import com.Atom2Universe.app.games.pixel.PxSprite
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
 /** Toutes les images du jeu, prêtes à l'emploi : celles de la planche et celles qui se calculent. */
-class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? = { null }) {
+class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? = { null },
+            private val ships: PxPack? = null, private val shipZones: PxPack? = null) {
+    // ── Les vaisseaux du pack « Pixel Spaceships for SHMUP » (dylestorm) : vraies couleurs, teints zone par zone ──
+    // Les zones viennent de tools/spacefight/convertir_shmup.py : 1 coque, 2 verrière, 3 feux, 4 structure, 5 liseré.
+    private val packCache = HashMap<String, PxSprite>()
+    private val packSprites = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<PxSprite, Boolean>())
+    private val turrets = HashMap<String, Turret>()
+
+    /** Vrai pour un dessin du pack : plus grand que les nôtres, sa zone de touche est prise plus serrée. */
+    fun isPack(s: PxSprite) = s in packSprites
+
+    /**
+     * Un vaisseau du pack, teint zone par zone : [coat] pour la coque, [trim] pour le liseré (0 : la couleur du pack).
+     * Chaque pixel garde son écart à la couleur moyenne de sa zone : les ombres et les reflets restent ceux du dessin.
+     * [flip] : la pointe en bas, pour un ennemi. Null si le pack n'est pas chargé (certains tests).
+     */
+    fun packShip(name: String, coat: Int = 0, trim: Int = 0, flip: Boolean = false): PxSprite? {
+        val pack = ships ?: return null
+        if (!pack.has(name)) return null
+        return packCache.getOrPut("$name|$coat|$trim|$flip") {
+            var s = pack.anim(name).frames[0]
+            if (coat != 0 || trim != 0) s = tintZones(s, zonesOf(name), coat, trim)
+            if (flip) s = PxSprite(s.w, s.h, IntArray(s.px.size) { i -> s.px[(s.h - 1 - i / s.w) * s.w + i % s.w] })
+            s.also { packSprites.add(it) }
+        }
+    }
+
+    private fun zonesOf(name: String): PxSprite? = shipZones?.takeIf { it.has(name + "_zones") }?.anim(name + "_zones")?.frames?.get(0)
+
+    private fun tintZones(s: PxSprite, zones: PxSprite?, coat: Int, trim: Int): PxSprite {
+        if (zones == null) return s
+        val px = s.px.copyOf()
+        val t = FloatArray(3)
+        for ((zone, target) in arrayOf(1 to coat, 5 to trim)) {
+            if (target == 0) continue
+            // La couleur moyenne de la zone : teinte (moyenne circulaire pondérée par la saturation), saturation, clarté.
+            var cx = 0.0; var cy = 0.0; var ss = 0f; var vv = 0f; var n = 0
+            for (i in px.indices) if (px[i] != 0 && zones.px[i] and 0xFFFFFF == zone) {
+                PxColor.hsv(px[i]) { h -> cx += cos(h[0] * 2 * PI) * h[1]; cy += sin(h[0] * 2 * PI) * h[1]; ss += h[1]; vv += h[2] }
+                n++
+            }
+            if (n == 0) continue
+            val base = ((atan2(cy, cx) / (2 * PI) + 1.0) % 1.0).toFloat()
+            PxColor.hsv(target) { h -> t[0] = h[0]; t[1] = h[1]; t[2] = h[2] }
+            val sk = (t[1] / max(.05f, ss / n)).coerceIn(.1f, 1.3f)
+            val vk = (t[2] / max(.05f, vv / n)).coerceIn(.6f, 1.25f)
+            for (i in px.indices) if (px[i] != 0 && zones.px[i] and 0xFFFFFF == zone) {
+                px[i] = PxColor.hsv(px[i]) { h -> h[0] = h[0] - base + t[0]; h[1] *= sk; h[2] *= vk }
+            }
+        }
+        return PxSprite(s.w, s.h, px)
+    }
+
+    /** Une tourelle du pack dans huit directions (0 = vers la droite, puis dans le sens des aiguilles), posée par son pivot. */
+    class Turret(private val frames: Array<PxSprite>, private val ax: IntArray, private val ay: IntArray) {
+        /** Le canon tourné vers [angle] (radians, y vers le bas), son pivot en ([x], [y]). */
+        fun draw(s: PxScreen, x: Int, y: Int, angle: Float, flash: Int = 0) {
+            val k = (((angle / (PI.toFloat() / 4)).roundToInt() % 8) + 8) % 8
+            s.blit(frames[k], x - ax[k], y - ay[k], flash)
+        }
+    }
+
+    /**
+     * La tourelle n° [index] (1 à 3) du pack, teinte de [coat]. Le pack la dessine droite (vers le haut) et en
+     * diagonale (vers le haut à gauche) : des quarts de tour donnent les huit directions sans abîmer le dessin.
+     */
+    fun turret(index: Int, coat: Int): Turret? {
+        val pack = ships ?: return null
+        return turrets.getOrPut("$index|$coat") {
+            fun load(n: String): Triple<PxSprite, Int, Int> {
+                val a = pack.anim(n)
+                val sp = if (coat != 0) tintZones(a.frames[0], zonesOf(n), coat, 0) else a.frames[0]
+                return Triple(sp, a.ax, a.ay)
+            }
+            fun turn(src: Triple<PxSprite, Int, Int>, quarters: Int): Triple<PxSprite, Int, Int> {
+                var (s, ax, ay) = src
+                repeat(quarters) { s = quarter(s); val nax = s.w - 1 - ay; ay = ax; ax = nax }
+                return Triple(s, ax, ay)
+            }
+            val up = load("tankcannon_0${index}A"); val upLeft = load("tankcannon_0${index}B")
+            // Directions : 0 droite, 1 bas-droite, 2 bas, 3 bas-gauche, 4 gauche, 5 haut-gauche, 6 haut, 7 haut-droite.
+            val parts = arrayOf(turn(up, 1), turn(upLeft, 2), turn(up, 2), turn(upLeft, 3), turn(up, 3), upLeft, up, turn(upLeft, 1))
+            Turret(Array(8) { parts[it].first.also { s -> packSprites.add(s) } }, IntArray(8) { parts[it].second }, IntArray(8) { parts[it].third })
+        }
+    }
+
+    /** Un quart de tour dans le sens des aiguilles : (x, y) va en (h - 1 - y, x). */
+    private fun quarter(s: PxSprite): PxSprite {
+        val o = IntArray(s.px.size)
+        for (y in 0 until s.h) for (x in 0 until s.w) o[x * s.h + (s.h - 1 - y)] = s.px[y * s.w + x]
+        return PxSprite(s.h, s.w, o)
+    }
+
+    private val mines = HashMap<String, Array<PxSprite>>()
+
+    /** Une mine (la shuriken du pack, à la couleur du peuple) : ses quatre quarts de tour, pour qu'elle tourne sur elle-même. */
+    fun mine(salt: Int): Array<PxSprite>? {
+        val family = FAMILIES[peopleOf(salt)] ?: return null
+        val base = packShip("projectile06_${MINE_COLOR[family] ?: 5}") ?: return null
+        return mines.getOrPut(family) { Array(4) { q -> var s = base; repeat(q) { s = quarter(s) }; s.also { packSprites.add(it) } } }
+    }
+
+    /** La couleur du peuple d'un appareil (0 : celle du pack, pour les rouges). */
+    fun familyColor(salt: Int): Int = FAMILIES[peopleOf(salt)]?.let { FAMILY_COLOR[it] } ?: 0
+
+    private fun peopleOf(salt: Int) = if (faction == "*") FACTIONS[salt % FACTIONS.size] else faction
+
+    /** La mission en cours : le mi-boss y prend son allure. */
+    var mission = 0
+
     /** Le fond choisi dans les options : vrai pour les nébuleuses peintes, là où un décor en a une. */
     var painted = false
     private val nebulae = HashMap<String, SfNebula?>()
@@ -23,7 +136,7 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
 
     // Le vaisseau du joueur : une coque (sa forme) et une livrée (ses couleurs), choisies au hangar.
     // Une livrée animée a plusieurs jeux d'images qui se relaient.
-    private var frames: Array<Array<PxSprite>> = arrayOf(Array(5) { sheet["player${it + 1}"] })
+    private var frames: Array<Array<PxSprite>> = arrayOf(Array(5) { EMPTY })
     private var hull = 0
     private val previews = HashMap<Int, PxSprite>()
 
@@ -33,17 +146,22 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
     /** L'image du vaisseau pour un niveau d'arme, à l'instant [t] (les livrées animées changent de teinte). */
     fun shipAt(power: Int, t: Float): PxSprite = frames[if (frames.size == 1) 0 else (t * 8f).toInt().mod(frames.size)][power - 1]
 
-    /** Écart des réacteurs de nacelle par rapport à l'axe, 0 si ce niveau n'en a pas. */
-    fun pods(power: Int): Int = HULLS[hull].pods[power - 1]
-
     /** Habille le vaisseau : [hullIndex] dans [HULLS], [skinIndex] dans [SKINS]. */
     fun dress(hullIndex: Int, skinIndex: Int) {
         hull = hullIndex.coerceIn(0, HULLS.size - 1)
-        val k = SKINS[skinIndex.coerceIn(0, SKINS.size - 1)]
-        val names = HULLS[hull].sprites
-        frames = if (k.rainbow) Array(RAINBOW.size) { c -> Array(5) { sheet.variant(names[it], k.hull, RAINBOW[c], k.glass) } }
-        else arrayOf(Array(5) { sheet.variant(names[it], k.hull, k.accent, k.glass) })
+        val si = skinIndex.coerceIn(0, SKINS.size - 1)
+        val k = SKINS[si]
+        val pack = HULLS[hull].pack
+        // La livrée teint la coque et le liseré ; la première garde les couleurs du pack.
+        frames = if (k.rainbow) Array(RAINBOW.size) { c -> Array(5) { livery(pack, si, RAINBOW[c]) } } else arrayOf(Array(5) { livery(pack, si, k.accent) })
         flame = arrayOf(flame(5, k.flame), flame(3, k.flame))
+    }
+
+    /** Une coque du pack dans la livrée [skin], son liseré de la couleur [accent]. */
+    private fun livery(pack: String, skin: Int, accent: String): PxSprite {
+        val k = SKINS[skin]
+        fun tone(ramp: String) = PxPal.of(PxPal.RAMPS.getValue(ramp)[2])
+        return packShip(pack, if (skin == 0) 0 else tone(k.hull), if (skin == 0 && !k.rainbow) 0 else tone(accent)) ?: EMPTY
     }
 
     /** Une coque dans une livrée, à sa plus belle taille, pour la vitrine du hangar. */
@@ -51,7 +169,7 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
         val k = SKINS[skinIndex]
         val c = if (k.rainbow) (t * 8f).toInt().mod(RAINBOW.size) else 0
         return previews.getOrPut(hullIndex * 1000 + skinIndex * 10 + c) {
-            sheet.variant(HULLS[hullIndex].sprites[4], k.hull, if (k.rainbow) RAINBOW[c] else k.accent, k.glass)
+            livery(HULLS[hullIndex].pack, skinIndex, if (k.rainbow) RAINBOW[c] else k.accent)
         }
     }
 
@@ -60,10 +178,37 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
     var faction = ""
 
     fun foe(name: String, salt: Int): PxSprite? {
-        val f = if (faction == "*") FACTIONS[salt % FACTIONS.size] else faction
+        val f = peopleOf(salt)
+        packFoe(name, f, salt)?.let { return it }
         return sheet.find(name + f) ?: sheet.find(name)
     }
-    val option = sheet["option"]
+
+    /**
+     * Les ennemis tirés du pack : chaque peuple est une famille de couleur, et dans chaque famille un dessin par rôle.
+     * Les douze grands vaisseaux sont les douze boss ; le mi-boss en emprunte un autre, aux couleurs du peuple.
+     */
+    private fun packFoe(name: String, f: String, salt: Int): PxSprite? {
+        val family = FAMILIES[f] ?: return null
+        val role = ROLE_NAMES.indexOf(name)
+        if (role >= 0) return packShip("${family}_0${ROLES.getValue(family)[role]}", flip = true)
+        val coat = FAMILY_COLOR[family] ?: 0
+        return when {
+            name == "midboss" -> packShip(BOSS_SHIPS[(mission + 6) % BOSS_SHIPS.size], coat = coat, flip = true)
+            name.startsWith("boss") -> packShip(BOSS_SHIPS[((name.removePrefix("boss").toIntOrNull() ?: 1) - 1).coerceIn(0, BOSS_SHIPS.size - 1)], flip = true)
+            name == "tank" -> packShip("tankbase_0${1 + salt % 5}", coat = coat, flip = true)
+            // La tourelle se dessine par son canon (voir turret) ; cette image ne sert qu'à sa zone de touche.
+            name == "turret" -> packShip("tankcannon_0${1 + salt % 3}A", coat = coat)
+            // Les autres appareils empruntent un dessin de leur famille, sous une couleur qui les distingue.
+            name == "spinner" -> packShip("${family}_0${ROLES.getValue(family)[1]}", coat = SPINNER_COAT, flip = true)
+            name == "carrier" -> packShip("${family}_0${ROLES.getValue(family)[3]}", coat = CARRIER_COAT, flip = true)
+            name == "shielder" -> packShip("${family}_0${ROLES.getValue(family)[4]}", coat = SHIELDER_COAT, flip = true)
+            name == "freighter" -> packShip(BOSS_SHIPS[(mission + 3) % BOSS_SHIPS.size], coat = FREIGHTER_COAT, flip = true)
+            name == "mine" -> mine(salt)?.get(0)
+            else -> null
+        }
+    }
+    /** Les drones qui accompagnent le joueur : le mini-chasseur bleu du pack. */
+    val option: PxSprite = packShip("projectile05_1") ?: EMPTY
     val shotVulcan = sheet["shot_v"]
     val shotLaser = sheet["shot_l"]
     val missile = sheet.rotations("missile")
@@ -253,7 +398,7 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
     }
 
     /** Une forme de vaisseau : ses cinq images par niveau d'arme, ses nacelles, son prix, sa condition. */
-    class Hull(val name: SfText, val sprites: Array<String>, val pods: IntArray, val price: Int, val lock: Int = 0)
+    class Hull(val name: SfText, val pack: String, val price: Int, val lock: Int = 0)
 
     /** Une livrée : couleurs de coque, d'accent, de verrière et de flamme, son prix en cristaux, sa condition. */
     class Skin(val name: SfText, val hull: String, val accent: String, val glass: String, val flame: String, val price: Int,
@@ -283,15 +428,44 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
         /** Ce qui reste caché au hangar tant que toutes les missions ne sont pas finies, ou toutes au rang A. */
         const val LOCK_CLEAR = 1; const val LOCK_RANK = 2
         private val RAINBOW = arrayOf("red", "fire", "gold", "green", "teal", "blue", "purple", "rose")
-        private fun three(n: String) = arrayOf(n + "1", n + "1", n + "2", n + "2", n + "3")
-        private val NO_PODS = IntArray(5)
+        /** L'image vide, en attendant que le vaisseau soit habillé (ou quand le pack n'est pas chargé, dans certains tests). */
+        private val EMPTY = PxSprite(1, 1, IntArray(1))
 
+        /** Les coques du hangar, toutes tirées du pack : les chasseurs gris-bleu (le premier est offert), puis les argentés. */
         val HULLS = arrayOf(
-            Hull(SfText.HULL_1, Array(5) { "player${it + 1}" }, intArrayOf(0, 0, 0, 10, 9), 0),
-            Hull(SfText.HULL_2, three("raptor"), intArrayOf(0, 0, 0, 0, 10), 4000),
-            Hull(SfText.HULL_3, three("lance"), NO_PODS, 6000),
-            Hull(SfText.HULL_4, three("bastion"), intArrayOf(0, 0, 0, 0, 13), 9000),
-            Hull(SfText.HULL_5, three("saucer"), NO_PODS, 15000, LOCK_CLEAR)
+            Hull(SfText.HULL_1, "greyblue_01", 0), Hull(SfText.HULL_2, "greyblue_02", 2500), Hull(SfText.HULL_3, "greyblue_03", 4000),
+            Hull(SfText.HULL_4, "greyblue_04", 6000), Hull(SfText.HULL_5, "greyblue_05", 8000), Hull(SfText.HULL_6, "greyblue_06", 11000),
+            Hull(SfText.HULL_7, "metalic_01", 3000), Hull(SfText.HULL_8, "metalic_02", 5000), Hull(SfText.HULL_9, "metalic_03", 7000),
+            Hull(SfText.HULL_10, "metalic_04", 9000), Hull(SfText.HULL_11, "metalic_05", 12000), Hull(SfText.HULL_12, "metalic_06", 15000, LOCK_CLEAR)
+        )
+
+        /** La couleur des mines de chaque famille : 1 bleu, 2 rose, 3 vert, 4 orange, 5 rouge (les cinq tirs du pack). */
+        private val MINE_COLOR = mapOf("red" to 5, "orange" to 4, "green" to 3, "purple" to 2, "darkgrey" to 5, "blue" to 1)
+        // Les couleurs qui distinguent les appareils sans dessin à eux dans le pack.
+        private const val SPINNER_COAT = 0xFFFFD75E.toInt()
+        private const val CARRIER_COAT = 0xFFE8C898.toInt()
+        private const val SHIELDER_COAT = 0xFF1FA8A0.toInt()
+        private const val FREIGHTER_COAT = 0xFF8A5A34.toInt()
+
+        /** Les peuples des missions et leur famille de couleur dans le pack. */
+        private val FAMILIES = mapOf("" to "red", "_steam" to "orange", "_flora" to "green", "_bio" to "purple", "_hell" to "darkgrey", "_cyber" to "blue")
+        /** La couleur dont on teint les chars et le mi-boss d'un peuple (rien pour les rouges : celle du pack). */
+        private val FAMILY_COLOR = mapOf("orange" to 0xFFF69508.toInt(), "green" to 0xFF63C74D.toInt(), "purple" to 0xFFB55088.toInt(),
+            "darkgrey" to 0xFF5A6988.toInt(), "blue" to 0xFF0099DB.toInt())
+        /** Les rôles tenus par les dessins du pack, dans l'ordre de [ROLES]. */
+        private val ROLE_NAMES = listOf("grunt", "swoop", "diver", "gunner", "sniper", "sower")
+        /**
+         * Le dessin (1 à 6) de chaque rôle dans chaque famille, choisi d'après la silhouette : la plus massive pour le
+         * canonnier, la plus large pour le rapide, la plus fine pour le plongeur. À changer ici pour un autre choix.
+         */
+        private val ROLES = mapOf(
+            "red" to intArrayOf(5, 1, 4, 6, 2, 3), "orange" to intArrayOf(6, 1, 3, 4, 2, 5), "green" to intArrayOf(3, 4, 6, 1, 5, 2),
+            "purple" to intArrayOf(2, 5, 6, 1, 4, 3), "darkgrey" to intArrayOf(4, 3, 1, 6, 2, 5), "blue" to intArrayOf(3, 5, 6, 2, 1, 4)
+        )
+        /** Les boss des missions 1 à 12 : les grands vaisseaux du pack, du plus petit au plus grand. */
+        private val BOSS_SHIPS = arrayOf(
+            "large_blue_01", "large_red_01", "large_blue_02", "large_seagreen_02", "large_seagreen_04", "large_grey_01",
+            "large_grey_02", "large_purple_01", "large_seagreen_03", "large_seagreen_05", "large_green_01", "large_seagreen_01"
         )
 
         val SKINS = arrayOf(

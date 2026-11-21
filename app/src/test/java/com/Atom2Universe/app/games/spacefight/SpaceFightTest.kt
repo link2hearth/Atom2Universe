@@ -1,6 +1,7 @@
 package com.Atom2Universe.app.games.spacefight
 
 import com.Atom2Universe.app.games.pixel.PxFont
+import com.Atom2Universe.app.games.pixel.PxPack
 import com.Atom2Universe.app.games.pixel.PxSheet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -13,6 +14,10 @@ class SpaceFightTest {
     companion object {
         fun asset(name: String) = File("src/main/assets/spacefight/$name").readText()
         val sheet by lazy { PxSheet(asset("sprites.txt")) }
+        val ships by lazy { PxPack(asset("pack_ships.txt")) }
+        val zones by lazy { PxPack(asset("pack_ships_zones.txt")) }
+        /** Les images du jeu telles que la tablette les a : planche et vaisseaux du pack. */
+        fun art() = SfArt(sheet, ships = ships, shipZones = zones)
         val font by lazy { PxFont(File("src/main/assets/" + PxFont.ASSET).readText()) }
         val out = object : SfOut {
             override fun sfx(s: Sfx) {}
@@ -20,7 +25,7 @@ class SpaceFightTest {
         }
 
         fun world(mission: Int, level: SfLevel = SfLevel.NORMAL, lives: Int = 99, seed: Int = 1) =
-            SfWorld(SfArt(sheet), font, out, level, SfMissions.ALL[mission], 600, seed, SfCarry(lives = lives))
+            SfWorld(art(), font, out, level, SfMissions.ALL[mission], 600, seed, SfCarry(lives = lives))
 
         /** Joue une mission au robot ; rend le monde à la fin (ou au bout de [limit] secondes). */
         var bossAt = 0f; var peak = 0
@@ -38,7 +43,8 @@ class SpaceFightTest {
     }
 
     @Test fun everyEnemyHasItsSprite() {
-        for (k in EKind.entries) if (k.sprite.isNotEmpty()) assertTrue("Sprite manquant : ${k.sprite}", sheet.find(k.sprite) != null)
+        val a = art()
+        for (k in EKind.entries) if (k.sprite.isNotEmpty()) assertTrue("Sprite manquant : ${k.sprite}", a.foe(k.sprite, 1) != null)
     }
 
     @Test fun everyTextExistsInBothLanguages() {
@@ -74,7 +80,7 @@ class SpaceFightTest {
 
     @Test fun challengesCanBeFinished() {
         for (m in SfMissions.MODES) {
-            val w = play(SfWorld(SfArt(sheet), font, out, SfLevel.NORMAL, m, 600, 3, SfCarry(lives = 99, power = if (m === SfMissions.RUSH) 3 else 1)), limit = 1500f)
+            val w = play(SfWorld(art(), font, out, SfLevel.NORMAL, m, 600, 3, SfCarry(lives = 99, power = if (m === SfMissions.RUSH) 3 else 1)), limit = 1500f)
             println("${m.title} : ${w.status} en ${w.time.toInt()} s, boss ${w.bossesDown}, touché ${w.deaths} fois, score ${w.score}, escadrilles ${w.squads}, arme ${w.weapon} niveau ${w.power}, balles max $peak")
             assertEquals("${m.title}", SfWorld.Status.CLEARED, w.status)
         }
@@ -83,7 +89,7 @@ class SpaceFightTest {
     /** Chaque arme, seule et au niveau 5, doit venir à bout de la première mission. */
     @Test fun everyWeaponCanWin() {
         for (weapon in 0 until SfWorld.WEAPONS) {
-            val w = SfWorld(SfArt(sheet), font, out, SfLevel.NORMAL, SfMissions.ALL[0], 600, 2, SfCarry(lives = 99, weapon = weapon, power = 5))
+            val w = SfWorld(art(), font, out, SfLevel.NORMAL, SfMissions.ALL[0], 600, 2, SfCarry(lives = 99, weapon = weapon, power = 5))
             val bot = SfBot(); val dt = 1f / 60f
             while (w.status == SfWorld.Status.PLAYING && w.time < 400f) {
                 bot.act(w, dt)
