@@ -281,7 +281,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     // ── Contenu ───────────────────────────────────────────────────────────────────────────────
 
-    private fun itemName(item: RpgItem): String = if (item.book) bookNames[item.model] else names[item.slot.ordinal][item.model]
+    private fun itemName(item: RpgItem): String = art.model(item).let { if (art.isBook(item)) bookNames[it] else names[item.slot.ordinal][it] }
 
     /** La forge de l'emplacement où va cette pièce : elle vaut pour la pièce portée comme pour celles du sac. */
     private fun forgeOf(item: RpgItem): Int = engine.state.forgesOf(engine.state.lead)[item.slot.ordinal]
@@ -390,8 +390,9 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             prefs.getInt(KEY_SORT, 0) == 2 -> s.bag.sortedWith(compareByDescending<RpgItem> { it.level }.thenByDescending { it.rarity.ordinal })
             else -> s.bag.sortedWith(compareByDescending<RpgItem> { it.rarity.ordinal }.thenByDescending { it.level })
         }
-        val count = res.getQuantityString(R.plurals.rpg_pieces, shownItems.size, shownItems.size)
-        bagCount.text = if (slot == null) count else activity.getString(R.string.rpg_join2, slots[slot.ordinal], count)
+        // Le sac entier : ses pièces sur ses places ; un emplacement touché : le nombre de ses pièces.
+        bagCount.text = if (slot == null) activity.getString(R.string.rpg_bag_count, s.bag.size, s.bagRoom)
+            else activity.getString(R.string.rpg_join2, slots[slot.ordinal], res.getQuantityString(R.plurals.rpg_pieces, shownItems.size, shownItems.size))
         // La pièce ouverte se déplie sous sa rangée : sa fiche se glisse juste après la dernière case de la rangée.
         val out = ArrayList<Any>(shownItems.size + 1)
         out.addAll(shownItems)
@@ -562,7 +563,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             box.addView(both)
         } else {
             box.addView(title(item, activity.getString(R.string.rpg_join3, rarities[item.rarity.ordinal],
-                activity.getString(R.string.rpg_item_level, item.level), if (item.book) bookWord else slots[item.slot.ordinal]), 40f, forged = true))
+                activity.getString(R.string.rpg_item_level, item.level), if (art.isBook(item)) bookWord else slots[item.slot.ordinal]), 40f, forged = true))
             box.addView(describe(item, null, reroll = !inBag), LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
         }
         if (inBag) changes(item)?.let { box.addView(it) }

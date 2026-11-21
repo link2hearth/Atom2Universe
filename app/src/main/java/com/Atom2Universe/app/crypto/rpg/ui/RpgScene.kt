@@ -78,6 +78,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private var floorBanner = 0f
     private var levelGlow = 0f
     private var hasBetter = false
+    private var auraLook = 0
     private var newWorld = false
     private var teamNews = false
     private var featNews = false
@@ -254,6 +255,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (x >= w - BUTTONS && y < 1 + 4 * buttonStep()) return 1 + (y / buttonStep()).toInt().coerceIn(0, 3)
         // Le bouton invisible du coin haut gauche : la ligne des ressources passe de l'or seul au détail complet, et inversement.
         if (x < SWITCH_W && y < SWITCH_H) { goldOnly = !goldOnly; return 0 }
+        // Le coffre qui passe au bas de la bande : le toucher lance le combat contre le mimic.
+        if (engine.chest >= 0f && y >= h - CHEST_TALL && x >= chestX() - CHEST_REACH && x <= chestX() + CHEST_REACH && engine.catchChest()) return 0
         helpTap()
         return 0
     }
@@ -281,6 +284,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             val done = walkTotal() * walkShare((engine.phaseTime / engine.walkTime()).coerceIn(0f, 1f))
             scroll += done - walked; walked = done
         } else if (walked > 0f) { scroll += walkTotal() - walked; walked = 0f }
+        // L'allure de l'aura (quelle flamme, quoi devant) change d'un monstre à l'autre, pas pendant qu'il tombe.
+        if (engine.phase != RpgEngine.Phase.WIN) auraLook = (engine.state.kills % (RpgArt.AURA_FLAMES * 3)).toInt()
         consume()
         for (f in fx) if (f.life > 0f) { f.life -= dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += f.gravity * dt }
         for (f in bursts) if (f.t < f.span) f.t += dt
@@ -377,6 +382,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 text(format.short(e.value[i]), foeMid - 6f, foeTop - 24f, PxPal.YELLOW, 1, .8f)
             }
             RpgEvents.THORNS -> text(format.short(e.value[i]), foeMid - 10f, foeTop - 4f, PxPal.ORANGE)
+            RpgEvents.COLLECTED -> { flashColor = PxPal.CYAN; flashLife = .8f }
             RpgEvents.AURA -> {
                 // Le butin d'un monstre à aura : il jaillit en gerbe vers les compteurs, à la couleur de sa flamme.
                 val kind = e.flag[i]
@@ -390,6 +396,17 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 }
             }
             RpgEvents.REVIVED -> { levelGlow = 1f; flashColor = PxPal.YELLOW; flashLife = .8f }
+            RpgEvents.MIMIC -> when (e.flag[i]) {
+                0 -> { flashColor = PxPal.WHITE; flashLife = .5f }
+                // Battu : son or jaillit vers le compteur, son minerai aussi ; sa pièce suit.
+                1 -> {
+                    flashColor = PxPal.YELLOW; flashLife = 1.2f
+                    text("+" + format.short(e.value[i]), foeMid, foeTop - 4f, PxPal.YELLOW, 2, 1.2f)
+                    val coin = art.sprite("coin")
+                    for (n in 0 until 8) fly(coin, foeMid + (n - 3.5f) * 4f, foeHeart.toFloat(), LEFT + 3f, TOP + 3f, .5f + n * .08f)
+                    for (n in 0 until 3) fly(art.ore(), foeMid + (n - 1) * 6f, foeHeart.toFloat(), oreX.toFloat(), oreY.toFloat(), .7f + n * .1f)
+                }
+            }
         }
         e.clear()
     }
@@ -400,7 +417,70 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (engine.phase == RpgEngine.Phase.WALK) RpgRules.foeAt(engine.state.floor, engine.state.wave) else engine.foe
 
     private fun foeLook(): RpgArt.FoeLook = engine.state.let {
-        if (it.zombie) art.zombie(foeNow(), it.floor, it.wave) else art.foe(it.world, foeNow(), it.floor)
+        if (engine.mimic) art.mimicLook else if (it.zombie) art.zombie(foeNow(), it.floor, it.wave) else art.foe(it.world, foeNow(), it.floor)
+    }
+
+    /** Où en est le coffre qui traverse la bande, de droite à gauche : le milieu de ses pieds. */
+    private fun chestX(): Int = (w + 20 - engine.chest * (w + 40)).roundToInt()
+
+    /** Où en est l'animation que [mimicPose] vient de choisir, de 0 à 1 ; négatif : elle tourne en boucle. */
+    private var poseAt = -1f
+
+    /** Le mimic au combat : il se montre, mord celui de devant ou tire la langue jusqu'à celui de derrière, tombe ou se referme. */
+    private fun mimicPose(phase: RpgEngine.Phase): PxAnim {
+        val t = engine.phaseTime
+        poseAt = -1f
+        return when {
+            phase == RpgEngine.Phase.WIN -> { poseAt = t / RpgEngine.MIMIC_OUT; art.mimic(if (engine.foeHp <= 0.0) "death" else "hide") }
+            phase == RpgEngine.Phase.FIGHT && t < RpgEngine.MIMIC_INTRO -> { poseAt = t / RpgEngine.MIMIC_INTRO; art.mimic("reveal") }
+            phase == RpgEngine.Phase.FIGHT && engine.sinceFoeStrike < BITE_TIME -> {
+                poseAt = engine.sinceFoeStrike / BITE_TIME
+                art.mimic(if (engine.foeTarget == engine.state.lead) "bite" else "tongue")
+            }
+            else -> art.mimic("idle")
+        }
+    }
+
+    /** La salle du mimic : un caveau de pierre, deux torches, des tas d'or. Rien n'y défile : on ne marche pas ici. */
+    private fun vault(s: PxScreen) {
+        s.rect(0, 0, w, ground, VAULT_WALL)
+        var row = 0
+        var y = ground - 9
+        while (y > -9) {
+            s.rect(0, y + 8, w, 1, VAULT_JOINT)
+            var x = if (row and 1 == 0) 0 else 11
+            while (x < w) { s.rect(x, y, 1, 8, VAULT_JOINT); x += 22 }
+            y -= 9; row++
+        }
+        // Deux torches : une lueur tramée qui vacille, la flamme, son support.
+        for (k in 0..1) {
+            val cx = if (k == 0) w / 4 else w * 3 / 4 - 10
+            val cy = ground - 36
+            val r = 15 + ((time * 9f).toInt() + k) % 2
+            for (dy in -r..r) for (dx in -r..r) {
+                val d = dx * dx + dy * dy
+                if (d <= r * r / 4) { if ((dx + dy) and 1 == 0) s.px(cx + dx, cy + dy, VAULT_GLOW) }
+                else if (d <= r * r && (dx and 1) == 0 && (dy and 1) == 0) s.px(cx + dx, cy + dy, VAULT_GLOW)
+            }
+            s.rect(cx - 1, cy + 2, 3, 7, PxPal.MAROON); s.rect(cx - 2, cy + 1, 5, 2, PxPal.STEEL)
+            val f = ((time * 10f).toInt() + k * 2) % 3
+            s.rect(cx - 2, cy - 4, 5, 5, PxPal.ORANGE); s.rect(cx - 1, cy - 6 - f % 2, 3, 3, PxPal.ORANGE)
+            s.rect(cx - 1, cy - 3, 3, 3, PxPal.YELLOW); s.px(cx - 1 + f, cy - 7, PxPal.YELLOW)
+        }
+        heap(s, w / 8, 13); heap(s, w / 2 - 20, 9); heap(s, w - 34, 16); heap(s, w * 5 / 8, 7)
+        // Le sol dallé.
+        s.rect(0, ground, w, h - ground, VAULT_FLOOR)
+        s.rect(0, ground, w, 1, VAULT_EDGE)
+        var x = 7
+        while (x < w) { s.rect(x, ground + 1, 1, h - ground - 1, VAULT_JOINT); x += 26 }
+    }
+
+    /** Un tas d'or au pied du mur, avec un éclat qui s'y promène. */
+    private fun heap(s: PxScreen, cx: Int, r: Int) {
+        val rows = r / 2
+        for (k in 0 until rows) s.rect(cx - r + k * 2, ground - 1 - k, (r - k * 2) * 2, 1, if (k and 1 == 0) PxPal.ORANGE else PxPal.YELLOW)
+        val t = (time * 3f).toInt() + r
+        s.px(cx - r / 2 + t * 5 % r, ground - 1 - t % rows / 2, PxPal.WHITE)
     }
 
     /** Le bord gauche du monstre au combat. */
@@ -419,7 +499,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun draw() {
         val s = screen
         val zombie = engine.state.zombie
-        scenery.draw(s, engine.state.world, w, h, ground, scroll, time, engine.state.kills, if (zombie) RpgArt.GRAVEYARD else null)
+        if (engine.mimic) vault(s)
+        else scenery.draw(s, engine.state.world, w, h, ground, scroll, time, engine.state.kills, if (zombie) RpgArt.GRAVEYARD else null)
         val phase = engine.phase
         // Le monstre.
         val fl = foeLook()
@@ -448,7 +529,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 if (engine.sinceHeroStrike < .07f) { flash = PxPal.WHITE; left += 2f }
             }
             // Vaincu : il blanchit un instant, puis le nuage de l'effet prend sa place.
-            RpgEngine.Phase.WIN -> if (engine.phaseTime < RpgEngine.WIN_TIME * .3f) flash = PxPal.WHITE else visible = false
+            RpgEngine.Phase.WIN -> if (engine.mimic) {} else if (engine.phaseTime < RpgEngine.WIN_TIME * .3f) flash = PxPal.WHITE else visible = false
         }
         // Un monstre qui vole ondule.
         val flying = fl.lift >= FLY
@@ -456,27 +537,40 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (visible) {
             val x = left.roundToInt()
             if (!flying) s.shade(x + 2, ground + 1, fl.restW - 4, 2, PxPal.MAROON, 2)
-            val sp = anim.at(time, fl.fps)
+            // Le mimic change d'allure selon ce qu'il fait ; les autres n'ont que la leur.
+            val pose = if (engine.mimic) mimicPose(phase) else anim
+            val sp = if (engine.mimic && poseAt >= 0f) pose.once(poseAt) else pose.at(time, fl.fps)
             // Un monstre fin se pose sur sa couche, les autres sur la bande ; son aura, s'il en a une, juste derrière
             // lui : une flamme qui l'enveloppe et le dépasse, à la couleur de ce qu'il laisse.
             val k = if (layered) fl.fine else 1
             val on = if (layered) fine!! else s
             val cx = (x + fl.restW / 2) * k
-            if (engine.aura != 0) art.aura(engine.aura, anim.restW, anim.restH).let { it.put(on, it.at(time, 11f), cx, (foot + 3) * k) }
-            anim.put(on, sp, cx, foot * k, flash)
+            val kind = engine.aura
+            if (kind != 0) {
+                val shape = auraLook % RpgArt.AURA_FLAMES
+                art.aura(shape, kind, anim.restW, anim.restH).let { it.put(on, it.at(time, RpgArt.AURA_FPS[shape]), cx, (foot + 3) * k) }
+            }
+            pose.put(on, sp, cx, foot * k, flash)
+            // Devant lui : des étincelles (toujours sous l'aura dorée) ou des arcs électriques, selon le monstre.
+            val over = if (kind == 0) -1 else if (kind == RpgAura.LOOT.ordinal) RpgArt.AURA_SPARKLE else when (auraLook / RpgArt.AURA_FLAMES) {
+                1 -> RpgArt.AURA_SPARKLE; 2 -> RpgArt.AURA_BOLT; else -> -1
+            }
+            if (over >= 0) art.aura(over, kind, anim.restW, anim.restH).let { it.put(on, it.at(time, RpgArt.AURA_FPS[over]), cx, foot * k - anim.restH / 2 + it.h / 2) }
             // Sa vie : sous ses pieds, sur le chemin, à la même hauteur que celle du héros.
             if (phase == RpgEngine.Phase.FIGHT || phase == RpgEngine.Phase.DOWN)
                 bar(s, x + 1, ground + BAR, fl.restW - 2, (engine.foeHp / engine.foeMaxHp).toFloat(), PxPal.RED)
             // Le temps qu'il reste pour en finir : un filet sous sa vie, toujours face à un boss, sinon seulement
             // quand le combat traîne. Il clignote en rouge sur la fin.
             val clock = engine.fightLeft()
-            if (phase == RpgEngine.Phase.FIGHT && (engine.foe.boss || clock < .5f)) {
+            if (phase == RpgEngine.Phase.FIGHT && (engine.foe.boss || engine.mimic || clock < .5f)) {
                 val late = clock < .25f
                 under(s, x + 1, fl.restW - 2, if (!late || (time * 8f).toInt() and 1 == 0) clock else 0f, if (late) PxPal.RED else PxPal.YELLOW)
             }
         }
         team(s, phase)
         hero(s, phase)
+        // Le coffre qui passe, tout devant, au bas de la bande.
+        if (engine.chest >= 0f) art.mimic("walk").let { it.put(s, it.at(time, 10f), chestX(), h - 1) }
         // Effets : animations jouées une fois, nombres qui sautent, butin qui vole vers le sac.
         for (f in bursts) {
             val a = f.anim ?: continue
@@ -845,6 +939,17 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val COLUMN = 14
         const val BUTTONS = COLUMN + 5
         private val AURA = RpgArt.AURA
+        /** Le coffre qui passe : jusqu'où le doigt le prend, de part et d'autre de son milieu et vers le haut. */
+        private const val CHEST_REACH = 24
+        private const val CHEST_TALL = 36
+        /** Durée de la morsure ou du coup de langue du mimic, en secondes. */
+        private const val BITE_TIME = .7f
+        /** Le caveau du mimic : le mur, ses joints, la lueur des torches, les dalles et leur bord. */
+        private const val VAULT_WALL = 0xFF2A2233.toInt()
+        private const val VAULT_JOINT = 0xFF1A1420.toInt()
+        private const val VAULT_GLOW = 0xFF5A3A2E.toInt()
+        private const val VAULT_FLOOR = 0xFF3E3340.toInt()
+        private const val VAULT_EDGE = 0xFF6A5A66.toInt()
     }
 }
 

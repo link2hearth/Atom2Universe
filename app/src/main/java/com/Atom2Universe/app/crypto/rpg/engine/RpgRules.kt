@@ -50,6 +50,45 @@ object RpgRules {
     fun auraRarity(s: RpgState, depth: Int, find: Double): RpgRarity =
         if (s.random() < AURA_LEGEND) RpgRarity.ALL[min(maxRarity(depth), RpgRarity.LEGENDARY.ordinal)] else rollRarity(s, depth, true, find)
 
+    // ── Mimic ─────────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * De temps en temps un coffre traverse le bas de la bande : le premier après [MIMIC_FIRST] secondes, puis un
+     * toutes les [MIMIC_MIN] à [MIMIC_MAX] secondes ; il met [MIMIC_CROSS] secondes à passer. Touché, c'est un
+     * mimic : un combat à part, qui ne coûte rien s'il est perdu. Il a [MIMIC_HP] fois la vie du boss de l'étage
+     * et frappe comme un monstre ordinaire ; battu, il laisse [MIMIC_GOLD] fois l'or de ce boss, du minerai, de
+     * la poussière, des vivres et une pièce tirée comme celle d'un boss.
+     */
+    const val MIMIC_FIRST = 60f
+    const val MIMIC_MIN = 150f
+    const val MIMIC_MAX = 270f
+    const val MIMIC_CROSS = 11f
+    const val MIMIC_HP = 0.6
+    const val MIMIC_GOLD = 6.0
+    const val MIMIC_ORE = 10
+    const val MIMIC_DUST = 8
+    const val MIMIC_FOOD = 8
+
+    // ── Collections d'objets, sac ─────────────────────────────────────────────────────────────
+
+    /**
+     * Chaque collection terminée (tous les dessins d'un emplacement dans un monde, trouvés dans une même rareté)
+     * donne [COLLECT_STEP] pour cent à toutes les stats de la pièce portée à cet emplacement, bonus secondaires
+     * compris, pour les deux héros. Réglé au banc : les collections communes d'un monde se finissent en quelques
+     * heures, les rares en quelques jours, les autres en semaines ; un emplacement en a trente-six.
+     */
+    const val COLLECT_STEP = 2.0
+
+    /** Ce que ses collections terminées donnent à la pièce portée à un emplacement, en points de pourcentage. */
+    fun collectBonus(s: RpgState, slot: Int): Double = COLLECT_STEP * s.complete[slot]
+
+    /**
+     * Le sac : [BAG_BASE] places au début, [BAG_STEP] de plus par monde ouvert ([BAG_BASE] + 5 × [BAG_STEP] au bout).
+     * Plein, il démonte tout seul la pièce la moins utile à chaque nouvelle pièce.
+     */
+    const val BAG_BASE = 50
+    const val BAG_STEP = 40
+
     // ── Bestiaire ─────────────────────────────────────────────────────────────────────────────
 
     /** Chaque monde a six monstres : ses quatre ordinaires, le boss de ses étages 1 à 50 et celui des suivants. */
@@ -95,6 +134,8 @@ object RpgRules {
     // monde, pas des puissances de dix). Le butin suit un peu moins vite ; l'écart, ce sont la rareté, la forge,
     // les compagnons et les niveaux des mondes qui le comblent.
     const val FOE_GROWTH = 1.02
+    /** En plus, leur vie seule prend 1 % tous les dix étages : ce que les collections d'objets donnent aux héros. */
+    const val FOE_TOUGH = 0.001
     const val ITEM_GROWTH = 1.0045
     /** L'or suit le prix de la forge. */
     const val GOLD_GROWTH = 1.01
@@ -211,7 +252,7 @@ object RpgRules {
         if (wave >= WAVES) RpgFoe.KING else RpgFoe.COMMON[PATTERN[(wave - 1 + (floor - 1) * 2) % PATTERN.size]]
 
     fun foeHp(floor: Int, wave: Int, foe: RpgFoe): Double =
-        FOE_HP * FOE_GROWTH.pow(floor - 1) * foe.hp * (1.0 + 0.02 * (wave - 1))
+        FOE_HP * FOE_GROWTH.pow(floor - 1) * (1.0 + FOE_TOUGH * (floor - 1)) * foe.hp * (1.0 + 0.02 * (wave - 1))
 
     fun foeAttack(floor: Int, wave: Int, foe: RpgFoe): Double =
         FOE_ATK * FOE_GROWTH.pow(floor - 1) * foe.atk * (1.0 + 0.02 * (wave - 1))
@@ -293,14 +334,16 @@ object RpgRules {
         for (slot in RpgSlot.ALL) {
             val item = (if (with != null && with.slot == slot) with else gear[slot.ordinal]) ?: continue
             if (item.power >= 0) out.powers[item.power] += item.powerStrength()
-            val base = item.base(s.forgesOf(who)[slot.ordinal])
+            // Les collections terminées de l'emplacement renforcent toute la pièce : sa stat de base et ses bonus.
+            val set = 1.0 + collectBonus(s, slot.ordinal) / 100.0
+            val base = item.base(s.forgesOf(who)[slot.ordinal]) * set
             when (slot.stat) {
                 RpgStat.ATTACK -> atk += base
                 RpgStat.HEALTH -> hp += base
                 else -> def += base
             }
             for (i in item.bonusStats.indices) {
-                val v = item.bonusValues[i]
+                val v = item.bonusValues[i] * set
                 when (RpgStat.ALL[item.bonusStats[i]]) {
                     RpgStat.ATTACK -> pAtk += v; RpgStat.HEALTH -> pHp += v; RpgStat.DEFENSE -> pDef += v
                     RpgStat.SPEED -> pSpeed += v; RpgStat.CRIT -> pCrit += v; RpgStat.CRIT_DAMAGE -> pCritDamage += v
@@ -365,7 +408,7 @@ object RpgRules {
 
     fun rollItem(s: RpgState, floor: Int, boss: Boolean, find: Double,
                  slot: RpgSlot = RpgSlot.ALL[s.randomInt(RpgSlot.ALL.size)],
-                 rarity: RpgRarity = rollRarity(s, floor, boss, find)): RpgItem {
+                 rarity: RpgRarity = rollRarity(s, floor, boss, find), world: Int = s.world): RpgItem {
         val n = rarity.bonuses + slot.extra
         val stats = IntArray(n); val values = DoubleArray(n)
         for (i in 0 until n) {
@@ -378,7 +421,7 @@ object RpgRules {
         }
         val model = ((floor - 1) / 30 + rarity.ordinal / 2).coerceIn(0, MODELS - 1)
         val power = if (rarity.ordinal >= RpgRarity.LEGENDARY.ordinal) s.randomInt(RpgPower.ALL.size) else -1
-        return RpgItem(s.nextId++, slot, rarity, floor, model, stats, values, power)
+        return RpgItem(s.nextId++, slot, rarity, floor, model, stats, values, power, world = world)
     }
 
     /** La valeur d'un bonus secondaire, arrondie au dixième : ce qui s'affiche est exactement ce qui compte. */

@@ -136,6 +136,23 @@ enum class RpgAura {
 }
 
 /**
+ * Le catalogue des dessins de pièces : chaque monde a les siens pour chaque emplacement. C'est l'écran qui le
+ * connaît (il dépend des planches d'images) et qui le donne au moteur ([RpgEngine.catalog]).
+ */
+interface RpgCatalog {
+    /** Combien de dessins différents a l'emplacement [slot] dans le monde [world]. */
+    fun size(slot: RpgSlot, world: Int): Int
+    /** Lequel porte cette pièce, de 0 à [size] - 1 : tiré de son identifiant, donc fixé à sa chute. */
+    fun skin(item: RpgItem): Int
+
+    /** Sans images (tests, banc) : seize dessins partout. */
+    object Plain : RpgCatalog {
+        override fun size(slot: RpgSlot, world: Int): Int = 16
+        override fun skin(item: RpgItem): Int = (((item.id * 2654435761L) ushr 13) and 15L).toInt()
+    }
+}
+
+/**
  * Les compagnons, recrutés à la taverne : un par monde à partir du deuxième. Tous ceux qu'on a recrutés
  * se battent derrière les deux héros et ne tombent jamais : les monstres ne visent qu'eux. [world] : le monde
  * qu'il faut avoir ouvert pour le recruter ; [interval] : secondes entre deux actions ;
@@ -185,12 +202,9 @@ class RpgItem(
     val power: Int = -1,
     /** Nombre de refontes déjà faites : chacune coûte plus cher que la précédente. */
     var rerolls: Int = 0,
+    /** Le monde où elle est tombée : chaque monde a ses propres dessins de pièces, c'est lui qui dit lesquels. */
+    val world: Int = 0,
 ) {
-    /**
-     * L'emplacement de l'amulette reçoit deux sortes d'objets : une pièce sur deux y est un livre. Seuls son nom
-     * et son dessin changent, pas ses chiffres ; c'est tiré de son identifiant, donc fixé à sa chute.
-     */
-    val book: Boolean get() = slot == RpgSlot.AMULET && ((id * 2654435761L) ushr 9) and 1L == 1L
 
     /** Force de son pouvoir : 1 pour une Légendaire, 1,5 pour une Mythique. */
     fun powerStrength(): Double = if (power < 0) 0.0 else if (rarity == RpgRarity.MYTHIC) 1.5 else 1.0
@@ -345,6 +359,19 @@ class RpgState {
      */
     val slain = LongArray(RpgRules.BEASTS)
     val auraSlain = LongArray(RpgRules.BEASTS)
+    /** Les mimics battus. */
+    var mimics = 0
+    /**
+     * Les collections d'objets. Chaque monde a ses dessins de pièces ; une collection, ce sont tous les dessins
+     * d'un emplacement dans un monde, trouvés dans une même rareté (« les bottes communes de la Prairie »).
+     * [found] : pour chaque monde, emplacement et rareté, les dessins déjà trouvés (un bit par dessin).
+     * [complete] : pour chaque emplacement, le nombre de ses collections terminées, tenu à jour par le moteur :
+     * chacune renforce la pièce portée à cet emplacement ([RpgRules.collectBonus]).
+     */
+    val found = Array(RpgWorld.ALL.size) { Array(RpgSlot.ALL.size) { LongArray(RpgRarity.ALL.size) } }
+    val complete = IntArray(RpgSlot.ALL.size)
+    /** Les places du sac : [RpgRules.BAG_BASE] au début, [RpgRules.BAG_STEP] de plus à chaque monde ouvert. */
+    val bagRoom: Int get() = RpgRules.BAG_BASE + RpgRules.BAG_STEP * (RpgWorld.ALL.indices.count { unlocked(it) } - 1)
     /** Pour les succès : boss battus, fusions faites et plus belle rareté obtenue. */
     var bossKills = 0L
     var fusions = 0

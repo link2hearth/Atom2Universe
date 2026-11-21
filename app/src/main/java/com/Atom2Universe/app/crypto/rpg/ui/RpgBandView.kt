@@ -35,7 +35,8 @@ object RpgGame {
     fun engine(context: Context): RpgEngine = engine ?: run {
         val f = file(context.applicationContext)
         val text = try { if (f.exists()) f.readText() else null } catch (_: java.io.IOException) { null }
-        RpgEngine(RpgCodec.read(text)).also { engine = it }
+        // Le moteur apprend de l'écran quels dessins a chaque monde : c'est ce que comptent les collections.
+        RpgEngine(RpgCodec.read(text)).also { e -> engine = e; e.catalog = art(context.applicationContext).catalog }
     }
 
     fun art(context: Context): RpgArt = art ?: run {

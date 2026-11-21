@@ -21,8 +21,9 @@ object RpgCodec {
         line("bossKills", s.bossKills); line("fusions", s.fusions); line("bestRarity", s.bestRarity)
         line("feats", s.feats.joinToString(",")); line("newFloors", s.newFloors)
         line("kills", s.kills); line("nextId", s.nextId); line("rng", s.rng); line("lastSeen", s.lastSeen)
-        line("lead", s.lead)
+        line("lead", s.lead); line("mimics", s.mimics)
         line("slain", s.slain.joinToString(",")); line("auraSlain", s.auraSlain.joinToString(","))
+        line("found", s.found.joinToString(",") { w -> w.joinToString(",") { it.joinToString(",") } })
         line("spots", s.spotSet.indices.joinToString(",") { if (s.spotSet[it]) "${s.spotBack[it]}:${s.spotUp[it]}" else "" })
         line("spotOrder", s.spotOrder.joinToString(",")); line("heroShift", s.heroShift)
         for (item in s.equipped) if (item != null) line("E", item(item))
@@ -38,6 +39,7 @@ object RpgCodec {
         for (k in i.bonusStats.indices) append(',').append(i.bonusStats[k]).append(':').append(i.bonusValues[k])
         if (i.power >= 0) append(",p=").append(i.power)
         if (i.rerolls > 0) append(",r=").append(i.rerolls)
+        append(",w=").append(i.world)
     }
 
     fun read(text: String?): RpgState {
@@ -75,7 +77,12 @@ object RpgCodec {
                 "kills" -> s.kills = v.toLong(); "nextId" -> s.nextId = v.toLong()
                 "rng" -> s.rng = v.toLong().let { if (it == 0L) 1L else it }; "lastSeen" -> s.lastSeen = v.toLong()
                 "lead" -> s.lead = v.toInt().coerceIn(0, 1)
+                "mimics" -> s.mimics = v.toInt().coerceAtLeast(0)
                 "heroShift" -> s.heroShift = v.toInt()
+                "found" -> v.split(',').forEachIndexed { i, x ->
+                    val per = RpgSlot.ALL.size * RpgRarity.ALL.size
+                    if (i < RpgWorld.ALL.size * per) s.found[i / per][i % per / RpgRarity.ALL.size][i % RpgRarity.ALL.size] = x.toLong()
+                }
                 "slain" -> v.split(',').forEachIndexed { i, x -> if (i < s.slain.size) s.slain[i] = x.toLong().coerceAtLeast(0L) }
                 "auraSlain" -> v.split(',').forEachIndexed { i, x -> if (i < s.auraSlain.size) s.auraSlain[i] = x.toLong().coerceAtLeast(0L) }
                 "spots" -> v.split(',').forEachIndexed { i, x ->
@@ -110,7 +117,10 @@ object RpgCodec {
         }
         val power = p.firstOrNull { it.startsWith("p=") }?.substring(2)?.toInt()?.coerceIn(-1, RpgPower.ALL.size - 1) ?: -1
         val rerolls = p.firstOrNull { it.startsWith("r=") }?.substring(2)?.toInt()?.coerceAtLeast(0) ?: 0
-        return RpgItem(p[0].toLong(), RpgSlot.ALL[p[1].toInt()], RpgRarity.ALL[p[2].toInt()], p[3].toInt().coerceAtLeast(1),
-            p[4].toInt().coerceIn(0, RpgRules.MODELS - 1), stats, values, power, rerolls)
+        val level = p[3].toInt().coerceAtLeast(1)
+        // Une pièce d'avant les mondes à dessins : son monde se devine à sa profondeur.
+        val world = (p.firstOrNull { it.startsWith("w=") }?.substring(2)?.toInt() ?: ((level - 1) / RpgWorld.STEP)).coerceIn(0, RpgWorld.ALL.size - 1)
+        return RpgItem(p[0].toLong(), RpgSlot.ALL[p[1].toInt()], RpgRarity.ALL[p[2].toInt()], level,
+            p[4].toInt().coerceIn(0, RpgRules.MODELS - 1), stats, values, power, rerolls, world)
     }
 }

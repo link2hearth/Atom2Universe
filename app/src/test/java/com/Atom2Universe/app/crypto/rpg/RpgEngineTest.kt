@@ -186,7 +186,7 @@ class RpgEngineTest {
     }
 
     @Test
-    fun `le sac n'a pas de limite et une meilleure piece n'est pas demontee d'office`() {
+    fun `le sac plein demonte la piece la moins utile et une meilleure piece n'est pas demontee d'office`() {
         val engine = RpgEngine(RpgState())
         engine.state.autoDismantle = RpgRarity.RARE.ordinal
         play(engine, 1200, manage = false)
@@ -194,10 +194,21 @@ class RpgEngineTest {
         assertTrue("au moins une pièce gardée malgré le démontage automatique", engine.state.bag.isNotEmpty())
         assertTrue("le démontage automatique a rapporté du minerai", engine.state.ore > 0)
 
-        // Sans démontage automatique, tout est gardé, bien au-delà des 30 pièces d'autrefois.
+        // Sans démontage automatique, tout est gardé jusqu'à ce que le sac soit plein : 50 places, 40 de plus par monde ouvert.
         val hoarder = RpgEngine(RpgState())
+        assertEquals(RpgRules.BAG_BASE, hoarder.state.bagRoom)
         play(hoarder, 3600, manage = false)
-        assertTrue("le sac grossit sans limite : ${hoarder.state.bag.size}", hoarder.state.bag.size > 40)
+        assertTrue("le sac se remplit : ${hoarder.state.bag.size}", hoarder.state.bag.size > 40)
+        // Plein, il démonte la pièce la moins utile à chaque nouvelle pièce : il ne déborde jamais, et ce qui reste vaut mieux que ce qui part.
+        val full = RpgEngine(RpgState())
+        full.state.kills = 100
+        repeat(RpgRules.BAG_BASE) { full.state.bag.add(RpgRules.rollItem(full.state, 5, false, 0.0, RpgSlot.BOOTS, RpgRarity.COMMON)) }
+        val ore = full.state.ore
+        play(full, 600, manage = false)
+        assertEquals(RpgRules.BAG_BASE, full.state.bag.size)
+        assertTrue("le trop-plein est démonté", full.state.ore > ore)
+        for (w in RpgWorld.ALL.indices) full.state.maxFloors[w] = RpgWorld.GATE + 1
+        assertEquals(250, full.state.bagRoom)
         // Démonter d'un coup une sélection ne touche que les pièces choisies.
         val keep = hoarder.state.bag.first()
         val gone = hoarder.state.bag.drop(1)
@@ -673,6 +684,78 @@ class RpgEngineTest {
         while (weak.phase == RpgEngine.Phase.DOWN) weak.step(.05f)
         assertEquals(60, s.floor); assertEquals(4, s.wave); assertTrue(s.pushing)
         assertEquals(0, weak.aura)
+    }
+
+    @Test
+    fun `une collection terminee renforce toute la piece portee a son emplacement`() {
+        val state = RpgState()
+        val engine = RpgEngine(state)
+        val k = RpgSlot.BOOTS.ordinal; val r = RpgRarity.RARE.ordinal
+        // Des bottes rares avec un bonus de vie : la collection doit grandir leur stat de base et ce bonus.
+        val boots = RpgItem(state.nextId++, RpgSlot.BOOTS, RpgRarity.RARE, 10, 0, intArrayOf(RpgStat.CRIT.ordinal), doubleArrayOf(1.0))
+        state.bag.add(boots)
+        assertTrue(engine.equip(boots))
+        val hp = engine.duo[0].hp; val crit = engine.duo[0].crit
+        // Ce que les héros possèdent entre dans les collections dès que l'écran donne son catalogue.
+        engine.catalog = engine.catalog
+        assertEquals(1, java.lang.Long.bitCount(state.found[0][k][r]))
+        assertEquals(0, state.complete[k])
+        // Tous les dessins de bottes de la Prairie trouvés en Rare, sauf un : rien encore.
+        val size = engine.catalog.size(RpgSlot.BOOTS, 0)
+        state.found[0][k][r] = ((1L shl size) - 1L) and (1L shl (engine.catalog.skin(boots) + 1) % size).inv()
+        engine.catalog = engine.catalog
+        assertEquals(0, state.complete[k])
+        assertEquals(hp, engine.duo[0].hp, 1e-9)
+        // Le dernier : la collection est terminée, les bottes portées gagnent sur leur stat de base et sur leur bonus.
+        state.found[0][k][r] = (1L shl size) - 1L
+        engine.catalog = engine.catalog
+        assertEquals(1, state.complete[k])
+        assertTrue(engine.collectionDone(0, RpgSlot.BOOTS, r))
+        assertTrue(engine.duo[0].hp > hp)
+        assertEquals(0.05 + (crit - 0.05) * (1.0 + RpgRules.COLLECT_STEP / 100.0), engine.duo[0].crit, 1e-9)
+        // Une autre rareté, un autre monde : d'autres collections.
+        assertEquals(0L, state.found[0][k][RpgRarity.COMMON.ordinal]); assertEquals(0L, state.found[1][k][r])
+        // Une pièce garde le monde où elle est tombée ; les collections survivent à la sauvegarde.
+        state.world = 0
+        val far = RpgRules.rollItem(state, 200, false, 0.0, RpgSlot.RING, RpgRarity.COMMON, world = 2)
+        state.bag.add(far)
+        val back = RpgCodec.read(RpgCodec.write(state))
+        assertEquals(2, back.bag.last().world)
+        assertEquals(state.found[0][k].toList(), back.found[0][k].toList())
+        assertEquals(1, RpgEngine(back).state.complete[k])
+    }
+
+    @Test
+    fun `le coffre qui passe cache un mimic, qui paie bien et ne coute rien`() {
+        val state = RpgState()
+        val engine = RpgEngine(state)
+        assertTrue(!engine.catchChest())
+        // Le coffre finit par passer ; touché, le combat contre le mimic remplace le monstre en cours.
+        var guard = 0
+        while (engine.chest < 0f && guard++ < 100_000) engine.step(.05f)
+        assertTrue(engine.chest >= 0f)
+        assertTrue(engine.catchChest()); assertTrue(!engine.catchChest())
+        while (!engine.mimic && guard++ < 100_000) engine.step(.05f)
+        assertTrue(engine.mimic)
+        val floor = state.floor; val wave = state.wave; val kills = state.kills; val gold = state.gold; val ore = state.ore
+        engine.events.clear()
+        while (engine.mimic && guard++ < 100_000) { engine.step(.05f); engine.tap() }
+        // Battu : de l'or, du minerai, une pièce ; ni l'étage, ni la vague, ni le bestiaire n'ont bougé.
+        assertEquals(1, state.mimics)
+        assertTrue(state.gold > gold); assertEquals(ore + RpgRules.MIMIC_ORE, state.ore)
+        assertEquals(floor, state.floor); assertEquals(wave, state.wave); assertEquals(kills, state.kills)
+        assertEquals(RpgEngine.Phase.WALK, engine.phase)
+        assertEquals(1, RpgCodec.read(RpgCodec.write(state)).mimics)
+        // Trop fort pour les héros : ils ne perdent rien, pas même leur étage.
+        while (engine.chest < 0f && guard++ < 200_000) engine.step(.05f)
+        state.floor = 400; state.maxFloor = 400
+        assertTrue(engine.catchChest())
+        while (!engine.mimic && guard++ < 200_000) engine.step(.05f)
+        val floor2 = state.floor; val wave2 = state.wave
+        while (engine.mimic && guard++ < 200_000) engine.step(.05f)
+        assertEquals(1, state.mimics)
+        assertEquals(floor2, state.floor); assertEquals(wave2, state.wave)
+        assertEquals(engine.stats.hp, engine.heroHp, 1e-9)
     }
 
     @Test

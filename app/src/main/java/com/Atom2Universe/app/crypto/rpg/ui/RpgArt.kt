@@ -1,6 +1,7 @@
 package com.Atom2Universe.app.crypto.rpg.ui
 
 import com.Atom2Universe.app.crypto.rpg.engine.RpgFoe
+import com.Atom2Universe.app.crypto.rpg.engine.RpgCatalog
 import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
@@ -33,29 +34,61 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     /** Une image de la planche, à l'échelle 1 (icônes) ou 2 (décor). */
     fun sprite(name: String, scale: Int = 1): PxSprite = plain.getOrPut("$name@$scale") { sheet.custom(name, scale) }
 
-    /** Le nom des dessins d'une pièce dans `pack_items.txt` : une amulette sur deux est un livre ([RpgItem.book]). */
-    private fun pieceName(item: RpgItem): String = when (item.slot) {
+    /** Le début du nom des dessins d'un emplacement dans `pack_items.txt` (`item_<pièce>_<modèle>_<numéro>`). */
+    private fun pieceName(slot: RpgSlot, book: Boolean): String = when (slot) {
         RpgSlot.WEAPON -> "weapon"; RpgSlot.HELMET -> "hat"
         RpgSlot.ARMOR -> "body"; RpgSlot.BOOTS -> "boots"
         RpgSlot.SHIELD -> "shield"; RpgSlot.GLOVES -> "gloves"
-        RpgSlot.RING -> "ring"; RpgSlot.AMULET -> if (item.book) "book" else "amulet"
-    } + "_" + item.model
+        RpgSlot.RING -> "ring"; RpgSlot.AMULET -> if (book) "book" else "amulet"
+    }
 
-    private val skins = HashMap<String, Int>()
+    private val designLists = HashMap<RpgSlot, Array<String>>()
 
     /**
-     * L'icône d'une pièce (sac, fiches). Le « basic asset pack » donne à chaque emplacement et à chaque modèle
-     * toute une série de dessins (`pack_items.txt` : `item_<emplacement>_<modèle>_<numéro>`) : chaque pièce en
-     * reçoit un pour de bon, tiré de son identifiant, si bien que deux épées de fer ne se ressemblent pas.
-     * La rareté se lit sur le cadre de la case, pas sur l'icône.
+     * Tous les dessins d'un emplacement, du plus modeste au plus riche (modèle après modèle ; l'emplacement de
+     * l'amulette reçoit aussi les livres). Les mondes se les partagent dans cet ordre, à parts égales : la Prairie
+     * a les premiers, le Volcan les derniers ([zoneStart]).
      */
-    fun icon(item: RpgItem): PxSprite {
-        val base = "item_" + pieceName(item)
-        val count = skins.getOrPut(base) { var n = 0; while (pack.has(base + "_" + n)) n++; n }
-        // L'identifiant est brassé pour que deux pièces tombées à la suite n'aient pas deux dessins voisins.
-        val skin = (((item.id * 2654435761L) ushr 13) % count).toInt()
-        return icons.getOrPut(base + "_" + skin) { pack.anim(base + "_" + skin).frames[0] }
+    private fun designs(slot: RpgSlot): Array<String> = designLists.getOrPut(slot) {
+        val out = ArrayList<String>()
+        for (model in 0 until RpgRules.MODELS)
+            for (book in if (slot == RpgSlot.AMULET) booleanArrayOf(false, true) else booleanArrayOf(false)) {
+                val base = "item_" + pieceName(slot, book) + "_" + model + "_"
+                var k = 0
+                while (pack.has(base + k)) { out += base + k; k++ }
+            }
+        out.toTypedArray()
     }
+
+    /** Où commencent, dans la liste de l'emplacement, les dessins du monde [world]. */
+    private fun zoneStart(slot: RpgSlot, world: Int): Int = designs(slot).size * world / RpgWorld.ALL.size
+
+    /** Ce que le moteur a besoin de savoir des dessins : combien chaque monde en a par emplacement, et lequel porte une pièce. */
+    val catalog = object : RpgCatalog {
+        override fun size(slot: RpgSlot, world: Int): Int = zoneStart(slot, world + 1) - zoneStart(slot, world)
+        // L'identifiant est brassé pour que deux pièces tombées à la suite n'aient pas deux dessins voisins.
+        override fun skin(item: RpgItem): Int = (((item.id * 2654435761L) ushr 13) % size(item.slot, item.world)).toInt()
+    }
+
+    private fun designName(item: RpgItem): String = designs(item.slot)[zoneStart(item.slot, item.world) + catalog.skin(item)]
+
+    /** Cette pièce de l'emplacement de l'amulette est un livre : seuls son nom et son dessin changent, pas ses chiffres. */
+    fun isBook(item: RpgItem): Boolean = designName(item).startsWith("item_book_")
+
+    /** Le modèle du dessin de cette pièce (0 à [RpgRules.MODELS] - 1) : c'est lui qui lui donne son nom. */
+    fun model(item: RpgItem): Int = designName(item).let { n -> n.substring(0, n.lastIndexOf('_')).substringAfterLast('_').toInt() }
+
+    private fun icon(name: String): PxSprite = icons.getOrPut(name) { pack.anim(name).frames[0] }
+
+    /** Les images de tous les dessins de l'emplacement [slot] dans le monde [world], dans l'ordre de leurs numéros. */
+    fun zone(slot: RpgSlot, world: Int): Array<PxSprite> = zoneStart(slot, world).let { from -> Array(catalog.size(slot, world)) { icon(designs(slot)[from + it]) } }
+
+    /**
+     * L'icône d'une pièce (sac, fiches). Chaque monde a ses dessins pour chaque emplacement (une vingtaine, tirés du
+     * « basic asset pack ») : la pièce en reçoit un pour de bon, tiré de son identifiant, si bien que deux épées
+     * tombées au même endroit ne se ressemblent pas. La rareté se lit sur le cadre de la case, pas sur l'icône.
+     */
+    fun icon(item: RpgItem): PxSprite = icon(designName(item))
 
     private val small = HashMap<PxSprite, PxSprite>()
 
@@ -71,6 +104,12 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
 
     /** Un dessin du pack tel quel (effets, décors). */
     fun anim(name: String): PxAnim = pack.anim(name)
+
+    /** Le mimic, qui regarde à gauche : une de ses animations (walk, idle, reveal, bite, tongue, death, hide). */
+    fun mimic(name: String): PxAnim = pack.anim("mimic_$name")
+
+    /** Le mimic au combat, à la place du monstre. */
+    val mimicLook: FoeLook by lazy { FoeLook(mimic("idle"), 0, 10f) }
 
     /**
      * Une bande de décor à l'heure [tone] : 0 le jour, puis l'après-midi doré, le crépuscule, la nuit. Seuls les
@@ -116,12 +155,16 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     private val auras = HashMap<Int, PxAnim>()
 
     /**
-     * La flamme de l'aura [kind] (rang dans RpgAura), étirée pour envelopper un monstre de [w] × [h] pixels : elle le
-     * dépasse de tous les côtés, surtout vers le haut. Son point des pieds est le milieu de son bas.
+     * L'effet [shape] (rang dans [AURA_SHAPES]) aux couleurs de l'aura [kind] (rang dans RpgAura), étiré pour un
+     * monstre de [w] × [h] pixels. Une flamme (les [AURA_FLAMES] premiers) l'enveloppe et le dépasse de tous les côtés,
+     * surtout vers le haut ; les autres (étincelles, arcs) passent devant lui, dans un carré un peu plus grand que
+     * lui. Le point des pieds de l'effet est le milieu de son bas.
      */
-    fun aura(kind: Int, w: Int, h: Int): PxAnim = auras.getOrPut((kind shl 20) or (w shl 10) or h) {
-        val src = pack.anim("aura_flame", "aura$kind") { c -> AURA_MARKS.indexOf(c).let { if (it < 0) c else AURA[kind * 3 + it] } }
-        val tw = (w * 3 / 2 + 12).coerceAtLeast(16); val th = (h * 3 / 2 + 14).coerceAtLeast(16)
+    fun aura(shape: Int, kind: Int, w: Int, h: Int): PxAnim = auras.getOrPut((shape shl 26) or (kind shl 22) or (w shl 11) or h) {
+        val src = pack.anim(AURA_SHAPES[shape], "aura$kind") { c -> AURA_MARKS.indexOf(c).let { if (it < 0) c else AURA[kind * 3 + it] } }
+        val side = maxOf(w, h) * 5 / 4 + 8
+        val tw = if (shape < AURA_FLAMES) (w * 3 / 2 + 12).coerceAtLeast(16) else side
+        val th = if (shape < AURA_FLAMES) (h * 3 / 2 + 14).coerceAtLeast(16) else side
         PxAnim(Array(src.frames.size) { i ->
             val f = src.frames[i]
             PxSprite(tw, th, IntArray(tw * th) { f.px[(it / tw) * f.h / th * f.w + (it % tw) * f.w / tw] })
@@ -237,7 +280,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
      * Une image où le visage ne se voit pas (tête baissée) reste telle quelle.
      */
     private fun trimmed(anim: PxAnim, raw: PxAnim, back: Int = 0, plain: PxAnim? = null, sword: IntArray? = null,
-                        zones: PxAnim? = null, wear: IntArray? = null): PxAnim {
+                        zones: PxAnim? = null, wear: IntArray? = null, pauldron: IntArray? = null): PxAnim {
         val w = anim.w; val h = anim.h
         val frames = Array(anim.frames.size) { f ->
             val mask = raw.frames[f].px
@@ -313,7 +356,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
                 // Au-dessus de la coiffe : rien. Sa rangée du haut : seulement au-dessus de trois pixels de cheveux.
                 if (y < top || y == top && !(x > 0 && x < w - 1 && hair[p + w - 1] && hair[p + w] && hair[p + w + 1])) { px[p] = 0; kind[p] = 0 }
             }
-            lowerPauldron(px, kind, w, h, sumX / count, sumY / count, back)
+            lowerPauldron(px, kind, w, h, sumX / count, sumY / count, back, pauldron)
+            if (pauldron != null) paintSmallPauldron(px, kind, w, h, sumX / count, sumY / count, pauldron)
             // Un point de liseré resté seul contre les cheveux, là où passait l'épaulière : il devient cheveu.
             for (p in px.indices) if (kind[p] == TRIM && p % w < w - 1 && kind[p + 1] in HAIR && (p < w || px[p - w] == 0)) { px[p] = px[p + 1]; kind[p] = kind[p + 1] }
             if (sword != null) {
@@ -336,7 +380,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
      * avec le liseré de cape qui la coiffe. [back] > 0 (la course, où elle mordait sur la tête) : elle recule en
      * plus jusqu'à laisser [back] pixels entre elle et le visage, et l'arrière de la tête reparaît.
      */
-    private fun lowerPauldron(px: IntArray, kind: IntArray, w: Int, h: Int, headX: Int, headY: Int, back: Int) {
+    private fun lowerPauldron(px: IntArray, kind: IntArray, w: Int, h: Int, headX: Int, headY: Int, back: Int, tones: IntArray? = null) {
         // La tache d'or la plus proche de la tête (les autres sont les gants, l'épée, les bottes).
         val seen = BooleanArray(w * h)
         var best: IntArray? = null; var bestD = PAULDRON_NEAR + 1
@@ -376,6 +420,9 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
                 if (!part[q] && (kind[q] == GOLD || kind[q] == SHADE)) { part[q] = true; todo.add(q) }
             }
         }
+        // Elle prend la couleur de l'armure ([tones] : clair, ombre) plutôt que le métal du modèle, qui pouvait
+        // la laisser toute blanche sur une armure sombre.
+        if (tones != null) for (p in part.indices) if (part[p]) px[p] = if (kind[p] == GOLD) tones[0] else tones[1]
         val oldPx = px.copyOf(); val oldKind = kind.copyOf()
         var edge = false
         val now = BooleanArray(w * h)
@@ -466,6 +513,37 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
             var y = 0
             while (y < h && px[y * w + x] == 0) y++
             while (y < minOf(h, top0 + k - 1) && kind[y * w + x] == TRIM) { px[y * w + x] = 0; kind[y * w + x] = 0; y++ }
+        }
+    }
+
+    /**
+     * L'autre épaulière, la petite, de l'autre côté du visage : elle prend les mêmes tons que la grande ([tones] :
+     * clair, ombre). Ce sont les petites taches d'or ou d'or sombre proches de la tête ; l'épée, plus longue, n'en
+     * est pas, ni le fourreau, plus bas.
+     */
+    private fun paintSmallPauldron(px: IntArray, kind: IntArray, w: Int, h: Int, headX: Int, headY: Int, tones: IntArray) {
+        val seen = BooleanArray(w * h)
+        val todo = ArrayDeque<Int>()
+        for (s in kind.indices) {
+            if (seen[s] || kind[s] != GOLD && kind[s] != SHADE) continue
+            val blob = ArrayList<Int>(); seen[s] = true; todo.add(s)
+            var sx = 0; var sy = 0
+            var x0 = w; var x1 = -1; var y0 = h; var y1 = -1
+            while (todo.isNotEmpty()) {
+                val p = todo.removeLast(); blob.add(p)
+                val x = p % w; val y = p / w
+                sx += x; sy += y
+                if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y
+                for (d in 0 until 4) {
+                    val nx = x + NEAR_X[d]; val ny = y + NEAR_Y[d]
+                    if (nx !in 0 until w || ny !in 0 until h) continue
+                    val q = ny * w + nx
+                    if (!seen[q] && (kind[q] == GOLD || kind[q] == SHADE)) { seen[q] = true; todo.add(q) }
+                }
+            }
+            if (maxOf(x1 - x0, y1 - y0) >= SWORD_MIN) continue
+            if (kotlin.math.abs(sx / blob.size - headX) + kotlin.math.abs(sy / blob.size - headY) > SMALL_PAULDRON_NEAR) continue
+            for (p in blob) px[p] = if (kind[p] == GOLD) tones[0] else tones[1]
         }
     }
 
@@ -582,6 +660,21 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
             if (ok && n > bestN) { bestN = n; best = c }
         }
         best
+    }
+
+    /**
+     * Les deux tons de l'épaulière (clair, ombre) : la couleur franche de l'armure portée ([dye] : ses dorures,
+     * son tabard), un peu plus foncée que le ton sombre de la cape, qui a la même teinte, pour s'en détacher.
+     * Rien sans armure : elle garde l'or du dessin.
+     */
+    private fun pauldronColors(state: RpgState): IntArray? {
+        val armor = state.equippedIn(RpgSlot.ARMOR) ?: return null
+        val c = dye(armor)
+        val out = intArrayOf(
+            PxColor.hsv(c) { it[2] = it[2].coerceIn(.3f, .7f) * .78f },
+            PxColor.hsv(c) { it[2] = it[2].coerceIn(.3f, .7f) * .5f })
+        pack.filter?.let { f -> for (i in out.indices) out[i] = f(out[i]) }
+        return out
     }
 
     /**
@@ -751,10 +844,11 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
             val recolor = paint(false)
             val sword = art.swordColors(state)
             val wear = art.wearColors(state)
+            val pauldron = art.pauldronColors(state)
             val recolorPlain = if (armor == null) null else paint(true)
             fun anim(name: String, back: Int = 0): PxAnim =
                 art.trimmed(if (recolor == null) art.pack.anim(name) else art.pack.fresh(name, recolor), art.pack.raw(name), back,
-                    recolorPlain?.let { art.pack.fresh(name, it) }, sword, art.pack.raw(name + "_zones"), wear)
+                    recolorPlain?.let { art.pack.fresh(name, it) }, sword, art.pack.raw(name + "_zones"), wear, pauldron)
             idle = anim("knight_idle")
             run = anim("knight_run", PAULDRON_BACK)
             slash = anim("knight_slash")
@@ -809,7 +903,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     companion object {
         /** La planche d'icônes dessinée à la main et celles des packs, dans `assets/rpg/` : chaque groupe se lit comme une seule. */
         val SHEETS = listOf("sprites")
-        val PACKS = listOf("pack_sprites", "pack_decor", "pack_items", "pack_academie", "pack_zones", "pack_heroine", "pack_zones_heroine", "pack_village", "pack_aura")
+        val PACKS = listOf("pack_sprites", "pack_decor", "pack_items", "pack_academie", "pack_zones", "pack_heroine", "pack_zones_heroine", "pack_village", "pack_aura", "pack_mimic")
 
         /** La hauteur de la coiffe du héros : tant de rangées de cheveux au-dessus de son visage. */
         private const val HAIR_ROWS = 3
@@ -819,6 +913,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         private const val PAULDRON_DOWN = 2
         private const val PAULDRON_CUT = 1
         private const val PAULDRON_NEAR = 16
+        /** La petite épaulière, de l'autre côté du visage : à quelle distance de la tête on la cherche. */
+        private const val SMALL_PAULDRON_NEAR = 12
         /** Dans `pack_sprites.txt`, l'or clair et l'or sombre de l'armure du chevalier, et le rouge vif de sa cape. */
         private const val GOLD = 0xFFFFCB68.toInt()
         private const val SHADE = 0xFFA96C25.toInt()
@@ -855,7 +951,16 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
             0xFF1F4FC4.toInt(), 0xFF3F9BFF.toInt(), 0xFFBFE6FF.toInt(),
             0xFF1E8A3C.toInt(), 0xFF4FD964.toInt(), 0xFFCFFFB8.toInt(),
             0xFFC47A10.toInt(), 0xFFFFC62E.toInt(), 0xFFFFF6B8.toInt())
-        /** Dans `pack_aura.txt`, les couleurs repères du bord, du milieu et du cœur de la flamme. */
+        /**
+         * Les effets de `pack_aura.txt` : d'abord les [AURA_FLAMES] flammes (une au hasard par monstre), puis ce qui
+         * passe devant lui, les étincelles ([AURA_SPARKLE]) et les arcs ([AURA_BOLT]). [AURA_FPS] : la cadence de chacun.
+         */
+        val AURA_SHAPES = arrayOf("aura_flame", "aura_fire_a", "aura_fire_b", "aura_sparkle", "aura_bolt")
+        const val AURA_FLAMES = 3
+        const val AURA_SPARKLE = 3
+        const val AURA_BOLT = 4
+        val AURA_FPS = floatArrayOf(5f, 6f, 6f, 10f, 10f)
+        /** Dans `pack_aura.txt`, les couleurs repères du sombre, du franc et du clair de chaque effet. */
         private val AURA_MARKS = intArrayOf(0xFF800000.toInt(), 0xFFFF0000.toInt(), 0xFFFFFF00.toInt())
 
         const val NONE = 0

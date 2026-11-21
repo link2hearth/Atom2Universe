@@ -47,8 +47,12 @@ class RpgEvents(private val capacity: Int = 64) {
         const val REVIVED = 15
         /** Les épines renvoient des dégâts au monstre : valeur = dégâts. */
         const val THORNS = 16
+        /** Une collection d'objets vient d'être terminée : drapeau = l'emplacement. */
+        const val COLLECTED = 18
         /** Un monstre à aura est tombé : drapeau = son aura ([RpgAura]), valeur = ce qu'il laisse en plus (0 pour la dorée : sa pièce suit). */
         const val AURA = 17
+        /** Le mimic : drapeau 0, il se montre ; 1, il est battu (valeur = or gagné) ; 2, il s'est refermé avant la fin. */
+        const val MIMIC = 19
 
         const val CRIT = 1
         const val TAP = 2
@@ -68,6 +72,8 @@ class RpgEngine(val state: RpgState) {
     val stats = RpgStats()
     val duo = arrayOf(RpgStats(), RpgStats())
     private val probe = RpgStats()
+    /** La note de chaque pièce du sac déjà calculée ([score]) ; [refresh] l'efface. */
+    private val scores = java.util.IdentityHashMap<RpgItem, Double>()
     val events = RpgEvents()
 
     var phase = Phase.WALK
@@ -89,6 +95,18 @@ class RpgEngine(val state: RpgState) {
         internal set
     /** Son rang dans le bestiaire. */
     private var beast = 0
+    /**
+     * Le coffre qui traverse la bande : de 0 (il entre) à 1 (il sort), négatif quand il n'y en a pas. C'est à
+     * l'écran de le montrer et de dire quand le joueur le touche ([catchChest]).
+     */
+    var chest = -1f
+        private set
+    private var chestIn = RpgRules.MIMIC_FIRST
+    private var caught = false
+    /** Vrai pendant le combat contre le mimic : il remplace le monstre en cours, qui revient ensuite. */
+    var mimic = false
+        private set
+    private var keptAura = 0
     private val strikeCooldown = FloatArray(2)
     private var foeCooldown = 0f
     private var tapCooldown = 0f
@@ -109,16 +127,12 @@ class RpgEngine(val state: RpgState) {
     /** Secondes depuis la dernière action de chaque compagnon, dans l'ordre de [RpgAlly]. */
     val sinceAlly = FloatArray(RpgAlly.ALL.size) { 9f }
 
-    init {
-        refresh()
-        heroHp = stats.hp
-    }
-
     /** À rappeler après tout changement d'équipement ou de niveau. */
     fun refresh() {
         RpgRules.fighter(state, duo[0], 0)
         RpgRules.fighter(state, duo[1], 1)
         RpgRules.combine(duo[0], duo[1], stats)
+        scores.clear()
         if (heroHp > stats.hp) heroHp = stats.hp
     }
 
@@ -128,13 +142,14 @@ class RpgEngine(val state: RpgState) {
         phaseTime += dt; sinceStrike[0] += dt; sinceStrike[1] += dt; sinceFoeStrike += dt
         for (i in sinceAlly.indices) sinceAlly[i] += dt
         if (tapCooldown > 0f) tapCooldown -= dt
+        roam(dt)
         when (phase) {
             Phase.WALK -> {
                 heroHp = min(stats.hp, heroHp + stats.hp * RpgRules.WALK_HEAL * dt / walkTime())
                 if (phaseTime >= walkTime()) spawn()
             }
             Phase.FIGHT -> fight(dt)
-            Phase.WIN -> if (phaseTime >= WIN_TIME) {
+            Phase.WIN -> if (mimic) { if (phaseTime >= MIMIC_OUT) leave() } else if (phaseTime >= WIN_TIME) {
                 advance()
                 // Le prochain arrive peut-être avec une aura : jamais un boss.
                 aura = if (state.wave >= RpgRules.WAVES) 0 else RpgRules.rollAura(state)
@@ -142,6 +157,64 @@ class RpgEngine(val state: RpgState) {
             }
             Phase.DOWN -> if (phaseTime >= DOWN_TIME) revive()
         }
+    }
+
+    /** Le coffre baladeur : il attend son tour, traverse, repart. Touché, le combat commence dès que les héros sont debout. */
+    private fun roam(dt: Float) {
+        if (caught) { if (phase == Phase.WALK || phase == Phase.FIGHT) ambush(); return }
+        if (mimic) return
+        if (chest < 0f) { chestIn -= dt; if (chestIn <= 0f) chest = 0f; return }
+        chest += dt / RpgRules.MIMIC_CROSS
+        if (chest >= 1f) nextChest()
+    }
+
+    private fun nextChest() {
+        chest = -1f
+        chestIn = RpgRules.MIMIC_MIN + (RpgRules.MIMIC_MAX - RpgRules.MIMIC_MIN) * state.random().toFloat()
+    }
+
+    /** Le joueur touche le coffre qui passe : rend vrai s'il y en avait un. */
+    fun catchChest(): Boolean {
+        if (chest < 0f || mimic || caught) return false
+        nextChest()
+        caught = true
+        return true
+    }
+
+    /** Le coffre était un mimic : les héros, reposés, l'affrontent à la place du monstre en cours. */
+    private fun ambush() {
+        val s = state
+        caught = false; mimic = true
+        keptAura = aura; aura = 0
+        foe = RpgFoe.BOAR
+        foeMaxHp = RpgRules.foeHp(s.depth(), RpgRules.WAVES, RpgFoe.KING) * RpgRules.MIMIC_HP
+        foeHp = foeMaxHp
+        foeAttack = RpgRules.foeAttack(s.depth(), 1, RpgFoe.SLIME)
+        heroHp = stats.hp
+        engage(MIMIC_INTRO)
+        events.add(RpgEvents.MIMIC, 0.0, 0)
+        enter(Phase.FIGHT)
+    }
+
+    /** Fin du combat contre le mimic, gagné ou non : les héros reprennent leur chemin là où ils l'avaient laissé. */
+    private fun leave() {
+        mimic = false
+        aura = keptAura
+        heroHp = stats.hp
+        enter(Phase.WALK)
+    }
+
+    private fun lootMimic() {
+        val s = state
+        foeHp = 0.0
+        s.mimics++
+        val gold = RpgRules.goldFor(s.depth(), RpgFoe.KING) * RpgRules.MIMIC_GOLD * (1.0 + stats.gold)
+        s.gold += gold
+        s.ore += RpgRules.MIMIC_ORE; s.dust += RpgRules.MIMIC_DUST
+        if (s.foodOpen) s.food += RpgRules.MIMIC_FOOD
+        events.add(RpgEvents.MIMIC, gold, 1)
+        receive(RpgRules.rollItem(s, s.depth(), true, stats.find))
+        enter(Phase.WIN)
     }
 
     /** Secondes de marche entre deux monstres : moins avec le pouvoir [RpgPower.HASTE]. */
@@ -156,17 +229,23 @@ class RpgEngine(val state: RpgState) {
         foeMaxHp = RpgRules.foeHp(s.depth(), s.wave, foe) * (if (aura != 0) RpgRules.AURA_HP else 1.0) / hunted(beast)
         foeHp = foeMaxHp
         foeAttack = RpgRules.foeAttack(s.depth(), s.wave, foe)
-        // Celui qui marche devant frappe le premier, l'autre un quart de seconde après ; le monstre vise d'abord celui de devant.
-        strikeCooldown[s.lead] = FIRST_STRIKE; strikeCooldown[1 - s.lead] = FIRST_STRIKE + 0.25f
-        foeTarget = 1 - s.lead
-        foeCooldown = foe.interval * 0.6f
-        // Chacun part avec un petit décalage : leurs coups ne tombent pas tous ensemble.
-        for (i in allyCooldown.indices) allyCooldown[i] = RpgAlly.ALL[i].interval * (0.4f + 0.1f * i)
-        barrier = stats.hp * stats.power(RpgPower.BARRIER)
-        revived = false
-        stormCooldown = STORM_EVERY
+        engage(0f)
         events.add(RpgEvents.SPAWN, 0.0, foe.ordinal)
         enter(Phase.FIGHT)
+    }
+
+    /** Le début d'un combat : qui frappe quand. [wait] : secondes où personne ne bouge (le mimic se montre). */
+    private fun engage(wait: Float) {
+        val s = state
+        // Celui qui marche devant frappe le premier, l'autre un quart de seconde après ; le monstre vise d'abord celui de devant.
+        strikeCooldown[s.lead] = wait + FIRST_STRIKE; strikeCooldown[1 - s.lead] = wait + FIRST_STRIKE + 0.25f
+        foeTarget = 1 - s.lead
+        foeCooldown = wait + foe.interval * 0.6f
+        // Chacun part avec un petit décalage : leurs coups ne tombent pas tous ensemble.
+        for (i in allyCooldown.indices) allyCooldown[i] = wait + RpgAlly.ALL[i].interval * (0.4f + 0.1f * i)
+        barrier = stats.hp * stats.power(RpgPower.BARRIER)
+        revived = false
+        stormCooldown = wait + STORM_EVERY
     }
 
     /** Par combien le bestiaire divise la vie d'un monstre : ses dégâts en plus contre lui. */
@@ -177,6 +256,8 @@ class RpgEngine(val state: RpgState) {
 
     private fun fight(dt: Float) {
         if (phaseTime >= RpgRules.FIGHT_LIMIT) {
+            // Le mimic, lui, se referme : personne ne tombe.
+            if (mimic) { events.add(RpgEvents.MIMIC, 0.0, 2); enter(Phase.WIN); return }
             heroHp = 0.0
             events.add(RpgEvents.HERO_DOWN)
             enter(Phase.DOWN)
@@ -264,7 +345,7 @@ class RpgEngine(val state: RpgState) {
      * pour aider autant au sixième monde qu'au premier, et ne vole pas de vie : il aide, il ne joue pas à la place.
      */
     fun tap() {
-        if (phase != Phase.FIGHT || tapCooldown > 0f) return
+        if (phase != Phase.FIGHT || tapCooldown > 0f || (mimic && phaseTime < MIMIC_INTRO)) return
         tapCooldown = RpgRules.TAP_DELAY
         val damage = teamDps() * (if (foe.boss) 1.0 + stats.power(RpgPower.SLAYER) else 1.0) * RpgRules.TAP_SHARE * (0.9 + 0.2 * state.random())
         foeHp -= damage
@@ -287,6 +368,7 @@ class RpgEngine(val state: RpgState) {
     }
 
     private fun kill() {
+        if (mimic) { lootMimic(); return }
         val s = state
         foeHp = 0.0
         s.kills++
@@ -364,6 +446,7 @@ class RpgEngine(val state: RpgState) {
     /** Aucune punition : battu par un boss, le héros reste à l'étage ; par un monstre ordinaire, il redescend d'un étage. */
     private fun revive() {
         val s = state
+        if (mimic) { leave(); return }
         // Tombé devant un monstre à aura : rien ne change, le même monstre revient sans elle.
         if (aura != 0) { aura = 0; heroHp = stats.hp; enter(Phase.WALK); return }
         if (!foe.boss && s.floor > 1) s.floor--
@@ -393,17 +476,84 @@ class RpgEngine(val state: RpgState) {
     private fun worth(item: RpgItem): Double = item.base() / item.slot.base
 
     /**
-     * Range une pièce tombée ; rend vrai si elle est gardée. Le sac n'a pas de limite : seul le démontage
-     * automatique choisi par le joueur écarte une pièce, et jamais une pièce meilleure que celle portée.
+     * Le catalogue des dessins : l'écran le donne dès qu'il a lu ses planches. Aussitôt, tout ce que les héros
+     * possèdent déjà entre dans les collections, et les collections terminées sont recomptées.
+     */
+    var catalog: RpgCatalog = RpgCatalog.Plain
+        set(value) {
+            field = value
+            for (who in 0..1) for (item in state.gear(who)) if (item != null) note(item)
+            for (item in state.bag) note(item)
+            recount()
+        }
+
+    // Une partie relue arrive avec ses collections : celles qui sont terminées comptent dès le départ.
+    init {
+        recount()
+        heroHp = stats.hp
+    }
+
+    /** Vrai si la collection de cet emplacement, dans ce monde et cette rareté, a tous ses dessins. */
+    fun collectionDone(world: Int, slot: RpgSlot, rarity: Int): Boolean =
+        java.lang.Long.bitCount(state.found[world][slot.ordinal][rarity]) >= catalog.size(slot, world)
+
+    /** Recompte les collections terminées de chaque emplacement, puis refait les stats. */
+    private fun recount() {
+        val s = state
+        for (slot in RpgSlot.ALL) {
+            var n = 0
+            for (w in RpgWorld.ALL.indices) for (r in RpgRarity.ALL.indices) if (collectionDone(w, slot, r)) n++
+            s.complete[slot.ordinal] = n
+        }
+        refresh()
+    }
+
+    /** Note le dessin d'une pièce dans sa collection ; rend vrai s'il est nouveau. */
+    private fun note(item: RpgItem): Boolean {
+        val row = state.found[item.world][item.slot.ordinal]
+        val bit = 1L shl catalog.skin(item).coerceIn(0, 62)
+        if (row[item.rarity.ordinal] and bit != 0L) return false
+        row[item.rarity.ordinal] = row[item.rarity.ordinal] or bit
+        return true
+    }
+
+    /** Range le dessin d'une pièce dans sa collection ; si elle vient de se terminer, la pièce portée à cet emplacement se renforce. */
+    private fun collect(item: RpgItem) {
+        if (!note(item) || !collectionDone(item.world, item.slot, item.rarity.ordinal)) return
+        state.complete[item.slot.ordinal]++
+        refresh()
+        events.add(RpgEvents.COLLECTED, 0.0, item.slot.ordinal)
+    }
+
+    /**
+     * Ce que vaut une pièce pour l'équipe, portée par celui des deux héros à qui elle sert le plus. Gardé en mémoire
+     * ([scores]) tant que rien ne change chez les héros : un sac plein se trie à chaque butin.
+     */
+    private fun score(item: RpgItem): Double = scores.getOrPut(item) { maxOf(powerWith(item, 0), powerWith(item, 1)) }
+
+    /**
+     * Range une pièce tombée ; rend vrai si elle est gardée. Le démontage automatique choisi par le joueur écarte
+     * le butin ordinaire, jamais une pièce meilleure que celle portée. Quand le sac est plein ([RpgState.bagRoom]),
+     * la pièce la moins utile est démontée pour faire de la place : parfois celle qui vient de tomber.
      */
     private fun receive(item: RpgItem): Boolean {
         val s = state
+        collect(item)
         val better = isBetter(item)
         if (item.rarity.ordinal > s.bestRarity) s.bestRarity = item.rarity.ordinal
         if (!better && item.rarity.ordinal <= s.autoDismantle) { scrap(item); return false }
         s.bag.add(item)
-        events.add(RpgEvents.LOOT, if (better) 1.0 else 0.0, item.rarity.ordinal)
-        return true
+        var kept = true
+        while (s.bag.size > s.bagRoom) {
+            var worst = s.bag[0]; var low = score(worst)
+            for (i in 1 until s.bag.size) { val v = score(s.bag[i]); if (v < low) { low = v; worst = s.bag[i] } }
+            s.bag.remove(worst)
+            scores.remove(worst)
+            scrap(worst)
+            if (worst === item) kept = false
+        }
+        if (kept) events.add(RpgEvents.LOOT, if (better) 1.0 else 0.0, item.rarity.ordinal)
+        return kept
     }
 
     private fun scrap(item: RpgItem) {
@@ -474,6 +624,7 @@ class RpgEngine(val state: RpgState) {
         heroHp = stats.hp
         events.clear()
         aura = 0
+        mimic = false; caught = false
         enter(Phase.WALK)
         return true
     }
@@ -517,10 +668,11 @@ class RpgEngine(val state: RpgState) {
         val mates = s.bag.filter { it !== item && it.slot == item.slot && it.rarity == item.rarity }.sortedBy { worth(it) }.take(2)
         val best = (mates + item).maxByOrNull { it.level }!!
         s.dust -= RpgRules.fuseDust(item.rarity)
-        val made = RpgRules.rollItem(s, best.level, false, 0.0, item.slot, RpgRarity.ALL[item.rarity.ordinal + 1])
+        val made = RpgRules.rollItem(s, best.level, false, 0.0, item.slot, RpgRarity.ALL[item.rarity.ordinal + 1], item.world)
         s.bag[s.bag.indexOf(item)] = made
         s.bag.removeAll(mates)
         s.fusions++
+        collect(made)
         if (made.rarity.ordinal > s.bestRarity) s.bestRarity = made.rarity.ordinal
         return made
     }
@@ -754,6 +906,7 @@ class RpgEngine(val state: RpgState) {
         heroHp = stats.hp
         events.clear()
         aura = 0
+        mimic = false; caught = false
         enter(Phase.WALK)
         return RpgReport(min(seconds, RpgRules.OFFLINE_CAP), kills, gold, (s.floor - floor0).coerceAtLeast(0), s.level - level0, kept, best)
     }
@@ -763,6 +916,9 @@ class RpgEngine(val state: RpgState) {
         const val FIRST_STRIKE = 0.3f
         const val WIN_TIME = 0.45f
         const val DOWN_TIME = 1.6f
+        /** Le mimic : le temps qu'il met à se montrer avant le premier coup, puis à tomber ou à se refermer. */
+        const val MIMIC_INTRO = 1.1f
+        const val MIMIC_OUT = 1.3f
         /** La foudre du pouvoir [RpgPower.STORM] tombe toutes les quatre secondes. */
         const val STORM_EVERY = 4f
         /** En dessous de cette part de sa vie, un monstre est « affaibli » pour le pouvoir [RpgPower.EXECUTE]. */
