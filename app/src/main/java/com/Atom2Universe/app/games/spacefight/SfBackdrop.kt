@@ -189,54 +189,39 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int, art: SfArt? 
         if (!scene.ground) populate(SfSky(seed * 31 + scene.ordinal))
     }
 
-    /** Peuple le ciel : un grand astre visible d'entrée, puis d'autres qui se relaient tout au long de la mission. */
+    /**
+     * Peuple le ciel : les planètes qui tournent passent une à une (voir [stepDrift]), la première déjà à l'écran ;
+     * stations, galaxie, étoile proche et cailloux se relaient tout au long de la mission.
+     */
     private fun populate(sky: SfSky) {
         fun size(r: Int) = (r * (.8f + rnd.nextFloat() * .4f)).toInt()
-        fun put(sprite: PxSprite?, planet: SfPlanet?, first: Boolean) {
-            // La vitesse (la profondeur) suit la taille de l'astre lui-même, sans ses anneaux ni ses lunes.
-            val big = planet?.let { it.r * 2 } ?: sprite!!.h
-            val hw = planet?.reach ?: (sprite!!.w / 2); val hh = planet?.reach ?: (sprite!!.h / 2)
-            val vy = when { big > 110 -> 7.5f; big > 60 -> 5.5f; else -> 3.6f }
+        var landmark = -1f
+        fun add(sprite: PxSprite, first: Boolean = false) {
+            val vy = when { sprite.h > 110 -> 7.5f; sprite.h > 60 -> 5.5f; else -> 3.6f }
             val gap = 250f + rnd.nextFloat() * 500f
-            val y = if (first) 110f + rnd.nextFloat() * 160f else FIELD - rnd.nextFloat() * (FIELD + hh * 2 + gap) - 260f
-            val x = if (first) (if (rnd.nextBoolean()) 60f + rnd.nextFloat() * 40f else w - 60f - rnd.nextFloat() * 40f) else place(hw)
-            bodies.add(Body(sprite, planet, hw, hh, x, y, 0f, vy, gap))
+            val y = if (first) 110f + rnd.nextFloat() * 160f else FIELD - rnd.nextFloat() * (FIELD + sprite.h + gap) - 260f
+            val x = if (first) (if (rnd.nextBoolean()) 60f + rnd.nextFloat() * 40f else w - 60f - rnd.nextFloat() * 40f) else place(sprite.w / 2)
+            if (first) landmark = x
+            bodies.add(Body(sprite, null, sprite.w / 2, sprite.h / 2, x, y, 0f, vy, gap))
         }
-        fun add(sprite: PxSprite, first: Boolean = false) = put(sprite, null, first)
-        fun add(planet: SfPlanet, first: Boolean = false) = put(null, planet, first)
         fun rocks(n: Int) = repeat(n) {
             val sp = sky.rock(3 + rnd.nextInt(if (it % 4 == 0) 14 else 6))
             bodies.add(Body(sp, null, sp.w / 2, sp.h / 2, rnd.nextFloat() * w, rnd.nextFloat() * FIELD, (rnd.nextFloat() - .5f) * 14f, 12f + rnd.nextFloat() * 26f, 60f + rnd.nextFloat() * 240f))
         }
         when (scene) {
-            SfScene.ORBIT, SfScene.TITLE -> {
-                // Pilote des planètes qui tournent : ici seulement pour l'instant. La première est déjà là.
-                driftKinds = ORBIT_KINDS
-                val kind = ORBIT_KINDS[rnd.nextInt(ORBIT_KINDS.size)]
-                launchDrift(SfSky(rnd.nextInt()).world(kind, driftRadius(kind)), FIELD * (.15f + rnd.nextFloat() * .3f))
-                add(sky.galaxy(size(34))); add(sky.star(5)); rocks(2)
-            }
-            SfScene.BELT -> {
-                add(sky.planet(SfSky.GAS, size(66)), true); add(sky.planet(SfSky.MOON, size(22))); add(sky.planet(SfSky.MOON, size(12)))
-                add(sky.planet(SfSky.ICE, size(30))); add(sky.galaxy(size(30))); rocks(10)
-            }
-            SfScene.CONVOY -> {
-                add(sky.station(size(60), false), true); add(sky.planet(SfSky.ICE, size(40))); add(sky.planet(SfSky.ROCKY, size(28)))
-                add(sky.planet(SfSky.MOON, size(14))); add(sky.planet(SfSky.GAS, size(50))); add(sky.galaxy(size(36))); add(sky.star(6)); rocks(2)
-            }
-            SfScene.SWARM -> {
-                add(sky.planet(SfSky.LAVA, size(58)), true); add(sky.planet(SfSky.GAS, size(38))); add(sky.planet(SfSky.MOON, size(18)))
-                add(sky.planet(SfSky.ROCKY, size(46))); add(sky.star(7)); add(sky.galaxy(size(40))); rocks(4)
-            }
-            SfScene.WRECKS -> {
-                add(sky.station(size(68), true), true); add(sky.planet(SfSky.MOON, size(32))); add(sky.planet(SfSky.ICE, size(22)))
-                add(sky.station(size(26), true)); add(sky.planet(SfSky.GAS, size(44))); add(sky.star(5)); rocks(9)
-            }
-            else -> {
-                add(sky.star(13), true); add(sky.planet(SfSky.LAVA, size(42))); add(sky.station(size(36), true))
-                add(sky.planet(SfSky.GAS, size(62))); add(sky.galaxy(size(44))); add(sky.planet(SfSky.MOON, size(20))); rocks(3)
-            }
+            SfScene.ORBIT, SfScene.TITLE -> { add(sky.station(size(30), false)); add(sky.galaxy(size(34))); add(sky.star(5)); rocks(2) }
+            SfScene.BELT -> { add(sky.galaxy(size(30))); rocks(10) }
+            SfScene.CONVOY -> { add(sky.station(size(60), false), true); add(sky.galaxy(size(36))); add(sky.star(6)); rocks(2) }
+            SfScene.SWARM -> { add(sky.star(7)); add(sky.galaxy(size(40))); rocks(4) }
+            SfScene.WRECKS -> { add(sky.station(size(68), true), true); add(sky.station(size(26), true)); add(sky.star(5)); rocks(9) }
+            else -> { add(sky.star(13), true); add(sky.station(size(36), true)); add(sky.galaxy(size(44))); rocks(3) }
         }
+        // La première planète, déjà là : du côté opposé au grand astre d'entrée s'il y en a un.
+        val kinds = DRIFT[scene] ?: DRIFT.getValue(SfScene.ORBIT)
+        driftKinds = kinds
+        val kind = kinds[rnd.nextInt(kinds.size)]
+        val x = if (landmark < 0f) rnd.nextFloat() * w else if (landmark < w / 2) w * (.55f + rnd.nextFloat() * .45f) else w * rnd.nextFloat() * .45f
+        launchDrift(SfSky(rnd.nextInt()).world(kind, driftRadius(kind)), FIELD * (.15f + rnd.nextFloat() * .3f), x)
         bodies.sortBy { it.vy }
     }
 
@@ -266,9 +251,9 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int, art: SfArt? 
         return lo + ((hi - lo) * rnd.nextFloat().let { it * sqrt(it) }).toInt()
     }
 
-    private fun launchDrift(p: SfPlanet, y: Float) {
+    private fun launchDrift(p: SfPlanet, y: Float, x: Float = rnd.nextFloat() * w) {
         // Les gros passent plus vite : ils sont plus près.
-        val b = Body(null, p, p.reach, p.reachY, rnd.nextFloat() * w, y, 0f, 3.5f + p.r * .05f, 0f, drift = true)
+        val b = Body(null, p, p.reach, p.reachY, x, y, 0f, 3.5f + p.r * .05f, 0f, drift = true)
         val at = bodies.indexOfFirst { it.vy > b.vy }
         bodies.add(if (at < 0) bodies.size else at, b)
         lastDrift = b; driftGap = 20f + rnd.nextFloat() * 160f
@@ -351,8 +336,17 @@ class SfBackdrop(val scene: SfScene, private val w: Int, seed: Int, art: SfArt? 
     private class Painted(val file: String, val veil: String, val accent: String, val bossVeil: String, val bossAccent: String)
 
     private companion object {
-        /** Les sortes de planètes de passage en orbite : surtout des telluriques, quelques géantes et lunes. */
-        val ORBIT_KINDS = intArrayOf(SfSky.ROCKY, SfSky.ROCKY, SfSky.ROCKY, SfSky.GAS, SfSky.GAS, SfSky.ICE, SfSky.MOON, SfSky.MOON, SfSky.LAVA)
+        private const val RO = SfSky.ROCKY; private const val GA = SfSky.GAS; private const val IC = SfSky.ICE
+        private const val LA = SfSky.LAVA; private const val MO = SfSky.MOON
+        /** Les sortes de planètes de passage dans chaque décor : plus une sorte revient, plus elle passe souvent. */
+        val DRIFT = mapOf(
+            SfScene.ORBIT to intArrayOf(RO, RO, RO, GA, GA, IC, MO, MO, LA), SfScene.TITLE to intArrayOf(RO, RO, RO, GA, GA, IC, MO, MO, LA),
+            SfScene.BELT to intArrayOf(GA, GA, GA, MO, MO, MO, IC, IC, RO), SfScene.CONVOY to intArrayOf(IC, IC, RO, RO, GA, GA, MO),
+            SfScene.SWARM to intArrayOf(LA, LA, LA, GA, MO, RO, RO), SfScene.WRECKS to intArrayOf(MO, MO, MO, IC, GA, RO),
+            SfScene.CORE to intArrayOf(LA, LA, LA, GA, GA, MO), SfScene.STORM to intArrayOf(GA, GA, GA, GA, IC, MO),
+            SfScene.NEST to intArrayOf(RO, RO, RO, LA, MO), SfScene.GATE to intArrayOf(IC, IC, GA, GA, MO, RO),
+            SfScene.ABYSS to intArrayOf(GA, GA, LA, MO, MO, IC),
+        )
         /** Un seul fil, à part, pour calculer la planète suivante pendant que le jeu tourne. */
         val POOL: ExecutorService by lazy {
             Executors.newSingleThreadExecutor { r -> Thread(r, "SpaceFight-planetes").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 2 } }
