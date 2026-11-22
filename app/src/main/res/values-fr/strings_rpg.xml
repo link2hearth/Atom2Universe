@@ -179,6 +179,28 @@
         <item>Bain chaud</item>
         <item>Forteresse en hiver</item>
         <item>Cour des succubes</item>
+        <item>Prairie d\'automne</item>
+        <item>Ferme</item>
+        <item>Forêt sombre</item>
+        <item>Forêt de brume</item>
+        <item>Sous-bois d\'automne</item>
+        <item>Salle du vieux château</item>
+        <item>Château gothique</item>
+        <item>Forêt hantée</item>
+        <item>Fonds marins</item>
+        <item>Ville dans la brume</item>
+        <item>Ville moderne</item>
+        <item>Dunes</item>
+        <item>Campement au crépuscule</item>
+        <item>Col rocheux</item>
+        <item>Cimetière des bateaux</item>
+        <item>Camp militaire</item>
+        <item>Montagne au couchant</item>
+        <item>Montagnes violettes</item>
+        <item>Noël</item>
+        <item>Chaudron du Diable</item>
+        <item>Trône de Lilith</item>
+        <item>Ville néon</item>
     </string-array>
     <string name="rpg_shop_title">Antre</string>
     <string name="rpg_shop_open">Ouvrir</string>

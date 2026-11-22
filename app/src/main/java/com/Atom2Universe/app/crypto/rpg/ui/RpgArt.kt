@@ -1600,7 +1600,14 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     /** Une bande de décor : elle se répète et défile à [speed] fois la vitesse du chemin, plus [drift] pixels par seconde. */
     class Layer(val name: String, val speed: Float, val drift: Float = 0f,
                 /** Dessinée sur la couche fine, sous les combattants : un pixel du dessin = un demi-pixel de la bande. */
-                val fine: Boolean = false)
+                val fine: Boolean = false,
+                /** Ses tuiles se retournent en miroir de temps en temps, au hasard (un plan d'arbres, de montagnes). */
+                val flip: Boolean = false,
+                /**
+                 * Son dessin a plusieurs variantes : les [rest] premières, courantes, au hasard sur chaque tuile ; les
+                 * suivantes, rares (le soleil à travers les arbres), jamais plus d'une à l'écran. 0 : la première seule.
+                 */
+                val rest: Int = 0)
 
     /**
      * Un élément de décor posé de loin en loin : tous les [period] pixels, aux abscisses [at], dessiné avant la bande
@@ -1634,10 +1641,24 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                     /** Un décor à débloquer ([RpgSkinTables]) : ses dessins sont dans `decors/skins/<skin>.txt`, lu à la demande. */
                     val skin: String? = null,
                     /** La couleur du ciel au-dessus des bandes (0 : celle du premier pixel de la première). */
-                    val sky: Int = 0) {
+                    val sky: Int = 0,
+                    /** Les plans dont les groupes d'éléments passent tirés au sort ([RpgBackdrop]) ; leurs éléments n'ont pas de place à eux. */
+                    val planes: Array<Plane> = emptyArray()) {
         /** Il a des couches ou des éléments sur la couche fine : la bande a besoin d'une couche dessous. */
         val fine: Boolean = layers.any { it.fine } || props.any { it.fine }
     }
+
+    /**
+     * Un plan du décor : ses [groups] passent l'un après l'autre à [speed] fois la vitesse du chemin, tirés au sort au fil
+     * du défilement, jamais plus de [keep] à la fois sur la bande ni deux fois le même à l'écran.
+     */
+    class Plane(val speed: Float, val keep: Int, val groups: Array<Group>)
+
+    /**
+     * Des éléments qui vont ensemble (une table, sa lampe et ses tabourets ; une rangée de figurants), [width] pixels de
+     * large : [props] (leurs rangs dans [WorldLook.props]), le bord gauche de chacun à [dx] pixels de celui du groupe.
+     */
+    class Group(val width: Int, val props: IntArray, val dx: IntArray)
 
     companion object {
         /** La planche d'icônes dessinée à la main et celles des packs, dans `assets/pixel/` : chaque groupe se lit comme une seule. */

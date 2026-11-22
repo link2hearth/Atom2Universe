@@ -13,8 +13,18 @@ Tout ce qui est fin passe avant le reste (la couche fine est sous la bande). Les
 GandalfHardcore et Legacy Collection ; le cabaret est dessiné ici, à la main.
 Le caveau du mimic s'écrit ici aussi (`VAULT`), mais ne se gagne pas : il n'est pas dans la liste des décors.
 L'antre (la boutique des coffres) y prend son dragon endormi (`LAIR`).
+
+Les huit premiers décors sont décrits ici à la main. Les suivants sont les bandes qu'il a validées sur les planches de
+choix (`decors_choix/outils`, scenes.py et scenes_v2.py, hors dépôt) : `from_sheet` les rejoue sans notre équipe ni
+l'ennemi ; voir SHEET_SKINS.
+Pour tous, `space_out` range les éléments par groupes (une table et ses tabourets, une rangée de figurants), en deux
+plans (le premier, au pas du chemin ; le lointain, plus lent). C'est le jeu qui fait passer les groupes, tirés au sort au
+fil du défilement (RpgBackdrop), jamais plus de NEAR (FAR) à la fois sur la bande : ajouter ou retirer un élément ne
+demande rien d'autre.
 """
+import math
 import os
+import random
 import sys
 import warnings
 
@@ -31,6 +41,7 @@ GH = r"C:\Users\link2\Downloads\Pixels\GandalfHardcore"
 LEG = r"C:\Users\link2\Downloads\Pixels\basic asset pack\Legacy Collection\Legacy Collection\Assets"
 BAND = 76
 FEET = 62  # les pieds des figurants : deux pixels derrière ceux des combattants
+BAND_W = 438  # la largeur de la bande sur la tablette (celle des planches)
 EXTRA = 24  # lignes gardées au-dessus du haut de la bande (une bande plus haute, sur téléphone)
 VAULT = "caveau"  # le caveau du mimic : composé sur VAULT_W pixels, que le jeu cale sur le bord droit de la bande
 VAULT_W = 438
@@ -330,10 +341,12 @@ class Skin:
         self.key, self.home, self.weather = key, home, weather
         self.items = []  # ("layer", ...) ou ("prop", ...), de l'arrière vers l'avant
         self.sky = None
+        self.planes = []  # voir space_out
 
-    def bg(self, im, src_row, band_y, fine=True, speed=.1, drift=0.0):
+    def bg(self, im, src_row, band_y, fine=True, speed=.1, drift=0.0, **opts):
         """La ligne src_row de l'image tombe en band_y ; l'image se répète en largeur."""
-        self.items.append(("layer", im, src_row, band_y, fine, speed, drift))
+        # opts : `variants` (liste d'images : les courantes, puis les rares), `rest` (combien de courantes), `flip`.
+        self.items.append(("layer", im, src_row, band_y, fine, speed, drift, opts))
 
     def put(self, frames, xs, feet=FEET, fine=False, speed=1.0, period=900, fps=8.0, dim=1.0, fly=0, bob=0):
         """`fly` > 0 : une bête qui traverse la bande (voir flyer) ; `feet` est alors la hauteur moyenne de son vol."""
@@ -373,6 +386,332 @@ def castle(s, season="Normal BG", top=46):
 
 
 HELLDK = [HL + "GandalfHardcore Hell background dark/" + n for n in ("Background layer.png", "back layer.png", "middle layer.png", "front layer.png")]
+
+
+# ---- le soleil à travers les arbres (sous-bois d'automne) : variantes du fond, dessinées ici -----------------------------
+# Le fond « back » de la forêt parallaxe v2 (Legacy) a son soleil au milieu : répété, la bande montrait trois soleils.
+# Des arbres en ombre chinoise, presque noirs, devant ou à la place du soleil ; le jeu tire une variante par tuile et ne
+# montre un soleil que de loin en loin (RpgArt.Layer.rest).
+SIL = (33, 25, 31)  # les silhouettes, presque noires
+HAZE = (157, 102, 74)
+GLOW = [(201, 120, 62), (234, 141, 57), (251, 160, 47), (251, 182, 49), (254, 237, 96)]  # du plus sombre au plus vif
+EDGE = 8  # colonnes laissées telles quelles de chaque côté : les tuiles se raccordent toujours
+TREE_FOOT = 128  # où les troncs entrent dans le sol
+
+
+def _dot(px, w, x, y, r, rng=None, ragged=0.0):
+    """Un disque de silhouette ; ragged : part des pixels du bord laissés vides (feuillage)."""
+    for yy in range(int(y - r), int(y + r) + 1):
+        for xx in range(int(x - r), int(x + r) + 1):
+            d = (xx - x) ** 2 + (yy - y) ** 2
+            if d > r * r or xx < EDGE or xx >= w - EDGE or yy < 0 or yy >= TREE_FOOT + 4:
+                continue
+            if ragged and d > (r - 1.5) ** 2 and ((xx * 5 + yy * 3) % 3 == 0 or (rng and rng.random() < ragged)):
+                continue
+            px[xx, yy] = SIL + (255,)
+
+
+def _line(px, w, x0, y0, x1, y1, t0, t1):
+    n = int(max(abs(x1 - x0), abs(y1 - y0))) + 1
+    for i in range(n + 1):
+        f = i / max(1, n)
+        _dot(px, w, x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, (t0 + (t1 - t0) * f) / 2)
+
+
+def _tree(px, w, x, top, rng, wide=6.0, lean=0.0, branches=5, leaves=True):
+    """Un arbre en ombre chinoise : tronc qui s'affine, branches qui montent, grappes de feuilles au bout."""
+    prev = None
+    for y in range(TREE_FOOT + 2, top - 1, -2):
+        t = (TREE_FOOT - y) / max(1, TREE_FOOT - top)
+        cx = x + lean * (TREE_FOOT - y) + math.sin(y * .07 + x) * 1.2
+        if prev:
+            _line(px, w, prev[0], prev[1], cx, y, prev[2], wide * (1 - .55 * t))
+        prev = (cx, y, wide * (1 - .55 * t))
+    # Le pied s'élargit un peu dans le sol.
+    _dot(px, w, x + 2, TREE_FOOT + 1, wide * .9)
+    _dot(px, w, x - 2, TREE_FOOT + 2, wide * .8)
+
+    def branch(x0, y0, ang, length, thick, depth):
+        x1, y1 = x0 + math.cos(ang) * length, y0 - math.sin(ang) * length
+        _line(px, w, x0, y0, x1, y1, thick, max(1.0, thick * .55))
+        if depth:
+            for s in (-1, 1):
+                if rng.random() < .85:
+                    branch(x1, y1, ang + s * rng.uniform(.25, .6), length * rng.uniform(.5, .75), max(1.0, thick * .6), depth - 1)
+        elif leaves:
+            for _ in range(rng.randint(2, 4)):
+                _dot(px, w, x1 + rng.uniform(-5, 5), y1 + rng.uniform(-4, 3), rng.uniform(3, 6.5), rng, .35)
+
+    for k in range(branches):
+        f = (k + .5) / branches
+        y0 = top + 8 + f * (TREE_FOOT - top) * .55 + rng.uniform(-4, 4)
+        side = 1 if k % 2 else -1
+        ang = math.pi / 2 + side * rng.uniform(.45, 1.05)
+        cx = x + lean * (TREE_FOOT - y0)
+        branch(cx, y0, ang, rng.uniform(14, 30) * (1.1 - f * .4), wide * .45, 2 if f < .6 else 1)
+
+
+def _no_sun(im):
+    """Le soleil et son rai éteints : il ne reste que la brume du sous-bois."""
+    v = im.copy()
+    px = v.load()
+    for y in range(v.height):
+        for x in range(v.width):
+            c = px[x, y][:3]
+            if c in GLOW:
+                px[x, y] = HAZE + (255,)
+    return v
+
+
+def sun_variants(im):
+    """(courantes, rares) : deux fonds sans soleil, avec leurs arbres en ombre chinoise ; trois fonds avec le soleil,
+    vu à travers des arbres différents (et l'original). Le jeu ne montre un soleil que de loin en loin."""
+    w = im.width
+    plain = []
+    for seed, trees in ((11, ((120, 4, 6.5, .03, 5), (205, 20, 5.0, -.04, 4))),
+                        (23, ((96, 10, 5.5, -.02, 4), (168, 0, 7.0, .02, 6)))):
+        v = _no_sun(im)
+        rng = random.Random(seed)
+        for x, top, wide, lean, br in trees:
+            _tree(v.load(), w, x, top, rng, wide, lean, br)
+        plain.append(v)
+    rare = []
+    for seed, trees in ((31, ((146, -6, 7.0, .02, 6),)),
+                        (47, ((128, 2, 6.0, -.03, 5), (186, -4, 6.5, .03, 6)))):
+        v = im.copy()
+        rng = random.Random(seed)
+        for x, top, wide, lean, br in trees:
+            _tree(v.load(), w, x, top, rng, wide, lean, br)
+        rare.append(v)
+    return plain, rare + [im]
+
+
+
+# ---- les bandes des planches de choix ------------------------------------------------------------------------------------
+SHEETS = r"C:\Users\link2\AndroidStudioProjects\Documents NON commit du projet\Atom2Universe\idle_rpg\decors_choix\outils"
+# Les couches qui ont des variantes dessinées ici : (décor, rang de la couche dans sa planche) -> fonction.
+LAYER_VARIANTS = {("sous_bois", 0): "sun_variants"}
+# Les décors dont aucune couche ne se retourne (enseignes, fenêtres de la ville ; le cabaret, le caveau).
+NO_FLIP = {"cabaret", "ville_brume", "ville_moderne", "ville_neon", VAULT}
+# Les figurants debout plus haut que ça (mais au sol) y descendent : le trottoir de la ville commence à 61.
+FLOOR_AT = {"ville_moderne": 62}
+# (clé, fonction de la planche, monde thème, météo, nom anglais, nom français), dans l'ordre des noms (rpg_skins)
+SHEET_SKINS = [
+    ("prairie_b", "prairie_b", 0, None, "Autumn meadow", "Prairie d\\'automne"),
+    ("ferme", "ferme", 0, None, "Farm", "Ferme"),
+    ("foret_sombre", "foret_a", 1, None, "Dark forest", "Forêt sombre"),
+    ("foret_brume", "foret_b", 1, None, "Misty forest", "Forêt de brume"),
+    ("sous_bois", "foret_c", 1, None, "Autumn woods", "Sous-bois d\\'automne"),
+    ("vieux_chateau", "crypte_a", 2, None, "Old castle hall", "Salle du vieux château"),
+    ("chateau_gothique", "crypte_b", 2, None, "Gothic castle", "Château gothique"),
+    ("foret_hantee", "crypte_c", 2, "MIST", "Haunted forest", "Forêt hantée"),
+    ("fonds_marins", "fonds_marins", 2, None, "Seabed", "Fonds marins"),
+    ("ville_brume", "urbain", 2, None, "Misty city", "Ville dans la brume"),
+    ("ville_moderne", "ville", 2, None, "Modern city", "Ville moderne"),
+    ("dunes", "desert_a", 3, None, "Dunes", "Dunes"),
+    ("campement", "desert_b", 3, None, "Dusk camp", "Campement au crépuscule"),
+    ("col_rocheux", "col_rocheux", 3, None, "Rocky pass", "Col rocheux"),
+    ("epaves", "port", 3, None, "Ship graveyard", "Cimetière des bateaux"),
+    ("camp_militaire", "fort_b", 4, None, "War camp", "Camp militaire"),
+    ("montagne_couchant", "fort_c", 4, None, "Sunset mountain", "Montagne au couchant"),
+    ("montagnes_violettes", "crepuscule_b", 4, None, "Violet mountains", "Montagnes violettes"),
+    ("noel", "noel", 4, "SNOW", "Christmas", "Noël"),
+    ("chaudron", "enfers_a", 5, "EMBERS", "Devil\\'s cauldron", "Chaudron du Diable"),
+    ("trone_lilith", "enfers_b", 5, "EMBERS", "Lilith\\'s throne", "Trône de Lilith"),
+    ("ville_neon", "synthwave", 5, None, "Neon city", "Ville néon"),
+]
+
+
+class _Rec:
+    """Tient la place de la bande des planches (kit.Band) : note ce qu'on y pose, sans rien dessiner."""
+
+    def __init__(self, title, note="", sky=(0, 0, 0)):
+        self.title, self.sky, self.items = title, sky, []
+
+    def fill(self, color):
+        self.sky = color
+
+    def gradient(self, *a, **k):
+        raise NotImplementedError("dégradé de planche : à décrire à la main")
+
+    def glow(self, *a, **k):
+        pass  # les lueurs des planches (lustres) ne passent pas : le jeu n'a pas de demi-transparence
+
+    def layer(self, im, src_row, band_y, fine=False, dx=0, tint=None):
+        self.items.append(("layer", im, src_row, band_y, fine, dx, tint))
+
+    def put(self, frames, x, feet=64, fine=False, fps=8, tint=None, center=True):
+        self.items.append(("put", frames, x, feet, fine, fps, tint, center))
+
+    def path(self, top_color, body, edge=None, y=64, tile=None):
+        assert tile is not None, "chemin de planche sans tuile"
+        self.items.append(("path", tile, y))
+
+
+class _Skip(list):
+    """L'ennemi des planches : on ne le pose pas."""
+
+
+class _Beast(list):
+    """Une petite bête du n° 84, avec sa rangée (pour savoir si elle vole)."""
+    row = -1
+
+
+_sheets = None
+
+
+def sheet_modules():
+    """Les fonctions des planches (scenes_v2 d'abord, puis scenes), sans équipe ni ennemi, les bêtes reconnaissables."""
+    global _sheets
+    if _sheets is None:
+        sys.path.insert(0, SHEETS)
+        import kit
+        import scenes as S
+        import scenes_v2 as V
+        for m in (kit, S, V):
+            m.Band = _Rec
+            m.team = lambda *a, **k: None
+            m.foe = lambda *a, **k: _Skip()
+
+        def beast(r):
+            b = _Beast(kit.who(84, r))
+            b.row = r
+            return b
+        V.animal = beast
+        _sheets = (S, V)
+    return _sheets
+
+
+def _x2(im):
+    return im.resize((im.width * 2, im.height * 2), Image.NEAREST)
+
+
+def _roll(im, dx):
+    dx %= im.width
+    if not dx:
+        return im
+    out = Image.new("RGBA", im.size)
+    out.paste(im.crop((dx, 0, im.width, im.height)), (0, 0))
+    out.paste(im.crop((0, 0, dx, im.height)), (im.width - dx, 0))
+    return out
+
+
+def from_sheet(key, name, home, weather=None):
+    """Le décor `key` d'après la bande `name` des planches validées. Le fond et le lointain passent sur la couche fine
+    (une bande « de la taille du jeu » posée sous un élément fin y monte, deux fois plus grande) ; tout ce qui est fin
+    se dessine avant le reste, comme dans le jeu. Les éléments gardent leur place de la planche : space_out les écarte."""
+    S, V = sheet_modules()
+    rec = getattr(V, name, None) or getattr(S, name)
+    rec = rec()
+    items = [it for it in rec.items if not (it[0] == "put" and isinstance(it[1], _Skip))]
+    last_fine = max((i for i, it in enumerate(items) if it[0] != "path" and it[4]), default=-1)
+    fine_items, native_items = [], []
+    nlayer = 0
+    for i, it in enumerate(items):
+        if it[0] == "layer":
+            _, im, src_row, band_y, fine, dx, tint = it
+            im = tint(im) if tint else im
+            im = _roll(im, dx * (2 if fine else 1))
+            if not fine and i < last_fine:
+                im, src_row, fine = _x2(im), src_row * 2, True
+            opts = {}
+            make = LAYER_VARIANTS.get((key, nlayer))
+            if make:
+                plain, rare = globals()[make](im)
+                opts = {"variants": plain + rare, "rest": len(plain), "flip": True}
+            nlayer += 1
+            (fine_items if fine else native_items).append(("layer", im, src_row, band_y, fine, opts))
+        elif it[0] == "path":
+            native_items.append(("layer", it[1], 0, it[2], False, {}))
+        else:
+            _, frames, x, feet, fine, fps, tint, center = it
+            row = frames.row if isinstance(frames, _Beast) else -1
+            frames = [frames] if isinstance(frames, Image.Image) else list(frames)
+            # Des images de tailles différentes (les feux, recadrés un à un) : sur une même toile, pieds au milieu en bas.
+            fw, fh = max(f.width for f in frames), max(f.height for f in frames)
+            if any(f.size != (fw, fh) for f in frames):
+                pads = []
+                for f in frames:
+                    c = Image.new("RGBA", (fw, fh))
+                    c.paste(f, ((fw - f.width) // 2, fh - f.height))
+                    pads.append(c)
+                frames = pads
+            if tint:
+                frames = [tint(f) for f in frames]
+            w = frames[0].width / (2 if fine else 1)
+            cx = x if center else x + w / 2
+            if key in FLOOR_AT and 56 <= feet < FLOOR_AT[key]:
+                feet = FLOOR_AT[key]
+            (fine_items if fine else native_items).append(("put", frames, cx, feet, fine, fps, row))
+    period = BAND_W * 2  # provisoire : space_out fixe la période de chacun
+    s = Skin(key, home, weather)
+    s.sky = None if tuple(rec.sky) == (0, 0, 0) else tuple(rec.sky)[:3]
+    backs = [id(it) for it in fine_items + native_items if it[0] == "layer" and not (it[3] >= FEET - 2 and not it[4])]
+    for it in fine_items + native_items:
+        if it[0] == "layer":
+            _, im, src_row, band_y, fine = it[:5]
+            opts = it[5] if len(it) > 5 else {}
+            if id(it) in backs:
+                k = backs.index(id(it))
+                speed = .02 + .2 * k / max(1, len(backs) - 1) if len(backs) > 1 else .05
+            else:
+                speed = 1.0  # le chemin, l'eau au bord : au pas des combattants
+            s.bg(im, src_row, band_y, fine=fine, speed=speed, **opts)
+        else:
+            _, frames, x, feet, fine, fps, row = it
+            if row in FLYERS:
+                v, bob, f = FLYERS[row]
+                s.put(frames, [x], feet, period=max(1100, period), fps=f, fly=v, bob=bob)
+            else:
+                speed = (.25 if feet < 50 else .35) if fine else 1.0
+                s.put(frames, [x], feet, fine=fine, speed=speed, period=period, fps=fps)
+    return s
+
+
+# ---- les plans : les groupes que le jeu fait passer, tirés au sort --------------------------------------------------------
+NEAR = 2  # groupes du premier plan (au pas du chemin) visibles à la fois, au plus
+FAR = 2  # groupes du lointain (couche fine, plus lents) visibles à la fois, au plus
+FAR_SPEED = .35
+TOUCH = 6  # deux éléments plus proches que ça (de bord à bord) font un seul groupe
+WIDEST = 200  # un groupe ne s'étend pas au-delà (une planche serrée ne fait pas un seul bloc)
+
+
+def _groups(insts):
+    """Les instances (item, x, largeur, fin) en groupes : celles qui se touchent, sans dépasser WIDEST."""
+    out = []
+    for it in sorted(insts, key=lambda i: i[1] - i[2] / 2):
+        left, right = it[1] - it[2] / 2, it[1] + it[2] / 2
+        g = out[-1] if out else None
+        if g and left - g["right"] <= TOUCH and max(right, g["right"]) - g["left"] <= WIDEST:
+            g["members"].append(it)
+            g["right"] = max(g["right"], right)
+        else:
+            out.append({"left": left, "right": right, "members": [it]})
+    return out
+
+
+def space_out(s):
+    """Range les éléments du décor `s` (sauf les bêtes qui volent, libres) en groupes, sur deux plans : un groupe où
+    quelqu'un est à la taille du jeu va au premier plan (au pas du chemin), un groupe tout en couche fine au lointain.
+    s.planes = [(vitesse, au plus à l'écran, [(largeur, [(item, écart depuis le bord gauche du groupe)])])] ; les
+    éléments rangés n'ont plus de place à eux (xs vide) : c'est le jeu qui les pose."""
+    insts = []
+    for i, it in enumerate(s.items):
+        if it[0] != "prop" or it[8]:
+            continue
+        _, frames, xs, feet, fine, speed, period, fps, fly, bob = it
+        w = frames[0].width / (2 if fine else 1)
+        for x in xs:
+            insts.append((i, x, w, fine))
+    s.planes = []
+    for near in (True, False):
+        groups = [g for g in _groups(insts) if any(not m[3] for m in g["members"]) == near]
+        if groups:
+            s.planes.append((1.0 if near else FAR_SPEED, NEAR if near else FAR,
+                             [(int(g["right"] - g["left"] + .999), [(m[0], int(round(m[1] - m[2] / 2 - g["left"]))) for m in g["members"]])
+                              for g in groups]))
+    ranged = {m[0] for m in insts}
+    s.items = [it[:2] + ([],) + it[3:] if it[0] == "prop" and i in ranged else it for i, it in enumerate(s.items)]
 
 
 def skins():
@@ -530,6 +869,12 @@ def skins():
     s.ground(HELL_DARK)
     out.append(s)
 
+    # Les bandes validées sur les planches de choix.
+    for key, name, home, weather, _en, _fr in SHEET_SKINS:
+        out.append(from_sheet(key, name, home, weather))
+    for s in out:
+        space_out(s)
+
     # Le caveau du mimic : un mur de pierre sombre, les montagnes d'or de la salle au trésor (Legacy), des coffres du
     # pack (le mimic se cache parmi eux). Le jeu ne le fait pas défiler et le cale sur le bord droit de la bande.
     s = Skin(VAULT, -1)
@@ -554,16 +899,18 @@ def header_base(text, base):
     return " ".join(parts) + "\n" + rest
 
 
-def layer_drawing(name, im, src_row, band_y, fine):
-    """Ne garde que les lignes que la bande peut montrer (plus EXTRA au-dessus) ; rend (texte, couleur du ciel)."""
+def layer_drawing(name, im, src_row, band_y, fine, variants=None):
+    """Ne garde que les lignes que la bande peut montrer (plus EXTRA au-dessus) ; rend (texte, couleur du ciel).
+    [variants] : toutes les images de la couche (une image par variante), recadrées de même."""
     k = 2 if fine else 1
     r0 = max(0, src_row - k * (band_y + EXTRA))
     r1 = min(im.height, src_row + k * (BAND - band_y))
-    part = im.crop((0, r0, im.width, r1))
+    parts = [v.crop((0, r0, v.width, r1)) for v in (variants or [im])]
+    part = parts[0]
     y_top = k * band_y - (src_row - r0)
     base = k * BAND - y_top - part.height
     sky = part.getpixel((0, 0))
-    return header_base(pxpack.encode(name, [part], 0, 0), base), sky
+    return header_base(pxpack.encode(name, parts, 0, 0), base), sky
 
 
 def kt_float(v):
@@ -578,18 +925,28 @@ def export():
         parts, layers, props = [], [], []
         seen_native = False
         n = 0
+        rank = {}  # item -> rang dans les éléments du décor
+        for i, it in enumerate(s.items):
+            if it[0] == "prop":
+                rank[i] = len(rank)
+        nl = 0
         for it in s.items:
             name = "sk_%s_%d" % (s.key, n)
             n += 1
             if it[0] == "layer":
-                _, im, src_row, band_y, fine, speed, drift = it
+                _, im, src_row, band_y, fine, speed, drift = it[:7]
+                opts = it[7] if len(it) > 7 else {}
                 assert not (fine and seen_native), "%s : une couche fine après un dessin de la bande" % s.key
                 seen_native |= not fine
-                text, sky = layer_drawing(name, im, src_row, band_y, fine)
+                text, sky = layer_drawing(name, im, src_row, band_y, fine, opts.get("variants"))
                 if s.sky is None and sky[3] > 0:
                     s.sky = sky[:3]
                 parts.append(text)
-                layers.append('RpgArt.Layer("%s", %s, %s, %s)' % (name, kt_float(speed), kt_float(drift), "true" if fine else "false"))
+                # Les plans du fond (pas le ciel, pas le chemin) se retournent de temps en temps, tuile par tuile.
+                flip = opts.get("flip", fine and speed < 1 and nl > 0 and s.key not in NO_FLIP)
+                extra = (", flip = true" if flip else "") + (", rest = %d" % opts["rest"] if opts.get("rest") else "")
+                layers.append('RpgArt.Layer("%s", %s, %s, %s%s)' % (name, kt_float(speed), kt_float(drift), "true" if fine else "false", extra))
+                nl += 1
             else:
                 _, frames, xs, feet, fine, speed, period, fps, fly, bob = it
                 assert not (fine and seen_native), "%s : un dessin fin après un dessin de la bande" % s.key
@@ -610,14 +967,25 @@ def export():
         print("%-16s %4d Ko  %d couches, %d éléments" % (s.key, kb, len(layers), len(props)))
         sky = "0xFF%02X%02X%02X.toInt()" % tuple(s.sky or (0, 0, 0))
         weather = {None: "RpgArt.NONE", "SNOW": "RpgArt.SNOW", "EMBERS": "RpgArt.EMBERS", "MIST": "RpgArt.MIST"}[s.weather]
-        looks.append('            "%s" -> RpgArt.WorldLook(emptyArray(),\n                arrayOf(%s),\n                arrayOf(\n                    %s),\n'
-                     '                weather = %s, skin = "%s", sky = %s)' % (
-                         s.key, ",\n                    ".join(layers), ",\n                    ".join(props), weather, s.key, sky))
+        # Une fonction par décor : tous dans une seule, la JVM refuserait une méthode aussi longue.
+        fn = s.key.split("_")[0] + "".join(p.capitalize() for p in s.key.split("_")[1:])
+        planes = ",\n            ".join(
+            "RpgArt.Plane(%s, %d, arrayOf(\n                %s))" % (kt_float(speed), keep, ",\n                ".join(
+                "RpgArt.Group(%d, intArrayOf(%s), intArrayOf(%s))" % (w, ", ".join(str(rank[i]) for i, _ in members),
+                                                                       ", ".join(str(dx) for _, dx in members))
+                for w, members in groups))
+            for speed, keep, groups in s.planes)
+        looks.append((s.key, fn, '    private fun %s() = RpgArt.WorldLook(emptyArray(),\n        arrayOf(%s),\n        arrayOf(\n            %s),\n'
+                      '        weather = %s, skin = "%s", sky = %s,\n        planes = arrayOf(%s))\n' % (
+                          fn, ",\n            ".join(layers), ",\n            ".join(props), weather, s.key, sky,
+                          ("\n            " + planes) if planes else "")))
     kt = ("package com.Atom2Universe.app.crypto.rpg.ui\n\n"
           "// Écrit par tools/pixel/convertir_gandalf_decors.py : ne pas retoucher à la main.\n\n"
           "/** Les décors à débloquer : couches et éléments de chacun, dans l'ordre où ils se dessinent (voir RpgArt.WorldLook). */\n"
           "internal object RpgSkinTables {\n"
-          "    fun look(key: String): RpgArt.WorldLook? = when (key) {\n" + "\n".join(looks) + "\n            else -> null\n        }\n}\n")
+          "    fun look(key: String): RpgArt.WorldLook? = when (key) {\n"
+          + "".join('        "%s" -> %s()\n' % (key, fn) for key, fn, _ in looks)
+          + "        else -> null\n    }\n\n" + "\n".join(body for _, _, body in looks) + "}\n")
     with open(os.path.join(UI, "RpgSkinTables.kt"), "w", encoding="utf-8", newline="\n") as f:
         f.write(kt)
     eng = ("package com.Atom2Universe.app.crypto.rpg.engine\n\n"
