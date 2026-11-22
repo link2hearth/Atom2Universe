@@ -1382,8 +1382,9 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                     Prop(arrayOf("house_cottage", "house_manor", "house_cabin"), 1500, intArrayOf(400, 1000, 1400), .35f, 2, 150, lift = 20),
                     Prop(arrayOf("w0_tree"), 740, intArrayOf(250, 580), .6f, 2, 150),
                     Prop(arrayOf("prop_pine"), 1480, intArrayOf(1160, 400), .6f, 2, 150, lift = 8),
-                    // Le feu de camp du hameau, dessiné après les arbres : il passe devant eux, jamais derrière un tronc.
-                    Prop(arrayOf("prop_fire"), 1500, intArrayOf(480), .35f, 2, 150, fps = 9f, lift = 18, light = 34),
+                    // Le feu de camp : sur le même plan que les arbres (même vitesse, il ne glisse donc pas par rapport à eux),
+                    // dans une clairière entre deux troncs (arbres en 250, 580, 990, 1320 ; pins en 400, 1160), et dessiné après eux.
+                    Prop(arrayOf("prop_fire"), 1480, intArrayOf(850), .6f, 2, 150, fps = 9f, lift = 14, light = 34),
                     // Les gros buissons ne sont plus sur le chemin : ils reculent dans le décor, au pied des arbres.
                     Prop(arrayOf("prop_bush", "prop_bushflower"), 740, intArrayOf(60, 420), .6f, 2, 150),
                     // Tout devant, au bas de l'image (plus rien n'est posé sur le chemin) : des touffes, des bouts de
