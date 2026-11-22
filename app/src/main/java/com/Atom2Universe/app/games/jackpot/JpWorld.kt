@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.jackpot
 
+import com.Atom2Universe.app.games.pixel.PxVfx
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -230,6 +231,19 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
     /** Les étincelles ont leur propre hasard : elles ne changent rien au déroulement de la partie. */
     private val fxRng = Random(seed + 77)
 
+    /**
+     * Les grands effets dessinés en code (games/pixel/PxVfx) : ils vivent ici, avec la partie. Les règles ne connaissent
+     * pas les couleurs : elles posent des événements ([fxKind], voir les FX_), que le dessin traduit en effets.
+     */
+    val vfx = PxVfx(32)
+    val fxKind = IntArray(FX_MAX); val fxX = FloatArray(FX_MAX); val fxY = FloatArray(FX_MAX); val fxN = IntArray(FX_MAX)
+    var fxCount = 0
+
+    private fun effect(kind: Int, x: Float, y: Float, n: Int = 0) {
+        if (fxCount == FX_MAX) return
+        fxKind[fxCount] = kind; fxX[fxCount] = x; fxY[fxCount] = y; fxN[fxCount] = n; fxCount++
+    }
+
     // ── État ─────────────────────────────────────────────────────────────────────────────────
     var stock = Jp.START_STOCK; private set
     var time = 0f; private set
@@ -385,6 +399,7 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
             bursts++
             score += Jp.PTS_BURST
             burst(bumpX[i], bumpY[i], Jp.K_RAINBOW, 24, 150f)
+            effect(FX_BURST, bumpX[i], bumpY[i])
             out.sfx(JpSfx.BURST)
             return true
         }
@@ -397,6 +412,7 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
         var n = pops.size - 1
         while (n >= 0) { val p = pops[n]; p.age += dt; if (p.age > (if (p.kind == 4) POP_LIFE * 1.6f else POP_LIFE)) pops.removeAt(n); n-- }
         stepSparks(dt)
+        vfx.update(dt)
         for (i in pegFlash.indices) if (pegFlash[i] > 0f) pegFlash[i] -= dt
         for (i in bumpFlash.indices) if (bumpFlash[i] > 0f) bumpFlash[i] -= dt
         for (c in 0 until Jp.COLS) { if (multBump[c] > 0f) multBump[c] -= dt; if (reelBump[c] > 0f) reelBump[c] -= dt }
@@ -478,6 +494,7 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
                 pop(x, y - 10f, out.text(JpText.GAIN, n), 3)
                 // Autant d'étincelles que de tirages gagnés filent vers leur compteur.
                 fly(x, y, n, Jp.SPINS_X + 12f, h - Jp.CONTROLS + 24f, Jp.K_BLUE)
+                effect(FX_GOLD, x, y, n)
                 out.sfx(JpSfx.GOLD)
                 return
             }
@@ -494,6 +511,7 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
             Jp.K_VIOLET -> { doubleNext = true; pop(x, y - 10f, out.text(JpText.MULT, 2), 5) }
             Jp.K_RAINBOW -> fever = max(fever, Jp.RAINBOW_TIME)
         }
+        effect(FX_BONUS, x, y, kind)
         bonuses++
         score += Jp.PTS_BONUS
         out.sfx(JpSfx.BONUS)
@@ -644,7 +662,7 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
             b.vx = nx * BUMP_KICK + (rng.nextFloat() - .5f) * 60f; b.vy = ny * BUMP_KICK
             bumps++
             score += Jp.PTS_BUMP
-            if (bumpCharge[i] < Jp.BUMP_CHARGE) bumpCharge[i]++
+            if (bumpCharge[i] < Jp.BUMP_CHARGE) { bumpCharge[i]++; if (bumpCharge[i] == Jp.BUMP_CHARGE) effect(FX_READY, bumpX[i], bumpY[i]) }
             if (bumpFlash[i] <= 0f) { out.sfx(JpSfx.BUMP); burst(b.x, b.y, Jp.K_VIOLET, 5, 90f) }
             bumpFlash[i] = .16f
         }
@@ -683,8 +701,8 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
     private fun land(b: JpBall) {
         val c = (b.x / Jp.COLW).toInt().coerceIn(0, Jp.COLS - 1)
         landed++
-        // Sur une colonne déjà au maximum, la bille est simplement perdue.
-        if (mult[c] < Jp.MULT_MAX) { mult[c]++; multBump[c] = .18f }
+        // Sur une colonne déjà au maximum, la bille est simplement perdue : elle part en fumée.
+        if (mult[c] < Jp.MULT_MAX) { mult[c]++; multBump[c] = .18f } else effect(FX_LOST, b.x, holesTop + 14f)
         out.sfx(JpSfx.HOLE)
     }
 
@@ -738,6 +756,12 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
             biggest = max(biggest, total)
             for (w in wins) for (k in 0 until w.len)
                 fly(Jp.cellX(w.c + k * w.dc) + Jp.CELL_W / 2f, slotTop + 5f + (w.r + k * w.dr) * Jp.CELL_H + Jp.CELL_H / 2f, min(4, 1 + w.gain / (4 * w.len)))
+            // Un scintillement au milieu de chaque suite gagnante ; un feu d'artifice pour un gros gain ou un jackpot.
+            for (w in wins) {
+                val k = w.len / 2
+                effect(FX_LINE, Jp.cellX(w.c + k * w.dc) + Jp.CELL_W / 2f, slotTop + 5f + (w.r + k * w.dr) * Jp.CELL_H + Jp.CELL_H / 2f, w.symbol)
+            }
+            if (jackpot) effect(FX_JACKPOT, Jp.W / 2f, slotTop.toFloat()) else if (total >= Jp.BIG_AT) effect(FX_BIG, Jp.W / 2f, slotTop.toFloat())
             // Une colonne qui vient de payer repart de un.
             for (c in 0 until Jp.COLS) for (r in 0 until Jp.ROWS) if (winCell[c * Jp.ROWS + r]) mult[c] = 1
             val big = total >= Jp.BIG_AT
@@ -831,6 +855,20 @@ class JpWorld(height: Int, private val out: JpOut, seed: Int, val demo: Boolean 
         /** L'élan que donne un bumper. */
         const val BUMP_KICK = 230f
         const val SPARKS_MAX = 220
+        /**
+         * Les événements d'effets que le dessin traduit : un clou doré ([fxN] : ce qu'il donne), un clou bonus ([fxN] :
+         * sa sorte), un bumper qui crache ses billes, un bumper qui vient de se charger, une bille perdue, une suite
+         * gagnante ([fxN] : son symbole), un gros gain, un jackpot.
+         */
+        const val FX_GOLD = 0
+        const val FX_BONUS = 1
+        const val FX_BURST = 2
+        const val FX_READY = 3
+        const val FX_LOST = 4
+        const val FX_LINE = 5
+        const val FX_BIG = 6
+        const val FX_JACKPOT = 7
+        const val FX_MAX = 32
         /** Vitesse des rouleaux, en symboles par seconde. */
         const val REEL_SPEED = 13f
         /** Les rouleaux soufflent ce temps-là entre deux tirages, puis affichent le résultat plus ou moins longtemps selon ce qu'il paie. */

@@ -153,6 +153,19 @@ class PxVfx(capacity: Int = 12) {
         spawn(METEOR, x, y, ramp, size, 0, delay, METEOR_END)
     }
 
+    /**
+     * Un feu d'artifice : une fusée qui monte en crépitant jusqu'en ([x], [y]), puis une gerbe ronde d'étincelles qui
+     * retombent en laissant leur trace et crépitent avant de s'éteindre.
+     */
+    fun firework(x: Float, y: Float, ramp: IntArray = GOLD, size: Float = 1f, delay: Float = 0f) {
+        spawn(FIREWORK, x, y, ramp, size, 0, delay, FIREWORK_END)
+    }
+
+    /** Des confettis de toutes les couleurs, lancés en gerbe depuis ([x], [y]), qui retombent en tournoyant. */
+    fun confetti(x: Float, y: Float, size: Float = 1f, delay: Float = 0f) {
+        spawn(CONFETTI, x, y, RAINBOW, size, 0, delay, CONFETTI_END)
+    }
+
     /** Déplace l'effet de numéro [id] (une tornade, une flaque) ; rien s'il est fini. */
     fun move(id: Int, x: Float, y: Float) {
         val at = id and 255
@@ -183,6 +196,7 @@ class PxVfx(capacity: Int = 12) {
             IMPACT -> IMPACT_FLASH; CRIT -> CRIT_FLASH; BLAST -> BLAST_FLASH; TWINKLE -> TWINKLE_END; SIGIL -> SIGIL_END
             SLASH -> SLASH_FLASH; BOLT -> BOLT_FLASH; NOVA -> NOVA_FLASH; VORTEX -> span[k]
             METEOR -> { t -= METEOR_FALL; METEOR_BOOM }
+            FIREWORK -> { t -= FIREWORK_RISE; .5f }
             else -> return false
         }
         if (t < 0f) return false
@@ -190,7 +204,7 @@ class PxVfx(capacity: Int = 12) {
         if (p >= 1f) return false
         val r = when (kind[k]) {
             IMPACT -> 8f; CRIT -> 11f; BLAST -> 10f; TWINKLE -> 8f; SLASH -> 9f; BOLT -> 12f; NOVA -> 14f; VORTEX -> 11f
-            METEOR -> 18f; else -> 14f
+            METEOR -> 18f; FIREWORK -> 16f; else -> 14f
         } * size[k]
         val ramp = rampOf[k]!!
         out[0] = (if (kind[k] == BOLT) tx[k] else ex[k]).roundToInt(); out[1] = (if (kind[k] == BOLT) ty[k] else ey[k]).roundToInt()
@@ -219,6 +233,7 @@ class PxVfx(capacity: Int = 12) {
                 PUFF -> drawPuff(s, i); TWINKLE -> drawTwinkle(s, i); SIGIL -> drawSigil(s, i); HEAL -> drawHeal(s, i)
                 SLASH -> drawSlash(s, i); BOLT -> drawBolt(s, i); NOVA -> drawNova(s, i); SPLAT -> drawSplatter(s, i)
                 VORTEX -> drawVortex(s, i); POISON -> drawPoison(s, i); METEOR -> drawMeteor(s, i)
+                FIREWORK -> drawFirework(s, i); CONFETTI -> drawConfetti(s, i)
             }
         }
     }
@@ -814,6 +829,68 @@ class PxVfx(capacity: Int = 12) {
         sparks(s, gx, gy, tt, sd xor 0x5bd1e995, 7, 16f * sz, .45f, UP, 200f, ramp, 2)
     }
 
+    private fun drawFirework(s: PxScreen, i: Int) {
+        val t = age[i]; val sd = seed[i]; val ramp = rampOf[i]!!; val sz = size[i]; val n = ramp.size
+        val cx = ex[i] + offX; val cy = ey[i] + offY
+        if (t < FIREWORK_RISE) {
+            // La fusée monte en ralentissant, et sème des étincelles qui tombent derrière elle.
+            val u = t / FIREWORK_RISE
+            val climb = 50f * sz
+            val hy = cy + climb * (1f - easeOut(u))
+            val wob = sin(t * 40f + sd) * .6f
+            for (j in 0 until 6) s.px((cx + wob * (j and 1)).roundToInt(), (hy + j).roundToInt(), ramp[(n - 1 - j).coerceAtLeast(0)])
+            for (k in 0 until 5) {
+                val a = (u * 5f + rnd(sd, k + 300)) % 1f
+                s.px((cx + (rnd(sd, k + 310) - .5f) * 4f).roundToInt(), (cy + climb * (1f - easeOut(max(0f, u - a * .3f))) + a * 10f).roundToInt(), ramp[n - 3])
+            }
+            return
+        }
+        val tt = t - FIREWORK_RISE
+        if (tt < .08f) s.disc(cx, cy, 3.5f * sz * (1f - tt / .08f) + .5f, ramp[n - 1])
+        // La gerbe : des étincelles en rond, freinées par l'air, qui retombent ; elles laissent une trace, pâlissent,
+        // crépitent sur la fin.
+        val reach = 22f * sz
+        for (k in 0 until FIREWORK_SPARKS) {
+            val life = .9f + .4f * rnd(sd, k + 320)
+            if (tt >= life) continue
+            val a = k * TAU / FIREWORK_SPARKS + (rnd(sd, k + 330) - .5f) * .25f
+            val v0 = reach * DRAG * (.75f + .45f * rnd(sd, k + 340))
+            val c = cos(a); val sn = sin(a)
+            val t0 = max(0f, tt - .06f)
+            val d1 = v0 * (1f - exp(-DRAG * tt)) / DRAG; val d0 = v0 * (1f - exp(-DRAG * t0)) / DRAG
+            val g = 40f * sz
+            val hx = (cx + c * d1).roundToInt(); val hy = (cy + sn * d1 + .5f * g * tt * tt).roundToInt()
+            val f = tt / life
+            if (f > .75f && ((tt * 30f).toInt() + k) % 2 == 0) continue
+            val head = if (f < .15f) n - 1 else if (f < .5f) n - 2 else n - 3
+            s.line((cx + c * d0).roundToInt(), (cy + sn * d0 + .5f * g * t0 * t0).roundToInt(), hx, hy, ramp[max(1, head - 2)])
+            s.px(hx, hy, ramp[if (f > .75f) n - 1 else head])
+        }
+    }
+
+    private fun drawConfetti(s: PxScreen, i: Int) {
+        val t = age[i]; val sd = seed[i]; val sz = size[i]
+        val cx = ex[i] + offX; val cy = ey[i] + offY
+        val fade = span[i] - t
+        for (k in 0 until CONFETTI_BITS) {
+            // Lancé en éventail vers le haut, freiné par l'air, puis il retombe lentement en se balançant.
+            val a = -PI / 2f + (rnd(sd, k + 400) - .5f) * 2.6f
+            val v0 = (60f + 70f * rnd(sd, k + 410)) * sz
+            val up = v0 * (1f - exp(-3f * t)) / 3f
+            val fall = 22f * sz * t * t
+            val sway = sin(t * (5f + 3f * rnd(sd, k + 420)) + k) * 3f * sz
+            val x = (cx + cos(a) * up + sway).roundToInt(); val y = (cy + sin(a) * up + fall).roundToInt()
+            if (fade < .4f && (k + (t * 20f).toInt()) % 3 == 0) continue
+            // Il tournoie : vu de face, de biais ou par la tranche.
+            val c = RAINBOW[k % RAINBOW.size]
+            when (((t * (6f + 4f * rnd(sd, k + 430))).toInt() + k) % 3) {
+                0 -> { s.px(x, y, c); s.px(x + 1, y, c) }
+                1 -> { s.px(x, y, c); s.px(x, y + 1, c) }
+                else -> s.px(x, y, c)
+            }
+        }
+    }
+
     /** Un petit disque d'intensité [v], qui pâlit vers son bord : un morceau de traînée. */
     private fun stamp(s: PxScreen, x: Float, y: Float, rad: Float, v: Float, ramp: IntArray) {
         val ir = ceil(rad).toInt()
@@ -927,6 +1004,13 @@ class PxVfx(capacity: Int = 12) {
         private const val VORTEX = 12
         private const val POISON = 13
         private const val METEOR = 14
+        private const val FIREWORK = 15
+        private const val CONFETTI = 16
+        private const val FIREWORK_RISE = .45f
+        private const val FIREWORK_END = 1.8f
+        private const val FIREWORK_SPARKS = 26
+        private const val CONFETTI_END = 2.4f
+        private const val CONFETTI_BITS = 36
         /** Le sens « vers le haut » des étincelles (un éventail ouvert vers le ciel). */
         private const val UP = 2
         /** Le temps que met une tornade ou une flaque à s'éteindre. */
@@ -996,6 +1080,8 @@ class PxVfx(capacity: Int = 12) {
         val ZAP = ramp(0x0b2d5e, 0x1c5fb8, 0x2e9bf0, 0x5fe0ff, 0xb8f6ff, 0xffffff)
         /** Le vide : violets jusqu'au blanc. */
         val VOID = ramp(0x240e3a, 0x4b1a7a, 0x7b2fbe, 0xc04ae8, 0xf090ff, 0xffffff)
+        /** Les couleurs des confettis (ce n'est pas une rampe : une couleur par morceau). */
+        val RAINBOW = ramp(0xe8553a, 0xf59a34, 0xffd75e, 0x7bd65a, 0x4aa8ff, 0xc066e8, 0xff9ee0)
         /** Le sang (ou ce qui en tient lieu) : du lie-de-vin au rose pâle. */
         val BLOOD = ramp(0x4a0f24, 0x8c1a3c, 0xc8325a, 0xf0709a, 0xffc4dc, 0xffffff)
 

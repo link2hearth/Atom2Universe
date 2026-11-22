@@ -3,8 +3,10 @@ package com.Atom2Universe.app.games.flipper
 import com.Atom2Universe.app.games.pixel.PxFont
 import com.Atom2Universe.app.games.pixel.PxLayer
 import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxRamps
 import com.Atom2Universe.app.games.pixel.PxScreen
 import com.Atom2Universe.app.games.pixel.PxSprite
+import com.Atom2Universe.app.games.pixel.PxVfx
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -375,6 +377,52 @@ class FlPainter(private val font: PxFont) {
      * et les batteurs ne sont pas dessinés ici mais rendus dans [layers], pour être posés par-dessus
      * à la finesse de l'écran.
      */
+    /** La rampe d'effets qui va avec une couleur d'étincelles du jeu (voir le dessin des étincelles). */
+    private fun ramp(code: Int): IntArray = when (code) {
+        0 -> PxVfx.GOLD; 1 -> PxRamps.ROSE; 3 -> PxRamps.ICE; 4 -> PxRamps.JADE; 5 -> PxRamps.ARCANE
+        6 -> PxRamps.TAN; 7 -> PxRamps.TEAL; else -> PxVfx.HOT
+    }
+
+    /**
+     * Traduit les événements d'effets de la partie en effets dessinés en code : un coup qui blesse fait un éclat, un
+     * ennemi abattu éclate dans sa couleur, le boss part en nova et en explosions, une bulle ou un blindage sonne, un sort
+     * coupé fait une étoile d'or, un soin monte en spirale verte autour du soigné, chaque sort qui frappe a son effet, un
+     * bonus rattrapé aussi, une vague finie tire deux feux d'artifice, une bille perdue part en fumée.
+     */
+    private fun effects(w: FlWorld) {
+        val v = w.vfx
+        for (k in 0 until w.fxCount) {
+            val x = w.fxX[k]; val y = w.fxY[k]; val n = w.fxN[k]; val r = w.fxS[k]
+            when (w.fxKind[k]) {
+                FlWorld.FX_HIT -> v.impact(x, y, PxVfx.GOLD, .8f, dir = 0)
+                FlWorld.FX_KILL -> v.splatter(x, y, ramp(n), (r + 3f) / 9f)
+                FlWorld.FX_BOSS -> {
+                    v.nova(x, y, PxVfx.VOID, r / 9f)
+                    for (j in 0 until 3) v.blast(x + (j - 1) * r * .6f, y + (j % 2) * 8f, PxVfx.HOT, r / 14f, delay = .15f + j * .18f)
+                }
+                FlWorld.FX_GUARD -> v.impact(x, y, if (n == 1) PxRamps.SILVER else PxRamps.ICE, .9f, dir = 0)
+                FlWorld.FX_CANCEL -> v.crit(x, y, PxVfx.GOLD, (r + 4f) / 14f, dir = 0, rays = false)
+                FlWorld.FX_HEAL -> v.heal(x, y, PxRamps.JADE, r * 2.2f, r * 2.4f)
+                FlWorld.FX_CURSE -> when (n) {
+                    FlWorld.FREEZE -> v.impact(x, y, PxRamps.ICE, 1.6f, dir = 0)
+                    FlWorld.SHRINK -> v.sigil(x, y, PxRamps.TEAL, .6f)
+                    FlWorld.WIDEN -> v.puff(x, y, PxRamps.STEEL, .8f)
+                    else -> v.puff(x, y, PxRamps.TAN, 1f)
+                }
+                FlWorld.FX_BREAK -> v.impact(x, y, ramp(n), .9f, dir = 0)
+                FlWorld.FX_CATCH -> when (n) {
+                    FlWorld.MULTI -> v.twinkle(x, y, PxVfx.GOLD, 1f)
+                    FlWorld.FIRE -> v.blast(x, y, PxVfx.HOT, .9f)
+                    else -> v.sigil(x, y, PxRamps.JADE, .8f)
+                }
+                FlWorld.FX_WAVE -> { v.firework(x - 70f, y, PxVfx.GOLD); v.firework(x + 70f, y + 20f, PxRamps.TEAL, delay = .3f) }
+                FlWorld.FX_LOST -> v.puff(x, y, PxRamps.STEEL, .6f)
+                FlWorld.FX_ARMOR -> v.impact(x, y, PxRamps.SILVER, r / 7f, dir = 0)
+            }
+        }
+        w.fxCount = 0
+    }
+
     fun draw(s: PxScreen, w: FlWorld, ox: Int, oy: Int, clock: Float, blend: Float = 1f, smooth: Boolean = false) {
         val tb = w.table
         if (bgFor !== tb) build(tb)
@@ -479,6 +527,8 @@ class FlPainter(private val font: PxFont) {
             }
             s.rect((fx + p.x).toInt(), (fy + p.y).toInt(), 2, 2, c)
         }
+        effects(w)
+        w.vfx.draw(s, ox, top)
         layerCount = 0
         for (i in 0..1) {
             val a = w.prevAngle[i] + (w.angle[i] - w.prevAngle[i]) * blend

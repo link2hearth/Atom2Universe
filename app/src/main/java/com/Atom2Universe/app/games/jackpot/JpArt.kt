@@ -2,8 +2,10 @@ package com.Atom2Universe.app.games.jackpot
 
 import com.Atom2Universe.app.games.pixel.PxFont
 import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxRamps
 import com.Atom2Universe.app.games.pixel.PxScreen
 import com.Atom2Universe.app.games.pixel.PxSprite
+import com.Atom2Universe.app.games.pixel.PxVfx
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -185,6 +187,45 @@ class JpPainter(private val font: PxFont, private val out: JpOut) {
     private var spinsN = -1; private var spinsS = ""
     private var scoreN = -1; private var scoreS = ""
     private var tickN = -1; private var tickS = ""
+    /** Les couleurs des feux d'artifice d'un gros gain ou d'un jackpot, l'un après l'autre. */
+    private val showRamps = arrayOf(PxVfx.GOLD, PxRamps.ARCANE, PxRamps.ICE, PxRamps.JADE, PxRamps.ROSE, PxRamps.TEAL)
+
+    /**
+     * Traduit les événements d'effets de la partie en effets dessinés en code, chacun dans ses couleurs : un clou doré
+     * scintille (une étoile d'or s'il donne deux ou trois tirages), chaque clou bonus a le sien, un bumper qui crache ses
+     * billes lance des confettis, une bille perdue part en fumée, une suite gagnante scintille de la couleur de son
+     * symbole, un gros gain tire trois feux d'artifice et un jackpot six, avec des confettis.
+     */
+    private fun effects(w: JpWorld) {
+        val v = w.vfx
+        for (k in 0 until w.fxCount) {
+            val x = w.fxX[k]; val y = w.fxY[k]; val n = w.fxN[k]
+            when (w.fxKind[k]) {
+                JpWorld.FX_GOLD -> when {
+                    n >= 3 -> { v.crit(x, y, PxVfx.GOLD, 1.1f, dir = 0, rays = false); v.twinkle(x, y, PxVfx.GOLD, .8f) }
+                    n == 2 -> v.crit(x, y, PxVfx.GOLD, .8f, dir = 0, rays = false)
+                    else -> v.twinkle(x, y, PxVfx.GOLD, .7f)
+                }
+                JpWorld.FX_BONUS -> when (n) {
+                    Jp.K_GREEN -> v.twinkle(x, y, PxRamps.JADE, .9f)
+                    Jp.K_BLUE -> v.impact(x, y, PxRamps.ICE, 1.3f, dir = 0)
+                    Jp.K_RED -> v.blast(x, y, PxVfx.HOT, .9f)
+                    Jp.K_VIOLET -> v.sigil(x, y, PxRamps.ARCANE, .7f)
+                    Jp.K_RAINBOW -> { v.confetti(x, y); v.twinkle(x, y, PxRamps.ARCANE, 1f) }
+                }
+                JpWorld.FX_BURST -> { v.impact(x, y, PxVfx.GOLD, 1.6f, dir = 0); v.confetti(x, y, .7f) }
+                JpWorld.FX_READY -> v.twinkle(x, y, PxVfx.GOLD, .6f)
+                JpWorld.FX_LOST -> v.puff(x, y, PxRamps.STEEL, .45f)
+                JpWorld.FX_LINE -> v.twinkle(x, y, PxVfx.tint(JpArt.symbolTint[n.coerceIn(0, JpArt.symbolTint.size - 1)]), .9f)
+                JpWorld.FX_BIG -> for (j in 0 until 3) v.firework(Jp.W * (j + 1) / 4f, y - 70f - (j % 2) * 30f, showRamps[j], 1f, j * .25f)
+                JpWorld.FX_JACKPOT -> {
+                    for (j in 0 until 6) v.firework(Jp.W * (j + 1) / 7f, y - 60f - (j % 3) * 35f, showRamps[j], 1.2f, j * .3f)
+                    v.confetti(Jp.W * .3f, y - 10f, 1.2f); v.confetti(Jp.W * .7f, y - 10f, 1.2f, .4f)
+                }
+            }
+        }
+        w.fxCount = 0
+    }
 
     private fun buildBg(w: JpWorld) {
         val t = PxScreen(Jp.W, w.h)
@@ -260,6 +301,8 @@ class JpPainter(private val font: PxFont, private val out: JpOut) {
         reels(s, w, ox, oy, clock)
         lamps(s, w, ox, oy, clock)
         if (w.bigWin) flames(s, w, ox, oy, clock)
+        effects(w)
+        w.vfx.draw(s, ox, oy)
         if (!w.demo) { controls(s, w, ox, oy, clock); hud(s, w, ox, oy, clock) }
         for (i in 0 until w.sparks.size) {
             val p = w.sparks[i]

@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.flipper
 
+import com.Atom2Universe.app.games.pixel.PxVfx
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -171,6 +172,22 @@ class FlWorld(
     var gainT = 0f; private set
     var wallHitT = 0f; private set
     val sparks = ArrayList<FlSpark>()
+
+    /**
+     * Les grands effets dessinés en code (games/pixel/PxVfx) : ils vivent ici, avec la partie, et ont leur propre hasard
+     * (celui de [rnd] sert aussi au jeu : rien n'y est tiré pour eux). Les règles ne connaissent pas les couleurs : elles
+     * posent des événements ([fxKind], voir les FX_), que le dessin traduit en effets.
+     */
+    val vfx = PxVfx(32)
+    val fxKind = IntArray(FX_MAX); val fxX = FloatArray(FX_MAX); val fxY = FloatArray(FX_MAX)
+    val fxN = IntArray(FX_MAX); val fxS = FloatArray(FX_MAX)
+    var fxCount = 0
+
+    /** Un événement d'effet en ([x], [y]) ; [n] : une couleur d'étincelle, un sort ou un bonus ; [size] : un rayon. */
+    private fun effect(kind: Int, x: Float, y: Float, n: Int = 0, size: Float = 0f) {
+        if (fxCount == FX_MAX) return
+        fxKind[fxCount] = kind; fxX[fxCount] = x; fxY[fxCount] = y; fxN[fxCount] = n; fxS[fxCount] = size; fxCount++
+    }
     private var tickCool = 0f
 
     // ── Mesures ──
@@ -222,6 +239,7 @@ class FlWorld(
         if (wallT > 0f) wallT -= dt
         shake = max(0f, shake - dt * 14f)
         effects(dt)
+        vfx.update(dt)
         for (i in balls.indices) { val b = balls[i]; b.px = b.x; b.py = b.y; b.proll = b.roll }
         if (over) return
 
@@ -244,6 +262,7 @@ class FlWorld(
             if (b.y > th + 16f) {
                 balls.removeAt(i)
                 lost++; lostX = b.x
+                effect(FX_LOST, b.x, th - 3f)
                 // Tant qu'il reste une bille en jeu, en perdre une ne coûte rien.
                 if (balls.isEmpty()) { drains++; serveT = .9f; loseLife() } else out.sfx(FlSfx.WALL)
             } else {
@@ -323,6 +342,8 @@ class FlWorld(
         shake = max(shake, 3f)
         if (spell == DIG) { val hs = table.holes[side]; burst((hs.x0 + hs.x1) / 2f, (hs.y0 + hs.y1) / 2f, 12, 6) }
         else for (k in 0..3) { val along = len[side] * (.15f + k * .25f); burst(pivX(side) + ca[side] * along, pivY(side) + sa[side] * along, 3, SPELL_SPARK[spell]) }
+        if (spell == DIG) { val hs = table.holes[side]; effect(FX_CURSE, (hs.x0 + hs.x1) / 2f, (hs.y0 + hs.y1) / 2f, spell) }
+        else effect(FX_CURSE, pivX(side) + ca[side] * len[side] * .5f, pivY(side) + sa[side] * len[side] * .5f, spell)
         out.sfx(FlSfx.LOCK)
     }
 
@@ -456,6 +477,7 @@ class FlWorld(
             f.pulse = .5f; f.tx = g.x; f.ty = g.y
             f.wait = 7f
             burst(g.x, g.y, 6, 4)
+            effect(FX_HEAL, g.x, g.y + g.r, size = g.r)
             out.sfx(FlSfx.SAVE)
             return
         }
@@ -509,6 +531,7 @@ class FlWorld(
                 if (dx * dx + dy * dy < (Fl.R + 7f) * (Fl.R + 7f)) {
                     gone = true
                     add(5); burst(q.x, q.y, 6, SPELL_SPARK[q.spell])
+                    effect(FX_BREAK, q.x, q.y, SPELL_SPARK[q.spell])
                     out.sfx(FlSfx.LANE)
                     break
                 }
@@ -556,6 +579,7 @@ class FlWorld(
         caught++
         add(20)
         burst(q.x, q.y - 6f, 12, 1)
+        effect(FX_CATCH, q.x, q.y - 10f, q.bonus)
         shake = max(shake, 3f)
         when (q.bonus) {
             // Deux billes de plus jaillissent du batteur.
@@ -585,6 +609,7 @@ class FlWorld(
         nextT = 1.2f
         for (k in bolts.indices) burst(bolts[k].x, bolts[k].y, 4, 3)
         bolts.clear()
+        effect(FX_WAVE, Fl.W / 2f, th * .3f)
         out.sfx(FlSfx.DONE)
         // Toutes les deux vagues, une vie de plus.
         if (wave % 2 == 0 && lives < Fl.MAX_LIVES) { lives++; gainT = 1f; out.sfx(FlSfx.EXTRA) }
@@ -660,7 +685,7 @@ class FlWorld(
             if (f.burnT > 0f) return
             f.burnT = .3f
             f.shield = false
-            if (f.charge > 0f) { f.charge = 0f; f.wait = 3f + rnd.nextFloat() * 2f }
+            if (f.charge > 0f) { f.charge = 0f; f.wait = 3f + rnd.nextFloat() * 2f; effect(FX_CANCEL, f.x, f.y, size = f.r) }
             wound(f, nx, ny)
             return
         }
@@ -672,12 +697,13 @@ class FlWorld(
         if (away < Fl.FOE_KICK) { b.vx += (Fl.FOE_KICK - away) * nx; b.vy += (Fl.FOE_KICK - away) * ny }
         shake = max(shake, 1.5f)
         // Touché pendant qu'il charge, un lanceur perd son sort.
-        if (f.charge > 0f) { f.charge = 0f; f.wait = 3f + rnd.nextFloat() * 2f }
+        if (f.charge > 0f) { f.charge = 0f; f.wait = 3f + rnd.nextFloat() * 2f; effect(FX_CANCEL, f.x, f.y, size = f.r) }
         if (armored || f.shield) {
             // Le blindage du boss tient tant que ses orbes vivent ; une bulle saute au premier coup.
             f.shield = false
             f.hitT = .06f
             burst(f.x - nx * f.r, f.y - ny * f.r, 5, 3)
+            effect(FX_GUARD, f.x + nx * f.r, f.y + ny * f.r, if (armored) 1 else 0)
             out.sfx(if (armored) FlSfx.SLING else FlSfx.LANE)
             return
         }
@@ -689,6 +715,7 @@ class FlWorld(
         f.hitT = .12f
         if (f.hp > 0) {
             burst(f.x - nx * f.r, f.y - ny * f.r, 4, 0)
+            effect(FX_HIT, f.x + nx * f.r, f.y + ny * f.r)
             out.sfx(FlSfx.BUMP)
             return
         }
@@ -704,9 +731,22 @@ class FlWorld(
             else -> 4
         })
         if (large) shake = max(shake, 3.5f)
+        // Il éclate dans la couleur de ses étincelles ; le boss part en nova.
+        effect(if (f.kind == FlFoe.BOSS) FX_BOSS else FX_KILL, f.x, f.y, when (f.kind) {
+            FlFoe.BIG -> 5
+            FlFoe.FREEZER, FlFoe.GUARD, FlFoe.HEALER -> 3
+            FlFoe.CARRIER, FlFoe.ORB, FlFoe.WIDENER -> 0
+            FlFoe.BOSS -> 2
+            FlFoe.DIGGER -> 6
+            else -> 4
+        }, f.r)
         when (f.kind) {
             FlFoe.CARRIER -> { drop(f.x, f.y, f.bonus); out.sfx(FlSfx.EJECT) }
-            FlFoe.ORB -> { orbs--; out.sfx(if (orbs <= 0) FlSfx.SUPER else FlSfx.BANK) }
+            FlFoe.ORB -> {
+                orbs--; out.sfx(if (orbs <= 0) FlSfx.SUPER else FlSfx.BANK)
+                // Le dernier orbe tombé, le blindage du boss vole en éclats.
+                if (orbs <= 0) for (k in foes.indices) { val g = foes[k]; if (g.kind == FlFoe.BOSS && g.hp > 0) effect(FX_ARMOR, g.x, g.y, size = g.r) }
+            }
             FlFoe.BOSS -> {
                 // Le boss tombé, son escorte tombe avec lui ; il laisse un bonus et une vie.
                 for (k in foes.indices) { val g = foes[k]; if (g.hp > 0) { g.hp = 0; add(FlFoe.PTS[g.kind]); burst(g.x, g.y, 8, 0) } }
@@ -765,6 +805,27 @@ class FlWorld(
     companion object {
         const val BOLT_V = 150f
         const val DROP_V = 95f
+
+        /**
+         * Les événements d'effets que le dessin traduit : un coup qui blesse, un ennemi abattu ([fxN] : la couleur de
+         * ses étincelles, [fxS] : son rayon), le boss abattu, une bulle ou un blindage qui encaisse ([fxN] : 1 pour le
+         * blindage), un sort coupé, un soin ([fxS] : le rayon du soigné), un sort qui frappe ([fxN] : le sort), un trait
+         * détruit ([fxN] : sa couleur), un bonus rattrapé ([fxN] : le bonus), une vague finie, une bille perdue, le
+         * blindage du boss qui tombe.
+         */
+        const val FX_HIT = 0
+        const val FX_KILL = 1
+        const val FX_BOSS = 2
+        const val FX_GUARD = 3
+        const val FX_CANCEL = 4
+        const val FX_HEAL = 5
+        const val FX_CURSE = 6
+        const val FX_BREAK = 7
+        const val FX_CATCH = 8
+        const val FX_WAVE = 9
+        const val FX_LOST = 10
+        const val FX_ARMOR = 11
+        const val FX_MAX = 32
         private val COS_REST = cos(Fl.FLIP_REST)
         private val SIN_REST = sin(Fl.FLIP_REST)
 
