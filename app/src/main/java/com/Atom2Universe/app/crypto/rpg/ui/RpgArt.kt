@@ -258,11 +258,13 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
             val plain = cast(c.name, c.flip, k, recolor, c.touch)
             fun get(name: String): PxAnim = cast(name, c.flip, k, recolor)
             // Celui qui a un coup et une mort dessinés les joue, comme les zombies ; son dessin de base reste sa marche.
-            val attack = c.attack?.let { get(it) }
-            val death = c.death?.let { get(it) }
-            val acts = if (attack == null || death == null) null else
-                Acts(null, c.walk?.let { get(it) } ?: plain, null, arrayOf(attack), floatArrayOf((c.hit + .5f) / attack.frames.size), arrayOf(death), c.fps)
-            FoeLook(c.idle?.let { get(it) } ?: plain, c.lift, c.fps, 1, acts).also { foes[key] = it }
+            val m = MOVES[c.name]
+            val acts = if (m == null) null else {
+                val attacks = Array(m.hits.size) { get(c.name + if (it == 0) "_attack" else "_attack2") }
+                Acts(null, if (m.walk) get(c.name + "_walk") else plain, if (m.run) get(c.name + "_run") else null,
+                    attacks, FloatArray(attacks.size) { (m.hits[it] + .5f) / attacks[it].frames.size }, arrayOf(get(c.name + "_death")), c.fps)
+            }
+            FoeLook(if (m != null && m.idle) get(c.name + "_idle") else plain, c.lift, c.fps, 1, acts).also { foes[key] = it }
         }
     }
 
@@ -1109,14 +1111,15 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
      * quelques pixels (elle reçoit le dessin repeint et le même dans les couleurs du fichier, et rend le dessin retouché).
      */
     class Cast(val name: String, val flip: Boolean = false, val lift: Int = 0, val fps: Float = 6f,
-               val tint: ((Int) -> Int)? = null, val touch: ((PxAnim, PxAnim) -> PxAnim)? = null,
-               /**
-                * Ses autres dessins (`pack_monstres.txt`, tools/rpg/convertir_monstres.py) : son repos au combat et sa
-                * marche quand ce n'est pas [name], son coup (il porte à l'image [hit]) et sa mort. Sans coup ni mort,
-                * il ne joue que [name].
-                */
-               val idle: String? = null, val walk: String? = null, val attack: String? = null, val hit: Int = 0,
-               val death: String? = null)
+               val tint: ((Int) -> Int)? = null, val touch: ((PxAnim, PxAnim) -> PxAnim)? = null)
+
+    /**
+     * Ce qu'un monstre des mondes a en plus de son dessin de base `<nom>` (`pack_monstres.txt`, fait par
+     * tools/rpg/convertir_monstres.py) : toujours `<nom>_attack` et `<nom>_death` ; [hits] : l'image où porte chacun
+     * de ses coups (deux : il a aussi `<nom>_attack2`) ; [idle], [walk], [run] : il a aussi `<nom>_idle` (son repos
+     * au combat), `_walk`, `_run`. Sans cela son dessin de base sert de repos et de marche.
+     */
+    class Moves(vararg val hits: Int, val idle: Boolean = false, val walk: Boolean = false, val run: Boolean = false)
 
     /** Un compagnon : ses trois dessins du pack ([idle] = [run] : il n'a que sa marche). */
     class AllyCast(val idle: String, val run: String, val act: String, val flip: Boolean = false, val idleFps: Float = 6f, val rest: Int = 0)
@@ -1244,6 +1247,18 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         class ZombieCast(val name: String, val attacks: Array<String>, val hits: IntArray, val deaths: Array<String>,
                          val run: Boolean = false, val idle2: Boolean = false, val idle: Boolean = true)
 
+        /** Les monstres des mondes, par le nom de leur dessin de base. Un bond fabriqué porte à sa quatrième image. */
+        private val MOVES = mapOf(
+            "snake" to Moves(3, idle = true), "bird" to Moves(3), "froggy" to Moves(1), "shroom" to Moves(4),
+            "lancer" to Moves(3, walk = true), "toad" to Moves(2, walk = true),
+            "wolf" to Moves(3), "crow" to Moves(3), "merman" to Moves(3, walk = true), "treant" to Moves(3, walk = true),
+            "ogre" to Moves(4, walk = true),
+            "reaper" to Moves(3), "wisp" to Moves(3), "ghost" to Moves(2, walk = true),
+            "lizard" to Moves(3, idle = true, run = true), "skull" to Moves(3), "jumper" to Moves(3, walk = true),
+            "bug" to Moves(3, idle = true), "mummy" to Moves(3, walk = true), "beast" to Moves(2, walk = true),
+            "bird_white" to Moves(3), "ogre_bare" to Moves(3, walk = true), "nightmare" to Moves(3, walk = true),
+            "hound" to Moves(3, idle = true, run = true), "imp" to Moves(3), "dragon" to Moves(4, 5, walk = true))
+
         private val ONE = arrayOf("attack")
         private val TWO = arrayOf("attack", "attack2")
         private val BURN = arrayOf("burn")
@@ -1329,12 +1344,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
 
         /** Les mondes, dans l'ordre de RpgWorld : Prairie, Forêt, Grotte, Désert, Glace, Volcan. */
         val WORLDS = arrayOf(
-            WorldLook(arrayOf(Cast("snake", flip = true, idle = "snake_idle", attack = "snake_attack", hit = 3, death = "snake_death"),
-                Cast("bird", flip = true, lift = 30, fps = 10f, tint = BIRD_WINGS, touch = BIRD_SHADE, attack = "bird_attack", hit = 3, death = "bird_death"),
-                Cast("froggy", fps = 9f, attack = "froggy_attack", hit = 1, death = "froggy_death"),
-                Cast("shroom", flip = true, fps = 8f, attack = "shroom_attack", hit = 4, death = "shroom_death"),
-                Cast("lancer", fps = 5f, walk = "lancer_walk", attack = "lancer_attack", hit = 3, death = "lancer_death"),
-                Cast("toad", flip = true, fps = 5f, walk = "toad_walk", attack = "toad_attack", hit = 2, death = "toad_death")),
+            WorldLook(arrayOf(Cast("snake", flip = true), Cast("bird", flip = true, lift = 30, fps = 10f, tint = BIRD_WINGS, touch = BIRD_SHADE), Cast("froggy", fps = 9f),
+                Cast("shroom", flip = true, fps = 8f), Cast("lancer", fps = 5f), Cast("toad", flip = true, fps = 5f)),
                 arrayOf(Layer("w0_back", .04f), Layer("w0_forest", .18f), Layer("w0_grass", 1f)),
                 // Du plus loin au plus près : un village à la place de la forêt du fond, de loin en loin (il défile avec elle) ; un hameau (chaumière,
                 // maison à étage, cabane : `tools/rpg/dessiner_village.py`) et son feu de camp, plus loin que les arbres ;
