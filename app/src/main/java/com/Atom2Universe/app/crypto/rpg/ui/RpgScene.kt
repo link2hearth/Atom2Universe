@@ -357,7 +357,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             RpgEvents.FOE_HIT -> text(format.short(e.value[i]), standX(e.flag[i]).toFloat(), ground - 56f, PxPal.FLAME)
             RpgEvents.KILL -> {
                 text("+" + format.short(e.value[i]), foeMid, foeTop + 2f, PxPal.YELLOW, 1, 1f)
-                burst(art.anim(if (foeNow().boss) "fx_boom" else "fx_death"), foeMid.toInt(), foeHeart, .55f)
+                // Un zombie a sa propre mort, dessinée : pas de nuage par-dessus.
+                if (fl.acts == null) burst(art.anim(if (foeNow().boss) "fx_boom" else "fx_death"), foeMid.toInt(), foeHeart, .55f)
             }
             RpgEvents.LOOT -> {
                 val item = engine.state.bag.lastOrNull()
@@ -466,6 +467,46 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         }
     }
 
+    /**
+     * Un zombie : il arrive en marchant (en courant d'abord, pour qui court), attend au repos, lance son coup assez tôt
+     * pour qu'il porte à l'instant où le moteur frappe, et joue sa mort en entier. Comme [mimicPose], [poseAt] dit où
+     * en est une animation jouée une fois, et [poseFps] la cadence d'une animation en boucle.
+     */
+    private fun undeadPose(fl: RpgArt.FoeLook, acts: RpgArt.Acts, phase: RpgEngine.Phase): PxAnim {
+        poseAt = -1f; poseFps = fl.fps
+        when (phase) {
+            RpgEngine.Phase.WALK -> {
+                poseFps = acts.walkFps
+                val run = acts.run
+                return if (run != null && engine.phaseTime < engine.walkTime() * WALK_CRUISE) { poseFps = RUN_FPS; run } else acts.walk
+            }
+            RpgEngine.Phase.WIN -> {
+                poseAt = engine.phaseTime / engine.winTime()
+                return acts.deaths[(engine.state.kills % acts.deaths.size).toInt()]
+            }
+            else -> {
+                val span = minOf(ATTACK_TIME, engine.foe.interval * .8f)
+                // Le coup qui vient vise l'autre héros : c'est lui qui choisit le dessin, avant comme après l'impact.
+                val next = (1 - engine.foeTarget) % acts.attacks.size
+                val last = engine.foeTarget % acts.attacks.size
+                val lead = span * acts.hits[next]
+                if (phase == RpgEngine.Phase.FIGHT && engine.foeCooldown <= lead) {
+                    poseAt = (lead - engine.foeCooldown) / span
+                    return acts.attacks[next]
+                }
+                if (engine.sinceFoeStrike < span * (1f - acts.hits[last])) {
+                    poseAt = acts.hits[last] + engine.sinceFoeStrike / span
+                    return acts.attacks[last]
+                }
+                // De temps en temps, son second repos.
+                val other = acts.idle2
+                return if (other != null && (time / IDLE_TURN).toInt() % 3 == 2) other else fl.anim
+            }
+        }
+    }
+
+    private var poseFps = 0f
+
     /** Le bord gauche du monstre au combat. */
     private fun fightX(): Int = heroX + 24
 
@@ -488,6 +529,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // Le monstre.
         val fl = foeLook()
         val anim = fl.anim
+        val acts = if (engine.mimic) null else fl.acts
         // Un monstre dessiné plus fin que la bande a sa couche ; ce qui passe devant lui va alors sur une troisième.
         // Une pierre runique qui vole se pose aussi sur la couche fine.
         val fineFoe = fl.fine > 1
@@ -512,11 +554,16 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 left += walkTotal() * (1f - walkShare(k))
             }
             RpgEngine.Phase.FIGHT, RpgEngine.Phase.DOWN -> {
-                if (engine.sinceFoeStrike < .12f) left -= 4f
+                // Un zombie a son propre coup, dessiné : pas de bond en plus.
+                if (engine.sinceFoeStrike < .12f && acts == null) left -= 4f
                 if (engine.sinceHeroStrike < .07f) { flash = PxPal.WHITE; left += 2f }
             }
-            // Vaincu : il blanchit un instant, puis le nuage de l'effet prend sa place.
-            RpgEngine.Phase.WIN -> if (engine.mimic) {} else if (engine.phaseTime < RpgEngine.WIN_TIME * .3f) flash = PxPal.WHITE else visible = false
+            // Vaincu : il blanchit un instant, puis le nuage de l'effet prend sa place. Un zombie joue sa mort ;
+            // ce qu'il en reste à terre clignote avant de disparaître.
+            RpgEngine.Phase.WIN -> if (engine.mimic) {} else if (acts != null) {
+                if (engine.phaseTime < .08f) flash = PxPal.WHITE
+                else if (engine.phaseTime > engine.winTime() - .2f && (time * 30f).toInt() and 1 == 0) visible = false
+            } else if (engine.phaseTime < RpgEngine.WIN_TIME * .3f) flash = PxPal.WHITE else visible = false
         }
         // Un monstre qui vole ondule.
         val flying = fl.lift >= FLY
@@ -525,8 +572,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             val x = left.roundToInt()
             if (!flying) s.shade(x + 2, ground + 1, fl.restW - 4, 2, PxPal.MAROON, 2)
             // Le mimic change d'allure selon ce qu'il fait ; les autres n'ont que la leur.
-            val pose = if (engine.mimic) mimicPose(phase) else anim
-            val sp = if (engine.mimic && poseAt >= 0f) pose.once(poseAt) else pose.at(time, fl.fps)
+            // Un zombie aussi : marche, repos, coup, mort.
+            val pose = if (engine.mimic) mimicPose(phase) else if (acts != null) undeadPose(fl, acts, phase) else anim
+            val sp = if ((engine.mimic || acts != null) && poseAt >= 0f) pose.once(poseAt)
+                else pose.at(time, if (acts != null) poseFps else fl.fps)
             // Un monstre fin se pose sur sa couche, les autres sur la bande ; son aura, s'il en a une, juste derrière
             // lui : une flamme qui l'enveloppe et le dépasse, à la couleur de ce qu'il laisse.
             val k = if (fineFoe) fl.fine else 1
@@ -980,6 +1029,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val CHEST_TALL = 36
         /** Durée de la morsure ou du coup de langue du mimic, en secondes. */
         private const val BITE_TIME = .7f
+        /** Un zombie : la durée de son coup (au plus), la cadence de sa course, et tous les combien de secondes son repos peut changer. */
+        private const val ATTACK_TIME = .85f
+        private const val RUN_FPS = 14f
+        private const val IDLE_TURN = 2.5f
     }
 }
 

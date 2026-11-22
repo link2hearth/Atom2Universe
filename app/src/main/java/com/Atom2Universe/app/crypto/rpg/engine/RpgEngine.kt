@@ -111,7 +111,9 @@ class RpgEngine(val state: RpgState) {
         private set
     private var keptAura = 0
     private val strikeCooldown = FloatArray(2)
-    private var foeCooldown = 0f
+    /** Secondes avant le prochain coup du monstre : son animation d'attaque commence avant que le coup porte. */
+    var foeCooldown = 0f
+        private set
     private var tapCooldown = 0f
     /** Secondes depuis le dernier coup porté par chaque héros, par le monstre : pour les animations. */
     val sinceStrike = FloatArray(2) { 9f }
@@ -193,7 +195,7 @@ class RpgEngine(val state: RpgState) {
                 if (phaseTime >= walkTime()) spawn()
             }
             Phase.FIGHT -> fight(dt)
-            Phase.WIN -> if (mimic) { if (phaseTime >= MIMIC_OUT) leave() } else if (phaseTime >= WIN_TIME) {
+            Phase.WIN -> if (mimic) { if (phaseTime >= MIMIC_OUT) leave() } else if (phaseTime >= winTime()) {
                 advance()
                 // Le prochain arrive peut-être avec une aura : jamais un boss.
                 aura = if (state.wave >= RpgRules.WAVES) 0 else RpgRules.rollAura(state)
@@ -274,6 +276,9 @@ class RpgEngine(val state: RpgState) {
     }
 
     /** Secondes de marche entre deux monstres : moins avec le pouvoir [RpgPower.HASTE]. */
+    /** Le temps laissé au monstre vaincu avant le suivant : un zombie a une vraie mort à jouer, plus longue. */
+    fun winTime(): Float = if (state.zombie) ZOMBIE_OUT else WIN_TIME
+
     fun walkTime(): Float = (RpgRules.WALK_TIME / (1.0 + stats.power(RpgPower.HASTE))).toFloat()
 
     /** Un pouvoir qui se compte en pièces ou en minerais : chaque tranche de 100 % en donne un à coup sûr, le reste est une chance. */
@@ -1147,6 +1152,7 @@ class RpgEngine(val state: RpgState) {
         /** Délai avant le premier coup d'un combat, courte pause après une victoire, temps à terre. */
         const val FIRST_STRIKE = 0.3f
         const val WIN_TIME = 0.45f
+        const val ZOMBIE_OUT = 1.1f
         const val DOWN_TIME = 1.6f
         /** Le mimic : le temps qu'il met à se montrer avant le premier coup, puis à tomber ou à se refermer. */
         const val MIMIC_INTRO = 1.1f

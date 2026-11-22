@@ -42,7 +42,10 @@ object RpgGame {
     fun art(context: Context): RpgArt = art ?: run {
         fun read(names: List<String>) = names.joinToString("\n\n") { name ->
             context.assets.open("rpg/$name.txt").bufferedReader().use { it.readText() } }
-        RpgArt(read(RpgArt.SHEETS), read(RpgArt.PACKS), MainClickerPreferences.isRpgRetro(context)).also { art = it }
+        val app = context.applicationContext
+        RpgArt(read(RpgArt.SHEETS), read(RpgArt.PACKS), MainClickerPreferences.isRpgRetro(context)) {
+            app.assets.open("rpg/${RpgArt.ZOMBIE_PACK}.txt").bufferedReader().use { it.readText() }
+        }.also { art = it }
     }
 
     /** Le réglage des couleurs a changé : les dessins seront relus à la prochaine demande. */

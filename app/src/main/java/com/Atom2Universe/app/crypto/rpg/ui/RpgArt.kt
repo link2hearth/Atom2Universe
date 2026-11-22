@@ -22,9 +22,16 @@ import com.Atom2Universe.app.games.pixel.PxSprite
  * pièces d'équipement du « basic asset pack » (`pack_items.txt`). Dans le pack rien n'est retourné ni repeint :
  * c'est ici que chaque rôle reçoit son sens (l'équipe regarde à droite, les monstres à gauche) et ses couleurs.
  */
-class RpgArt(source: String, packSource: String, retro: Boolean = false) {
+class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieSource: (() -> String)? = null) {
     val sheet = PxSheet(source)
     val pack = PxPack(packSource).also { if (retro) it.filter = PxColor::retro }
+    /**
+     * Les zombies (`pack_zombies.txt`, toutes leurs animations) : une grosse planche, lue seulement au premier étage
+     * de zombies ou à l'ouverture de leur page du bestiaire. Sans [zombieSource], ils sont cherchés dans [pack].
+     */
+    private val undeadPack: PxPack by lazy {
+        zombieSource?.let { read -> PxPack(read()).also { if (retro) it.filter = PxColor::retro } } ?: pack
+    }
     private val icons = HashMap<String, PxSprite>()
     private val foes = arrayOfNulls<FoeLook>(RpgWorld.ALL.size * 8 * 16)
     /** Les images de la planche déjà agrandies, par échelle puis par nom : les demander à chaque image ne fabrique rien. */
@@ -141,24 +148,51 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     }
 
     /** Un monstre à l'écran : son animation (il regarde à gauche), la hauteur où il vole, sa cadence. */
-    class FoeLook(val anim: PxAnim, val lift: Int, val fps: Float, val fine: Int = 1) {
+    class FoeLook(val anim: PxAnim, val lift: Int, val fps: Float, val fine: Int = 1, val acts: Acts? = null) {
         /** Sa taille au repos, en pixels de la bande ([fine] > 1 : son dessin est [fine] fois plus fin qu'elle). */
         val restW: Int get() = anim.restW / fine
         val restH: Int get() = anim.restH / fine
     }
 
     /**
+     * Tout ce que sait faire un monstre qui a plus d'une animation (les zombies) : son repos ([FoeLook.anim], parfois
+     * un second, [idle2]), sa marche et sa course d'arrivée, ses coups (ils alternent ; [hits] : la part de chacun
+     * où le coup porte) et ses morts (elles alternent aussi). Toutes regardent à gauche et partagent le même point des pieds.
+     */
+    class Acts(val idle2: PxAnim?, val walk: PxAnim, val run: PxAnim?, val attacks: Array<PxAnim>, val hits: FloatArray,
+               val deaths: Array<PxAnim>, val walkFps: Float)
+
+    /**
      * Le zombie de la vague [wave] d'un étage de zombies : neuf zombies différents, qui changent d'un étage à
      * l'autre, puis leur chef au marteau. Leurs dessins sont deux fois plus fins que la bande ([ZOMBIE_FINE]).
+     * Il vient avec toutes ses animations ; seules celles du zombie en cours sont gardées décodées.
      */
-    fun zombie(foe: RpgFoe, floor: Int, wave: Int): FoeLook =
-        undeadLook(if (foe.boss) RpgRules.ZOMBIE_KINDS else RpgRules.zombieKind(floor, wave))
+    fun zombie(foe: RpgFoe, floor: Int, wave: Int): FoeLook {
+        val kind = if (foe.boss) RpgRules.ZOMBIE_KINDS else RpgRules.zombieKind(floor, wave)
+        acting?.let { if (actingKind == kind) return it }
+        val z = undeadCast(kind)
+        fun get(name: String): PxAnim = undeadPack.fresh("z_${z.name}_$name", null).flipped()
+        val walk = get("walk")
+        val attacks = Array(z.attacks.size) { get(z.attacks[it]) }
+        val acts = Acts(if (z.idle2) get("idle2") else null, walk, if (z.run) get("run") else null,
+            attacks, FloatArray(attacks.size) { (z.hits[it] + .5f) / attacks[it].frames.size },
+            Array(z.deaths.size) { get(z.deaths[it]) }, if (kind >= ZOMBIES.size) 6f else 9f)
+        return FoeLook(undeadLook(kind).anim, 0, ZOMBIE_IDLE_FPS, ZOMBIE_FINE, acts).also { acting = it; actingKind = kind }
+    }
 
-    /** Le zombie de la sorte [kind] ; au-delà de la dernière : leur chef. */
+    private var acting: FoeLook? = null
+    private var actingKind = -1
+
+    private fun undeadCast(kind: Int): ZombieCast = if (kind >= ZOMBIES.size) ZOMBIE_CHIEF else ZOMBIES[kind]
+
+    /** Le zombie de la sorte [kind] au repos, pour le bestiaire ; au-delà de la dernière : leur chef. */
     private fun undeadLook(kind: Int): FoeLook {
-        val chief = kind >= ZOMBIES.size
-        val name = if (chief) ZOMBIE_CHIEF else ZOMBIES[kind]
-        return undead.getOrPut(name) { FoeLook(cast(name, true), 0, if (chief) 6f else 9f, ZOMBIE_FINE) }
+        val z = undeadCast(kind)
+        return undead.getOrPut(z.name) {
+            // Le chien n'a pas de repos dans le pack : il se tient debout et respire, d'après une image de sa marche.
+            val idle = if (z.idle) undeadPack.fresh("z_${z.name}_idle", null).flipped() else breathing(undeadPack.fresh("z_${z.name}_walk", null).flipped(), 0)
+            FoeLook(idle, 0, ZOMBIE_IDLE_FPS, ZOMBIE_FINE)
+        }
     }
 
     private val auras = HashMap<Int, PxAnim>()
@@ -1102,6 +1136,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     companion object {
         /** La planche d'icônes dessinée à la main et celles des packs, dans `assets/rpg/` : chaque groupe se lit comme une seule. */
         val SHEETS = listOf("sprites")
+        /** La planche des zombies, lue à part et seulement au besoin. */
+        const val ZOMBIE_PACK = "pack_zombies"
         val PACKS = listOf("pack_sprites", "pack_decor", "pack_items", "pack_academie", "pack_zones", "pack_heroine", "pack_zones_heroine", "pack_village", "pack_aura", "pack_mimic", "pack_rune", "pack_element",
             "pack_freeknight", "pack_zones_freeknight")
 
@@ -1191,11 +1227,40 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         const val EMBERS = 2
         const val MIST = 3
 
-        /** Les zombies d'un étage de zombies, du plus petit au plus gros, et leur chef. Leurs dessins (`pack_academie.txt`) sont [ZOMBIE_FINE] fois plus fins que la bande. */
-        private val ZOMBIES = arrayOf("z_mouse", "z_dog", "z_grey", "z_spider", "z_mushroom", "z_purple", "z_warrior", "z_redhair",
-            "z_hooded", "z_twohead", "z_belly", "z_big", "z_fat")
-        private const val ZOMBIE_CHIEF = "z_hammer"
+        /**
+         * Un zombie de `pack_zombies.txt` (dessins `z_<name>_<animation>`, faits par tools/rpg/convertir_zombies.py) :
+         * ses coups et, pour chacun, l'image où il porte ; ses morts ; s'il a une course, un second repos, un repos.
+         * Le pack a aussi `z_belly_turn` et `z_belly_human` (l'homme qui devient zombie), que rien ne joue encore.
+         */
+        class ZombieCast(val name: String, val attacks: Array<String>, val hits: IntArray, val deaths: Array<String>,
+                         val run: Boolean = false, val idle2: Boolean = false, val idle: Boolean = true)
+
+        private val ONE = arrayOf("attack")
+        private val TWO = arrayOf("attack", "attack2")
+        private val BURN = arrayOf("burn")
+        private val FALL = arrayOf("death")
+        private val BOTH = arrayOf("death", "burn")
+
+        /** Les zombies d'un étage de zombies, du plus petit au plus gros, et leur chef. Leurs dessins sont [ZOMBIE_FINE] fois plus fins que la bande. */
+        private val ZOMBIES = arrayOf(
+            ZombieCast("mouse", ONE, intArrayOf(5), FALL),
+            ZombieCast("dog", ONE, intArrayOf(4), BOTH, run = true, idle = false),
+            ZombieCast("grey", ONE, intArrayOf(5), BOTH),
+            ZombieCast("spider", ONE, intArrayOf(3), BURN),
+            // Il crache ; sa seconde mort est l'explosion de ses champignons.
+            ZombieCast("mushroom", ONE, intArrayOf(8), arrayOf("burn", "boom")),
+            ZombieCast("purple", ONE, intArrayOf(3), BURN),
+            ZombieCast("warrior", ONE, intArrayOf(7), FALL),
+            // Un coup de griffe, puis un sort.
+            ZombieCast("redhair", arrayOf("attack", "cast"), intArrayOf(5, 5), FALL),
+            ZombieCast("hooded", ONE, intArrayOf(4), BURN),
+            ZombieCast("twohead", TWO, intArrayOf(8, 4), BURN, idle2 = true),
+            ZombieCast("belly", ONE, intArrayOf(8), BOTH),
+            ZombieCast("big", TWO, intArrayOf(5, 4), BURN),
+            ZombieCast("fat", ONE, intArrayOf(6), BURN))
+        private val ZOMBIE_CHIEF = ZombieCast("hammer", ONE, intArrayOf(5), FALL)
         const val ZOMBIE_FINE = 2
+        private const val ZOMBIE_IDLE_FPS = 7f
 
         private fun shift(h: Float = 0f, s: Float = 1f, v: Float = 1f): (Int) -> Int =
             { color -> PxColor.hsv(color) { it[0] += h; it[1] *= s; it[2] *= v } }

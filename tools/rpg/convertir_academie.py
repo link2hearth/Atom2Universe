@@ -27,21 +27,8 @@ FINE = 2
 
 # nom, fichier dans le dossier Academie, hauteur voulue du personnage au repos (en lignes de la bande),
 # et (colonnes, lignes) quand la grille ne se devine pas (un dessin qui touche le bord de sa case)
+# Les zombies ne sont plus ici : toutes leurs animations sont faites par convertir_zombies.py (pack_zombies.txt).
 FOES = [
-    ("z_grey", "zombie classique gris/Zombie Walk (1).png", 44),
-    ("z_mushroom", "mushroom zombie/mushroom zombie walk.png", 46),
-    ("z_spider", "spider zombie/Spider zombie Walk.png", 34),
-    ("z_purple", "purple zombie/zombie walk (2).png", 46),
-    ("z_hooded", "hooded scythe zombie/zombie walk (3).png", 46),
-    ("z_mouse", "zombie mouse/zombie mouse walk.png", 18),
-    ("z_dog", "zombie dog/Zombie dog walk.png", 30),
-    ("z_twohead", "2 head zombie/2 head zombie walk.png", 52),
-    ("z_big", "big zombie (brute sombre)/Big Zombie walk.png", 60),
-    ("z_fat", "fat green zombie/zombie walk.png", 62),
-    ("z_belly", "Pixel Art 2D big belly zombie 128x128/big belly zombie Walk.png", 56),
-    ("z_warrior", "Zombie Warrior/Zombie Warrior Walk Animation.png", 44),
-    ("z_redhair", "red hair zombie/red hair zombie cast.png", 46),
-    ("z_hammer", "Zombie hammer boss/Zombie hammer boss_walk.png", 66),
     ("mech_poison", "snake boss/Snake boss walk.png", 50),
     ("mech_ice", "ice mech/the ice mech walk.png", 50, (3, 3)),
     ("mech_magma", "magma boss/magma boss walk.png", 50, (3, 3)),
@@ -154,7 +141,7 @@ def whiten_ribbons(frames):
     return out
 
 
-FIXES = {"z_redhair": whiten_ribbons}
+FIXES = {}  # whiten_ribbons sert à convertir_zombies.py
 
 
 def palette_of(frames, n):
