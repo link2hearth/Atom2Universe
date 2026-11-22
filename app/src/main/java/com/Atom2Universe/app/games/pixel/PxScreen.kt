@@ -52,24 +52,27 @@ class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
     var light = 0
 
     /**
-     * Les lumières portées (une lanterne) qui rendent leur clarté aux dessins posés par [blit] autour d'elles, malgré
-     * [light] : pour chacune son centre, son rayon et sa couleur, avec la même force que dans le décor ([PxLight.glow]).
-     * Sans [light] elles ne font rien : en plein jour, une lanterne ne change rien.
+     * Les lumières (une lanterne, un feu, un sort) qui rendent leur clarté aux dessins posés par [blit] autour d'elles,
+     * malgré [light] : pour chacune son centre, son rayon, sa couleur et son écart de plan (une source un peu en retrait
+     * éclaire moins), avec la même force que dans le décor ([PxLight.glow]). Sans [light] elles ne font rien : en plein
+     * jour, une source ne change rien.
      */
-    private val lampAt = IntArray(LAMPS * 4)
+    private val lampAt = IntArray(LAMPS * 5)
     private var lamps = 0
+    /** Les lumières qui touchent le dessin en cours. */
+    private val near = IntArray(LAMPS)
 
     /** Ce que deviennent les couleurs éclairées par [light] (ramenées à une palette réduite) ; null : telles quelles. */
     var lightMap: ((Int) -> Int)? = null
 
-    /** Une lumière portée en ([x], [y]), jusqu'à [radius] pixels, de la couleur [color] (0xRRGGBB). */
-    fun lamp(x: Int, y: Int, radius: Int, color: Int = PxLight.LANTERN) {
-        if (lamps == LAMPS || radius <= 0) return
-        val i = lamps++ * 4
-        lampAt[i] = x; lampAt[i + 1] = y; lampAt[i + 2] = radius; lampAt[i + 3] = color
+    /** Une lumière en ([x], [y]), jusqu'à [radius] pixels, de la couleur [color] (0xRRGGBB), [dz] pixels en retrait. */
+    fun lamp(x: Int, y: Int, radius: Int, color: Int = PxLight.LANTERN, dz: Int = 0) {
+        if (lamps == LAMPS || radius <= dz) return
+        val i = lamps++ * 5
+        lampAt[i] = x; lampAt[i + 1] = y; lampAt[i + 2] = radius; lampAt[i + 3] = color; lampAt[i + 4] = dz
     }
 
-    /** Éteint les lumières portées. */
+    /** Éteint les lumières. */
     fun clearLamps() { lamps = 0 }
 
     fun blit(s: PxSprite, x: Int, y: Int, flash: Int = 0, flipX: Boolean = false) {
@@ -78,16 +81,22 @@ class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
         if (flash == 0 && light != 0) {
             val lr = light shr 16 and 255; val lg = light shr 8 and 255; val lb = light and 255
             val map = lightMap
+            // Seules comptent les lumières qui atteignent le dessin.
+            var count = 0
+            for (n in 0 until lamps) {
+                val i = n * 5; val r = lampAt[i + 2]
+                if (lampAt[i] + r > x0 && lampAt[i] - r < x1 && lampAt[i + 1] + r > y0 && lampAt[i + 1] - r < y1) near[count++] = i
+            }
             for (yy in y0 until y1) {
                 val row = (yy - y) * s.w; val out = yy * w
                 for (xx in x0 until x1) {
                     val c = s.px[row + if (flipX) s.w - 1 - (xx - x) else xx - x]
                     if (c == 0) continue
                     var r = lr; var g = lg; var b = lb
-                    // Près d'une lanterne, la clarté remonte vers celle de sa lumière.
-                    for (n in 0 until lamps) {
-                        val i = n * 4
-                        val f = PxLight.glow(xx - lampAt[i], yy - lampAt[i + 1], lampAt[i + 2])
+                    // Près d'une lumière, la clarté remonte vers celle de sa couleur.
+                    for (n in 0 until count) {
+                        val i = near[n]
+                        val f = PxLight.glow(xx - lampAt[i], yy - lampAt[i + 1], lampAt[i + 4], lampAt[i + 2])
                         if (f == 0) continue
                         val lc = lampAt[i + 3]
                         val tr = lc shr 16 and 255; val tg = lc shr 8 and 255; val tb = lc and 255
@@ -227,7 +236,7 @@ class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
 
     companion object {
         const val MAX_H = 800
-        /** Le plus de lumières portées à la fois ([lamp]). */
-        const val LAMPS = 4
+        /** Le plus de lumières à la fois ([lamp]). */
+        const val LAMPS = 16
     }
 }

@@ -11,6 +11,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgState
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.games.pixel.PxAnim
 import com.Atom2Universe.app.games.pixel.PxColor
+import com.Atom2Universe.app.games.pixel.PxLight
 import com.Atom2Universe.app.games.pixel.PxPack
 import com.Atom2Universe.app.games.pixel.PxMaterial
 import com.Atom2Universe.app.games.pixel.PxPal
@@ -2095,7 +2096,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                     Prop(arrayOf("prop_pine"), 1480, intArrayOf(1160, 400), .6f, 2, 150, lift = 8),
                     // Le feu de camp : sur le même plan que les arbres (même vitesse, il ne glisse donc pas par rapport à eux),
                     // dans une clairière entre deux troncs (arbres en 250, 580, 990, 1320 ; pins en 400, 1160), et dessiné après eux.
-                    Prop(arrayOf("prop_fire"), 1480, intArrayOf(850), .6f, 2, 150, fps = 9f, lift = 14, light = 34),
+                    Prop(arrayOf("prop_fire"), 1480, intArrayOf(850), .6f, 2, 150, fps = 9f, lift = 14, light = 48),
                     // Les gros buissons ne sont plus sur le chemin : ils reculent dans le décor, au pied des arbres.
                     Prop(arrayOf("prop_bush", "prop_bushflower"), 740, intArrayOf(60, 420), .6f, 2, 150),
                     // Tout devant, au bas de l'image (plus rien n'est posé sur le chemin) : des touffes, des bouts de
@@ -2116,15 +2117,15 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                 Cast("lizard", flip = true, fps = 8f, tint = shift(-.3f, .9f, 1.1f)), Cast("skull", lift = 6, fps = 5f), Cast("jumper", fps = 5f)),
                 arrayOf(Layer("w2_back", .1f), Layer("w2_arch", .22f), Layer("w2_walls", .4f), Layer("w2_floor", 1f)),
                 // Les cristaux luisent de leur couleur quand la grotte s'assombrit.
-                arrayOf(Prop(arrayOf("w2_crystal1", "w2_crystal2"), 1140, intArrayOf(60, 440, 820), 1f, 4, 40, light = 14, lightColor = rgb(255, 110, 120)),
+                arrayOf(Prop(arrayOf("w2_crystal1", "w2_crystal2"), 1140, intArrayOf(60, 440, 820), 1f, 4, 40, light = 22, lightColor = rgb(255, 110, 120)),
                     // Les mêmes cristaux en bleu et en vert, entre les rouges.
                     Prop(arrayOf("w2_crystal2", "w2_crystal1"), 1140, intArrayOf(250, 1010), 1f, 4, 40, tint = shift(.58f), key = "blue",
-                        light = 14, lightColor = rgb(110, 170, 255)),
+                        light = 22, lightColor = rgb(110, 170, 255)),
                     Prop(arrayOf("w2_crystal1"), 1140, intArrayOf(630), 1f, 4, 40, tint = shift(.38f, .9f, .9f), key = "green",
-                        light = 14, lightColor = rgb(120, 255, 150)),
+                        light = 22, lightColor = rgb(120, 255, 150)),
                     // Des bougies de toutes les couleurs, posées au sol : elles éclairent autour d'elles.
                     Prop(arrayOf("prop_candle"), 880, intArrayOf(150, 330, 520, 640, 790), 1f, 4, 20, fps = 7f, lift = 10, glow = rgb(255, 170, 60),
-                        key = "wax", tints = arrayOf(null, WAX_BLUE, WAX_GREEN, WAX_VIOLET, WAX_CREAM), light = 18)),
+                        key = "wax", tints = arrayOf(null, WAX_BLUE, WAX_GREEN, WAX_VIOLET, WAX_CREAM), light = 26, lightColor = PxLight.CANDLE)),
                 dusk = .6f),
             WorldLook(arrayOf(Cast("bug", fps = 8f), Cast("crow", lift = 32, fps = 5f, tint = shift(.45f, .6f, 1.5f)),
                 Cast("snake", flip = true, tint = shift(-.28f, 1.1f, 1.1f)), Cast("necro", fps = 8f),
@@ -2149,7 +2150,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                 // Devant le chemin : des herbes calcinées, une barrière brûlée, de petits feux.
                 arrayOf(front(arrayOf("prop_tuft"), 1150, intArrayOf(50, 300, 700, 760), TUFT, 4, paint(.02f, .8f, .5f), "v"),
                     front(arrayOf("prop_fence"), 2100, fences(520, 3, 1600, 2), FENCE, 4, paint(.03f, .5f, .35f), "v"),
-                    Prop(arrayOf("prop_fire"), 1700, intArrayOf(980, 1420), 1f, 4, 40, fps = 9f, lift = -9, light = 28)),
+                    Prop(arrayOf("prop_fire"), 1700, intArrayOf(980, 1420), 1f, 4, 40, fps = 9f, lift = -9, light = 40)),
                 path = intArrayOf(rgb(58, 34, 48), rgb(30, 18, 30), rgb(120, 60, 50)), weather = EMBERS, dusk = .3f),
         )
 
@@ -2166,6 +2167,32 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
 
         /** La pénombre du décor [look], de 0 (plein jour) à 1 (nuit noire). */
         fun dusk(look: WorldLook): Float = look.skin?.let { SKIN_DUSK[it] } ?: look.dusk
+
+        /** Une lumière dans un dessin du décor : sa flamme en ([x], [y]) du dessin, jusqu'à [radius] pixels de la bande, de la couleur [color]. */
+        class Glow(val x: Int, val y: Int, val radius: Int, val color: Int)
+
+        private val SKULL_CANDLE = Glow(13, 4, 34, PxLight.FIRE)
+        private val TORCH = Glow(4, 14, 34, PxLight.FIRE)
+
+        /**
+         * Les lumières des décors à débloquer, par dessin (repérées sur leurs planches : la flamme, la lampe, le foyer).
+         * Les noms viennent de tools/pixel/convertir_gandalf_decors.py : à revoir quand un décor est refait.
+         */
+        private val SKIN_GLOWS = mapOf(
+            "sk_cabaret_8" to Glow(26, 10, 44, PxLight.CANDLE),         // le lustre
+            "sk_cabaret_10" to Glow(7, 7, 28, PxLight.CANDLE),          // la lampe des tables
+            "sk_camp_militaire_7" to Glow(21, 44, 40, PxLight.FIRE),    // la forge
+            "sk_campement_7" to Glow(15, 23, 38, PxLight.FIRE),         // la marmite sur son feu
+            "sk_campement_8" to Glow(15, 20, 44, PxLight.FIRE),         // le feu de camp
+            "sk_chateau_gothique_4" to TORCH, "sk_chateau_gothique_5" to TORCH,
+            "sk_chaudron_7" to Glow(34, 60, 54, PxLight.FIRE),          // le chaudron du Diable
+            "sk_chaudron_9" to Glow(6, 14, 32, PxLight.FIRE),           // la torche du démon
+            "sk_epaves_3" to Glow(80, 22, 30, PxLight.CANDLE),          // la lanterne du passeur
+            "sk_trone_lilith_6" to SKULL_CANDLE, "sk_trone_lilith_7" to SKULL_CANDLE,
+            "sk_vieux_chateau_6" to SKULL_CANDLE, "sk_vieux_chateau_7" to SKULL_CANDLE)
+
+        /** La lumière d'un élément d'un décor à débloquer, s'il en a une. */
+        fun glow(p: Prop): Glow? = SKIN_GLOWS[p.names[0]]
 
         /**
          * Le cimetière d'un étage de zombies, quel que soit le monde. Du plus loin au plus près : le ciel de nuit et sa
@@ -2184,7 +2211,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                     intArrayOf(30, 52, 104, 160, 186, 240, 300, 326, 392, 414, 480, 546, 600), .8f, 4, 24, lift = 12),
                 Prop(arrayOf("g_head1", "g_head2"), 640, intArrayOf(78, 440), .8f, 4, 24, lift = 12),
                 Prop(arrayOf("g_candle"), 640, intArrayOf(126, 270, 520), .8f, 4, 30,
-                    fps = 7f, lift = 12, glow = rgb(255, 170, 60), key = "wax", tints = arrayOf(null, WAX_CREAM, WAX_VIOLET))),
+                    fps = 7f, lift = 12, glow = rgb(255, 170, 60), key = "wax", tints = arrayOf(null, WAX_CREAM, WAX_VIOLET),
+                    light = 40, lightColor = PxLight.CANDLE)),
             path = intArrayOf(rgb(40, 38, 50), rgb(28, 26, 38), rgb(84, 92, 96)), weather = MIST, dusk = .8f)
 
         /**

@@ -575,12 +575,14 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         backed = under != null
         carry(scenery)
         scenery.draw(s, shownWorld, w, h, ground, scroll, time, st.kills, special(old, shownWorld), under)
+        gather(scenery)
         castNow = scenery.cast
         if (new == null) return
         val m = layer(mix, w, h).also { mix = it }
         val mb = if (new.fine) layer(mixBack, w * 2, h * 2).also { mixBack = it } else null
         carry(incoming)
         incoming.draw(m, comingWorld, w, h, ground, scroll, time, st.kills, special(new, comingWorld), mb)
+        gather(incoming)
         RpgSeam.join(s, m, under, mb, (seamAt - scroll).toInt(), SEAM)
     }
 
@@ -663,41 +665,130 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     }
 
     /**
-     * Les lumières portées de l'image, en pixels de la bande : pour chacune x, y, rayon. Elles éclairent le premier plan
-     * du décor ([RpgBackdrop.lamp]) et tous ceux qui s'y tiennent, sur chaque couche ([carry]) ; jamais le lointain.
+     * Les lumières du premier plan de l'image, en pixels de la bande : pour chacune x, y, rayon, couleur. La lanterne,
+     * l'aura du monstre, les coups, les sorts et les éclairs : elles éclairent le chemin et ce qui défile avec lui
+     * ([RpgBackdrop.lamp]), et tous ceux qui s'y tiennent, sur chaque couche ([carry]) ; jamais le lointain.
      */
-    private val carried = IntArray(CARRIED * 3)
+    private val carried = IntArray(CARRIED * 4)
     private var carriedCount = 0
+    /**
+     * Ce que reçoivent les personnages : les lumières du premier plan, puis celles du décor qui les atteignent (un feu
+     * au bord du chemin, une torche) avec leur écart de plan ([RpgBackdrop.reach]) : x, y, rayon, couleur, écart.
+     */
+    private val lit = IntArray(PxScreen.LAMPS * 5)
+    private var litCount = 0
 
     private fun carriedLights() {
         carriedCount = 0
         val flicker = (time * 6f).toInt() and 1
         // La lanterne de la villageoise, allumée : sa flamme, un peu devant elle.
-        if (ladyLit()) carriedLight(spotX[RpgArt.LADY] + LADY_LAMP_X, spotY[RpgArt.LADY] - LADY_LAMP_UP, LADY_LIGHT + flicker)
+        if (ladyLit()) carriedLight(spotX[RpgArt.LADY] + LADY_LAMP_X, spotY[RpgArt.LADY] - LADY_LAMP_UP, LADY_LIGHT + flicker, PxLight.LANTERN)
         // Le porte-lanterne (anciens dessins) : sa lanterne est à mi-hauteur, devant lui.
-        if (!art.lady && engine.state.allies[LANTERN] > 0) carriedLight(spotX[LANTERN] + 6, spotY[LANTERN] - 21, 26 + flicker)
+        if (!art.lady && engine.state.allies[LANTERN] > 0) carriedLight(spotX[LANTERN] + 6, spotY[LANTERN] - 21, 26 + flicker, PxLight.LANTERN)
+        val phase = engine.phase
+        // Un monstre à aura luit de sa couleur, autour de lui.
+        val aura = engine.aura
+        if (aura != 0 && phase != RpgEngine.Phase.WIN) {
+            val fl = foeLook()
+            val cx = (foeLeft() + fl.restW / 2f).roundToInt(); val cy = ground + 1 - fl.lift - fl.restH / 2
+            carriedLight(cx, cy, maxOf(fl.restW, fl.restH) / 2 + AURA_LIGHT + flicker * 2, vivid(RpgArt.AURA[aura * 3 + 1]))
+        }
+        // Le soin : une lueur verte autour de celle qui soigne ; la montée de niveau : une lueur dorée sur le héros.
+        if (healGlow > 0f) carriedLight(spotX[healer], spotY[healer] - 14, (HEAL_LIGHT * healGlow / HEAL_GLOW).toInt(), HEAL_COLOR)
+        if (levelGlow > 0f) carriedLight(heroX, ground - 20, (LEVEL_LIGHT * levelGlow).toInt(), LEVEL_COLOR)
+        // La bulle de la Barrière : un reflet bleu autour du héros.
+        if (phase == RpgEngine.Phase.FIGHT && engine.barrier > 0.0) carriedLight(heroX, ground - 19, BARRIER_LIGHT, BARRIER_COLOR)
+        // Les effets qui brillent : coups d'épée, impacts, éclairs, explosions, du plus récent au plus ancien.
+        for (b in bursts) {
+            val a = b.anim ?: continue
+            if (b.t >= b.span) continue
+            val k = b.t / b.span
+            val sp = a.once(k)
+            val c = brightOf(sp)
+            if (c == 0) continue
+            val r = ((maxOf(sp.w, sp.h) * .7f + BURST_LIGHT) * (1f - k * .6f)).toInt()
+            carriedLight(b.x, if (b.foot) b.y - sp.h / 2 else b.y, r, c)
+        }
+        // Les sorts et les éclats qui volent (pas le butin ni le minerai, qui tombent).
+        for (f in fx) {
+            val sp = f.sprite ?: continue
+            if (f.life <= 0f || f.fine || f.gravity != 0f) continue
+            val c = brightOf(sp)
+            if (c != 0) carriedLight(f.x.roundToInt(), f.y.roundToInt(), SHOT_LIGHT, c)
+        }
+        // Les personnages reçoivent tout cela au premier plan ; le décor y ajoutera ses feux ([gather]).
+        litCount = 0
+        for (n in 0 until carriedCount) {
+            val i = n * 4; val o = litCount++ * 5
+            lit[o] = carried[i]; lit[o + 1] = carried[i + 1]; lit[o + 2] = carried[i + 2]; lit[o + 3] = carried[i + 3]; lit[o + 4] = 0
+        }
     }
 
-    private fun carriedLight(x: Int, y: Int, radius: Int) {
-        if (carriedCount == CARRIED) return
-        val i = carriedCount++ * 3
-        carried[i] = x; carried[i + 1] = y; carried[i + 2] = radius
+    private fun carriedLight(x: Int, y: Int, radius: Int, color: Int) {
+        if (carriedCount == CARRIED || radius <= 0) return
+        val i = carriedCount++ * 4
+        carried[i] = x; carried[i + 1] = y; carried[i + 2] = radius; carried[i + 3] = color
     }
 
-    /** Annonce les lumières portées au décor [b], juste avant qu'il se peigne. */
-    private fun carry(b: RpgBackdrop) {
-        for (n in 0 until carriedCount) b.lamp(carried[n * 3], carried[n * 3 + 1], carried[n * 3 + 2])
+    /** Le bord gauche du monstre à cette image, sans les petits sursauts des coups : pour la lumière de son aura. */
+    private fun foeLeft(): Float {
+        if (engine.phase != RpgEngine.Phase.WALK) return fightX().toFloat()
+        val k = (engine.phaseTime / engine.walkTime()).coerceIn(0f, 1f)
+        return fightX() + walkTotal() * (1f - walkShare(k))
+    }
+
+    /** La couleur [c] poussée à sa pleine clarté (son canal le plus fort à 255) : une lumière de cette teinte. */
+    private fun vivid(c: Int): Int {
+        val r = c shr 16 and 255; val g = c shr 8 and 255; val b = c and 255
+        val m = maxOf(1, r, g, b)
+        return (r * 255 / m shl 16) or (g * 255 / m shl 8) or (b * 255 / m)
     }
 
     /**
-     * Donne à la couche [on] la lumière [light] des personnages et les lumières portées, à son échelle : [k] pixels de
+     * La lumière d'un dessin d'effet : la teinte de ses pixels les plus clairs, poussée à sa pleine clarté ; 0 s'il ne
+     * brille pas (un nuage de fumée, une flèche). Retenue pour chaque image.
+     */
+    private val brights = java.util.IdentityHashMap<PxSprite, Int>()
+
+    private fun brightOf(sp: PxSprite): Int {
+        brights[sp]?.let { return it }
+        var r = 0L; var g = 0L; var b = 0L; var n = 0
+        for (c in sp.px) {
+            if (c == 0) continue
+            val cr = c shr 16 and 255; val cg = c shr 8 and 255; val cb = c and 255
+            if (maxOf(cr, cg, cb) >= 210) { r += cr; g += cg; b += cb; n++ }
+        }
+        val out = if (n < BRIGHT_MIN) 0 else vivid(((r / n).toInt() shl 16) or ((g / n).toInt() shl 8) or (b / n).toInt())
+        if (brights.size > 512) brights.clear()
+        brights[sp] = out
+        return out
+    }
+
+    /** Annonce les lumières du premier plan au décor [b], juste avant qu'il se peigne. */
+    private fun carry(b: RpgBackdrop) {
+        for (n in 0 until carriedCount) b.lamp(carried[n * 4], carried[n * 4 + 1], carried[n * 4 + 2], carried[n * 4 + 3])
+    }
+
+    /** Ajoute aux lumières des personnages celles du décor [b], qui vient de se peindre, qui les atteignent. */
+    private fun gather(b: RpgBackdrop) {
+        for (n in 0 until b.reachCount) {
+            if ((litCount + 1) * 5 > lit.size) return
+            System.arraycopy(b.reach, n * 5, lit, litCount++ * 5, 5)
+        }
+    }
+
+    /**
+     * Donne à la couche [on] la lumière [light] des personnages et toutes leurs lumières, à son échelle : [k] pixels de
      * la couche par pixel de la bande (la couche fine des zombies et des grands monstres). 0 : tout s'éteint.
      */
     private fun carry(on: PxScreen, light: Int, k: Int = 1) {
         on.light = light
         on.lightMap = if (light != 0) retroLit else null
         on.clearLamps()
-        if (light != 0) for (n in 0 until carriedCount) on.lamp(carried[n * 3] * k, carried[n * 3 + 1] * k, carried[n * 3 + 2] * k)
+        if (light != 0) for (n in 0 until litCount) {
+            val i = n * 5
+            on.lamp(lit[i] * k, lit[i + 1] * k, lit[i + 2] * k, lit[i + 3], lit[i + 4] * k)
+        }
     }
 
     /** Dans la variante 32 couleurs, les personnages éclairés y sont ramenés aussi (une couleur déjà vue est retenue). */
@@ -728,6 +819,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             val shift = if (vault != null) (RpgSkins.VAULT_W - w).toFloat() else scroll
             carry(aside)
             aside.draw(s, engine.state.world, w, h, ground, shift, time, engine.state.kills, look, under)
+            gather(aside)
             castNow = aside.cast
         } else worldScenery(s)
         // La nuit et dans un décor sombre, les personnages s'assombrissent avec lui ; en plein jour, rien ne change.
@@ -1313,8 +1405,22 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val LADY_LAMP_X = 7
         private const val LADY_LAMP_UP = 13
         private const val LADY_LIGHT = 90
-        /** Le plus de lumières portées à la fois (la lanterne de la villageoise, celle du porte-lanterne). */
-        private const val CARRIED = 2
+        /** Le plus de lumières du premier plan à la fois (lanternes, aura, soin, coups, sorts). */
+        private const val CARRIED = 10
+        /** La lueur d'un monstre à aura, au-delà de sa moitié de taille, en pixels de la bande. */
+        private const val AURA_LIGHT = 26
+        /** Les lueurs du soin, de la montée de niveau, de la Barrière : portée et couleur. */
+        private const val HEAL_LIGHT = 46
+        private const val HEAL_COLOR = 0x9CFF8C
+        private const val LEVEL_LIGHT = 56
+        private const val LEVEL_COLOR = 0xFFE070
+        private const val BARRIER_LIGHT = 32
+        private const val BARRIER_COLOR = 0x80E0FF
+        /** La lueur d'un effet qui brille, au-delà de sa taille, et celle d'un sort qui vole. */
+        private const val BURST_LIGHT = 16
+        private const val SHOT_LIGHT = 22
+        /** Le moins de pixels clairs pour qu'un effet brille. */
+        private const val BRIGHT_MIN = 4
         /** La durée du halo vert autour de celle qui soigne. */
         private const val HEAL_GLOW = .7f
         /** Les étoiles du soin sur les héros (les trois dernières sur leur barre de vie). */
@@ -1386,8 +1492,21 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         const val FIREFLY_LIME = 0xB4FF78
         const val FIREFLY_CYAN = 0x78DCFF
         const val LAVA_LIGHT = 0xFF9040
-        /** Le plus de lumières portées par des personnages ([lamp]) à la fois. */
-        const val LAMPS = 8
+        /** Le plus de lumières des personnages et des effets ([lamp]) à la fois. */
+        const val LAMPS = 12
+        /** Le plus de lumières du décor qui atteignent les personnages ([reach]). */
+        const val REACH = 8
+        /**
+         * La profondeur d'un plan, en pixels de la bande : un plan qui défile à la vitesse v est à (1/v − 1) × DEPTH_PX
+         * derrière le chemin. Les arbres de la Prairie (v = 0,6) sont à 100 pixels, hors de portée de la lanterne ; au-delà
+         * d'une vitesse de 0,37 tout est au lointain (255).
+         */
+        const val DEPTH_PX = 150f
+        /** Le plan à partir duquel une couleur de flamme peinte garde sa clarté la nuit ([PxLight.emits]) : tout sauf le premier plan. */
+        const val EMIT_DEPTH = 1
+
+        /** Le plan d'un élément qui défile à [speed] fois la vitesse du chemin : 0 pour le chemin, 255 pour le lointain. */
+        fun depthOf(speed: Float): Int = if (speed >= 1f) 0 else if (speed <= 0f) 255 else minOf(255f, (1f / speed - 1f) * DEPTH_PX).toInt()
         /** Dans le décor le plus sombre (pénombre 1), de combien la lanterne éclaire son sol au-delà du dessin ([PxLight.boost]). */
         const val BOOST = .35f
         /**
@@ -1403,9 +1522,9 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
     private var lampCount = 0
 
     /**
-     * Une lumière portée par un personnage (la lanterne d'un compagnon), à annoncer avant [draw] : elle éclaire le
-     * premier plan du décor de la prochaine image (le sol et ce qui défile avec lui, voir [front]), jamais le lointain,
-     * puis s'oublie. Les personnages, dessinés ensuite, la prennent par [PxScreen.lamp].
+     * Une lumière du premier plan, à annoncer avant [draw] (la lanterne d'un compagnon, un sort, l'aura d'un monstre) :
+     * elle éclaire le chemin et ce qui défile avec lui à la prochaine image, jamais le lointain, puis s'oublie. Les
+     * personnages, dessinés ensuite, la prennent par [PxScreen.lamp].
      */
     fun lamp(x: Int, y: Int, radius: Int, color: Int = PxLight.LANTERN) {
         if (lampCount == LAMPS) return
@@ -1414,25 +1533,55 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
     }
 
     /**
-     * Le premier plan de la bande, un octet par pixel (1 : il en est) : le chemin, et tout ce qui défile à sa vitesse
-     * (la bande du sol, les touffes, les barrières, les figurants). Marqué pendant [scenery] seulement quand une
-     * lumière portée attend ([marking]) ; ce qui est plus loin efface la marque de ce qu'il recouvre.
+     * Le plan de chaque pixel de la bande ([depthOf] de ce qui l'a peint en dernier : 0 pour le chemin, 255 pour le ciel
+     * et le lointain), tenu pendant [scenery] quand l'image peut être éclairée ([marking]). Le lointain de la couche fine
+     * n'en a pas besoin : il est tout entier au plan 255.
      */
-    private var front = ByteArray(0)
+    private var depth = ByteArray(0)
     private var marking = false
-    /** Quelque chose du premier plan est déjà marqué à cette image : un dessin du lointain posé après doit effacer. */
-    private var marked = false
 
-    /** Pose [sp] sur la bande ; quand une lumière portée attend, marque ses pixels, du premier plan ([near]) ou non. */
-    private fun put(s: PxScreen, sp: PxSprite, x: Int, y: Int, near: Boolean, flipX: Boolean = false) {
+    /**
+     * Les lumières du décor de la dernière image qui atteignent les personnages (un feu au bord du chemin, une torche
+     * du premier plan) : x, y, rayon, couleur, écart de plan, pour [RpgScene], [reachCount] d'entre elles.
+     */
+    val reach = IntArray(REACH * 5)
+    var reachCount = 0
+        private set
+
+    /** Pose [sp] sur la bande, au plan d'un élément qui défile à [speed] ; quand l'image peut être éclairée, note le plan de ses pixels. */
+    private fun put(s: PxScreen, sp: PxSprite, x: Int, y: Int, speed: Float, flipX: Boolean = false) {
         s.blit(sp, x, y, flipX = flipX)
-        if (!marking || (!near && !marked)) return
-        if (near) marked = true
-        val v: Byte = if (near) 1 else 0
+        if (!marking) return
+        val v = depthOf(speed).toByte()
         val x0 = maxOf(0, x); val x1 = minOf(s.w, x + sp.w); val y0 = maxOf(0, y); val y1 = minOf(s.h, y + sp.h)
         for (yy in y0 until y1) {
             val row = (yy - y) * sp.w; val out = yy * s.w
-            for (xx in x0 until x1) if (sp.px[row + if (flipX) sp.w - 1 - (xx - x) else xx - x] != 0) front[out + xx] = v
+            for (xx in x0 until x1) if (sp.px[row + if (flipX) sp.w - 1 - (xx - x) else xx - x] != 0) depth[out + xx] = v
+        }
+    }
+
+    /**
+     * La lumière d'un élément du décor [p] qui vient d'être posé, son dessin [sp] (une image de [a]) en ([x], [y]) :
+     * sur la couche fine ([back], où tout compte double et tout est au lointain) ou sur la bande, au plan de [speed].
+     * Les feux du décor de base ont leur [RpgArt.Prop.light] ; les décors à débloquer, leur [RpgArt.glow].
+     */
+    private fun emit(p: RpgArt.Prop, a: PxAnim, sp: PxSprite, x: Int, y: Int, speed: Float, back: Boolean, w: Int) {
+        val k = if (back) 2 else 1
+        val g = RpgArt.glow(p)
+        val flicker = a.frames.indexOf(sp) % 2
+        val lx: Int; val ly: Int; val r: Int; val c: Int
+        if (g != null) { lx = x + g.x; ly = y + g.y; r = (g.radius + flicker) * k; c = g.color }
+        else if (p.light > 0) {
+            lx = x + sp.w / 2; ly = if (p.glow != 0) y + 5 else y + sp.h / 2
+            r = (p.light + flicker) * k; c = if (p.lightColor != 0) p.lightColor else PxLight.FIRE
+        } else return
+        if (lx + r < 0 || lx - r > w * k) return
+        if (back) { far.add(lx, ly, r, c, 255); return }
+        val d = depthOf(speed)
+        light.add(lx, ly, r, c, d)
+        if (d < r && reachCount < REACH) {
+            val i = reachCount++ * 5
+            reach[i] = lx; reach[i + 1] = ly; reach[i + 2] = r; reach[i + 3] = c; reach[i + 4] = d
         }
     }
 
@@ -1581,17 +1730,21 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         // reste transparente là où rien ne la couvre.
         val fine = if (look.fine) back else null
         if (fine != null) { fine.clear(sky); s.clear(0) } else s.rect(0, 0, w, h, sky)
-        light.clear()
-        // Les lumières portées n'éclairent que le premier plan : on le marque en peignant, s'il en faut.
-        marking = lampCount > 0; marked = false
-        if (marking) { if (front.size < w * h) front = ByteArray(w * h) else java.util.Arrays.fill(front, 0, w * h, 0) }
-        for (n in 0 until lampCount) light.add(lamps[n * 4], lamps[n * 4 + 1], lamps[n * 4 + 2], lamps[n * 4 + 3], front = true)
+        light.clear(); far.clear(); reachCount = 0
+        val dusk = RpgArt.dusk(look)
+        // Une image qui peut être assombrie (la nuit, l'orage, un décor sombre) : chaque pixel de la bande note son plan,
+        // pour que chaque lumière n'éclaire que ce qui est près d'elle en profondeur. Le ciel est au lointain.
+        marking = look.cycle || dusk > 0f || (special == null && world in 1..5)
+        if (marking) { if (depth.size < w * h) depth = ByteArray(w * h); java.util.Arrays.fill(depth, 0, w * h, (-1).toByte()) }
+        // Les lumières du premier plan : la lanterne, les sorts, l'aura du monstre.
+        for (n in 0 until lampCount) light.add(lamps[n * 4], lamps[n * 4 + 1], lamps[n * 4 + 2], lamps[n * 4 + 3], 0)
         lampCount = 0
         scenery(s, look, w, h, ground, bottom, scroll, time, fine)
-        // La pénombre du décor : elle assombrit tout (le lointain aussi), et la lanterne éclaire d'autant plus fort.
-        val dusk = RpgArt.dusk(look)
+        // La pénombre du décor : elle assombrit tout (le lointain aussi), et les lumières éclairent d'autant plus fort.
         night[0] = 1f - DUSK_RED * dusk; night[1] = 1f - DUSK_GREEN * dusk; night[2] = 1f - DUSK_BLUE * dusk
-        light.boost = BOOST * dusk
+        light.boost = BOOST * dusk; far.boost = light.boost
+        // Dans un décor peint sombre, les flammes et les lampes peintes au loin gardent leur clarté.
+        glowing = if (dusk > 0f) EMIT_DEPTH else 256
         under = fine
         shone = false
         for (i in 0 until 6) sun[i] = 1f
@@ -1608,9 +1761,11 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
     private var shone = false
     /** Ce que la pénombre du décor laisse de rouge, de vert, de bleu (1 : rien ne change). */
     private val night = floatArrayOf(1f, 1f, 1f)
-    /** Pendant [draw], la couche fine du décor (le lointain) : elle prend la même ambiance, sans les lanternes. */
+    /** Pendant [draw], la couche fine du décor (le lointain) : elle prend la même ambiance, et ses propres lumières ([far]). */
     private var under: PxScreen? = null
     private val far = PxLight()
+    /** Le plan à partir duquel une flamme peinte garde sa clarté ([PxLight.apply]) ; 256 : aucune. */
+    private var glowing = 256
 
     /**
      * La lumière des personnages ([cast]) : une part de celle du sol quand la nuit ou l'orage l'assombrissent, et toute
@@ -1647,14 +1802,14 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
             if (glow < -.3f) continue
             val x = ((n * 83 + (sin(time * .7f + n) * 10f).toInt() - scr * 3 / 10) % w + w) % w
             val y = ground - 6 - n * 31 % (ground - 10).coerceAtLeast(1) + (sin(time * 1.1f + n * 2f) * 4f).toInt()
-            light.add(x, y, if (glow > .4f) 8 else 5, if (n % 3 == 0) FIREFLY_LIME else if (n % 3 == 1) FIREFLY_CYAN else PxLight.FIRE)
+            light.add(x, y, if (glow > .4f) 14 else 10, if (n % 3 == 0) FIREFLY_LIME else if (n % 3 == 1) FIREFLY_CYAN else PxLight.FIRE)
         }
         if (world == 5) for (n in 0 until 5) {
             val t = (time * (.3f + n * .04f) + n * .37f) % 1f
             if (t > k) continue
             val from = ((n * 97 + 40 - scr / 8) % w + w) % w
             val x = from + ((t - .5f) * (36f + n * 9f) * (if (n % 2 == 0) 1f else -1f)).toInt()
-            light.add(x, ground * 6 / 10 - (sin(t * 3.1416f) * ground * .5f).toInt(), 12, LAVA_LIGHT)
+            light.add(x, ground * 6 / 10 - (sin(t * 3.1416f) * ground * .5f).toInt(), 20, LAVA_LIGHT, 255)
         }
         shine(s, w, h, ground)
         when (world) {
@@ -1758,13 +1913,14 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
     private fun shine(s: PxScreen, w: Int, h: Int, ground: Int) {
         val map = if (art.pack.filter == null) null else toRetro
         val nr = night[0]; val ng = night[1]; val nb = night[2]
-        // Les feux et les bougies du décor ([props]) repoussent cette ombre autour d'eux ; les lanternes, sur le premier
-        // plan seulement, rendent leur clarté aux pixels : voir [PxLight].
+        // Les feux, les bougies et les lanternes rendent leur clarté aux pixels autour d'eux, chacun dans sa profondeur :
+        // voir [PxLight].
         light.ambient(sun[0] * nr, sun[1] * ng, sun[2] * nb, sun[3] * nr, sun[4] * ng, sun[5] * nb, ground * 6 / 10)
-        light.apply(s, w, h, map, if (marking) front else null)
+        light.apply(s, w, h, map, if (marking) depth else null, emissive = glowing)
+        // Le lointain de la couche fine : tout y est au plan 255, et ses pixels comptent double.
         under?.let {
             far.ambient(sun[0] * nr, sun[1] * ng, sun[2] * nb, sun[3] * nr, sun[4] * ng, sun[5] * nb, it.h * ground / h * 6 / 10)
-            far.apply(it, it.w, it.h, map)
+            far.apply(it, it.w, it.h, map, null, 255, 2, glowing)
         }
         shone = true
     }
@@ -1793,10 +1949,9 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
             var tile = Math.floorDiv(shift, sp.w)
             var x = tile * sp.w - shift
             val y = bottom * k - a.base - sp.h
-            // La bande qui défile avec le chemin est celle du sol : du premier plan. Une bande fine est toujours au loin.
-            val near = layer.speed >= 1f
+            // Chaque bande de la bande note son plan, selon sa vitesse ; une bande fine est toujours au lointain.
             if (!layer.flip && layer.rest == 0) {
-                while (x < w * k) { if (layer.fine) on.blit(sp, x, y) else put(on, sp, x, y, near); x += sp.w }
+                while (x < w * k) { if (layer.fine) on.blit(sp, x, y) else put(on, sp, x, y, layer.speed); x += sp.w }
                 continue
             }
             // Chaque tuile tire sa variante et son sens (toujours les mêmes pour la même tuile : rien ne clignote).
@@ -1804,14 +1959,15 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
                 val pick = tileDice(tile, i)
                 val f = tileFrame(layer, a.frames.size, tile, pick)
                 val flip = layer.flip && (pick and 0xFF) < FLIP_SHARE
-                if (layer.fine) on.blit(a.frames[f], x, y, flipX = flip) else put(on, a.frames[f], x, y, near, flip)
+                if (layer.fine) on.blit(a.frames[f], x, y, flipX = flip) else put(on, a.frames[f], x, y, layer.speed, flip)
                 x += sp.w; tile++
             }
         }
         props(s, look, look.layers.size, w, bottom, scroll, time, back)
         look.path?.let { c ->
             s.rect(0, ground, w, h - ground, c[0])
-            if (marking && ground < h) { java.util.Arrays.fill(front, maxOf(0, ground) * w, h * w, 1); marked = true }
+            // Le chemin est le premier plan.
+            if (marking && ground < h) java.util.Arrays.fill(depth, maxOf(0, ground) * w, h * w, 0)
             s.rect(0, ground, w, 1, c[2])
             s.rect(0, h - 3, w, 3, c[1])
             val g = scroll.toInt()
@@ -1859,7 +2015,11 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
                 // Un élément fin : ses positions sont en pixels de la bande, il se dessine deux fois plus fin sur [back].
                 if (p.fine) {
                     val on = back ?: continue
-                    while (x < w) { on.blit(sp, x * 2, bottom * 2 - p.lift * 2 - a.base - sp.h); x += p.period }
+                    while (x < w) {
+                        val y = bottom * 2 - p.lift * 2 - a.base - sp.h
+                        on.blit(sp, x * 2, y); emit(p, a, sp, x * 2, y, p.speed, true, w)
+                        x += p.period
+                    }
                     continue
                 }
                 while (x < w) {
@@ -1875,9 +2035,8 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
                         }
                     }
                     // Ce qu'il éclaire quand il fait sombre : la flamme d'une bougie est en haut du dessin, un feu en son milieu.
-                    if (p.light > 0 && x + sp.w + p.light > 0 && x - p.light < w)
-                        light.add(x + sp.w / 2, if (p.glow != 0) y + 5 else y + sp.h / 2, p.light + (a.frames.indexOf(sp) % 2), if (p.lightColor != 0) p.lightColor else PxLight.FIRE)
-                    put(s, sp, x, y, p.speed >= 1f); x += p.period
+                    emit(p, a, sp, x, y, p.speed, false, w)
+                    put(s, sp, x, y, p.speed); x += p.period
                 }
             }
         }
@@ -1896,8 +2055,15 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
                     val a = art.prop(look, p, 0)
                     val sp = if (p.fps > 0f) a.at(time + (run.serial[j] * 3 + m) * .37f, p.fps) else a.frames[0]
                     val x = run.start[j] + gr.dx[m]
-                    if (p.fine) { val on = back ?: continue; on.blit(sp, x * 2 - u2, bottom * 2 - p.lift * 2 - a.base - sp.h) }
-                    else put(s, sp, x - ui, bottom - p.lift - a.base - sp.h, plane.speed >= 1f)
+                    if (p.fine) {
+                        val on = back ?: continue
+                        val bx = x * 2 - u2; val by = bottom * 2 - p.lift * 2 - a.base - sp.h
+                        on.blit(sp, bx, by); emit(p, a, sp, bx, by, plane.speed, true, w)
+                    } else {
+                        val y = bottom - p.lift - a.base - sp.h
+                        emit(p, a, sp, x - ui, y, plane.speed, false, w)
+                        put(s, sp, x - ui, y, plane.speed)
+                    }
                 }
             }
         }
@@ -1921,7 +2087,7 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
             .35f * sin(time * (1.2f + .8f * chance(seed, 6)) + 6.28f * chance(seed, 7))) +
             minOf(1.5f, p.bob * .25f) * sin(time * (5f + 2f * chance(seed, 8)))
         val y = bottom - p.lift - a.base - sp.h - up.roundToInt()
-        while (x < w) { put(s, sp, x, y, p.speed >= 1f, right); x += p.period }
+        while (x < w) { put(s, sp, x, y, p.speed, right); x += p.period }
     }
 
     /** Un nombre entre 0 et 1 tiré de [seed] et [n], toujours le même. */

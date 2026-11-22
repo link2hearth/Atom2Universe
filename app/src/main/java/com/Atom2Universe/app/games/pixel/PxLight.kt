@@ -2,22 +2,21 @@ package com.Atom2Universe.app.games.pixel
 
 /**
  * La lumière d'une image déjà peinte, pour tous les jeux en pixel art : une lumière d'ambiance (la nuit, l'orage),
- * et des sources qui la repoussent autour d'elles (un feu, une bougie, une lanterne).
+ * et des sources qui rendent leur clarté aux pixels autour d'elles (un feu, une bougie, une lanterne).
  *
  *     light.clear()                                   // au début de l'image : plus aucune source
  *     … peindre le décor ; pour chaque feu : light.add(x, y, 28, PxLight.FIRE)
  *     light.ambient(.36f, .44f, .72f)                 // la nuit : chaque couleur garde cette part de son rouge, vert, bleu
  *     light.apply(screen, w, h)
  *
- * L'ambiance ne fait qu'assombrir (jamais plus de 1 : rien n'est plus clair qu'en plein jour). Une source rend sa
- * part de lumière, par paliers nets du centre vers le bord, sans jamais dépasser le plein jour non plus : au pied
- * d'un feu on retrouve les vraies couleurs du dessin, un peu plus loin elles tirent vers la couleur de la flamme.
- * En plein jour une source ne change donc rien.
+ * L'ambiance ne fait qu'assombrir. Une source fait remonter la clarté de chaque pixel vers celle de sa lumière : la
+ * nuit un bleu devient bleu nuit, près d'une lanterne il redevient bleu ; près d'un feu, les rouges et les jaunes
+ * reviennent plus que les bleus. Sa force baisse doucement du centre au bord ([glow]). Au plus, un pixel retrouve
+ * les couleurs du dessin, ou un peu plus dans un décor peint sombre ([boost]). En plein jour une source ne change rien.
  *
- * Une lanterne portée (une source « du premier plan ») fait autrement : elle rend aux pixels leur clarté, sans les
- * teinter. La nuit un bleu devient bleu nuit ; sous la lanterne il redevient bleu, et plus clair encore dans un décor
- * peint sombre ([boost]). Elle n'éclaire que les pixels marqués dans le masque passé à [apply] : le sol et ce qui s'y
- * tient, jamais le ciel ni les montagnes au loin. Sa force baisse doucement du centre au bord ([glow]).
+ * La profondeur : chaque pixel peut dire à quel plan il appartient (0 : le premier plan, celui des personnages ;
+ * 255 : le lointain), et chaque source aussi. Une source éclaire alors selon la distance en trois dimensions : un feu
+ * dans la forêt du fond éclaire ses arbres, pas le chemin ; une lanterne portée éclaire le sol, pas les montagnes.
  */
 class PxLight {
     /** L'ambiance en haut de l'image puis à partir de [horizon] (rouge, vert, bleu, de 0 à 1) ; entre les deux, elle glisse. */
@@ -25,11 +24,13 @@ class PxLight {
     private var horizon = 1
     private var count = 0
     private val sx = IntArray(MAX); private val sy = IntArray(MAX); private val sr = IntArray(MAX); private val sc = IntArray(MAX)
-    private val sf = BooleanArray(MAX)
+    private val sd = IntArray(MAX)
+    /** Les sources qui portent sur la ligne en cours. */
+    private val row = IntArray(MAX)
 
     /**
-     * Au centre d'une lanterne, de combien les pixels peuvent dépasser les couleurs du dessin, de 0 à 1 : une forêt
-     * peinte de nuit s'éclaire au-delà de son dessin. 0 : la lanterne rend au plus les couleurs du dessin.
+     * Au centre d'une source, de combien les pixels peuvent dépasser les couleurs du dessin, de 0 à 1 : une forêt
+     * peinte de nuit s'éclaire au-delà de son dessin. 0 : une source rend au plus les couleurs du dessin.
      */
     var boost = 0f
 
@@ -37,12 +38,12 @@ class PxLight {
     fun clear() { count = 0 }
 
     /**
-     * Une source en ([x], [y]) qui éclaire jusqu'à [radius] pixels, de la couleur [color]. [front] : une lanterne
-     * portée, qui n'éclaire que le premier plan (les pixels marqués dans le masque de [apply]) et rend leur clarté.
+     * Une source en ([x], [y]) qui éclaire jusqu'à [radius] pixels, de la couleur [color] (0xRRGGBB). [depth] : son
+     * plan, de 0 (le premier) à 255 (le lointain), en pixels comme le rayon ; -1 : elle éclaire tous les plans.
      */
-    fun add(x: Int, y: Int, radius: Int, color: Int = FIRE, front: Boolean = false) {
+    fun add(x: Int, y: Int, radius: Int, color: Int = FIRE, depth: Int = -1) {
         if (count == MAX || radius <= 0) return
-        sx[count] = x; sy[count] = y; sr[count] = radius; sc[count] = color; sf[count] = front; count++
+        sx[count] = x; sy[count] = y; sr[count] = radius; sc[count] = color; sd[count] = depth; count++
     }
 
     /** La même ambiance partout. */
@@ -55,61 +56,55 @@ class PxLight {
     }
 
     /**
-     * Éclaire les [w] × [h] premiers pixels de [s]. [map], s'il y en a un, reçoit chaque couleur éclairée et rend
-     * celle à montrer (ramener l'image à une palette réduite). [front] : le premier plan, un octet par pixel (non nul :
-     * il en est), le seul que prennent les lanternes ; sans lui, elles n'éclairent rien. Le vide reste vide.
+     * Éclaire les [w] × [h] premiers pixels de [s]. Le vide reste vide.
+     * [map], s'il y en a un, reçoit chaque couleur éclairée et rend celle à montrer (une palette réduite).
+     * [depth] : le plan de chaque pixel (un octet, 0 à 255) ; sans lui, tous sont au plan [flat]. Une unité de plan
+     * vaut [dzScale] pixels de cette image (2 sur une couche deux fois plus fine).
+     * [emissive] : à partir de ce plan, les pixels qui ont la couleur d'une flamme ou d'une lampe ([emits]) gardent
+     * leur clarté, la nuit aussi (une fenêtre allumée, une torche peinte) ; 256 : aucun.
      */
-    fun apply(s: PxScreen, w: Int, h: Int, map: ((Int) -> Int)? = null, front: ByteArray? = null) {
+    fun apply(s: PxScreen, w: Int, h: Int, map: ((Int) -> Int)? = null, depth: ByteArray? = null, flat: Int = 255,
+              dzScale: Int = 1, emissive: Int = 256) {
         val buf = s.buf
-        // Ce qu'une lanterne rend au centre : le plein jour, et la part de [boost] en plus.
+        // Ce qu'une source rend au centre : le plein jour, et la part de [boost] en plus.
         val top = 256 + (boost * 256f).toInt()
         for (y in 0 until h) {
             val t = (y.toFloat() / horizon).coerceAtMost(1f)
             val r = ((amb[0] + (amb[3] - amb[0]) * t) * 256f).toInt()
             val g = ((amb[1] + (amb[4] - amb[1]) * t) * 256f).toInt()
             val b = ((amb[2] + (amb[5] - amb[2]) * t) * 256f).toInt()
-            // Les colonnes où une source peut porter sur cette ligne : ailleurs, l'ambiance seule.
-            var from = w; var to = -1
-            for (n in 0 until count) {
-                val dy = y - sy[n]
-                if (dy < -sr[n] || dy > sr[n]) continue
-                if (sx[n] - sr[n] < from) from = sx[n] - sr[n]
-                if (sx[n] + sr[n] > to) to = sx[n] + sr[n]
+            // Les sources qui portent sur cette ligne, et les colonnes qu'elles touchent : ailleurs, l'ambiance seule.
+            var from = w; var to = -1; var n = 0
+            for (k in 0 until count) {
+                val dy = y - sy[k]
+                if (dy < -sr[k] || dy > sr[k]) continue
+                row[n++] = k
+                if (sx[k] - sr[k] < from) from = sx[k] - sr[k]
+                if (sx[k] + sr[k] > to) to = sx[k] + sr[k]
             }
             // En plein jour, seuls les pixels qu'une source touche changent.
             val plain = r >= 256 && g >= 256 && b >= 256
-            if (plain && from > to) continue
+            if (plain && n == 0) continue
             var i = y * w - 1
             for (x in 0 until w) {
                 i++
                 val c = buf[i]
-                // Le vide reste vide : une bande posée sur sa couche fine n'est peinte qu'en partie.
                 if (c == 0) continue
+                val inside = x in from..to
+                if (plain && !inside) continue
                 var pr = r; var pg = g; var pb = b
-                if (x in from..to) {
-                    // Les feux et les bougies : leur lumière s'ajoute, sans dépasser le plein jour.
-                    for (n in 0 until count) {
-                        if (sf[n]) continue
-                        val k = ring(x - sx[n], y - sy[n], sr[n])
-                        if (k == 0) continue
-                        val col = sc[n]
-                        pr += (col shr 16 and 255) * k shr 2; pg += (col shr 8 and 255) * k shr 2; pb += (col and 255) * k shr 2
-                    }
-                    if (pr > 256) pr = 256
-                    if (pg > 256) pg = 256
-                    if (pb > 256) pb = 256
-                    // Les lanternes, sur le premier plan : la clarté remonte vers celle du centre, d'autant plus près d'elles.
-                    if (front != null && front[i].toInt() != 0) for (n in 0 until count) {
-                        if (!sf[n]) continue
-                        val f = glow(x - sx[n], y - sy[n], sr[n])
-                        if (f == 0) continue
-                        val col = sc[n]
-                        val tr = top * (col shr 16 and 255) / 255; val tg = top * (col shr 8 and 255) / 255; val tb = top * (col and 255) / 255
-                        if (tr > pr) pr += (tr - pr) * f shr 8
-                        if (tg > pg) pg += (tg - pg) * f shr 8
-                        if (tb > pb) pb += (tb - pb) * f shr 8
-                    }
-                } else if (plain) continue
+                val dp = if (depth == null) flat else depth[i].toInt() and 255
+                if (dp >= emissive && emits(c)) { if (pr < 256) pr = 256; if (pg < 256) pg = 256; if (pb < 256) pb = 256 }
+                if (inside) for (m in 0 until n) {
+                    val k = row[m]
+                    val f = glow(x - sx[k], y - sy[k], if (sd[k] < 0) 0 else (dp - sd[k]) * dzScale, sr[k])
+                    if (f == 0) continue
+                    val col = sc[k]
+                    val tr = top * (col shr 16 and 255) / 255; val tg = top * (col shr 8 and 255) / 255; val tb = top * (col and 255) / 255
+                    if (tr > pr) pr += (tr - pr) * f shr 8
+                    if (tg > pg) pg += (tg - pg) * f shr 8
+                    if (tb > pb) pb += (tb - pb) * f shr 8
+                }
                 val lr = minOf(255, (c shr 16 and 255) * pr shr 8)
                 val lg = minOf(255, (c shr 8 and 255) * pg shr 8)
                 val lb = minOf(255, (c and 255) * pb shr 8)
@@ -121,33 +116,34 @@ class PxLight {
 
     companion object {
         /**
-         * La force d'un feu de rayon [r] à ([dx], [dy]) de son centre, de 0 (hors de portée) à 4 : quatre paliers,
-         * toute la lumière jusqu'à mi-rayon, puis trois anneaux de plus en plus faibles.
+         * La force d'une source de rayon [r] à ([dx], [dy], [dz]) de son centre, de 0 (hors de portée) à 256 : pleine
+         * au centre, à moitié vers la moitié du rayon, presque rien au bord ; en [GLOW_STEPS] paliers, comme en pixel art.
          */
-        fun ring(dx: Int, dy: Int, r: Int): Int {
-            val d = dx * dx + dy * dy; val rr = r * r
-            return if (d >= rr) 0 else 4 - d * 4 / rr
-        }
-
-        /**
-         * La force d'une lanterne de rayon [r] à ([dx], [dy]) de son centre, de 0 (hors de portée) à 256 : pleine au
-         * centre, à moitié vers la moitié du rayon, presque rien au bord ; en [GLOW_STEPS] paliers, comme en pixel art.
-         * [PxScreen.lamp] s'en sert aussi.
-         */
-        fun glow(dx: Int, dy: Int, r: Int): Int {
-            val d = dx * dx + dy * dy; val rr = r * r
+        fun glow(dx: Int, dy: Int, dz: Int, r: Int): Int {
+            val d = dx * dx + dy * dy + dz * dz; val rr = r * r
             if (d >= rr) return 0
             val q = 256 - (d * 256L / rr).toInt()
             val f = q * q shr 8
             return f * GLOW_STEPS / 256 * 256 / GLOW_STEPS
         }
 
+        /**
+         * Une couleur de flamme ou de lampe allumée : orange ou jaune, vive, sans bleu. La nuit, un pixel peint de
+         * cette couleur dans le lointain d'un décor sombre est une lumière : il garde sa clarté.
+         */
+        fun emits(c: Int): Boolean {
+            val r = c shr 16 and 255; val g = c shr 8 and 255; val b = c and 255
+            return r >= 230 && g >= 150 && b <= 110 && r - b >= 140
+        }
+
         /** Le plus de sources à la fois. */
-        const val MAX = 24
-        /** Les paliers de la lumière d'une lanterne, du bord au centre. */
+        const val MAX = 32
+        /** Les paliers de la lumière d'une source, du bord au centre. */
         const val GLOW_STEPS = 8
         /** La lumière d'une flamme : chaude, plus rouge que bleue. */
         const val FIRE = 0xFFC878
+        /** La lumière d'une bougie, d'une lampe à huile : plus douce qu'un feu. */
+        const val CANDLE = 0xFFDCA0
         /** La lumière d'une lanterne : presque blanche (un bleu y reste bleu), à peine chaude. */
         const val LANTERN = 0xFFF2E0
     }
