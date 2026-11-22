@@ -90,10 +90,10 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
     private val res = ui.res
     private val rarities = res.getStringArray(R.array.rpg_rarities)
     private val slots = res.getStringArray(R.array.rpg_slots)
-    private val names = arrayOf(res.getStringArray(R.array.rpg_weapons), res.getStringArray(R.array.rpg_helmets),
-        res.getStringArray(R.array.rpg_armors), res.getStringArray(R.array.rpg_boots), res.getStringArray(R.array.rpg_shields),
-        res.getStringArray(R.array.rpg_gloves), res.getStringArray(R.array.rpg_rings), res.getStringArray(R.array.rpg_amulets))
-    private val bookNames = res.getStringArray(R.array.rpg_books)
+    /** Le nom de chaque dessin, emplacement par emplacement, dans l'ordre des dessins (voir [RpgArt.designIndex]). */
+    private val names = arrayOf(res.getStringArray(R.array.rpg_item_names_0), res.getStringArray(R.array.rpg_item_names_1),
+        res.getStringArray(R.array.rpg_item_names_2), res.getStringArray(R.array.rpg_item_names_3), res.getStringArray(R.array.rpg_item_names_4),
+        res.getStringArray(R.array.rpg_item_names_5), res.getStringArray(R.array.rpg_item_names_6), res.getStringArray(R.array.rpg_item_names_7))
 
     /** L'emplacement visé : -1, n'importe lequel. */
     private var target = -1
@@ -135,7 +135,7 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         list.addView(bar, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(4f) })
     }
 
-    private fun itemName(item: RpgItem): String = art.model(item).let { if (art.isBook(item)) bookNames[it] else names[item.slot.ordinal][it] }
+    private fun itemName(item: RpgItem): String = names[item.slot.ordinal].getOrElse(art.designIndex(item)) { slots[item.slot.ordinal] }
 
     private fun open() {
         val got = engine.openChest(target) ?: return

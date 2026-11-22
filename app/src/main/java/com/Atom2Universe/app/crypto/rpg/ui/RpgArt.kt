@@ -71,13 +71,13 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         override fun skin(item: RpgItem): Int = (((item.id * 2654435761L) ushr 13) % size(item.slot, item.world)).toInt()
     }
 
-    private fun designName(item: RpgItem): String = designs(item.slot)[zoneStart(item.slot, item.world) + catalog.skin(item)]
+    /** Le rang du dessin de cette pièce parmi tous ceux de son emplacement : c'est aussi le rang de son nom (`rpg_item_names_<emplacement>`). */
+    fun designIndex(item: RpgItem): Int = zoneStart(item.slot, item.world) + catalog.skin(item)
+
+    private fun designName(item: RpgItem): String = designs(item.slot)[designIndex(item)]
 
     /** Cette pièce de l'emplacement de l'amulette est un livre : seuls son nom et son dessin changent, pas ses chiffres. */
     fun isBook(item: RpgItem): Boolean = designName(item).startsWith("item_book_")
-
-    /** Le modèle du dessin de cette pièce (0 à [RpgRules.MODELS] - 1) : c'est lui qui lui donne son nom. */
-    fun model(item: RpgItem): Int = designName(item).let { n -> n.substring(0, n.lastIndexOf('_')).substringAfterLast('_').toInt() }
 
     private fun icon(name: String): PxSprite = icons.getOrPut(name) { pack.anim(name).frames[0] }
 

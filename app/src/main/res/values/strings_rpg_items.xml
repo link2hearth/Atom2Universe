@@ -1,0 +1,1022 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Les noms des pièces de l'Aventure, un par dessin : écrit par tools/rpg/ecrire_noms.py, ne pas retoucher à la main. -->
+<resources>
+    <string-array name="rpg_item_names_0">
+        <item>Adventurer\'s Sword</item>
+        <item>Dew Sword</item>
+        <item>Bramble Sword</item>
+        <item>Blade of Spring</item>
+        <item>Hedge Sword</item>
+        <item>Red Lion Sword</item>
+        <item>Blacksmith\'s Sword</item>
+        <item>Grass Snake Sabre</item>
+        <item>Tinkerer\'s Sword</item>
+        <item>Herbalist\'s Sword</item>
+        <item>Trapper\'s Cutlass</item>
+        <item>Ranger\'s Blade</item>
+        <item>Beekeeper\'s Sword</item>
+        <item>Pond Blade</item>
+        <item>Champion\'s Sword</item>
+        <item>Shaman\'s Sword</item>
+        <item>Arena Gladius</item>
+        <item>Traveler\'s Sword</item>
+        <item>Shepherd\'s Blade</item>
+        <item>Poacher\'s Blade</item>
+        <item>Pond Sword</item>
+        <item>Autumn Sword</item>
+        <item>Valiant Sword</item>
+        <item>Belladonna Sword</item>
+        <item>Wolf Fang</item>
+        <item>Runic Blade</item>
+        <item>Bogeyman\'s Sword</item>
+        <item>Moon Blade</item>
+        <item>Vampire\'s Blade</item>
+        <item>Marauder\'s Sword</item>
+        <item>Mist Blade</item>
+        <item>Witch\'s Blade</item>
+        <item>Hex Sword</item>
+        <item>Spider Stinger</item>
+        <item>Ossuary Blade</item>
+        <item>Belladonna Blade</item>
+        <item>Longship Sword</item>
+        <item>Night Sword</item>
+        <item>Woodcutter\'s Cleaver</item>
+        <item>Black Knight\'s Sword</item>
+        <item>Moon Sabre</item>
+        <item>Raven Blade</item>
+        <item>Motherlode Sword</item>
+        <item>Necromancer\'s Blade</item>
+        <item>Chasm Sword</item>
+        <item>Turquoise Sword</item>
+        <item>Miner\'s Sword</item>
+        <item>Ghoul Fang</item>
+        <item>Seer\'s Blade</item>
+        <item>Catacomb Sword</item>
+        <item>Silver Lion Sword</item>
+        <item>Blue Eagle Sword</item>
+        <item>Snowflake Blade</item>
+        <item>Frozen Lake Blade</item>
+        <item>Frozen Lake Sword</item>
+        <item>Echo Blade</item>
+        <item>Abyssal Blade</item>
+        <item>Specter Blade</item>
+        <item>Blade of the Depths</item>
+        <item>Astrologer\'s Sword</item>
+        <item>Griffin Scimitar</item>
+        <item>Crystal Sword</item>
+        <item>Quartz Sword</item>
+        <item>Dark Moon Blade</item>
+        <item>Simoom Blade</item>
+        <item>Canopus Blade</item>
+        <item>Mummy\'s Blade</item>
+        <item>Scimitar of Sobek</item>
+        <item>Automaton Sword</item>
+        <item>Sword of Thoth</item>
+        <item>Caesar\'s Gladius</item>
+        <item>Mirage Sword</item>
+        <item>Sword of Sirius</item>
+        <item>Assassin\'s Blade</item>
+        <item>Vizier\'s Scimitar</item>
+        <item>Djinn Blade</item>
+        <item>Oasis Blade</item>
+        <item>Sword of Horus</item>
+        <item>Alexander\'s Sword</item>
+        <item>Sword of Ra</item>
+        <item>Paladin\'s Sword</item>
+        <item>Sword of Seth</item>
+        <item>Archangel\'s Sword</item>
+        <item>Golden Bolt Sword</item>
+        <item>Baal\'s Blade</item>
+        <item>Odin\'s Sword</item>
+        <item>Sword of Achilles</item>
+        <item>Charlemagne\'s Sword</item>
+        <item>Roland\'s Sword</item>
+        <item>Perun\'s Blade</item>
+        <item>Blade of Boreas</item>
+        <item>Jörmungandr\'s Sword</item>
+        <item>Susanoo\'s Sabre</item>
+        <item>Baldr\'s Sword</item>
+        <item>Valkyrie Sword</item>
+        <item>Heimdall\'s Sword</item>
+        <item>Thor\'s Blade</item>
+        <item>Joan of Arc\'s Sword</item>
+        <item>Sword of Jupiter</item>
+        <item>Polaris Sword</item>
+        <item>Amaterasu\'s Sabre</item>
+        <item>Tyr\'s Cleaver</item>
+        <item>Muspelheim Blade</item>
+        <item>Loki\'s Blade</item>
+        <item>Freyja\'s Blade</item>
+        <item>Surtr\'s Sword</item>
+        <item>Void Sword</item>
+        <item>Sword of Infinity</item>
+        <item>Orion\'s Blade</item>
+        <item>Nebula Blade</item>
+        <item>Sword of Hades</item>
+        <item>Aphrodite\'s Sword</item>
+        <item>Tiamat\'s Fang</item>
+        <item>Phoenix Blade</item>
+        <item>Vulcan\'s Sword</item>
+        <item>Sword of Prometheus</item>
+        <item>Genghis Khan\'s Sabre</item>
+        <item>Sword of Power</item>
+        <item>Basilisk Sword</item>
+        <item>Dragon King\'s Fang</item>
+        <item>Blade of Iris</item>
+        <item>Sword of Leonidas</item>
+        <item>Sword of Hephaestus</item>
+        <item>Goliath\'s Sword</item>
+        <item>Black Hole Sword</item>
+        <item>Andromeda\'s Sword</item>
+        <item>Attila\'s Sword</item>
+        <item>Apocalypse Sword</item>
+    </string-array>
+    <string-array name="rpg_item_names_1">
+        <item>Poacher\'s Hood</item>
+        <item>Ram\'s Helm</item>
+        <item>Hedge Mask</item>
+        <item>Shaman\'s Skull</item>
+        <item>Blacksmith\'s Helm</item>
+        <item>Totem Mask</item>
+        <item>Gravedigger\'s Skull</item>
+        <item>Tinkerer\'s Helm</item>
+        <item>Golden Lion Mane</item>
+        <item>Champion\'s Helm</item>
+        <item>Arena Great Helm</item>
+        <item>Red Lion Mane</item>
+        <item>Bone Crown</item>
+        <item>Bonesetter\'s Mask</item>
+        <item>Ranger\'s Helm</item>
+        <item>Watchman\'s Bascinet</item>
+        <item>Witch\'s Hood</item>
+        <item>Thorned Great Helm</item>
+        <item>Marauder\'s Helm</item>
+        <item>Dwarven Helm</item>
+        <item>Raven Helm</item>
+        <item>Vampire\'s Great Helm</item>
+        <item>Squire\'s Helm</item>
+        <item>Longship Helm</item>
+        <item>Bogeyman\'s Helm</item>
+        <item>Ibex Helm</item>
+        <item>Valiant Great Helm</item>
+        <item>Bull Helm</item>
+        <item>Sentinel\'s Helm</item>
+        <item>Black Knight\'s Great Helm</item>
+        <item>Crypt Skull</item>
+        <item>Shogun\'s Helm</item>
+        <item>Anvil Great Helm</item>
+        <item>Miner\'s Helm</item>
+        <item>Obsidian Great Helm</item>
+        <item>Griffin Helm</item>
+        <item>Amethyst Helm</item>
+        <item>Blue Eagle Helm</item>
+        <item>Templar\'s Great Helm</item>
+        <item>Black Goat Helm</item>
+        <item>Hoplite Helm</item>
+        <item>Crystal Helm</item>
+        <item>Silver Lion Great Helm</item>
+        <item>Hawk Helm</item>
+        <item>Catacomb Crown</item>
+        <item>Abyssal Helm</item>
+        <item>Crusader\'s Great Helm</item>
+        <item>Myrmidon Helm</item>
+        <item>Caesar\'s Helm</item>
+        <item>Mirage Helm</item>
+        <item>Great Helm of Seth</item>
+        <item>Cobra Helm</item>
+        <item>Assassin\'s Hood</item>
+        <item>Simoom Helm</item>
+        <item>Oasis Helm</item>
+        <item>Dune King\'s Great Helm</item>
+        <item>Paladin\'s Great Helm</item>
+        <item>Great Helm of Ramesses</item>
+        <item>Great Helm of Horus</item>
+        <item>Hannibal\'s Helm</item>
+        <item>Alexander\'s Helm</item>
+        <item>Archangel\'s Great Helm</item>
+        <item>Helm of Thoth</item>
+        <item>Great Helm of Ra</item>
+        <item>Helm of Achilles</item>
+        <item>Freyja\'s Great Helm</item>
+        <item>Baldr\'s Great Helm</item>
+        <item>Heimdall\'s Great Helm</item>
+        <item>Roland\'s Helm</item>
+        <item>Joan of Arc\'s Great Helm</item>
+        <item>Yggdrasil Helm</item>
+        <item>Amaterasu\'s Helm</item>
+        <item>Charlemagne\'s Great Helm</item>
+        <item>Thor\'s Helm</item>
+        <item>Valkyrie Helm</item>
+        <item>Susanoo\'s Helm</item>
+        <item>Odin\'s Great Helm</item>
+        <item>Fafnir\'s Great Helm</item>
+        <item>Nidhogg\'s Great Helm</item>
+        <item>Jörmungandr\'s Great Helm</item>
+        <item>Void Great Helm</item>
+        <item>Great Helm of Hephaestus</item>
+        <item>Nebula Hood</item>
+        <item>Typhon\'s Great Helm</item>
+        <item>Absolute Zero Helm</item>
+        <item>Mask of Anubis</item>
+        <item>Vulcan\'s Great Helm</item>
+        <item>Great Helm of Chronos</item>
+        <item>Great Helm of Zeus</item>
+        <item>Helm of Leonidas</item>
+        <item>Black Hole Great Helm</item>
+        <item>Dragon King\'s Great Helm</item>
+        <item>Crown of Infinity</item>
+        <item>Tiamat\'s Great Helm</item>
+        <item>Great Helm of Prometheus</item>
+        <item>Mask of Eternity</item>
+    </string-array>
+    <string-array name="rpg_item_names_2">
+        <item>Poacher\'s Vest</item>
+        <item>Hedge Armor</item>
+        <item>Herbalist\'s Tunic</item>
+        <item>Adventurer\'s Tunic</item>
+        <item>Studded Vest</item>
+        <item>Red Lion Gambeson</item>
+        <item>Golden Lion Cuirass</item>
+        <item>Shepherd\'s Shirt</item>
+        <item>Peddler\'s Jacket</item>
+        <item>Ram\'s Cuirass</item>
+        <item>Armor of Spring</item>
+        <item>Arena Cuirass</item>
+        <item>Totem Armor</item>
+        <item>Shaman\'s Armor</item>
+        <item>Trapper\'s Brigandine</item>
+        <item>Watchman\'s Vest</item>
+        <item>Beekeeper\'s Tunic</item>
+        <item>Traveler\'s Mantle</item>
+        <item>Champion\'s Corselet</item>
+        <item>Blacksmith\'s Brigandine</item>
+        <item>Tinkerer\'s Breastplate</item>
+        <item>Miller\'s Brigandine</item>
+        <item>Gravedigger\'s Cuirass</item>
+        <item>Bonesetter\'s Jacket</item>
+        <item>Woodcutter\'s Jacket</item>
+        <item>Hunter\'s Brigandine</item>
+        <item>Surveyor\'s Tunic</item>
+        <item>Bear Armor</item>
+        <item>Dwarven Breastplate</item>
+        <item>Marauder\'s Armor</item>
+        <item>Pilgrim\'s Tunic</item>
+        <item>Squire\'s Hauberk</item>
+        <item>Undertaker\'s Cuirass</item>
+        <item>Nightmare Carapace</item>
+        <item>Ossuary Cuirass</item>
+        <item>Druid\'s Bark</item>
+        <item>Raven Armor</item>
+        <item>Bogeyman\'s Armor</item>
+        <item>Wolf Armor</item>
+        <item>Crypt Armor</item>
+        <item>Bull Cuirass</item>
+        <item>Black Knight\'s Armor</item>
+        <item>Ogre Armor</item>
+        <item>Longship Hauberk</item>
+        <item>Forester\'s Hauberk</item>
+        <item>Night Cuirass</item>
+        <item>Valiant Cuirass</item>
+        <item>Sentinel\'s Breastplate</item>
+        <item>Lanternbearer\'s Cuirass</item>
+        <item>Smuggler\'s Jacket</item>
+        <item>Winged Shadow Armor</item>
+        <item>Miner\'s Hauberk</item>
+        <item>Obsidian Armor</item>
+        <item>Catacomb Cuirass</item>
+        <item>Scout\'s Hauberk</item>
+        <item>Griffin Hauberk</item>
+        <item>Anvil Cuirass</item>
+        <item>Ronin Armor</item>
+        <item>Black Goat Cuirass</item>
+        <item>Stalker\'s Doublet</item>
+        <item>Armor of the Depths</item>
+        <item>Silver Lion Breastplate</item>
+        <item>Astrologer\'s Robe</item>
+        <item>Abyssal Armor</item>
+        <item>Dark Moon Robe</item>
+        <item>Seer\'s Robe</item>
+        <item>Crystal Armor</item>
+        <item>Motherlode Cuirass</item>
+        <item>Echo Armor</item>
+        <item>Blue Eagle Cuirass</item>
+        <item>Crusader\'s Tabard</item>
+        <item>Templar\'s Cuirass</item>
+        <item>Nomad\'s Tunic</item>
+        <item>Robe of Thoth</item>
+        <item>Cameleer\'s Brigandine</item>
+        <item>Mirage Armor</item>
+        <item>Mummy\'s Armor</item>
+        <item>Dune King\'s Cuirass</item>
+        <item>Oasis Armor</item>
+        <item>Caesar\'s Cuirass</item>
+        <item>Legionary\'s Cuirass</item>
+        <item>Alexander\'s Cuirass</item>
+        <item>Cuirass of Spartacus</item>
+        <item>Cobra Armor</item>
+        <item>Armor of Seth</item>
+        <item>Hospitaller\'s Hauberk</item>
+        <item>Paladin\'s Cuirass</item>
+        <item>Cleopatra\'s Robe</item>
+        <item>Vizier\'s Robe</item>
+        <item>Sultan\'s Robe</item>
+        <item>Milky Way Robe</item>
+        <item>Robe of Ra</item>
+        <item>Hannibal\'s Mantle</item>
+        <item>Assassin\'s Armor</item>
+        <item>Robe of Horus</item>
+        <item>Scales of Sobek</item>
+        <item>Cuirass of Achilles</item>
+        <item>Roland\'s Armor</item>
+        <item>Amaterasu\'s Armor</item>
+        <item>Joan of Arc\'s Armor</item>
+        <item>Lionheart Cuirass</item>
+        <item>Mantle of Mars</item>
+        <item>Polaris Armor</item>
+        <item>Charlemagne\'s Plate</item>
+        <item>Heimdall\'s Armor</item>
+        <item>Odin\'s Cuirass</item>
+        <item>Baldr\'s Cuirass</item>
+        <item>Valkyrie Cuirass</item>
+        <item>Hadrian\'s Cuirass</item>
+        <item>Robe of Saturn</item>
+        <item>Cuirass of Perseus</item>
+        <item>Thor\'s Cuirass</item>
+        <item>Jörmungandr\'s Cuirass</item>
+        <item>Freyja\'s Armor</item>
+        <item>Nidhogg\'s Scales</item>
+        <item>Susanoo\'s Armor</item>
+        <item>Hel\'s Armor</item>
+        <item>Loki\'s Armor</item>
+        <item>Fafnir\'s Scales</item>
+        <item>Surtr\'s Armor</item>
+        <item>Camazotz\'s Armor</item>
+        <item>Armor of Hephaestus</item>
+        <item>Cerberus Armor</item>
+        <item>Armor of Anubis</item>
+        <item>Black Hole Armor</item>
+        <item>Typhon\'s Scales</item>
+        <item>Armor of Prometheus</item>
+        <item>Basilisk Armor</item>
+        <item>Genghis Khan\'s Cuirass</item>
+        <item>Tiamat\'s Scales</item>
+        <item>Dragon King\'s Scales</item>
+        <item>Cyclops Armor</item>
+        <item>Armor of Power</item>
+        <item>Armor of Thanatos</item>
+        <item>Attila\'s Armor</item>
+        <item>Goliath\'s Armor</item>
+        <item>Vulcan\'s Armor</item>
+        <item>Armor of Hades</item>
+        <item>Armor of Infinity</item>
+        <item>Hecate\'s Armor</item>
+        <item>Void Armor</item>
+        <item>Phoenix Armor</item>
+        <item>Armor of Eternity</item>
+        <item>Apocalypse Armor</item>
+    </string-array>
+    <string-array name="rpg_item_names_3">
+        <item>Adventurer\'s Boots</item>
+        <item>Golden Lion Boots</item>
+        <item>Trapper\'s Boots</item>
+        <item>Boots of Spring</item>
+        <item>Champion\'s Boots</item>
+        <item>Hedge Boots</item>
+        <item>Poacher\'s Boots</item>
+        <item>Traveler\'s Hiking Boots</item>
+        <item>Tinkerer\'s Boots</item>
+        <item>Ranger\'s Boots</item>
+        <item>Gravedigger\'s Boots</item>
+        <item>Arena Boots</item>
+        <item>Blacksmith\'s Work Boots</item>
+        <item>Red Lion Boots</item>
+        <item>Herbalist\'s Boots</item>
+        <item>Ram\'s Boots</item>
+        <item>Bramble Boots</item>
+        <item>Shepherd\'s Boots</item>
+        <item>Woodcutter\'s Boots</item>
+        <item>Druid\'s Boots</item>
+        <item>Surveyor\'s Boots</item>
+        <item>Jester\'s Shoes</item>
+        <item>Squire\'s Boots</item>
+        <item>Pilgrim\'s Boots</item>
+        <item>Moss Boots</item>
+        <item>Dwarven Boots</item>
+        <item>Hunter\'s Boots</item>
+        <item>Valiant Sabatons</item>
+        <item>Witch\'s Ankle Boots</item>
+        <item>Wolf Boots</item>
+        <item>Black Knight\'s Boots</item>
+        <item>Spider Boots</item>
+        <item>Ossuary Boots</item>
+        <item>Night Boots</item>
+        <item>Bear Boots</item>
+        <item>Hex Boots</item>
+        <item>Vampire\'s Boots</item>
+        <item>Dark Moon Boots</item>
+        <item>Root Boots</item>
+        <item>Warlock\'s Boots</item>
+        <item>Miner\'s Boots</item>
+        <item>Necromancer\'s Boots</item>
+        <item>Amethyst Boots</item>
+        <item>Winged Shadow Boots</item>
+        <item>Blue Eagle Boots</item>
+        <item>Ghoul Boots</item>
+        <item>Motherlode Boots</item>
+        <item>Catacomb Boots</item>
+        <item>Anvil Boots</item>
+        <item>Chasm Boots</item>
+        <item>Silver Lion Greaves</item>
+        <item>Boots of the Depths</item>
+        <item>Crusader\'s Sabatons</item>
+        <item>Echo Boots</item>
+        <item>Crystal Boots</item>
+        <item>Abyssal Boots</item>
+        <item>Assassin\'s Boots</item>
+        <item>Greaves of Spartacus</item>
+        <item>Constellation Boots</item>
+        <item>Dune King\'s Boots</item>
+        <item>Simoom Boots</item>
+        <item>Mirage Boots</item>
+        <item>Canopus Boots</item>
+        <item>Automaton Boots</item>
+        <item>Frozen Dune Boots</item>
+        <item>Cleopatra\'s Slippers</item>
+        <item>Boots of Seth</item>
+        <item>Boots of Sirius</item>
+        <item>Milky Way Boots</item>
+        <item>Alexander\'s Greaves</item>
+        <item>Boots of Horus</item>
+        <item>Boots of Thoth</item>
+        <item>Boots of Ra</item>
+        <item>Archangel\'s Boots</item>
+        <item>Heimdall\'s Boots</item>
+        <item>Alfheim Boots</item>
+        <item>Odin\'s Boots</item>
+        <item>Thor\'s Boots</item>
+        <item>Loki\'s Shoes</item>
+        <item>Freyja\'s Boots</item>
+        <item>Yggdrasil Boots</item>
+        <item>Sprite Shoes</item>
+        <item>Baldr\'s Boots</item>
+        <item>Valkyrie Boots</item>
+        <item>Lionheart Boots</item>
+        <item>Boots of Saturn</item>
+        <item>Greaves of Achilles</item>
+        <item>Polaris Boots</item>
+        <item>Merlin\'s Shoes</item>
+        <item>Jörmungandr\'s Boots</item>
+        <item>Joan of Arc\'s Boots</item>
+        <item>Fafnir\'s Talons</item>
+        <item>Surtr\'s Boots</item>
+        <item>Boots of Eternity</item>
+        <item>Void Boots</item>
+        <item>Dragon King\'s Talons</item>
+        <item>Cerberus Boots</item>
+        <item>Boots of Hephaestus</item>
+        <item>Boots of Zeus</item>
+        <item>Attila\'s Boots</item>
+        <item>Aphrodite\'s Boots</item>
+        <item>Boots of Infinity</item>
+        <item>Shoes of Momus</item>
+        <item>Boots of Prometheus</item>
+        <item>Goliath\'s Boots</item>
+        <item>Phoenix Boots</item>
+        <item>Orion\'s Boots</item>
+        <item>Vulcan\'s Boots</item>
+        <item>Boots of Chronos</item>
+        <item>Tiamat\'s Talons</item>
+        <item>Boots of Hades</item>
+        <item>Genghis Khan\'s Boots</item>
+    </string-array>
+    <string-array name="rpg_item_names_4">
+        <item>Shepherd\'s Shield</item>
+        <item>Adventurer\'s Shield</item>
+        <item>Hedge Shield</item>
+        <item>Gravedigger\'s Shield</item>
+        <item>Poacher\'s Shield</item>
+        <item>Blacksmith\'s Shield</item>
+        <item>Totem Shield</item>
+        <item>Trapper\'s Roundshield</item>
+        <item>Champion\'s Shield</item>
+        <item>Ram\'s Shield</item>
+        <item>Shield of Spring</item>
+        <item>Bramble Shield</item>
+        <item>Ranger\'s Shield</item>
+        <item>Shaman\'s Targe</item>
+        <item>Red Lion Targe</item>
+        <item>Arena Roundshield</item>
+        <item>Feathered Targe</item>
+        <item>Golden Lion Roundshield</item>
+        <item>Tinkerer\'s Cog</item>
+        <item>Watchman\'s Shield</item>
+        <item>Traveler\'s Roundshield</item>
+        <item>Moss Shield</item>
+        <item>Bear Shield</item>
+        <item>Druid\'s Shield</item>
+        <item>Woodcutter\'s Shield</item>
+        <item>Valiant Shield</item>
+        <item>Compass Roundshield</item>
+        <item>Dwarven Shield</item>
+        <item>Runic Pavise</item>
+        <item>Surveyor\'s Shield</item>
+        <item>Sentinel\'s Shield</item>
+        <item>Marauder\'s Shield</item>
+        <item>Wolf Shield</item>
+        <item>Crypt Pavise</item>
+        <item>Black Knight\'s Shield</item>
+        <item>Undertaker\'s Pavise</item>
+        <item>Longship Roundshield</item>
+        <item>Ossuary Shield</item>
+        <item>Night Shield</item>
+        <item>Vampire\'s Shield</item>
+        <item>Jailer\'s Pavise</item>
+        <item>Bull Shield</item>
+        <item>Obsidian Shield</item>
+        <item>Miner\'s Roundshield</item>
+        <item>Urchin Roundshield</item>
+        <item>Catacomb Pavise</item>
+        <item>Gallery Shield</item>
+        <item>Necromancer\'s Pavise</item>
+        <item>Black Goat Shield</item>
+        <item>Winged Shadow Shield</item>
+        <item>Shield of the Depths</item>
+        <item>Blue Eagle Shield</item>
+        <item>Berserker\'s Roundshield</item>
+        <item>Templar\'s Shield</item>
+        <item>Silver Lion Shield</item>
+        <item>Amethyst Shield</item>
+        <item>Anvil Shield</item>
+        <item>Crystal Shield</item>
+        <item>Stalker\'s Shield</item>
+        <item>Abyssal Shield</item>
+        <item>Crusader\'s Shield</item>
+        <item>Griffin Shield</item>
+        <item>Herald\'s Shield</item>
+        <item>Jarl\'s Roundshield</item>
+        <item>Carthage Shield</item>
+        <item>Sand Lion Shield</item>
+        <item>Mummy\'s Shield</item>
+        <item>Shield of Seth</item>
+        <item>Hospitaller\'s Shield</item>
+        <item>Shield of Thoth</item>
+        <item>Shield of Horus</item>
+        <item>Dune King\'s Shield</item>
+        <item>Nomad\'s Roundshield</item>
+        <item>Paladin\'s Shield</item>
+        <item>Alexander\'s Shield</item>
+        <item>Sphinx Shield</item>
+        <item>Shield of Sobek</item>
+        <item>Babylon Shield</item>
+        <item>Hannibal\'s Pavise</item>
+        <item>Bennu Shield</item>
+        <item>Caesar\'s Shield</item>
+        <item>Cobra Shield</item>
+        <item>Vizier\'s Shield</item>
+        <item>Legionary\'s Shield</item>
+        <item>Archangel\'s Aegis</item>
+        <item>Polaris Shield</item>
+        <item>Shield of Jupiter</item>
+        <item>Charlemagne\'s Shield</item>
+        <item>Hadrian\'s Shield</item>
+        <item>Joan of Arc\'s Shield</item>
+        <item>Heimdall\'s Shield</item>
+        <item>Roland\'s Shield</item>
+        <item>Nemean Shield</item>
+        <item>Shield of Achilles</item>
+        <item>Valkyrie Shield</item>
+        <item>Odin\'s Aegis</item>
+        <item>Barbarossa\'s Shield</item>
+        <item>Lionheart Shield</item>
+        <item>Shield of Mars</item>
+        <item>Jörmungandr\'s Shield</item>
+        <item>Bellona\'s Shield</item>
+        <item>Baldr\'s Aegis</item>
+        <item>Fafnir\'s Shield</item>
+        <item>Eternal Glacier Shield</item>
+        <item>Shield of Saturn</item>
+        <item>Muspelheim Shield</item>
+        <item>Shield of Hades</item>
+        <item>Shield of Iris</item>
+        <item>Aegis of Eternity</item>
+        <item>Typhon\'s Shield</item>
+        <item>Aegis of Zeus</item>
+        <item>Phoenix Aegis</item>
+        <item>Camazotz\'s Shield</item>
+        <item>Apocalypse Shield</item>
+        <item>Shield of Vega</item>
+        <item>Shield of Antares</item>
+        <item>Aegis of Uranus</item>
+        <item>Andromeda\'s Shield</item>
+        <item>Poseidon\'s Shield</item>
+        <item>Black Hole Shield</item>
+        <item>Shield of Leonidas</item>
+        <item>Aegis of Chronos</item>
+        <item>Void Shield</item>
+        <item>Dragon King\'s Shield</item>
+        <item>Aphrodite\'s Shield</item>
+        <item>Tiamat\'s Shield</item>
+        <item>Neptune\'s Shield</item>
+        <item>Atlantean Pavise</item>
+    </string-array>
+    <string-array name="rpg_item_names_5">
+        <item>Adventurer\'s Gloves</item>
+        <item>Hedge Gloves</item>
+        <item>Gloves of Spring</item>
+        <item>Ranger\'s Gloves</item>
+        <item>Tinkerer\'s Gloves</item>
+        <item>Plowman\'s Gloves</item>
+        <item>Poacher\'s Gloves</item>
+        <item>Shepherd\'s Mittens</item>
+        <item>Blacksmith\'s Gloves</item>
+        <item>Herbalist\'s Gloves</item>
+        <item>Shaman\'s Wraps</item>
+        <item>Ram\'s Gloves</item>
+        <item>Trapper\'s Mittens</item>
+        <item>Traveler\'s Mitts</item>
+        <item>Totem Gloves</item>
+        <item>Watchman\'s Gloves</item>
+        <item>Champion\'s Gloves</item>
+        <item>Arena Cestus</item>
+        <item>Golden Lion Gloves</item>
+        <item>Beekeeper\'s Gloves</item>
+        <item>Lambswool Mittens</item>
+        <item>Gravedigger\'s Wraps</item>
+        <item>Peddler\'s Gloves</item>
+        <item>Bonesetter\'s Mitts</item>
+        <item>Hunter\'s Gloves</item>
+        <item>Woodcutter\'s Mittens</item>
+        <item>Wolf Gloves</item>
+        <item>Venom Mitts</item>
+        <item>Surveyor\'s Gloves</item>
+        <item>Pilgrim\'s Gloves</item>
+        <item>Gamekeeper\'s Gloves</item>
+        <item>Dwarven Gauntlets</item>
+        <item>Raven Mitts</item>
+        <item>Marauder\'s Gloves</item>
+        <item>Patched Mittens</item>
+        <item>Black Knight\'s Gloves</item>
+        <item>Lichen Gloves</item>
+        <item>Druid\'s Gloves</item>
+        <item>Peat Gloves</item>
+        <item>Ossuary Gloves</item>
+        <item>Bogeyman\'s Gauntlets</item>
+        <item>Sentinel\'s Gauntlets</item>
+        <item>Moss Gloves</item>
+        <item>Clogmaker\'s Gloves</item>
+        <item>Squire\'s Gloves</item>
+        <item>Bear Gloves</item>
+        <item>Valiant Gauntlets</item>
+        <item>Longship Gauntlets</item>
+        <item>Miner\'s Gloves</item>
+        <item>Stalker\'s Mitts</item>
+        <item>Catacomb Gloves</item>
+        <item>Gloves of the Depths</item>
+        <item>Crusader\'s Gloves</item>
+        <item>Obsidian Gloves</item>
+        <item>Explorer\'s Gloves</item>
+        <item>Anvil Gauntlets</item>
+        <item>Smuggler\'s Mitts</item>
+        <item>Griffin Gauntlets</item>
+        <item>Templar\'s Gauntlets</item>
+        <item>Blue Eagle Gloves</item>
+        <item>Dark Moon Gloves</item>
+        <item>Welldigger\'s Gloves</item>
+        <item>Necromancer\'s Gloves</item>
+        <item>Black Goat Gauntlets</item>
+        <item>Ghoul Mitts</item>
+        <item>Chasm Gloves</item>
+        <item>Silver Lion Gauntlets</item>
+        <item>Frozen Lake Gloves</item>
+        <item>Crystal Gauntlets</item>
+        <item>Abyssal Gloves</item>
+        <item>Echo Gloves</item>
+        <item>Breeze Gloves</item>
+        <item>Canopus Gloves</item>
+        <item>Gloves of Sirius</item>
+        <item>Oasis Gloves</item>
+        <item>Dune King\'s Gauntlets</item>
+        <item>Mirage Gloves</item>
+        <item>Caesar\'s Gauntlets</item>
+        <item>Wellspring Gloves</item>
+        <item>Alexander\'s Gauntlets</item>
+        <item>Gauntlets of Seth</item>
+        <item>Simoom Gloves</item>
+        <item>Automaton Gauntlets</item>
+        <item>Assassin\'s Gloves</item>
+        <item>Hannibal\'s Gauntlets</item>
+        <item>Paladin\'s Gloves</item>
+        <item>Gauntlets of Spartacus</item>
+        <item>Legionary\'s Gauntlets</item>
+        <item>Nomad\'s Gloves</item>
+        <item>Cameleer\'s Gloves</item>
+        <item>Hospitaller\'s Gloves</item>
+        <item>Gauntlets of Horus</item>
+        <item>Gauntlets of Ra</item>
+        <item>Gauntlets of Ramesses</item>
+        <item>Archangel\'s Gloves</item>
+        <item>Mummy\'s Wraps</item>
+        <item>Far North Gloves</item>
+        <item>Baldr\'s Gauntlets</item>
+        <item>Amaterasu\'s Gloves</item>
+        <item>Gauntlets of Achilles</item>
+        <item>Nidhogg\'s Gloves</item>
+        <item>Jörmungandr\'s Gloves</item>
+        <item>Fafnir\'s Gloves</item>
+        <item>Joan of Arc\'s Gauntlets</item>
+        <item>Hadrian\'s Gauntlets</item>
+        <item>Roland\'s Gloves</item>
+        <item>Tundra Gloves</item>
+        <item>Ice Floe Gloves</item>
+        <item>Odin\'s Gauntlets</item>
+        <item>Susanoo\'s Gauntlets</item>
+        <item>Valkyrie Gauntlets</item>
+        <item>Charlemagne\'s Gloves</item>
+        <item>Polaris Gloves</item>
+        <item>Loki\'s Gloves</item>
+        <item>Surtr\'s Gauntlets</item>
+        <item>Thor\'s Gauntlets</item>
+        <item>Gauntlets of Jupiter</item>
+        <item>Muspelheim Gauntlets</item>
+        <item>Freyja\'s Gloves</item>
+        <item>Hel\'s Gloves</item>
+        <item>Gauntlets of Zeus</item>
+        <item>Void Gloves</item>
+        <item>Gauntlets of Hephaestus</item>
+        <item>Goliath\'s Gauntlets</item>
+        <item>Poseidon\'s Gauntlets</item>
+        <item>Atlantean Gauntlets</item>
+        <item>Persephone\'s Gloves</item>
+        <item>Vulcan\'s Gauntlets</item>
+        <item>Gauntlets of Iris</item>
+        <item>Nebula Gauntlets</item>
+        <item>Hecate\'s Gloves</item>
+        <item>Orion\'s Gloves</item>
+        <item>Comet Gloves</item>
+        <item>Typhon\'s Claws</item>
+        <item>Atlantean Gloves</item>
+        <item>Big Dipper Gloves</item>
+        <item>Aphrodite\'s Gloves</item>
+        <item>Gauntlets of Power</item>
+        <item>Raijin\'s Gauntlets</item>
+        <item>Black Hole Claws</item>
+        <item>Andromeda\'s Gauntlets</item>
+        <item>Plague Gloves</item>
+        <item>Gauntlets of Prometheus</item>
+        <item>Supernova Gloves</item>
+    </string-array>
+    <string-array name="rpg_item_names_6">
+        <item>Adventurer\'s Ring</item>
+        <item>Grass Snake Band</item>
+        <item>Tinkerer\'s Band</item>
+        <item>Grass Snake Ring</item>
+        <item>Herbalist\'s Ring</item>
+        <item>Arena Ring</item>
+        <item>Bonesetter\'s Ring</item>
+        <item>Tinkerer\'s Ring</item>
+        <item>Shaman\'s Ring</item>
+        <item>Trapper\'s Band</item>
+        <item>Totem Ring</item>
+        <item>Gravedigger\'s Ring</item>
+        <item>Poacher\'s Band</item>
+        <item>Ram\'s Ring</item>
+        <item>Traveler\'s Ring</item>
+        <item>Shepherd\'s Band</item>
+        <item>Band of Spring</item>
+        <item>Standing Stone Ring</item>
+        <item>Hedge Ring</item>
+        <item>Ranger\'s Ring</item>
+        <item>Bramble Band</item>
+        <item>Champion\'s Band</item>
+        <item>Beekeeper\'s Band</item>
+        <item>Golden Lion Eye</item>
+        <item>Surveyor\'s Ring</item>
+        <item>Clockmaker\'s Ring</item>
+        <item>Runic Ring</item>
+        <item>Dwarven Ring</item>
+        <item>Moon Ring</item>
+        <item>Grinning Ring</item>
+        <item>Ossuary Ring</item>
+        <item>Witch\'s Band</item>
+        <item>Blackheart Ring</item>
+        <item>Spider Ring</item>
+        <item>Venom Signet</item>
+        <item>Undertaker\'s Band</item>
+        <item>Crypt Ring</item>
+        <item>Raven Band</item>
+        <item>Belladonna Band</item>
+        <item>Black Knight\'s Ring</item>
+        <item>Longship Ring</item>
+        <item>Druid\'s Ring</item>
+        <item>Vampire\'s Band</item>
+        <item>Moss Ring</item>
+        <item>Ravenous Ring</item>
+        <item>Nettle Ring</item>
+        <item>Hex Ring</item>
+        <item>Bogeyman\'s Ring</item>
+        <item>Warlock\'s Ring</item>
+        <item>Black Goat Ring</item>
+        <item>Stalker\'s Ring</item>
+        <item>Winged Shadow Ring</item>
+        <item>Spellbinder\'s Ring</item>
+        <item>Necromancer\'s Ring</item>
+        <item>Catacomb Ring</item>
+        <item>Chasm Ring</item>
+        <item>Ooze Ring</item>
+        <item>Ring of Stars</item>
+        <item>Templar\'s Ring</item>
+        <item>Amethyst Band</item>
+        <item>Crystal Circle</item>
+        <item>Alchemist\'s Band</item>
+        <item>Smuggler\'s Seal</item>
+        <item>Alchemist\'s Ring</item>
+        <item>Silver Lion Ring</item>
+        <item>Dark Moon Ring</item>
+        <item>Seer\'s Band</item>
+        <item>Abyssal Ring</item>
+        <item>Echo Ring</item>
+        <item>Ghoul Ring</item>
+        <item>Astrologer\'s Ring</item>
+        <item>Prism Ring</item>
+        <item>Wellspring Band</item>
+        <item>Simoom Ring</item>
+        <item>Alexander\'s Ring</item>
+        <item>Canopus Band</item>
+        <item>Assassin\'s Band</item>
+        <item>Vizier\'s Band</item>
+        <item>Band of Thoth</item>
+        <item>Ring of Sirius</item>
+        <item>Nomad\'s Ring</item>
+        <item>Milky Way Ring</item>
+        <item>Mummy\'s Ring</item>
+        <item>Mirage Ring</item>
+        <item>Oasis Band</item>
+        <item>Dune King\'s Ring</item>
+        <item>Cameleer\'s Ring</item>
+        <item>Signet of Ramesses</item>
+        <item>Archangel\'s Halo</item>
+        <item>Ring of Ra</item>
+        <item>Caesar\'s Ring</item>
+        <item>Golden Thorn Ring</item>
+        <item>Cleopatra\'s Band</item>
+        <item>Evening Star Ring</item>
+        <item>Seal of Solomon</item>
+        <item>Ring of Maat</item>
+        <item>Andvari\'s Ring</item>
+        <item>Jörmungandr\'s Ring</item>
+        <item>Golden Scarab Ring</item>
+        <item>Ring of Midas</item>
+        <item>Baldr\'s Ring</item>
+        <item>Charlemagne\'s Seal</item>
+        <item>Hadrian\'s Signet</item>
+        <item>Ring of Mars</item>
+        <item>Yggdrasil Ring</item>
+        <item>Freyja\'s Band</item>
+        <item>Ring of Achilles</item>
+        <item>Fafnir\'s Ring</item>
+        <item>Lionheart Ring</item>
+        <item>Polaris Band</item>
+        <item>Ring of Jupiter</item>
+        <item>Heimdall\'s Ring</item>
+        <item>Loki\'s Ring</item>
+        <item>Roland\'s Ring</item>
+        <item>Valkyrie Ring</item>
+        <item>Odin\'s Eye</item>
+        <item>Surtr\'s Circle</item>
+        <item>Ring of Saturn</item>
+        <item>Thor\'s Ring</item>
+        <item>Hel\'s Band</item>
+        <item>Phoenix Ring</item>
+        <item>Ring of Zeus</item>
+        <item>Cyclops Ring</item>
+        <item>Dragon King\'s Ring</item>
+        <item>Ring of Hades</item>
+        <item>Cerberus Ring</item>
+        <item>Camazotz\'s Ring</item>
+        <item>Typhon\'s Ring</item>
+        <item>Ring of Apophis</item>
+        <item>Tiamat\'s Ring</item>
+        <item>Vulcan\'s Ring</item>
+        <item>Void Ring</item>
+        <item>Poseidon\'s Ring</item>
+        <item>Aphrodite\'s Band</item>
+        <item>Ring of Eternity</item>
+        <item>Attila\'s Ring</item>
+        <item>Basilisk Ring</item>
+        <item>Gargoyle Ring</item>
+        <item>Ring of Infinity</item>
+        <item>Genghis Khan\'s Ring</item>
+        <item>Apocalypse Ring</item>
+        <item>Ring of Hephaestus</item>
+        <item>Ring of Prometheus</item>
+        <item>Ring of Power</item>
+    </string-array>
+    <string-array name="rpg_item_names_7">
+        <item>Traveler\'s Medallion</item>
+        <item>Shepherd\'s Pendant</item>
+        <item>Adventurer\'s Journal</item>
+        <item>Peddler\'s Almanac</item>
+        <item>Book of Spring</item>
+        <item>Bramble Grimoire</item>
+        <item>Bonesetter\'s Treatise</item>
+        <item>Pond Book</item>
+        <item>Shaman\'s Grimoire</item>
+        <item>Poacher\'s Grimoire</item>
+        <item>Hedge Grimoire</item>
+        <item>Beekeeper\'s Book</item>
+        <item>Gravedigger\'s Grimoire</item>
+        <item>Apprentice\'s Grimoire</item>
+        <item>Ranger\'s Grimoire</item>
+        <item>Herbalist\'s Grimoire</item>
+        <item>Watchman\'s Medallion</item>
+        <item>Vampire\'s Pendant</item>
+        <item>Dwarven Book</item>
+        <item>Undertaker\'s Grimoire</item>
+        <item>Bog Grimoire</item>
+        <item>Pilgrim\'s Missal</item>
+        <item>Apothecary\'s Book</item>
+        <item>Serpent Grimoire</item>
+        <item>Venom Grimoire</item>
+        <item>Hex Grimoire</item>
+        <item>Druid\'s Grimoire</item>
+        <item>Crypt Grimoire</item>
+        <item>Ossuary Grimoire</item>
+        <item>Witch\'s Grimoire</item>
+        <item>Spider Grimoire</item>
+        <item>Woodland Bestiary</item>
+        <item>Raven Grimoire</item>
+        <item>Bogeyman\'s Grimoire</item>
+        <item>Black Knight\'s Grimoire</item>
+        <item>Black Goat Grimoire</item>
+        <item>Miner\'s Manual</item>
+        <item>Necromancer\'s Grimoire</item>
+        <item>Cavern Bestiary</item>
+        <item>Warlock\'s Grimoire</item>
+        <item>Magma Grimoire</item>
+        <item>Anvil Book</item>
+        <item>Winged Shadow Grimoire</item>
+        <item>Templar\'s Pendant</item>
+        <item>Crystal Pendant</item>
+        <item>Astrologer\'s Grimoire</item>
+        <item>Alchemist\'s Grimoire</item>
+        <item>Seer\'s Grimoire</item>
+        <item>Abyssal Grimoire</item>
+        <item>Chasm Grimoire</item>
+        <item>Eclipse Grimoire</item>
+        <item>Dark Moon Book</item>
+        <item>Amethyst Grimoire</item>
+        <item>Grimoire of Seth</item>
+        <item>Mirage Grimoire</item>
+        <item>Grimoire of Sirius</item>
+        <item>Wellspring Book</item>
+        <item>Star Atlas</item>
+        <item>Oasis Book</item>
+        <item>Milky Way Grimoire</item>
+        <item>Grimoire of Thoth</item>
+        <item>Book of Venus</item>
+        <item>Cleopatra\'s Pendant</item>
+        <item>Automaton Medallion</item>
+        <item>Simoom Pendant</item>
+        <item>Book of Ra</item>
+        <item>Paladin\'s Breviary</item>
+        <item>Archangel\'s Codex</item>
+        <item>Hospitaller\'s Book</item>
+        <item>Book of Horus</item>
+        <item>Polaris Book</item>
+        <item>Baldr\'s Book</item>
+        <item>Heimdall\'s Book</item>
+        <item>Freyja\'s Book</item>
+        <item>Charlemagne\'s Book</item>
+        <item>Valkyrie Book</item>
+        <item>Fafnir\'s Pendant</item>
+        <item>Medallion of Saturn</item>
+        <item>Surtr\'s Grimoire</item>
+        <item>Grimoire of Mars</item>
+        <item>Nidhogg\'s Grimoire</item>
+        <item>Huginn\'s Grimoire</item>
+        <item>Thor\'s Grimoire</item>
+        <item>Muspelheim Grimoire</item>
+        <item>Mímir\'s Grimoire</item>
+        <item>Loki\'s Grimoire</item>
+        <item>Grimoire of Argus</item>
+        <item>Hel\'s Grimoire</item>
+        <item>Vulcan\'s Grimoire</item>
+        <item>Void Grimoire</item>
+        <item>Attila\'s Grimoire</item>
+        <item>Dragon King\'s Grimoire</item>
+        <item>Grimoire of Prometheus</item>
+        <item>Cyclops Grimoire</item>
+        <item>Medusa\'s Grimoire</item>
+        <item>Camazotz\'s Grimoire</item>
+        <item>Phoenix Grimoire</item>
+        <item>Basilisk Grimoire</item>
+        <item>Typhon\'s Grimoire</item>
+        <item>Grimoire of Power</item>
+        <item>Hecate\'s Grimoire</item>
+        <item>Cerberus Grimoire</item>
+        <item>Grimoire of Hephaestus</item>
+        <item>Grimoire of Anubis</item>
+        <item>Behemoth\'s Grimoire</item>
+        <item>Apocalypse Grimoire</item>
+    </string-array>
+</resources>

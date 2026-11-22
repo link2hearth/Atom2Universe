@@ -50,18 +50,6 @@
         <item>Attack</item><item>Health</item><item>Defense</item><item>Speed</item><item>Critical</item>
         <item>Critical damage</item><item>Life steal</item><item>Loot find</item><item>Gold</item>
     </string-array>
-    <string-array name="rpg_weapons">
-        <item>Wooden sword</item><item>Iron sword</item><item>Longsword</item><item>Knight\'s sword</item><item>Dragon blade</item>
-    </string-array>
-    <string-array name="rpg_helmets">
-        <item>Leather cap</item><item>Iron helm</item><item>Bascinet</item><item>Great helm</item><item>Dragon helm</item>
-    </string-array>
-    <string-array name="rpg_armors">
-        <item>Leather vest</item><item>Chainmail</item><item>Breastplate</item><item>Knight\'s armor</item><item>Dragon armor</item>
-    </string-array>
-    <string-array name="rpg_boots">
-        <item>Leather boots</item><item>Iron boots</item><item>Steel greaves</item><item>Knight\'s greaves</item><item>Dragon greaves</item>
-    </string-array>
     <string name="rpg_worlds_title">Worlds</string>
     <string-array name="rpg_worlds">
         <item>Meadow</item><item>Forest</item><item>Cave</item><item>Desert</item><item>Ice</item><item>Volcano</item>
@@ -116,22 +104,7 @@
     <string name="rpg_rune_ask">Level %1$d → %2$d?</string>
     <string name="rpg_rune_yes">Engrave</string>
     <string name="rpg_reroll_symbol">↻</string>
-    <string-array name="rpg_shields">
-        <item>Wooden shield</item><item>Iron buckler</item><item>Kite shield</item><item>Knight\'s shield</item><item>Dragon shield</item>
-    </string-array>
-    <string-array name="rpg_gloves">
-        <item>Leather gloves</item><item>Iron gauntlets</item><item>Steel gauntlets</item><item>Knight\'s gauntlets</item><item>Dragon claws</item>
-    </string-array>
-    <string-array name="rpg_rings">
-        <item>Copper ring</item><item>Iron ring</item><item>Silver ring</item><item>Signet ring</item><item>Dragon ring</item>
-    </string-array>
-    <string-array name="rpg_amulets">
-        <item>Leather charm</item><item>Iron pendant</item><item>Silver pendant</item><item>Knight\'s medal</item><item>Dragon heart</item>
-    </string-array>
     <string name="rpg_book">Book</string>
-    <string-array name="rpg_books">
-        <item>Old grimoire</item><item>Iron-bound grimoire</item><item>Book of stars</item><item>Knight\'s breviary</item><item>Dragon grimoire</item>
-    </string-array>
     <string-array name="rpg_powers">
         <item>Strikes twice: %1$d%% chance</item><item>Shield worth %1$d%% of health at the start of each fight</item><item>Returns %1$d%% of the damage taken</item><item>+%1$d%% damage to weakened monsters</item><item>+%1$d%% damage to bosses</item><item>Bosses drop one more piece: %1$d%% chance</item><item>Once per fight, gets back up with %1$d%% of health</item><item>Lightning every 4 seconds: %1$d%% of attack</item><item>Runs to the next monster %1$d%% faster</item>
     </string-array>

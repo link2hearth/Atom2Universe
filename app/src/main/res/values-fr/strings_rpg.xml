@@ -50,18 +50,6 @@
         <item>Attaque</item><item>Vie</item><item>Défense</item><item>Vitesse</item><item>Critique</item>
         <item>Dégâts critiques</item><item>Vol de vie</item><item>Trouvaille</item><item>Or</item>
     </string-array>
-    <string-array name="rpg_weapons">
-        <item>Épée de bois</item><item>Épée de fer</item><item>Épée longue</item><item>Épée de chevalier</item><item>Lame du dragon</item>
-    </string-array>
-    <string-array name="rpg_helmets">
-        <item>Bonnet de cuir</item><item>Casque de fer</item><item>Bassinet</item><item>Heaume</item><item>Heaume du dragon</item>
-    </string-array>
-    <string-array name="rpg_armors">
-        <item>Gilet de cuir</item><item>Cotte de mailles</item><item>Plastron</item><item>Armure de chevalier</item><item>Armure du dragon</item>
-    </string-array>
-    <string-array name="rpg_boots">
-        <item>Bottes de cuir</item><item>Bottes de fer</item><item>Grèves d\'acier</item><item>Grèves de chevalier</item><item>Grèves du dragon</item>
-    </string-array>
     <string name="rpg_worlds_title">Mondes</string>
     <string-array name="rpg_worlds">
         <item>Prairie</item><item>Forêt</item><item>Grotte</item><item>Désert</item><item>Glace</item><item>Volcan</item>
@@ -116,22 +104,7 @@
     <string name="rpg_rune_ask">Niveau %1$d → %2$d ?</string>
     <string name="rpg_rune_yes">Graver</string>
     <string name="rpg_reroll_symbol">↻</string>
-    <string-array name="rpg_shields">
-        <item>Bouclier de bois</item><item>Rondache de fer</item><item>Écu d\'acier</item><item>Écu de chevalier</item><item>Bouclier du dragon</item>
-    </string-array>
-    <string-array name="rpg_gloves">
-        <item>Gants de cuir</item><item>Gantelets de fer</item><item>Gantelets d\'acier</item><item>Gantelets de chevalier</item><item>Griffes du dragon</item>
-    </string-array>
-    <string-array name="rpg_rings">
-        <item>Anneau de cuivre</item><item>Anneau de fer</item><item>Anneau d\'argent</item><item>Chevalière</item><item>Anneau du dragon</item>
-    </string-array>
-    <string-array name="rpg_amulets">
-        <item>Grigri de cuir</item><item>Pendentif de fer</item><item>Pendentif d\'argent</item><item>Médaille de chevalier</item><item>Cœur du dragon</item>
-    </string-array>
     <string name="rpg_book">Livre</string>
-    <string-array name="rpg_books">
-        <item>Vieux grimoire</item><item>Grimoire ferré</item><item>Livre des astres</item><item>Bréviaire de chevalier</item><item>Grimoire du dragon</item>
-    </string-array>
     <string-array name="rpg_powers">
         <item>Frappe deux fois : %1$d %% de chance</item><item>Bouclier de %1$d %% de la vie au début de chaque combat</item><item>Renvoie %1$d %% des dégâts reçus</item><item>+%1$d %% de dégâts aux monstres affaiblis</item><item>+%1$d %% de dégâts aux boss</item><item>Les boss lâchent une pièce de plus : %1$d %% de chance</item><item>Une fois par combat, se relève avec %1$d %% de la vie</item><item>Foudre toutes les 4 secondes : %1$d %% de l\'attaque</item><item>Court %1$d %% plus vite vers le monstre suivant</item>
     </string-array>

@@ -1,0 +1,1022 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Les noms des pièces de l'Aventure, un par dessin : écrit par tools/rpg/ecrire_noms.py, ne pas retoucher à la main. -->
+<resources>
+    <string-array name="rpg_item_names_0">
+        <item>Épée de l\'aventurier</item>
+        <item>Épée de rosée</item>
+        <item>Épée de la ronce</item>
+        <item>Lame du printemps</item>
+        <item>Épée des haies</item>
+        <item>Épée du lion rouge</item>
+        <item>Épée du forgeron</item>
+        <item>Sabre de la couleuvre</item>
+        <item>Épée du bricoleur</item>
+        <item>Épée de l\'herboriste</item>
+        <item>Coutelas du trappeur</item>
+        <item>Lame du rôdeur</item>
+        <item>Épée de l\'apiculteur</item>
+        <item>Lame de la mare</item>
+        <item>Épée du champion</item>
+        <item>Épée du chaman</item>
+        <item>Glaive de l\'arène</item>
+        <item>Épée du voyageur</item>
+        <item>Lame du berger</item>
+        <item>Lame du braconnier</item>
+        <item>Épée de la mare</item>
+        <item>Épée d\'automne</item>
+        <item>Épée du preux</item>
+        <item>Épée de la belladone</item>
+        <item>Croc du loup</item>
+        <item>Lame runique</item>
+        <item>Épée du croquemitaine</item>
+        <item>Lame de la lune</item>
+        <item>Lame du vampire</item>
+        <item>Épée du maraudeur</item>
+        <item>Lame des brumes</item>
+        <item>Lame de la sorcière</item>
+        <item>Épée du maléfice</item>
+        <item>Dard de l\'araignée</item>
+        <item>Lame de l\'ossuaire</item>
+        <item>Lame de la belladone</item>
+        <item>Épée du drakkar</item>
+        <item>Épée de la nuit</item>
+        <item>Fendoir du bûcheron</item>
+        <item>Épée du chevalier noir</item>
+        <item>Sabre de la lune</item>
+        <item>Lame du corbeau</item>
+        <item>Épée du filon</item>
+        <item>Lame du nécromant</item>
+        <item>Épée du gouffre</item>
+        <item>Épée de turquoise</item>
+        <item>Épée du mineur</item>
+        <item>Croc de la goule</item>
+        <item>Lame du devin</item>
+        <item>Épée de la catacombe</item>
+        <item>Épée du lion d\'argent</item>
+        <item>Épée de l\'aigle bleu</item>
+        <item>Lame du flocon</item>
+        <item>Lame du lac gelé</item>
+        <item>Épée du lac gelé</item>
+        <item>Lame de l\'écho</item>
+        <item>Lame des abysses</item>
+        <item>Lame du spectre</item>
+        <item>Lame des profondeurs</item>
+        <item>Épée de l\'astrologue</item>
+        <item>Cimeterre du griffon</item>
+        <item>Épée de cristal</item>
+        <item>Épée de quartz</item>
+        <item>Lame de la lune noire</item>
+        <item>Lame du simoun</item>
+        <item>Lame de Canopus</item>
+        <item>Lame de la momie</item>
+        <item>Cimeterre de Sobek</item>
+        <item>Épée de l\'automate</item>
+        <item>Épée de Thot</item>
+        <item>Glaive de César</item>
+        <item>Épée du mirage</item>
+        <item>Épée de Sirius</item>
+        <item>Lame assassine</item>
+        <item>Cimeterre du vizir</item>
+        <item>Lame du djinn</item>
+        <item>Lame de l\'oasis</item>
+        <item>Épée d\'Horus</item>
+        <item>Épée d\'Alexandre</item>
+        <item>Épée de Râ</item>
+        <item>Épée du paladin</item>
+        <item>Épée de Seth</item>
+        <item>Épée de l\'archange</item>
+        <item>Épée de l\'éclair d\'or</item>
+        <item>Lame de Baal</item>
+        <item>Épée d\'Odin</item>
+        <item>Épée d\'Achille</item>
+        <item>Épée de Charlemagne</item>
+        <item>Épée de Roland</item>
+        <item>Lame de Perun</item>
+        <item>Lame de Borée</item>
+        <item>Épée de Jörmungand</item>
+        <item>Sabre de Susanoo</item>
+        <item>Épée de Baldr</item>
+        <item>Épée de la valkyrie</item>
+        <item>Épée d\'Heimdall</item>
+        <item>Lame de Thor</item>
+        <item>Épée de Jeanne d\'Arc</item>
+        <item>Épée de Jupiter</item>
+        <item>Épée de Polaris</item>
+        <item>Sabre d\'Amaterasu</item>
+        <item>Fendoir de Tyr</item>
+        <item>Lame de Muspelheim</item>
+        <item>Lame de Loki</item>
+        <item>Lame de Freyja</item>
+        <item>Épée de Surtr</item>
+        <item>Épée du Néant</item>
+        <item>Épée de l\'infini</item>
+        <item>Lame d\'Orion</item>
+        <item>Lame de la nébuleuse</item>
+        <item>Épée d\'Hadès</item>
+        <item>Épée d\'Aphrodite</item>
+        <item>Croc de Tiamat</item>
+        <item>Lame du phénix</item>
+        <item>Épée de Vulcain</item>
+        <item>Épée de Prométhée</item>
+        <item>Sabre de Gengis Khan</item>
+        <item>Épée de la puissance</item>
+        <item>Épée du basilic</item>
+        <item>Croc du roi dragon</item>
+        <item>Lame d\'Iris</item>
+        <item>Épée de Léonidas</item>
+        <item>Épée d\'Héphaïstos</item>
+        <item>Épée de Goliath</item>
+        <item>Épée du trou noir</item>
+        <item>Épée d\'Andromède</item>
+        <item>Épée d\'Attila</item>
+        <item>Épée de l\'Apocalypse</item>
+    </string-array>
+    <string-array name="rpg_item_names_1">
+        <item>Capuche du braconnier</item>
+        <item>Casque du bélier</item>
+        <item>Masque des haies</item>
+        <item>Crâne du chaman</item>
+        <item>Casque du forgeron</item>
+        <item>Masque du totem</item>
+        <item>Crâne du fossoyeur</item>
+        <item>Casque du bricoleur</item>
+        <item>Crinière du lion d\'or</item>
+        <item>Casque du champion</item>
+        <item>Heaume de l\'arène</item>
+        <item>Crinière du lion rouge</item>
+        <item>Couronne d\'os</item>
+        <item>Masque du rebouteux</item>
+        <item>Casque du rôdeur</item>
+        <item>Bassinet du guet</item>
+        <item>Capuche de la sorcière</item>
+        <item>Heaume à épines</item>
+        <item>Casque du maraudeur</item>
+        <item>Casque du nain</item>
+        <item>Casque du corbeau</item>
+        <item>Heaume du vampire</item>
+        <item>Casque de l\'écuyer</item>
+        <item>Casque du drakkar</item>
+        <item>Casque du croquemitaine</item>
+        <item>Casque du bouquetin</item>
+        <item>Heaume du preux</item>
+        <item>Casque du taureau</item>
+        <item>Casque de la sentinelle</item>
+        <item>Heaume du chevalier noir</item>
+        <item>Crâne de la crypte</item>
+        <item>Casque du shogun</item>
+        <item>Heaume de l\'enclume</item>
+        <item>Casque du mineur</item>
+        <item>Heaume d\'obsidienne</item>
+        <item>Casque du griffon</item>
+        <item>Casque de l\'améthyste</item>
+        <item>Casque de l\'aigle bleu</item>
+        <item>Heaume du templier</item>
+        <item>Casque du bouc noir</item>
+        <item>Casque de l\'hoplite</item>
+        <item>Casque de cristal</item>
+        <item>Heaume du lion d\'argent</item>
+        <item>Casque de l\'épervier</item>
+        <item>Couronne de la catacombe</item>
+        <item>Casque des abysses</item>
+        <item>Heaume du croisé</item>
+        <item>Casque du myrmidon</item>
+        <item>Casque de César</item>
+        <item>Casque du mirage</item>
+        <item>Heaume de Seth</item>
+        <item>Casque du cobra</item>
+        <item>Capuche assassine</item>
+        <item>Casque du simoun</item>
+        <item>Casque de l\'oasis</item>
+        <item>Heaume du roi des dunes</item>
+        <item>Heaume du paladin</item>
+        <item>Heaume de Ramsès</item>
+        <item>Heaume d\'Horus</item>
+        <item>Casque d\'Hannibal</item>
+        <item>Casque d\'Alexandre</item>
+        <item>Heaume de l\'archange</item>
+        <item>Casque de Thot</item>
+        <item>Heaume de Râ</item>
+        <item>Casque d\'Achille</item>
+        <item>Heaume de Freyja</item>
+        <item>Heaume de Baldr</item>
+        <item>Heaume d\'Heimdall</item>
+        <item>Casque de Roland</item>
+        <item>Heaume de Jeanne d\'Arc</item>
+        <item>Casque d\'Yggdrasil</item>
+        <item>Casque d\'Amaterasu</item>
+        <item>Heaume de Charlemagne</item>
+        <item>Casque de Thor</item>
+        <item>Casque de la valkyrie</item>
+        <item>Casque de Susanoo</item>
+        <item>Heaume d\'Odin</item>
+        <item>Heaume de Fafnir</item>
+        <item>Heaume de Nidhogg</item>
+        <item>Heaume de Jörmungand</item>
+        <item>Heaume du Néant</item>
+        <item>Heaume d\'Héphaïstos</item>
+        <item>Capuche de la nébuleuse</item>
+        <item>Heaume de Typhon</item>
+        <item>Heaume du zéro absolu</item>
+        <item>Masque d\'Anubis</item>
+        <item>Heaume de Vulcain</item>
+        <item>Heaume de Chronos</item>
+        <item>Heaume de Zeus</item>
+        <item>Casque de Léonidas</item>
+        <item>Heaume du trou noir</item>
+        <item>Heaume du roi dragon</item>
+        <item>Couronne de l\'infini</item>
+        <item>Heaume de Tiamat</item>
+        <item>Heaume de Prométhée</item>
+        <item>Masque de l\'éternité</item>
+    </string-array>
+    <string-array name="rpg_item_names_2">
+        <item>Gilet du braconnier</item>
+        <item>Armure des haies</item>
+        <item>Tunique de l\'herboriste</item>
+        <item>Tunique de l\'aventurier</item>
+        <item>Gilet clouté</item>
+        <item>Gambison du lion rouge</item>
+        <item>Cuirasse du lion d\'or</item>
+        <item>Chemise du berger</item>
+        <item>Veste du colporteur</item>
+        <item>Cuirasse du bélier</item>
+        <item>Armure du printemps</item>
+        <item>Cuirasse de l\'arène</item>
+        <item>Armure du totem</item>
+        <item>Armure du chaman</item>
+        <item>Brigandine du trappeur</item>
+        <item>Gilet du guet</item>
+        <item>Tunique de l\'apiculteur</item>
+        <item>Manteau du voyageur</item>
+        <item>Corselet du champion</item>
+        <item>Brigandine du forgeron</item>
+        <item>Plastron du bricoleur</item>
+        <item>Brigandine du meunier</item>
+        <item>Cuirasse du fossoyeur</item>
+        <item>Veste du rebouteux</item>
+        <item>Veste du bûcheron</item>
+        <item>Brigandine du chasseur</item>
+        <item>Tunique de l\'arpenteur</item>
+        <item>Armure de l\'ours</item>
+        <item>Plastron du nain</item>
+        <item>Armure du maraudeur</item>
+        <item>Tunique du pèlerin</item>
+        <item>Haubert de l\'écuyer</item>
+        <item>Cuirasse du croque-mort</item>
+        <item>Carapace du cauchemar</item>
+        <item>Cuirasse de l\'ossuaire</item>
+        <item>Écorce du druide</item>
+        <item>Armure du corbeau</item>
+        <item>Armure du croquemitaine</item>
+        <item>Armure du loup</item>
+        <item>Armure de la crypte</item>
+        <item>Cuirasse du taureau</item>
+        <item>Armure du chevalier noir</item>
+        <item>Armure de l\'ogre</item>
+        <item>Haubert du drakkar</item>
+        <item>Haubert du forestier</item>
+        <item>Cuirasse de la nuit</item>
+        <item>Cuirasse du preux</item>
+        <item>Plastron de la sentinelle</item>
+        <item>Cuirasse du porte-lanterne</item>
+        <item>Veste du contrebandier</item>
+        <item>Armure de l\'ombre ailée</item>
+        <item>Haubert du mineur</item>
+        <item>Armure d\'obsidienne</item>
+        <item>Cuirasse de la catacombe</item>
+        <item>Haubert de l\'éclaireur</item>
+        <item>Haubert du griffon</item>
+        <item>Cuirasse de l\'enclume</item>
+        <item>Armure du rônin</item>
+        <item>Cuirasse du bouc noir</item>
+        <item>Pourpoint du traqueur</item>
+        <item>Armure des profondeurs</item>
+        <item>Plastron du lion d\'argent</item>
+        <item>Robe de l\'astrologue</item>
+        <item>Armure des abysses</item>
+        <item>Robe de la lune noire</item>
+        <item>Robe du devin</item>
+        <item>Armure de cristal</item>
+        <item>Cuirasse du filon</item>
+        <item>Armure de l\'écho</item>
+        <item>Cuirasse de l\'aigle bleu</item>
+        <item>Tabard du croisé</item>
+        <item>Cuirasse du templier</item>
+        <item>Tunique du nomade</item>
+        <item>Robe de Thot</item>
+        <item>Brigandine du chamelier</item>
+        <item>Armure du mirage</item>
+        <item>Armure de la momie</item>
+        <item>Cuirasse du roi des dunes</item>
+        <item>Armure de l\'oasis</item>
+        <item>Cuirasse de César</item>
+        <item>Cuirasse du légionnaire</item>
+        <item>Cuirasse d\'Alexandre</item>
+        <item>Cuirasse de Spartacus</item>
+        <item>Armure du cobra</item>
+        <item>Armure de Seth</item>
+        <item>Haubert de l\'hospitalier</item>
+        <item>Cuirasse du paladin</item>
+        <item>Robe de Cléopâtre</item>
+        <item>Robe du vizir</item>
+        <item>Robe du sultan</item>
+        <item>Robe de la Voie lactée</item>
+        <item>Robe de Râ</item>
+        <item>Manteau d\'Hannibal</item>
+        <item>Armure assassine</item>
+        <item>Robe d\'Horus</item>
+        <item>Écailles de Sobek</item>
+        <item>Cuirasse d\'Achille</item>
+        <item>Armure de Roland</item>
+        <item>Armure d\'Amaterasu</item>
+        <item>Armure de Jeanne d\'Arc</item>
+        <item>Cuirasse du Cœur de Lion</item>
+        <item>Manteau de Mars</item>
+        <item>Armure de Polaris</item>
+        <item>Harnois de Charlemagne</item>
+        <item>Armure d\'Heimdall</item>
+        <item>Cuirasse d\'Odin</item>
+        <item>Cuirasse de Baldr</item>
+        <item>Cuirasse de la valkyrie</item>
+        <item>Cuirasse d\'Hadrien</item>
+        <item>Robe de Saturne</item>
+        <item>Cuirasse de Persée</item>
+        <item>Cuirasse de Thor</item>
+        <item>Cuirasse de Jörmungand</item>
+        <item>Armure de Freyja</item>
+        <item>Écailles de Nidhogg</item>
+        <item>Armure de Susanoo</item>
+        <item>Armure de Hel</item>
+        <item>Armure de Loki</item>
+        <item>Écailles de Fafnir</item>
+        <item>Armure de Surtr</item>
+        <item>Armure de Camazotz</item>
+        <item>Armure d\'Héphaïstos</item>
+        <item>Armure de Cerbère</item>
+        <item>Armure d\'Anubis</item>
+        <item>Armure du trou noir</item>
+        <item>Écailles de Typhon</item>
+        <item>Armure de Prométhée</item>
+        <item>Armure du basilic</item>
+        <item>Cuirasse de Gengis Khan</item>
+        <item>Écailles de Tiamat</item>
+        <item>Écailles du roi dragon</item>
+        <item>Armure du cyclope</item>
+        <item>Armure de la puissance</item>
+        <item>Armure de Thanatos</item>
+        <item>Armure d\'Attila</item>
+        <item>Armure de Goliath</item>
+        <item>Armure de Vulcain</item>
+        <item>Armure d\'Hadès</item>
+        <item>Armure de l\'infini</item>
+        <item>Armure d\'Hécate</item>
+        <item>Armure du Néant</item>
+        <item>Armure du phénix</item>
+        <item>Armure de l\'éternité</item>
+        <item>Armure de l\'Apocalypse</item>
+    </string-array>
+    <string-array name="rpg_item_names_3">
+        <item>Bottes de l\'aventurier</item>
+        <item>Bottes du lion d\'or</item>
+        <item>Bottes du trappeur</item>
+        <item>Bottes du printemps</item>
+        <item>Bottes du champion</item>
+        <item>Bottes des haies</item>
+        <item>Bottes du braconnier</item>
+        <item>Godillots du voyageur</item>
+        <item>Bottes du bricoleur</item>
+        <item>Bottes du rôdeur</item>
+        <item>Bottes du fossoyeur</item>
+        <item>Bottes de l\'arène</item>
+        <item>Brodequins du forgeron</item>
+        <item>Bottes du lion rouge</item>
+        <item>Bottes de l\'herboriste</item>
+        <item>Bottes du bélier</item>
+        <item>Bottes de la ronce</item>
+        <item>Bottes du berger</item>
+        <item>Bottes du bûcheron</item>
+        <item>Bottes du druide</item>
+        <item>Bottes de l\'arpenteur</item>
+        <item>Souliers du bouffon</item>
+        <item>Bottes de l\'écuyer</item>
+        <item>Bottes du pèlerin</item>
+        <item>Bottes de la mousse</item>
+        <item>Bottes du nain</item>
+        <item>Bottes du chasseur</item>
+        <item>Solerets du preux</item>
+        <item>Bottines de la sorcière</item>
+        <item>Bottes du loup</item>
+        <item>Bottes du chevalier noir</item>
+        <item>Bottes de l\'araignée</item>
+        <item>Bottes de l\'ossuaire</item>
+        <item>Bottes de la nuit</item>
+        <item>Bottes de l\'ours</item>
+        <item>Bottes du maléfice</item>
+        <item>Bottes du vampire</item>
+        <item>Bottes de la lune noire</item>
+        <item>Bottes des racines</item>
+        <item>Bottes de l\'envoûteur</item>
+        <item>Bottes du mineur</item>
+        <item>Bottes du nécromant</item>
+        <item>Bottes de l\'améthyste</item>
+        <item>Bottes de l\'ombre ailée</item>
+        <item>Bottes de l\'aigle bleu</item>
+        <item>Bottes de la goule</item>
+        <item>Bottes du filon</item>
+        <item>Bottes de la catacombe</item>
+        <item>Bottes de l\'enclume</item>
+        <item>Bottes du gouffre</item>
+        <item>Grèves du lion d\'argent</item>
+        <item>Bottes des profondeurs</item>
+        <item>Solerets du croisé</item>
+        <item>Bottes de l\'écho</item>
+        <item>Bottes de cristal</item>
+        <item>Bottes des abysses</item>
+        <item>Bottes assassines</item>
+        <item>Grèves de Spartacus</item>
+        <item>Bottes des constellations</item>
+        <item>Bottes du roi des dunes</item>
+        <item>Bottes du simoun</item>
+        <item>Bottes du mirage</item>
+        <item>Bottes de Canopus</item>
+        <item>Bottes de l\'automate</item>
+        <item>Bottes des dunes gelées</item>
+        <item>Babouches de Cléopâtre</item>
+        <item>Bottes de Seth</item>
+        <item>Bottes de Sirius</item>
+        <item>Bottes de la Voie lactée</item>
+        <item>Grèves d\'Alexandre</item>
+        <item>Bottes d\'Horus</item>
+        <item>Bottes de Thot</item>
+        <item>Bottes de Râ</item>
+        <item>Bottes de l\'archange</item>
+        <item>Bottes d\'Heimdall</item>
+        <item>Bottes d\'Alfheim</item>
+        <item>Bottes d\'Odin</item>
+        <item>Bottes de Thor</item>
+        <item>Souliers de Loki</item>
+        <item>Bottes de Freyja</item>
+        <item>Bottes d\'Yggdrasil</item>
+        <item>Souliers du farfadet</item>
+        <item>Bottes de Baldr</item>
+        <item>Bottes de la valkyrie</item>
+        <item>Bottes du Cœur de Lion</item>
+        <item>Bottes de Saturne</item>
+        <item>Grèves d\'Achille</item>
+        <item>Bottes de Polaris</item>
+        <item>Souliers de Merlin</item>
+        <item>Bottes de Jörmungand</item>
+        <item>Bottes de Jeanne d\'Arc</item>
+        <item>Serres de Fafnir</item>
+        <item>Bottes de Surtr</item>
+        <item>Bottes de l\'éternité</item>
+        <item>Bottes du Néant</item>
+        <item>Serres du roi dragon</item>
+        <item>Bottes de Cerbère</item>
+        <item>Bottes d\'Héphaïstos</item>
+        <item>Bottes de Zeus</item>
+        <item>Bottes d\'Attila</item>
+        <item>Bottes d\'Aphrodite</item>
+        <item>Bottes de l\'infini</item>
+        <item>Souliers de Momus</item>
+        <item>Bottes de Prométhée</item>
+        <item>Bottes de Goliath</item>
+        <item>Bottes du phénix</item>
+        <item>Bottes d\'Orion</item>
+        <item>Bottes de Vulcain</item>
+        <item>Bottes de Chronos</item>
+        <item>Serres de Tiamat</item>
+        <item>Bottes d\'Hadès</item>
+        <item>Bottes de Gengis Khan</item>
+    </string-array>
+    <string-array name="rpg_item_names_4">
+        <item>Bouclier du berger</item>
+        <item>Bouclier de l\'aventurier</item>
+        <item>Bouclier des haies</item>
+        <item>Bouclier du fossoyeur</item>
+        <item>Bouclier du braconnier</item>
+        <item>Bouclier du forgeron</item>
+        <item>Bouclier du totem</item>
+        <item>Rondache du trappeur</item>
+        <item>Bouclier du champion</item>
+        <item>Bouclier du bélier</item>
+        <item>Écu du printemps</item>
+        <item>Bouclier de la ronce</item>
+        <item>Écu du rôdeur</item>
+        <item>Targe du chaman</item>
+        <item>Targe du lion rouge</item>
+        <item>Rondache de l\'arène</item>
+        <item>Targe à plumes</item>
+        <item>Rondache du lion d\'or</item>
+        <item>Rouage du bricoleur</item>
+        <item>Bouclier du guet</item>
+        <item>Rondache du voyageur</item>
+        <item>Écu de la mousse</item>
+        <item>Bouclier de l\'ours</item>
+        <item>Bouclier du druide</item>
+        <item>Bouclier du bûcheron</item>
+        <item>Bouclier du preux</item>
+        <item>Rondache de la boussole</item>
+        <item>Bouclier du nain</item>
+        <item>Pavois runique</item>
+        <item>Bouclier de l\'arpenteur</item>
+        <item>Bouclier de la sentinelle</item>
+        <item>Bouclier du maraudeur</item>
+        <item>Bouclier du loup</item>
+        <item>Pavois de la crypte</item>
+        <item>Écu du chevalier noir</item>
+        <item>Pavois du croque-mort</item>
+        <item>Rondache du drakkar</item>
+        <item>Bouclier de l\'ossuaire</item>
+        <item>Écu de la nuit</item>
+        <item>Écu du vampire</item>
+        <item>Pavois du geôlier</item>
+        <item>Bouclier du taureau</item>
+        <item>Bouclier d\'obsidienne</item>
+        <item>Rondache du mineur</item>
+        <item>Rondache de l\'oursin</item>
+        <item>Pavois de la catacombe</item>
+        <item>Bouclier de la galerie</item>
+        <item>Pavois du nécromant</item>
+        <item>Bouclier du bouc noir</item>
+        <item>Écu de l\'ombre ailée</item>
+        <item>Écu des profondeurs</item>
+        <item>Écu de l\'aigle bleu</item>
+        <item>Rondache du berserker</item>
+        <item>Écu du templier</item>
+        <item>Écu du lion d\'argent</item>
+        <item>Écu de l\'améthyste</item>
+        <item>Bouclier de l\'enclume</item>
+        <item>Écu de cristal</item>
+        <item>Écu du traqueur</item>
+        <item>Bouclier des abysses</item>
+        <item>Écu du croisé</item>
+        <item>Écu du griffon</item>
+        <item>Écu du héraut</item>
+        <item>Rondache du jarl</item>
+        <item>Écu de Carthage</item>
+        <item>Écu du lion des sables</item>
+        <item>Écu de la momie</item>
+        <item>Écu de Seth</item>
+        <item>Écu de l\'hospitalier</item>
+        <item>Bouclier de Thot</item>
+        <item>Écu d\'Horus</item>
+        <item>Écu du roi des dunes</item>
+        <item>Rondache du nomade</item>
+        <item>Écu du paladin</item>
+        <item>Bouclier d\'Alexandre</item>
+        <item>Écu du sphinx</item>
+        <item>Écu de Sobek</item>
+        <item>Écu de Babylone</item>
+        <item>Pavois d\'Hannibal</item>
+        <item>Écu du Bénou</item>
+        <item>Écu de César</item>
+        <item>Écu du cobra</item>
+        <item>Écu du vizir</item>
+        <item>Bouclier du légionnaire</item>
+        <item>Égide de l\'archange</item>
+        <item>Bouclier de Polaris</item>
+        <item>Écu de Jupiter</item>
+        <item>Écu de Charlemagne</item>
+        <item>Bouclier d\'Hadrien</item>
+        <item>Écu de Jeanne d\'Arc</item>
+        <item>Bouclier d\'Heimdall</item>
+        <item>Écu de Roland</item>
+        <item>Écu de Némée</item>
+        <item>Bouclier d\'Achille</item>
+        <item>Écu de la valkyrie</item>
+        <item>Égide d\'Odin</item>
+        <item>Écu de Barberousse</item>
+        <item>Écu du Cœur de Lion</item>
+        <item>Bouclier de Mars</item>
+        <item>Bouclier de Jörmungand</item>
+        <item>Écu de Bellone</item>
+        <item>Égide de Baldr</item>
+        <item>Écu de Fafnir</item>
+        <item>Écu du glacier éternel</item>
+        <item>Bouclier de Saturne</item>
+        <item>Écu de Muspelheim</item>
+        <item>Bouclier d\'Hadès</item>
+        <item>Bouclier d\'Iris</item>
+        <item>Égide de l\'éternité</item>
+        <item>Bouclier de Typhon</item>
+        <item>Égide de Zeus</item>
+        <item>Égide du phénix</item>
+        <item>Écu de Camazotz</item>
+        <item>Bouclier de l\'Apocalypse</item>
+        <item>Écu de Véga</item>
+        <item>Écu d\'Antarès</item>
+        <item>Égide d\'Uranus</item>
+        <item>Écu d\'Andromède</item>
+        <item>Bouclier de Poséidon</item>
+        <item>Écu du trou noir</item>
+        <item>Bouclier de Léonidas</item>
+        <item>Égide de Chronos</item>
+        <item>Bouclier du Néant</item>
+        <item>Écu du roi dragon</item>
+        <item>Bouclier d\'Aphrodite</item>
+        <item>Écu de Tiamat</item>
+        <item>Bouclier de Neptune</item>
+        <item>Pavois de l\'Atlantide</item>
+    </string-array>
+    <string-array name="rpg_item_names_5">
+        <item>Gants de l\'aventurier</item>
+        <item>Gants des haies</item>
+        <item>Gants du printemps</item>
+        <item>Gants du rôdeur</item>
+        <item>Gants du bricoleur</item>
+        <item>Gants du laboureur</item>
+        <item>Gants du braconnier</item>
+        <item>Moufles du berger</item>
+        <item>Gants du forgeron</item>
+        <item>Gants de l\'herboriste</item>
+        <item>Bandelettes du chaman</item>
+        <item>Gants du bélier</item>
+        <item>Moufles du trappeur</item>
+        <item>Mitaines du voyageur</item>
+        <item>Gants du totem</item>
+        <item>Gants du guet</item>
+        <item>Gants du champion</item>
+        <item>Cestes de l\'arène</item>
+        <item>Gants du lion d\'or</item>
+        <item>Gants de l\'apiculteur</item>
+        <item>Moufles d\'agneau</item>
+        <item>Bandelettes du fossoyeur</item>
+        <item>Gants du colporteur</item>
+        <item>Mitaines du rebouteux</item>
+        <item>Gants du chasseur</item>
+        <item>Moufles du bûcheron</item>
+        <item>Gants du loup</item>
+        <item>Mitaines du venin</item>
+        <item>Gants de l\'arpenteur</item>
+        <item>Gants du pèlerin</item>
+        <item>Gants du garde-chasse</item>
+        <item>Gantelets du nain</item>
+        <item>Mitaines du corbeau</item>
+        <item>Gants du maraudeur</item>
+        <item>Moufles rapiécées</item>
+        <item>Gants du chevalier noir</item>
+        <item>Gants de lichen</item>
+        <item>Gants du druide</item>
+        <item>Gants de tourbe</item>
+        <item>Gants de l\'ossuaire</item>
+        <item>Gantelets du croquemitaine</item>
+        <item>Gantelets de la sentinelle</item>
+        <item>Gants de la mousse</item>
+        <item>Gants du sabotier</item>
+        <item>Gants de l\'écuyer</item>
+        <item>Gants de l\'ours</item>
+        <item>Gantelets du preux</item>
+        <item>Gantelets du drakkar</item>
+        <item>Gants du mineur</item>
+        <item>Mitaines du traqueur</item>
+        <item>Gants de la catacombe</item>
+        <item>Gants des profondeurs</item>
+        <item>Gants du croisé</item>
+        <item>Gants d\'obsidienne</item>
+        <item>Gants de l\'explorateur</item>
+        <item>Gantelets de l\'enclume</item>
+        <item>Mitaines du contrebandier</item>
+        <item>Gantelets du griffon</item>
+        <item>Gantelets du templier</item>
+        <item>Gants de l\'aigle bleu</item>
+        <item>Gants de la lune noire</item>
+        <item>Gants du puisatier</item>
+        <item>Gants du nécromant</item>
+        <item>Gantelets du bouc noir</item>
+        <item>Mitaines de la goule</item>
+        <item>Gants du gouffre</item>
+        <item>Gantelets du lion d\'argent</item>
+        <item>Gants du lac gelé</item>
+        <item>Gantelets de cristal</item>
+        <item>Gants des abysses</item>
+        <item>Gants de l\'écho</item>
+        <item>Gants de la brise</item>
+        <item>Gants de Canopus</item>
+        <item>Gants de Sirius</item>
+        <item>Gants de l\'oasis</item>
+        <item>Gantelets du roi des dunes</item>
+        <item>Gants du mirage</item>
+        <item>Gantelets de César</item>
+        <item>Gants de la source</item>
+        <item>Gantelets d\'Alexandre</item>
+        <item>Gantelets de Seth</item>
+        <item>Gants du simoun</item>
+        <item>Gantelets de l\'automate</item>
+        <item>Gants assassins</item>
+        <item>Gantelets d\'Hannibal</item>
+        <item>Gants du paladin</item>
+        <item>Gantelets de Spartacus</item>
+        <item>Gantelets du légionnaire</item>
+        <item>Gants du nomade</item>
+        <item>Gants du chamelier</item>
+        <item>Gants de l\'hospitalier</item>
+        <item>Gantelets d\'Horus</item>
+        <item>Gantelets de Râ</item>
+        <item>Gantelets de Ramsès</item>
+        <item>Gants de l\'archange</item>
+        <item>Bandelettes de la momie</item>
+        <item>Gants du Grand Nord</item>
+        <item>Gantelets de Baldr</item>
+        <item>Gants d\'Amaterasu</item>
+        <item>Gantelets d\'Achille</item>
+        <item>Gants de Nidhogg</item>
+        <item>Gants de Jörmungand</item>
+        <item>Gants de Fafnir</item>
+        <item>Gantelets de Jeanne d\'Arc</item>
+        <item>Gantelets d\'Hadrien</item>
+        <item>Gants de Roland</item>
+        <item>Gants de la toundra</item>
+        <item>Gants de la banquise</item>
+        <item>Gantelets d\'Odin</item>
+        <item>Gantelets de Susanoo</item>
+        <item>Gantelets de la valkyrie</item>
+        <item>Gants de Charlemagne</item>
+        <item>Gants de Polaris</item>
+        <item>Gants de Loki</item>
+        <item>Gantelets de Surtr</item>
+        <item>Gantelets de Thor</item>
+        <item>Gantelets de Jupiter</item>
+        <item>Gantelets de Muspelheim</item>
+        <item>Gants de Freyja</item>
+        <item>Gants de Hel</item>
+        <item>Gantelets de Zeus</item>
+        <item>Gants du Néant</item>
+        <item>Gantelets d\'Héphaïstos</item>
+        <item>Gantelets de Goliath</item>
+        <item>Gantelets de Poséidon</item>
+        <item>Gantelets de l\'Atlantide</item>
+        <item>Gants de Perséphone</item>
+        <item>Gantelets de Vulcain</item>
+        <item>Gantelets d\'Iris</item>
+        <item>Gantelets de la nébuleuse</item>
+        <item>Gants d\'Hécate</item>
+        <item>Gants d\'Orion</item>
+        <item>Gants de la comète</item>
+        <item>Griffes de Typhon</item>
+        <item>Gants de l\'Atlantide</item>
+        <item>Gants de la Grande Ourse</item>
+        <item>Gants d\'Aphrodite</item>
+        <item>Gantelets de la puissance</item>
+        <item>Gantelets de Raijin</item>
+        <item>Griffes du trou noir</item>
+        <item>Gantelets d\'Andromède</item>
+        <item>Gants de la peste</item>
+        <item>Gantelets de Prométhée</item>
+        <item>Gants de la supernova</item>
+    </string-array>
+    <string-array name="rpg_item_names_6">
+        <item>Anneau de l\'aventurier</item>
+        <item>Bague de la couleuvre</item>
+        <item>Bague du bricoleur</item>
+        <item>Anneau de la couleuvre</item>
+        <item>Anneau de l\'herboriste</item>
+        <item>Anneau de l\'arène</item>
+        <item>Anneau du rebouteux</item>
+        <item>Anneau du bricoleur</item>
+        <item>Anneau du chaman</item>
+        <item>Bague du trappeur</item>
+        <item>Anneau du totem</item>
+        <item>Anneau du fossoyeur</item>
+        <item>Bague du braconnier</item>
+        <item>Anneau du bélier</item>
+        <item>Anneau du voyageur</item>
+        <item>Bague du berger</item>
+        <item>Bague du printemps</item>
+        <item>Anneau des menhirs</item>
+        <item>Anneau des haies</item>
+        <item>Anneau du rôdeur</item>
+        <item>Bague de la ronce</item>
+        <item>Bague du champion</item>
+        <item>Bague de l\'apiculteur</item>
+        <item>Œil du lion d\'or</item>
+        <item>Anneau de l\'arpenteur</item>
+        <item>Bague de l\'horloger</item>
+        <item>Anneau runique</item>
+        <item>Anneau du nain</item>
+        <item>Anneau de la lune</item>
+        <item>Anneau du rictus</item>
+        <item>Anneau de l\'ossuaire</item>
+        <item>Bague de la sorcière</item>
+        <item>Bague du cœur noir</item>
+        <item>Anneau de l\'araignée</item>
+        <item>Chevalière du venin</item>
+        <item>Bague du croque-mort</item>
+        <item>Anneau de la crypte</item>
+        <item>Bague du corbeau</item>
+        <item>Bague de la belladone</item>
+        <item>Anneau du chevalier noir</item>
+        <item>Anneau du drakkar</item>
+        <item>Anneau du druide</item>
+        <item>Bague du vampire</item>
+        <item>Anneau de la mousse</item>
+        <item>Anneau vorace</item>
+        <item>Anneau de l\'ortie</item>
+        <item>Anneau du maléfice</item>
+        <item>Anneau du croquemitaine</item>
+        <item>Anneau de l\'envoûteur</item>
+        <item>Anneau du bouc noir</item>
+        <item>Anneau du traqueur</item>
+        <item>Anneau de l\'ombre ailée</item>
+        <item>Anneau du sortilège</item>
+        <item>Anneau du nécromant</item>
+        <item>Anneau de la catacombe</item>
+        <item>Anneau du gouffre</item>
+        <item>Anneau de la vase</item>
+        <item>Anneau des étoiles</item>
+        <item>Anneau du templier</item>
+        <item>Bague de l\'améthyste</item>
+        <item>Cercle de cristal</item>
+        <item>Bague de l\'alchimiste</item>
+        <item>Sceau du contrebandier</item>
+        <item>Anneau de l\'alchimiste</item>
+        <item>Anneau du lion d\'argent</item>
+        <item>Anneau de la lune noire</item>
+        <item>Bague du devin</item>
+        <item>Anneau des abysses</item>
+        <item>Anneau de l\'écho</item>
+        <item>Anneau de la goule</item>
+        <item>Anneau de l\'astrologue</item>
+        <item>Bague du prisme</item>
+        <item>Bague de la source</item>
+        <item>Anneau du simoun</item>
+        <item>Anneau d\'Alexandre</item>
+        <item>Bague de Canopus</item>
+        <item>Bague assassine</item>
+        <item>Bague du vizir</item>
+        <item>Bague de Thot</item>
+        <item>Anneau de Sirius</item>
+        <item>Anneau du nomade</item>
+        <item>Anneau de la Voie lactée</item>
+        <item>Anneau de la momie</item>
+        <item>Anneau du mirage</item>
+        <item>Bague de l\'oasis</item>
+        <item>Anneau du roi des dunes</item>
+        <item>Anneau du chamelier</item>
+        <item>Chevalière de Ramsès</item>
+        <item>Auréole de l\'archange</item>
+        <item>Anneau de Râ</item>
+        <item>Anneau de César</item>
+        <item>Anneau des ronces d\'or</item>
+        <item>Bague de Cléopâtre</item>
+        <item>Bague de l\'étoile du soir</item>
+        <item>Sceau de Salomon</item>
+        <item>Anneau de Maât</item>
+        <item>Anneau d\'Andvari</item>
+        <item>Anneau de Jörmungand</item>
+        <item>Bague du scarabée d\'or</item>
+        <item>Anneau de Midas</item>
+        <item>Anneau de Baldr</item>
+        <item>Sceau de Charlemagne</item>
+        <item>Chevalière d\'Hadrien</item>
+        <item>Anneau de Mars</item>
+        <item>Anneau d\'Yggdrasil</item>
+        <item>Bague de Freyja</item>
+        <item>Anneau d\'Achille</item>
+        <item>Anneau de Fafnir</item>
+        <item>Anneau du Cœur de Lion</item>
+        <item>Bague de Polaris</item>
+        <item>Anneau de Jupiter</item>
+        <item>Anneau d\'Heimdall</item>
+        <item>Anneau de Loki</item>
+        <item>Anneau de Roland</item>
+        <item>Anneau de la valkyrie</item>
+        <item>Œil d\'Odin</item>
+        <item>Cercle de Surtr</item>
+        <item>Anneau de Saturne</item>
+        <item>Anneau de Thor</item>
+        <item>Bague de Hel</item>
+        <item>Anneau du phénix</item>
+        <item>Anneau de Zeus</item>
+        <item>Anneau du cyclope</item>
+        <item>Anneau du roi dragon</item>
+        <item>Anneau d\'Hadès</item>
+        <item>Anneau de Cerbère</item>
+        <item>Anneau de Camazotz</item>
+        <item>Anneau de Typhon</item>
+        <item>Anneau d\'Apophis</item>
+        <item>Anneau de Tiamat</item>
+        <item>Anneau de Vulcain</item>
+        <item>Anneau du Néant</item>
+        <item>Anneau de Poséidon</item>
+        <item>Bague d\'Aphrodite</item>
+        <item>Anneau de l\'éternité</item>
+        <item>Anneau d\'Attila</item>
+        <item>Anneau du basilic</item>
+        <item>Bague de la gargouille</item>
+        <item>Anneau de l\'infini</item>
+        <item>Anneau de Gengis Khan</item>
+        <item>Anneau de l\'Apocalypse</item>
+        <item>Anneau d\'Héphaïstos</item>
+        <item>Anneau de Prométhée</item>
+        <item>Anneau de la puissance</item>
+    </string-array>
+    <string-array name="rpg_item_names_7">
+        <item>Médaillon du voyageur</item>
+        <item>Pendentif du berger</item>
+        <item>Carnet de l\'aventurier</item>
+        <item>Almanach du colporteur</item>
+        <item>Livre du printemps</item>
+        <item>Grimoire de la ronce</item>
+        <item>Traité du rebouteux</item>
+        <item>Livre de la mare</item>
+        <item>Grimoire du chaman</item>
+        <item>Grimoire du braconnier</item>
+        <item>Grimoire des haies</item>
+        <item>Livre de l\'apiculteur</item>
+        <item>Grimoire du fossoyeur</item>
+        <item>Grimoire de l\'apprenti</item>
+        <item>Grimoire du rôdeur</item>
+        <item>Grimoire de l\'herboriste</item>
+        <item>Médaillon du guet</item>
+        <item>Pendentif du vampire</item>
+        <item>Livre du nain</item>
+        <item>Grimoire du croque-mort</item>
+        <item>Grimoire des marais</item>
+        <item>Missel du pèlerin</item>
+        <item>Livre de l\'apothicaire</item>
+        <item>Grimoire du serpent</item>
+        <item>Grimoire du venin</item>
+        <item>Grimoire du maléfice</item>
+        <item>Grimoire du druide</item>
+        <item>Grimoire de la crypte</item>
+        <item>Grimoire de l\'ossuaire</item>
+        <item>Grimoire de la sorcière</item>
+        <item>Grimoire de l\'araignée</item>
+        <item>Bestiaire des bois</item>
+        <item>Grimoire du corbeau</item>
+        <item>Grimoire du croquemitaine</item>
+        <item>Grimoire du chevalier noir</item>
+        <item>Grimoire du bouc noir</item>
+        <item>Manuel du mineur</item>
+        <item>Grimoire du nécromant</item>
+        <item>Bestiaire des cavernes</item>
+        <item>Grimoire de l\'envoûteur</item>
+        <item>Grimoire du magma</item>
+        <item>Livre de l\'enclume</item>
+        <item>Grimoire de l\'ombre ailée</item>
+        <item>Pendentif du templier</item>
+        <item>Pendentif de cristal</item>
+        <item>Grimoire de l\'astrologue</item>
+        <item>Grimoire de l\'alchimiste</item>
+        <item>Grimoire du devin</item>
+        <item>Grimoire des abysses</item>
+        <item>Grimoire du gouffre</item>
+        <item>Grimoire de l\'éclipse</item>
+        <item>Livre de la lune noire</item>
+        <item>Grimoire de l\'améthyste</item>
+        <item>Grimoire de Seth</item>
+        <item>Grimoire du mirage</item>
+        <item>Grimoire de Sirius</item>
+        <item>Livre de la source</item>
+        <item>Atlas des étoiles</item>
+        <item>Livre de l\'oasis</item>
+        <item>Grimoire de la Voie lactée</item>
+        <item>Grimoire de Thot</item>
+        <item>Livre de Vénus</item>
+        <item>Pendentif de Cléopâtre</item>
+        <item>Médaillon de l\'automate</item>
+        <item>Pendentif du simoun</item>
+        <item>Livre de Râ</item>
+        <item>Bréviaire du paladin</item>
+        <item>Codex de l\'archange</item>
+        <item>Livre de l\'hospitalier</item>
+        <item>Livre d\'Horus</item>
+        <item>Livre de Polaris</item>
+        <item>Livre de Baldr</item>
+        <item>Livre d\'Heimdall</item>
+        <item>Livre de Freyja</item>
+        <item>Livre de Charlemagne</item>
+        <item>Livre de la valkyrie</item>
+        <item>Pendentif de Fafnir</item>
+        <item>Médaillon de Saturne</item>
+        <item>Grimoire de Surtr</item>
+        <item>Grimoire de Mars</item>
+        <item>Grimoire de Nidhogg</item>
+        <item>Grimoire de Huginn</item>
+        <item>Grimoire de Thor</item>
+        <item>Grimoire de Muspelheim</item>
+        <item>Grimoire de Mímir</item>
+        <item>Grimoire de Loki</item>
+        <item>Grimoire d\'Argos</item>
+        <item>Grimoire de Hel</item>
+        <item>Grimoire de Vulcain</item>
+        <item>Grimoire du Néant</item>
+        <item>Grimoire d\'Attila</item>
+        <item>Grimoire du roi dragon</item>
+        <item>Grimoire de Prométhée</item>
+        <item>Grimoire du cyclope</item>
+        <item>Grimoire de Méduse</item>
+        <item>Grimoire de Camazotz</item>
+        <item>Grimoire du phénix</item>
+        <item>Grimoire du basilic</item>
+        <item>Grimoire de Typhon</item>
+        <item>Grimoire de la puissance</item>
+        <item>Grimoire d\'Hécate</item>
+        <item>Grimoire de Cerbère</item>
+        <item>Grimoire d\'Héphaïstos</item>
+        <item>Grimoire d\'Anubis</item>
+        <item>Grimoire de Béhémoth</item>
+        <item>Grimoire de l\'Apocalypse</item>
+    </string-array>
+</resources>

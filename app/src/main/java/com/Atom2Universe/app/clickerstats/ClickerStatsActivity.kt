@@ -98,6 +98,7 @@ class ClickerStatsActivity : ThemedActivity() {
             val toggleStats    = dialogView.findViewById<SwitchCompat>(R.id.toggle_stats)
             val togglePeriodic = dialogView.findViewById<SwitchCompat>(R.id.toggle_periodic)
             val toggleClicker  = dialogView.findViewById<SwitchCompat>(R.id.toggle_clicker)
+            val toggleRpg      = dialogView.findViewById<SwitchCompat>(R.id.toggle_rpg)
             val wordInput      = dialogView.findViewById<EditText>(R.id.reset_word_input)
             val cancelBtn      = dialogView.findViewById<Button>(R.id.reset_cancel_btn)
             val confirmBtn     = dialogView.findViewById<Button>(R.id.reset_confirm_btn)
@@ -160,6 +161,8 @@ class ClickerStatsActivity : ThemedActivity() {
                     getSharedPreferences("memory_save",           MODE_PRIVATE).edit { clear() }
                     getSharedPreferences("pipetap_save",          MODE_PRIVATE).edit { clear() }
                 }
+                // L'Aventure repart d'une partie neuve ; la bande de la page du clicker la reprend à son retour.
+                if (toggleRpg.isChecked) com.Atom2Universe.app.crypto.rpg.ui.RpgGame.reset(this)
                 // Signaler au ViewModel (dans MainClickerActivity) que le reset a eu lieu,
                 // afin qu'il vide aussi sa RAM avant que l'autosave ne réécrive dessus.
                 getSharedPreferences("pending_reset_flags", MODE_PRIVATE).edit()

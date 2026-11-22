@@ -48,6 +48,19 @@ object RpgGame {
     /** Le réglage des couleurs a changé : les dessins seront relus à la prochaine demande. */
     fun reloadArt() { art = null }
 
+    /**
+     * Efface la partie (ligne « Aventure » de la remise à zéro, dans les statistiques) : le fichier part après les
+     * écritures déjà en route, et la prochaine demande repart d'une partie neuve. Une bande déjà ouverte la reprend à
+     * son prochain départ ([RpgBandView.start]) ; l'ancienne partie n'est plus jamais écrite.
+     */
+    fun reset(context: Context) {
+        engine = null
+        val target = file(context.applicationContext)
+        try {
+            writer.submit { target.delete(); File(target.parentFile, target.name + ".tmp").delete() }.get()
+        } catch (_: Exception) { }
+    }
+
     fun format(context: Context): RpgFormat =
         RpgFormat(context.resources.getStringArray(R.array.rpg_suffixes), context.getString(R.string.rpg_decimal).firstOrNull() ?: '.')
 
@@ -86,7 +99,9 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     /** Les deux couches d'un monstre dessiné plus fin que la bande (voir [RpgScene.fine]). */
     private val finePresenter = PxPresenter()
     private val topPresenter = PxPresenter()
-    val engine: RpgEngine = RpgGame.engine(context)
+    /** La partie montrée : celle de [RpgGame], reprise à chaque départ si elle a été remise à zéro entre-temps. */
+    var engine: RpgEngine = RpgGame.engine(context)
+        private set
     private var scene = RpgScene(RpgGame.art(context), PxFont.load(context.assets), engine, RpgGame.format(context))
     private var scale = 4
     private var running = false
@@ -116,6 +131,8 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     fun start() {
         if (running) return
         running = true
+        // La partie a été remise à zéro ailleurs (statistiques) : la bande reprend la nouvelle.
+        RpgGame.engine(context).let { if (it !== engine) { engine = it; scene.report = null; rebuild() } }
         RpgGame.resume(context)?.let { report ->
             scene.report = report
             val minutes = report.seconds / 60
@@ -148,6 +165,11 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     /** Les couleurs ont changé dans les réglages : la bande relit ses dessins et se redessine. */
     fun reloadArt() {
         RpgGame.reloadArt()
+        rebuild()
+    }
+
+    /** Refait la scène (nouveaux dessins ou nouvelle partie) en gardant le résumé et le rangement en cours. */
+    private fun rebuild() {
         val report = scene.report; val clock = scene.reportClock
         val arranging = scene.arranging
         scene = RpgScene(RpgGame.art(context), PxFont.load(context.assets), engine, RpgGame.format(context))

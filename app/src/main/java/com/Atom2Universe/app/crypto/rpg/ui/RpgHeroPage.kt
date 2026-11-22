@@ -150,11 +150,11 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private val slots = res.getStringArray(R.array.rpg_slots)
     private val statNames = res.getStringArray(R.array.rpg_stats)
     private val worldNames = res.getStringArray(R.array.rpg_worlds)
-    private val names = arrayOf(res.getStringArray(R.array.rpg_weapons), res.getStringArray(R.array.rpg_helmets),
-        res.getStringArray(R.array.rpg_armors), res.getStringArray(R.array.rpg_boots), res.getStringArray(R.array.rpg_shields),
-        res.getStringArray(R.array.rpg_gloves), res.getStringArray(R.array.rpg_rings), res.getStringArray(R.array.rpg_amulets))
-    /** L'emplacement de l'amulette reçoit aussi des livres : leurs noms, et le mot qui les désigne. */
-    private val bookNames = res.getStringArray(R.array.rpg_books)
+    /** Le nom de chaque dessin, emplacement par emplacement, dans l'ordre des dessins (voir [RpgArt.designIndex]). */
+    private val names = arrayOf(res.getStringArray(R.array.rpg_item_names_0), res.getStringArray(R.array.rpg_item_names_1),
+        res.getStringArray(R.array.rpg_item_names_2), res.getStringArray(R.array.rpg_item_names_3), res.getStringArray(R.array.rpg_item_names_4),
+        res.getStringArray(R.array.rpg_item_names_5), res.getStringArray(R.array.rpg_item_names_6), res.getStringArray(R.array.rpg_item_names_7))
+    /** L'emplacement de l'amulette reçoit aussi des livres : le mot qui les désigne. */
     private val bookWord = activity.getString(R.string.rpg_book)
     private val powerTexts = res.getStringArray(R.array.rpg_powers)
 
@@ -309,7 +309,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     // ── Contenu ───────────────────────────────────────────────────────────────────────────────
 
-    private fun itemName(item: RpgItem): String = art.model(item).let { if (art.isBook(item)) bookNames[it] else names[item.slot.ordinal][it] }
+    /** Chaque dessin a son nom, unique dans tout le jeu. */
+    private fun itemName(item: RpgItem): String = names[item.slot.ordinal].getOrElse(art.designIndex(item)) { slots[item.slot.ordinal] }
 
     /** La forge de l'emplacement où va cette pièce : elle vaut pour la pièce portée comme pour celles du sac. */
     private fun forgeOf(item: RpgItem): Int = engine.state.forgesOf(engine.state.lead)[item.slot.ordinal]
