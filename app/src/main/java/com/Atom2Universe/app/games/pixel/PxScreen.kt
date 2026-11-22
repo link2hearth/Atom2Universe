@@ -44,9 +44,27 @@ class PxScreen(val w: Int, h: Int) {
         }
     }
 
+    /**
+     * La lumière qui tombe sur les dessins posés ensuite par [blit] : 0xRRGGBB, chaque canal gardant sa part sur 255
+     * (la nuit, un personnage s'assombrit avec son décor). 0 : rien, le cas de presque tous les jeux.
+     */
+    var light = 0
+
     fun blit(s: PxSprite, x: Int, y: Int, flash: Int = 0, flipX: Boolean = false) {
         val x0 = max(0, x); val x1 = min(w, x + s.w); val y0 = max(0, y); val y1 = min(h, y + s.h)
         if (x0 >= x1 || y0 >= y1) return
+        if (flash == 0 && light != 0) {
+            val lr = light shr 16 and 255; val lg = light shr 8 and 255; val lb = light and 255
+            for (yy in y0 until y1) {
+                val row = (yy - y) * s.w; val out = yy * w
+                for (xx in x0 until x1) {
+                    val c = s.px[row + if (flipX) s.w - 1 - (xx - x) else xx - x]
+                    if (c != 0) buf[out + xx] = (c and (0xFF shl 24)) or ((c shr 16 and 255) * lr / 255 shl 16) or
+                        ((c shr 8 and 255) * lg / 255 shl 8) or ((c and 255) * lb / 255)
+                }
+            }
+            return
+        }
         if (flash == 0 && !flipX) {
             // Le cas de presque tous les dessins : une boucle nue, sans test par pixel autre que le vide.
             val src = s.px

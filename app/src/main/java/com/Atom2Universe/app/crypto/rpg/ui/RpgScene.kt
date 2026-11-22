@@ -485,10 +485,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 return acts.deaths[(engine.state.kills % acts.deaths.size).toInt()]
             }
             else -> {
-                val span = minOf(ATTACK_TIME, engine.foe.interval * .8f)
                 // Le coup qui vient vise l'autre héros : c'est lui qui choisit le dessin, avant comme après l'impact.
                 val next = (1 - engine.foeTarget) % acts.attacks.size
                 val last = engine.foeTarget % acts.attacks.size
+                // Un coup de quelques images ne s'étire pas : un dixième de seconde par image, au plus.
+                val span = minOf(ATTACK_TIME, engine.foe.interval * .8f, acts.attacks[next].frames.size * .1f)
                 val lead = span * acts.hits[next]
                 if (phase == RpgEngine.Phase.FIGHT && engine.foeCooldown <= lead) {
                     poseAt = (lead - engine.foeCooldown) / span
@@ -525,6 +526,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val zombie = engine.state.zombie
         if (engine.mimic) RpgVault.draw(s, w, h, ground, time)
         else scenery.draw(s, engine.state.world, w, h, ground, scroll, time, engine.state.kills, if (zombie) RpgArt.GRAVEYARD else null)
+        // La nuit, les personnages s'assombrissent avec le décor (un peu moins que lui) ; le jour, rien ne change.
+        val dim = if (engine.mimic) 0 else scenery.cast
         val phase = engine.phase
         // Le monstre.
         val fl = foeLook()
@@ -562,7 +565,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             // ce qu'il en reste à terre clignote avant de disparaître.
             RpgEngine.Phase.WIN -> if (engine.mimic) {} else if (acts != null) {
                 if (engine.phaseTime < .08f) flash = PxPal.WHITE
-                else if (engine.phaseTime > engine.winTime() - .2f && (time * 30f).toInt() and 1 == 0) visible = false
+                else if (engine.winTime() > .6f && engine.phaseTime > engine.winTime() - .2f && (time * 30f).toInt() and 1 == 0) visible = false
             } else if (engine.phaseTime < RpgEngine.WIN_TIME * .3f) flash = PxPal.WHITE else visible = false
         }
         // Un monstre qui vole ondule.
@@ -586,7 +589,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 val shape = auraLook % RpgArt.AURA_FLAMES
                 art.aura(shape, kind, anim.restW, anim.restH).let { it.put(on, it.at(time, RpgArt.AURA_FPS[shape]), cx, (foot + 3) * k) }
             }
+            on.light = dim
             pose.put(on, sp, cx, foot * k, flash)
+            on.light = 0
             // Devant lui : des étincelles (toujours sous l'aura dorée) ou des arcs électriques, selon le monstre.
             val over = if (kind == 0) -1 else if (kind == RpgAura.LOOT.ordinal) RpgArt.AURA_SPARKLE else when (auraLook / RpgArt.AURA_FLAMES) {
                 1 -> RpgArt.AURA_SPARKLE; 2 -> RpgArt.AURA_BOLT; else -> -1
@@ -606,8 +611,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 under(s, x + 1, fl.restW - 2, if (!late || (time * 8f).toInt() and 1 == 0) clock else 0f, if (late) PxPal.RED else PxPal.YELLOW)
             }
         }
+        // L'équipe et les héros prennent la même lumière ; leurs barres et leurs repères, dessinés sans dessin du pack, non.
+        s.light = dim
         team(s, phase)
         hero(s, phase)
+        s.light = 0
         // Le coffre qui passe, tout devant, au bas de la bande.
         if (engine.chest >= 0f) art.mimic("walk").let { it.put(s, it.at(time, 10f), chestX(), h - 1) }
         // Effets : animations jouées une fois, nombres qui sautent, butin qui vole vers le sac.
@@ -1043,36 +1051,134 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
  */
 class RpgBackdrop(private val art: RpgArt) {
     private companion object {
-        /** Combien de monstres battus font avancer le décor d'une heure : 25 étages de 10 vagues, même en rebouclant le même (une journée = 100 étages). */
-        const val KILLS_PER_HOUR = 250L
+        /** Combien de monstres battus font une journée entière : 100 étages de 10 vagues, même en rebouclant le même. */
+        const val KILLS_PER_DAY = 1000L
         /** La couleur de la brume du cimetière. */
         const val MIST_COLOR = 0xFF3F5C5E.toInt()
+
+        /**
+         * Une journée, qui se referme sur elle-même. Par ligne : la part de la journée (0 à 1), la lumière du haut du
+         * ciel puis celle du sol (rouge, vert, bleu, jamais plus de 1 : rien ne devient plus clair qu'en plein jour),
+         * la part des étoiles. Entre deux lignes tout glisse : long jour, soir doré, crépuscule, longue nuit, aube.
+         */
+        val DAY = floatArrayOf(
+            0f, 1f, 1f, 1f, 1f, 1f, 1f, 0f,
+            .30f, 1f, 1f, 1f, 1f, 1f, 1f, 0f,
+            .40f, .84f, .80f, .86f, 1f, .86f, .66f, 0f,
+            .48f, .50f, .42f, .68f, .92f, .60f, .56f, .3f,
+            .56f, .20f, .26f, .50f, .36f, .44f, .72f, 1f,
+            .84f, .20f, .26f, .50f, .36f, .44f, .72f, 1f,
+            .91f, .46f, .48f, .74f, .90f, .68f, .66f, .2f,
+            1f, 1f, 1f, 1f, 1f, 1f, 1f, 0f)
+        const val DAY_ROW = 8
+        /** Combien d'étoiles au plus fort de la nuit. */
+        const val STARS = 40
+        const val STAR_PALE = 0xFFBFD0FF.toInt()
+        /** La part de la lumière du sol que prennent les personnages : ils s'assombrissent la nuit, moins que le décor. */
+        const val CAST_SHARE = .6f
     }
+
+    /** La lumière du moment, relue dans [DAY] : le haut du ciel, le sol, les étoiles. */
+    private val sun = FloatArray(DAY_ROW - 1)
+    private val starAt = IntArray(STARS)
+    /** Les couleurs déjà ramenées aux 32 de la variante « vieille console » : l'éclairage en invente de nouvelles. */
+    private val seen = IntArray(8192)
+    private val kept = IntArray(8192)
+
+    /**
+     * La lumière à donner aux personnages après [draw] ([PxScreen.light]) : la nuit les assombrit un peu, le jour
+     * ne les touche pas. 0 : rien à faire.
+     */
+    var cast = 0
+        private set
 
     /**
      * Peint le monde [world] sur [w] × [h] pixels, le sol à [ground] ; [scroll] le fait défiler, [time] anime la météo
      * et les feux. Dans les mondes qui suivent le soleil, [kills] (les monstres battus depuis le début de la partie)
-     * donne l'heure : le jour, l'après-midi doré, le crépuscule, la nuit, par tranches de 25 étages (250 monstres). Le temps
+     * donne l'heure : le jour baisse peu à peu jusqu'à la nuit, puis remonte par l'aube, en 100 étages. Le temps
      * passe donc en jouant, même en rebouclant le même étage.
      */
     fun draw(s: PxScreen, world: Int, w: Int, h: Int, ground: Int, scroll: Float, time: Float, kills: Long = 0L, special: RpgArt.WorldLook? = null) {
         val look = special ?: RpgArt.WORLDS[world]
-        val tone = if (look.cycle) ((kills / KILLS_PER_HOUR) % 4).toInt() else 0
         // Les bandes ont été découpées pour un chemin de douze pixels sous le bord du sol.
         val bottom = ground + 12
         // Au-dessus de la plus haute bande, le ciel continue de la couleur de son premier pixel.
-        s.rect(0, 0, w, h, art.layer(look.layers[0].name, tone).frames[0].px[0])
+        val sky = art.layer(look.layers[0].name).frames[0].px[0]
+        s.rect(0, 0, w, h, sky)
+        scenery(s, look, w, h, ground, bottom, scroll, time)
+        cast = 0
+        if (look.cycle) daylight(s, w, h, ground, scroll, time, (kills % KILLS_PER_DAY).toFloat() / KILLS_PER_DAY, sky)
+    }
+
+    /**
+     * Éclaire le décor déjà peint à l'heure [part] de la journée (0 à 1) : chaque ligne prend sa lumière, du haut
+     * du ciel à l'horizon, puis la même jusqu'en bas. La nuit, des étoiles percent là où le ciel est resté nu.
+     */
+    private fun daylight(s: PxScreen, w: Int, h: Int, ground: Int, scroll: Float, time: Float, part: Float, sky: Int) {
+        var row = 0
+        while (row + 2 * DAY_ROW < DAY.size && part >= DAY[row + DAY_ROW]) row += DAY_ROW
+        val k = ((part - DAY[row]) / (DAY[row + DAY_ROW] - DAY[row])).coerceIn(0f, 1f)
+        for (i in sun.indices) sun[i] = (DAY[row + 1 + i] + (DAY[row + DAY_ROW + 1 + i] - DAY[row + 1 + i]) * k).coerceIn(0f, 1f)
+        if (sun[0] > .995f && sun[1] > .995f && sun[2] > .995f && sun[3] > .995f && sun[4] > .995f && sun[5] > .995f) return
+        val buf = s.buf
+        val filter = art.pack.filter
+        // Les étoiles : repérées avant d'éclairer (le ciel nu a encore sa couleur), posées après.
+        var stars = 0
+        val count = (sun[6] * STARS).toInt()
+        val drift = (scroll * .02f).toInt()
+        val high = (ground * 55 / 100).coerceAtLeast(1)
+        for (n in 0 until count) {
+            if ((n * 5 + (time * 2f).toInt()) % 9 == 0) continue
+            val x = ((n * 97 + 13 - drift) % w + w) % w
+            val y = (n * n * 31 + n * 17) % high
+            if (y < h && buf[y * w + x] == sky) starAt[stars++] = (y * w + x) * 2 + (if (n % 3 == 0) 1 else 0)
+        }
+        val horizon = (ground * 6 / 10).coerceAtLeast(1)
+        for (y in 0 until h) {
+            val t = (y.toFloat() / horizon).coerceAtMost(1f)
+            val r = ((sun[0] + (sun[3] - sun[0]) * t) * 256f).toInt()
+            val g = ((sun[1] + (sun[4] - sun[1]) * t) * 256f).toInt()
+            val b = ((sun[2] + (sun[5] - sun[2]) * t) * 256f).toInt()
+            var i = y * w
+            val end = i + w
+            while (i < end) {
+                val c = buf[i]
+                val lit = (0xFF shl 24) or ((c shr 16 and 255) * r shr 8 shl 16) or ((c shr 8 and 255) * g shr 8 shl 8) or ((c and 255) * b shr 8)
+                buf[i++] = if (filter == null) lit else retro(lit, filter)
+            }
+        }
+        for (n in 0 until stars) buf[starAt[n] shr 1] = if (starAt[n] and 1 == 1) PxPal.WHITE else if (filter == null) STAR_PALE else retro(STAR_PALE, filter)
+        // Les personnages : une part seulement de la lumière du sol. Dans la variante 32 couleurs ils gardent les leurs.
+        if (filter == null) {
+            val r = ((1f + (sun[3] - 1f) * CAST_SHARE) * 255f).toInt()
+            val g = ((1f + (sun[4] - 1f) * CAST_SHARE) * 255f).toInt()
+            val b = ((1f + (sun[5] - 1f) * CAST_SHARE) * 255f).toInt()
+            cast = (r shl 16) or (g shl 8) or b
+        }
+    }
+
+    /** [color] ramenée aux 32 couleurs par [filter], retenue : le calcul ne se refait que pour une couleur nouvelle. */
+    private fun retro(color: Int, filter: (Int) -> Int): Int {
+        val at = (color * -0x61c88647) ushr 19
+        if (seen[at] == color) return kept[at]
+        val out = filter(color)
+        seen[at] = color; kept[at] = out
+        return out
+    }
+
+    /** Les bandes, les éléments posés entre elles, le chemin et la météo, en plein jour. */
+    private fun scenery(s: PxScreen, look: RpgArt.WorldLook, w: Int, h: Int, ground: Int, bottom: Int, scroll: Float, time: Float) {
         for (i in look.layers.indices) {
-            props(s, look, i, w, bottom, scroll, time, tone)
+            props(s, look, i, w, bottom, scroll, time)
             val layer = look.layers[i]
-            val a = art.layer(layer.name, tone)
+            val a = art.layer(layer.name)
             val sp = a.frames[0]
             val shift = (scroll * layer.speed + time * layer.drift).toInt()
             var x = -(((shift % sp.w) + sp.w) % sp.w)
             val y = bottom - a.base - sp.h
             while (x < w) { s.blit(sp, x, y); x += sp.w }
         }
-        props(s, look, look.layers.size, w, bottom, scroll, time, tone)
+        props(s, look, look.layers.size, w, bottom, scroll, time)
         look.path?.let { c ->
             s.rect(0, ground, w, h - ground, c[0])
             s.rect(0, ground, w, 1, c[2])
@@ -1083,7 +1189,7 @@ class RpgBackdrop(private val art: RpgArt) {
                 s.rect(x, ground + 3 + k * 5 % 7, 2, 1, c[1])
             }
             // Le tout premier plan : ce qui est posé devant le chemin, au bas de l'image.
-            props(s, look, look.layers.size + 1, w, bottom, scroll, time, tone)
+            props(s, look, look.layers.size + 1, w, bottom, scroll, time)
         }
         when (look.weather) {
             RpgArt.SNOW -> for (k in 0 until 30) {
@@ -1109,12 +1215,12 @@ class RpgBackdrop(private val art: RpgArt) {
     }
 
     /** Les éléments à dessiner juste avant la bande [index] : l'arbre de la Prairie, les cristaux de la Grotte. */
-    private fun props(s: PxScreen, look: RpgArt.WorldLook, index: Int, w: Int, bottom: Int, scroll: Float, time: Float, tone: Int) {
+    private fun props(s: PxScreen, look: RpgArt.WorldLook, index: Int, w: Int, bottom: Int, scroll: Float, time: Float) {
         for (p in look.props) {
             if (p.before != index) continue
             val g = (scroll * p.speed).toInt()
             for (k in p.at.indices) {
-                val a = art.prop(p, p.names[k % p.names.size], tone)
+                val a = art.prop(p, p.names[k % p.names.size])
                 val sp = if (p.fps > 0f) a.at(time + k * .37f, p.fps) else a.frames[0]
                 var x = ((p.at[k] - g) % p.period + p.period) % p.period - p.margin
                 while (x < w) {

@@ -121,23 +121,17 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     /** Le mimic au combat, à la place du monstre. */
     val mimicLook: FoeLook by lazy { FoeLook(mimic("idle"), 0, 10f) }
 
-    /**
-     * Une bande de décor à l'heure [tone] : 0 le jour, puis l'après-midi doré, le crépuscule, la nuit. Seuls les
-     * décors changent d'heure, jamais les personnages.
-     */
-    /** Un élément de décor à l'heure [tone], dans les couleurs que lui donne son monde. */
-    fun prop(p: Prop, name: String, tone: Int): PxAnim {
-        val tint = p.tint ?: return layer(name, tone)
-        return tinted[tone].getOrPut(p) { HashMap() }.getOrPut(name) {
-            pack.anim(name, "${p.key}.tone$tone", if (tone == 0) tint else { c -> TONES[tone](tint(c)) })
-        }
+    /** Un élément de décor, dans les couleurs que lui donne son monde. L'heure du jour, c'est [RpgBackdrop] qui l'éclaire. */
+    fun prop(p: Prop, name: String): PxAnim {
+        val tint = p.tint ?: return pack.anim(name)
+        return tinted.getOrPut(p) { HashMap() }.getOrPut(name) { pack.anim(name, p.key, tint) }
     }
 
-    fun layer(name: String, tone: Int): PxAnim = if (tone == 0) pack.anim(name) else toned[tone].getOrPut(name) { pack.anim(name, "tone$tone", TONES[tone]) }
+    /** Une bande de décor. */
+    fun layer(name: String): PxAnim = pack.anim(name)
 
-    /** Les décors déjà repeints, par heure : la bande les redemande à chaque image. */
-    private val toned = Array(TONES.size) { HashMap<String, PxAnim>() }
-    private val tinted = Array(TONES.size) { java.util.IdentityHashMap<Prop, HashMap<String, PxAnim>>() }
+    /** Les éléments déjà repeints : la bande les redemande à chaque image. */
+    private val tinted = java.util.IdentityHashMap<Prop, HashMap<String, PxAnim>>()
 
     /** Un dessin du pack, repeint et retourné au besoin. */
     private fun cast(name: String, flip: Boolean, key: String = "", recolor: ((Int) -> Int)? = null,
@@ -260,7 +254,15 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                 base == null -> { color -> PxColor.hsv(color) { it[0] += t[0]; it[1] *= t[1]; it[2] *= t[2] } }
                 else -> { color -> PxColor.hsv(base(color)) { it[0] += t[0]; it[1] *= t[1]; it[2] *= t[2] } }
             }
-            FoeLook(cast(c.name, c.flip, "w$world.$slot.$tier", recolor, c.touch), c.lift, c.fps).also { foes[key] = it }
+            val k = "w$world.$slot.$tier"
+            val plain = cast(c.name, c.flip, k, recolor, c.touch)
+            fun get(name: String): PxAnim = cast(name, c.flip, k, recolor)
+            // Celui qui a un coup et une mort dessinés les joue, comme les zombies ; son dessin de base reste sa marche.
+            val attack = c.attack?.let { get(it) }
+            val death = c.death?.let { get(it) }
+            val acts = if (attack == null || death == null) null else
+                Acts(null, c.walk?.let { get(it) } ?: plain, null, arrayOf(attack), floatArrayOf((c.hit + .5f) / attack.frames.size), arrayOf(death), c.fps)
+            FoeLook(c.idle?.let { get(it) } ?: plain, c.lift, c.fps, 1, acts).also { foes[key] = it }
         }
     }
 
@@ -1107,7 +1109,14 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
      * quelques pixels (elle reçoit le dessin repeint et le même dans les couleurs du fichier, et rend le dessin retouché).
      */
     class Cast(val name: String, val flip: Boolean = false, val lift: Int = 0, val fps: Float = 6f,
-               val tint: ((Int) -> Int)? = null, val touch: ((PxAnim, PxAnim) -> PxAnim)? = null)
+               val tint: ((Int) -> Int)? = null, val touch: ((PxAnim, PxAnim) -> PxAnim)? = null,
+               /**
+                * Ses autres dessins (`pack_monstres.txt`, tools/rpg/convertir_monstres.py) : son repos au combat et sa
+                * marche quand ce n'est pas [name], son coup (il porte à l'image [hit]) et sa mort. Sans coup ni mort,
+                * il ne joue que [name].
+                */
+               val idle: String? = null, val walk: String? = null, val attack: String? = null, val hit: Int = 0,
+               val death: String? = null)
 
     /** Un compagnon : ses trois dessins du pack ([idle] = [run] : il n'a que sa marche). */
     class AllyCast(val idle: String, val run: String, val act: String, val flip: Boolean = false, val idleFps: Float = 6f, val rest: Int = 0)
@@ -1139,7 +1148,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         /** La planche des zombies, lue à part et seulement au besoin. */
         const val ZOMBIE_PACK = "pack_zombies"
         val PACKS = listOf("pack_sprites", "pack_decor", "pack_items", "pack_academie", "pack_zones", "pack_heroine", "pack_zones_heroine", "pack_village", "pack_aura", "pack_mimic", "pack_rune", "pack_element",
-            "pack_freeknight", "pack_zones_freeknight")
+            "pack_freeknight", "pack_zones_freeknight", "pack_monstres")
 
         /** Les zones du second habit du héros (`pack_zones_freeknight.txt`, lettres a à h) et la pièce qui colore chacune ; la ceinture ne change pas. */
         private val FK_SLOTS = arrayOf(RpgSlot.HELMET, RpgSlot.ARMOR, RpgSlot.GLOVES, RpgSlot.BOOTS, RpgSlot.WEAPON, RpgSlot.ARMOR, null, RpgSlot.ARMOR)
@@ -1271,14 +1280,6 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
 
         private fun rgb(r: Int, g: Int, b: Int): Int = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
 
-        /** Chaque couleur multipliée canal par canal : l'heure du jour d'un décor. */
-        private fun light(r: Float, g: Float, b: Float): (Int) -> Int = { c ->
-            rgb(((c shr 16 and 255) * r).toInt().coerceIn(0, 255), ((c shr 8 and 255) * g).toInt().coerceIn(0, 255), ((c and 255) * b).toInt().coerceIn(0, 255))
-        }
-
-        /** Les heures d'un décor : le jour (rien à changer), l'après-midi doré, le crépuscule rose, la nuit bleue. */
-        private val TONES = arrayOf(light(1f, 1f, 1f), light(1.18f, 1f, .66f), light(.98f, .66f, .82f), light(.34f, .42f, .72f))
-
         /** Certaines couleurs d'un dessin remplacées une à une (de, vers, de, vers…) ; les autres restent. */
         private fun swap(vararg pairs: Int): (Int) -> Int = { color ->
             var out = color
@@ -1328,8 +1329,12 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
 
         /** Les mondes, dans l'ordre de RpgWorld : Prairie, Forêt, Grotte, Désert, Glace, Volcan. */
         val WORLDS = arrayOf(
-            WorldLook(arrayOf(Cast("snake", flip = true), Cast("bird", flip = true, lift = 30, fps = 10f, tint = BIRD_WINGS, touch = BIRD_SHADE), Cast("froggy", fps = 9f),
-                Cast("shroom", flip = true, fps = 8f), Cast("lancer", fps = 5f), Cast("toad", flip = true, fps = 5f)),
+            WorldLook(arrayOf(Cast("snake", flip = true, idle = "snake_idle", attack = "snake_attack", hit = 3, death = "snake_death"),
+                Cast("bird", flip = true, lift = 30, fps = 10f, tint = BIRD_WINGS, touch = BIRD_SHADE, attack = "bird_attack", hit = 3, death = "bird_death"),
+                Cast("froggy", fps = 9f, attack = "froggy_attack", hit = 1, death = "froggy_death"),
+                Cast("shroom", flip = true, fps = 8f, attack = "shroom_attack", hit = 4, death = "shroom_death"),
+                Cast("lancer", fps = 5f, walk = "lancer_walk", attack = "lancer_attack", hit = 3, death = "lancer_death"),
+                Cast("toad", flip = true, fps = 5f, walk = "toad_walk", attack = "toad_attack", hit = 2, death = "toad_death")),
                 arrayOf(Layer("w0_back", .04f), Layer("w0_forest", .18f), Layer("w0_grass", 1f)),
                 // Du plus loin au plus près : un village à la place de la forêt du fond, de loin en loin (il défile avec elle) ; un hameau (chaumière,
                 // maison à étage, cabane : `tools/rpg/dessiner_village.py`) et son feu de camp, plus loin que les arbres ;
