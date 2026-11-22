@@ -123,8 +123,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private val petX = IntArray(RpgPet.ALL.size)
 
     /** La file au sol, du plus proche du héros au plus éloigné : qui (voir [FILE]) et sa largeur. */
-    private val fileWho = IntArray(FILE.size)
-    private val fileWide = IntArray(FILE.size)
+    private val fileWho = IntArray(maxOf(FILE.size, FILE_NEW.size))
+    private val fileWide = IntArray(fileWho.size)
 
     /**
      * Le héros se bat aux deux tiers de la bande : son équipe est nombreuse, le monstre est seul. Derrière lui,
@@ -138,16 +138,21 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         heroX = heroHome() + st.heroShift
         // Déplacés par le joueur, les héros restent entre le bord gauche et la place du monstre.
         if (st.heroShift != 0) heroX = heroX.coerceIn(minOf(HERO_MIN, heroHome()), maxOf(w - FOE_MIN, heroHome()))
+        val file = if (art.lady) FILE_NEW else FILE
+        val perch = if (art.lady) PERCH_NEW else PERCH
         var n = 0; var need = 0
-        for (who in FILE) {
+        for (who in file) {
             // Un compagnon prend la place de sa plus large allure : le loup-garou s'allonge quand il court.
             val wide = if (who >= 0) { if (st.allies[who] <= 0) continue; art.ally(who).let { maxOf(it.idle.restW, it.run.restW) } }
                 else {
                     val pet = -who - 1
-                    if (st.pets[pet] <= 0) continue
-                    // Celui qui porte un volant au-dessus de lui lui laisse aussi sa largeur.
-                    val rider = PERCH[pet]
-                    if (rider >= 0 && st.pets[rider] > 0) maxOf(art.pet(pet).restW, art.pet(rider).w + 2) else art.pet(pet).restW
+                    // Celui qui porte un volant au-dessus de lui lui laisse aussi sa largeur ; s'il n'est pas encore
+                    // là, le volant garde quand même sa place.
+                    val rider = perch[pet]
+                    val flies = rider >= 0 && st.pets[rider] > 0
+                    if (st.pets[pet] <= 0 && !flies) continue
+                    val own = if (st.pets[pet] > 0) art.petW(pet) else 0
+                    if (flies) maxOf(own, art.pet(rider).w / art.petFine(rider) + 2) else own
                 }
             fileWho[n] = who; fileWide[n] = wide; n++
             need += wide + GAP
@@ -161,16 +166,15 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             if (fileWho[i] >= 0) allyX[fileWho[i]] = x else petX[-fileWho[i] - 1] = x
             edge -= (fileWide[i] + GAP) * k
         }
-        petX[RpgPet.PENGUIN.ordinal] = heroX - PAIR / 2
-        petX[RpgPet.BAT.ordinal] = petX[RpgPet.FOX.ordinal]
-        petX[RpgPet.DRAGONET.ordinal] = petX[RpgPet.SCARAB.ordinal]
+        for (p in perch.indices) if (perch[p] >= 0) petX[perch[p]] = petX[p]
+        if (!art.lady) petX[RpgPet.PENGUIN.ordinal] = heroX - PAIR / 2
         // Les pieds de chacun : sa place dans la file, ou celle où le joueur l'a posé (gardée dans la zone de l'équipe).
         for (i in spotX.indices) {
             if (st.spotSet[i]) {
                 spotX[i] = (zoneRight() - st.spotBack[i]).coerceIn(ZONE_LEFT, zoneRight())
                 spotY[i] = (ground + 1 - st.spotUp[i]).coerceIn(ZONE_TOP, h - 1)
             } else if (i < ALLIES) { spotX[i] = allyX[i]; spotY[i] = ground + 1 }
-            else { spotX[i] = petX[i - ALLIES]; spotY[i] = ground + 1 - RpgArt.PET_LIFT[i - ALLIES] }
+            else { spotX[i] = petX[i - ALLIES]; spotY[i] = ground + 1 - art.petLift(i - ALLIES) }
         }
     }
 
@@ -201,6 +205,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
 
     private fun rest(i: Int): PxAnim = if (i < ALLIES) art.ally(i).idle else art.pet(i - ALLIES)
 
+    /** Sa taille au repos, en pixels de la bande (un familier de la couche fine en a deux fois moins que son dessin). */
+    private fun restW(i: Int): Int = if (i < ALLIES) art.ally(i).idle.restW else art.petW(i - ALLIES)
+    private fun restH(i: Int): Int = if (i < ALLIES) art.ally(i).idle.restH else art.petH(i - ALLIES)
+
     /** Le doigt se pose : il prend celui qui est dessous, le plus en avant d'abord. Rend vrai s'il en tient un. */
     fun grab(x: Float, y: Float): Boolean {
         val st = engine.state
@@ -208,9 +216,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         for (k in st.spotOrder.indices.reversed()) {
             val i = st.spotOrder[k]
             if (!present(i)) continue
-            val a = rest(i)
+            val rw = restW(i); val rh = restH(i)
             // Une marge autour du dessin, pour le doigt.
-            if (x < spotX[i] - a.restW / 2f - REACH || x > spotX[i] + a.restW / 2f + REACH || y < spotY[i] - a.restH - REACH || y > spotY[i] + REACH) continue
+            if (x < spotX[i] - rw / 2f - REACH || x > spotX[i] + rw / 2f + REACH || y < spotY[i] - rh - REACH || y > spotY[i] + REACH) continue
             held = i; holdX = spotX[i] - x; holdY = spotY[i] - y
             // Le dernier touché se dessine en dernier.
             for (j in k until st.spotOrder.size - 1) st.spotOrder[j] = st.spotOrder[j + 1]
@@ -584,7 +592,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val fineFoe = fl.fine > 1
         var fineFx = false
         for (f in fx) if (f.life > 0f && f.fine) fineFx = true
-        layered = fineFoe || fineFx
+        // Les familiers trop grands pour la bande (la sorcière, le Krampus) se posent aussi sur la couche fine.
+        var finePets = false
+        if (art.lady) for (p in engine.state.pets.indices) if (engine.state.pets[p] > 0 && art.petFine(p) > 1) finePets = true
+        layered = fineFoe || fineFx || finePets
         var o = s
         if (layered) {
             val k = if (fineFoe) fl.fine else RpgArt.ZOMBIE_FINE
@@ -712,16 +723,24 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 anim.put(s, sp, x, y)
             } else {
                 val p = i - ALLIES
-                val flying = RpgArt.PET_LIFT[p] > 0
+                val flying = art.petLift(p) > 0
                 // En marche il trotte ; au combat il se tient debout et respire. Celui qui vole bat toujours des ailes
-                // (deux images seulement : un battement lent) et ondule.
+                // (deux images seulement : un battement lent) et ondule. Ceux du pack GandalfHardcore ont leurs cadences.
                 val anim = if (walking) art.pet(p) else art.petIdle(p)
-                val fps = if (!flying && !walking) BREATH else if (anim.frames.size <= 2) 5f else 10f
+                val fps = art.petFps(p, walking).takeIf { it > 0f } ?: if (!flying && !walking) BREATH else if (anim.frames.size <= 2) 5f else 10f
                 val up = if (flying) (sin(time * 4f + p) * 2f).roundToInt() else 0
                 if (!flying && grounded) s.shade(x - 6, y, 12, 2, PxPal.MAROON, 2)
-                anim.put(s, anim.at(time + p * .37f, fps), x, y - up)
+                val f = fine
+                if (art.petFine(p) > 1 && layered && f != null) {
+                    // Trop grand pour la bande : sur la couche fine, à la lumière de l'équipe.
+                    val k = f.w / w
+                    val a = art.petOn(p, walking, k)
+                    f.light = s.light
+                    a.put(f, a.at(time + p * .37f, fps), x * k, (y - up) * k)
+                    f.light = 0
+                } else anim.put(s, anim.at(time + p * .37f, fps), x, y - up)
             }
-            if (i == held) rest(i).let { corners(s, x - it.restW / 2 - 2, y - it.restH - 2, it.restW + 4, it.restH + 5) }
+            if (i == held) corners(s, x - restW(i) / 2 - 2, y - restH(i) - 2, restW(i) + 4, restH(i) + 5)
         }
     }
 
@@ -1082,6 +1101,14 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             RpgAlly.PRIEST.ordinal, RpgAlly.BERSERKER.ordinal)
         /** Quel familier volant plane au-dessus de chaque familier (rang dans RpgPet), ou -1 : le corbeau sur le loup, le diablotin sur le lézard. */
         private val PERCH = intArrayOf(-1, RpgPet.BAT.ordinal, -1, RpgPet.DRAGONET.ordinal, -1, -1)
+        /**
+         * Style « Nouveaux dessins » : au sol le chien, le renard, le Krampus et la dame vampire ; le feu follet plane
+         * au-dessus du renard, la sorcière volante au-dessus du chien.
+         */
+        private val FILE_NEW = intArrayOf(-RpgPet.SLIMELET.ordinal - 1, RpgAlly.THIEF.ordinal,
+            -RpgPet.FOX.ordinal - 1, RpgAlly.ARCHER.ordinal, -RpgPet.PENGUIN.ordinal - 1, RpgAlly.MAGE.ordinal,
+            RpgAlly.PRIEST.ordinal, -RpgPet.DRAGONET.ordinal - 1, RpgAlly.BERSERKER.ordinal)
+        private val PERCH_NEW = intArrayOf(RpgPet.SCARAB.ordinal, RpgPet.BAT.ordinal, -1, -1, -1, -1)
         /** La marche : le décor garde sa vitesse sur ce début de la durée, puis ralentit jusqu'à l'arrêt, en même temps que le monstre arrive. */
         private const val WALK_CRUISE = .35f
         /** Durée du coup d'épée du héros et de l'action d'un compagnon, en secondes. */

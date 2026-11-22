@@ -7,6 +7,11 @@ cadre et un point des pieds communs à toutes les animations d'un compagnon (les
 partagent les leurs : passer de l'une à l'autre ne la fait pas bouger). Qui n'a pas de geste dans le pack n'en a
 pas ici : le jeu garde alors son repos.
 
+Et les familiers, dans l'ordre de RpgPet (un par monde) : le chien (092, Prairie), le renard (093, Forêt), le feu
+follet (094, Grotte), la sorcière volante (006, Désert), le Krampus (041, Forteresse enneigée : un démon de l'hiver)
+et la dame vampire (056, Enfers). `gc_<clé>_idle`, plus `gc_<clé>_run` pour ceux qui ont une marche (le chien, le
+renard, la dame vampire ; le Krampus n'a qu'un repos : sa marche est ce repos qui se balance).
+
     python tools/pixel/convertir_gandalf_compagnons.py
 """
 import os
@@ -49,14 +54,55 @@ GROUPS = [
     [("archer", os.path.join(PACK, "GandalfHardcore Archer", "GandalfHardcore Archer sheet.png"), 64, False,
       dict(idle=row(0, 5), run=row(2, 8), act=row(1, 11)))],
 ]
+PET = os.path.join(PACK, "GandalfHardcore Pet companion")
+# Les familiers : chacun son cadre et ses pieds. La case est (largeur, hauteur). Dans le pack, la sorcière, le Krampus
+# et la dame vampire regardent à gauche ; le chien et le renard à droite ; le feu follet est de face (celui qui a un
+# contour noir, comme tous les autres dessins). « bob » : le repos qui se balance, pour qui n'a pas de marche.
+PETS = [
+    [("dog", os.path.join(PET, "GandalfHardcore doggy sheet.png"), (32, 32), False, dict(idle=row(0, 5), run=row(1, 6)))],
+    [("fox", os.path.join(PET, "GandalfHardcore fox.png"), (32, 32), False, dict(idle=row(0, 5), run=row(1, 6)))],
+    [("wisp", os.path.join(PET, "Wisp with outline.png"), (32, 32), False, dict(idle=row(0, 5)))],
+    # La sorcière volante : son vol (rangée 0) ; ses sorts (1) et sa mort (2) ne servent pas.
+    [("witch", os.path.join(PACK, "GandalfHardcore Pixel Art Enemies", "Flying Witch sheet.png"), (64, 64), True,
+      dict(idle=row(0, 5)))],
+    [("krampus", os.path.join(PACK, "GandalfHardcore Hell Asset Pack 32x32", "GandalfHardcore The Damned Enemies and NPCs",
+                              "Krampus.png"), (64, 80), True, dict(idle=row(0, 6), run="bob"))],
+    # Étiquettes de « GandalfHardcore Vampire Lady.ase » : idle 0-4, walk 5-12 ; la 14e case est son portrait.
+    [("vampire", os.path.join(PACK, "GandalfHardcore Vampire Lady v2", "GandalfHardcore Vampire Lady v2.png"), (64, 64), True,
+      dict(idle=flat(0, 4, 14), run=flat(5, 12, 14)))],
+]
 ARROW = os.path.join(PACK, "GandalfHardcore Archer", "arrow.png")
 CELL_H = 64
+# Le balancement d'une marche inventée : de combien de pixels le corps monte, image après image.
+BOB = [0, 1, 2, 1]
 
 
 def frames(path, cell, cells, flip):
+    cw, ch = cell if isinstance(cell, tuple) else (cell, CELL_H)
     sheet = Image.open(path).convert("RGBA")
-    out = [sheet.crop((c * cell, r * CELL_H, (c + 1) * cell, (r + 1) * CELL_H)) for c, r in cells]
+    out = [sheet.crop((c * cw, r * ch, (c + 1) * cw, (r + 1) * ch)) for c, r in cells]
     return [ImageOps.mirror(f) for f in out] if flip else out
+
+
+def bobbed(idle):
+    """Une marche tirée d'un repos : deux tours du repos, le corps qui monte et descend d'un ou deux pixels."""
+    out = []
+    for i in range(len(idle) * 2):
+        f = Image.new("RGBA", idle[0].size)
+        f.paste(idle[i % len(idle)], (0, -BOB[i % len(BOB)]))
+        out.append(f)
+    return out
+
+
+def drawn_of(looks):
+    drawn = {}
+    for k, path, cell, flip, anims in looks:
+        d = {a: frames(path, cell, cells, flip) for a, cells in anims.items() if cells != "bob"}
+        for a, cells in anims.items():
+            if cells == "bob":
+                d[a] = bobbed(d["idle"])
+        drawn[k] = d
+    return drawn
 
 
 def box_of(images):
@@ -66,8 +112,8 @@ def box_of(images):
 
 def main():
     parts = []
-    for looks in GROUPS:
-        drawn = {k: {a: frames(path, cell, cells, flip) for a, cells in anims.items()} for k, path, cell, flip, anims in looks}
+    for looks in GROUPS + PETS:
+        drawn = drawn_of(looks)
         box = box_of([f for anims in drawn.values() for fs in anims.values() for f in fs])
         # Le repos de la première tenue : ses pieds et son milieu servent à tout le groupe.
         first = looks[0][0]
@@ -99,7 +145,8 @@ def main():
                       ["Les compagnons du pack GandalfHardcore (style « Nouveaux dessins » de l'Aventure).",
                        "Fait par tools/pixel/convertir_gandalf_compagnons.py : ne pas modifier à la main.",
                        "gc_<compagnon>_<idle|run|act>, regardent à droite ; lady = la villageoise, ladylit = avec sa lanterne,",
-                       "warrior = le guerrier, maid = la servante d'armes, wizard = le magicien, archer = l'archer, gc_arrow = sa flèche."], parts)
+                       "warrior = le guerrier, maid = la servante d'armes, wizard = le magicien, archer = l'archer, gc_arrow = sa flèche.",
+                       "Familiers (gc_<clé>_<idle|run>, regardent à droite) : dog, fox, wisp, witch, krampus, vampire."], parts)
     print("gandalf_compagnons.txt : %d Ko, %d dessins" % (kb, len(parts)))
 
 

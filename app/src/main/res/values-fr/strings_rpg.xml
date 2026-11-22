@@ -77,6 +77,9 @@
     <string-array name="rpg_pets">
         <item>Champignon</item><item>Loup</item><item>Corbeau</item><item>Lézard</item><item>Oiseau blanc</item><item>Diablotin</item>
     </string-array>
+    <string-array name="rpg_pets_new">
+        <item>Chien</item><item>Renard</item><item>Feu follet</item><item>Sorcière volante</item><item>Krampus</item><item>Dame vampire</item>
+    </string-array>
     <string name="rpg_symbol_him">♂︎</string>
     <string name="rpg_symbol_her">♀︎</string>
     <string name="rpg_switch_hero">Changer de héros</string>

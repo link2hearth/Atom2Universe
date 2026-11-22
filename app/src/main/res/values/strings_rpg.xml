@@ -78,6 +78,9 @@
     <string-array name="rpg_pets">
         <item>Mushroom</item><item>Wolf</item><item>Crow</item><item>Lizard</item><item>White bird</item><item>Imp</item>
     </string-array>
+    <string-array name="rpg_pets_new">
+        <item>Dog</item><item>Fox</item><item>Wisp</item><item>Flying witch</item><item>Krampus</item><item>Vampire lady</item>
+    </string-array>
     <string name="rpg_symbol_him">♂︎</string>
     <string name="rpg_symbol_her">♀︎</string>
     <string name="rpg_switch_hero">Switch hero</string>

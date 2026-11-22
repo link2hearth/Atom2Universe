@@ -148,7 +148,7 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
             }
         }
 
-        val petNames = res.getStringArray(R.array.rpg_pets)
+        val petNames = res.getStringArray(if (art.lady) R.array.rpg_pets_new else R.array.rpg_pets)
         section(activity.getString(R.string.rpg_join2, activity.getString(R.string.rpg_familiars),
             activity.getString(R.string.rpg_bag_count, s.pets.count { it > 0 }, RpgPet.ALL.size)))
         for (pet in RpgPet.ALL) {
@@ -172,7 +172,7 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
             background = ui.surface(palette.raised, 12f, palette.outline, 1f)
             setPadding(px(8f), px(5f), px(8f), px(5f))
         }
-        box.addView(RpgPixelView(activity, art.pet(pet.ordinal).frames[0]), LinearLayout.LayoutParams(px(34f), px(34f)))
+        box.addView(RpgPixelView(activity, (if (art.lady) art.petIdle(pet.ordinal) else art.pet(pet.ordinal)).frames[0]), LinearLayout.LayoutParams(px(34f), px(34f)))
         val left = ui.column().apply { setPadding(px(8f), 0, 0, 0) }
         left.addView(ui.label(14f, palette.text, bold = true).apply { text = name; maxLines = 1 })
         val progress = ui.row()

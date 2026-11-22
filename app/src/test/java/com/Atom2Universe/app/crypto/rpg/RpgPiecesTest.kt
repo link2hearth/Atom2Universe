@@ -2,6 +2,7 @@ package com.Atom2Universe.app.crypto.rpg
 
 import com.Atom2Universe.app.crypto.rpg.engine.RpgFoe
 import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
+import com.Atom2Universe.app.crypto.rpg.engine.RpgPet
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRarity
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
@@ -52,6 +53,23 @@ class RpgPiecesTest {
                 assertTrue(look.slashOf(0) !== look.slashOf(1) && look.slashOf(1) !== look.slashOf(2) && look.slashOf(3) === look.slashOf(0))
             }
         }
+    }
+
+    @Test
+    fun `les six familiers du pack tiennent dans la bande`() {
+        val art = art()
+        for (p in RpgPet.ALL.indices) {
+            assertTrue("familier $p", art.petIdle(p).frames.isNotEmpty() && art.pet(p).frames.isNotEmpty())
+            // Au-dessus du chemin (12 pixels sous lui), sa tête reste dans la bande de 76 pixels.
+            assertTrue("familier $p trop grand : ${art.petH(p)} + ${art.petLift(p)}", art.petH(p) + art.petLift(p) <= 62)
+            // Sur la couche quatre fois plus fine (face au crâne de feu), le même dessin, deux fois plus grand.
+            val on = art.petOn(p, false, 4)
+            assertEquals(art.petIdle(p).frames[0].w * 4 / art.petFine(p), on.frames[0].w)
+        }
+        // La sorcière et le Krampus passent sur la couche fine ; le Krampus a une marche inventée (son repos qui se balance).
+        assertEquals(2, art.petFine(RpgPet.SCARAB.ordinal))
+        assertEquals(2, art.petFine(RpgPet.PENGUIN.ordinal))
+        assertEquals(art.petIdle(RpgPet.PENGUIN.ordinal).frames.size * 2, art.pet(RpgPet.PENGUIN.ordinal).frames.size)
     }
 
     @Test

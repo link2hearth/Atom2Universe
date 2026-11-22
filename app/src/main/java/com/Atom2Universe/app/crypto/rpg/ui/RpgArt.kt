@@ -521,13 +521,49 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     /** Vrai s'il avance d'un pas pour frapper. */
     fun allyMelee(ally: Int): Boolean = if (lady) NEW_ALLIES[ally].melee else com.Atom2Universe.app.crypto.rpg.engine.RpgAlly.ALL[ally].melee
 
-    /** Un familier, qui regarde à droite. */
-    fun pet(pet: Int): PxAnim = pets.getOrPut(pet) { cast(PETS[pet].name, PETS[pet].flip) }
+    /** Un familier, qui regarde à droite : sa marche. */
+    fun pet(pet: Int): PxAnim = if (lady) newPet(pet).run else pets.getOrPut(pet) { cast(PETS[pet].name, PETS[pet].flip) }
 
     private val petIdles = HashMap<Int, PxAnim>()
 
     /** Le même au repos, pendant le combat : celui qui trotte se tient debout et respire, celui qui vole bat toujours des ailes. */
-    fun petIdle(pet: Int): PxAnim = petIdles.getOrPut(pet) { if (PET_LIFT[pet] > 0) pet(pet) else breathing(pet(pet), PET_REST[pet]) }
+    fun petIdle(pet: Int): PxAnim =
+        if (lady) newPet(pet).idle else petIdles.getOrPut(pet) { if (PET_LIFT[pet] > 0) pet(pet) else breathing(pet(pet), PET_REST[pet]) }
+
+    /** Style « Nouveaux dessins » : un familier du pack GandalfHardcore ([NEW_PETS]), son repos et sa marche. */
+    private class PetLook(val idle: PxAnim, val run: PxAnim)
+    private val newPets = arrayOfNulls<PetLook>(NEW_PETS.size)
+
+    private fun newPet(pet: Int): PetLook = newPets[pet] ?: pieces!!.let { p ->
+        val c = NEW_PETS[pet]
+        val idle = p.anim("gc_${c.key}_idle")
+        PetLook(idle, if (c.run) p.anim("gc_${c.key}_run") else idle)
+    }.also { newPets[pet] = it }
+
+    /** À quelle hauteur vole le familier [pet] ; 0 : il marche. */
+    fun petLift(pet: Int): Int = if (lady) NEW_PETS[pet].lift else PET_LIFT[pet]
+
+    /** Combien de fois son dessin est plus fin que la bande : 2, il se pose sur la couche fine, à moitié de sa taille. */
+    fun petFine(pet: Int): Int = if (lady) NEW_PETS[pet].fine else 1
+
+    /** Sa cadence en marche ou au repos ; 0 : celle que la bande lui donne (style actuel). */
+    fun petFps(pet: Int, walking: Boolean): Float = if (!lady) 0f else NEW_PETS[pet].let { if (walking) it.runFps else it.idleFps }
+
+    /** Sa taille au repos, en pixels de la bande. */
+    fun petW(pet: Int): Int = petIdle(pet).restW / petFine(pet)
+    fun petH(pet: Int): Int = petIdle(pet).restH / petFine(pet)
+
+    private val petsOn = HashMap<Int, PxAnim>()
+
+    /**
+     * Le familier [pet] en marche ou au repos, pour une couche [k] fois plus fine que la bande : chaque pixel de son
+     * dessin y fait [k] / [petFine] pixels (la couche est quatre fois plus fine face au crâne de feu ou au cauchemar).
+     */
+    fun petOn(pet: Int, walking: Boolean, k: Int): PxAnim {
+        val a = if (walking) pet(pet) else petIdle(pet)
+        val big = k / petFine(pet)
+        return if (big <= 1) a else petsOn.getOrPut(pet * 64 + k * 2 + if (walking) 1 else 0) { a.enlarged(big) }
+    }
 
     /**
      * Une pose de repos tirée d'une seule image d'une marche : debout, puis le haut du corps un pixel plus bas
@@ -1536,6 +1572,25 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
             NewAlly("maid", run = true, act = true, fps = 6f, melee = true),
             NewAlly("wizard", run = true, act = true, fps = 6f, shot = "fx_orb"),
             NewAlly("archer", run = true, act = true, fps = 6f, shot = "gc_arrow"))
+
+        /**
+         * Un familier du style « Nouveaux dessins » : ses dessins `gc_<key>_…` ; [run] : il a une marche (sinon son
+         * repos sert aussi en marche) ; ses cadences ; [lift] : à quelle hauteur il vole (0 : il marche) ; [fine] = 2 :
+         * trop grand pour la bande, il passe sur la couche deux fois plus fine, à moitié de sa taille.
+         */
+        private class NewPet(val key: String, val run: Boolean, val idleFps: Float, val runFps: Float, val lift: Int = 0, val fine: Int = 1)
+
+        /**
+         * Dans l'ordre de RpgPet (un par monde) : le chien, le renard, le feu follet (il plane au-dessus du renard),
+         * la sorcière volante (au-dessus du chien), le Krampus, la dame vampire.
+         */
+        private val NEW_PETS = arrayOf(
+            NewPet("dog", run = true, idleFps = 6f, runFps = 12f),
+            NewPet("fox", run = true, idleFps = 6f, runFps = 12f),
+            NewPet("wisp", run = false, idleFps = 8f, runFps = 8f, lift = 22),
+            NewPet("witch", run = false, idleFps = 8f, runFps = 8f, lift = 22, fine = 2),
+            NewPet("krampus", run = true, idleFps = 10f, runFps = 10f, fine = 2),
+            NewPet("vampire", run = true, idleFps = 8f, runFps = 10f))
         private const val OPAQUE = 0xFF shl 24
         /** Combien d'ennemis décodés [ghFoes] garde (le combat en cours, le suivant, quelques retours). */
         private const val GH_KEPT = 6
