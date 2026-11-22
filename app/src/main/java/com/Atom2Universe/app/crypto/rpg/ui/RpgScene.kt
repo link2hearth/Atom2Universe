@@ -1076,6 +1076,19 @@ class RpgBackdrop(private val art: RpgArt) {
         const val STAR_PALE = 0xFFBFD0FF.toInt()
         /** La part de la lumière du sol que prennent les personnages : ils s'assombrissent la nuit, moins que le décor. */
         const val CAST_SHARE = .6f
+
+        /** Le mauvais temps des autres mondes : de quelle part à quelle part de la journée, et combien dure sa montée. */
+        const val STORM_FROM = .45f
+        const val STORM_TO = .80f
+        const val STORM_RAMP = .07f
+        /** Sa lumière au plus fort, par monde (Forêt, Grotte, Désert, Glace, Volcan) : le haut du ciel, puis le sol. */
+        val STORM_LIGHT = floatArrayOf(
+            .52f, .58f, .68f, .66f, .72f, .80f,
+            .62f, .64f, .80f, .70f, .72f, .86f,
+            .92f, .76f, .54f, .88f, .72f, .52f,
+            .78f, .82f, .92f, .84f, .88f, .96f,
+            .66f, .36f, .36f, .98f, .74f, .62f)
+        val SAND = PxPal.of('s')
     }
 
     /** La lumière du moment, relue dans [DAY] : le haut du ciel, le sol, les étoiles. */
@@ -1107,7 +1120,93 @@ class RpgBackdrop(private val art: RpgArt) {
         s.rect(0, 0, w, h, sky)
         scenery(s, look, w, h, ground, bottom, scroll, time)
         cast = 0
-        if (look.cycle) daylight(s, w, h, ground, scroll, time, (kills % KILLS_PER_DAY).toFloat() / KILLS_PER_DAY, sky)
+        val part = (kills % KILLS_PER_DAY).toFloat() / KILLS_PER_DAY
+        if (look.cycle) daylight(s, w, h, ground, scroll, time, part, sky)
+        else if (special == null) storm(s, world, w, h, ground, scroll, time, part)
+    }
+
+    /**
+     * Le temps qui se gâte, dans les mondes sans soleil : une fois par tour de [KILLS_PER_DAY] monstres, il monte
+     * peu à peu, dure, puis retombe. La Forêt a son averse, la Grotte ses lucioles, le Désert sa tempête de sable,
+     * la Glace son blizzard, le Volcan son éruption. La lumière baisse d'abord ; ce qui tombe du ciel est posé après,
+     * pour rester vif.
+     */
+    private fun storm(s: PxScreen, world: Int, w: Int, h: Int, ground: Int, scroll: Float, time: Float, part: Float) {
+        if (world !in 1..5) return
+        // De 0 (rien) à 1 (au plus fort) : une montée et une retombée en douceur.
+        val edge = if (part < (STORM_FROM + STORM_TO) / 2f) (part - STORM_FROM) / STORM_RAMP else (STORM_TO - part) / STORM_RAMP
+        val k = edge.coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+        if (k <= 0f) return
+        val l = (world - 1) * 6
+        // L'éruption rougeoie : sa lumière bat un peu.
+        val beat = if (world == 5) k * (.88f + .12f * sin(time * 3f)) else k
+        for (i in 0 until 6) sun[i] = 1f + (STORM_LIGHT[l + i] - 1f) * beat
+        shine(s, w, h, ground)
+        val scr = scroll.toInt()
+        when (world) {
+            // L'averse : des traits penchés, et de petits éclats sur le chemin.
+            1 -> {
+                for (n in 0 until (k * 70).toInt()) {
+                    val y = (n * 37 + (time * (150f + n % 4 * 22f)).toInt()) % (h + 4)
+                    val x = ((n * 61 - y / 3 - scr / 2) % w + w) % w
+                    val c = if (n % 3 == 0) PxPal.PALE else PxPal.GREY
+                    s.px(x, y, c); s.px(x, y - 1, c); s.px(x + 1, y - 2, c)
+                }
+                for (n in 0 until (k * 14).toInt()) if ((n * 3 + (time * 9f).toInt()) % 5 == 0) {
+                    val x = ((n * 89 + (time * 9f).toInt() / 5 * 47 - scr) % w + w) % w
+                    val y = ground + 2 + n * 7 % (h - ground - 3).coerceAtLeast(1)
+                    s.px(x - 1, y, PxPal.PALE); s.px(x + 1, y, PxPal.PALE); s.px(x, y - 1, PxPal.WHITE)
+                }
+            }
+            // Les lucioles : des points qui flottent, s'allument et s'éteignent, avec un halo quand ils brillent.
+            2 -> for (n in 0 until (k * 18).toInt()) {
+                val glow = sin(time * 2f + n * 1.7f)
+                if (glow < -.3f) continue
+                val x = ((n * 83 + (sin(time * .7f + n) * 10f).toInt() - scr * 3 / 10) % w + w) % w
+                val y = ground - 6 - n * 31 % (ground - 10).coerceAtLeast(1) + (sin(time * 1.1f + n * 2f) * 4f).toInt()
+                val c = if (n % 3 == 0) PxPal.LIME else if (n % 3 == 1) PxPal.CYAN else PxPal.CREAM
+                s.px(x, y, PxPal.WHITE)
+                if (glow > .4f) { s.px(x - 1, y, c); s.px(x + 1, y, c); s.px(x, y - 1, c); s.px(x, y + 1, c) }
+            }
+            // La tempête de sable : un voile tramé, et des filets de sable qui filent à l'horizontale.
+            3 -> {
+                if (k > .5f) s.shade(0, 0, w, h, SAND, 1)
+                for (n in 0 until (k * 60).toInt()) {
+                    val x = ((n * 71 - (time * (200f + n % 5 * 34f)).toInt()) % (w + 8) + w + 8) % (w + 8) - 8
+                    val y = (n * 29 + (sin(time * 1.5f + n) * 3f).toInt() + h) % h
+                    s.rect(x, y, 3 + n % 4, 1, if (n % 3 == 0) PxPal.CREAM else SAND)
+                }
+            }
+            // Le blizzard : la neige redouble et file en biais, dans un voile blanc.
+            4 -> {
+                if (k > .6f) s.shade(0, 0, w, ground, PxPal.PALE, 1)
+                for (n in 0 until (k * 90).toInt()) {
+                    val x = ((n * 43 - (time * (95f + n % 4 * 26f)).toInt()) % w + w) % w
+                    val y = (n * 59 + (time * (50f + n % 3 * 16f)).toInt()) % h
+                    s.px(x, y, PxPal.WHITE)
+                    if (n % 4 == 0) s.px(x + 1, y, PxPal.WHITE)
+                }
+            }
+            // L'éruption : des bombes de lave montent et retombent au loin, la cendre descend en flocons gris.
+            else -> {
+                for (n in 0 until 5) {
+                    val t = (time * (.3f + n * .04f) + n * .37f) % 1f
+                    if (t > k) continue
+                    val from = ((n * 97 + 40 - scr / 8) % w + w) % w
+                    val x = from + ((t - .5f) * (36f + n * 9f) * (if (n % 2 == 0) 1f else -1f)).toInt()
+                    val y = ground * 6 / 10 - (sin(t * 3.1416f) * ground * .5f).toInt()
+                    s.rect(x, y, 2, 2, PxPal.ORANGE); s.px(x, y, PxPal.YELLOW)
+                    s.px(x, y + 2, PxPal.FLAME); s.px(x + 1, y + 3, PxPal.RED)
+                }
+                for (n in 0 until (k * 55).toInt()) {
+                    val x = ((n * 47 + (sin(time * 1.3f + n) * 4f + time * 6f).toInt() - scr / 5) % w + w) % w
+                    val y = (n * 67 + (time * (14f + n % 4 * 5f)).toInt()) % h
+                    val c = if (n % 3 == 0) PxPal.GREY else PxPal.STEEL
+                    s.px(x, y, c)
+                    if (n % 5 == 0) s.px(x + 1, y, c)
+                }
+            }
+        }
     }
 
     /**
@@ -1133,6 +1232,17 @@ class RpgBackdrop(private val art: RpgArt) {
             val y = (n * n * 31 + n * 17) % high
             if (y < h && buf[y * w + x] == sky) starAt[stars++] = (y * w + x) * 2 + (if (n % 3 == 0) 1 else 0)
         }
+        shine(s, w, h, ground)
+        for (n in 0 until stars) buf[starAt[n] shr 1] = if (starAt[n] and 1 == 1) PxPal.WHITE else if (filter == null) STAR_PALE else retro(STAR_PALE, filter)
+    }
+
+    /**
+     * Applique la lumière de [sun] au décor déjà peint : chaque ligne prend la sienne, du haut du ciel à l'horizon,
+     * puis la même jusqu'en bas. Elle donne aussi leur part aux personnages ([cast]).
+     */
+    private fun shine(s: PxScreen, w: Int, h: Int, ground: Int) {
+        val buf = s.buf
+        val filter = art.pack.filter
         val horizon = (ground * 6 / 10).coerceAtLeast(1)
         for (y in 0 until h) {
             val t = (y.toFloat() / horizon).coerceAtMost(1f)
@@ -1147,7 +1257,6 @@ class RpgBackdrop(private val art: RpgArt) {
                 buf[i++] = if (filter == null) lit else retro(lit, filter)
             }
         }
-        for (n in 0 until stars) buf[starAt[n] shr 1] = if (starAt[n] and 1 == 1) PxPal.WHITE else if (filter == null) STAR_PALE else retro(STAR_PALE, filter)
         // Les personnages : une part seulement de la lumière du sol. Dans la variante 32 couleurs ils gardent les leurs.
         if (filter == null) {
             val r = ((1f + (sun[3] - 1f) * CAST_SHARE) * 255f).toInt()
