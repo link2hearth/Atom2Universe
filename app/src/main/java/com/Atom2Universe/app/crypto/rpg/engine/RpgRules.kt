@@ -409,7 +409,14 @@ object RpgRules {
     /** Au-delà de l'étage [FOE_LATE_FROM], les monstres grossissent de [FOE_LATE] de plus par étage : la fin est bien plus haute. */
     const val FOE_LATE_FROM = 100
     const val FOE_LATE = 1.0102
-    private fun late(floor: Int): Double = FOE_LATE.pow(max(floor - FOE_LATE_FROM, 0))
+    /**
+     * Passé la profondeur du dernier boss, un mur : les monstres y gagnent [FOE_WALL] de plus par étage. Sans lui, le héros
+     * (items, affixes, niveaux et compagnons, tous en puissances) finit par grandir plus vite qu'eux et les chiffres explosent ;
+     * avec lui, on peut farmer des mois à la limite de ce qu'on sait tenir sans que les nombres s'envolent.
+     */
+    const val FOE_WALL = 1.02
+    private val FOE_END = (RpgWorld.ALL.size - 1) * RpgWorld.STEP + RpgWorld.GATE
+    private fun late(floor: Int): Double = FOE_LATE.pow(max(floor - FOE_LATE_FROM, 0)) * FOE_WALL.pow(max(floor - FOE_END, 0))
 
     fun foeHp(floor: Int, wave: Int, foe: RpgFoe): Double =
         FOE_HP * FOE_GROWTH.pow(floor - 1) * late(floor) * (1.0 + FOE_TOUGH * (floor - 1)) * foe.hp * (1.0 + 0.02 * (wave - 1))
