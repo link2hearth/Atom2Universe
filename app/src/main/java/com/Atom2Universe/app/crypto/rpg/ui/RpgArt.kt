@@ -69,7 +69,20 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
         override fun size(slot: RpgSlot, world: Int): Int = zoneStart(slot, world + 1) - zoneStart(slot, world)
         // L'identifiant est brassé pour que deux pièces tombées à la suite n'aient pas deux dessins voisins.
         override fun skin(item: RpgItem): Int = (((item.id * 2654435761L) ushr 13) % size(item.slot, item.world)).toInt()
+        // L'élément est celui que dit le nom du dessin (table écrite par tools/rpg/ecrire_elements.py).
+        override fun element(item: RpgItem): Int =
+            RpgItemElements.CODES[item.slot.ordinal].getOrElse(zoneStart(item.slot, item.world) + skin(item)) { '0' } - '0'
+        override fun power(item: RpgItem): Int =
+            RpgItemElements.POWERS[item.slot.ordinal].getOrElse(zoneStart(item.slot, item.world) + skin(item)) { '-' }.let { if (it == '-') -1 else it - 'A' }
     }
+
+    /**
+     * L'icône d'un élément (rang dans RpgElement, à partir de 1) : un œuf du « basic asset pack », en taille réelle
+     * (`tools/rpg/convertir_element.py`). [elementMark] : sa toute petite marque de 7 pixels, pour la bande seulement,
+     * où un dessin du pack ne tient pas au bout d'une barre de vie.
+     */
+    fun element(element: Int): PxSprite = icon("elem_$element")
+    fun elementMark(element: Int): PxSprite = sprite("elem_$element")
 
     /** Le rang du dessin de cette pièce parmi tous ceux de son emplacement : c'est aussi le rang de son nom (`rpg_item_names_<emplacement>`). */
     fun designIndex(item: RpgItem): Int = zoneStart(item.slot, item.world) + catalog.skin(item)
@@ -1089,7 +1102,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false) {
     companion object {
         /** La planche d'icônes dessinée à la main et celles des packs, dans `assets/rpg/` : chaque groupe se lit comme une seule. */
         val SHEETS = listOf("sprites")
-        val PACKS = listOf("pack_sprites", "pack_decor", "pack_items", "pack_academie", "pack_zones", "pack_heroine", "pack_zones_heroine", "pack_village", "pack_aura", "pack_mimic", "pack_rune",
+        val PACKS = listOf("pack_sprites", "pack_decor", "pack_items", "pack_academie", "pack_zones", "pack_heroine", "pack_zones_heroine", "pack_village", "pack_aura", "pack_mimic", "pack_rune", "pack_element",
             "pack_freeknight", "pack_zones_freeknight")
 
         /** Les zones du second habit du héros (`pack_zones_freeknight.txt`, lettres a à h) et la pièce qui colore chacune ; la ceinture ne change pas. */

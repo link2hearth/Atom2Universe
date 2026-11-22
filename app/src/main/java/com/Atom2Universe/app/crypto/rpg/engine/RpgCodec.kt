@@ -40,6 +40,7 @@ object RpgCodec {
         append(i.level).append(',').append(i.model)
         for (k in i.bonusStats.indices) append(',').append(i.bonusStats[k]).append(':').append(i.bonusValues[k])
         if (i.power >= 0) append(",p=").append(i.power)
+        if (i.power2 >= 0) append(",q=").append(i.power2)
         if (i.rerolls > 0) append(",r=").append(i.rerolls)
         append(",w=").append(i.world)
         if (i.favorite) append(",fav")
@@ -123,11 +124,12 @@ object RpgCodec {
             stats[k] = pair[0].toInt().coerceIn(0, RpgStat.ALL.size - 1); values[k] = pair[1].toDouble()
         }
         val power = p.firstOrNull { it.startsWith("p=") }?.substring(2)?.toInt()?.coerceIn(-1, RpgPower.ALL.size - 1) ?: -1
+        val power2 = p.firstOrNull { it.startsWith("q=") }?.substring(2)?.toInt()?.coerceIn(-1, RpgPower.ALL.size - 1) ?: -1
         val rerolls = p.firstOrNull { it.startsWith("r=") }?.substring(2)?.toInt()?.coerceAtLeast(0) ?: 0
         val level = p[3].toInt().coerceAtLeast(1)
         // Une pièce d'avant les mondes à dessins : son monde se devine à sa profondeur.
         val world = (p.firstOrNull { it.startsWith("w=") }?.substring(2)?.toInt() ?: ((level - 1) / RpgWorld.STEP)).coerceIn(0, RpgWorld.ALL.size - 1)
         return RpgItem(p[0].toLong(), RpgSlot.ALL[p[1].toInt()], RpgRarity.ALL[p[2].toInt()], level,
-            p[4].toInt().coerceIn(0, RpgRules.MODELS - 1), stats, values, power, rerolls, world, "fav" in p)
+            p[4].toInt().coerceIn(0, RpgRules.MODELS - 1), stats, values, power, rerolls, world, "fav" in p, power2)
     }
 }

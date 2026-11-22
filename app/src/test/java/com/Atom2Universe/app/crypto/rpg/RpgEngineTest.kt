@@ -1,8 +1,10 @@
 package com.Atom2Universe.app.crypto.rpg
 
 import com.Atom2Universe.app.crypto.rpg.engine.RpgAlly
+import com.Atom2Universe.app.crypto.rpg.engine.RpgCatalog
 import com.Atom2Universe.app.crypto.rpg.engine.RpgChest
 import com.Atom2Universe.app.crypto.rpg.engine.RpgCodec
+import com.Atom2Universe.app.crypto.rpg.engine.RpgElement
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEvents
 import com.Atom2Universe.app.crypto.rpg.engine.RpgFeat
@@ -436,6 +438,8 @@ class RpgEngineTest {
         s.dust = 100
         assertTrue("il en faut trois", !engine.canFuse(chosen))
         s.bag.add(third)
+        assertTrue("pas de fusion vers une rareté que les monstres ne donnent pas encore", !engine.canFuse(chosen))
+        s.maxFloors[0] = 60
         val made = engine.fuse(chosen)!!
         assertEquals(RpgRarity.EPIC, made.rarity)
         assertEquals(RpgSlot.HELMET, made.slot)
@@ -475,8 +479,18 @@ class RpgEngineTest {
         wear(RpgSlot.SHIELD, RpgPower.BARRIER)
         while (engine.phase != RpgEngine.Phase.FIGHT) engine.step(.05f)
         assertEquals(engine.stats.hp * RpgPower.BARRIER.value / 100.0, engine.barrier, 1e-6)
-        wear(RpgSlot.SHIELD, RpgPower.BARRIER, RpgRarity.MYTHIC)
-        assertEquals(RpgPower.BARRIER.value * 1.5 / 100.0, engine.stats.power(RpgPower.BARRIER), 1e-9)
+        // Un pouvoir ne compte qu'une fois par héros : le même sur deux de ses pièces ne donne rien de plus.
+        wear(RpgSlot.HELMET, RpgPower.BARRIER)
+        assertEquals(RpgPower.BARRIER.value / 100.0, engine.stats.power(RpgPower.BARRIER), 1e-9)
+        val twice = engine.stats.power
+        s.equipped[RpgSlot.HELMET.ordinal] = RpgItem(s.nextId++, RpgSlot.HELMET, RpgRarity.LEGENDARY, 1, 3, IntArray(0), DoubleArray(0)); engine.refresh()
+        assertEquals("la note ne monte pas pour un pouvoir en double", engine.stats.power, twice, 1e-9)
+        s.equipped[RpgSlot.HELMET.ordinal] = null; engine.refresh()
+        // Porté aussi par elle, il s'ajoute.
+        s.equippedHer[RpgSlot.SHIELD.ordinal] = RpgItem(s.nextId++, RpgSlot.SHIELD, RpgRarity.LEGENDARY, 1, 3, IntArray(0), DoubleArray(0), power = RpgPower.BARRIER.ordinal)
+        engine.refresh()
+        assertEquals(2 * RpgPower.BARRIER.value / 100.0, engine.stats.power(RpgPower.BARRIER), 1e-9)
+        s.equippedHer[RpgSlot.SHIELD.ordinal] = null; engine.refresh()
 
         // La foudre et les épines frappent le monstre.
         wear(RpgSlot.WEAPON, RpgPower.STORM)
@@ -774,7 +788,8 @@ class RpgEngineTest {
         assertEquals(1, state.complete[k])
         assertTrue(engine.collectionDone(0, RpgSlot.BOOTS, r))
         assertTrue(engine.duo[0].hp > hp)
-        assertEquals(0.05 + (crit - 0.05) * (1.0 + RpgRules.COLLECT_STEP / 100.0), engine.duo[0].crit, 1e-9)
+        assertTrue(engine.duo[0].crit > crit)
+        assertEquals(0.05 + RpgRules.soft(boots.affix(0) * (1.0 + RpgRules.COLLECT_STEP / 100.0) / 100.0, RpgRules.CRIT_SOFT), engine.duo[0].crit, 1e-9)
         // Une autre rareté, un autre monde : d'autres collections.
         assertEquals(0L, state.found[0][k][RpgRarity.COMMON.ordinal]); assertEquals(0L, state.found[1][k][r])
         // Une pièce garde le monde où elle est tombée ; les collections survivent à la sauvegarde.
@@ -785,6 +800,30 @@ class RpgEngineTest {
         assertEquals(2, back.bag.last().world)
         assertEquals(state.found[0][k].toList(), back.found[0][k].toList())
         assertEquals(1, RpgEngine(back).state.complete[k])
+    }
+
+    @Test
+    fun `le demontage automatique n'empeche pas une piece d'entrer dans sa collection`() {
+        val state = RpgState()
+        val engine = RpgEngine(state)
+        state.autoDismantle = RpgRarity.LEGENDARY.ordinal
+        // Un joueur qui ne fait rien : on compte les pièces démontées d'office, par rareté.
+        val scrapped = IntArray(RpgRarity.ALL.size)
+        var t = 0f
+        while (t < 1800f) {
+            engine.step(.05f); t += .05f
+            // Il équipe ce qui est meilleur (sinon tout le butin l'est), mais ne démonte rien lui-même.
+            for (item in state.bag.toList()) if (engine.isBetter(item)) engine.equip(item)
+            for (i in 0 until engine.events.count) if (engine.events.kind[i] == RpgEvents.SCRAP) scrapped[engine.events.flag[i]]++
+            engine.events.clear()
+        }
+        assertTrue("pièces démontées d'office : ${scrapped.toList()}", scrapped.sum() >= 5)
+        // Chaque rareté démontée a bien des dessins notés dans les collections.
+        for (r in scrapped.indices) if (scrapped[r] > 0) {
+            var bits = 0
+            for (w in state.found) for (row in w) bits += java.lang.Long.bitCount(row[r])
+            assertTrue("rareté $r : ${scrapped[r]} démontées, $bits dessins notés", bits > 0)
+        }
     }
 
     @Test
@@ -909,5 +948,121 @@ class RpgEngineTest {
         assertEquals(state.chestEpic.toList(), back.chestEpic.toList())
         assertEquals(state.chestLegend.toList(), back.chestLegend.toList())
         assertEquals(state.chests, back.chests)
+    }
+
+    @Test
+    fun `le pouvoir d'une piece est celui de son dessin et de la famille de son emplacement`() {
+        val s = RpgState()
+        s.world = 1
+        val seen = HashSet<Int>()
+        repeat(1200) {
+            val slot = RpgSlot.ALL[it % RpgSlot.ALL.size]
+            s.world = 1 + it % 5
+            val item = RpgRules.rollItem(s, 120, true, 0.0, slot, if (it % 3 == 0) RpgRarity.MYTHIC else RpgRarity.LEGENDARY)
+            val power = RpgPower.ALL[item.power]
+            seen += item.power
+            assertEquals("famille de l'emplacement", slot.stat, power.family)
+            assertTrue("pouvoir d'élément sur une pièce de cet élément", power.element.ordinal == 0 || power.element.ordinal == item.element)
+            assertEquals("même dessin, même pouvoir",
+                RpgRules.designPower(slot, item.world, RpgCatalog.Plain.skin(item), item.element), item.power)
+            if (item.rarity == RpgRarity.MYTHIC) {
+                assertTrue("une Mythique a un second pouvoir, différent", item.power2 >= 0 && item.power2 != item.power)
+                assertEquals(slot.stat, RpgPower.ALL[item.power2].family)
+            } else assertEquals(-1, item.power2)
+        }
+        assertEquals("tous les pouvoirs sortent", RpgPower.ALL.size, seen.size)
+        // Le second pouvoir se relit dans la sauvegarde.
+        val mythic = RpgRules.rollItem(s, 120, true, 0.0, RpgSlot.RING, RpgRarity.MYTHIC)
+        s.bag.add(mythic)
+        val back = RpgCodec.read(RpgCodec.write(s)).bag[0]
+        assertEquals(mythic.power, back.power); assertEquals(mythic.power2, back.power2)
+    }
+
+    @Test
+    fun `les elements commencent au deuxieme monde et une piece qui bat le monstre aide`() {
+        val state = RpgState()
+        val engine = RpgEngine(state)
+        val fire = RpgElement.FIRE.ordinal
+        val water = RpgElement.WATER.ordinal
+        val plant = RpgElement.PLANT.ordinal
+        // La Prairie n'a pas d'élément, ni ses pièces ; la Forêt est de plante, ses zombies d'ombre, son second boss de foudre.
+        assertEquals(0, RpgRules.foeElement(0, 30, 3, false))
+        assertEquals(0, RpgRules.foeElement(0, 30, 3, true))
+        assertEquals(plant, RpgRules.foeElement(1, 30, 3, false))
+        assertEquals(plant, RpgRules.foeElement(1, 30, RpgRules.WAVES, false))
+        assertEquals(RpgElement.SHADOW.ordinal, RpgRules.foeElement(1, 30, 3, true))
+        assertEquals(RpgElement.BOLT.ordinal, RpgRules.foeElement(1, 60, RpgRules.WAVES, false))
+        repeat(50) { assertEquals(0, RpgRules.rollItem(state, 10, false, 0.0).element) }
+        // Chaque élément en bat un seul, et aucun ne se bat lui-même.
+        for (e in RpgElement.ALL.drop(1)) {
+            assertTrue(e.beats != e && e.beats.beats.beats == e)
+            assertEquals(1, RpgElement.duel(e.ordinal, e.beats.ordinal))
+            assertEquals(-1, RpgElement.duel(e.beats.ordinal, e.ordinal))
+        }
+        // Trois épées jumelles, de feu, d'eau et sans élément : en Forêt la première vaut plus, la deuxième moins.
+        fun sword(element: Int) = RpgItem(state.nextId++, RpgSlot.WEAPON, RpgRarity.COMMON, 100, 0, IntArray(0), DoubleArray(0), world = 1).also { it.element = element }
+        val plain = sword(0); val hot = sword(fire); val wet = sword(water)
+        state.maxFloors[0] = 101; state.world = 1
+        engine.refresh()
+        assertTrue(engine.powerWith(hot, 0) > engine.powerWith(plain, 0))
+        assertTrue(engine.powerWith(wet, 0) < engine.powerWith(plain, 0))
+        state.equipped[RpgSlot.WEAPON.ordinal] = hot; engine.refresh()
+        assertEquals(1.0 + RpgRules.ELEM_EDGE, engine.duo[0].edgeNow, 1e-9)
+        assertEquals("elle n'a pas de pièce de feu", 1.0, engine.duo[1].edgeNow, 1e-9)
+        // Une armure d'eau, que la plante bat : il encaisse plus.
+        state.equipped[RpgSlot.ARMOR.ordinal] = RpgItem(state.nextId++, RpgSlot.ARMOR, RpgRarity.COMMON, 100, 0, IntArray(0), DoubleArray(0), world = 1).also { it.element = water }
+        engine.refresh()
+        assertEquals(1.0 + RpgRules.ELEM_GUARD_LOST, engine.duo[0].guardNow, 1e-9)
+        // De retour dans la Prairie, plus rien ne compte.
+        val forest = engine.stats.power
+        engine.travel(0)
+        assertEquals(1.0, engine.duo[0].edgeNow, 1e-9); assertEquals(1.0, engine.duo[0].guardNow, 1e-9)
+        assertTrue(engine.stats.power != forest)
+        assertEquals(engine.powerWith(sword(fire), 0), engine.powerWith(sword(water), 0), 1e-9)
+        // L'élément n'est pas dans la sauvegarde : le moteur le redonne aux pièces à la relecture.
+        val far = RpgRules.rollItem(state, 120, false, 0.0, RpgSlot.RING, RpgRarity.RARE, world = 3)
+        assertTrue(far.element != 0)
+        state.bag.add(far)
+        assertEquals(far.element, RpgEngine(RpgCodec.read(RpgCodec.write(state))).state.bag.last().element)
+    }
+
+    @Test
+    fun `les nouveaux pouvoirs agissent en combat`() {
+        val engine = RpgEngine(RpgState())
+        val s = engine.state
+        fun wear(slot: RpgSlot, power: RpgPower) {
+            s.equipped[slot.ordinal] = RpgItem(s.nextId++, slot, RpgRarity.LEGENDARY, 1, 3, IntArray(0), DoubleArray(0), power = power.ordinal)
+            engine.refresh()
+        }
+        fun count(seconds: Int, power: RpgPower): Int {
+            var n = 0
+            repeat(seconds * 20) {
+                engine.step(.05f)
+                for (i in 0 until engine.events.count) if (engine.events.kind[i] == RpgEvents.POWER && engine.events.flag[i] == power.ordinal) n++
+                engine.events.clear()
+            }
+            return n
+        }
+        s.floors[0] = 30; s.maxFloors[0] = 30
+        wear(RpgSlot.WEAPON, RpgPower.BURN)
+        assertTrue("le monstre brûle", count(60, RpgPower.BURN) > 0)
+        wear(RpgSlot.SHIELD, RpgPower.DODGE)
+        assertTrue("des coups sont esquivés", count(240, RpgPower.DODGE) > 0)
+        // Les dégâts en trop et le fauchage entament le monstre suivant, jamais plus que la moitié de sa vie.
+        s.floors[0] = 1
+        wear(RpgSlot.WEAPON, RpgPower.OVERKILL)
+        wear(RpgSlot.ARMOR, RpgPower.HARVEST)
+        var cut = 0; var t = 0f
+        while (t < 120f) {
+            engine.step(.05f); t += .05f
+            for (i in 0 until engine.events.count) if (engine.events.kind[i] == RpgEvents.POWER) {
+                cut++
+                assertTrue(engine.events.value[i] <= engine.foeMaxHp * 0.5 + 1e-9)
+            }
+            engine.events.clear()
+        }
+        assertTrue("le monstre suivant arrive entamé", cut > 0)
+        wear(RpgSlot.BOOTS, RpgPower.PROSPECT)
+        assertEquals(RpgPower.PROSPECT.value / 100.0, engine.stats.power(RpgPower.PROSPECT), 1e-9)
     }
 }

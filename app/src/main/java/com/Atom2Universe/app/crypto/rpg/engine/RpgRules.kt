@@ -162,6 +162,35 @@ object RpgRules {
     /** Le niveau où une pierre de rang [rune] porterait [item] : jamais plus bas qu'avant, jamais plus haut que [runeCap]. */
     fun engraved(s: RpgState, item: RpgItem, rune: Int): Int = max(item.level, min(runeCap(s), item.level + RUNE_LEVELS[rune]))
 
+    // ── Éléments ──────────────────────────────────────────────────────────────────────────────
+
+    /**
+     * Face à un monstre, chaque pièce d'attaque (arme, gants, anneau) dont l'élément bat le sien donne [ELEM_EDGE]
+     * de dégâts en plus à celui qui la porte, et en retire [ELEM_EDGE_LOST] si c'est le monstre qui la bat. Chaque
+     * autre pièce retire [ELEM_GUARD] des dégâts reçus, ou en ajoute [ELEM_GUARD_LOST]. Tout habillé du bon
+     * élément, un héros frappe 15 % plus fort et encaisse 15 % de moins (cinq à six étages d'avance) ; tout
+     * habillé du mauvais, il perd moitié moins. Réglé au banc.
+     */
+    const val ELEM_EDGE = 0.05
+    const val ELEM_EDGE_LOST = 0.025
+    const val ELEM_GUARD = 0.03
+    const val ELEM_GUARD_LOST = 0.015
+
+    /** L'élément des monstres de chaque monde : la Prairie n'en a pas, les éléments commencent au deuxième monde. */
+    private val WORLD_ELEMENT = intArrayOf(0, RpgElement.PLANT.ordinal, RpgElement.SHADOW.ordinal,
+        RpgElement.EARTH.ordinal, RpgElement.WATER.ordinal, RpgElement.FIRE.ordinal)
+    /** Les mondes dont le second boss (étages au-delà de 50) est une machine : il est de foudre. */
+    private val MECHA = booleanArrayOf(false, true, false, false, true, true)
+
+    fun worldElement(world: Int): Int = WORLD_ELEMENT[world]
+    /** Vrai si le boss de cet étage est une machine de foudre. */
+    fun mechaBoss(world: Int, floor: Int): Boolean = MECHA[world] && floor > RpgWorld.GATE / 2
+
+    /** L'élément du monstre de la vague [wave] de l'étage [floor] du monde [world] ; les zombies sont d'ombre. */
+    fun foeElement(world: Int, floor: Int, wave: Int, zombie: Boolean): Int =
+        if (world == 0) 0 else if (zombie) RpgElement.SHADOW.ordinal
+        else if (wave >= WAVES && mechaBoss(world, floor)) RpgElement.BOLT.ordinal else WORLD_ELEMENT[world]
+
     // ── Collections d'objets, sac ─────────────────────────────────────────────────────────────
 
     /**
@@ -254,14 +283,14 @@ object RpgRules {
 
     /**
      * Ce que pèsent, dans la note d'ensemble du héros ([RpgStats.power]), les stats qui ne sont pas dans la force
-     * de combat : l'or et la trouvaille (exposant), le vol de vie (exposant), chaque pouvoir porté (part en plus).
+     * de combat : l'or et la trouvaille (exposant), le vol de vie (exposant), et chaque pouvoir porté selon sa
+     * force ([RpgPower.worth]) : le même pouvoir porté deux fois par un héros ne monte pas la note.
      * Depuis qu'ils sont deux, un bonus d'attaque ou de vie ne sert qu'à celui qui porte la pièce (la moitié de
      * l'équipe) alors que l'or et la trouvaille servent à tous : leur poids est divisé par deux pour qu'un bonus
      * moyen de chaque sorte pèse toujours à peu près pareil.
      */
     const val SCORE_ECONOMY = 0.0625
     const val SCORE_LIFESTEAL = 1.5
-    const val SCORE_POWER = 0.03
 
     const val HERO_HP = 80.0
     const val HERO_ATK = 8.0
@@ -389,11 +418,14 @@ object RpgRules {
      * la pièce portée par le héros [who] au même emplacement (pour comparer). La forge étant celle de
      * l'emplacement, les deux pièces sont comparées à forge égale.
      */
-    fun stats(s: RpgState, out: RpgStats, with: RpgItem? = null, who: Int = 0): RpgStats {
-        fighter(s, pairA, 0, if (who == 0) with else null)
-        fighter(s, pairB, 1, if (who == 1) with else null)
+    fun stats(s: RpgState, out: RpgStats, with: RpgItem? = null, who: Int = 0, elements: Boolean = true): RpgStats {
+        fighter(s, pairA, 0, if (who == 0) with else null, elements)
+        fighter(s, pairB, 1, if (who == 1) with else null, elements)
         return combine(pairA, pairB, out)
     }
+
+    /** L'élément des monstres ordinaires de l'étage en cours : celui face auquel la fiche et la note comptent les éléments. */
+    fun facing(s: RpgState): Int = foeElement(s.world, s.floor, 1, s.zombie)
 
     /**
      * Les deux héros réunis : leurs vies s'ajoutent en une seule barre, leurs coups s'ajoutent, l'or, la trouvaille
@@ -411,18 +443,22 @@ object RpgRules {
         out.find = a.find + b.find
         out.gold = a.gold + b.gold
         for (i in out.powers.indices) out.powers[i] = a.powers[i] + b.powers[i]
+        for (i in out.strikes.indices) { out.strikes[i] = a.strikes[i] + b.strikes[i]; out.wards[i] = a.wards[i] + b.wards[i] }
         out.dpsSum = a.dps() + b.dps()
+        // Les éléments : chacun frappe avec les siens (la part de chacun dans les dégâts), le monstre vise l'un puis l'autre.
+        out.edgeNow = if (out.dpsSum > 0.0) (a.dps() * a.edgeNow + b.dps() * b.edgeNow) / out.dpsSum else 1.0
+        out.guardNow = (a.guardNow + b.guardNow) / 2.0
         return score(out)
     }
 
     /** La note d'ensemble de [out] : le combat, puis ce qui ne se voit pas dans un combat mais fait avancer la partie. */
     private fun score(out: RpgStats): RpgStats {
-        out.combat = sqrt(out.dps() * out.hp * (1.0 + out.defense / DEF_SCALE))
+        out.combat = sqrt(out.dps() * out.edgeNow * out.hp / out.guardNow * (1.0 + out.defense / DEF_SCALE))
         // Les poids sont réglés pour qu'un bonus moyen de chaque sorte pèse à peu près pareil (environ 1 %).
         var powers = 0.0
-        for (p in out.powers) powers += p
+        for (p in RpgPower.ALL) if (out.powers[p.ordinal] > 0.0) powers += p.worth * out.power(p)
         out.power = out.combat * ((1.0 + out.gold) * (1.0 + out.find)).pow(SCORE_ECONOMY) *
-            (1.0 + out.lifesteal).pow(SCORE_LIFESTEAL) * (1.0 + SCORE_POWER * powers)
+            (1.0 + out.lifesteal).pow(SCORE_LIFESTEAL) * (1.0 + powers)
         return out
     }
 
@@ -431,16 +467,20 @@ object RpgRules {
      * d'avant : à deux, tout équipés, ils font un peu mieux que l'ancien héros et sa bretteuse. Les familiers et
      * les niveaux des mondes servent aux deux ; ce qu'ils donnent en or et en trouvaille n'est compté qu'une fois.
      */
-    fun fighter(s: RpgState, out: RpgStats, who: Int, with: RpgItem? = null): RpgStats {
+    fun fighter(s: RpgState, out: RpgStats, who: Int, with: RpgItem? = null, elements: Boolean = true): RpgStats {
         val gear = s.gear(who)
         val once = who == 0
         var hp = HERO_HP; var atk = HERO_ATK; var def = 0.0
         var pAtk = 0.0; var pHp = 0.0; var pDef = 0.0; var pSpeed = 0.0; var pCrit = 0.0
         var pCritDamage = 0.0; var pSteal = 0.0; var pFind = 0.0; var pGold = 0.0
         java.util.Arrays.fill(out.powers, 0.0)
+        java.util.Arrays.fill(out.strikes, 0); java.util.Arrays.fill(out.wards, 0)
         for (slot in RpgSlot.ALL) {
             val item = (if (with != null && with.slot == slot) with else gear[slot.ordinal]) ?: continue
-            if (item.power >= 0) out.powers[item.power] += item.powerStrength()
+            // Un pouvoir ne compte qu'une fois par héros, quel que soit le nombre de pièces qui le portent.
+            if (item.power >= 0) out.powers[item.power] = 1.0
+            if (item.power2 >= 0) out.powers[item.power2] = 1.0
+            if (item.element != 0) { if (slot.stat == RpgStat.ATTACK) out.strikes[item.element]++ else out.wards[item.element]++ }
             // Les collections terminées de l'emplacement renforcent toute la pièce : sa stat de base et ses bonus.
             val set = 1.0 + collectBonus(s, slot.ordinal) / 100.0
             val base = item.base(s.forgesOf(who)[slot.ordinal]) * set
@@ -481,17 +521,28 @@ object RpgRules {
             }
         }
         out.dpsSum = -1.0
+        // [elements] faux : la valeur d'une pièce partout, sans regarder où l'on se bat (le tri du sac plein).
+        val foe = if (elements) facing(s) else 0
+        out.edgeNow = out.edge(foe); out.guardNow = out.guard(foe)
         out.hp = hp * (1.0 + pHp / 100.0) * (1.0 + wHp / 100.0) * DUO_SHARE
         out.attack = atk * (1.0 + pAtk / 100.0) * (1.0 + wAtk / 100.0) * DUO_SHARE
         out.defense = def * (1.0 + pDef / 100.0) * (1.0 + wDef / 100.0)
         out.speed = (1.0 + pSpeed / 100.0) * (1.0 + wSpeed / 100.0)
-        out.crit = min(0.75, 0.05 + pCrit / 100.0)
+        // Pas de mur : la chance de critique et le vol de vie montent toujours, de moins en moins vite
+        // (jamais au-delà de 5 % + [CRIT_SOFT], de [STEAL_SOFT]). Ce qui s'affiche est ce qui compte.
+        out.crit = 0.05 + soft(pCrit / 100.0, CRIT_SOFT)
         out.critDamage = 2.0 + pCritDamage / 100.0
-        out.lifesteal = pSteal / 100.0
+        out.lifesteal = soft(pSteal / 100.0, STEAL_SOFT)
         out.find = pFind / 100.0
         out.gold = pGold / 100.0
         return score(out)
     }
+
+    const val CRIT_SOFT = 0.9
+    const val STEAL_SOFT = 0.4
+
+    /** Un plafond doux : presque [x] tant qu'il est petit, puis de moins en moins, sans jamais atteindre [limit]. */
+    fun soft(x: Double, limit: Double): Double = limit * (1.0 - kotlin.math.exp(-x / limit))
 
     // ── Butin ─────────────────────────────────────────────────────────────────────────────────
 
@@ -515,7 +566,8 @@ object RpgRules {
 
     fun rollItem(s: RpgState, floor: Int, boss: Boolean, find: Double,
                  slot: RpgSlot = RpgSlot.ALL[s.randomInt(RpgSlot.ALL.size)],
-                 rarity: RpgRarity = rollRarity(s, floor, boss, find), world: Int = s.world): RpgItem {
+                 rarity: RpgRarity = rollRarity(s, floor, boss, find), world: Int = s.world,
+                 catalog: RpgCatalog = RpgCatalog.Plain): RpgItem {
         val n = rarity.bonuses + slot.extra
         val stats = IntArray(n); val values = DoubleArray(n)
         for (i in 0 until n) {
@@ -527,8 +579,46 @@ object RpgRules {
             values[i] = rollBonus(s, stat)
         }
         val model = ((floor - 1) / 30 + rarity.ordinal / 2).coerceIn(0, MODELS - 1)
-        val power = if (rarity.ordinal >= RpgRarity.LEGENDARY.ordinal) s.randomInt(RpgPower.ALL.size) else -1
-        return RpgItem(s.nextId++, slot, rarity, floor, model, stats, values, power, world = world)
+        val item = RpgItem(s.nextId++, slot, rarity, floor, model, stats, values, world = world)
+        // Son élément et son pouvoir sont ceux de son dessin.
+        item.element = catalog.element(item)
+        if (rarity.ordinal >= RpgRarity.LEGENDARY.ordinal) {
+            // Le nom du dessin dit parfois lequel (la lame de Thor foudroie) ; sinon le dessin en reçoit un pour de bon.
+            val named = catalog.power(item)
+            item.power = if (named >= 0 && fits(RpgPower.ALL[named], slot, item.element)) named
+                else designPower(slot, world, catalog.skin(item), item.element)
+            if (rarity == RpgRarity.MYTHIC) item.power2 = rollPower(s, slot, item.element, item.power)
+        }
+        return item
+    }
+
+    /** Les pouvoirs qu'une pièce de l'emplacement [slot] et d'élément [element] peut porter : ceux de sa famille, et celui de son élément s'il en est. */
+    private fun fits(p: RpgPower, slot: RpgSlot, element: Int): Boolean =
+        p.family == slot.stat && (p.element == RpgElement.NONE || p.element.ordinal == element)
+
+    /**
+     * Le pouvoir d'un dessin (emplacement, monde, numéro du dessin dans ce monde) : toujours le même pour le même
+     * dessin, si bien qu'une pièce se chasse pour son pouvoir. Quand la famille de l'emplacement a un pouvoir de
+     * l'élément de la pièce, l'arme, le casque et l'armure le portent toujours (une épée de feu brûle), et deux
+     * dessins sur cinq pour les autres emplacements.
+     */
+    fun designPower(slot: RpgSlot, world: Int, skin: Int, element: Int): Int {
+        val h = ((((slot.ordinal * 31L + world) * 131L + skin + 7L) * 2654435761L) ushr 9) and 0xFFFFFL
+        var own = -1; var plain = 0
+        for (p in RpgPower.ALL) if (fits(p, slot, element)) { if (p.element == RpgElement.NONE) plain++ else own = p.ordinal }
+        if (own >= 0 && (slot == RpgSlot.WEAPON || slot == RpgSlot.HELMET || slot == RpgSlot.ARMOR || h % 5L < 2L)) return own
+        var pick = ((h / 5L) % plain).toInt()
+        for (p in RpgPower.ALL) if (p.family == slot.stat && p.element == RpgElement.NONE && pick-- == 0) return p.ordinal
+        return RpgPower.DOUBLE.ordinal
+    }
+
+    /** Le second pouvoir d'une Mythique : un autre que [except], au hasard parmi ceux que la pièce peut porter. */
+    fun rollPower(s: RpgState, slot: RpgSlot, element: Int, except: Int): Int {
+        var n = 0
+        for (p in RpgPower.ALL) if (p.ordinal != except && fits(p, slot, element)) n++
+        var pick = s.randomInt(n)
+        for (p in RpgPower.ALL) if (p.ordinal != except && fits(p, slot, element) && pick-- == 0) return p.ordinal
+        return -1
     }
 
     /** La valeur d'un bonus secondaire, arrondie au dixième : ce qui s'affiche est exactement ce qui compte. */
@@ -572,6 +662,8 @@ object RpgRules {
     fun fuseDust(rarity: RpgRarity): Int = 4 * (rarity.ordinal + 1)
     /** La fusion monte jusqu'à Légendaire ; une Mythique ne vient que d'un boss. */
     fun canFuse(rarity: RpgRarity): Boolean = rarity.ordinal < RpgRarity.LEGENDARY.ordinal
+    /** Elle ne donne jamais une rareté que les monstres ne lâchent pas encore au plus haut étage atteint. */
+    fun canFuse(s: RpgState, rarity: RpgRarity): Boolean = canFuse(rarity) && rarity.ordinal + 1 <= maxRarity(runeCap(s))
 
     /** Ce que rend une pièce démontée : le minerai et la poussière de sa rareté. */
     fun dismantleOre(item: RpgItem): Int = item.rarity.ore

@@ -115,6 +115,14 @@ internal class RpgTile(context: Context, private val ui: RpgUi) : View(context) 
         }
         paint.color = palette.secondary; paint.textAlign = Paint.Align.LEFT
         canvas.drawText(it.level.toString(), 6f * dp, height - 6f * dp, paint)
+        // Son élément, dans le coin en bas à droite.
+        if (it.element != 0) ui.bitmap(ui.art.element(it.element)).let { b ->
+            val k = pixelScale(width * .3f / b.width, b.width)
+            val bw = (b.width * k).toInt(); val bh = (b.height * k).toInt()
+            val left = width - bw - (4f * dp).toInt(); val top = height - bh - (4f * dp).toInt()
+            src.set(0, 0, b.width, b.height); dst.set(left, top, left + bw, top + bh)
+            canvas.drawBitmap(b, src, dst, pixel)
+        }
         if (better) ui.bitmap(ui.art.sprite("up")).let { b ->
             val k = (width * .22f / b.width).toInt().coerceAtLeast(1)
             val left = (5f * dp).toInt(); val top = (5f * dp).toInt()
@@ -157,6 +165,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     /** L'emplacement de l'amulette reçoit aussi des livres : le mot qui les désigne. */
     private val bookWord = activity.getString(R.string.rpg_book)
     private val powerTexts = res.getStringArray(R.array.rpg_powers)
+    private val elementNames = res.getStringArray(R.array.rpg_elements)
 
     private val columns = (inner / ui.px(58f)).coerceIn(4, 8)
     private val tileSize = inner / columns
@@ -322,11 +331,27 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     /** La couleur d'une rareté, assez contrastée pour un texte sur les cadres de la page. */
     private fun rarityInk(item: RpgItem) = KitPalette.ensureContrast(RpgArt.rarityColor(item.rarity.ordinal), palette.raised, 4.5)
 
-    /** Les dix chiffres du héros, dans l'ordre où la page les montre : la puissance, puis les stats de [com.Atom2Universe.app.crypto.rpg.engine.RpgStat]. */
-    private fun figures(st: com.Atom2Universe.app.crypto.rpg.engine.RpgStats) =
-        doubleArrayOf(st.power, st.attack, st.hp, st.defense, st.speed, st.crit, st.critDamage, st.lifesteal, st.find, st.gold)
-    private fun figureName(i: Int) = if (i == 0) activity.getString(R.string.rpg_power) else statNames[i - 1]
-    private fun figureText(i: Int, v: Double) = when { i == 0 || i == 3 -> fine(v); i <= 2 -> format.short(v); i == 4 -> decimal(v, 2); else -> percent(v) }
+    /**
+     * Les chiffres de la fiche, dans l'ordre où la page les montre : la puissance de l'équipe, puis les stats de
+     * [com.Atom2Universe.app.crypto.rpg.engine.RpgStat] : celles du héros montré ([own] : ses coups, sa vie, ses
+     * critiques sont les siens, ce qui s'affiche est ce qui compte en combat), l'or et la trouvaille de l'équipe ;
+     * enfin ce que les éléments de ses pièces changent face aux monstres d'ici (dégâts portés, dégâts reçus).
+     */
+    private fun figures(team: com.Atom2Universe.app.crypto.rpg.engine.RpgStats, own: com.Atom2Universe.app.crypto.rpg.engine.RpgStats) =
+        doubleArrayOf(team.power, own.attack, own.hp, own.defense, own.speed, own.crit, own.critDamage, own.lifesteal, team.find, team.gold,
+            own.edgeNow - 1.0, 1.0 - own.guardNow)
+    private fun figureName(i: Int) = when (i) {
+        0 -> activity.getString(R.string.rpg_power)
+        10 -> activity.getString(R.string.rpg_elem_edge); 11 -> activity.getString(R.string.rpg_elem_guard)
+        else -> statNames[i - 1]
+    }
+    private fun figureText(i: Int, v: Double) = when {
+        i == 0 || i == 3 -> fine(v); i <= 2 -> format.short(v); i == 4 -> decimal(v, 2)
+        i >= 10 -> activity.getString(if (v >= 0.0) R.string.rpg_signed_up else R.string.rpg_signed_down, decimal(kotlin.math.abs(v) * 100.0))
+        else -> percent(v)
+    }
+    /** Ce que les collections terminées de l'emplacement donnent à la pièce qu'on y porte : la fiche montre les chiffres qui comptent. */
+    private fun boost(item: RpgItem): Double = 1.0 + RpgRules.collectBonus(engine.state, item.slot.ordinal) / 100.0
 
     private var resKey = ""
 
@@ -361,10 +386,10 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         headline.text = activity.getString(R.string.rpg_join3, activity.getString(R.string.rpg_hero_level, s.level), worldNames[s.world], activity.getString(R.string.rpg_floor, s.floor))
 
         statsBox.removeAllViews()
-        val now = figures(engine.stats)
+        val now = figures(engine.stats, engine.duo[s.lead])
         for (i in now.indices) {
-            // Vol de vie, trouvaille et or n'apparaissent qu'une fois gagnés.
-            if (i >= 7 && now[i] <= 0.0) continue
+            // Vol de vie, trouvaille et or n'apparaissent qu'une fois gagnés ; les éléments, quand ils changent quelque chose ici.
+            if (if (i >= 10) kotlin.math.abs(now[i]) < 5e-4 else i >= 7 && now[i] <= 0.0) continue
             val strong = i == 0
             statsBox.addView(ui.label(13f, if (strong) palette.text else palette.secondary, strong).apply { text = figureName(i); setPadding(0, px(1f), px(10f), px(1f)) })
             statsBox.addView(ui.label(13f, palette.text, strong).apply { text = figureText(i, now[i]); setPadding(0, 0, px(22f), 0) })
@@ -469,6 +494,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         })
         words.addView(ui.label(12f, palette.secondary).apply { text = subtitle })
         row.addView(words, LinearLayout.LayoutParams(0, wrap, 1f))
+        if (item.element != 0) row.addView(RpgPixelView(activity, art.element(item.element)).apply { contentDescription = elementNames[item.element] },
+            LinearLayout.LayoutParams(px(26f), px(26f)).apply { leftMargin = px(6f); rightMargin = px(2f) })
         if (star) ui.add(row, favoriteChip(item))
         return row
     }
@@ -561,9 +588,10 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             })
         }
         val forge = forgeOf(item)
-        gain(statNames[item.slot.stat.ordinal], fine(item.base(forge)), fine(item.base(forge, to)))
+        val set = boost(item)
+        gain(statNames[item.slot.stat.ordinal], fine(item.base(forge) * set), fine(item.base(forge, to) * set))
         for (i in item.bonusStats.indices)
-            gain(statNames[item.bonusStats[i]], percent(item.affix(i) / 100.0), percent(item.affix(i, to) / 100.0))
+            gain(statNames[item.bonusStats[i]], percent(item.affix(i) * set / 100.0), percent(item.affix(i, to) * set / 100.0))
         val foot = ui.row(Gravity.END).apply { setPadding(0, px(4f), 0, 0) }
         foot.addView(ui.button(activity.getString(R.string.rpg_rune_yes), true, true, 13f, 13f) {
             bubble.dismiss()
@@ -577,17 +605,18 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private fun describe(item: RpgItem, against: RpgItem?, reroll: Boolean): LinearLayout {
         val box = ui.column()
         val forge = forgeOf(item)
-        val base = item.base(forge)
+        val set = boost(item)
+        val base = item.base(forge) * set
         val line = ui.row().apply { setPadding(0, px(2f), 0, 0) }
         line.addView(ui.label(14f, palette.text, bold = true).apply { text = activity.getString(R.string.rpg_stat_line, statNames[item.slot.stat.ordinal], fine(base)) })
-        val delta = if (against != null) base - against.base(forge) else 0.0
+        val delta = if (against != null) base - against.base(forge) * set else 0.0
         if (fine(kotlin.math.abs(delta)) != fine(0.0)) line.addView(ui.label(14f, if (delta > 0) palette.success else palette.error, bold = true).apply {
             text = activity.getString(if (delta > 0) R.string.rpg_delta_up else R.string.rpg_delta_down, fine(kotlin.math.abs(delta)))
             setPadding(px(8f), 0, 0, 0)
         })
         box.addView(line)
         for (i in item.bonusStats.indices) {
-            val bonus = ui.label(13f, palette.secondary).apply { text = activity.getString(R.string.rpg_bonus_line, decimal(item.affix(i)), statNames[item.bonusStats[i]]) }
+            val bonus = ui.label(13f, palette.secondary).apply { text = activity.getString(R.string.rpg_bonus_line, decimal(item.affix(i) * set), statNames[item.bonusStats[i]]) }
             if (!reroll) { box.addView(bonus.apply { setPadding(0, px(2f), 0, 0) }); continue }
             // Refonte : le bonus devient un autre contre de la poussière ; le prix monte à chaque refonte de la pièce.
             val row = ui.row()
@@ -607,8 +636,10 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             row.addView(chip)
             box.addView(row, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(2f) })
         }
-        if (item.power >= 0) box.addView(ui.label(13f, rarityInk(item), bold = true).apply {
-            text = String.format(Locale.getDefault(), powerTexts[item.power], Math.round(RpgPower.ALL[item.power].value * item.powerStrength()).toInt())
+        // Ses pouvoirs : celui de son dessin, et le second d'une Mythique.
+        for (power in intArrayOf(item.power, item.power2)) if (power >= 0) box.addView(ui.label(13f, rarityInk(item), bold = true).apply {
+            val v = RpgPower.ALL[power].value
+            text = String.format(Locale.getDefault(), powerTexts[power], if (v % 1.0 == 0.0) v.toInt().toString() else decimal(v))
             setPadding(0, px(3f), 0, 0)
         })
         return box
@@ -625,8 +656,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     /** Ce que l'échange changerait aux chiffres du héros : avant → après, en vert ce qui monte, en rouge ce qui baisse. */
     private fun changes(item: RpgItem): View? {
-        val before = figures(engine.stats)
-        val after = figures(engine.statsWith(item))
+        val before = figures(engine.stats, engine.duo[engine.state.lead])
+        val after = figures(engine.statsWith(item), engine.heroWith(item))
         val cells = ArrayList<View>()
         for (i in before.indices) {
             val a = figureText(i, before[i]); val b = figureText(i, after[i])
@@ -694,7 +725,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         if (upgrade != null) {
             val cost = ui.row(Gravity.CENTER_VERTICAL or Gravity.END).apply { setPadding(0, px(6f), 0, 0) }
             // À gauche, ce que rapporte le niveau suivant : la stat de la pièce et son gain (« Attaque ▲ 0,4 »).
-            val gain = item.base(forge + 1) - item.base(forge)
+            val gain = (item.base(forge + 1) - item.base(forge)) * boost(item)
             cost.addView(ui.label(13f, palette.success, bold = true).apply {
                 text = activity.getString(R.string.rpg_stat_line, statNames[item.slot.stat.ordinal],
                     activity.getString(R.string.rpg_delta_up, if (gain < 1.0) decimal(gain, 2) else fine(gain)))

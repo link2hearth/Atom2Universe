@@ -341,7 +341,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 when (flag) {
                     RpgEvents.CRIT -> text(format.short(e.value[i]) + "!", foeMid + jitter, foeTop - 22f, PxPal.YELLOW, 2, .8f)
                     RpgEvents.TAP -> text(format.short(e.value[i]), foeMid + jitter - 8f, foeTop - 12f, PxPal.CYAN)
-                    else -> text(format.short(e.value[i]), foeMid + jitter, foeTop - 16f, PxPal.WHITE)
+                    // Les éléments se lisent sur les chiffres de celui qui frappe : verts quand ses pièces battent le monstre, gris quand il les bat.
+                    else -> engine.elementEdge(who).let { keen ->
+                        text(format.short(e.value[i]), foeMid + jitter, foeTop - 16f, if (keen > 1.005) PxPal.LIME else if (keen < .995) PxPal.GREY else PxPal.WHITE)
+                    }
                 }
                 // Le coup d'épée laisse une traînée devant le héros (plus haute sur un coup critique), puis l'impact.
                 // Le second habit du héros a déjà sa traînée dans le dessin du coup.
@@ -391,6 +394,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 text(format.short(e.value[i]), foeMid - 6f, foeTop - 24f, PxPal.YELLOW, 1, .8f)
             }
             RpgEvents.THORNS -> text(format.short(e.value[i]), foeMid - 10f, foeTop - 4f, PxPal.ORANGE)
+            // Les autres pouvoirs : la brûlure en petits chiffres de feu, l'esquive (un zéro au-dessus du héros),
+            // et ce qui entame le monstre dès son arrivée (dégâts reportés, fauchage) en violet.
+            RpgEvents.POWER -> when (e.flag[i]) {
+                RpgPower.BURN.ordinal -> text(format.short(e.value[i]), foeMid + 9f, foeTop - 8f, PxPal.FLAME)
+                RpgPower.DODGE.ordinal -> text("0", heroX.toFloat(), ground - 52f, PxPal.CYAN)
+                else -> text(format.short(e.value[i]), foeMid, foeTop - 22f, PxPal.VIOLET, 1, .9f)
+            }
             RpgEvents.COLLECTED -> { flashColor = PxPal.CYAN; flashLife = .8f }
             RpgEvents.AURA -> {
                 // Le butin d'un monstre à aura : il jaillit en gerbe vers les compteurs, à la couleur de sa flamme.
@@ -536,6 +546,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             // Sa vie : sous ses pieds, sur le chemin, à la même hauteur que celle du héros.
             if (phase == RpgEngine.Phase.FIGHT || phase == RpgEngine.Phase.DOWN)
                 bar(s, x + 1, ground + BAR, fl.restW - 2, (engine.foeHp / engine.foeMaxHp).toFloat(), PxPal.RED)
+            // Son élément, au bout de sa barre de vie.
+            if ((phase == RpgEngine.Phase.FIGHT || phase == RpgEngine.Phase.DOWN) && engine.foeElement != 0)
+                art.elementMark(engine.foeElement).let { s.blit(it, x + fl.restW + 2, ground + BAR - it.h / 2 + 1) }
             // Le temps qu'il reste pour en finir : un filet sous sa vie, toujours face à un boss, sinon seulement
             // quand le combat traîne. Il clignote en rouge sur la fin.
             val clock = engine.fightLeft()
