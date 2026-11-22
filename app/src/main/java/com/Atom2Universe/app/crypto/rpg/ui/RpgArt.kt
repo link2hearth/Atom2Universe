@@ -2,6 +2,7 @@ package com.Atom2Universe.app.crypto.rpg.ui
 
 import com.Atom2Universe.app.crypto.rpg.engine.RpgFoe
 import com.Atom2Universe.app.crypto.rpg.engine.RpgCatalog
+import com.Atom2Universe.app.crypto.rpg.engine.RpgElement
 import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
@@ -44,12 +45,14 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     private val undeadPack: PxPack by lazy {
         zombieSource?.let { read -> PxPack(read()).also { if (retro) it.filter = PxColor::retro } } ?: pack
     }
-    private val icons = HashMap<String, PxSprite>()
-    private val foes = arrayOfNulls<FoeLook>(RpgWorld.ALL.size * 8 * 16)
+    private val icons = Lru<String, PxSprite>(ICONS_KEPT)
+    /** Les monstres du style actuel déjà décodés, par monde, place et palier : les derniers seulement. */
+    private val foes = Lru<Int, FoeLook>(FOES_KEPT)
+    private var lastFoeKey = -1
+    private var lastFoe: FoeLook? = null
     /** Les images de la planche déjà agrandies, par échelle puis par nom : les demander à chaque image ne fabrique rien. */
     private val plain = Array(4) { HashMap<String, PxSprite>() }
     private val flips = HashMap<String, PxAnim>()
-    private val touched = HashMap<String, PxAnim>()
 
     /** Une image de la planche, à l'échelle 1 (icônes) ou 2 (décor). */
     fun sprite(name: String, scale: Int = 1): PxSprite = plain[scale].getOrPut(name) { sheet.custom(name, scale) }
@@ -100,8 +103,11 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
      * (`tools/rpg/convertir_element.py`). [elementMark] : sa toute petite marque de 7 pixels, pour la bande seulement,
      * où un dessin du pack ne tient pas au bout d'une barre de vie.
      */
-    fun element(element: Int): PxSprite = icon("elem_$element")
-    fun elementMark(element: Int): PxSprite = sprite("elem_$element")
+    fun element(element: Int): PxSprite = elementIcons[element] ?: icon("elem_$element").also { elementIcons[element] = it }
+    /** Redemandée à chaque image de combat : gardée par élément, sans nom fabriqué. */
+    fun elementMark(element: Int): PxSprite = elementMarks[element] ?: sprite("elem_$element").also { elementMarks[element] = it }
+    private val elementIcons = arrayOfNulls<PxSprite>(RpgElement.ALL.size)
+    private val elementMarks = arrayOfNulls<PxSprite>(RpgElement.ALL.size)
 
     /** Le rang du dessin de cette pièce parmi tous ceux de son emplacement : c'est aussi le rang de son nom (`rpg_item_names_<emplacement>`). */
     fun designIndex(item: RpgItem): Int = zoneStart(item.slot, item.world) + catalog.skin(item)
@@ -111,7 +117,11 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     /** Cette pièce de l'emplacement de l'amulette est un livre : seuls son nom et son dessin changent, pas ses chiffres. */
     fun isBook(item: RpgItem): Boolean = designName(item).startsWith("item_book_")
 
-    private fun icon(name: String): PxSprite = icons.getOrPut(name) { pack.anim(name).frames[0] }
+    /**
+     * Décodée sans passer par le cache de la planche : seules les [ICONS_KEPT] dernières sont gardées (un sac plein et
+     * l'équipement des deux héros y tiennent), les mille autres dessins ne restent pas en mémoire.
+     */
+    private fun icon(name: String): PxSprite = icons.getOrPut(name) { pack.fresh(name, null).frames[0] }
 
     /** Les images de tous les dessins de l'emplacement [slot] dans le monde [world], dans l'ordre de leurs numéros. */
     fun zone(slot: RpgSlot, world: Int): Array<PxSprite> = zoneStart(slot, world).let { from -> Array(catalog.size(slot, world)) { icon(designs(slot)[from + it]) } }
@@ -190,12 +200,10 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     /** Les éléments déjà repeints : la bande les redemande à chaque image. */
     private val tinted = java.util.IdentityHashMap<Prop, HashMap<String, PxAnim>>()
 
-    /** Un dessin du pack, repeint et retourné au besoin. */
-    private fun cast(name: String, flip: Boolean, key: String = "", recolor: ((Int) -> Int)? = null,
-                     touch: ((PxAnim, PxAnim) -> PxAnim)? = null): PxAnim {
-        // Une retouche se fait une fois, sur le dessin déjà repeint, en se repérant aux couleurs du fichier.
-        val a = pack.anim(name, key, recolor).let { if (touch == null) it else touched.getOrPut("$name|$key") { touch(it, pack.raw(name)) } }
-        return if (flip) flips.getOrPut("$name|$key") { a.flipped() } else a
+    /** Un dessin du pack gardé pour toute la partie (compagnons, familiers : une poignée), retourné au besoin. */
+    private fun cast(name: String, flip: Boolean): PxAnim {
+        val a = pack.anim(name, "", null)
+        return if (flip) flips.getOrPut(name) { a.flipped() } else a
     }
 
     /** Un monstre à l'écran : son animation (il regarde à gauche), la hauteur où il vole, sa cadence. */
@@ -246,7 +254,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         }
     }
 
-    private val auras = HashMap<Int, PxAnim>()
+    /** Les effets des coffres déjà faits, par effet, rareté et taille : la scène des coffres en montre trois à la fois. */
+    private val auras = Lru<Int, PxAnim>(12)
 
     /**
      * Les étincelles d'un monstre à aura ([AURA_SPARKLE]) aux couleurs de l'aura [kind] (rang dans RpgAura) : elles
@@ -296,7 +305,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         val worlds = RpgWorld.ALL.size * RpgRules.WORLD_BEASTS
         if (beast == RpgRules.MIMIC) return mimicLook
         if (beast >= RpgRules.EXTRA) (beast - RpgRules.EXTRA).let { return foe(it / 2, RpgFoe.COMMON[4 + it % 2], 1, rest = true) }
-        if (beast >= worlds) return undeadLook(beast - worlds)
+        if (beast >= worlds) return rests.getOrPut(worlds - 1 - beast) { undeadLook(beast - worlds).let { FoeLook(it.anim.pick(0), 0, it.fps, it.fine) } }
         val slot = beast % RpgRules.WORLD_BEASTS
         // Le second boss : pris à son premier étage, juste après les dix du premier.
         return foe(beast / RpgRules.WORLD_BEASTS, if (slot >= 4) RpgFoe.KING else RpgFoe.COMMON[slot], if (slot == 5) RpgRules.BOSS_SPAN + 1 else 1, rest = true)
@@ -335,7 +344,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     }
 
     /** Leurs repos seuls (bestiaire, carte des mondes), dans les couleurs du dessin. */
-    private val ghRests = HashMap<Int, FoeLook>()
+    private val ghRests = Lru<Int, FoeLook>(RESTS_KEPT)
 
     /**
      * Un ennemi du style « Nouveaux dessins » ([ENEMIES_PACK], fait par tools/pixel/convertir_gandalf_ennemis.py), à la
@@ -370,7 +379,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
      */
     private fun ghRest(world: Int, slot: Int, c: GhCast, gh: PxPack, small: Boolean): FoeLook =
         ghRests.getOrPut((world * 8 + slot) * 2 + if (small) 1 else 0) {
-            val idle = gh.fresh("ge_${c.key}_idle", null).let { if (c.big > 1) it.enlarged(c.big) else it }
+            // Sa première image seulement : c'est tout ce que montrent le bestiaire et la carte.
+            val idle = gh.fresh("ge_${c.key}_idle", null).pick(0).let { if (c.big > 1) it.enlarged(c.big) else it }
             if (small && c.fine > 1) FoeLook(idle.shrunk(c.fine), c.lift, c.fps) else FoeLook(idle, c.lift, c.fps, c.fine)
         }
 
@@ -386,7 +396,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         return { color -> map[color or OPAQUE] ?: color }
     }
 
-    private val undead = HashMap<String, FoeLook>()
+    /** Les zombies au repos : celui du combat et le suivant ; le bestiaire, lui, ne garde que leur première image ([rests]). */
+    private val undead = Lru<String, FoeLook>(3)
 
     /**
      * Le monstre [foe] du monde [world]. Sa couleur change tous les dix étages (un boss : au hasard de [pick]) ; les deux boss du monde se
@@ -415,30 +426,54 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
             }
         }
         val key = (world * 8 + slot) * 16 + tier
-        // Le cache d'abord : ce monstre est redemandé deux fois par image.
-        foes[key]?.let { return it }
+        // Le cache d'abord : le monstre du combat est redemandé deux fois par image (sans rien fabriquer pour le dernier).
+        if (small || rest) rests[key]?.let { return it }
+        else {
+            if (key == lastFoeKey) lastFoe?.let { return it }
+            foes[key]?.let { lastFoeKey = key; lastFoe = it; return it }
+        }
         val c = castAt(world, slot)
         if (c.name == WARRIOR) return warrior(dress)
-        return run {
-            val t = TIERS[tier]
-            val base = c.tint
-            val recolor: ((Int) -> Int)? = when {
-                tier == 0 -> base
-                base == null -> { color -> PxColor.hsv(color) { it[0] += t[0]; it[1] *= t[1]; it[2] *= t[2] } }
-                else -> { color -> PxColor.hsv(base(color)) { it[0] += t[0]; it[1] *= t[1]; it[2] *= t[2] } }
-            }
-            val k = "w$world.$slot.$tier"
-            val plain = cast(c.name, c.flip, k, recolor, c.touch)
-            fun get(name: String): PxAnim = cast(name, c.flip, k, recolor)
-            // Celui qui a un coup et une mort dessinés les joue, comme les zombies ; son dessin de base reste sa marche.
-            val m = MOVES[c.name]
-            val acts = if (m == null) null else {
-                val attacks = Array(m.hits.size) { get(c.name + if (it == 0) "_attack" else "_attack${it + 1}") }
-                Acts(null, if (m.walk) get(c.name + "_walk") else plain, if (m.run) get(c.name + "_run") else null,
-                    attacks, FloatArray(attacks.size) { (m.hits[it] + .5f) / attacks[it].frames.size }, arrayOf(get(c.name + "_death")), c.fps)
-            }
-            FoeLook(if (m != null && m.idle) get(c.name + "_idle") else plain, c.lift, c.fps, 1, acts).also { foes[key] = it }
+        val t = TIERS[tier]
+        val base = c.tint
+        val recolor: ((Int) -> Int)? = when {
+            tier == 0 -> base
+            base == null -> { color -> PxColor.hsv(color) { it[0] += t[0]; it[1] *= t[1]; it[2] *= t[2] } }
+            else -> { color -> PxColor.hsv(base(color)) { it[0] += t[0]; it[1] *= t[1]; it[2] *= t[2] } }
         }
+        fun get(name: String, touch: ((PxAnim, PxAnim) -> PxAnim)? = null): PxAnim = fresh(name, c.flip, recolor, touch)
+        // Celui qui a un coup et une mort dessinés les joue, comme les zombies ; son dessin de base reste sa marche.
+        val m = MOVES[c.name]
+        // Le bestiaire et la carte des mondes ne montrent que sa première image au repos : rien d'autre n'est décodé.
+        if (small || rest) {
+            val idle = if (m != null && m.idle) get(c.name + "_idle") else get(c.name, c.touch)
+            return FoeLook(idle.pick(0), c.lift, c.fps).also { rests[key] = it }
+        }
+        val plain = get(c.name, c.touch)
+        val acts = if (m == null) null else {
+            val attacks = Array(m.hits.size) { get(c.name + if (it == 0) "_attack" else "_attack${it + 1}") }
+            Acts(null, if (m.walk) get(c.name + "_walk") else plain, if (m.run) get(c.name + "_run") else null,
+                attacks, FloatArray(attacks.size) { (m.hits[it] + .5f) / attacks[it].frames.size }, arrayOf(get(c.name + "_death")), c.fps)
+        }
+        return FoeLook(if (m != null && m.idle) get(c.name + "_idle") else plain, c.lift, c.fps, 1, acts)
+            .also { foes[key] = it; lastFoeKey = key; lastFoe = it }
+    }
+
+    /**
+     * Un dessin du pack décodé pour soi seul, sans le cache de la planche (c'est la table de celui qui le demande qui
+     * le garde, ou non), retouché, repeint et retourné au besoin.
+     */
+    private fun fresh(name: String, flip: Boolean, recolor: ((Int) -> Int)?, touch: ((PxAnim, PxAnim) -> PxAnim)? = null): PxAnim {
+        val a = pack.fresh(name, recolor).let { if (touch == null) it else touch(it, pack.raw(name)) }
+        return if (flip) a.flipped() else a
+    }
+
+    /** Les repos seuls du bestiaire et de la carte des mondes (une image chacun) ; les zombies y ont des clés négatives. */
+    private val rests = Lru<Int, FoeLook>(RESTS_KEPT)
+
+    /** Une table qui ne garde que ses [keep] entrées les plus récemment demandées. */
+    private class Lru<K, V>(private val keep: Int) : LinkedHashMap<K, V>(16, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean = size > keep
     }
 
     /** Les tenues de la guerrière déjà habillées : celle du dessin (le bestiaire) et celle du combat en cours. */
@@ -639,7 +674,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     }
 
     private val lastHero = arrayOfNulls<HeroLook>(2)
-    private val helmColors = HashMap<PxSprite, Int>()
+    private val helmColors = HashMap<String, Int>()
 
     /** Le héros tel qu'il est habillé : le même tant que sa tenue ne change pas ([HeroLook.matches]). */
     fun hero(state: RpgState, who: Int = 0): HeroLook =
@@ -651,7 +686,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
      */
     private fun helmColor(state: RpgState): Int {
         val helmet = state.equippedIn(RpgSlot.HELMET) ?: return 0
-        return helmColors.getOrPut(icon(helmet)) {
+        return helmColors.getOrPut(designName(helmet)) {
             val count = HashMap<Int, Int>()
             var best = 0; var bestN = 0
             for (c in icon(helmet).px) {
@@ -984,13 +1019,13 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         for (d in 0 until 4) { val x = guard % w + NEAR_X[d]; val y = guard / w + NEAR_Y[d]; if (has(x, y)) px[y * w + x] = sword[4] }
     }
 
-    private val blades = HashMap<PxSprite, Int>()
+    private val blades = HashMap<String, Int>()
 
     /**
      * La couleur d'une arme : dans son icône, la famille de couleurs la plus présente (les gris de l'acier ou une
      * teinte franche), en moyenne, traits sombres mis à part.
      */
-    private fun blade(item: RpgItem): Int = blades.getOrPut(icon(item)) {
+    private fun blade(item: RpgItem): Int = blades.getOrPut(designName(item)) {
         val n = IntArray(13); val r = IntArray(13); val g = IntArray(13); val b = IntArray(13)
         for (c in icon(item).px) {
             if (c ushr 24 < 128) continue
@@ -1021,19 +1056,23 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     fun slashFx(name: String, state: RpgState, who: Int = 0): PxAnim {
         val weapon = state.equippedIn(RpgSlot.WEAPON, who) ?: return pack.anim(name)
         val c = blade(weapon)
-        var hue = 0f; var sat = 0f
-        PxColor.hsv(c) { hue = it[0]; sat = it[1] }
-        return pack.anim(name, "blade" + (c and 0xFFFFFF), { color -> PxColor.hsv(color) { it[0] = hue; it[1] = (it[1] * sat / .6f).coerceAtMost(1f) } })
+        // Gardés pour les armes portées seulement : chaque nouvelle couleur d'arme n'empile plus trois effets pour toujours.
+        return slashes.getOrPut(name + '|' + (c and 0xFFFFFF)) {
+            var hue = 0f; var sat = 0f
+            PxColor.hsv(c) { hue = it[0]; sat = it[1] }
+            pack.fresh(name) { color -> PxColor.hsv(color) { it[0] = hue; it[1] = (it[1] * sat / .6f).coerceAtMost(1f) } }
+        }
     }
+    private val slashes = Lru<String, PxAnim>(12)
 
-    private val dyes = HashMap<PxSprite, Int>()
+    private val dyes = HashMap<String, Int>()
 
     /**
      * La couleur d'étoffe d'une pièce, pour la cape : dans son icône, la teinte franche la plus présente (un
      * tabard, un liseré, des dorures) plutôt que le gris de l'acier. Une icône sans vraie couleur donne sa
      * couleur la plus fréquente.
      */
-    private fun dye(item: RpgItem): Int = dyes.getOrPut(icon(item)) {
+    private fun dye(item: RpgItem): Int = dyes.getOrPut(designName(item)) {
         val count = HashMap<Int, Int>()
         val hues = IntArray(12)
         var total = 0
@@ -1172,7 +1211,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         if (item == null) 0 else when (z) { FK_SCARF -> dye(item); FK_HELM -> helmParts(item)[0]; FK_CREST -> helmParts(item)[1]; else -> blade(item) }
     }
 
-    private val helmSplit = HashMap<PxSprite, IntArray>()
+    private val helmSplit = HashMap<String, IntArray>()
 
     /**
      * Le corps d'un casque et son cimier : (couleur du corps, couleur du plumet ou 0). Un plumet, une crête, des
@@ -1180,7 +1219,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
      * cela le rouge d'un panache passait pour la couleur de tout le casque, et le héros avait la tête rouge.
      * La même règle est dans `tools/rpg/convertir_freeknight.py` (casque), qui en tire une planche de revue des 96 casques.
      */
-    private fun helmParts(item: RpgItem): IntArray = helmSplit.getOrPut(icon(item)) {
+    private fun helmParts(item: RpgItem): IntArray = helmSplit.getOrPut(designName(item)) {
         val ic = icon(item)
         val n = IntArray(13); val sum = Array(13) { IntArray(3) }
         val vn = IntArray(13); val vsum = Array(13) { IntArray(3) }; val vy = IntArray(13); val vtop = IntArray(13)
@@ -1724,6 +1763,12 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
          * les tenir tous pour que le boss ne soit pas redécodé à chaque combat.
          */
         private const val GH_KEPT = 8
+        /** Les monstres du style actuel décodés gardés ([foes]) : ceux d'un étage et quelques retours. */
+        private const val FOES_KEPT = 10
+        /** Les repos d'une image gardés ([rests], [ghRests]) : tout le bestiaire et la carte des mondes y tiennent. */
+        private const val RESTS_KEPT = 96
+        /** Les icônes de pièces gardées ([icons]) : un sac plein (250), l'équipement des deux héros, un album. */
+        private const val ICONS_KEPT = 320
 
         /**
          * Un ennemi du style « Nouveaux dessins » : ses dessins `ge_<key>_<animation>` ; [WARRIOR] : la guerrière

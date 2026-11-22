@@ -381,18 +381,15 @@ internal object RpgSkinTables {
             RpgArt.Layer("sk_foret_brume_1", 0.0866667f, 0f, true, flip = true),
             RpgArt.Layer("sk_foret_brume_2", 0.153333f, 0f, true, flip = true),
             RpgArt.Layer("sk_foret_brume_3", 0.22f, 0f, true, flip = true),
-            RpgArt.Layer("sk_foret_brume_7", 1f, 0f, false)),
+            RpgArt.Layer("sk_foret_brume_6", 1f, 0f, false)),
         arrayOf(
-            RpgArt.Prop(arrayOf("sk_foret_brume_4"), 876, intArrayOf(), 0.35f, 4, 17, fps = 8f, lift = 14, fine = true),
-            RpgArt.Prop(arrayOf("sk_foret_brume_5"), 876, intArrayOf(), 1f, 4, 34, fps = 8f, lift = 14, fine = false),
-            RpgArt.Prop(arrayOf("sk_foret_brume_6"), 876, intArrayOf(), 1f, 4, 42, fps = 8f, lift = 14, fine = false)),
+            RpgArt.Prop(arrayOf("sk_foret_brume_4"), 876, intArrayOf(), 1f, 4, 34, fps = 8f, lift = 14, fine = false),
+            RpgArt.Prop(arrayOf("sk_foret_brume_5"), 876, intArrayOf(), 1f, 4, 42, fps = 8f, lift = 14, fine = false)),
         weather = RpgArt.NONE, skin = "foret_brume", sky = 0xFF9FC0C2.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
-                RpgArt.Group(40, intArrayOf(2), intArrayOf(0)),
-                RpgArt.Group(32, intArrayOf(1), intArrayOf(0)))),
-            RpgArt.Plane(0.35f, 2, arrayOf(
-                RpgArt.Group(15, intArrayOf(0), intArrayOf(0))))))
+                RpgArt.Group(40, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(32, intArrayOf(0), intArrayOf(0))))))
 
     private fun sousBois() = RpgArt.WorldLook(emptyArray(),
         arrayOf(RpgArt.Layer("sk_sous_bois_0", 0.02f, 0f, true, flip = true, rest = 2),
@@ -702,19 +699,18 @@ internal object RpgSkinTables {
             RpgArt.Layer("sk_trone_lilith_1", 0.0866667f, 0f, true, flip = true),
             RpgArt.Layer("sk_trone_lilith_2", 0.153333f, 0f, true, flip = true),
             RpgArt.Layer("sk_trone_lilith_3", 0.22f, 0f, true, flip = true),
-            RpgArt.Layer("sk_trone_lilith_10", 1f, 0f, false)),
+            RpgArt.Layer("sk_trone_lilith_9", 1f, 0f, false)),
         arrayOf(
             RpgArt.Prop(arrayOf("sk_trone_lilith_4"), 876, intArrayOf(), 0.35f, 4, 68, fps = 0f, lift = 18, fine = true),
             RpgArt.Prop(arrayOf("sk_trone_lilith_5"), 876, intArrayOf(), 0.35f, 4, 32, fps = 8f, lift = 14, fine = true),
-            RpgArt.Prop(arrayOf("sk_trone_lilith_6"), 876, intArrayOf(), 0.35f, 4, 17, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_trone_lilith_6"), 876, intArrayOf(), 1f, 4, 36, fps = 8f, lift = 14, fine = false),
             RpgArt.Prop(arrayOf("sk_trone_lilith_7"), 876, intArrayOf(), 1f, 4, 36, fps = 8f, lift = 14, fine = false),
-            RpgArt.Prop(arrayOf("sk_trone_lilith_8"), 876, intArrayOf(), 1f, 4, 36, fps = 8f, lift = 14, fine = false),
-            RpgArt.Prop(arrayOf("sk_trone_lilith_9"), 876, intArrayOf(), 1f, 4, 86, fps = 8f, lift = 14, fine = false)),
+            RpgArt.Prop(arrayOf("sk_trone_lilith_8"), 876, intArrayOf(), 1f, 4, 86, fps = 8f, lift = 14, fine = false)),
         weather = RpgArt.EMBERS, skin = "trone_lilith", sky = 0xFF2A3D46.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
-                RpgArt.Group(34, intArrayOf(3), intArrayOf(0)),
-                RpgArt.Group(104, intArrayOf(5, 2, 4), intArrayOf(0, 54, 70)))),
+                RpgArt.Group(34, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(104, intArrayOf(4, 3), intArrayOf(0, 70)))),
             RpgArt.Plane(0.35f, 2, arrayOf(
                 RpgArt.Group(30, intArrayOf(1), intArrayOf(0)),
                 RpgArt.Group(66, intArrayOf(0), intArrayOf(0))))))
