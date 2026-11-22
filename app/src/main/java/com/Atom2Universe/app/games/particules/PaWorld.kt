@@ -2,7 +2,9 @@ package com.Atom2Universe.app.games.particules
 
 import com.Atom2Universe.app.games.pixel.PxFont
 import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxRamps
 import com.Atom2Universe.app.games.pixel.PxScreen
+import com.Atom2Universe.app.games.pixel.PxVfx
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -236,6 +238,12 @@ class PaWorld(val level: PaLevel, private val font: PxFont, private val out: PaO
 
     /** Les effets : de l'image seulement, rien qui compte dans la partie. */
     val fx = PaFx()
+    /**
+     * Les grands effets dessinés en code (games/pixel/PxVfx), par-dessus ceux de [fx] : l'explosion d'une bombe, la
+     * foudre, le cristal qui éclate, la capsule attrapée, la balle qui prend son pouvoir, la fin d'un niveau.
+     * Posés dans les coordonnées du terrain, dessinés décalés de son origine.
+     */
+    private val vfx = PxVfx(32)
     private var emitFx = false
     private var crackleWait = 0f
 
@@ -371,6 +379,7 @@ class PaWorld(val level: PaLevel, private val font: PxFont, private val out: PaO
         for (k in 0 until POPUPS) if (popLife[k] > 0f) popLife[k] -= dt
         for (p in pieces) { if (p.heatWait > 0f) p.heatWait -= dt; if (p.flash > 0f) p.flash -= dt }
         fx.step(dt)
+        vfx.update(dt)
         moveShards(dt)
         if (status != Status.PLAYING) {
             ended += dt
@@ -439,7 +448,9 @@ class PaWorld(val level: PaLevel, private val font: PxFont, private val out: PaO
         while (k < capsules.size) {
             val c = capsules[k]
             c.y += CAPSULE_SPEED * dt
-            if (c.y > Pa.PAD_Y - 2f && c.y < Pa.PAD_Y + 12f && abs(c.x - padX) < padHalf + 7f) { capsules.removeAt(k); bonus(c.type); continue }
+            if (c.y > Pa.PAD_Y - 2f && c.y < Pa.PAD_Y + 12f && abs(c.x - padX) < padHalf + 7f) {
+                capsules.removeAt(k); bonus(c.type); vfx.twinkle(c.x, c.y - 6f, PxVfx.GOLD, .9f); continue
+            }
             if (c.y > Pa.FH + 10f) { capsules.removeAt(k); continue }
             k++
         }
@@ -567,7 +578,8 @@ class PaWorld(val level: PaLevel, private val font: PxFont, private val out: PaO
             val sway = if (k == 0 || k == n - 1) 0f else (rnd() - .5f) * 22f
             boltXs[k] = x0 + (tx - x0) * t + sway; boltYs[k] = 4f + (ty - 4f) * t
         }
-        fx.bolt(boltXs, boltYs, n)
+        // L'éclair qu'on voit est dessiné en code ; celui de [boltXs] reste ce qu'il fait à la matière.
+        vfx.bolt(x0.toFloat(), 4f, tx, ty, PxVfx.ZAP, 1.2f)
         for (k in 0 until n - 1) matter.bolt(boltXs[k], boltYs[k], boltXs[k + 1], boltYs[k + 1])
         fx.explosion(tx, ty, 1.3f)
         goal.heatWait = 0f
@@ -716,6 +728,8 @@ class PaWorld(val level: PaLevel, private val font: PxFont, private val out: PaO
             out.sfx(PaSfx.POWER)
             shake = max(shake, 3f)
             fx.spark(b.x, b.y, BALL_A[b.power], 14, 150f); fx.ring(b.x, b.y, 18f, FX_OF[b.power]); fx.flame(b.x, b.y, 8, 6f, FX_OF[b.power])
+            // Un cercle magique à la couleur du pouvoir, posé sur la raquette.
+            vfx.sigil(b.x, b.y - 4f, PxVfx.tint(BALL_A[b.power]), .8f)
         } else out.sfx(PaSfx.PADDLE)
     }
 
@@ -825,6 +839,12 @@ class PaWorld(val level: PaLevel, private val font: PxFont, private val out: PaO
             score += lives * 500
             balls.clear(); capsules.clear()
             out.sfx(PaSfx.CLEAR)
+            // La fête : des étoiles d'or qui éclatent l'une après l'autre sur le terrain, et des scintillements.
+            for (n in 0 until CLEAR_STARS) {
+                val x = Pa.FW * (n + 1f) / (CLEAR_STARS + 1f); val y = 150f + (n % 3) * 70f
+                vfx.crit(x, y, PxVfx.GOLD, 1.5f, dir = 0, delay = n * .16f)
+                vfx.twinkle(x, y + 30f, PxRamps.JADE, 1f, delay = n * .16f + .1f)
+            }
         }
     }
 
@@ -1280,6 +1300,7 @@ class PaWorld(val level: PaLevel, private val font: PxFont, private val out: PaO
             shoot(cx + cos(a) * 5f, cy + sin(a) * 5f, cos(a) * FRAG_SPEED, sin(a) * FRAG_SPEED, true)
         }
         fx.ring(cx, cy, 14f, PaFx.FROST)
+        vfx.impact(cx, cy, PxRamps.ICE, 1.6f, dir = 0)
         out.sfx(PaSfx.CRACK)
     }
 
@@ -1379,6 +1400,7 @@ class PaWorld(val level: PaLevel, private val font: PxFont, private val out: PaO
         repaint(p)
         matter.splash(cx, cy, BLAST_CORE, PaMatter.PLASMA, PaMatter.FIRE_TINT.toInt())
         fx.explosion(cx, cy, 2f); fx.ring(cx, cy, BLAST_RADIUS, PaFx.FIRE); fx.smoke(cx, cy - 6f, 5, 14f)
+        vfx.blast(cx, cy, PxVfx.HOT, 3.2f)
         shake = max(shake, 7f); skyFlash = .08f
         out.sfx(PaSfx.BOOM)
         gone(p, true, cx, cy)
@@ -1439,6 +1461,7 @@ class PaWorld(val level: PaLevel, private val font: PxFont, private val out: PaO
         pad.draw(s, ox, oy, vialFill, vialColor, energyFull, wideT > 0f, frame)
         for (b in balls) drawBall(s, ox, oy, b, frame)
         fx.draw(s, ox, oy)
+        vfx.draw(s, ox, oy)
         // Sans fin : le numéro de la vague qui arrive, un instant.
         if (endless && banner > 0f && (banner > .5f || (stepNo / 8) and 1 == 0)) s.text(font, waveText, ox + Pa.FW / 2, oy + 330, PxPal.YELLOW, 1, 3, PxPal.BLACK)
         for (k in 0 until POPUPS) {
@@ -1720,6 +1743,8 @@ class PaWorld(val level: PaLevel, private val font: PxFont, private val out: PaO
         const val STORM_NEED = 450
         const val STORM_PAUSE = 1.2f
         const val BOLT_POINTS = 9
+        /** Les étoiles d'or qui éclatent sur le terrain quand un niveau est fini. */
+        private const val CLEAR_STARS = 6
         /** La palette d'effets de chaque pouvoir de balle. */
         private val FX_OF = intArrayOf(PaFx.FIRE, PaFx.PLASMA, PaFx.FIRE, PaFx.FROST, PaFx.ACID, PaFx.FIRE)
     }

@@ -2,7 +2,9 @@ package com.Atom2Universe.app.games.survivor
 
 import com.Atom2Universe.app.games.pixel.PxFont
 import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxRamps
 import com.Atom2Universe.app.games.pixel.PxScreen
+import com.Atom2Universe.app.games.pixel.PxVfx
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -118,6 +120,13 @@ class SvWorld(private val art: SvArt, private val font: PxFont, private val out:
     private val pools = ArrayList<Pool>()
     private val flames = ArrayList<Flame>(); private val spareFlames = ArrayList<Flame>()
     private val fxs = ArrayList<Fx>(); private val spareFx = ArrayList<Fx>()
+    /**
+     * Les effets dessinés en code (games/pixel/PxVfx) : explosions, éclairs, éclaboussures des monstres vaincus, et les
+     * pouvoirs des armes. Posés dans les coordonnées de l'arène, dessinés décalés de la caméra.
+     */
+    private val vfx = PxVfx(40)
+    /** La tornade de feu ou le nuage de poison d'un pouvoir, qui suit le héros (numéro rendu par [vfx]), ou -1. */
+    private var heroFx = -1
 
     // Particules : de simples carrés qui volent et s'éteignent.
     private val pX = FloatArray(PARTS); private val pY = FloatArray(PARTS); private val pVx = FloatArray(PARTS); private val pVy = FloatArray(PARTS)
@@ -158,6 +167,7 @@ class SvWorld(private val art: SvArt, private val font: PxFont, private val out:
         if (status != Status.PLAYING) {
             ended += dt
             stepPicks(dt); stepFx(dt)
+            vfx.update(dt)
             return
         }
         time += dt
@@ -171,6 +181,8 @@ class SvWorld(private val art: SvArt, private val font: PxFont, private val out:
         stepPools(dt)
         stepPicks(dt)
         stepFx(dt)
+        vfx.move(heroFx, px, py)
+        vfx.update(dt)
         if (status == Status.PLAYING && time >= SvThemes.LENGTH) win()
     }
 
@@ -287,6 +299,7 @@ class SvWorld(private val art: SvArt, private val font: PxFont, private val out:
         shake = 10f; freeze = .3f
         burst(px, py, 26, intArrayOf(PxPal.WHITE, PxPal.SKY, PxPal.PALE), 130f)
         fx(FX_BOOM, px, py, 22f, .6f, 0)
+        vfx.nova(px, py, PxVfx.ZAP, 2f)
         out.sfx(SvSfx.FAIL)
     }
 
@@ -417,6 +430,16 @@ class SvWorld(private val art: SvArt, private val font: PxFont, private val out:
         for (i in orbs.size - 1 downTo 0) { val o = orbs[i]; spark(o.x, o.y, PxPal.PINK, 2, 30f); spareOrbs.add(o) }
         orbs.clear()
         val d = stats.damage
+        // Chaque pouvoir a son effet dessiné en code : un cercle magique, une tornade de feu, une nova de glace, une
+        // grande explosion, un nuage de poison qui suit le héros (la tempête, elle, fait tomber ses éclairs).
+        vfx.stop(heroFx); heroFx = -1
+        when (weapon.index) {
+            0 -> vfx.sigil(px, py, PxVfx.GOLD, 1.4f)
+            1 -> heroFx = vfx.vortex(px, py, PxRamps.FIRE, 2.4f, 1.1f)
+            2 -> vfx.nova(px, py, PxRamps.ICE, 2.6f)
+            4 -> vfx.blast(px, py, PxVfx.HOT, 3.4f)
+            5 -> heroFx = vfx.poison(px, py, PxRamps.JADE, 3.4f, 6f)
+        }
         when (weapon.index) {
             0 -> for (k in 0 until 32) shot(SHOT_BULLET, px, py, k * (2f * PI.toFloat() / 32f), 250f, .9f, 24f * d, 2.5f, 3)
             1 -> {
@@ -486,7 +509,7 @@ class SvWorld(private val art: SvArt, private val font: PxFont, private val out:
                 f.kx += dx / d * knock / f.mass; f.ky += dy / d * knock / f.mass
             }
             spark(f.x, f.y, PxPal.of(e.color), if (crit) 4 else 1, 60f)
-            if (crit) fx(FX_POP, f.x, f.y, 5f, .08f, PxPal.YELLOW)
+            if (crit) vfx.crit(f.x, f.y, PxVfx.tint(PxPal.of(e.color)), .55f, dir = 0, rays = false)
             sound(SvSfx.HIT, 0)
         }
         if (f.hp <= 0f) kill(f)
@@ -504,7 +527,9 @@ class SvWorld(private val art: SvArt, private val font: PxFont, private val out:
         f.dead = true; kills++
         val big = f.elite || f.boss || f.body.radius >= 11f
         val tint = art.tint(f.body)
-        fx(FX_POP, f.x, f.y, f.body.radius + 3f, .1f, PxPal.WHITE)
+        // Il éclate dans sa couleur : une croix blanche, une couronne déchiquetée, des gouttes.
+        vfx.splatter(f.x, f.y, PxVfx.tint(tint[0]), (f.body.radius + 3f) / 9f)
+        if (f.boss) vfx.nova(f.x, f.y, PxVfx.VOID, 3f)
         burst(f.x, f.y, if (f.boss) 40 else if (big) 14 else 6, tint, if (big) 110f else 80f)
         val value = (f.shards * shardMul).roundToInt().coerceAtLeast(1)
         // Chaque éclat porte un peu de charge pour le pouvoir de l'arme : il faut aller le chercher.
@@ -836,6 +861,7 @@ class SvWorld(private val art: SvArt, private val font: PxFont, private val out:
     /** L'éclaboussure d'une spore qui tombe : des dégâts de poison immédiats, dans tout le rayon. */
     private fun splash(x: Float, y: Float, radius: Float, damage: Float) {
         ring(x, y, 3f, radius, .18f, PxPal.LIME)
+        vfx.splatter(x, y, PxRamps.JADE, radius / 16f)
         for (i in foes.size - 1 downTo 0) {
             if (i >= foes.size) continue
             val f = foes[i]; if (f.dead) continue
@@ -864,7 +890,7 @@ class SvWorld(private val art: SvArt, private val font: PxFont, private val out:
         f.chill += amount * if (f.elite) .5f else 1f
         if (f.chill >= 1f) {
             f.chill = 0f; f.frozen = 1.7f * if (stats.perk(3)) 1.5f else 1f
-            fx(FX_POP, f.x, f.y, f.body.radius + 2f, .1f, PxPal.CYAN)
+            vfx.impact(f.x, f.y, PxRamps.ICE, (f.body.radius + 2f) / 8f, dir = 0)
             sound(SvSfx.FREEZE, 1)
         }
     }
@@ -953,6 +979,12 @@ class SvWorld(private val art: SvArt, private val font: PxFont, private val out:
     // ═══ Effets ═══════════════════════════════════════════════════════════════════════════════
 
     private fun fx(kind: Int, x: Float, y: Float, r: Float, dur: Float, color: Int, x2: Float = 0f, y2: Float = 0f, delay: Float = 0f) {
+        // Les explosions et les éclairs sont dessinés par le générateur d'effets. L'explosion garde son Fx, sans dessin,
+        // pour le bruit qu'elle fait quand elle part en retard.
+        when (kind) {
+            FX_BOOM -> vfx.blast(x, y, PxVfx.HOT, r / 11f, delay)
+            FX_BOLT -> { vfx.bolt(x, y, x2, y2, PxVfx.GOLD, .8f, delay); return }
+        }
         if (fxs.size >= 160) return
         val e = if (spareFx.isEmpty()) Fx() else spareFx.removeAt(spareFx.size - 1)
         e.kind = kind; e.x = x; e.y = y; e.r = r; e.dur = dur; e.t = 0f; e.color = color; e.x2 = x2; e.y2 = y2; e.delay = delay
@@ -1162,14 +1194,13 @@ class SvWorld(private val art: SvArt, private val font: PxFont, private val out:
     }
 
     private fun effects(s: PxScreen) {
+        vfx.draw(s, -camX, -camY)
         for (i in fxs.indices) {
             val e = fxs[i]; if (e.delay > 0f) continue
             val x = e.x - camX; val y = e.y - camY; val u = e.t / e.dur
             when (e.kind) {
                 FX_RING -> { val r = e.x2 + (e.r - e.x2) * sqrt(u); s.ring(x, y, r, e.color, u > .6f); if (u < .5f) s.ring(x, y, r - 1f, e.color, true) }
                 FX_POP -> s.disc(x, y, e.r * (.7f + .3f * u), e.color)
-                FX_BOOM -> s.explosion(x, y, e.r, u)
-                FX_BOLT -> bolt(s, x, y, e.x2 - camX, e.y2 - camY, e.color, (e.x + e.y).toInt() + (clock * 40f).toInt())
                 FX_GHOST -> { pen.reset(); art.hero.look.anim(pen, heroPose); if (((x + y).toInt() and 1) == 0 || u < .5f) pen.paint(s, art.hero, x, y, e.color == 1, if (u < .5f) PxPal.TEAL else PxPal.DEEP) }
             }
         }
@@ -1180,21 +1211,6 @@ class SvWorld(private val art: SvArt, private val font: PxFont, private val out:
         }
     }
 
-    /** Un éclair : une ligne brisée entre deux points, blanche au cœur. */
-    private fun bolt(s: PxScreen, x0: Float, y0: Float, x1: Float, y1: Float, color: Int, salt: Int) {
-        val dx = x1 - x0; val dy = y1 - y0; val len = sqrt(dx * dx + dy * dy)
-        val n = (len / 9f).toInt().coerceIn(1, 14)
-        var ax = x0; var ay = y0
-        for (k in 1..n) {
-            val u = k / n.toFloat()
-            var j = (salt + k) * 1103515245 + 12345; j = (j ushr 16) and 0x7fff
-            val off = if (k == n) 0f else (j % 9 - 4).toFloat()
-            val bx = x0 + dx * u - dy / len * off; val by = y0 + dy * u + dx / len * off
-            s.line(ax.roundToInt(), ay.roundToInt(), bx.roundToInt(), by.roundToInt(), color)
-            s.line(ax.roundToInt() + 1, ay.roundToInt(), bx.roundToInt() + 1, by.roundToInt(), PxPal.WHITE)
-            ax = bx; ay = by
-        }
-    }
 
     private fun hud(s: PxScreen) {
         // Le temps qu'il reste à tenir : un compte à rebours, rien d'autre (une barre se lirait comme une jauge d'expérience).

@@ -42,7 +42,18 @@ class PxVfx(capacity: Int = 12) {
     /** Sa hauteur, pour un soin ; pour un critique, vrai s'il n'a pas de rayons (seulement l'étoile). */
     private val tall = FloatArray(capacity)
     private val plain = BooleanArray(capacity)
+    /** Un second point : le bout d'un éclair ; pour un coup de lame, (x) l'angle vers lequel il bombe. */
+    private val tx = FloatArray(capacity)
+    private val ty = FloatArray(capacity)
+    /** Change à chaque effet posé dans la place : un numéro rendu par [vortex] ou [poison] ne vise plus un autre effet. */
+    private val gen = IntArray(capacity)
     private var next = 0x2545F491
+
+    /** Les points d'un éclair en cours de dessin. */
+    private val bx = FloatArray(BOLT_PTS); private val by = FloatArray(BOLT_PTS)
+    /** Le décalage du dessin en cours ([draw]). */
+    private var offX = 0f
+    private var offY = 0f
 
     /** Les rayons de l'effet en cours de dessin : direction, longueur, épaisseur. */
     private val rc = FloatArray(RAYS_MAX); private val rs = FloatArray(RAYS_MAX)
@@ -92,6 +103,70 @@ class PxVfx(capacity: Int = 12) {
         spawn(SIGIL, x, y, ramp, size, 1, delay, SIGIL_END)
     }
 
+    /**
+     * Un coup de lame en croissant, centré en ([x], [y]) : l'arc se trace dans le sens du coup, vif sur son bord, puis
+     * s'effrite en braises depuis sa queue. [face] : l'angle (en radians, 0 vers la droite, sens des aiguilles d'une
+     * montre) vers lequel il bombe ; [turn] : 1 s'il tourne dans le sens des aiguilles d'une montre, -1 sinon.
+     */
+    fun slash(x: Float, y: Float, ramp: IntArray, size: Float = 1f, face: Float = 0f, turn: Int = 1, delay: Float = 0f) {
+        tx[spawn(SLASH, x, y, ramp, size, if (turn < 0) -1 else 1, delay, SLASH_END)] = face
+    }
+
+    /**
+     * Un éclair de ([x], [y]) à ([toX], [toY]) : un tronc brisé qui change de forme à chaque image, deux branches,
+     * un halo, puis un éclat et des étincelles au bout.
+     */
+    fun bolt(x: Float, y: Float, toX: Float, toY: Float, ramp: IntArray = ZAP, size: Float = 1f, delay: Float = 0f) {
+        val at = spawn(BOLT, x, y, ramp, size, 0, delay, BOLT_END)
+        tx[at] = toX; ty[at] = toY
+    }
+
+    /** Une nova : un cœur blanc déchiqueté, de longues griffes de lumière, puis un petit tourbillon qui s'éteint. */
+    fun nova(x: Float, y: Float, ramp: IntArray = VOID, size: Float = 1f, delay: Float = 0f) {
+        spawn(NOVA, x, y, ramp, size, 0, delay, NOVA_END)
+    }
+
+    /** Une éclaboussure : une croix blanche, une couronne déchiquetée qui s'élargit, se creuse et sèche, des gouttes. */
+    fun splatter(x: Float, y: Float, ramp: IntArray = BLOOD, size: Float = 1f, delay: Float = 0f) {
+        spawn(SPLAT, x, y, ramp, size, 0, delay, SPLAT_END)
+    }
+
+    /**
+     * Une tornade posée au sol en ([x], [y]), qui dure [life] secondes : des filets qui tournent en ellipses empilées,
+     * des débris emportés. Rend un numéro pour la déplacer ([move]) ou l'arrêter avant la fin ([stop]).
+     */
+    fun vortex(x: Float, y: Float, ramp: IntArray, size: Float = 1f, life: Float = 2f): Int =
+        handle(spawn(VORTEX, x, y, ramp, size, 0, 0f, max(life, .7f)))
+
+    /**
+     * Une flaque de poison en ([x], [y]), qui dure [life] secondes : un nuage tramé qui roule, des bulles qui montent
+     * et éclatent, une ellipse en pointillés au sol. Rend un numéro pour la déplacer ([move]) ou l'arrêter ([stop]).
+     */
+    fun poison(x: Float, y: Float, ramp: IntArray = PxRamps.JADE, size: Float = 1f, life: Float = 3f): Int =
+        handle(spawn(POISON, x, y, ramp, size, 0, 0f, max(life, .8f)))
+
+    /**
+     * Une météore qui tombe d'en haut à droite et s'écrase en ([x], [y]) : sa traînée de feu, puis une onde aplatie au
+     * sol, un dôme de feu, des éclats de pierre et de la poussière.
+     */
+    fun meteor(x: Float, y: Float, ramp: IntArray = HOT, size: Float = 1f, delay: Float = 0f) {
+        spawn(METEOR, x, y, ramp, size, 0, delay, METEOR_END)
+    }
+
+    /** Déplace l'effet de numéro [id] (une tornade, une flaque) ; rien s'il est fini. */
+    fun move(id: Int, x: Float, y: Float) {
+        val at = id and 255
+        if (at < kind.size && kind[at] != NONE && gen[at] == id ushr 8) { ex[at] = x; ey[at] = y }
+    }
+
+    /** Fait s'éteindre l'effet de numéro [id] (une tornade, une flaque) ; rien s'il est fini. */
+    fun stop(id: Int) {
+        val at = id and 255
+        if (at < kind.size && kind[at] != NONE && gen[at] == id ushr 8) age[at] = max(age[at], span[at] - FADE_OUT)
+    }
+
+    private fun handle(at: Int): Int = at or (gen[at] shl 8)
+
     fun clear() = java.util.Arrays.fill(kind, NONE)
 
     /** Le nombre de places : les effets se lisent de 0 à [capacity] par [light]. */
@@ -102,14 +177,24 @@ class PxVfx(capacity: Int = 12) {
      * Rend faux si la place est vide, si l'effet attend son départ ou s'il ne brille plus.
      */
     fun light(k: Int, out: IntArray): Boolean {
-        if (kind[k] == NONE || kind[k] == PUFF || kind[k] == HEAL || age[k] < 0f) return false
-        val flash = when (kind[k]) { IMPACT -> IMPACT_FLASH; CRIT -> CRIT_FLASH; BLAST -> BLAST_FLASH; TWINKLE -> TWINKLE_END; else -> SIGIL_END }
-        val p = age[k] / flash
+        if (kind[k] == NONE || age[k] < 0f) return false
+        var t = age[k]
+        val flash = when (kind[k]) {
+            IMPACT -> IMPACT_FLASH; CRIT -> CRIT_FLASH; BLAST -> BLAST_FLASH; TWINKLE -> TWINKLE_END; SIGIL -> SIGIL_END
+            SLASH -> SLASH_FLASH; BOLT -> BOLT_FLASH; NOVA -> NOVA_FLASH; VORTEX -> span[k]
+            METEOR -> { t -= METEOR_FALL; METEOR_BOOM }
+            else -> return false
+        }
+        if (t < 0f) return false
+        val p = t / flash
         if (p >= 1f) return false
-        val r = when (kind[k]) { IMPACT -> 8f; CRIT -> 11f; BLAST -> 10f; TWINKLE -> 8f; else -> 14f } * size[k]
+        val r = when (kind[k]) {
+            IMPACT -> 8f; CRIT -> 11f; BLAST -> 10f; TWINKLE -> 8f; SLASH -> 9f; BOLT -> 12f; NOVA -> 14f; VORTEX -> 11f
+            METEOR -> 18f; else -> 14f
+        } * size[k]
         val ramp = rampOf[k]!!
-        out[0] = ex[k].roundToInt(); out[1] = ey[k].roundToInt()
-        out[2] = (r * 2.6f * (1f - p * .7f)).toInt()
+        out[0] = (if (kind[k] == BOLT) tx[k] else ex[k]).roundToInt(); out[1] = (if (kind[k] == BOLT) ty[k] else ey[k]).roundToInt()
+        out[2] = (r * 2.6f * (1f - p * (if (kind[k] == VORTEX) 0f else .7f))).toInt()
         out[3] = (if (kind[k] == CRIT) GOLD[4] else ramp[ramp.size - 2]) and 0xFFFFFF
         return true
     }
@@ -118,12 +203,22 @@ class PxVfx(capacity: Int = 12) {
         for (i in kind.indices) if (kind[i] != NONE) { age[i] += dt; if (age[i] >= span[i]) kind[i] = NONE }
     }
 
-    fun draw(s: PxScreen) {
+    /** Vrai s'il reste un effet en cours (ou qui attend son départ). */
+    val busy: Boolean get() { for (k in kind) if (k != NONE) return true; return false }
+
+    /**
+     * Dessine les effets, décalés de ([dx], [dy]) pixels : pour un jeu qui pose ses effets dans les coordonnées de son
+     * monde (une caméra qui suit le héros, un terrain centré sur l'écran).
+     */
+    fun draw(s: PxScreen, dx: Int = 0, dy: Int = 0) {
+        offX = dx.toFloat(); offY = dy.toFloat()
         for (i in kind.indices) {
             if (kind[i] == NONE || age[i] < 0f) continue
             when (kind[i]) {
                 IMPACT -> drawImpact(s, i); CRIT -> drawCrit(s, i); BLAST -> drawBlast(s, i)
                 PUFF -> drawPuff(s, i); TWINKLE -> drawTwinkle(s, i); SIGIL -> drawSigil(s, i); HEAL -> drawHeal(s, i)
+                SLASH -> drawSlash(s, i); BOLT -> drawBolt(s, i); NOVA -> drawNova(s, i); SPLAT -> drawSplatter(s, i)
+                VORTEX -> drawVortex(s, i); POISON -> drawPoison(s, i); METEOR -> drawMeteor(s, i)
             }
         }
     }
@@ -138,7 +233,7 @@ class PxVfx(capacity: Int = 12) {
         next = next * 1103515245 + 12345
         kind[at] = k; ex[at] = x; ey[at] = y; age[at] = -delay; span[at] = end; size[at] = sz
         seed[at] = next ushr 1; dir[at] = d.coerceIn(-1, 1); rampOf[at] = ramp
-        tall[at] = 0f; plain[at] = false
+        tall[at] = 0f; plain[at] = false; tx[at] = 0f; ty[at] = 0f; gen[at] = (gen[at] + 1) and 0xFFFFFF
         return at
     }
 
@@ -146,7 +241,7 @@ class PxVfx(capacity: Int = 12) {
 
     private fun drawImpact(s: PxScreen, i: Int) {
         val t = age[i]; val sd = seed[i]; val ramp = rampOf[i]!!; val sz = size[i]
-        val cx = ex[i]; val cy = ey[i]; val r = 8f * sz
+        val cx = ex[i] + offX; val cy = ey[i] + offY; val r =8f * sz
         if (t < IMPACT_FLASH) {
             val p = t / IMPACT_FLASH; val q = 1f - p
             val core = r * .5f * sqrt(q)
@@ -170,7 +265,7 @@ class PxVfx(capacity: Int = 12) {
 
     private fun drawCrit(s: PxScreen, i: Int) {
         val t = age[i]; val sd = seed[i]; val ramp = rampOf[i]!!; val sz = size[i]
-        val cx = ex[i]; val cy = ey[i]; val r = 11f * sz
+        val cx = ex[i] + offX; val cy = ey[i] + offY; val r =11f * sz
         if (t < CRIT_FLASH) {
             val p = t / CRIT_FLASH; val q = 1f - p
             // L'étoile jaillit, tient un instant, puis rentre.
@@ -208,7 +303,7 @@ class PxVfx(capacity: Int = 12) {
 
     private fun drawBlast(s: PxScreen, i: Int) {
         val t = age[i]; val sd = seed[i]; val ramp = rampOf[i]!!; val sz = size[i]
-        val cx = ex[i]; val cy = ey[i]; val r = 10f * sz
+        val cx = ex[i] + offX; val cy = ey[i] + offY; val r =10f * sz
         val p = min(1f, t / BLAST_FLASH); val q = 1f - p
         val fy = cy - r * .35f * p
         val fr = r * (.4f + .75f * easeOut(min(1f, p / .5f)))
@@ -248,7 +343,7 @@ class PxVfx(capacity: Int = 12) {
 
     private fun drawPuff(s: PxScreen, i: Int) {
         val t = age[i]; val sd = seed[i]; val ramp = rampOf[i]!!; val sz = size[i]
-        val cx = ex[i]; val cy = ey[i]; val r = 12f * sz
+        val cx = ex[i] + offX; val cy = ey[i] + offY; val r =12f * sz
         val p = min(1f, t / PUFF_END)
         val go = easeOut(p)
         // Les bouffées : chacune part vers le haut ou sur le côté, et gonfle en s'éloignant.
@@ -278,7 +373,7 @@ class PxVfx(capacity: Int = 12) {
 
     private fun drawTwinkle(s: PxScreen, i: Int) {
         val t = age[i]; val sd = seed[i]; val ramp = rampOf[i]!!; val sz = size[i]
-        val cx = ex[i]; val cy = ey[i]; val r = 14f * sz
+        val cx = ex[i] + offX; val cy = ey[i] + offY; val r =14f * sz
         val p = min(1f, t / TWINKLE_END)
         // Les étoiles : leur place autour du centre (plutôt au-dessus), leur taille ; chacune s'allume puis s'éteint.
         val n = min(STARS, RAYS_MAX)
@@ -311,7 +406,7 @@ class PxVfx(capacity: Int = 12) {
 
     private fun drawSigil(s: PxScreen, i: Int) {
         val t = age[i]; val sd = seed[i]; val ramp = rampOf[i]!!; val sz = size[i]
-        val cx = ex[i]; val cy = ey[i]; val r = 22f * sz
+        val cx = ex[i] + offX; val cy = ey[i] + offY; val r =22f * sz
         val p = min(1f, t / SIGIL_END)
         // Il se trace, tourne, puis s'efface en laissant un éclair au centre.
         val draw = easeOut(min(1f, p / .25f))
@@ -374,7 +469,7 @@ class PxVfx(capacity: Int = 12) {
 
     private fun drawHeal(s: PxScreen, i: Int) {
         val t = age[i]; val sd = seed[i]; val ramp = rampOf[i]!!
-        val cx = ex[i]; val feet = ey[i]; val wide = size[i]; val high = tall[i]
+        val cx = ex[i] + offX; val feet = ey[i] + offY; val wide = size[i]; val high = tall[i]
         val p = min(1f, t / HEAL_END)
         val n = ramp.size
         // Au sol : une ellipse qui s'élargit, puis se défait en pointillés.
@@ -423,6 +518,309 @@ class PxVfx(capacity: Int = 12) {
                 val c = if (a == 2) ramp[n - 2] else ramp[n - 1]
                 s.px(x - a, y, c); s.px(x + a, y, c); s.px(x, y - a, c); s.px(x, y + a, c)
             }
+        }
+    }
+
+    private fun drawSlash(s: PxScreen, i: Int) {
+        val t = age[i]; val sd = seed[i]; val ramp = rampOf[i]!!; val sz = size[i]
+        val cx = ex[i] + offX; val cy = ey[i] + offY; val r = 13f * sz
+        val face = tx[i]; val turn = dir[i].toFloat()
+        if (t < SLASH_FLASH) {
+            val p = t / SLASH_FLASH
+            // Le croissant : le disque du coup moins un disque un peu plus petit, décalé vers l'arrière. Ses pointes sont
+            // à ±ARC de la direction où il bombe ; il se trace de l'une à l'autre, puis s'efface dans le même sens.
+            val head = -ARC + 2f * ARC * easeOut(min(1f, p / .35f))
+            val tail = -ARC + 2.2f * ARC * max(0f, (p - .3f) / .7f)
+            val icx = cx - cos(face) * r * .34f; val icy = cy - sin(face) * r * .34f; val ri = r * .92f
+            val off = (sd and 1023).toFloat()
+            val reach = r + 1f
+            for (y in floor(cy - reach).toInt()..ceil(cy + reach).toInt()) for (x in floor(cx - reach).toInt()..ceil(cx + reach).toInt()) {
+                val px = x + .5f; val py = y + .5f
+                val dx = px - cx; val dy = py - cy
+                val dOut = r - sqrt(dx * dx + dy * dy); if (dOut < 0f) continue
+                val ix = px - icx; val iy = py - icy
+                val dIn = sqrt(ix * ix + iy * iy) - ri; if (dIn < 0f) continue
+                val del = (((kotlin.math.atan2(dy, dx) - face + PI * 9f) % TAU) - PI) * turn
+                if (del > head || del < tail) continue
+                // Vif sur le bord extérieur et à la pointe qui avance ; rongé par le bruit vers la queue.
+                val edge = dOut / (dOut + dIn + .3f)
+                val nz = noise(px * .3f + off, py * .3f, sd)
+                var v = 1.4f - edge * 1.2f + (nz - .5f) * .55f - p * .5f
+                if (p > .3f) v -= max(0f, tail + .7f - del) * .9f
+                if (head - del < .25f) v += .35f
+                tone(s, x, y, v, ramp, 0)
+            }
+        }
+        // Des braises arrachées au bord, qui filent vers l'extérieur et retombent.
+        for (k in 0 until SLASH_EMBERS) {
+            val del = -ARC + 2f * ARC * rnd(sd, k + 200)
+            val a = t - (del + ARC) / (2f * ARC) * .35f * SLASH_FLASH
+            val life = .25f + .2f * rnd(sd, k + 220)
+            if (a <= 0f || a >= life) continue
+            val ang = face + del * turn
+            val far = r + a * (30f + 30f * rnd(sd, k + 240)) * sz
+            val idx = ramp.size - 1 - ((a / life) * 3f).toInt()
+            s.px((cx + cos(ang) * far).roundToInt(), (cy + sin(ang) * far + 40f * a * a).roundToInt(), ramp[idx.coerceIn(0, ramp.size - 1)])
+        }
+    }
+
+    private fun drawBolt(s: PxScreen, i: Int) {
+        val t = age[i]; val ramp = rampOf[i]!!; val sz = size[i]; val n = ramp.size
+        val x0 = ex[i] + offX; val y0 = ey[i] + offY; val x1 = tx[i] + offX; val y1 = ty[i] + offY
+        val p = t / BOLT_FLASH
+        // Il change de forme à chaque image (trente fois par seconde) et s'éteint une image sur quatre : il crépite.
+        val frame = (t * 30f).toInt()
+        if (p < 1f && (frame % 4 != 3 || p < .3f)) {
+            val sd = seed[i] + frame * 7919
+            jag(sd, x0, y0, x1, y1, BOLT_PTS - 1, .22f)
+            // Les branches partent du tronc : leurs départs, gardés avant que le tronc ne soit remplacé.
+            val b1x = bx[5]; val b1y = by[5]; val b2x = bx[10]; val b2y = by[10]
+            line(s, BOLT_PTS - 1, ramp[n - 1], ramp[n - 2], ramp[n - 4], p < .6f && sz >= 1f, p < .7f)
+            val ang = kotlin.math.atan2(y1 - y0, x1 - x0)
+            val len = sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)) * .28f
+            jag(sd + 101, b1x, b1y, b1x + cos(ang + .7f) * len, b1y + sin(ang + .7f) * len, 8, .3f)
+            line(s, 8, ramp[n - 2], ramp[n - 3], 0, false, true)
+            jag(sd + 202, b2x, b2y, b2x + cos(ang - .7f) * len, b2y + sin(ang - .7f) * len, 8, .3f)
+            line(s, 8, ramp[n - 2], ramp[n - 3], 0, false, true)
+        }
+        // Au bout : un éclat, puis des étincelles.
+        if (t < .12f) s.disc(x1, y1, (3f * sz * (1f - t / .12f)).coerceAtLeast(1f), ramp[n - 1])
+        sparks(s, x1, y1, t, seed[i], 6, 10f * sz, BOLT_END, 0, 120f, ramp, 2)
+    }
+
+    /** Trace les [segs] segments de [bx]/[by] : un cœur [core] (ou [dim] s'il pâlit), doublé de [glow] si [halo]. */
+    private fun line(s: PxScreen, segs: Int, core: Int, dim: Int, glow: Int, halo: Boolean, bright: Boolean) {
+        for (k in 0 until segs) {
+            val ax = bx[k].roundToInt(); val ay = by[k].roundToInt(); val zx = bx[k + 1].roundToInt(); val zy = by[k + 1].roundToInt()
+            if (halo) { s.line(ax + 1, ay, zx + 1, zy, glow); s.line(ax - 1, ay, zx - 1, zy, glow) }
+            s.line(ax, ay, zx, zy, if (bright) core else dim)
+        }
+    }
+
+    /** Un trait brisé de ([ax], [ay]) à ([zx], [zy]) en [segs] segments (une puissance de deux), rangé dans [bx]/[by]. */
+    private fun jag(sd: Int, ax: Float, ay: Float, zx: Float, zy: Float, segs: Int, rough: Float) {
+        bx[0] = ax; by[0] = ay; bx[segs] = zx; by[segs] = zy
+        val len = max(.01f, sqrt((zx - ax) * (zx - ax) + (zy - ay) * (zy - ay)))
+        val nx = -(zy - ay) / len; val ny = (zx - ax) / len
+        var step = segs; var amp = len * rough
+        while (step > 1) {
+            var k = 0
+            while (k < segs) {
+                val m = k + step / 2
+                val off = (rnd(sd, m + step * 31) - .5f) * 2f * amp
+                bx[m] = (bx[k] + bx[k + step]) / 2f + nx * off
+                by[m] = (by[k] + by[k + step]) / 2f + ny * off
+                k += step
+            }
+            step /= 2; amp *= .55f
+        }
+    }
+
+    private fun drawNova(s: PxScreen, i: Int) {
+        val t = age[i]; val sd = seed[i]; val ramp = rampOf[i]!!; val sz = size[i]; val n = ramp.size
+        val cx = ex[i] + offX; val cy = ey[i] + offY; val r = 12f * sz
+        if (t < NOVA_FLASH) {
+            val p = t / NOVA_FLASH; val q = 1f - p
+            // Un cœur blanc déchiqueté, et de longues griffes qui jaillissent puis se détachent.
+            val core = r * .65f * (.55f + .45f * easeOut(min(1f, p / .3f))) * (1f - .5f * p)
+            val m = rays(sd, 9, r, 1.2f, 1.1f, (2.2f * sz + .4f) * q.pow(.5f))
+            val head = easeOut(min(1f, p / .25f)) * (1f + .4f * p)
+            val tail = max(0f, (p - .3f) / .7f)
+            val off = (sd and 1023).toFloat()
+            val reach = r * 2.6f
+            for (y in floor(cy - reach).toInt()..ceil(cy + reach).toInt()) for (x in floor(cx - reach).toInt()..ceil(cx + reach).toInt()) {
+                val dx = x + .5f - cx; val dy = y + .5f - cy
+                val d = sqrt(dx * dx + dy * dy)
+                var v = 0f
+                if (d < core * 1.5f) v = ((1f - d / core) * 1.7f + (noise(dx * .35f + off, dy * .35f, sd) - .5f) * 1.1f) * q + .2f * q
+                v = max(v, ray(dx, dy, m, head, tail, 1.3f * q + .2f))
+                tone(s, x, y, v, ramp, 1)
+            }
+        }
+        // Puis il reste un petit tourbillon, deux arcs qui tournent en sens contraires et raccourcissent.
+        val after = t - NOVA_FLASH * .6f
+        if (after > 0f) {
+            val k = after / (span[i] - NOVA_FLASH * .6f)
+            for (arc in 0 until 2) {
+                val spin = (if (arc == 0) 7f else -5f) * t
+                val rad = r * .28f + 1f + arc * 1.5f
+                val steps = (rad * 7f).toInt().coerceAtLeast(10)
+                for (j in 0 until steps) {
+                    val a = j * TAU / steps
+                    val rel = ((a - spin) % TAU + TAU) % TAU
+                    if (rel > TAU * (.66f - .3f * k)) continue
+                    val c = n - 2 - (if (rel > TAU * .4f) 1 else 0) - (if (k > .6f) 1 else 0)
+                    s.px((cx + cos(a) * rad).roundToInt(), (cy + sin(a) * rad).roundToInt(), ramp[c.coerceIn(0, n - 1)])
+                }
+            }
+            if (k < .5f) s.px(cx.roundToInt(), cy.roundToInt(), ramp[n - 1])
+        }
+        sparks(s, cx, cy, t, sd, 10, r * 1.8f, NOVA_FLASH * 1.6f, 0, 40f, ramp, 2)
+    }
+
+    private fun drawSplatter(s: PxScreen, i: Int) {
+        val t = age[i]; val sd = seed[i]; val ramp = rampOf[i]!!; val sz = size[i]
+        val cx = ex[i] + offX; val cy = ey[i] + offY; val r = 10f * sz
+        if (t < SPLAT_FLASH) {
+            val p = t / SPLAT_FLASH; val q = 1f - p
+            // Une croix blanche un peu penchée, qui rentre vite.
+            val tilt = .785f + (rnd(sd, 3) - .5f) * .6f
+            val ca = cos(tilt); val sa = sin(tilt)
+            val cross = r * 1.9f * (1f - smooth(max(0f, (p - .15f) / .6f)))
+            val crossW = 1.8f * sz * q + .3f
+            // La couronne : déchiquetée selon la direction, elle s'élargit, se creuse par le centre et sèche.
+            val grow = .6f + .5f * easeOut(min(1f, p / .3f))
+            val hole = r * .9f * max(0f, (p - .25f) / .75f)
+            val off = (sd and 1023).toFloat()
+            val reach = r * 2.1f
+            for (y in floor(cy - reach).toInt()..ceil(cy + reach).toInt()) for (x in floor(cx - reach).toInt()..ceil(cx + reach).toInt()) {
+                val dx = x + .5f - cx; val dy = y + .5f - cy
+                val d = sqrt(dx * dx + dy * dy)
+                var v = 0f
+                if (d > hole && d < r * 1.4f) {
+                    val jag = noise(dx / (d + .01f) * 2.2f + off, dy / (d + .01f) * 2.2f + off, sd)
+                    val edge = r * grow * (.55f + .75f * jag * jag)
+                    if (d < edge) {
+                        v = (1f - d / edge) * .9f + .35f + (noise(dx * .4f + off, dy * .4f, sd) - .5f) * .6f - p * .7f
+                        if (p < .12f) v += .6f
+                    }
+                }
+                val u = abs(dx * ca + dy * sa); val w = abs(dy * ca - dx * sa)
+                v = max(v, max(spike(u, w, cross, crossW), spike(w, u, cross, crossW)))
+                tone(s, x, y, v, ramp, 0)
+            }
+        }
+        sparks(s, cx, cy, t, sd, 8, r * 1.5f, SPLAT_END, 0, 170f, ramp, 1)
+    }
+
+    private fun drawVortex(s: PxScreen, i: Int) {
+        val t = age[i]; val sd = seed[i]; val ramp = rampOf[i]!!; val sz = size[i]; val n = ramp.size
+        val cx = ex[i] + offX; val cy = ey[i] + offY; val r = 14f * sz
+        val env = min(1f, t / .2f) * min(1f, (span[i] - t) / FADE_OUT)
+        // Des filets empilés en ellipses (vus de trois quarts), chacun tournant à sa vitesse : clairs à leur tête,
+        // plus sombres derrière la tornade.
+        for (k in 0 until VORTEX_RINGS) {
+            val rad = r * (.3f + .17f * k) * (.85f + .15f * env)
+            val lift = k * 2.2f * sz
+            val spin = t * (7f - k * .8f) + rnd(sd, k) * TAU
+            val arcLen = TAU * (.55f + .15f * sin(t * 3f + k))
+            val steps = (rad * 6f).toInt().coerceAtLeast(12)
+            for (j in 0 until steps) {
+                val a = j * TAU / steps
+                val rel = ((spin - a) % TAU + TAU) % TAU
+                if (rel > arcLen) continue
+                val v = (.35f + .9f * (1f - rel / arcLen)) * env * (if (sin(a) > 0f) 1f else .6f)
+                val x = (cx + cos(a) * rad).roundToInt(); val y = (cy - lift + sin(a) * rad * .45f).roundToInt()
+                tone(s, x, y, v, ramp, 1)
+            }
+        }
+        // Des débris emportés, qui montent en tournant.
+        if (env > .2f) for (k in 0 until 6) {
+            val u = (t * .9f + rnd(sd, k + 50)) % 1f
+            val a = t * 5f + rnd(sd, k + 60) * TAU
+            val rad = r * (.9f + .3f * u)
+            s.px((cx + cos(a) * rad).roundToInt(), (cy - u * r * 1.1f + sin(a) * rad * .45f).roundToInt(), ramp[if (u < .5f) n - 2 else n - 3])
+        }
+    }
+
+    private fun drawPoison(s: PxScreen, i: Int) {
+        val t = age[i]; val sd = seed[i]; val ramp = rampOf[i]!!; val sz = size[i]; val n = ramp.size
+        val cx = ex[i] + offX; val cy = ey[i] + offY; val r = 14f * sz
+        val env = min(1f, t / .25f) * min(1f, (span[i] - t) / FADE_OUT)
+        val off = (sd and 1023).toFloat()
+        // Le nuage : un brouillard qui roule lentement au-dessus de la flaque, tramé pour qu'on voie au travers.
+        val ny = cy - r * .3f
+        val reach = r * 1.3f
+        for (y in floor(ny - reach * .8f).toInt()..ceil(ny + reach * .6f).toInt()) for (x in floor(cx - reach).toInt()..ceil(cx + reach).toInt()) {
+            val dx = x + .5f - cx; val dy = (y + .5f - ny) / .6f
+            val e = sqrt(dx * dx + dy * dy)
+            if (e > reach) continue
+            val nz = noise(dx * .18f + off + t * .6f, dy * .25f - t * .4f, sd) * .7f + noise(dx * .4f, dy * .4f + t, sd) * .3f
+            tone(s, x, y, ((1f - e / reach) * 1.1f + (nz - .5f) * 1.2f) * env * .75f, ramp, 0)
+        }
+        // Au sol : une ellipse en pointillés qui tourne.
+        if (env > .3f) {
+            val steps = (r * 5f).toInt()
+            val turn = (t * 12f).toInt()
+            for (j in 0 until steps) {
+                if ((j + turn) % 3 == 0) continue
+                val a = j * TAU / steps
+                s.px((cx + cos(a) * r).roundToInt(), (cy + sin(a) * r * .32f).roundToInt(), ramp[n - 3])
+            }
+        }
+        // Des bulles qui montent, grossissent et éclatent.
+        if (env > .3f) for (k in 0 until POISON_BUBBLES) {
+            val period = .9f + .5f * rnd(sd, k + 10)
+            val u = ((t + rnd(sd, k + 20) * period) % period) / period
+            val bx0 = cx + (rnd(sd, k + 30) - .5f) * r * 1.4f + sin(t * 3f + k) * 1.5f
+            val by0 = cy - u * r * .9f
+            val rad = .8f + u * 1.8f * sz
+            if (u < .85f) s.ring(bx0, by0, rad, ramp[n - 2])
+            else {
+                val k2 = ((u - .85f) / .15f * 3f + rad).roundToInt()
+                val px = bx0.roundToInt(); val py = by0.roundToInt(); val c = ramp[n - 1]
+                s.px(px - k2, py, c); s.px(px + k2, py, c); s.px(px, py - k2, c); s.px(px, py + k2, c)
+            }
+        }
+    }
+
+    private fun drawMeteor(s: PxScreen, i: Int) {
+        val t = age[i]; val sd = seed[i]; val ramp = rampOf[i]!!; val sz = size[i]
+        val gx = ex[i] + offX; val gy = ey[i] + offY
+        val sx = gx + 46f * sz; val sy = gy - 80f * sz
+        if (t < METEOR_FALL) {
+            // Elle tombe de plus en plus vite, sa traînée de feu derrière elle, de plus en plus fine et sombre.
+            val k = (t / METEOR_FALL).let { it * it }
+            val hx = sx + (gx - sx) * k; val hy = sy + (gy - sy) * k
+            val back = sqrt((sx - gx) * (sx - gx) + (sy - gy) * (sy - gy))
+            val ux = (sx - gx) / back; val uy = (sy - gy) / back
+            val trail = min(back * k, 26f * sz)
+            var j = trail
+            while (j >= 0f) {
+                val f = j / max(1f, trail)
+                val wob = (noise(j * .3f, t * 8f, sd) - .5f) * 2f
+                stamp(s, hx + ux * j + uy * wob, hy + uy * j - ux * wob, 2.6f * sz * (1f - f) + .3f, 1.4f - f * 1.3f, ramp)
+                j -= 1f
+            }
+            s.disc(hx, hy, 2.2f * sz, SMOKE[0]); s.px((hx - sz).roundToInt(), (hy - sz).roundToInt(), SMOKE[2])
+            return
+        }
+        val tt = t - METEOR_FALL
+        val p = min(1f, tt / METEOR_BOOM)
+        if (p < 1f) {
+            // L'impact : une onde aplatie au sol, un dôme de feu qui retombe, de la poussière.
+            val rx = 18f * sz * (.3f + .9f * easeOut(p)); val ringW = 1.3f * (1f - p) + .4f
+            val dome = 9f * sz * (.5f + .6f * easeOut(min(1f, p / .4f))) * (1f - .5f * p)
+            val dy0 = gy - dome * .4f
+            val off = (sd and 1023).toFloat()
+            val reach = rx + 3f
+            for (y in floor(gy - reach).toInt()..ceil(gy + reach * .5f).toInt()) for (x in floor(gx - reach).toInt()..ceil(gx + reach).toInt()) {
+                val dx = x + .5f - gx
+                val ey0 = (y + .5f - gy) / .42f
+                val e = abs(sqrt(dx * dx + ey0 * ey0) - rx)
+                var v = if (e < ringW) (1f - e / ringW) * 1.1f * (1f - p) else 0f
+                val dd = sqrt(dx * dx + (y + .5f - dy0) * (y + .5f - dy0))
+                if (dd < dome * 1.3f) v = max(v, (1f - dd / dome) * 1.4f + (noise(dx * .35f + off, (y - dy0) * .35f - p * 3f, sd) - .5f) * .9f - p * .9f + .3f)
+                val c = color(x, y, v, ramp, 0)
+                if (c != 0) { s.px(x, y, c); continue }
+                if (p > .2f) {
+                    val dust = (1f - abs(dx) / (rx * 1.1f)) * (1f - abs(ey0) / (rx * .9f)) * 1.3f + (noise(dx * .25f + 40f, ey0 * .25f - p, sd) - .5f) * .8f
+                    tone(s, x, y, dust * min(1f, (p - .2f) * 4f) * (1f - p), SMOKE, 0)
+                }
+            }
+        }
+        // Des éclats de pierre et des braises projetés vers le haut, qui retombent.
+        sparks(s, gx, gy, tt, sd, 8, 20f * sz, .7f, UP, 260f, SMOKE, 0)
+        sparks(s, gx, gy, tt, sd xor 0x5bd1e995, 7, 16f * sz, .45f, UP, 200f, ramp, 2)
+    }
+
+    /** Un petit disque d'intensité [v], qui pâlit vers son bord : un morceau de traînée. */
+    private fun stamp(s: PxScreen, x: Float, y: Float, rad: Float, v: Float, ramp: IntArray) {
+        val ir = ceil(rad).toInt()
+        val ix = x.roundToInt(); val iy = y.roundToInt()
+        for (dy in -ir..ir) for (dx in -ir..ir) {
+            val d = sqrt((dx * dx + dy * dy).toFloat())
+            if (d <= rad) tone(s, ix + dx, iy + dy, v - d / max(rad, .5f) * .45f, ramp, 0)
         }
     }
 
@@ -481,7 +879,11 @@ class PxVfx(capacity: Int = 12) {
             val r1 = rnd(sd, 100 + k * 3); val r2 = rnd(sd, 101 + k * 3); val r3 = rnd(sd, 102 + k * 3)
             val lk = life * (.45f + .55f * r2)
             if (t >= lk) continue
-            val ang = if (bias == 0) r1 * TAU else (if (bias > 0) 0f else PI) - .35f * bias + (r1 - .5f) * 2.4f
+            val ang = when (bias) {
+                0 -> r1 * TAU
+                UP -> -PI / 2f + (r1 - .5f) * 2.2f
+                else -> (if (bias > 0) 0f else PI) - .35f * bias + (r1 - .5f) * 2.4f
+            }
             val v0 = reach * DRAG * (.55f + .75f * r3)
             val c = cos(ang); val sn = sin(ang)
             val t0 = max(0f, t - .035f)
@@ -518,6 +920,35 @@ class PxVfx(capacity: Int = 12) {
         private const val TWINKLE = 5
         private const val SIGIL = 6
         private const val HEAL = 7
+        private const val SLASH = 8
+        private const val BOLT = 9
+        private const val NOVA = 10
+        private const val SPLAT = 11
+        private const val VORTEX = 12
+        private const val POISON = 13
+        private const val METEOR = 14
+        /** Le sens « vers le haut » des étincelles (un éventail ouvert vers le ciel). */
+        private const val UP = 2
+        /** Le temps que met une tornade ou une flaque à s'éteindre. */
+        private const val FADE_OUT = .35f
+        private const val SLASH_FLASH = .32f
+        private const val SLASH_END = .6f
+        private const val SLASH_EMBERS = 9
+        /** Les pointes d'un croissant, de part et d'autre de sa direction (radians). */
+        private const val ARC = 1.98f
+        private const val BOLT_FLASH = .16f
+        private const val BOLT_END = .34f
+        /** Les points du tronc d'un éclair (seize segments, plus un). */
+        private const val BOLT_PTS = 17
+        private const val NOVA_FLASH = .4f
+        private const val NOVA_END = 1.3f
+        private const val SPLAT_FLASH = .5f
+        private const val SPLAT_END = .7f
+        private const val VORTEX_RINGS = 5
+        private const val POISON_BUBBLES = 7
+        private const val METEOR_FALL = .35f
+        private const val METEOR_BOOM = .55f
+        private const val METEOR_END = 1.1f
         private const val HEAL_END = .95f
         /** Un soin : ses lueurs en spirale, ses traits de lumière, ses croix. */
         private const val HEAL_MOTES = 10
@@ -561,6 +992,12 @@ class PxVfx(capacity: Int = 12) {
         val HOT = ramp(0x6e2727, 0xb33831, 0xea4f36, 0xf79617, 0xf9c22b, 0xfff3b0)
         /** La fumée. */
         val SMOKE = ramp(0x202e37, 0x394a50, 0x577277)
+        /** L'électricité : du bleu nuit au blanc. */
+        val ZAP = ramp(0x0b2d5e, 0x1c5fb8, 0x2e9bf0, 0x5fe0ff, 0xb8f6ff, 0xffffff)
+        /** Le vide : violets jusqu'au blanc. */
+        val VOID = ramp(0x240e3a, 0x4b1a7a, 0x7b2fbe, 0xc04ae8, 0xf090ff, 0xffffff)
+        /** Le sang (ou ce qui en tient lieu) : du lie-de-vin au rose pâle. */
+        val BLOOD = ramp(0x4a0f24, 0x8c1a3c, 0xc8325a, 0xf0709a, 0xffc4dc, 0xffffff)
 
         private val tints = HashMap<Int, IntArray>()
 

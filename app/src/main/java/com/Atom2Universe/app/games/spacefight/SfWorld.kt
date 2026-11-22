@@ -2,7 +2,9 @@ package com.Atom2Universe.app.games.spacefight
 
 import com.Atom2Universe.app.games.pixel.PxFont
 import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxRamps
 import com.Atom2Universe.app.games.pixel.PxScreen
+import com.Atom2Universe.app.games.pixel.PxVfx
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -143,10 +145,13 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
     val enemies = ArrayList<SfEnemy>()
     val beams = ArrayList<SfBeam>()
     val pickups = ArrayList<Pickup>()
-    private val booms = ArrayList<Boom>()
+    /**
+     * Les effets dessinés en code (games/pixel/PxVfx) : les explosions, les éclairs de l'arme Étincelle, la nova, la
+     * fin d'un boss, les capsules ramassées. Ils passent sous les balles ennemies, qui restent toujours lisibles.
+     */
+    private val vfx = PxVfx(48)
     private val pops = ArrayList<Pop>()
     private val later = ArrayList<Later>()
-    private val bolts = ArrayList<Bolt>()
     private val rings = ArrayList<Ring>()
     private val groups = ArrayList<Group>()
     private var nextId = 1
@@ -158,11 +163,9 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
     val formation = SfFormation(this)
 
     class Pickup(val type: Int, var x: Float, var y: Float, var vx: Float, var vy: Float) { var t = 0f; var pull = false; var value = 0 }
-    private class Boom(val x: Float, val y: Float, val r: Float, val life: Float) { var t = 0f }
     private class Pop(val x: Float, var y: Float, val text: String, val color: Int) { var t = 0f }
     private class Later(var t: Float, val f: () -> Unit)
     /** Un arc électrique entre deux points, le temps d'un éclair. */
-    private class Bolt(val x0: Float, val y0: Float, val x1: Float, val y1: Float, val seed: Int) { var t = 0f }
     /** Une onde circulaire : explosion de nova, escadrille abattue. */
     private class Ring(val x: Float, val y: Float, val r: Float, val color: Int, val life: Float) { var t = 0f }
     /** Une escadrille : abattue en entier, elle lâche la gemme [gem] (-1 : rien qu'un bonus). */
@@ -327,7 +330,7 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
         var e: SfEnemy = best
         for (k in 0 until n) {
             hit.add(e)
-            bolts.add(Bolt(fx, fy, e.x, e.y, rnd.nextInt(1000)))
+            vfx.bolt(fx, fy, e.x, e.y, PxVfx.ZAP, .8f)
             hurt(e, if (k == 0) dmg else dmg * .8f)
             if ((zapT++ and 3) == 0) spark(e.x, e.y, PxPal.CYAN, 2)
             fx = e.x; fy = e.y
@@ -397,6 +400,7 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
         if (level.autoBomb && useBomb(true)) { say(out.text(SfText.AUTO_BOMB), false, 1.2f); return }
         alive = false; respawn = 1.1f; deaths++; chain = 0
         boom(px, py, 22f); debris(px, py, 26, PxPal.CYAN); debris(px, py, 14, PxPal.WHITE)
+        vfx.nova(px, py, PxVfx.ZAP, 1.8f)
         shake = 7f; freeze = .12f
         out.sfx(Sfx.DIE)
         cancelBullets(false)
@@ -492,6 +496,7 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
             if (dx * dx + dy * dy < rr * rr) { spark(bx[i], by[i], PxPal.YELLOW, 1); removeBullet(i); addScore(10) } else i++
         }
         rings.add(Ring(x, y, r, PxPal.YELLOW, .22f))
+        vfx.nova(x, y, PxVfx.GOLD, r / 16f)
         out.sfx(Sfx.NOVA)
     }
 
@@ -612,7 +617,7 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
         cancelBullets(true)
         freeze = .25f; shake = 9f; flash = .2f
         for (n in 0 until 14) after(.15f * n) { boom(e.x + rnd.nextFloat() * e.hw * 2 - e.hw, e.y + rnd.nextFloat() * e.hh * 2 - e.hh, 14f + rnd.nextFloat() * 18f); shake = max(shake, 3f); out.sfx(Sfx.BOOM_M) }
-        after(2.2f) { boom(e.x, e.y, 60f); out.sfx(Sfx.BOOM_L); flash = .25f; shake = 10f; repeat(12) { drop(P_MEDAL, e.x + rnd.nextFloat() * 80 - 40, e.y + rnd.nextFloat() * 50 - 25) } }
+        after(2.2f) { boom(e.x, e.y, 60f); vfx.nova(e.x, e.y, PxVfx.VOID, 4.5f); out.sfx(Sfx.BOOM_L); flash = .25f; shake = 10f; repeat(12) { drop(P_MEDAL, e.x + rnd.nextFloat() * 80 - 40, e.y + rnd.nextFloat() * 50 - 25) } }
     }
 
     // ═══ Balles ennemies ══════════════════════════════════════════════════════════════════════
@@ -756,6 +761,12 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
     }
 
     private fun collect(p: Pickup) {
+        // Une capsule, une gemme, une vie ou un rescapé ramassés scintillent un instant (pas les médailles, trop nombreuses).
+        when (p.type) {
+            P_POW, P_GEM -> vfx.twinkle(p.x, p.y, PxVfx.tint(POW_COLORS[if (p.type == P_GEM) p.value else powType(p)]), .8f)
+            P_LIFE -> vfx.twinkle(p.x, p.y, PxRamps.JADE, .8f)
+            P_POD -> vfx.twinkle(p.x, p.y, PxRamps.TEAL, .8f)
+        }
         when (p.type) {
             P_MEDAL -> { medals++; addScore(100 * mult); charge(1f / 110f); out.sfx(Sfx.MEDAL) }
             P_POW -> {
@@ -786,7 +797,8 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
 
     // ═══ Effets ═══════════════════════════════════════════════════════════════════════════════
 
-    fun boom(x: Float, y: Float, r: Float) { if (booms.size < 60) booms.add(Boom(x, y, r, .28f + r * .012f)) }
+    /** Une explosion de rayon [r] : une boule de feu dessinée en code, qui se ronge et part en fumée. */
+    fun boom(x: Float, y: Float, r: Float) = vfx.blast(x, y, PxVfx.HOT, r / 11f)
 
     fun pop(x: Float, y: Float, text: String, color: Int) { if (pops.size < 10) pops.add(Pop(x, y, text, color)) }
 
@@ -809,9 +821,8 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
             if (partT[i] <= 0f) { pn--; partX[i] = partX[pn]; partY[i] = partY[pn]; partVx[i] = partVx[pn]; partVy[i] = partVy[pn]; partT[i] = partT[pn]; partC[i] = partC[pn] }
             else { partX[i] += partVx[i] * dt; partY[i] += partVy[i] * dt; partVx[i] *= 1f - 2.2f * dt; partVy[i] *= 1f - 2.2f * dt; i++ }
         }
-        booms.removeAll { it.t += dt; it.t >= it.life }
+        vfx.update(dt)
         pops.removeAll { it.t += dt; it.y -= 22f * dt; it.t >= .9f }
-        bolts.removeAll { it.t += dt; it.t >= .07f }
         rings.removeAll { it.t += dt; it.t >= it.life }
     }
 
@@ -826,13 +837,12 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
         for (k in 0 until enemies.size) { val e = enemies[k]; if (!e.kind.ground) e.draw(this, s) }
         drawShots(s)
         drawPlayer(s)
-        for (k in 0 until booms.size) { val b = booms[k]; s.explosion(b.x, b.y, b.r, b.t / b.life) }
+        vfx.draw(s)
         for (r in rings) drawRing(s, r)
         for (i in 0 until pn) {
             val x = partX[i].roundToInt(); val y = partY[i].roundToInt()
             s.px(x, y, partC[i]); if (partT[i] > .2f) s.px(x + 1, y, partC[i])
         }
-        for (b in bolts) drawBolt(s, b)
         for (b in beams) if (b.warn <= 0f) drawBeam(s, b)
         val frame = ((time * 9f).toInt() and 1)
         for (i in 0 until bn) {
@@ -973,23 +983,6 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
         var y = y0 + rnd.nextInt(6)
         while (y < h) { s.px(x + (if (rnd.nextBoolean()) hw + 2 else -hw - 2), y, PxPal.FLAME); y += 3 + rnd.nextInt(6) }
         s.disc(x.toFloat(), y0 + 2f, hw + 3f, PxPal.YELLOW); s.disc(x.toFloat(), y0 + 2f, hw + 1f, PxPal.WHITE)
-    }
-
-    private fun drawBolt(s: PxScreen, b: Bolt) {
-        // Un éclair en zigzag, retiré au sort à chaque image : il crépite.
-        val r = Random(b.seed + (time * 40f).toInt())
-        val n = 6
-        var lx = b.x0.roundToInt(); var ly = b.y0.roundToInt()
-        val nx = -(b.y1 - b.y0); val ny = b.x1 - b.x0; val len = sqrt(nx * nx + ny * ny).coerceAtLeast(1f)
-        for (k in 1..n) {
-            val u = k.toFloat() / n
-            val off = if (k == n) 0f else (r.nextFloat() - .5f) * 14f
-            val x = (b.x0 + (b.x1 - b.x0) * u + nx / len * off).roundToInt(); val y = (b.y0 + (b.y1 - b.y0) * u + ny / len * off).roundToInt()
-            s.line(lx + 1, ly, x + 1, y, PxPal.SKY)
-            s.line(lx, ly, x, y, if (b.t < .035f) PxPal.WHITE else PxPal.CYAN)
-            lx = x; ly = y
-        }
-        s.disc(b.x1, b.y1, 2.5f, PxPal.WHITE)
     }
 
     private fun drawRing(s: PxScreen, r: Ring) {
