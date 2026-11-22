@@ -154,14 +154,16 @@ class RpgBandTest {
             .first { it.text.toString() == activity.getString(textRes) && it.alpha == 1f }
         tavernButton(R.string.rpg_recruit).performClick()
         assertEquals(1, engine.state.allies[0])
-        // Les succès : le héros a un compagnon et un familier, le palier se prend et paie des neutrinos.
+        // Les succès : le héros a un compagnon et un familier, le palier se prend et paie de l'or (plus de neutrinos).
         val wallet = com.Atom2Universe.app.crypto.clicker.NeutrinoRepository(activity)
         val balance = wallet.getBalance()
         tab(tavern, R.string.rpg_feats_title).performClick()
         val claimed = engine.state.feats.sum()
+        val gold = engine.state.gold
         tavernButton(R.string.rpg_claim).performClick()
         assertTrue(engine.state.feats.sum() > claimed)
-        assertTrue(wallet.getBalance() > balance)
+        assertTrue(engine.state.gold > gold)
+        assertEquals(balance, wallet.getBalance())
         tavern.dismiss()
         band.refresh()
         band.draw(Canvas(Bitmap.createBitmap(1200, 320, Bitmap.Config.ARGB_8888)))

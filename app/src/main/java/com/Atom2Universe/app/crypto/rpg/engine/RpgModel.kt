@@ -372,22 +372,52 @@ class RpgStats {
 }
 
 /**
- * Les succès : chacun suit un chiffre de la partie ([RpgEngine.featValue]) et a plusieurs paliers, [goals].
- * Un palier atteint se réclame une fois ; ce qu'il rapporte (des neutrinos du clicker) est fixé hors du moteur.
+ * Les succès : chacun suit un chiffre de la partie ([RpgEngine.featValue]) et a des paliers, [goals] puis, pour
+ * ceux qui comptent sans fin, de [step] en [step] (ou du double à chaque fois, [doubling]) : comme le reste du jeu,
+ * ils ne s'arrêtent jamais. Un palier atteint se réclame une fois ; ce qu'il rapporte est [RpgRules.featPrize].
  * [RARITY] compte en raretés (2 : Rare … 5 : Mythique), [FORGE] en niveaux de forge de l'emplacement le plus forgé.
  */
-enum class RpgFeat(vararg val goals: Int) {
-    FLOOR(10, 25, 50, 75, 100, 125, 150, 200),
-    WORLDS(2, 3, 4, 5, 6),
-    LEVEL(10, 25, 50, 100, 150, 200, 300, 400),
-    KILLS(100, 1_000, 10_000, 50_000, 200_000, 1_000_000),
-    BOSSES(10, 50, 100, 250, 500, 1_000),
-    RARITY(2, 3, 4, 5),
-    FORGE(3, 5, 8, 10, 12, 15),
-    ALLIES(1, 2, 3, 4, 5),
-    PETS(1, 2, 3, 4, 5, 6);
+enum class RpgFeat(val goals: LongArray, private val step: Long = 0L, private val doubling: Boolean = false) {
+    FLOOR(longArrayOf(10, 25, 50, 75, 100, 150, 200, 300), step = 100),
+    WORLDS(longArrayOf(2, 3, 4, 5, 6)),
+    LEVEL(longArrayOf(10, 25, 50, 100, 200, 300, 500, 750, 1_000, 1_500, 2_000), step = 1_000),
+    KILLS(longArrayOf(100, 1_000, 10_000, 50_000, 200_000, 1_000_000), doubling = true),
+    BOSSES(longArrayOf(10, 50, 100, 250, 500, 1_000, 2_500), doubling = true),
+    RARITY(longArrayOf(2, 3, 4, 5)),
+    FORGE(longArrayOf(3, 5, 8, 10, 12, 15, 20), step = 5),
+    ALLIES(longArrayOf(1, 2, 3, 4, 5)),
+    PETS(longArrayOf(1, 2, 3, 4, 5, 6));
+
+    /** Vrai s'il continue après sa liste. */
+    val endless: Boolean get() = step > 0L || doubling
+
+    /** Le chiffre à atteindre pour le palier [tier] (0 : le premier), ou null s'il n'y a plus de palier. */
+    fun goal(tier: Int): Long? = when {
+        tier < 0 -> null
+        tier < goals.size -> goals[tier]
+        step > 0L -> goals.last() + step * (tier - goals.size + 1)
+        doubling -> goals.last() shl (tier - goals.size + 1).coerceAtMost(30)
+        else -> null
+    }
 
     companion object { val ALL = entries.toTypedArray() }
+}
+
+/**
+ * Ce que rapporte un palier de succès (ou plusieurs, additionnés) : de l'or, du minerai, des vivres, de la poussière
+ * d'étoile et des pierres runiques ([runes] : combien de chaque rang).
+ */
+class RpgPrize {
+    var gold = 0.0
+    var ore = 0
+    var food = 0
+    var dust = 0
+    val runes = IntArray(RpgRules.RUNE_LEVELS.size)
+
+    fun add(p: RpgPrize) {
+        gold += p.gold; ore += p.ore; food += p.food; dust += p.dust
+        for (i in runes.indices) runes[i] += p.runes[i]
+    }
 }
 
 /** Toute la partie : ce fichier est ce qui se sauvegarde. */
@@ -514,8 +544,6 @@ class RpgState {
     var bestRarity = 0
     /** Paliers déjà réclamés de chaque succès, dans l'ordre de [RpgFeat]. */
     val feats = IntArray(RpgFeat.ALL.size)
-    /** Étages atteints pour la première fois dont la récompense n'a pas encore été versée ([RpgEngine.takeNewFloors]). */
-    var newFloors = 0
     var nextId = 1L
     /** La plus récente pièce déjà vue dans le sac : celles d'après seules font clignoter la flèche de la bande. */
     var bagSeen = 0L

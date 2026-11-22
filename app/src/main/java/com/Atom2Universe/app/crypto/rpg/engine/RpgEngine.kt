@@ -549,7 +549,6 @@ class RpgEngine(val state: RpgState) {
             if (s.zombie != before) refresh()
             val record = s.floor > s.maxFloor
             if (record) {
-                s.newFloors += s.floor - s.maxFloor
                 s.maxFloor = s.floor
                 if (s.floor == RpgWorld.GATE + 1 && s.world < RpgWorld.ALL.size - 1) events.add(RpgEvents.WORLD_OPEN, 0.0, s.world + 1)
             }
@@ -892,15 +891,37 @@ class RpgEngine(val state: RpgState) {
 
     /** Vrai si un palier de [feat] est atteint et pas encore réclamé. */
     fun canClaim(feat: RpgFeat): Boolean {
-        val tier = state.feats[feat.ordinal]
-        return tier < feat.goals.size && featValue(feat) >= feat.goals[tier]
+        val goal = feat.goal(state.feats[feat.ordinal]) ?: return false
+        return featValue(feat) >= goal
     }
 
-    /** Réclame le palier atteint de [feat] ; rend son rang (0 : le premier), ou -1 s'il n'y a rien à réclamer. */
-    fun claim(feat: RpgFeat): Int = if (canClaim(feat)) state.feats[feat.ordinal]++ else -1
+    /** Ce que rapporterait le palier [tier] de [feat] s'il était pris maintenant. */
+    fun featPrize(feat: RpgFeat, tier: Int): RpgPrize = RpgRules.featPrize(state, feat, tier, stats.gold)
 
-    /** Les étages atteints pour la première fois depuis le dernier appel : c'est à l'écran de les payer. */
-    fun takeNewFloors(): Int { val n = state.newFloors; state.newFloors = 0; return n }
+    /** Ce que rapporteraient ensemble tous les paliers de [feat] atteints et pas encore pris (vide s'il n'y en a pas). */
+    fun readyPrize(feat: RpgFeat): RpgPrize {
+        val sum = RpgPrize()
+        val value = featValue(feat)
+        var tier = state.feats[feat.ordinal]
+        while (true) {
+            val goal = feat.goal(tier) ?: break
+            if (value < goal) break
+            sum.add(featPrize(feat, tier++))
+        }
+        return sum
+    }
+
+    /** Réclame le palier atteint de [feat] et verse ce qu'il rapporte ; rend son rang (0 : le premier), ou -1 s'il n'y a rien à réclamer. */
+    fun claim(feat: RpgFeat): Int {
+        if (!canClaim(feat)) return -1
+        val tier = state.feats[feat.ordinal]
+        val prize = featPrize(feat, tier)
+        val s = state
+        s.feats[feat.ordinal] = tier + 1
+        s.gold += prize.gold; s.ore += prize.ore; s.food += prize.food; s.dust += prize.dust
+        for (i in prize.runes.indices) s.runes[i] += prize.runes[i]
+        return tier
+    }
 
     // ── Compagnons et familiers ───────────────────────────────────────────────────────────────
 
@@ -1075,7 +1096,7 @@ class RpgEngine(val state: RpgState) {
             s.floor++
         }
         if (s.floor > 1 && !sustains(s.floor)) s.floor--
-        if (s.floor > s.maxFloor) { s.newFloors += s.floor - s.maxFloor; s.maxFloor = s.floor }
+        if (s.floor > s.maxFloor) s.maxFloor = s.floor
         // Le temps qui reste : les vagues ordinaires de l'étage atteint, en boucle.
         var loop = 0.0
         for (w in 1 until RpgRules.WAVES) loop += fightTime(s.floor, w) + pause

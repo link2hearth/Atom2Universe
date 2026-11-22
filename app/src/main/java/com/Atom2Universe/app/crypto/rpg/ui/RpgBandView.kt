@@ -11,8 +11,6 @@ import android.view.View
 import android.view.ViewOutlineProvider
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.crypto.MainClickerPreferences
-import com.Atom2Universe.app.crypto.clicker.NeutrinoRepository
-import com.Atom2Universe.app.crypto.clicker.NeutrinoRewards
 import com.Atom2Universe.app.crypto.rpg.engine.RpgCodec
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgReport
@@ -144,7 +142,6 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             else context.getString(R.string.rpg_clock_minutes, minutes)
         }
         scene.refreshBag()
-        pay()
         lastFrame = 0L
         Choreographer.getInstance().postFrameCallback(this)
     }
@@ -154,15 +151,6 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         if (!running) return
         running = false
         Choreographer.getInstance().removeFrameCallback(this)
-        RpgGame.save(context)
-    }
-
-    /** Verse au clicker les neutrinos des étages atteints pour la première fois (en direct ou pendant l'absence). */
-    private fun pay() {
-        val floors = engine.takeNewFloors()
-        if (floors <= 0) return
-        NeutrinoRepository(context).addBalance(floors * NeutrinoRewards.RPG_NEW_FLOOR)
-        // Tout de suite sur le disque : un étage payé ne doit pas l'être deux fois.
         RpgGame.save(context)
     }
 
@@ -198,7 +186,6 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         val dt = if (lastFrame == 0L) 0f else ((nanos - lastFrame) / 1e9f).coerceAtMost(.05f)
         lastFrame = nanos
         scene.frame(dt)
-        pay()
         invalidate()
         if (lastSave == 0L) lastSave = nanos
         if (nanos - lastSave > 30_000_000_000L) { lastSave = nanos; RpgGame.save(context) }

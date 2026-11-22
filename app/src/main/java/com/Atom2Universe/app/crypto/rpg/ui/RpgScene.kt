@@ -380,11 +380,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             }
             RpgEvents.SCRAP -> fly(art.ore(), foeMid, foeTop, oreX.toFloat(), oreY.toFloat(), .6f)
             RpgEvents.LEVEL_UP -> { levelGlow = 1f; refreshBag() }
-            RpgEvents.FLOOR_UP -> {
-                floorBanner = 1.6f
-                // Un étage jamais atteint : son neutrino s'envole vers le clicker.
-                if (e.flag[i] == 1) fly(art.sprite("neutrino", 2), w / 2f, h / 2f + 6f, w / 2f, -10f, 1.1f, 0f)
-            }
+            RpgEvents.FLOOR_UP -> floorBanner = 1.6f
             RpgEvents.WORLD_OPEN -> { newWorld = true; flashColor = PxPal.YELLOW; flashLife = 2f }
             RpgEvents.ALLY_HIT -> {
                 val ally = e.flag[i]

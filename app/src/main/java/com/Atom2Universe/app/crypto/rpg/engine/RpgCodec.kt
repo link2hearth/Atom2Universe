@@ -19,7 +19,7 @@ object RpgCodec {
         line("allies", s.allies.joinToString(",")); line("pets", s.pets.joinToString(",")); line("petXps", s.petXps.joinToString(","))
         line("auto", s.autoDismantle)
         line("bossKills", s.bossKills); line("bestRarity", s.bestRarity)
-        line("feats", s.feats.joinToString(",")); line("newFloors", s.newFloors)
+        line("feats", s.feats.joinToString(","))
         line("kills", s.kills); line("nextId", s.nextId); line("bagSeen", s.bagSeen); line("rng", s.rng); line("lastSeen", s.lastSeen)
         line("lead", s.lead); line("heroSkin", s.heroSkin); line("helmShown", s.helmShown.joinToString(",") { if (it) "1" else "0" })
         line("slain", s.slain.joinToString(",")); line("auraSlain", s.auraSlain.joinToString(","))
@@ -77,8 +77,9 @@ object RpgCodec {
                 "auto" -> s.autoDismantle = v.toInt()
                 "bossKills" -> s.bossKills = v.toLong().coerceAtLeast(0L)
                 "bestRarity" -> s.bestRarity = v.toInt().coerceIn(0, RpgRarity.ALL.size - 1)
-                "feats" -> v.split(',').forEachIndexed { i, x -> if (i < s.feats.size) s.feats[i] = x.toInt().coerceIn(0, RpgFeat.ALL[i].goals.size) }
-                "newFloors" -> s.newFloors = v.toInt().coerceAtLeast(0)
+                "feats" -> v.split(',').forEachIndexed { i, x ->
+                    if (i < s.feats.size) s.feats[i] = x.toInt().coerceIn(0, if (RpgFeat.ALL[i].endless) Int.MAX_VALUE else RpgFeat.ALL[i].goals.size)
+                }
                 "kills" -> s.kills = v.toLong(); "nextId" -> s.nextId = v.toLong(); "bagSeen" -> s.bagSeen = v.toLong()
                 "rng" -> s.rng = v.toLong().let { if (it == 0L) 1L else it }; "lastSeen" -> s.lastSeen = v.toLong()
                 "lead" -> s.lead = v.toInt().coerceIn(0, 1)
