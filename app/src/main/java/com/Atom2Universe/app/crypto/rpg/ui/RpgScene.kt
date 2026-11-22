@@ -13,6 +13,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.games.pixel.PxAnim
 import com.Atom2Universe.app.games.pixel.PxFont
+import com.Atom2Universe.app.games.pixel.PxLight
 import com.Atom2Universe.app.games.pixel.PxPal
 import com.Atom2Universe.app.games.pixel.PxScreen
 import com.Atom2Universe.app.games.pixel.PxSprite
@@ -524,6 +525,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun draw() {
         val s = screen
         val zombie = engine.state.zombie
+        // Le porte-lanterne éclaire autour de lui quand il fait sombre : sa lanterne est à mi-hauteur, devant lui.
+        if (!engine.mimic && engine.state.allies[LANTERN] > 0) scenery.lamp(allyX[LANTERN] + 6, ground - 20, 26 + ((time * 6f).toInt() and 1))
         if (engine.mimic) RpgVault.draw(s, w, h, ground, time)
         else scenery.draw(s, engine.state.world, w, h, ground, scroll, time, engine.state.kills, if (zombie) RpgArt.GRAVEYARD else null)
         // La nuit, les personnages s'assombrissent avec le décor (un peu moins que lui) ; le jour, rien ne change.
@@ -1039,6 +1042,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val BITE_TIME = .7f
         /** Un zombie : la durée de son coup (au plus), la cadence de sa course, et tous les combien de secondes son repos peut changer. */
         private const val ATTACK_TIME = .85f
+        /** Le compagnon qui porte une lanterne (dessin `lantern`, le deuxième de RpgArt.ALLIES). */
+        private val LANTERN = RpgAlly.MAGE.ordinal
         private const val RUN_FPS = 14f
         private const val IDLE_TURN = 2.5f
     }
@@ -1089,6 +1094,25 @@ class RpgBackdrop(private val art: RpgArt) {
             .78f, .82f, .92f, .84f, .88f, .96f,
             .66f, .36f, .36f, .98f, .74f, .62f)
         val SAND = PxPal.of('s')
+        /** La lumière des lucioles vertes et bleues, et celle d'une bombe de lave. */
+        const val FIREFLY_LIME = 0xB4FF78
+        const val FIREFLY_CYAN = 0x78DCFF
+        const val LAVA_LIGHT = 0xFF9040
+        /** Le plus de lumières portées par des personnages ([lamp]) à la fois. */
+        const val LAMPS = 8
+    }
+
+    private val lamps = IntArray(LAMPS * 4)
+    private var lampCount = 0
+
+    /**
+     * Une lumière portée par un personnage (la lanterne d'un compagnon), à annoncer avant [draw] : elle éclaire le
+     * décor de la prochaine image, puis s'oublie.
+     */
+    fun lamp(x: Int, y: Int, radius: Int, color: Int = PxLight.FIRE) {
+        if (lampCount == LAMPS) return
+        val i = lampCount++ * 4
+        lamps[i] = x; lamps[i + 1] = y; lamps[i + 2] = radius; lamps[i + 3] = color
     }
 
     /** La lumière du moment, relue dans [DAY] : le haut du ciel, le sol, les étoiles. */
@@ -1097,6 +1121,9 @@ class RpgBackdrop(private val art: RpgArt) {
     /** Les couleurs déjà ramenées aux 32 de la variante « vieille console » : l'éclairage en invente de nouvelles. */
     private val seen = IntArray(8192)
     private val kept = IntArray(8192)
+    /** L'éclairage de l'image : l'heure ou l'orage pour l'ambiance, les feux et les bougies du décor pour sources. */
+    private val light = PxLight()
+    private val toRetro: (Int) -> Int = { c -> art.pack.filter?.let { retro(c, it) } ?: c }
 
     /**
      * La lumière à donner aux personnages après [draw] ([PxScreen.light]) : la nuit les assombrit un peu, le jour
@@ -1118,6 +1145,9 @@ class RpgBackdrop(private val art: RpgArt) {
         // Au-dessus de la plus haute bande, le ciel continue de la couleur de son premier pixel.
         val sky = art.layer(look.layers[0].name).frames[0].px[0]
         s.rect(0, 0, w, h, sky)
+        light.clear()
+        for (n in 0 until lampCount) light.add(lamps[n * 4], lamps[n * 4 + 1], lamps[n * 4 + 2], lamps[n * 4 + 3])
+        lampCount = 0
         scenery(s, look, w, h, ground, bottom, scroll, time)
         cast = 0
         val part = (kills % KILLS_PER_DAY).toFloat() / KILLS_PER_DAY
@@ -1141,8 +1171,24 @@ class RpgBackdrop(private val art: RpgArt) {
         // L'éruption rougeoie : sa lumière bat un peu.
         val beat = if (world == 5) k * (.88f + .12f * sin(time * 3f)) else k
         for (i in 0 until 6) sun[i] = 1f + (STORM_LIGHT[l + i] - 1f) * beat
-        shine(s, w, h, ground)
         val scr = scroll.toInt()
+        // Ce qui brille dans ce mauvais temps éclaire aussi autour de lui : les lucioles de la Grotte, les bombes de
+        // lave du Volcan (aux mêmes endroits que leur dessin, plus bas).
+        if (world == 2) for (n in 0 until (k * 18).toInt()) {
+            val glow = sin(time * 2f + n * 1.7f)
+            if (glow < -.3f) continue
+            val x = ((n * 83 + (sin(time * .7f + n) * 10f).toInt() - scr * 3 / 10) % w + w) % w
+            val y = ground - 6 - n * 31 % (ground - 10).coerceAtLeast(1) + (sin(time * 1.1f + n * 2f) * 4f).toInt()
+            light.add(x, y, if (glow > .4f) 8 else 5, if (n % 3 == 0) FIREFLY_LIME else if (n % 3 == 1) FIREFLY_CYAN else PxLight.FIRE)
+        }
+        if (world == 5) for (n in 0 until 5) {
+            val t = (time * (.3f + n * .04f) + n * .37f) % 1f
+            if (t > k) continue
+            val from = ((n * 97 + 40 - scr / 8) % w + w) % w
+            val x = from + ((t - .5f) * (36f + n * 9f) * (if (n % 2 == 0) 1f else -1f)).toInt()
+            light.add(x, ground * 6 / 10 - (sin(t * 3.1416f) * ground * .5f).toInt(), 12, LAVA_LIGHT)
+        }
+        shine(s, w, h, ground)
         when (world) {
             // L'averse : des traits penchés, et de petits éclats sur le chemin.
             1 -> {
@@ -1241,22 +1287,10 @@ class RpgBackdrop(private val art: RpgArt) {
      * puis la même jusqu'en bas. Elle donne aussi leur part aux personnages ([cast]).
      */
     private fun shine(s: PxScreen, w: Int, h: Int, ground: Int) {
-        val buf = s.buf
         val filter = art.pack.filter
-        val horizon = (ground * 6 / 10).coerceAtLeast(1)
-        for (y in 0 until h) {
-            val t = (y.toFloat() / horizon).coerceAtMost(1f)
-            val r = ((sun[0] + (sun[3] - sun[0]) * t) * 256f).toInt()
-            val g = ((sun[1] + (sun[4] - sun[1]) * t) * 256f).toInt()
-            val b = ((sun[2] + (sun[5] - sun[2]) * t) * 256f).toInt()
-            var i = y * w
-            val end = i + w
-            while (i < end) {
-                val c = buf[i]
-                val lit = (0xFF shl 24) or ((c shr 16 and 255) * r shr 8 shl 16) or ((c shr 8 and 255) * g shr 8 shl 8) or ((c and 255) * b shr 8)
-                buf[i++] = if (filter == null) lit else retro(lit, filter)
-            }
-        }
+        // Les feux et les bougies du décor ([props]) repoussent cette ombre autour d'eux : voir [PxLight].
+        light.ambient(sun[0], sun[1], sun[2], sun[3], sun[4], sun[5], ground * 6 / 10)
+        light.apply(s, w, h, if (filter == null) null else toRetro)
         // Les personnages : une part seulement de la lumière du sol. Dans la variante 32 couleurs ils gardent les leurs.
         if (filter == null) {
             val r = ((1f + (sun[3] - 1f) * CAST_SHARE) * 255f).toInt()
@@ -1344,6 +1378,9 @@ class RpgBackdrop(private val art: RpgArt) {
                             else if (d <= r * r && (dx and 1) == 0 && (dy and 1) == 0) s.px(cx + dx, cy + dy, p.glow)
                         }
                     }
+                    // Ce qu'il éclaire quand il fait sombre : la flamme d'une bougie est en haut du dessin, un feu en son milieu.
+                    if (p.light > 0 && x + sp.w + p.light > 0 && x - p.light < w)
+                        light.add(x + sp.w / 2, if (p.glow != 0) y + 5 else y + sp.h / 2, p.light + (a.frames.indexOf(sp) % 2), if (p.lightColor != 0) p.lightColor else PxLight.FIRE)
                     s.blit(sp, x, y); x += p.period
                 }
             }

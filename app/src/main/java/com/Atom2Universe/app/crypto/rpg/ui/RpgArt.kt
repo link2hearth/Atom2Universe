@@ -1146,10 +1146,12 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
      * [tint] : ses couleurs dans ce monde (la touffe d'herbe devient givre ou braise), [key] nomme cette variante.
      * [tints] : à la place, une couleur par emplacement, tour à tour (null : celles du dessin) ; un seul dessin suffit
      * alors pour toutes ses couleurs (les bougies).
+     * [light] : jusqu'à combien de pixels il éclaire quand il fait sombre (la nuit, l'orage) ; 0 : il n'éclaire pas.
+     * [lightColor] : la couleur de cette lumière ; 0 : celle d'une flamme.
      */
     class Prop(val names: Array<String>, val period: Int, val at: IntArray, val speed: Float, val before: Int, val margin: Int,
                val fps: Float = 0f, val lift: Int = 0, val glow: Int = 0, val tint: ((Int) -> Int)? = null, val key: String = "",
-               val tints: Array<((Int) -> Int)?> = emptyArray())
+               val tints: Array<((Int) -> Int)?> = emptyArray(), val light: Int = 0, val lightColor: Int = 0)
 
     /**
      * Ce qui fait un monde à l'écran. [foes] : ses quatre monstres dans l'ordre de [RpgFoe] (équilibré, rapide,
@@ -1378,9 +1380,10 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                     // Un seul à la fois : l'écart entre deux villages dépasse la plus large des bandes (environ dix étages de marche).
                     Prop(arrayOf("w0_village"), 2000, intArrayOf(170), .18f, 2, 150, lift = 21),
                     Prop(arrayOf("house_cottage", "house_manor", "house_cabin"), 1500, intArrayOf(400, 1000, 1400), .35f, 2, 150, lift = 20),
-                    Prop(arrayOf("prop_fire"), 1500, intArrayOf(480), .35f, 2, 150, fps = 9f, lift = 18),
                     Prop(arrayOf("w0_tree"), 740, intArrayOf(250, 580), .6f, 2, 150),
                     Prop(arrayOf("prop_pine"), 1480, intArrayOf(1160, 400), .6f, 2, 150, lift = 8),
+                    // Le feu de camp du hameau, dessiné après les arbres : il passe devant eux, jamais derrière un tronc.
+                    Prop(arrayOf("prop_fire"), 1500, intArrayOf(480), .35f, 2, 150, fps = 9f, lift = 18, light = 34),
                     // Les gros buissons ne sont plus sur le chemin : ils reculent dans le décor, au pied des arbres.
                     Prop(arrayOf("prop_bush", "prop_bushflower"), 740, intArrayOf(60, 420), .6f, 2, 150),
                     // Tout devant, au bas de l'image (plus rien n'est posé sur le chemin) : des touffes, des bouts de
@@ -1399,13 +1402,16 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
             WorldLook(arrayOf(Cast("reaper", flip = true, fps = 7f), Cast("wisp", flip = true, lift = 24), Cast("ghost", lift = 4),
                 Cast("lizard", flip = true, fps = 8f, tint = shift(-.3f, .9f, 1.1f)), Cast("skull", lift = 6, fps = 5f), Cast("jumper", fps = 5f)),
                 arrayOf(Layer("w2_back", .1f), Layer("w2_arch", .22f), Layer("w2_walls", .4f), Layer("w2_floor", 1f)),
-                arrayOf(Prop(arrayOf("w2_crystal1", "w2_crystal2"), 1140, intArrayOf(60, 440, 820), 1f, 4, 40),
+                // Les cristaux luisent de leur couleur quand la grotte s'assombrit.
+                arrayOf(Prop(arrayOf("w2_crystal1", "w2_crystal2"), 1140, intArrayOf(60, 440, 820), 1f, 4, 40, light = 14, lightColor = rgb(255, 110, 120)),
                     // Les mêmes cristaux en bleu et en vert, entre les rouges.
-                    Prop(arrayOf("w2_crystal2", "w2_crystal1"), 1140, intArrayOf(250, 1010), 1f, 4, 40, tint = shift(.58f), key = "blue"),
-                    Prop(arrayOf("w2_crystal1"), 1140, intArrayOf(630), 1f, 4, 40, tint = shift(.38f, .9f, .9f), key = "green"),
+                    Prop(arrayOf("w2_crystal2", "w2_crystal1"), 1140, intArrayOf(250, 1010), 1f, 4, 40, tint = shift(.58f), key = "blue",
+                        light = 14, lightColor = rgb(110, 170, 255)),
+                    Prop(arrayOf("w2_crystal1"), 1140, intArrayOf(630), 1f, 4, 40, tint = shift(.38f, .9f, .9f), key = "green",
+                        light = 14, lightColor = rgb(120, 255, 150)),
                     // Des bougies de toutes les couleurs, posées au sol : elles éclairent autour d'elles.
                     Prop(arrayOf("prop_candle"), 880, intArrayOf(150, 330, 520, 640, 790), 1f, 4, 20, fps = 7f, lift = 10, glow = rgb(255, 170, 60),
-                        key = "wax", tints = arrayOf(null, WAX_BLUE, WAX_GREEN, WAX_VIOLET, WAX_CREAM)))),
+                        key = "wax", tints = arrayOf(null, WAX_BLUE, WAX_GREEN, WAX_VIOLET, WAX_CREAM), light = 18))),
             WorldLook(arrayOf(Cast("bug", fps = 8f), Cast("crow", lift = 32, fps = 5f, tint = shift(.45f, .6f, 1.5f)),
                 Cast("snake", flip = true, tint = shift(-.28f, 1.1f, 1.1f)), Cast("necro", fps = 8f),
                 Cast("mummy", lift = -4, fps = 5f), Cast("beast", tint = paint(.11f, .75f, 1.15f, .05f))),
@@ -1429,7 +1435,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                 // Devant le chemin : des herbes calcinées, une barrière brûlée, de petits feux.
                 arrayOf(front(arrayOf("prop_tuft"), 1150, intArrayOf(50, 300, 700, 760), TUFT, 4, paint(.02f, .8f, .5f), "v"),
                     front(arrayOf("prop_fence"), 2100, fences(520, 3, 1600, 2), FENCE, 4, paint(.03f, .5f, .35f), "v"),
-                    Prop(arrayOf("prop_fire"), 1700, intArrayOf(980, 1420), 1f, 4, 40, fps = 9f, lift = -9)),
+                    Prop(arrayOf("prop_fire"), 1700, intArrayOf(980, 1420), 1f, 4, 40, fps = 9f, lift = -9, light = 28)),
                 path = intArrayOf(rgb(58, 34, 48), rgb(30, 18, 30), rgb(120, 60, 50)), weather = EMBERS),
         )
 
