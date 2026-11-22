@@ -119,8 +119,9 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
         if (arrange != null && (s.allies.any { it > 0 } || s.pets.any { it > 0 }))
             top.addView(ui.button(activity.getString(R.string.rpg_arrange), false, true, 13f, 13f, arrange))
         list.addView(top)
-        val allyNames = res.getStringArray(R.array.rpg_allies)
-        val roles = res.getStringArray(R.array.rpg_ally_roles)
+        // Style « Nouveaux dessins » : d'autres compagnons, donc d'autres noms.
+        val allyNames = res.getStringArray(if (art.lady) R.array.rpg_allies_new else R.array.rpg_allies)
+        val roles = res.getStringArray(if (art.lady) R.array.rpg_ally_roles_new else R.array.rpg_ally_roles)
         section(activity.getString(R.string.rpg_join2, activity.getString(R.string.rpg_companions),
             activity.getString(R.string.rpg_bag_count, s.allies.count { it > 0 }, RpgAlly.ALL.size)))
         for (ally in RpgAlly.ALL) {

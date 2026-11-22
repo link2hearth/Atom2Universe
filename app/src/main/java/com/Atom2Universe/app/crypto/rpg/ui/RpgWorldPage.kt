@@ -59,7 +59,7 @@ internal class RpgWorldView(context: Context, private val ui: RpgUi, private val
             val left = if (here) 50 else 4
             var x = gw - 3
             for (foe in LINE) {
-                val look = ui.art.foe(world, foe, st.floors[world])
+                val look = ui.art.foe(world, foe, st.floors[world], small = true)
                 val anim = look.anim
                 x -= anim.restW
                 if (x < left) break

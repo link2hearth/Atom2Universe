@@ -99,6 +99,8 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     private val palette = ui.palette
     private val art = ui.art
     private val names = ui.res.getStringArray(R.array.rpg_beasts)
+    /** Les noms du style « Nouveaux dessins », pour les mondes qui y sont passés ([RpgArt.ghBeast]). */
+    private val ghNames = ui.res.getStringArray(R.array.rpg_beasts_gh)
     private val worlds = ui.res.getStringArray(R.array.rpg_worlds)
     private val slots = ui.res.getStringArray(R.array.rpg_slots)
     private val rarities = ui.res.getStringArray(R.array.rpg_rarities)
@@ -179,7 +181,7 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
         val text = ui.column().apply { setPadding(px(8f), 0, 0, 0) }
         text.addView(ui.label(13f, if (known) palette.text else palette.tertiary, bold = true).apply {
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-            this.text = if (known) names[beast] else activity.getString(R.string.rpg_unknown)
+            this.text = if (known) art.ghBeast(beast).let { if (it >= 0) ghNames[it] else names[beast] } else activity.getString(R.string.rpg_unknown)
         })
         if (known) {
             val c = Cell(beast)
@@ -269,7 +271,10 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
                 shown += RpgRules.MIMIC
             }
             YARD -> for (k in yard until RpgRules.MIMIC - 1) shown += k
-            else -> for (k in 0 until 4) shown += zone * RpgRules.WORLD_BEASTS + k
+            else -> {
+                for (k in 0 until 4) shown += zone * RpgRules.WORLD_BEASTS + k
+                for (k in 0 until 2) shown += RpgRules.EXTRA + zone * 2 + k
+            }
         }
         grid(shown)
     }

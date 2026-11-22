@@ -1,7 +1,10 @@
-"""Les ennemis du pack GandalfHardcore pour l'Aventure : leurs animations (repos, marche, attaque, touché, mort),
-leurs couleurs (variantes du pack + rampes de PxRamps) et leur répartition en six biomes.
+"""Les ennemis du pack GandalfHardcore pour l'Aventure : leurs animations (repos, marche, un ou deux coups, touché,
+mort), leurs couleurs (celles du pack ; le slime se complète de rampes PxRamps) ; plus les boss repris de l'ancienne
+version (pack Legacy, déjà dans la bibliothèque du jeu).
 
-Pour l'instant : des aperçus seulement, rien n'est écrit dans le jeu. Une planche par biome et un GIF par ennemi :
+Pour le jeu (les six mondes de GAME, dans l'ordre de RpgArt.GH_FOES) :
+    python -I tools/pixel/convertir_gandalf_ennemis.py --jeu "<pack GandalfHardcore>"
+Des aperçus (une planche par biome et un GIF par ennemi) :
     python -I tools/pixel/convertir_gandalf_ennemis.py "<pack GandalfHardcore>" "<dossier des aperçus>" [clé…]
 
 Ce que le pack n'a pas est inventé à partir de ses images, et marqué « inventée » sur les aperçus :
@@ -35,6 +38,10 @@ BAND = 76  # hauteur de la bande de combat, en pixels du jeu
 EN = "GandalfHardcore Pixel Art Enemies/"
 HE = "GandalfHardcore Hell Asset Pack 32x32/GandalfHardcore The Damned Enemies and NPCs/"
 DE = "GandalfHardcore Desert Asset Pack 32x32/GandalfHardcore Enemies/"
+SU = "GandalfHardcore Succubus/"
+ZO = "GandalfHardcore Zombies/"
+# Les boss repris de l'ancienne version (pack Legacy Collection) : leurs dessins sont déjà dans la bibliothèque.
+LEGACY = r"C:\Users\link2\Downloads\Pixels\basic asset pack\Legacy Collection\Legacy Collection\Assets"
 
 
 def R(row, a=None, b=None):
@@ -54,6 +61,11 @@ def T(tag):
 def FL(a, b):
     """Les images a à b-1 de la planche lue de gauche à droite (cases vides gardées)."""
     return ("f", a, b)
+
+
+def PX(file, name):
+    """Un dessin déjà dans la bibliothèque du jeu (assets/pixel/personnages/<file>.txt) : les boss de l'ancienne version."""
+    return ("px", file, name)
 
 
 SAME = ("same", "idle")  # la marche d'un ennemi qui vole : son vol
@@ -96,6 +108,10 @@ FOES = [
                  ("", dict(shirt="RED", pants="INK", scarf="SILVER", boots="AMBER", hair="TAN")),
                  ("", dict(shirt="AMBER", pants="SLATE", scarf="JADE", boots="RED", hair="SILVER"))]),
     Foe("orc", "Orc", [("", EN + "Orc sheet.png")], dict(idle=R(0), walk=R(1), attack=R(2), death=R(3))),
+    # La citrouille regarde à droite dans le pack ; elle n'a pas de marche (petits sauts). Rangée 2 : sa graine crachée.
+    Foe("pumpkin", "Citrouille", [("", EN + "Pumpkin.png")], dict(idle=R(0), walk=INV("hop"), attack=R(1), death=R(3)), flip=True),
+    # Le mimic du pack, simple ennemi (le coffre-mimic qui défile au bas de la bande reste le sien).
+    Foe("mimic", "Mimic", [("", EN + "Mimic sheet.png")], dict(idle=R(0), walk=R(1), attack=R(2), death=R(3))),
     # -- Forêt sombre
     Foe("bat", "Chauve-souris", [("", EN + "Bat sheet.png")], dict(idle=R(0), walk=SAME, attack=R(1), death=R(2))),
     Foe("mosquito", "Moustique", [("", EN + "Mosquito sheet.png")], dict(idle=R(0), walk=SAME, attack=INV("lunge"), death=R(1))),
@@ -124,6 +140,10 @@ FOES = [
     Foe("zombie", "Zombie", colors("GandalfHardcore Zombies/", "GandalfHardcore Zombie %s sheet.png", ["v1", "v2", "v3", "v4"]),
         dict(idle=T("Idle"), walk=T("Walk"), attack=T("Attack"), hurt=T("Taking Damage"), death=T("Death")),
         mode="flat", ase="GandalfHardcore Zombies/GandalfHardcore Zombie.ase"),
+    # Les quatre zombies du pack (n° 18 à 21), chacun à part : ils alternent d'un combat à l'autre.
+    *[Foe("zombie%d" % v, "Zombie %d" % v, [("", ZO + "GandalfHardcore Zombie v%d sheet.png" % v)],
+          dict(idle=T("Idle"), walk=T("Walk"), attack=T("Attack"), hurt=T("Taking Damage"), death=T("Death")),
+          mode="flat", ase=ZO + "GandalfHardcore Zombie.ase") for v in (1, 2, 3, 4)],
     Foe("candle", "Crâne à bougie", [("", HE + "Skull with candle.png")], dict(idle=R(0), walk=INV("hop"), attack=INV("lunge"), death=R(1))),
     Foe("bloated", "Damné gonflé", [("", HE + "Bloated Damned.png")], dict(idle=R(0), walk=R(1), attack=INV("lunge"), death=R(2))),
     Foe("damned", "Damné", [("", HE + "Male Damned.png"), ("couvert", HE + "Male Damned covered.png")],
@@ -142,25 +162,47 @@ FOES = [
     Foe("head", "Tête volante", [("", HE + "Flying Demon Head.png")], dict(idle=R(0), walk=SAME, attack=INV("lunge"), death=R(1))),
     Foe("eisheth", "Danseuse (Eisheth)", [("", "GandalfHardcore Bonus Succubus Eisheth/GandalfHardcore Eisheth Bonus.png")],
         dict(idle=R(0), walk=R(1), attack=INV("lunge", R(2)), death=INV("dissolve")), human=True),
-    Foe("succubus", "Succube au fouet", [("", "GandalfHardcore Succubus/GandalfHardcore Succubus.png"),
-                                          ("violette", "GandalfHardcore Succubus/GandalfHardcore Succubus purple.png"),
-                                          ("rouge", "GandalfHardcore Succubus/GandalfHardcore Succubus red.png"),
-                                          ("pâle", "GandalfHardcore Pale Succubus/GandalfHardcore Succubus.png")],
-        dict(idle=T("Idle"), walk=T("Walk"), attack=T("Whip attack"), hurt=T("Hit"), death=T("Death")),
-        mode="tagrows", cols=8, ase="GandalfHardcore Succubus/GandalfHardcore Succubus.ase"),
+    # La succube ailée (n° 55 des animations) : debout, fouet en main, et la même en vol ; elles alternent d'un combat à
+    # l'autre. En vol, ses pieds se posent d'après son repos debout (« stand ») : elle flotte au-dessus du chemin.
+    Foe("succubus", "Succube ailée", [("", SU + "GandalfHardcore Succubus.png"), ("violette", SU + "GandalfHardcore Succubus purple.png"),
+                                      ("rouge", SU + "GandalfHardcore Succubus red.png")],
+        dict(idle=T("Whip idle"), walk=T("Walk with whip"), attack=T("Whip attack"), attack2=T("Heavy kick"), hurt=T("Hit"),
+             death=T("Death")),
+        mode="tagrows", cols=8, ase=SU + "GandalfHardcore Succubus.ase"),
+    Foe("succubus_fly", "Succube ailée (en vol)", [("", SU + "GandalfHardcore Succubus.png"),
+                                                   ("violette", SU + "GandalfHardcore Succubus purple.png"),
+                                                   ("rouge", SU + "GandalfHardcore Succubus red.png")],
+        dict(stand=T("Idle"), idle=T("Flying"), walk=T("Fly with whip"), attack=T("Fly attack"), hurt=T("Hit"), death=T("Death")),
+        mode="tagrows", cols=8, ase=SU + "GandalfHardcore Succubus.ase"),
+    # La succube pâle (n° 51) : la même planche, d'une autre peau ; au sol et en vol, en alternance.
+    Foe("pale", "Succube pâle", [("", "GandalfHardcore Pale Succubus/GandalfHardcore Succubus.png")],
+        dict(idle=T("Whip idle"), walk=T("Walk with whip"), attack=T("Whip attack"), attack2=T("Heavy kick"), hurt=T("Hit"),
+             death=T("Death")),
+        mode="tagrows", cols=8, ase=SU + "GandalfHardcore Succubus.ase"),
+    Foe("pale_fly", "Succube pâle (en vol)", [("", "GandalfHardcore Pale Succubus/GandalfHardcore Succubus.png")],
+        dict(stand=T("Idle"), idle=T("Flying"), walk=T("Fly with whip"), attack=T("Fly attack"), hurt=T("Hit"), death=T("Death")),
+        mode="tagrows", cols=8, ase=SU + "GandalfHardcore Succubus.ase"),
+    # Sa forme humaine (n° 54 habillée, n° 53 dénudée) : pas de fichier Aseprite, les rangées lues à l'œil (repos au
+    # fouet 13, marche au fouet 16, coup de fouet 14-15, coup de pied 22-23, touchée 21, mort 9-10).
+    Foe("human", "Succube (forme humaine)", [("", SU + "GandalfHardcore Succubus Human Form sheet.png")],
+        dict(idle=R(13), walk=R(16), attack=RR(14, 15), attack2=RR(22, 23), hurt=R(21), death=RR(9, 10))),
+    Foe("human_bare", "Succube (forme humaine, dénudée)", [("", SU + "GandalfHardcore Succubus Human Form no Brasheet.png")],
+        dict(idle=R(13), walk=R(16), attack=RR(14, 15), attack2=RR(22, 23), hurt=R(21), death=RR(9, 10))),
     Foe("morgana", "Morgana", [("", "GandalfHardcore Bonus Succubus Morgana/GandalfHardcore Morgana.png")],
         dict(idle=R(0), walk=SAME, attack=INV("lunge"), death=INV("dissolve"))),
     # -- Forteresse enneigée (les chevaliers du pack en adversaires)
     Foe("knight", "Chevalier", colors("Knighty Knight pack/", "%s knight.png", ["Black", "Red", "Blue", "Green", "Purple", "Yellow"]),
         dict(idle=T("Idle"), walk=T("Walk"), attack=T("Hit"), death=T("death")),
         mode="flat", ase="Knighty Knight pack/Knighty knight pack.aseprite", human=True),
+    # Son second coup vient de la planche « Heavy Knight 2 » (n° 71), même grille.
     Foe("heavy", "Chevalier lourd", colors("Heavy Knight/", "%s heavy.png", ["Black", "Red", "Blue", "Green", "Purple", "White"]),
-        dict(idle=T("Idle"), walk=T("Walk"), attack=T("Hit"), death=T("death")),
+        dict(idle=T("Idle"), walk=T("Walk"), attack=T("Hit"), attack2=("other", "Heavy Knight 2/Heavy Knighty sheet2 black.png", R(0)),
+             death=T("death")),
         mode="flat", ase="Heavy Knight/Heavy Knighty pack.aseprite", human=True),
     Foe("samurai", "Samouraï", colors("GandalfHardcore Samurai/", "Samurai Sheet %s.png", ["black", "red", "blue", "green", "purple", "white"]),
-        dict(idle=T("Idle"), walk=T("Walk"), attack=T("Idle slash"), death=T("Death/Seppuku")),
+        dict(idle=T("Idle"), walk=T("Walk"), attack=T("Idle slash"), attack2=T("Heavy attack"), death=T("Death/Seppuku")),
         mode="tagrows", cols=8, ase="GandalfHardcore Samurai/Samurai.ase", human=True),
-    Foe("archer", "Archère", colors("GandalfHardcore Archer/", "GandalfHardcore Archer %s sheet.png", ["black", "red", "blue", "green", "purple", "yellow"]),
+    Foe("archer", "Archer", colors("GandalfHardcore Archer/", "GandalfHardcore Archer %s sheet.png", ["black", "red", "blue", "green", "purple", "yellow"]),
         dict(idle=T("Idle"), walk=T("Run"), attack=T("fire"), hurt=T("Getting hit"), death=T("Death")),
         mode="tagrows", cols=11, ase="GandalfHardcore Archer.ase", human=True, flip=True),
     Foe("wizard", "Magicien", colors("GandalfHardcore Wizard/", "%s Wizard sheet.png", ["Black", "Red", "Blue", "Green", "Purple", "White"]),
@@ -174,7 +216,7 @@ FOES = [
         dict(idle=FL(0, 8), walk=FL(16, 23), attack=FL(35, 41), death=FL(50, 58)), mode="flat", fine=2, flip=True, human=True),
     Foe("krampus", "Krampus", [("", HE + "Krampus.png")], dict(idle=R(0), walk=INV("bob"), attack=INV("lunge"), death=INV("dissolve"))),
     # -- Enfers
-    Foe("imp", "Diablotin", [("", HE + "Imp.png")], dict(idle=R(3), walk=SAME, attack=INV("lunge"), death=R(4))),
+    Foe("imp", "Lutin", [("", HE + "Imp.png")], dict(idle=R(3), walk=SAME, attack=INV("lunge"), death=R(4))),
     Foe("burning", "Damné en feu", [("", HE + "Burning Damned.png"), ("bleu", HE + "Burning Damned blue.png")],
         dict(idle=R(0), walk=R(1), attack=R(2), death=R(3))),
     Foe("twisted", "Damné tordu", [("", HE + "Twisted Damned.png")], dict(idle=R(0), walk=R(1), attack=R(2), death=R(3))),
@@ -187,6 +229,30 @@ FOES = [
                                                                         death=INV("dissolve")), fine=2),
     Foe("mother", "Mère des succubes", [("", "GandalfHardcore Bonus Succubus Mother/GandalfHardcore Succubus Mother.png")],
         dict(idle=RR(*range(10)), walk=SAME, attack=INV("lunge"), death=INV("dissolve"))),
+    # -- Boss de l'ancienne version (pack Legacy) : ("px", fichier de la bibliothèque, dessin) ; ("png", dossier) pour
+    # le crâne dans ses flammes, que le jeu n'avait pas. Ce qui manque est inventé comme pour les autres.
+    Foe("toad", "Crapaud mutant", [], dict(idle=PX("aventure_heros_et_monstres", "toad"), walk=PX("monstres_animes", "toad_walk"),
+                                          attack=PX("monstres_animes", "toad_attack"), death=INV("dissolve")), mode="legacy", flip=True),
+    Foe("ogre", "Ogre", [], dict(idle=PX("aventure_heros_et_monstres", "ogre"), walk=PX("monstres_animes", "ogre_walk"),
+                                attack=PX("monstres_animes", "ogre_attack"), death=INV("dissolve")), mode="legacy"),
+    Foe("fireskull", "Crâne de feu", [], dict(idle=("png", "Gothicvania/Characters/Fire-Skull-Files/Sprites/Fire"), walk=SAME,
+                                             attack=INV("lunge"), death=INV("dissolve")), mode="legacy"),
+    Foe("necro", "Nécromancien", [], dict(idle=PX("monstres_animes", "necro"), walk=PX("monstres_animes", "necro_walk"),
+                                         attack=PX("monstres_animes", "necro_attack"), attack2=PX("monstres_animes", "necro_attack2"),
+                                         hurt=PX("monstres_animes", "necro_hurt"), death=PX("monstres_animes", "necro_death")),
+        mode="legacy", flip=True),
+    Foe("bigmummy", "Momie géante", [], dict(idle=PX("aventure_heros_et_monstres", "mummy"), walk=PX("monstres_animes", "mummy_walk"),
+                                            attack=PX("monstres_animes", "mummy_attack"), death=INV("dissolve")), mode="legacy"),
+    Foe("bluedragon", "Dragon bleu", [], dict(idle=PX("legacy_mignons", "sunny_dragon"), walk=INV("bob"), attack=INV("lunge"),
+                                             death=INV("dissolve")), mode="legacy", fine=2),
+    Foe("nightmare", "Cauchemar", [], dict(idle=PX("aventure_heros_et_monstres", "nightmare"), walk=PX("monstres_animes", "nightmare_walk"),
+                                          attack=PX("monstres_animes", "nightmare_attack"), death=INV("dissolve")), mode="legacy"),
+    Foe("demon", "Démon", [], dict(idle=PX("legacy_gothique", "demon_idle"), walk=INV("bob"),
+                                  attack=PX("legacy_gothique", "demon_demonattackbreath"), attack2=PX("legacy_gothique", "demon_demonattack"),
+                                  death=INV("dissolve")), mode="legacy", fine=2),
+    Foe("dragon", "Dragon", [], dict(idle=PX("aventure_heros_et_monstres", "dragon"), walk=PX("monstres_animes", "dragon_walk"),
+                                    attack=PX("monstres_animes", "dragon_attack"), attack2=PX("monstres_animes", "dragon_attack2"),
+                                    death=INV("dissolve")), mode="legacy"),
 ]
 BY_KEY = {f.key: f for f in FOES}
 
@@ -202,8 +268,9 @@ BIOMES = [
     ("Enfers", ["imp", "burning", "twisted", "demoneye", "olddemon", "wingsuccubus"], ["devil", "mother"], ""),
 ]
 
-ORDER = ["idle", "walk", "attack", "hurt", "death"]
-LABEL = dict(idle="repos", walk="marche", attack="attaque", hurt="touché", death="mort")
+# « stand » : un repos debout qui ne sert qu'à poser les pieds (la succube en vol flotte au-dessus) ; pas écrit.
+ORDER = ["stand", "idle", "walk", "attack", "attack2", "hurt", "death"]
+LABEL = dict(stand="debout (repère)", idle="repos", walk="marche", attack="attaque", attack2="2e attaque", hurt="touché", death="mort")
 
 
 # ---- lecture des planches ------------------------------------------------------------------------------------------
@@ -558,41 +625,130 @@ def load_pieces(foe):
     return out, set()
 
 
+_LIB = {}
+
+
+def lib(name):
+    """Un fichier de personnages de la bibliothèque du jeu : {dessin: (images, ax, ay)}."""
+    if name not in _LIB:
+        text = open(os.path.join(REPO, "app/src/main/assets/pixel/personnages", name + ".txt"), encoding="utf-8").read()
+        heads = {m.group(1): (int(m.group(2)), int(m.group(3)))
+                 for m in re.finditer(r"^@(\S+) \d+ \d+ \d+ (-?\d+) (-?\d+)", text, re.M)}
+        _LIB[name] = {k: (v, *heads[k]) for k, v in pxpack.parse(text)}
+    return _LIB[name]
+
+
+def flipped(frames):
+    return [f.transpose(Image.FLIP_LEFT_RIGHT) for f in frames]
+
+
+def invent(anims, foe, sheet=None):
+    """Les animations « same » et « inv » de [foe], faites d'après les autres (déjà tournées vers la gauche : l'élan
+    va vers le héros) ; rend celles qui sont inventées."""
+    invented = set()
+    for a in ORDER:
+        spec = foe.anims.get(a)
+        if spec is None:
+            continue
+        if spec[0] == "same":
+            anims[a] = anims[spec[1]]
+        elif spec[0] == "inv":
+            src = anims[spec[2]] if isinstance(spec[2], str) else sheet.take(spec[2])
+            if not isinstance(spec[2], str) and foe.flip:
+                src = flipped(src)
+            kind = spec[1]
+            anims[a] = lunge(src) if kind == "lunge" else hop(src) if kind == "hop" else bob(src) if kind == "bob" \
+                else dissolve(anims["idle"], foe.key)
+            invented.add(a)
+    return invented
+
+
+def load_legacy(foe):
+    """Un boss de l'ancienne version : ses dessins de la bibliothèque (ou les images du pack Legacy), posés dans un
+    même cadre, leurs points des pieds confondus ; ce qui manque est inventé."""
+    raw = {}
+    for a in ORDER:
+        spec = foe.anims.get(a)
+        if spec is None or spec[0] in ("same", "inv"):
+            continue
+        if spec[0] == "px":
+            raw[a] = lib(spec[1])[spec[2]]
+        else:
+            files = sorted(os.listdir(os.path.join(LEGACY, spec[1])), key=lambda n: int(re.sub(r"\D", "", n) or 0))
+            fs = [Image.open(os.path.join(LEGACY, spec[1], n)).convert("RGBA") for n in files if n.lower().endswith(".png")]
+            b = box_of(fs)
+            raw[a] = (fs, (b[0] + b[2]) // 2, b[3])
+    ext = [0, 0, 0, 0]
+    for fs, ax, ay in raw.values():
+        w, h = fs[0].size
+        ext = [max(ext[0], ax), max(ext[1], ay), max(ext[2], w - ax), max(ext[3], h - ay)]
+    W, H = ext[0] + ext[2] + 2 * PAD, ext[1] + ext[3] + 2 * PAD
+    anims = {}
+    for a, (fs, ax, ay) in raw.items():
+        seq = []
+        for f in fs:
+            c = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+            c.alpha_composite(f.convert("RGBA"), (PAD + ext[0] - ax, PAD + ext[1] - ay))
+            seq.append(c)
+        anims[a] = flipped(seq) if foe.flip else seq
+    invented = invent(anims, foe)
+    return [("", {a: anims[a] for a in ORDER if a in anims})], invented
+
+
 def load(pack, foe):
     """Les variantes du pack de [foe] : [(nom, {animation: images})], et quelles animations sont inventées."""
     if foe.mode == "pieces":
         return load_pieces(foe)
+    if foe.mode == "legacy":
+        return load_legacy(foe)
     out, main = [], None
     invented = set()
-    for label, rel in foe.files:
+    for n, (label, rel) in enumerate(foe.files):
         sheet = Sheet(pack, foe, rel, main)
         main = main or sheet
         anims = {}
         for a in ORDER:
             spec = foe.anims.get(a)
-            if spec is None:
+            if spec is None or spec[0] in ("same", "inv"):
                 continue
-            if spec[0] == "same":
-                anims[a] = anims[spec[1]]
-            elif spec[0] == "inv":
-                src = anims[spec[2]] if isinstance(spec[2], str) else sheet.take(spec[2])
-                kind = spec[1]
-                anims[a] = lunge(src) if kind == "lunge" else hop(src) if kind == "hop" else bob(src) if kind == "bob" \
-                    else dissolve(anims["idle"], foe.key)
-                invented.add(a)
+            if spec[0] == "other":
+                # Une animation d'une autre planche de même grille (le second coup du chevalier lourd) : seulement
+                # pour la première couleur, les autres la repeignent par correspondance.
+                if n == 0:
+                    anims[a] = Sheet(pack, Foe("x", "x", [], {}), spec[1], main).take(spec[2])
             else:
                 anims[a] = sheet.take(spec)
         if foe.flip:
-            anims = {a: [f.transpose(Image.FLIP_LEFT_RIGHT) for f in fs] for a, fs in anims.items()}
-        out.append((label, anims))
+            anims = {a: flipped(fs) for a, fs in anims.items()}
+        invented |= invent(anims, foe, sheet)
+        out.append((label, {a: anims[a] for a in ORDER if a in anims}))
     return out, invented
 
 
+def same_shape(base, other):
+    """Une variante n'est qu'une autre couleur si ses images couvrent les mêmes pixels (pas un habit en plus)."""
+    diff = total = 0
+    for a, fs in base.items():
+        for f, g in zip(fs, other.get(a, [])):
+            fa, ga = f.getchannel("A").point(lambda v: 255 if v > 8 else 0), g.getchannel("A").point(lambda v: 255 if v > 8 else 0)
+            total += sum(1 for v in fa.getdata() if v)
+            diff += sum(1 for p, q in zip(fa.getdata(), ga.getdata()) if p != q)
+    return total > 0 and diff <= total * .02
+
+
+# Ceux dont les couleurs se complètent de rampes PxRamps (sa demande : « sauf le slime, il se colorie bien »).
+RAMPED = {"slime"}
+
+
 def variants(pack, foe, total=6):
-    """Les variantes du pack (trois au plus), puis des habillages PxRamps jusqu'à [total]."""
+    """Les couleurs du pack (celles qui ne changent que la couleur, [total] au plus) ; le slime se complète
+    d'habillages PxRamps (trois couleurs du pack, puis trois rampes)."""
     own, invented = load(pack, foe)
-    if foe.mode == "pieces":
+    if foe.mode in ("pieces", "legacy"):
         return own, invented
+    if foe.key not in RAMPED:
+        base = own[0][1]
+        return ([own[0]] + [v for v in own[1:] if same_shape(base, v[1])])[:total], invented
     own = own[:3]
     base = own[0][1]
     frames = [f for fs in base.values() for f in fs]
@@ -722,7 +878,107 @@ def biome_sheet(title, foes, bosses, note, loaded, path):
     print("planche ouverte ailleurs, écrite sous", alt)
 
 
+# ---- écriture pour le jeu ------------------------------------------------------------------------------------------
+# Les ennemis déjà dans le jeu (style « Nouveaux dessins »), monde par monde : la Prairie d'abord (pilote).
+# Les six mondes (sa répartition du 22/11 au soir), dans l'ordre des places de RpgArt.GH_FOES : quatre ordinaires,
+# deux boss, deux ordinaires. Les zombies et les succubes à deux allures alternent d'un combat à l'autre.
+GAME = ["slime", "rat", "plant", "mushroom", "goblin", "brigand", "toad",
+        "lamia", "bat", "orc", "pumpkin", "plague", "mosquito", "spider", "ogre",
+        "skeleton", "eye", "bloated", "flies", "zombie1", "zombie2", "zombie3", "zombie4", "head", "fireskull", "necro",
+        "mummy", "scarab", "mimic", "mine", "wingsuccubus", "burnskull", "bigmummy", "bluedragon",
+        "knight", "samurai", "heavy", "human", "human_bare", "pale", "pale_fly", "mounted", "nightmare",
+        "damnee", "imp", "burning", "demoneye", "twisted", "succubus", "succubus_fly", "demon", "dragon"]
+GAME_FILE = "personnages/gandalf_ennemis"
+# Ceux qui gardent leurs couleurs à tous les étages (sa demande du 22/11 : « les couleurs sont pas très jolies, garde
+# juste celle de base sur les ennemis, sauf le slime ») : pas d'habillages dans RpgFoeTables. Les autres changent
+# avec les couleurs du pack seulement (« toutes ses couleurs » pour le gobelin et le squelette).
+PLAIN = {"rat", "plant", "mushroom", "brigand", "plague"}
+TABLES = os.path.join(REPO, "app/src/main/java/com/Atom2Universe/app/crypto/rpg/ui/RpgFoeTables.kt")
+
+
+def correspondence(base, other):
+    """Couleur pour couleur : ce que devient chaque couleur du dessin de base dans une autre variante (même dessin)."""
+    count = {}
+    for a, fs in base.items():
+        for f, g in zip(fs, other.get(a, [])):
+            for p, q in zip(f.getdata(), g.getdata()):
+                if p[3] > 8 and q[3] > 8:
+                    d = count.setdefault(p[:3], {})
+                    d[q[:3]] = d.get(q[:3], 0) + 1
+    return {c: max(d, key=d.get) for c, d in count.items()}
+
+
+def export(pack):
+    """`assets/pixel/personnages/gandalf_ennemis.txt` (dessins `ge_<clé>_<animation>`, un cadre et un point des pieds
+    communs à toutes les animations d'un ennemi) et `RpgFoeTables.kt` (l'image où porte son coup, s'il a un « touché »,
+    ses cinq habillages en palettes)."""
+    parts, hits, hits2, hurt, palettes = [], {}, {}, [], {}
+    for k in GAME:
+        foe = BY_KEY[k]
+        vs, _inv = variants(pack, foe)
+        base = vs[0][1]
+        box = box_of([f for fs in base.values() for f in fs])
+        # Les pieds : sous son repos, ou sous son repos debout s'il vole (il flotte alors au-dessus du chemin).
+        feet = box_of(base.get("stand") or base["idle"])
+        rest = box_of(base["idle"])
+        ax, ay = (feet[0] + feet[2]) // 2 - box[0], feet[3] - box[1]
+        drawn = []
+        for a, fs in base.items():
+            if a == "stand":
+                continue
+            text = pxpack.encode("ge_%s_%s" % (k, a), [f.crop(box) for f in fs], ax, ay)
+            head, body = text.split("\n", 1)
+            fields = head.split()
+            fields[6], fields[7] = str(rest[2] - rest[0]), str(rest[3] - rest[1])  # sa taille au repos
+            drawn.append(" ".join(fields) + "\n" + body)
+        parts += drawn
+
+        def reach(att):
+            return min(range(len(att)), key=lambda i: (solid(att[i]) or (10 ** 6, 0, 0, 0))[0])  # le plus en avant
+        hits[k] = reach(base["attack"])
+        if "attack2" in base:
+            hits2[k] = reach(base["attack2"])
+        if "hurt" in base:
+            hurt.append(k)
+        palette = sorted({c[:3] for t in drawn for _n, fr in pxpack.parse(t) for f in fr for c in f.getdata() if c[3] > 0})
+        rows = [palette]
+        for _name, anims in ([] if k in PLAIN else vs[1:6]):
+            m = correspondence(base, anims)
+            rows.append([m.get(c) or m[min(m, key=lambda q: sum((q[j] - c[j]) ** 2 for j in range(3)))] for c in palette])
+        palettes[k] = [" ".join("%02x%02x%02x" % c for c in row) for row in rows]
+        print("%-10s %s coup à l'image %d, %d couleurs" % (k, {a: len(fs) for a, fs in base.items()}, hits[k], len(palette)), flush=True)
+    kb = pxpack.write(GAME_FILE, ["Les ennemis du pack GandalfHardcore (style « Nouveaux dessins » de l'Aventure).",
+                                  "Fait par tools/pixel/convertir_gandalf_ennemis.py --jeu : ne pas modifier à la main.",
+                                  "ge_<ennemi>_<idle|walk|attack|attack2|hurt|death>, regardent à gauche."], parts)
+    lines = ["package com.Atom2Universe.app.crypto.rpg.ui", "",
+             "/** Fait par tools/pixel/convertir_gandalf_ennemis.py --jeu : ne pas modifier à la main. */",
+             "internal object RpgFoeTables {",
+             "    /** L'image de son coup où il porte (celle où il va le plus loin vers le héros). */",
+             "    val HITS = mapOf(" + ", ".join('"%s" to %d' % (k, hits[k]) for k in GAME) + ")",
+             "    /** Ceux qui ont un second coup (`ge_<ennemi>_attack2`) : l'image où il porte. */",
+             "    val HITS2 = mapOf(" + ", ".join('"%s" to %d' % (k, hits2[k]) for k in GAME if k in hits2) + ")",
+             "    /** Ceux qui ont une animation « touché » (`ge_<ennemi>_hurt`). */",
+             "    val HURT = setOf(" + ", ".join('"%s"' % k for k in hurt) + ")",
+             "    /**",
+             "     * Ses habillages, un par palier de dix étages : la palette de ses dessins, puis la même repeinte (variantes du",
+             "     * pack, puis rampes de PxRamps) pour les paliers 1 à 5. Le palier 0 garde les couleurs du dessin ; sans habillage",
+             "     * (la palette seule), il les garde à tous les étages.",
+             "     */",
+             "    val COLORS = mapOf("]
+    for k in GAME:
+        lines.append('        "%s" to arrayOf(' % k)
+        lines += ['            "%s",' % row for row in palettes[k]]
+        lines.append("        ),")
+    lines += ["    )", "}", ""]
+    with open(TABLES, "w", encoding="utf-8", newline="\n") as f:
+        f.write("\n".join(lines))
+    print("%s.txt : %d Ko" % (GAME_FILE, kb))
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "--jeu":
+        export(sys.argv[2])
+        sys.exit(0)
     pack, out = sys.argv[1], sys.argv[2]
     keys = sys.argv[3:] or [f.key for f in FOES]
     os.makedirs(os.path.join(out, "gifs"), exist_ok=True)

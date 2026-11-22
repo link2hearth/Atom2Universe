@@ -1,7 +1,9 @@
 package com.Atom2Universe.app.crypto.rpg
 
+import com.Atom2Universe.app.crypto.rpg.engine.RpgFoe
 import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRarity
+import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
 import com.Atom2Universe.app.crypto.rpg.engine.RpgState
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
@@ -19,7 +21,7 @@ class RpgPiecesTest {
 
     private fun read(names: List<String>) = names.joinToString("\n\n") { File("src/main/assets/pixel/$it.txt").readText() }
 
-    private fun art() = RpgArt(read(RpgArt.SHEETS), read(RpgArt.PACKS), piecesSource = read(listOf(RpgArt.PIECES_PACK)))
+    private fun art() = RpgArt(read(RpgArt.SHEETS), read(RpgArt.PACKS), piecesSource = read(RpgArt.NEW_PACKS))
 
     private fun item(id: Long, slot: RpgSlot, world: Int) =
         RpgItem(id, slot, RpgRarity.ALL[(id % RpgRarity.ALL.size).toInt()], 1, 0, IntArray(0), DoubleArray(0), world = world)
@@ -50,5 +52,44 @@ class RpgPiecesTest {
                 assertTrue(look.slashOf(0) !== look.slashOf(1) && look.slashOf(1) !== look.slashOf(2) && look.slashOf(3) === look.slashOf(0))
             }
         }
+    }
+
+    @Test
+    fun `les six mondes ont leurs huit monstres du pack`() {
+        val art = art()
+        for (w in RpgWorld.ALL.indices) {
+            val seen = HashSet<Int>()
+            for (foe in RpgFoe.COMMON + RpgFoe.KING) for (floor in intArrayOf(1, 51)) for (pick in 0..3) {
+                val look = art.foe(w, foe, floor, pick = pick)
+                val acts = look.acts!!
+                assertTrue("monde $w, $foe", look.anim.restH > 8 && acts.walk.frames.isNotEmpty() && acts.attacks[0].frames.isNotEmpty() && acts.deaths[0].frames.isNotEmpty())
+                assertTrue(acts.hits.all { it in 0f..1f })
+                // Il tient dans la bande (76 pixels), une fois ramené à ses pixels de bande.
+                assertTrue("monde $w, $foe trop grand : ${look.restH}", look.restH + look.lift <= 80)
+                seen += look.anim.frames[0].px.contentHashCode()
+                // Le bestiaire et la carte : son repos seul, sans tout décoder.
+                assertTrue(art.foe(w, foe, floor, rest = true).anim.frames.isNotEmpty())
+                assertTrue(art.foe(w, foe, floor, small = true).anim.restH <= 80)
+            }
+            // Huit places, huit dessins différents (plus les zombies et les succubes qui en ont plusieurs).
+            assertTrue("monde $w : ${seen.size}", seen.size >= 8)
+        }
+        // Les zombies alternent d'un combat à l'autre.
+        val zombies = (0..3).map { art.foe(2, RpgFoe.COMMON[4], 1, pick = it).anim.frames[0].px.contentHashCode() }.toSet()
+        assertEquals(4, zombies.size)
+        // La guerrière passe sur la couche fine, une fois et demie plus grande qu'avant.
+        val old = RpgArt(read(RpgArt.SHEETS), read(RpgArt.PACKS))
+        val big = art.foe(0, RpgFoe.KING, 1)
+        assertEquals(2, big.fine)
+        assertEquals(old.foe(0, RpgFoe.KING, 1).restH * 3 / 2, big.restH)
+        // Dans le style actuel, les deux nouveaux ordinaires sont les deux premiers, plus sombres ; tous les mondes en ont.
+        for (w in RpgWorld.ALL.indices) for (foe in RpgFoe.COMMON) assertTrue(old.foe(w, foe, 1).anim.frames.isNotEmpty())
+        // Le bestiaire : huit noms par monde.
+        assertEquals(6, art.ghBeast(RpgRules.EXTRA))
+        assertEquals(7, art.ghBeast(RpgRules.EXTRA + 1))
+        assertEquals(4, art.ghBeast(4))
+        assertEquals(8, art.ghBeast(RpgRules.WORLD_BEASTS))
+        assertEquals(5 * 8 + 7, art.ghBeast(RpgRules.EXTRA + 11))
+        assertEquals(-1, old.ghBeast(0))
     }
 }

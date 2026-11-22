@@ -241,12 +241,18 @@ object RpgRules {
 
     // ── Bestiaire ─────────────────────────────────────────────────────────────────────────────
 
-    /** Chaque monde a six monstres : ses quatre ordinaires, le boss de ses étages 1 à 50 et celui des suivants. */
+    /**
+     * Le bestiaire range d'abord six monstres par monde : ses quatre premiers ordinaires, le boss de ses étages 1 à 50
+     * et celui des suivants ; puis les zombies, leur chef, le mimic ; enfin ([EXTRA]) les deux autres ordinaires de
+     * chaque monde ([RpgFoe.BRAWLER], [RpgFoe.SKIRMISHER]), venus après : les rangs déjà comptés ne bougent pas.
+     */
     const val WORLD_BEASTS = 6
     /** Le rang du mimic dans le bestiaire : après les monstres des mondes, les zombies et leur chef. */
     val MIMIC = RpgWorld.ALL.size * WORLD_BEASTS + ZOMBIE_KINDS + 1
+    /** Le rang du cinquième ordinaire du premier monde ; chaque monde en a deux à la suite. */
+    val EXTRA = MIMIC + 1
     /** Tous les monstres du bestiaire. */
-    val BEASTS = MIMIC + 1
+    val BEASTS = EXTRA + RpgWorld.ALL.size * 2
     /**
      * Les paliers d'un monstre : [BEAST_GOAL] fois battu, puis dix fois plus à chaque palier, sans fin ([BEAST_BOSS_GOAL]
      * pour un boss ou le mimic, qu'on croise bien moins). Chaque palier donne [BEAST_STEP] pour cent de dégâts contre lui.
@@ -259,11 +265,16 @@ object RpgRules {
     fun beast(world: Int, floor: Int, wave: Int, zombie: Boolean): Int {
         val boss = wave >= WAVES
         if (zombie) return RpgWorld.ALL.size * WORLD_BEASTS + if (boss) ZOMBIE_KINDS else zombieKind(floor, wave)
-        return world * WORLD_BEASTS + if (!boss) foeAt(floor, wave).ordinal else if (floor > RpgWorld.GATE / 2) 5 else 4
+        if (boss) return world * WORLD_BEASTS + if (floor > RpgWorld.GATE / 2) 5 else 4
+        val c = foeAt(floor, wave).common
+        return if (c < 4) world * WORLD_BEASTS + c else EXTRA + world * 2 + c - 4
     }
 
-    fun beastBoss(beast: Int): Boolean =
-        if (beast >= RpgWorld.ALL.size * WORLD_BEASTS) beast >= MIMIC - 1 else beast % WORLD_BEASTS >= 4
+    fun beastBoss(beast: Int): Boolean = when {
+        beast >= EXTRA -> false
+        beast >= RpgWorld.ALL.size * WORLD_BEASTS -> beast >= MIMIC - 1
+        else -> beast % WORLD_BEASTS >= 4
+    }
 
     /** Combien de fois il faut l'avoir battu pour le palier [tier] (0 : le premier). */
     fun beastGoal(beast: Int, tier: Int): Long {
@@ -410,7 +421,8 @@ object RpgRules {
 
     private val RARITY_WEIGHT = doubleArrayOf(600.0, 280.0, 90.0, 25.0, 4.5, 0.0)
     private val BOSS_WEIGHT = doubleArrayOf(300.0, 300.0, 200.0, 80.0, 18.0, 3.0)
-    private val PATTERN = intArrayOf(0, 0, 1, 0, 3, 2, 1, 3, 2)
+    /** Les rôles des neuf premières vagues ([RpgFoe.COMMON]) ; 4 et 5 ont les chiffres de 0 et 1 (six monstres, même équilibre). */
+    private val PATTERN = intArrayOf(0, 4, 1, 0, 3, 2, 5, 3, 2)
 
     fun itemBase(slot: RpgSlot, level: Int): Double = slot.base * ITEM_GROWTH.pow(level - 1)
 

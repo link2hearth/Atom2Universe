@@ -871,7 +871,7 @@ class RpgEngineTest {
         val seen = HashSet<Int>()
         for (w in RpgWorld.ALL.indices) for (f in intArrayOf(1, 2, 3, 4, 5, 60)) for (wave in 1..RpgRules.WAVES) seen += RpgRules.beast(w, f, wave, false)
         for (f in 1..20) for (wave in 1..RpgRules.WAVES) seen += RpgRules.beast(0, f, wave, true)
-        assertEquals(RpgRules.MIMIC, seen.size)
+        assertEquals(RpgRules.BEASTS - 1, seen.size)  // tous, sauf le mimic
         // Deux paliers : 4 % de dégâts en plus, donc autant de vie en moins à abattre.
         val fresh = RpgEngine(RpgState())
         fresh.state.slain[snake] = 1_000

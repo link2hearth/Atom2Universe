@@ -21,7 +21,7 @@ object RpgCodec {
         line("bossKills", s.bossKills); line("bestRarity", s.bestRarity)
         line("feats", s.feats.joinToString(","))
         line("kills", s.kills); line("nextId", s.nextId); line("bagSeen", s.bagSeen); line("rng", s.rng); line("lastSeen", s.lastSeen)
-        line("lead", s.lead); line("heroSkin", s.heroSkin); line("helmShown", s.helmShown.joinToString(",") { if (it) "1" else "0" })
+        line("lead", s.lead); line("heroSkin", s.heroSkin); line("helmShown", s.helmShown.joinToString(",") { if (it) "1" else "0" }); line("lantern", if (s.lantern) 1 else 0)
         line("slain", s.slain.joinToString(",")); line("auraSlain", s.auraSlain.joinToString(","))
         line("found", s.found.joinToString(",") { w -> w.joinToString(",") { it.joinToString(",") } })
         line("spots", s.spotSet.indices.joinToString(",") { if (s.spotSet[it]) "${s.spotBack[it]}:${s.spotUp[it]}" else "" })
@@ -85,6 +85,7 @@ object RpgCodec {
                 "lead" -> s.lead = v.toInt().coerceIn(0, 1)
                 "heroSkin" -> s.heroSkin = v.toInt().coerceIn(0, 1)
                 "helmShown" -> v.split(',').forEachIndexed { i, x -> if (i < s.helmShown.size) s.helmShown[i] = x != "0" }
+                "lantern" -> s.lantern = v != "0"
                 "heroShift" -> s.heroShift = v.toInt()
                 "chestEpic" -> ints(v, s.chestEpic, 0, RpgRules.CHEST_EPIC); "chestLegend" -> ints(v, s.chestLegend, 0, RpgRules.CHEST_LEGEND)
                 "chests" -> s.chests = v.toLong().coerceAtLeast(0L)

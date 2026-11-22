@@ -75,6 +75,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** La tenue de la guerrière (boss de la Prairie) : elle en change à chaque combat, quand elle arrive ([RpgArt.nextDress]). */
     private var dress = 0
     private var bossComing = false
+    /** Le tirage du monstre en cours, pour les places à plusieurs dessins ([RpgArt.GhCast.alts]). */
+    private var pick = 0
+    private var foeArriving = false
     /** Depuis combien de temps le monstre a reçu un coup critique : celui qui a une pose « touché » la joue. */
     private var foeHurt = 9f
 
@@ -90,7 +93,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private var floorBanner = 0f
     private var levelGlow = 0f
     private var hasBetter = false
-    private var auraLook = 0
     private var newWorld = false
     private var teamNews = false
     private var featNews = false
@@ -270,9 +272,20 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (x < SWITCH_W && y < SWITCH_H) { goldOnly = !goldOnly; return 0 }
         // Le coffre qui passe au bas de la bande : le toucher lance le combat contre le mimic.
         if (engine.chest >= 0f && y >= h - CHEST_TALL && x >= chestX() - CHEST_REACH && x <= chestX() + CHEST_REACH && engine.catchChest()) return 0
+        // La villageoise : la toucher allume ou range sa lanterne (le toucher compte aussi comme un coup de main).
+        if (art.lady && engine.state.allies[RpgArt.LADY] > 0) {
+            val a = rest(RpgArt.LADY); val lx = spotX[RpgArt.LADY]; val ly = spotY[RpgArt.LADY]
+            if (x >= lx - a.restW / 2f - REACH && x <= lx + a.restW / 2f + REACH && y >= ly - a.restH - REACH && y <= ly + REACH) {
+                engine.state.lantern = !engine.state.lantern
+                art.lanternLit = engine.state.lantern
+            }
+        }
         helpTap()
         return 0
     }
+
+    /** Vrai si la villageoise est là, lanterne allumée (pas dans le caveau du mimic). */
+    private fun ladyLit(): Boolean = art.lady && !engine.mimic && engine.state.lantern && engine.state.allies[RpgArt.LADY] > 0
 
     /** Un coup de main au combat (un toucher n'importe où sur la page). */
     fun helpTap() {
@@ -297,12 +310,14 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             val done = walkTotal() * walkShare((engine.phaseTime / engine.walkTime()).coerceIn(0f, 1f))
             scroll += done - walked; walked = done
         } else if (walked > 0f) { scroll += walkTotal() - walked; walked = 0f }
-        // L'allure de l'aura (quelle flamme, quoi devant) change d'un monstre à l'autre, pas pendant qu'il tombe.
-        if (engine.phase != RpgEngine.Phase.WIN) auraLook = (engine.state.kills % (RpgArt.AURA_FLAMES * 3)).toInt()
         // Un boss qui arrive : la guerrière change de tenue à chaque combat.
         val coming = engine.phase == RpgEngine.Phase.WALK && foeNow().boss && !engine.mimic
         if (coming && !bossComing) dress = RpgArt.nextDress(dress, Random.nextInt())
         bossComing = coming
+        // Chaque monstre qui arrive tire son dessin, pour les places qui en ont plusieurs (zombies, succube debout ou en vol).
+        val arriving = engine.phase == RpgEngine.Phase.WALK
+        if (arriving && !foeArriving) pick = Random.nextInt(1 shl 20)
+        foeArriving = arriving
         foeHurt += dt
         consume()
         for (f in fx) if (f.life > 0f) { f.life -= dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += f.gravity * dt }
@@ -388,7 +403,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 val x = spotX[ally] + 10f
                 val feet = spotY[ally].toFloat()
                 // La balle ou le sort part du compagnon, où qu'il soit posé ; les autres frappent au contact.
-                if (ally == RpgAlly.ARCHER.ordinal) fly(art.anim("fx_orb").frames[0], x + 8f, feet - 23f, foeMid, foeHeart.toFloat(), .1f, 0f)
+                // Style « Nouveaux dessins » : chacun envoie ce que dit son dessin (éclat de lumière, sort, flèche) ou frappe au contact.
+                if (art.lady) art.allyShot(ally)?.let { fly(it, x + 8f, feet - 23f, foeMid, foeHeart.toFloat(), .1f, 0f) }
+                else if (ally == RpgAlly.ARCHER.ordinal) fly(art.anim("fx_orb").frames[0], x + 8f, feet - 23f, foeMid, foeHeart.toFloat(), .1f, 0f)
                 else if (ally == RpgAlly.MAGE.ordinal) fly(art.anim("fx_fireball").frames[0], x, feet - 19f, foeMid, foeHeart.toFloat(), .22f, 0f)
                 text(format.short(e.value[i]), foeMid + 6f + slot * 5, foeTop - 6f - slot * 6, if (ally == RpgAlly.MAGE.ordinal) PxPal.PINK else PxPal.LIME)
             }
@@ -451,7 +468,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (engine.phase == RpgEngine.Phase.WALK) RpgRules.foeAt(engine.state.floor, engine.state.wave) else engine.foe
 
     private fun foeLook(): RpgArt.FoeLook = engine.state.let {
-        if (engine.mimic) art.mimicLook else if (it.zombie) art.zombie(foeNow(), it.floor, it.wave) else art.foe(it.world, foeNow(), it.floor, dress)
+        if (engine.mimic) art.mimicLook else if (it.zombie) art.zombie(foeNow(), it.floor, it.wave) else art.foe(it.world, foeNow(), it.floor, dress, pick = pick)
     }
 
     /** Où en est le coffre qui traverse la bande, de droite à gauche : le milieu de ses pieds. */
@@ -538,12 +555,16 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun draw() {
         val s = screen
         val zombie = engine.state.zombie
+        // La villageoise et sa lanterne : allumée, elle éclaire large, et toute la troupe garde ses couleurs de plein jour.
+        art.lanternLit = engine.state.lantern
+        val lit = ladyLit()
+        if (lit) scenery.lamp(spotX[RpgArt.LADY] + LADY_LAMP_X, spotY[RpgArt.LADY] - LADY_LAMP_UP, LADY_LIGHT + ((time * 6f).toInt() and 1))
         // Le porte-lanterne éclaire autour de lui quand il fait sombre : sa lanterne est à mi-hauteur, devant lui.
-        if (!engine.mimic && engine.state.allies[LANTERN] > 0) scenery.lamp(allyX[LANTERN] + 6, ground - 20, 26 + ((time * 6f).toInt() and 1))
+        if (!engine.mimic && !art.lady && engine.state.allies[LANTERN] > 0) scenery.lamp(allyX[LANTERN] + 6, ground - 20, 26 + ((time * 6f).toInt() and 1))
         if (engine.mimic) RpgVault.draw(s, w, h, ground, time)
         else scenery.draw(s, engine.state.world, w, h, ground, scroll, time, engine.state.kills, if (zombie) RpgArt.GRAVEYARD else null)
         // La nuit, les personnages s'assombrissent avec le décor (un peu moins que lui) ; le jour, rien ne change.
-        val dim = if (engine.mimic) 0 else scenery.cast
+        val dim = if (engine.mimic || lit) 0 else scenery.cast
         val phase = engine.phase
         // Le monstre.
         val fl = foeLook()
@@ -595,24 +616,18 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             val pose = if (engine.mimic) mimicPose(phase) else if (acts != null) undeadPose(fl, acts, phase) else anim
             val sp = if ((engine.mimic || acts != null) && poseAt >= 0f) pose.once(poseAt)
                 else pose.at(time, if (acts != null) poseFps else fl.fps)
-            // Un monstre fin se pose sur sa couche, les autres sur la bande ; son aura, s'il en a une, juste derrière
-            // lui : une flamme qui l'enveloppe et le dépasse, à la couleur de ce qu'il laisse.
+            // Un monstre fin se pose sur sa couche, les autres sur la bande. Un monstre à aura garde ses couleurs : des
+            // étincelles passent devant lui, à la couleur de ce qu'il laisse (braise, bleu, vert, or).
             val k = if (fineFoe) fl.fine else 1
             val on = if (fineFoe) fine!! else s
             val cx = (x + fl.restW / 2) * k
             val kind = engine.aura
-            if (kind != 0) {
-                val shape = auraLook % RpgArt.AURA_FLAMES
-                art.aura(shape, kind, anim.restW, anim.restH).let { it.put(on, it.at(time, RpgArt.AURA_FPS[shape]), cx, (foot + 3) * k) }
-            }
             on.light = dim
             pose.put(on, sp, cx, foot * k, flash)
             on.light = 0
-            // Devant lui : des étincelles (toujours sous l'aura dorée) ou des arcs électriques, selon le monstre.
-            val over = if (kind == 0) -1 else if (kind == RpgAura.LOOT.ordinal) RpgArt.AURA_SPARKLE else when (auraLook / RpgArt.AURA_FLAMES) {
-                1 -> RpgArt.AURA_SPARKLE; 2 -> RpgArt.AURA_BOLT; else -> -1
+            if (kind != 0) art.auraSparkle(kind, anim.restW, anim.restH).let {
+                it.put(on, it.at(time, RpgArt.AURA_FPS[RpgArt.AURA_SPARKLE]), cx, foot * k - anim.restH / 2 + it.h / 2)
             }
-            if (over >= 0) art.aura(over, kind, anim.restW, anim.restH).let { it.put(on, it.at(time, RpgArt.AURA_FPS[over]), cx, foot * k - anim.restH / 2 + it.h / 2) }
             // Sa vie : sous ses pieds, sur le chemin, à la même hauteur que celle du héros.
             if (phase == RpgEngine.Phase.FIGHT || phase == RpgEngine.Phase.DOWN)
                 bar(s, x + 1, ground + BAR, fl.restW - 2, (engine.foeHp / engine.foeMaxHp).toFloat(), PxPal.RED)
@@ -680,7 +695,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 // Tenu au doigt, il ne joue pas son coup : il sauterait de côté sous le doigt.
                 if (phase == RpgEngine.Phase.FIGHT && since < ACT_TIME && i != held) {
                     anim = look.act; sp = anim.once(since / ACT_TIME)
-                    if (RpgAlly.ALL[i].melee) x += 4
+                    if (art.allyMelee(i)) x += 4
                 } else if (walking) { anim = look.run; sp = anim.at(time + i * .13f, 12f) }
                 else { anim = look.idle; sp = anim.at(time + i * .21f, if (anim.frames.size <= 2) BREATH else look.idleFps) }
                 if (grounded) s.shade(x - 7, y, 14, 2, PxPal.MAROON, 2)
@@ -1057,6 +1072,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val HURT_TIME = .4f
         /** Un zombie : la durée de son coup (au plus), la cadence de sa course, et tous les combien de secondes son repos peut changer. */
         private const val ATTACK_TIME = .85f
+        /**
+         * La lanterne de la villageoise : sa flamme par rapport à ses pieds (donnée par
+         * `tools/pixel/convertir_gandalf_compagnons.py`) et jusqu'où elle éclaire, bien plus loin que le feu de camp.
+         */
+        private const val LADY_LAMP_X = 7
+        private const val LADY_LAMP_UP = 13
+        private const val LADY_LIGHT = 150
         /** Le compagnon qui porte une lanterne (dessin `lantern`, le deuxième de RpgArt.ALLIES). */
         private val LANTERN = RpgAlly.MAGE.ordinal
         private const val RUN_FPS = 14f

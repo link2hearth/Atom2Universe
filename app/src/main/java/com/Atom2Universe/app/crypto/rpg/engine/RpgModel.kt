@@ -153,17 +153,24 @@ enum class RpgWorld(val stat: RpgStat, val step: Double) {
 }
 
 /**
- * Les cinq rôles des monstres d'un monde (chaque monde a les siens, voir les dessins) : équilibré, rapide,
- * costaud, fragile, et le boss. Vie, attaque et délai entre deux coups, relatifs à l'étage.
+ * Les rôles des monstres d'un monde (chaque monde a les siens, voir les dessins) : équilibré, rapide,
+ * costaud, fragile, le boss, puis deux de plus ([BRAWLER], [SKIRMISHER]) pour qu'un monde ait six monstres
+ * ordinaires : ils ont les chiffres de [SLIME] et de [WASP] et prennent leur place une fois sur trois dans les vagues
+ * (RpgRules.PATTERN), si bien que rien ne change à l'équilibre. Vie, attaque et délai entre deux coups, relatifs à l'étage.
  */
 enum class RpgFoe(val hp: Double, val atk: Double, val interval: Float, val boss: Boolean = false) {
     SLIME(1.0, 1.0, 1.5f),
     WASP(0.6, 1.25, 1.0f),
     BOAR(1.5, 1.2, 1.7f),
     SHROOM(1.25, 0.8, 1.6f),
-    KING(7.0, 1.7, 1.8f, boss = true);
+    KING(7.0, 1.7, 1.8f, boss = true),
+    BRAWLER(1.0, 1.0, 1.5f),
+    SKIRMISHER(0.6, 1.25, 1.0f);
 
-    companion object { val COMMON = arrayOf(SLIME, WASP, BOAR, SHROOM) }
+    /** Son rang parmi les monstres ordinaires ([COMMON]), -1 pour le boss. */
+    val common: Int get() = COMMON.indexOf(this)
+
+    companion object { val COMMON = arrayOf(SLIME, WASP, BOAR, SHROOM, BRAWLER, SKIRMISHER) }
 }
 
 /**
@@ -508,6 +515,8 @@ class RpgState {
     var heroSkin = 0
     /** Pour lui (0) et elle (1) : le casque porté se voit sur la tête (style « Nouveaux dessins »), sinon ses cheveux. */
     val helmShown = booleanArrayOf(true, true)
+    /** La lanterne de la villageoise (style « Nouveaux dessins ») : allumée ou rangée. Un toucher sur elle, dans la bande, la bascule. */
+    var lantern = true
     val bag = ArrayList<RpgItem>()
     /** Rareté jusqu'à laquelle le butin est démonté tout seul ; -1 : jamais. */
     var autoDismantle = -1
