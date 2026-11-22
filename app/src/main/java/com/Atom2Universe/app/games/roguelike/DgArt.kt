@@ -20,14 +20,14 @@ import kotlin.math.sin
 /**
  * Toutes les images du Donjon depuis la refonte du 19/11/2026 : même moteur que Space Fight et
  * Survivor ([PxScreen], [PxSheet], [PxPal]). Les planches sont écrites en texte dans
- * `assets/dungeon/` ; le bestiaire est animé en code ([DgFoesA], [DgFoesB]) avec le kit de Survivor.
+ * `assets/pixel/` (fichiers `donjon_…`) ; le bestiaire est animé en code ([DgFoesA], [DgFoesB]) avec le kit de Survivor.
  *
  * Trois échelles : 1 sur la carte, 2 en combat, 3 pour un chef. L'agrandissement se fait sur le
  * dessin en lettres, avant le liseré et l'ombrage, qui restent donc en pixels fins.
  */
 internal class DgArt(read: (String) -> String) {
-    val font = PxFont(read(PxFont.ASSET) + "\n" + read("dungeon/font.txt"))
-    val sheet = PxSheet(SHEETS.joinToString("\n\n") { read("dungeon/$it") })
+    val font = PxFont(read(PxFont.ASSET) + "\n" + read("pixel/polices/donjon.txt"))
+    val sheet = PxSheet(SHEETS.joinToString("\n\n") { read("pixel/$it") })
 
     private val looks: Map<String, SvLook> = (DgFoesA.looks + DgFoesB.looks).associateBy { it.id }
     private val bodies = HashMap<String, SvBody>()
@@ -249,7 +249,7 @@ internal class DgArt(read: (String) -> String) {
     }
 
     companion object {
-        private val SHEETS = listOf("hero.txt", "foes_a.txt", "foes_b.txt", "props.txt", "scenery.txt", "ui.txt", "scenes_a.txt", "scenes_b.txt", "scenes_c.txt", "scenes_d.txt", "scenery_big.txt")
+        private val SHEETS = listOf("personnages/donjon_heros.txt", "personnages/donjon_ennemis_a.txt", "personnages/donjon_ennemis_b.txt", "objets/donjon_objets.txt", "decors/donjon_decor.txt", "interface/donjon_interface.txt", "decors/donjon_scenes_a.txt", "decors/donjon_scenes_b.txt", "decors/donjon_scenes_c.txt", "decors/donjon_scenes_d.txt", "decors/donjon_decor_grand.txt")
         private val SLOTS = EquipSlot.entries
         /** Distance du centre d'une arme à sa poignée, le long de la lame. */
         private const val GRIP = 6.5f

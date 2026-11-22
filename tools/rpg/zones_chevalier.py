@@ -2,7 +2,7 @@
 
     python -I tools/rpg/zones_chevalier.py [planche_de_controle.png]
 
-Lit app/src/main/assets/rpg/pack_sprites.txt et écrit app/src/main/assets/rpg/pack_zones.txt : pour chacune des
+Lit app/src/main/assets/pixel/personnages/aventure_heros_et_monstres.txt et écrit app/src/main/assets/pixel/personnages/aventure_chevalier_zones.txt : pour chacune des
 quatre animations du chevalier, un dessin `<animation>_zones` de la même taille, où `a` marque un pixel de gant et
 `b` un pixel de botte (format de games/pixel/PxPack.kt). RpgArt s'en sert pour teindre gants et bottes à la couleur
 des pièces portées, sans toucher à la cape, à l'épée ni à la ceinture, qui ont les mêmes couleurs dans le dessin.
@@ -17,7 +17,7 @@ import os
 import sys
 
 RACINE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ASSETS = os.path.join(RACINE, "app", "src", "main", "assets", "rpg")
+ASSETS = os.path.join(RACINE, "app", "src", "main", "assets", "pixel")
 ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!#$%&()*+,-/:<=>?[]^_{|}"
 
 # L'or clair et l'or sombre de l'armure, puis les trois bruns du cuir.
@@ -239,7 +239,7 @@ def planche(dessins, zones, chemin):
 
 
 def main():
-    dessins = lire(os.path.join(ASSETS, "pack_sprites.txt"))
+    dessins = lire(os.path.join(ASSETS, "personnages/aventure_heros_et_monstres.txt"))
     zones = {nom: zones_de(nom, dessins[nom]) for nom in ZONES}
     out = ["; Les gants (a) et les bottes (b) du chevalier, image par image : fabriqué par tools/rpg/zones_chevalier.py.",
            "; Ne pas retoucher à la main : corriger la table ZONES du script et le relancer.", ""]
@@ -253,7 +253,7 @@ def main():
         gants = sum(r.count("a") for g in zones[nom] for r in g)
         bottes = sum(r.count("b") for g in zones[nom] for r in g)
         print(f"{nom} : {len(zones[nom])} images, {gants} pixels de gant, {bottes} de botte")
-    with open(os.path.join(ASSETS, "pack_zones.txt"), "w", encoding="utf-8", newline="\n") as f:
+    with open(os.path.join(ASSETS, "personnages/aventure_chevalier_zones.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(out))
     if len(sys.argv) > 1:
         planche(dessins, zones, sys.argv[1])

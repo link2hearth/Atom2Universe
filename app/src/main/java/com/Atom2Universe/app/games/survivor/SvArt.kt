@@ -140,7 +140,7 @@ class SvArt(val sheet: PxSheet, looks: List<SvLook>, private val propNames: Map<
 
         /** Charge la planche entière ; [read] rend le texte d'un fichier d'`assets`. */
         fun load(read: (String) -> String): SvArt {
-            val text = listOf("hero.txt", "foes_a.txt", "foes_b.txt").joinToString("\n\n") { read("survivor/$it") }
+            val text = listOf("personnages/survivor_heros.txt", "personnages/survivor_ennemis_a.txt", "personnages/survivor_ennemis_b.txt").joinToString("\n\n") { read("pixel/$it") }
             return SvArt(PxSheet(text), SvFoesA.looks + SvFoesB.looks, SvFoesA.props + SvFoesB.props)
         }
         private val WEAPON_SPRITES = arrayOf("w_blaster", "w_flame", "w_frost", "w_arc", "w_cannon", "w_spore")

@@ -9,7 +9,7 @@ import kotlin.math.max
 import kotlin.math.sin
 
 /**
- * Bêtes et monstres du Donjon, premier lot (planche `assets/dungeon/foes_a.txt`).
+ * Bêtes et monstres du Donjon, premier lot (planche `assets/pixel/personnages/donjon_ennemis_a.txt`).
  *
  * Chaque créature regarde à droite, posée au sol. Les morceaux sont listés du dessous vers le dessus ;
  * le commentaire au-dessus de chaque créature rappelle leur rang (0 = le premier), que l'animation utilise.

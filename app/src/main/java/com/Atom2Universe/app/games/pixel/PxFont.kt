@@ -88,7 +88,7 @@ class PxFont(source: String) {
     companion object {
         const val LINE = 12
         /** La police commune à tous les jeux en pixel art. */
-        const val ASSET = "pixel/font.txt"
+        const val ASSET = "pixel/polices/commune.txt"
 
         fun load(assets: AssetManager): PxFont = PxFont(assets.open(ASSET).bufferedReader().use { it.readText() })
     }

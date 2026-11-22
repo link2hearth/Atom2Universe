@@ -18,7 +18,7 @@ Quand la règle se trompe, on corrige dans CORRECTIONS, sans rien redessiner :
 Sans --ecrire, l'outil ne fait que les planches de contrôle : pour chaque vaisseau, son dessin puis des exemples de
 skins (SKINS). Avec --zones, la carte des zones s'y ajoute en aplats (a rouge, b cyan, c orange, d gris, e vert) : elle
 sert à vérifier le découpage, ce n'est pas une couleur du jeu. Avec --ecrire, il écrit aussi
-app/src/main/assets/spacefight/pack_ships.txt (dessins) et pack_ships_zones.txt (zones), au format de PxPack.kt.
+app/src/main/assets/pixel/vaisseaux/vaisseaux.txt (dessins) et vaisseaux/vaisseaux_zones.txt (zones), au format de PxPack.kt.
 """
 import colorsys
 import glob
@@ -28,7 +28,7 @@ import sys
 from PIL import Image, ImageDraw
 
 RACINE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ASSETS = os.path.join(RACINE, "app", "src", "main", "assets", "spacefight")
+ASSETS = os.path.join(RACINE, "app", "src", "main", "assets", "pixel")
 ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!#$%&()*+,-/:<=>?[]^_{|}"
 
 # Les verrières du pack : toujours ces cyans, quelle que soit la famille.
@@ -257,11 +257,11 @@ def main():
             anchor = pivot(im) if name.startswith("tankcannon") else None
             body += encode(name, im, anchor=anchor) + [""]
             zbody += encode(name + "_zones", im, zones(name, im), anchor) + [""]
-        open(os.path.join(ASSETS, "pack_ships.txt"), "w", encoding="utf-8", newline="\n").write("\n".join(head + body))
+        open(os.path.join(ASSETS, "vaisseaux/vaisseaux.txt"), "w", encoding="utf-8", newline="\n").write("\n".join(head + body))
         zhead = ["; Zones des vaisseaux : a coque, b verrière, c feux, d structure, e liseré.",
                  "; Fabriqué par tools/spacefight/convertir_shmup.py. Ne pas retoucher à la main : corriger CORRECTIONS et relancer.", ""]
-        open(os.path.join(ASSETS, "pack_ships_zones.txt"), "w", encoding="utf-8", newline="\n").write("\n".join(zhead + zbody))
-        print("pack_ships.txt et pack_ships_zones.txt écrits")
+        open(os.path.join(ASSETS, "vaisseaux/vaisseaux_zones.txt"), "w", encoding="utf-8", newline="\n").write("\n".join(zhead + zbody))
+        print("vaisseaux/vaisseaux.txt et vaisseaux/vaisseaux_zones.txt écrits")
 
 
 if __name__ == "__main__":

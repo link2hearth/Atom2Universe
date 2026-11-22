@@ -3,7 +3,7 @@ numéros de couleur pour le fond de Space Fight.
 
     python -I tools/spacefight/convertir_nebuleuses.py <image 1024x1024> <nom> [décalage x] [aperçu.png voile accent]
 
-Écrit app/src/main/assets/spacefight/nebula/<nom>.bin, lu par SfNebula.
+Écrit app/src/main/assets/pixel/decors/nebuleuses/<nom>.bin, lu par SfNebula.
 
 L'image n'en garde aucune couleur. Chaque pixel devient un octet : sa matière × 16 + un niveau de 0 (noir) à 15.
 - matière 0, le voile : la teinte dominante de l'image ;
@@ -141,7 +141,7 @@ def main():
     data, hues = convert(src, x0)
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     # Un nom finissant par .bin est un chemin : pour essayer sans toucher aux données du jeu.
-    dest = name if name.endswith(".bin") else os.path.join(root, "app", "src", "main", "assets", "spacefight", "nebula", name + ".bin")
+    dest = name if name.endswith(".bin") else os.path.join(root, "app", "src", "main", "assets", "pixel", "decors", "nebuleuses", name + ".bin")
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     raw = bytes([data.shape[1] >> 8, data.shape[1] & 255, data.shape[0] >> 8, data.shape[0] & 255]) + data.tobytes()
     with open(dest, "wb") as f:

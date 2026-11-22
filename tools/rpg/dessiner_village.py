@@ -4,7 +4,7 @@ en bleu de brume.
 
     python -I tools/rpg/dessiner_village.py "<dossier Assets du pack Legacy>" ["<image de contrôle.png>"]
 
-Écrit app/src/main/assets/rpg/pack_village.txt (format : voir games/pixel/PxPack.kt). Les maisons : une chaumière à
+Écrit app/src/main/assets/pixel/decors/village.txt (format : voir games/pixel/PxPack.kt). Les maisons : une chaumière à
 colombages, une maison à étage au toit de tuiles, une cabane de planches au toit d'ardoise. Chacune est peinte avec la
 lumière en haut à gauche : matières en plusieurs tons (chaume en mèches, tuiles en rangs, pierres jointoyées, crépi
 moucheté), ombre du toit sur le mur, côté droit plus sombre, contour foncé.
@@ -310,9 +310,9 @@ if __name__ == "__main__":
     drawn = [("house_cottage", cottage()), ("house_manor", manor()), ("house_cabin", cabin()), ("w0_village", far_village())]
     parts = [encode(name, [im], im.width // 2, im.height, im.width, im.height) for name, im in drawn]
     text = HEAD + "\n".join(parts)
-    with open(os.path.join(OUT, "pack_village.txt"), "w", encoding="utf-8", newline="\n") as f:
+    with open(os.path.join(OUT, "decors/village.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
-    print("pack_village.txt", [(n, im.size) for n, im in drawn])
+    print("decors/village.txt", [(n, im.size) for n, im in drawn])
     if CHECK:
         z = 10
         sheet = Image.new("RGBA", (sum(im.width + 6 for _, im in drawn) * z, 70 * z), (111, 182, 242, 255))

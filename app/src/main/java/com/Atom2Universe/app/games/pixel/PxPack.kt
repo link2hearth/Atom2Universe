@@ -80,7 +80,7 @@ object PxColor {
 }
 
 /**
- * Une planche de dessins en vraies couleurs, écrite en texte (par exemple `assets/rpg/pack_sprites.txt`,
+ * Une planche de dessins en vraies couleurs, écrite en texte (par exemple `assets/pixel/personnages/aventure_heros_et_monstres.txt`,
  * fabriquée par `tools/rpg/convertir_pack.py`). Contrairement à [PxSheet], chaque dessin apporte sa palette :
  *
  *     @nom images largeur hauteur piedX piedY largeurRepos hauteurRepos base

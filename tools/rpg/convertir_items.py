@@ -2,12 +2,12 @@
 
     python -I tools/rpg/convertir_items.py "<dossier du pack>" ["<dossier de vérification>"]
 
-Écrit app/src/main/assets/rpg/pack_items.txt : tous les objets des planches d'équipement, rangés par
+Écrit app/src/main/assets/pixel/objets/equipement.txt : tous les objets des planches d'équipement, rangés par
 emplacement et par niveau (0 cuir, bois, cuivre ; 1 fer ; 2 acier, argent ; 3 chevalier ; 4 dragon). Les noms
 sont item_<emplacement>_<niveau>_<k>, k = 0, 1, 2… sans trou ; k = 0 est l'icône de référence du niveau.
 L'emplacement de l'amulette a deux séries : « amulet » (les pendentifs) et « book » (la planche des livres) ;
 dans le jeu, une pièce sur deux de cet emplacement est un livre (RpgItem.book).
-Le format est celui de games/pixel/PxPack.kt (le même que pack_sprites.txt, une seule image par dessin) :
+Le format est celui de games/pixel/PxPack.kt (le même que personnages/aventure_heros_et_monstres.txt, une seule image par dessin) :
 
     @nom 1 largeur hauteur piedX piedY largeurRepos hauteurRepos 0
     ~rrggbb rrggbb …        la palette de ce dessin, une couleur par lettre de ALPHABET
@@ -19,7 +19,7 @@ Chaque objet d'une planche a un numéro, dans l'ordre de lecture ; le rangement 
 avec ces numéros.
 
 Avec un dossier de vérification, le script y écrit aussi :
-    skins_<emplacement>.png  les icônes relues depuis pack_items.txt, agrandies 2 fois, une bande par niveau ;
+    skins_<emplacement>.png  les icônes relues depuis objets/equipement.txt, agrandies 2 fois, une bande par niveau ;
                              sous chaque icône : son k, puis son numéro dans la planche ;
     inventaire_<planche>.png chaque objet de la planche encadré et numéroté (cadre de la couleur de son niveau) ;
     inventaire.txt           numéro -> rectangle de chaque objet.
@@ -35,7 +35,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.join(HERE, "..", "..")
-OUT = os.path.join(REPO, "app", "src", "main", "assets", "rpg", "pack_items.txt")
+OUT = os.path.join(REPO, "app", "src", "main", "assets", "pixel", "objets/equipement.txt")
 STRINGS = os.path.join(REPO, "app", "src", "main", "res", "values-fr", "strings_rpg.xml")
 ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!#$%&()*+,-/:<=>?[]^_{|}"
 
@@ -496,7 +496,7 @@ if __name__ == "__main__":
     text = HEAD + "\n".join(parts)
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
-    print("pack_items.txt", len(parts), "icônes,", len(text) // 1024, "Ko")
+    print("objets/equipement.txt", len(parts), "icônes,", len(text) // 1024, "Ko")
 
     if verif:
         os.makedirs(verif, exist_ok=True)

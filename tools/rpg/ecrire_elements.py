@@ -25,7 +25,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAIN = os.path.join(HERE, "..", "..", "app", "src", "main")
-PACK = os.path.join(MAIN, "assets", "rpg", "pack_items.txt")
+PACK = os.path.join(MAIN, "assets", "pixel", "objets/equipement.txt")
 OUT = os.path.join(MAIN, "java", "com", "Atom2Universe", "app", "crypto", "rpg", "ui", "RpgItemElements.kt")
 
 SLOTS = [["weapon"], ["hat"], ["body"], ["boots"], ["shield"], ["gloves"], ["ring"], ["amulet", "book"]]

@@ -2,7 +2,7 @@
 
     python -I tools/rpg/convertir_pack.py "<dossier Assets du pack>"
 
-Écrit app/src/main/assets/rpg/pack_sprites.txt (personnages, monstres, effets) et pack_decor.txt (décors des
+Écrit app/src/main/assets/pixel/personnages/aventure_heros_et_monstres.txt (personnages, monstres, effets) et decors/aventure_mondes.txt (décors des
 six mondes, en bandes à répéter). Le format est lu par games/pixel/PxPack.kt :
 
     @nom images largeur hauteur piedX piedY largeurRepos hauteurRepos base
@@ -20,7 +20,7 @@ import sys
 from PIL import Image
 
 ROOT = sys.argv[1]
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "app", "src", "main", "assets", "rpg")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "app", "src", "main", "assets", "pixel")
 ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!#$%&()*+,-/:<=>?[]^_{|}"
 H, GROUND, EXTRA = 76, 64, 76  # la bande de la maquette ; EXTRA lignes de plus vers le haut pour une bande plus haute
 
@@ -242,11 +242,11 @@ if __name__ == "__main__":
     for entry in SPRITES:
         parts.append(sprite(*entry))
     text = HEAD + "\n".join(parts)
-    with open(os.path.join(OUT, "pack_sprites.txt"), "w", encoding="utf-8", newline="\n") as f:
+    with open(os.path.join(OUT, "personnages/aventure_heros_et_monstres.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
-    print("pack_sprites.txt", len(SPRITES), "dessins,", len(text) // 1024, "Ko")
+    print("personnages/aventure_heros_et_monstres.txt", len(SPRITES), "dessins,", len(text) // 1024, "Ko")
     parts = decor()
     text = HEAD + "\n".join(parts)
-    with open(os.path.join(OUT, "pack_decor.txt"), "w", encoding="utf-8", newline="\n") as f:
+    with open(os.path.join(OUT, "decors/aventure_mondes.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
-    print("pack_decor.txt", len(parts), "bandes,", len(text) // 1024, "Ko")
+    print("decors/aventure_mondes.txt", len(parts), "bandes,", len(text) // 1024, "Ko")

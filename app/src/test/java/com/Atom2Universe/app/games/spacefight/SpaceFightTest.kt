@@ -12,10 +12,10 @@ import java.io.File
 class SpaceFightTest {
 
     companion object {
-        fun asset(name: String) = File("src/main/assets/spacefight/$name").readText()
-        val sheet by lazy { PxSheet(asset("sprites.txt")) }
-        val ships by lazy { PxPack(asset("pack_ships.txt")) }
-        val zones by lazy { PxPack(asset("pack_ships_zones.txt")) }
+        fun asset(name: String) = File("src/main/assets/pixel/$name").readText()
+        val sheet by lazy { PxSheet(asset("vaisseaux/spacefight_dessins.txt")) }
+        val ships by lazy { PxPack(asset("vaisseaux/vaisseaux.txt")) }
+        val zones by lazy { PxPack(asset("vaisseaux/vaisseaux_zones.txt")) }
         /** Les images du jeu telles que la tablette les a : planche et vaisseaux du pack. */
         fun art() = SfArt(sheet, ships = ships, shipZones = zones)
         val font by lazy { PxFont(File("src/main/assets/" + PxFont.ASSET).readText()) }

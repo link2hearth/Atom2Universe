@@ -2,7 +2,7 @@
 
     python -I tools/rpg/convertir_rune.py "<dossier du pack>" [planche.png]
 
-Écrit app/src/main/assets/rpg/pack_rune.txt, au format de games/pixel/PxPack.kt (celui de pack_items.txt) :
+Écrit app/src/main/assets/pixel/objets/runes.txt, au format de games/pixel/PxPack.kt (celui de objets/equipement.txt) :
 
 - rune_0 … rune_3 : les quatre pierres, de la plus modeste (+5 niveaux) à la plus belle (+50), en taille réelle.
   Jamais réduites : sur la bande et dans la scène des coffres, elles se posent sur une couche deux fois plus fine
@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from convertir_items import fond, objets, decoupe, encode, planche, CELL  # noqa: E402
 
-OUT = os.path.join(HERE, "..", "..", "app", "src", "main", "assets", "rpg", "pack_rune.txt")
+OUT = os.path.join(HERE, "..", "..", "app", "src", "main", "assets", "pixel", "objets/runes.txt")
 
 # Les quatre pierres de la planche « divers » (colonne, rangée de sa grille de 64 pixels), dans l'ordre des runes du
 # jeu, et la teinte (en degrés) que prennent leurs runes ; None : la pierre garde ses couleurs (ses runes sont déjà vertes).

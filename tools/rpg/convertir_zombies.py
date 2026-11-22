@@ -2,7 +2,7 @@
 
     python -I tools/rpg/convertir_zombies.py "<dossier game academie>" ["<dossier où poser les planches de contrôle>"]
 
-Écrit app/src/main/assets/rpg/pack_zombies.txt (format : games/pixel/PxPack.kt). Chaque zombie y a toutes ses
+Écrit app/src/main/assets/pixel/personnages/zombies.txt (format : games/pixel/PxPack.kt). Chaque zombie y a toutes ses
 animations : `z_<nom>_idle`, `_walk`, `_attack`, `_death`… (voir ZOMBIES). Pour un même zombie, toutes partagent
 la même réduction, la même palette, le même point des pieds et la même taille au repos : le jeu passe de l'une à
 l'autre sans que le personnage saute ni change de couleur.
@@ -329,6 +329,6 @@ if __name__ == "__main__":
     if only:
         print("essai (%s) : rien n'est écrit, %d Ko" % (only, len(text) // 1024))
     else:
-        with open(os.path.join(OUT, "pack_zombies.txt"), "w", encoding="utf-8", newline="\n") as f:
+        with open(os.path.join(OUT, "personnages/zombies.txt"), "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
-        print("pack_zombies.txt", len(parts), "dessins,", len(text) // 1024, "Ko")
+        print("personnages/zombies.txt", len(parts), "dessins,", len(text) // 1024, "Ko")

@@ -3,8 +3,8 @@ et la traînée de son coup d'épée, image par image.
 
     python -I tools/rpg/zones_heroine.py [planche_de_controle.png]
 
-Lit `sword_idle`, `sword_run`, `sword_act` dans app/src/main/assets/rpg/pack_sprites.txt et `sword_hurt` dans
-pack_heroine.txt, et écrit app/src/main/assets/rpg/pack_zones_heroine.txt : pour chaque animation, un dessin
+Lit `sword_idle`, `sword_run`, `sword_act` dans app/src/main/assets/pixel/personnages/aventure_heros_et_monstres.txt et `sword_hurt` dans
+personnages/heroine.txt, et écrit app/src/main/assets/pixel/personnages/heroine_zones.txt : pour chaque animation, un dessin
 `<animation>_zones` de la même taille (format de games/pixel/PxPack.kt) où chaque lettre marque une zone :
 
     a  cheveux   (ils prennent la couleur du casque porté : elle n'en porte pas sur la tête)
@@ -38,7 +38,7 @@ import os
 import sys
 
 RACINE = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-ASSETS = os.path.join(RACINE, "app", "src", "main", "assets", "rpg")
+ASSETS = os.path.join(RACINE, "app", "src", "main", "assets", "pixel")
 ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!#$%&()*+,-/:<=>?[]^_{|}"
 
 BLOND = {"ffcc61", "bc6c17", "983e1d"}
@@ -51,8 +51,8 @@ SOMBRE = {"130a1b", "573b60", "3c2d32"}
 VISAGE = "e1924d"
 CHEVEUX, TUNIQUE, GANT, BOTTE, COUP, CORPS = "a", "b", "c", "d", "e", "f"
 
-ANIMATIONS = [("sword_idle", "pack_sprites.txt"), ("sword_run", "pack_sprites.txt"), ("sword_act", "pack_sprites.txt"),
-              ("sword_hurt", "pack_heroine.txt")]
+ANIMATIONS = [("sword_idle", "personnages/aventure_heros_et_monstres.txt"), ("sword_run", "personnages/aventure_heros_et_monstres.txt"), ("sword_act", "personnages/aventure_heros_et_monstres.txt"),
+              ("sword_hurt", "personnages/heroine.txt")]
 
 # Par animation, par numéro d'image : (zone ou ".", x0, y0, x1, y1). Appliquées après la règle, dans l'ordre.
 CORRECTIONS = {
@@ -399,9 +399,9 @@ def main():
         # La planche de contrôle montre le cou repeint.
         cartes[nom] = ([[[cou_de(g).get((x, y), c) for x, c in enumerate(rang)] for y, rang in enumerate(g)] for g in images],
                        cartes[nom][1])
-    with open(os.path.join(ASSETS, "pack_zones_heroine.txt"), "w", encoding="utf-8", newline="\n") as f:
+    with open(os.path.join(ASSETS, "personnages/heroine_zones.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(sortie))
-    print("pack_zones_heroine.txt :", ", ".join(n + " (" + str(len(c[0])) + ")" for n, c in cartes.items()))
+    print("personnages/heroine_zones.txt :", ", ".join(n + " (" + str(len(c[0])) + ")" for n, c in cartes.items()))
     if len(sys.argv) > 1:
         planche(cartes, sys.argv[1])
 

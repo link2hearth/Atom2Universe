@@ -12,7 +12,7 @@ gants, anneau, amulette). Ses noms sont dans l'ordre des dessins de cet emplacem
 construit : par modèle (0 à 4), puis par numéro ; pour l'amulette, à chaque modèle les pendentifs puis les livres.
 Le jeu prend le nom d'une pièce au même rang que son dessin (RpgArt.designIndex).
 
-Le script vérifie que chaque dessin de pack_items.txt a un nom, et chaque nom un dessin.
+Le script vérifie que chaque dessin de objets/equipement.txt a un nom, et chaque nom un dessin.
 """
 import csv
 import os
@@ -21,7 +21,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAIN = os.path.join(HERE, "..", "..", "app", "src", "main")
-PACK = os.path.join(MAIN, "assets", "rpg", "pack_items.txt")
+PACK = os.path.join(MAIN, "assets", "pixel", "objets/equipement.txt")
 OUT = {"en": os.path.join(MAIN, "res", "values", "strings_rpg_items.xml"),
        "fr": os.path.join(MAIN, "res", "values-fr", "strings_rpg_items.xml")}
 

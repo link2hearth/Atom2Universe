@@ -3,7 +3,7 @@ pour l'Aventure.
 
     python -I tools/rpg/convertir_academie.py "<dossier game academie>" "<dossier basic asset pack>" ["<dossier Assets du pack Legacy>"]
 
-Écrit app/src/main/assets/rpg/pack_academie.txt, au même format que pack_sprites.txt (voir games/pixel/PxPack.kt).
+Écrit app/src/main/assets/pixel/personnages/academie.txt, au même format que personnages/aventure_heros_et_monstres.txt (voir games/pixel/PxPack.kt).
 Les planches sont des grilles d'images de même taille, sans cadre : la taille d'une case se trouve toute seule (la
 plus fine grille dont aucun trait de coupe ne traverse un dessin), les cases vides de la fin sont jetées. Les dessins,
 trop grands pour la bande de 76 lignes, sont réduits à une hauteur voulue (la même pour toutes les images d'un dessin).
@@ -27,7 +27,7 @@ FINE = 2
 
 # nom, fichier dans le dossier Academie, hauteur voulue du personnage au repos (en lignes de la bande),
 # et (colonnes, lignes) quand la grille ne se devine pas (un dessin qui touche le bord de sa case)
-# Les zombies ne sont plus ici : toutes leurs animations sont faites par convertir_zombies.py (pack_zombies.txt).
+# Les zombies ne sont plus ici : toutes leurs animations sont faites par convertir_zombies.py (personnages/zombies.txt).
 FOES = [
     ("mech_poison", "snake boss/Snake boss walk.png", 50),
     ("mech_ice", "ice mech/the ice mech walk.png", 50, (3, 3)),
@@ -421,6 +421,6 @@ if __name__ == "__main__":
     for name, im in props:
         parts.append(encode(name, [im], im.width // 2, im.height, im.width, im.height))
     text = HEAD + "\n".join(parts)
-    with open(os.path.join(OUT, "pack_academie.txt"), "w", encoding="utf-8", newline="\n") as f:
+    with open(os.path.join(OUT, "personnages/academie.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
-    print("pack_academie.txt", len(parts), "dessins,", len(text) // 1024, "Ko")
+    print("personnages/academie.txt", len(parts), "dessins,", len(text) // 1024, "Ko")

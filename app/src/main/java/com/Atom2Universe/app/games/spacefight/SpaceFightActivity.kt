@@ -34,13 +34,13 @@ class SpaceFightActivity : ThemedActivity(), SfHost {
             if (id != 0) resources.getString(id) else SfText.entries[i].name
         }
         fun text(path: String) = assets.open(path).bufferedReader().use { it.readText() }
-        val sheet = PxSheet(text("spacefight/sprites.txt"))
-        val ships = PxPack(text("spacefight/pack_ships.txt")); val zones = PxPack(text("spacefight/pack_ships_zones.txt"))
+        val sheet = PxSheet(text("pixel/vaisseaux/spacefight_dessins.txt"))
+        val ships = PxPack(text("pixel/vaisseaux/vaisseaux.txt")); val zones = PxPack(text("pixel/vaisseaux/vaisseaux_zones.txt"))
         val font = PxFont.load(assets)
         val progress = load()
         audioChanged(progress)
         view = PxView(this, "SpaceFight", PxFit.column(SfApp.W, 480))
-        view.attach { _, height -> SfApp(SfArt(sheet, { name -> runCatching { assets.open("spacefight/nebula/$name.bin").use { it.readBytes() } }.getOrNull() }, ships, zones), font, this, progress, height) }
+        view.attach { _, height -> SfApp(SfArt(sheet, { name -> runCatching { assets.open("pixel/decors/nebuleuses/$name.bin").use { it.readBytes() } }.getOrNull() }, ships, zones), font, this, progress, height) }
         setContentView(view)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = view.send { it.onBack() }

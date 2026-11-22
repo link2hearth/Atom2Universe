@@ -7,7 +7,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Une planche de sprites écrite en texte (par exemple `assets/spacefight/sprites.txt`).
+ * Une planche de sprites écrite en texte (par exemple `assets/pixel/vaisseaux/spacefight_dessins.txt`).
  *
  * Deux façons de dessiner cohabitent dans une même image :
  * - les lettres minuscules et les chiffres sont des couleurs de [PxPal], posées telles quelles ;

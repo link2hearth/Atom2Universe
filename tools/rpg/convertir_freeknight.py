@@ -5,10 +5,10 @@
 
 C'est le second habit du héros (RpgState.heroSkin = 1, RpgArt.freeKnight). Le dessin de base est retouché ici : casque
 redessiné (HEAUME), gantelet d'une seule matière (UNI), pli du coude assombri (SOMBRIR).
-Écrit dans app/src/main/assets/rpg, au format de games/pixel/PxPack.kt :
-  pack_freeknight.txt        fknight_idle (10 images), fknight_run (10), fknight_slash (4), fknight_slash2 (6), fknight_fall (10 : la chute), fknight_hurt (3 : touché,
+Écrit dans app/src/main/assets/pixel, au format de games/pixel/PxPack.kt :
+  personnages/chevalier.txt        fknight_idle (10 images), fknight_run (10), fknight_slash (4), fknight_slash2 (6), fknight_fall (10 : la chute), fknight_hurt (3 : touché,
                              touché, à terre), dans les couleurs « Colour1 », sans contour ;
-  pack_zones_freeknight.txt  pour chaque animation un dessin `<animation>_zones` où chaque lettre marque une zone :
+  personnages/chevalier_zones.txt  pour chaque animation un dessin `<animation>_zones` où chaque lettre marque une zone :
         a  casque     (la tête : couleur du casque porté)
         b  plaques    (l'acier clair de l'armure : couleur de l'armure)
         c  cuir       (mains, coudières, garde de l'épée : couleur des gants)
@@ -28,7 +28,7 @@ import os
 import sys
 from PIL import Image
 
-ASSETS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "app", "src", "main", "assets", "rpg")
+ASSETS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "app", "src", "main", "assets", "pixel")
 ALPHABET ="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!#$%&()*+,-/:<=>?[]^_{|}"
 LARGE, HAUT = 120, 80
 
@@ -456,7 +456,7 @@ def ecrire(dessins, sortie):
                 cartes.append(rangee([z[y][x] or "." for x in range(b[0], b[2])]))
         lignes.append("")
         cartes.append("")
-    for fichier, texte in (("pack_freeknight.txt", lignes), ("pack_zones_freeknight.txt", cartes)):
+    for fichier, texte in (("personnages/chevalier.txt", lignes), ("personnages/chevalier_zones.txt", cartes)):
         with open(os.path.join(sortie, fichier), "w", encoding="utf-8", newline="\n") as f:
             f.write("\n".join(texte))
 
@@ -646,10 +646,10 @@ CIMIER_MIN, CIMIER_MAX, CIMIER_HAUT = 5, 45, .5
 def revue_casques(dessins, assets, chemin):
     """Tous les casques : l'icône, la couleur du corps, celle du cimier s'il y en a un, et le chevalier coiffé."""
     noms = []
-    for ligne in open(os.path.join(assets, "pack_items.txt"), encoding="utf-8"):
+    for ligne in open(os.path.join(assets, "objets/equipement.txt"), encoding="utf-8"):
         if ligne.startswith("@item_hat_"):
             noms.append(ligne[1:].split(" ")[0])
-    icones = lire_pack(os.path.join(assets, "pack_items.txt"), set(noms))
+    icones = lire_pack(os.path.join(assets, "objets/equipement.txt"), set(noms))
     colonnes = 8
     cw, ch = 96, 50
     toile = Image.new("RGBA", (colonnes * cw, ((len(noms) + colonnes - 1) // colonnes) * ch), (118, 134, 168, 255))
@@ -744,11 +744,11 @@ def proposition(dessins, autres, assets, chemin):
               ("item_hat_0_2", "item_body_3_15", "item_gloves_2_11", "item_boots_1_10", "item_weapon_2_9"),
               ("item_hat_3_10", "item_body_2_20", "item_gloves_1_20", "item_boots_0_15", "item_weapon_1_11")]
     voulus = {n for t in tenues for n in t}
-    icones = lire_pack(os.path.join(assets, "pack_items.txt"), voulus)
+    icones = lire_pack(os.path.join(assets, "objets/equipement.txt"), voulus)
     manque = voulus - set(icones)
     if manque:
         print("icônes absentes :", sorted(manque))
-    actuels = lire_pack(os.path.join(assets, "pack_sprites.txt"), {"knight_idle", "sword_idle"})
+    actuels = lire_pack(os.path.join(assets, "personnages/aventure_heros_et_monstres.txt"), {"knight_idle", "sword_idle"})
     lignes = 2 + len(tenues)
     cw, ch = 520, 56
     toile = Image.new("RGBA", (cw, lignes * ch), (118, 134, 168, 255))

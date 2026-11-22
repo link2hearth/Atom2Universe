@@ -5,8 +5,8 @@
 La planche du nécromancien (« Necromancer_creativekind-Sheet.png », cases de 160 × 128, une animation par ligne) donne
 un monstre entier : `necro` (son repos), `necro_walk`, trois coups, `necro_hurt`, `necro_death`.
 
-Écrit app/src/main/assets/rpg/pack_monstres.txt (format : games/pixel/PxPack.kt). Le dessin de base de chaque monstre
-reste dans pack_sprites.txt (convertir_pack.py) ; ici s'ajoutent `<nom>_idle`, `_walk`, `_attack`, `_death`.
+Écrit app/src/main/assets/pixel/personnages/monstres_animes.txt (format : games/pixel/PxPack.kt). Le dessin de base de chaque monstre
+reste dans personnages/aventure_heros_et_monstres.txt (convertir_pack.py) ; ici s'ajoutent `<nom>_idle`, `_walk`, `_attack`, `_death`.
 Ce que le pack ne donne pas est fabriqué d'après le dessin de base : une marche à petits sauts ([hop]), un bond
 vers le héros ([lunge]), et la mort ([flatten] : il s'écrase au sol, puis s'efface ; aucun monstre du pack n'en a).
 Les rôles (quelle animation pour quoi, l'image où le coup porte) se règlent dans RpgArt.kt (Cast).
@@ -117,7 +117,7 @@ def fade(frames, steps=6):
     return out, (0, steps)
 
 
-# nom (celui du dessin de base dans pack_sprites.txt), dossier du dessin de base, côté où il regarde (1 : à droite),
+# nom (celui du dessin de base dans personnages/aventure_heros_et_monstres.txt), dossier du dessin de base, côté où il regarde (1 : à droite),
 # puis ce qu'il a en plus. Un dossier : l'animation vient du pack. « hop », « lunge », « flatten », « fade » : fabriquée.
 # lift : la hauteur où il vole (RpgArt.Cast.lift), pour qu'il plonge en attaquant et tombe jusqu'au sol en mourant.
 G2 = "Gothicvania/Characters/Grotto-escape-2-boss-dragon/sprites/"
@@ -242,8 +242,8 @@ HEAD = "; Marche, attaque et mort des monstres des mondes : pack Legacy Collecti
 if __name__ == "__main__":
     parts = [p for spec in FOES for p in foe(*spec)] + necro()
     text = HEAD + "\n".join(parts)
-    with open(os.path.join(OUT, "pack_monstres.txt"), "w", encoding="utf-8", newline="\n") as f:
+    with open(os.path.join(OUT, "personnages/monstres_animes.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
-    print("pack_monstres.txt", len(parts), "dessins,", len(text) // 1024, "Ko")
+    print("personnages/monstres_animes.txt", len(parts), "dessins,", len(text) // 1024, "Ko")
     if SHOW:
         sheets()

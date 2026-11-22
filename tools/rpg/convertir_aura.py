@@ -2,7 +2,7 @@
 
     python -I tools/rpg/convertir_aura.py "<dossier Assets du pack Legacy>" "<dossier du Gigapack>" [planche.png]
 
-Écrit app/src/main/assets/rpg/pack_aura.txt, au même format que pack_sprites.txt (voir games/pixel/PxPack.kt) :
+Écrit app/src/main/assets/pixel/effets/auras.txt, au même format que personnages/aventure_heros_et_monstres.txt (voir games/pixel/PxPack.kt) :
 
 - aura_flame : la flamme du crâne de feu du pack « Legacy Collection » (ansimuz, CC0 ; Gothicvania, Fire-Skull, huit
   images). On n'en garde que la silhouette, crâne compris, repeinte en trois tons d'après la distance au bord.
@@ -118,9 +118,9 @@ if __name__ == "__main__":
     text = "; Les flammes et les effets des monstres à aura, fabriqués par tools/rpg/convertir_aura.py : la silhouette d'une flamme\n" \
            "; du pack « Legacy Collection » (ansimuz, CC0) et des effets du « Super Pixel Effects Gigapack » (Will Tice / unTied Games).\n" \
            "; Format : voir games/pixel/PxPack.kt. Ne pas retoucher à la main ce qui se refait par le script.\n\n" + "\n".join(parts)
-    with open(os.path.join(OUT, "pack_aura.txt"), "w", encoding="utf-8", newline="\n") as f:
+    with open(os.path.join(OUT, "effets/auras.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
-    print("pack_aura.txt : %d dessins, %d Ko" % (len(parts), len(text) // 1024))
+    print("effets/auras.txt : %d dessins, %d Ko" % (len(parts), len(text) // 1024))
     if SHEET:
         rows = [fr[:10] for _, fr in drawings]
         sheet = Image.new("RGBA", (max(sum(f.width + 2 for f in r) for r in rows), sum(r[0].height + 2 for r in rows)), (40, 60, 40, 255))

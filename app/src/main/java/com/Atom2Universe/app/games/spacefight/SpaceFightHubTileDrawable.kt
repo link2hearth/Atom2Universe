@@ -14,8 +14,8 @@ class SpaceFightHubTileDrawable(private val context: Context) : CachedHubArtwork
 
     override fun render(canvas: Canvas, w: Float, h: Float) {
         fun text(path: String) = context.assets.open(path).bufferedReader().use { it.readText() }
-        val art = SfArt(PxSheet(text("spacefight/sprites.txt")), ships = PxPack(text("spacefight/pack_ships.txt")),
-            shipZones = PxPack(text("spacefight/pack_ships_zones.txt"))).apply { dress(0, 0) }
+        val art = SfArt(PxSheet(text("pixel/vaisseaux/spacefight_dessins.txt")), ships = PxPack(text("pixel/vaisseaux/vaisseaux.txt")),
+            shipZones = PxPack(text("pixel/vaisseaux/vaisseaux_zones.txt"))).apply { dress(0, 0) }
         // Une image de 120 pixels de large, comme si l'on regardait un coin de l'écran du jeu.
         val sw = 120; val sh = (sw * h / w).toInt().coerceIn(40, 240)
         // Un ciel léger, fait pour la tuile : une planète et quelques étoiles, sans calculer tout un décor de mission.

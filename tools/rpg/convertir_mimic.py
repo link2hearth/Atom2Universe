@@ -2,7 +2,7 @@
 
     python -I tools/rpg/convertir_mimic.py "<dossier des gifs>"
 
-Écrit app/src/main/assets/rpg/pack_mimic.txt, au même format que pack_sprites.txt (voir games/pixel/PxPack.kt).
+Écrit app/src/main/assets/pixel/personnages/mimic.txt, au même format que personnages/aventure_heros_et_monstres.txt (voir games/pixel/PxPack.kt).
 Les gifs sont des aperçus : chaque pixel du dessin y fait 16 × 16, sur un fond uni, avec un titre en haut, un sol
 en bas et des coins de cadre. On revient à la vraie taille (140 × 120), on ne garde que ce qui est au-dessus du sol,
 puis on retire le fond et les couleurs du titre, du sol et des coins : le coffre n'utilise aucune des quatre.
@@ -67,6 +67,6 @@ if __name__ == "__main__":
     parts.append(encode("mimic_closed", [closed.crop(box)], (box[0] + box[2]) // 2 - box[0], box[3] - box[1], box[2] - box[0], box[3] - box[1]))
     text = "; Le coffre-monstre (mimic), converti par tools/rpg/convertir_mimic.py.\n" \
            "; Format : voir games/pixel/PxPack.kt. Ne pas retoucher à la main ce qui se refait par le script.\n\n" + "\n".join(parts)
-    with open(os.path.join(OUT, "pack_mimic.txt"), "w", encoding="utf-8", newline="\n") as f:
+    with open(os.path.join(OUT, "personnages/mimic.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
-    print("pack_mimic.txt", len(parts), "dessins,", len(text) // 1024, "Ko")
+    print("personnages/mimic.txt", len(parts), "dessins,", len(text) // 1024, "Ko")

@@ -10,7 +10,7 @@ import java.io.File
 
 /** Garde-fous des nébuleuses peintes : chaque donnée se lit à la taille de l'écran, et le fond s'y dessine. */
 class SfNebulaTest {
-    private val dir = File("src/main/assets/spacefight/nebula")
+    private val dir = File("src/main/assets/pixel/decors/nebuleuses")
 
     @Test fun everyNebulaReadsAtScreenSize() {
         val files = dir.listFiles { f -> f.name.endsWith(".bin") }.orEmpty()

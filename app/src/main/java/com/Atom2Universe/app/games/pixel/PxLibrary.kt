@@ -10,8 +10,16 @@ import android.content.res.AssetManager
  *     boom.put(screen, boom.once(k), x, y)        // k de 0 à 1 ; (x, y) est le centre de l'effet
  *
  * Un fichier n'est lu qu'à la demande, et rien n'y est décodé avant d'être dessiné (voir [PxPack]) : un jeu garde
- * les familles dont il se sert, le temps de sa partie. Les planches d'aperçu de chaque famille, avec le nom de
- * chaque dessin, sont refaites par `tools/pixel/convertir_gigapack.py`.
+ * les fichiers dont il se sert, le temps de sa partie.
+ *
+ * Le rangement, par genre et non par jeu :
+ * - `effets/` : les familles de [PxEffects], `legacy` (explosions, coups, tirs), `auras` (Aventure) ;
+ * - `personnages/` : héros et monstres (`legacy_gothique`, `legacy_scifi`, `legacy_rpg`, `legacy_mignons`, `zombies`,
+ *   `academie`, `chevalier`…), et ceux de Survivor et du Donjon ;
+ * - `vaisseaux/`, `objets/`, `decors/`, `interface/`, `polices/`.
+ *
+ * `tools/pixel/planches.py` refait les planches d'aperçu (chaque dessin sous son nom) et le catalogue de tous les
+ * fichiers ; `tools/pixel/convertir_gigapack.py` et `convertir_legacy.py` refont les fichiers tirés des deux packs.
  */
 object PxLibrary {
     const val ROOT = "pixel"

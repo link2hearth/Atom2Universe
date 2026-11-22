@@ -2,7 +2,7 @@
 
     python -I tools/rpg/convertir_element.py "<dossier du pack>" [planche.png]
 
-Écrit app/src/main/assets/rpg/pack_element.txt, au format de games/pixel/PxPack.kt (celui de pack_items.txt) :
+Écrit app/src/main/assets/pixel/objets/elements.txt, au format de games/pixel/PxPack.kt (celui de objets/equipement.txt) :
 
 - elem_1 … elem_6 : un œuf par élément, dans l'ordre de RpgElement (feu, plante, eau, foudre, ombre, terre), en
   taille réelle : ce sont les dessins de l'artiste, rien n'est redessiné ni repeint.
@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from convertir_items import fond, objets, decoupe, encode, planche, CELL  # noqa: E402
 
-OUT = os.path.join(HERE, "..", "..", "app", "src", "main", "assets", "rpg", "pack_element.txt")
+OUT = os.path.join(HERE, "..", "..", "app", "src", "main", "assets", "pixel", "objets/elements.txt")
 
 # Les six œufs de la planche « divers » (colonne, rangée de sa grille de 64 pixels), dans l'ordre des éléments du jeu :
 # l'œuf de flammes, l'œuf de lianes, l'œuf de cristal bleu, l'œuf d'écailles dorées, l'œuf de nuit étoilée, l'œuf de pierre.

@@ -17,16 +17,16 @@ import com.Atom2Universe.app.games.pixel.PxSprite
 /**
  * Les images de l'idle RPG. Rien d'Android ici : le banc d'essai s'en sert aussi.
  *
- * Deux sources : [sheet], les icônes dessinées à la main (`assets/rpg/sprites.txt`), et [pack], tout le reste :
- * personnages, monstres, effets et décors du pack « Legacy Collection » (`pack_sprites.txt`, `pack_decor.txt`),
- * pièces d'équipement du « basic asset pack » (`pack_items.txt`). Dans le pack rien n'est retourné ni repeint :
+ * Deux sources : [sheet], les icônes dessinées à la main (`assets/pixel/objets/aventure_icones.txt`), et [pack], tout le reste :
+ * personnages, monstres, effets et décors du pack « Legacy Collection » (`personnages/aventure_heros_et_monstres.txt`, `decors/aventure_mondes.txt`),
+ * pièces d'équipement du « basic asset pack » (`objets/equipement.txt`). Dans le pack rien n'est retourné ni repeint :
  * c'est ici que chaque rôle reçoit son sens (l'équipe regarde à droite, les monstres à gauche) et ses couleurs.
  */
 class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieSource: (() -> String)? = null) {
     val sheet = PxSheet(source)
     val pack = PxPack(packSource).also { if (retro) it.filter = PxColor::retro }
     /**
-     * Les zombies (`pack_zombies.txt`, toutes leurs animations) : une grosse planche, lue seulement au premier étage
+     * Les zombies (`personnages/zombies.txt`, toutes leurs animations) : une grosse planche, lue seulement au premier étage
      * de zombies ou à l'ouverture de leur page du bestiaire. Sans [zombieSource], ils sont cherchés dans [pack].
      */
     private val undeadPack: PxPack by lazy {
@@ -42,7 +42,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     /** Une image de la planche, à l'échelle 1 (icônes) ou 2 (décor). */
     fun sprite(name: String, scale: Int = 1): PxSprite = plain[scale].getOrPut(name) { sheet.custom(name, scale) }
 
-    /** Le début du nom des dessins d'un emplacement dans `pack_items.txt` (`item_<pièce>_<modèle>_<numéro>`). */
+    /** Le début du nom des dessins d'un emplacement dans `objets/equipement.txt` (`item_<pièce>_<modèle>_<numéro>`). */
     private fun pieceName(slot: RpgSlot, book: Boolean): String = when (slot) {
         RpgSlot.WEAPON -> "weapon"; RpgSlot.HELMET -> "hat"
         RpgSlot.ARMOR -> "body"; RpgSlot.BOOTS -> "boots"
@@ -395,7 +395,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                 }
                 if (skin && !cloth) { px[p] = pack.filter?.invoke(EYE) ?: EYE; kind[p] = EYE }
             }
-            // Les gants et les bottes : [zones] dit, pixel par pixel, lesquels ce sont (`pack_zones.txt`) ; ils
+            // Les gants et les bottes : [zones] dit, pixel par pixel, lesquels ce sont (`personnages/aventure_chevalier_zones.txt`) ; ils
             // prennent les tons de [wear]. Ils quittent du même coup le cuir et l'or du reste : ni l'épaulière
             // ni l'épée, cherchées plus bas parmi les taches d'or, ne peuvent plus les prendre pour elles.
             if (zones != null && wear != null) {
@@ -796,7 +796,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
 
     /**
      * L'animation [name] de l'héroïne, teinte par [tints] (teinte, saturation, valeur par zone ; null : inchangée).
-     * `pack_zones_heroine.txt` dit pour chaque pixel sa zone ; les ombres et les lumières du dessin restent : seule
+     * `personnages/heroine_zones.txt` dit pour chaque pixel sa zone ; les ombres et les lumières du dessin restent : seule
      * la couleur change. Le crème qui éclaire gants et bottes garde un reflet pâle. Sans équipement, seuls les pixels ajoutés sont posés.
      */
     private fun heroine(name: String, tints: Array<FloatArray?>): PxAnim {
@@ -921,8 +921,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     }
 
     /**
-     * L'animation [name] du second habit du héros (le chevalier du pack FreeKnight, `pack_freeknight.txt`), teinte
-     * zone par zone : `pack_zones_freeknight.txt` dit pour chaque pixel sa zone (casque, armure, gantelets, bottes,
+     * L'animation [name] du second habit du héros (le chevalier du pack FreeKnight, `personnages/chevalier.txt`), teinte
+     * zone par zone : `personnages/chevalier_zones.txt` dit pour chaque pixel sa zone (casque, armure, gantelets, bottes,
      * lame, écharpe, ceinture, cuisses). Chaque pièce garde ses tons du clair au sombre ; même le noir du dessin prend
      * le ton le plus sombre de la pièce, sauf la fente de la visière. `tools/rpg/convertir_freeknight.py` fabrique
      * les deux planches et montre la même teinte sur une planche de contrôle.
@@ -1013,7 +1013,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         init {
             if (who == 1) {
                 // Elle : la bretteuse du pack, teinte zone par zone selon ce qu'elle porte ([heroine]). Le pack ne la
-                // montre ni touchée ni à terre : ces images-là sont dessinées à la main (pack_heroine.txt).
+                // montre ni touchée ni à terre : ces images-là sont dessinées à la main (personnages/heroine.txt).
                 val tints = art.herTints(state)
                 idle = art.heroine("sword_idle", tints); run = art.heroine("sword_run", tints)
                 slash = art.heroine("sword_act", tints); hurt = art.heroine("sword_hurt", tints)
@@ -1114,7 +1114,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                val tint: ((Int) -> Int)? = null, val touch: ((PxAnim, PxAnim) -> PxAnim)? = null)
 
     /**
-     * Ce qu'un monstre des mondes a en plus de son dessin de base `<nom>` (`pack_monstres.txt`, fait par
+     * Ce qu'un monstre des mondes a en plus de son dessin de base `<nom>` (`personnages/monstres_animes.txt`, fait par
      * tools/rpg/convertir_monstres.py) : toujours `<nom>_attack` et `<nom>_death` ; [hits] : l'image où porte chacun
      * de ses coups (deux : il a aussi `<nom>_attack2`) ; [idle], [walk], [run] : il a aussi `<nom>_idle` (son repos
      * au combat), `_walk`, `_run`. Sans cela son dessin de base sert de repos et de marche.
@@ -1146,14 +1146,14 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                     val path: IntArray? = null, val weather: Int = NONE, val cycle: Boolean = false)
 
     companion object {
-        /** La planche d'icônes dessinée à la main et celles des packs, dans `assets/rpg/` : chaque groupe se lit comme une seule. */
-        val SHEETS = listOf("sprites")
+        /** La planche d'icônes dessinée à la main et celles des packs, dans `assets/pixel/` : chaque groupe se lit comme une seule. */
+        val SHEETS = listOf("objets/aventure_icones")
         /** La planche des zombies, lue à part et seulement au besoin. */
-        const val ZOMBIE_PACK = "pack_zombies"
-        val PACKS = listOf("pack_sprites", "pack_decor", "pack_items", "pack_academie", "pack_zones", "pack_heroine", "pack_zones_heroine", "pack_village", "pack_aura", "pack_mimic", "pack_rune", "pack_element",
-            "pack_freeknight", "pack_zones_freeknight", "pack_monstres")
+        const val ZOMBIE_PACK = "personnages/zombies"
+        val PACKS = listOf("personnages/aventure_heros_et_monstres", "decors/aventure_mondes", "objets/equipement", "personnages/academie", "personnages/aventure_chevalier_zones", "personnages/heroine", "personnages/heroine_zones", "decors/village", "effets/auras", "personnages/mimic", "objets/runes", "objets/elements",
+            "personnages/chevalier", "personnages/chevalier_zones", "personnages/monstres_animes")
 
-        /** Les zones du second habit du héros (`pack_zones_freeknight.txt`, lettres a à h) et la pièce qui colore chacune ; la ceinture ne change pas. */
+        /** Les zones du second habit du héros (`personnages/chevalier_zones.txt`, lettres a à h) et la pièce qui colore chacune ; la ceinture ne change pas. */
         private val FK_SLOTS = arrayOf(RpgSlot.HELMET, RpgSlot.ARMOR, RpgSlot.GLOVES, RpgSlot.BOOTS, RpgSlot.WEAPON, RpgSlot.ARMOR, null, RpgSlot.ARMOR)
         private const val FK_HELM = 0
         private const val FK_ARMOR = 1
@@ -1168,7 +1168,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         private const val CREST_MIN = 5
         private const val CREST_MAX = 45
         private const val CREST_HIGH = .5f
-        /** Dans `pack_freeknight.txt` : l'acier, son reflet, son ombre, le noir ; les trois tons du cuir ; l'éclat de la lame. */
+        /** Dans `personnages/chevalier.txt` : l'acier, son reflet, son ombre, le noir ; les trois tons du cuir ; l'éclat de la lame. */
         private const val FK_STEEL = 0xFF868273.toInt()
         private const val FK_LIGHT = 0xFFC7C7B0.toInt()
         private const val FK_SHADE = 0xFF3A3836.toInt()
@@ -1178,7 +1178,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         private const val FK_GLINT = 0xFFE6E6D4.toInt()
         /** La hauteur de la coiffe du héros : tant de rangées de cheveux au-dessus de son visage. */
         private const val HAIR_ROWS = 3
-        /** Les zones de l'héroïne (`pack_zones_heroine.txt`, lettres a à f) et la pièce qui colore chacune : l'armure fait la tunique, puis le corps. */
+        /** Les zones de l'héroïne (`personnages/heroine_zones.txt`, lettres a à f) et la pièce qui colore chacune : l'armure fait la tunique, puis le corps. */
         private val HER_SLOTS = arrayOf(RpgSlot.HELMET, RpgSlot.ARMOR, RpgSlot.GLOVES, RpgSlot.BOOTS, RpgSlot.WEAPON, RpgSlot.ARMOR)
         /** L'épaulière du héros : de combien elle descend, combien de rangées elle perd, à quelle distance de la tête on la cherche. */
         private const val PAULDRON_DOWN = 2
@@ -1186,7 +1186,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         private const val PAULDRON_NEAR = 16
         /** La petite épaulière, de l'autre côté du visage : à quelle distance de la tête on la cherche. */
         private const val SMALL_PAULDRON_NEAR = 12
-        /** Dans `pack_sprites.txt`, l'or clair et l'or sombre de l'armure du chevalier, et le rouge vif de sa cape. */
+        /** Dans `personnages/aventure_heros_et_monstres.txt`, l'or clair et l'or sombre de l'armure du chevalier, et le rouge vif de sa cape. */
         private const val GOLD = 0xFFFFCB68.toInt()
         private const val SHADE = 0xFFA96C25.toInt()
         private const val TRIM = 0xFFCB0D3F.toInt()
@@ -1210,7 +1210,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         private val WEAR_TONES = floatArrayOf(1f, .74f, .58f, .42f, .42f)
         /** En course, l'écart gardé entre l'épaulière et le visage. */
         private const val PAULDRON_BACK = 5
-        /** Dans `pack_sprites.txt`, les deux tons des cheveux du chevalier et les deux de sa peau. */
+        /** Dans `personnages/aventure_heros_et_monstres.txt`, les deux tons des cheveux du chevalier et les deux de sa peau. */
         private val HAIR = setOf(0xFFF5D8B9.toInt(), 0xFFA79685.toInt())
         private val SKIN = setOf(0xFFCD9152.toInt(), 0xFFFFC88D.toInt())
         private val NEAR_X = intArrayOf(1, -1, 0, 0)
@@ -1223,7 +1223,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
             0xFF1E8A3C.toInt(), 0xFF4FD964.toInt(), 0xFFCFFFB8.toInt(),
             0xFFC47A10.toInt(), 0xFFFFC62E.toInt(), 0xFFFFF6B8.toInt())
         /**
-         * Les effets de `pack_aura.txt` : d'abord les [AURA_FLAMES] flammes (une au hasard par monstre), puis ce qui
+         * Les effets de `effets/auras.txt` : d'abord les [AURA_FLAMES] flammes (une au hasard par monstre), puis ce qui
          * passe devant lui, les étincelles ([AURA_SPARKLE]) et les arcs ([AURA_BOLT]). [AURA_FPS] : la cadence de chacun.
          */
         val AURA_SHAPES = arrayOf("aura_flame", "aura_fire_a", "aura_fire_b", "aura_sparkle", "aura_bolt")
@@ -1231,7 +1231,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         const val AURA_SPARKLE = 3
         const val AURA_BOLT = 4
         val AURA_FPS = floatArrayOf(5f, 6f, 6f, 10f, 10f)
-        /** Dans `pack_aura.txt`, les couleurs repères du sombre, du franc et du clair de chaque effet. */
+        /** Dans `effets/auras.txt`, les couleurs repères du sombre, du franc et du clair de chaque effet. */
         private val AURA_MARKS = intArrayOf(0xFF800000.toInt(), 0xFFFF0000.toInt(), 0xFFFFFF00.toInt())
 
         const val NONE = 0
@@ -1240,7 +1240,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         const val MIST = 3
 
         /**
-         * Un zombie de `pack_zombies.txt` (dessins `z_<name>_<animation>`, faits par tools/rpg/convertir_zombies.py) :
+         * Un zombie de `personnages/zombies.txt` (dessins `z_<name>_<animation>`, faits par tools/rpg/convertir_zombies.py) :
          * ses coups et, pour chacun, l'image où il porte ; ses morts ; s'il a une course, un second repos, un repos.
          * Le pack a aussi `z_belly_turn` et `z_belly_human` (l'homme qui devient zombie), que rien ne joue encore.
          */

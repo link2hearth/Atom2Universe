@@ -17,6 +17,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgCodec
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgReport
 import com.Atom2Universe.app.games.pixel.PxFont
+import com.Atom2Universe.app.games.pixel.PxLibrary
 import com.Atom2Universe.app.games.pixel.PxPresenter
 import java.io.File
 import java.util.concurrent.Executors
@@ -41,10 +42,10 @@ object RpgGame {
 
     fun art(context: Context): RpgArt = art ?: run {
         fun read(names: List<String>) = names.joinToString("\n\n") { name ->
-            context.assets.open("rpg/$name.txt").bufferedReader().use { it.readText() } }
+            context.assets.open("${PxLibrary.ROOT}/$name.txt").bufferedReader().use { it.readText() } }
         val app = context.applicationContext
         RpgArt(read(RpgArt.SHEETS), read(RpgArt.PACKS), MainClickerPreferences.isRpgRetro(context)) {
-            app.assets.open("rpg/${RpgArt.ZOMBIE_PACK}.txt").bufferedReader().use { it.readText() }
+            app.assets.open("${PxLibrary.ROOT}/${RpgArt.ZOMBIE_PACK}.txt").bufferedReader().use { it.readText() }
         }.also { art = it }
     }
 
