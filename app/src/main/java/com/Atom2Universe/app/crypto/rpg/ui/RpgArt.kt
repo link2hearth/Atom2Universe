@@ -610,6 +610,9 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         if (lady) NEW_ALLIES[ally].shot.let { if (it.isEmpty()) null else if (it.startsWith("gc_")) pieces!!.anim(it).frames[0] else anim(it).frames[0] }
         else when (ally) { ARCHER -> anim("fx_orb").frames[0]; MAGE -> anim("fx_fireball").frames[0]; else -> null }
 
+    /** Vrai si le compagnon [ally] lance un sort, qui éclate sur le monstre : le mage des anciens dessins, le sorcier des nouveaux. */
+    fun allySpell(ally: Int): Boolean = if (lady) NEW_ALLIES[ally].shot == "fx_orb" else ally == MAGE
+
     /** Vrai s'il avance d'un pas pour frapper. */
     fun allyMelee(ally: Int): Boolean = if (lady) NEW_ALLIES[ally].melee else com.Atom2Universe.app.crypto.rpg.engine.RpgAlly.ALL[ally].melee
 
@@ -1026,7 +1029,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
      * La couleur d'une arme : dans son icône, la famille de couleurs la plus présente (les gris de l'acier ou une
      * teinte franche), en moyenne, traits sombres mis à part.
      */
-    private fun blade(item: RpgItem): Int = blades.getOrPut(designName(item)) {
+    fun blade(item: RpgItem): Int = blades.getOrPut(designName(item)) {
         val n = IntArray(13); val r = IntArray(13); val g = IntArray(13); val b = IntArray(13)
         for (c in icon(item).px) {
             if (c ushr 24 < 128) continue

@@ -2,8 +2,10 @@ package com.Atom2Universe.app.crypto.rpg.ui
 
 import com.Atom2Universe.app.games.pixel.PxAnim
 import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxRamps
 import com.Atom2Universe.app.games.pixel.PxScreen
 import com.Atom2Universe.app.games.pixel.PxSprite
+import com.Atom2Universe.app.games.pixel.PxVfx
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -81,7 +83,8 @@ internal object RpgVault {
  * L'ouverture d'un coffre de la boutique, en pixels : le coffre attend sur son estrade, tremble, s'ouvre, et ce
  * qu'il contenait monte dans un faisceau de lumière. Plus c'est rare, plus il y en a : le coffre tremble plus
  * longtemps et laisse filtrer la couleur de la rareté ; à l'ouverture viennent les étincelles, puis l'onde, les
- * rayons, la salle qui s'assombrit, les flammes et les arcs du pack, et pour finir une pluie d'éclats.
+ * rayons (pour une épique seulement), la salle qui s'assombrit, les flammes du pack, et pour finir une pluie d'éclats.
+ * À l'ouverture part aussi l'effet propre à la rareté ([reveal]).
  * Rien d'Android ici : le banc d'essai s'en sert aussi.
  */
 internal class RpgChestScene(private val art: RpgArt) {
@@ -113,6 +116,9 @@ internal class RpgChestScene(private val art: RpgArt) {
     /** Secondes depuis l'achat du coffre montré, et depuis toujours (ce qui bouge sans arrêt). */
     private var time = 0f
     private var clock = 0f
+    /** L'effet propre à chaque rareté, dessiné en code, qui part quand le couvercle saute ([reveal]). */
+    private val vfx = PxVfx(4)
+    private var revealFired = false
 
     /** Vrai tant que le coffre n'a pas fini de montrer ce qu'il contient. */
     val busy: Boolean get() = icon != null && time < shake() + OPEN + RISE
@@ -124,12 +130,30 @@ internal class RpgChestScene(private val art: RpgArt) {
     /** Un coffre vient d'être acheté : il contient [icon], de rareté [rarity] (rang dans RpgRarity) ; [fine] : dessin fin. */
     fun show(icon: PxSprite, rarity: Int, fine: Boolean = false) {
         this.icon = icon; this.rarity = rarity.coerceIn(0, ramps.size - 1); time = 0f; fineIcon = fine
+        vfx.clear(); revealFired = false
     }
 
     /** Le joueur ne veut pas attendre : le contenu est tout de suite là. */
     fun skip() { if (busy) time = shake() + OPEN + RISE }
 
-    fun step(dt: Float) { time += dt; clock += dt }
+    fun step(dt: Float) { time += dt; clock += dt; vfx.update(dt) }
+
+    /**
+     * Le couvercle saute : un effet différent pour chaque rareté. Commune, un nuage de poussière ; peu commune, des
+     * scintillements ; rare, des éclats de glace ; épique, un cercle magique autour de la pièce ; légendaire, une étoile
+     * d'or ; mythique, une explosion de rubis sous l'étoile. [mouth] : la gueule du coffre ; [top] : où la pièce flotte.
+     */
+    private fun reveal(cx: Float, mouth: Float, top: Float) {
+        val at = mouth - 4f
+        when (rarity) {
+            0 -> vfx.puff(cx, at, PxRamps.STEEL, 1.1f)
+            1 -> vfx.twinkle(cx, at - 8f, PxRamps.JADE, 1.1f)
+            2 -> vfx.impact(cx, at, PxRamps.ICE, 2.2f, dir = 0)
+            3 -> vfx.sigil(cx, top, PxRamps.ARCANE)
+            4 -> vfx.crit(cx, at, PxRamps.FIRE, 1.6f, dir = 0, rays = false)
+            else -> { vfx.blast(cx, at, RUBY, 2.2f); vfx.crit(cx, at, RUBY, 1.3f, dir = 0, delay = .06f, rays = false) }
+        }
+    }
 
     /** Un nombre entre 0 et 1, toujours le même pour le même grain : chaque étincelle garde sa route. */
     private fun rnd(i: Int, salt: Int): Float {
@@ -195,11 +219,13 @@ internal class RpgChestScene(private val art: RpgArt) {
         val iy = mouth + (top - mouth) * rise + bob
         if (out >= 0f) {
             beam(s, cx + jolt, mouth, r, ramp, out)
-            if (r >= 3) rays(s, ix, iy, r, ramp, rise)
+            if (r == 3) rays(s, ix, iy, r, ramp, rise)
         }
         if (r >= 4) flame(s, 0, cx + jolt, foot + 3)
         if (r >= 5) { flame(s, 1, cx - 44, foot + 2); flame(s, 2, cx + 44, foot + 2) }
         chest(s, cx + jolt, foot, open, ramp[if (r == 0) 1 else 3])
+        if (!revealFired) { revealFired = true; reveal(cx.toFloat(), mouth.toFloat(), top) }
+        vfx.draw(s)
         if (out >= 0f) {
             sparks(s, cx + jolt, mouth, r, ramp, out)
             rings(s, ix, iy, r, ramp, out)
@@ -217,7 +243,6 @@ internal class RpgChestScene(private val art: RpgArt) {
                 layered = true
             } else s.blitC(shown, ix, iy, glare)
             if (r >= 3 && rise >= 1f) art.glow(RpgArt.AURA_SPARKLE, r, 46, 46).let { it.put(s, it.at(clock, 10f), ix.roundToInt(), iy.roundToInt() + 23) }
-            if (r >= 4) art.glow(RpgArt.AURA_BOLT, r, 60, 60).let { it.put(s, it.at(clock, 10f), cx, foot + 18) }
             if (r >= 5) rain(s, w, ground, ramp)
         }
         if (r >= 3 && u < FLASH) { if (r >= 4 && u < FLASH * .4f) s.rect(0, 0, w, h, PxPal.WHITE) else s.shade(0, 0, w, h, PxPal.WHITE, 2) }
@@ -289,7 +314,7 @@ internal class RpgChestScene(private val art: RpgArt) {
         if (r >= 4) s.rect(cx - 1, 0, 2, mouth, ramp[3])
     }
 
-    /** Des rayons qui tournent autour de la pièce. */
+    /** Des rayons qui tournent autour de la pièce (une épique : au-delà, l'étoile d'or les remplace). */
     private fun rays(s: PxScreen, ix: Float, iy: Float, r: Int, ramp: IntArray, rise: Float) {
         if (rise < 1f) return
         val n = 6 + 2 * (r - 3)
@@ -371,6 +396,8 @@ internal class RpgChestScene(private val art: RpgArt) {
         private const val HALO = 17f
         private const val HALO_COLOR = 0xFF14101C.toInt()
         private const val VEIL = 0xFF100C18.toInt()
+        /** Le rubis d'une pièce mythique, jusqu'au blanc rosé. */
+        private val RUBY = intArrayOf(0x5a1f2e, 0x8a1f3a, 0xb0303a, 0xe8553a, 0xffa08a, 0xfff0e8).let { IntArray(it.size) { k -> it[k] or (0xFF shl 24) } }
         private const val INSIDE = 0xFF2E1B2B.toInt()
         private const val LID_IN = 0xFF5F2525.toInt()
         private const val LID_RIM = 0xFF964234.toInt()
