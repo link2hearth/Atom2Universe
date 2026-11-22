@@ -7,6 +7,8 @@
     <string name="rpg_band_opacity">Band opacity</string>
     <string name="rpg_band_height">Band height</string>
     <string name="rpg_band_retro">Retro colors</string>
+    <string name="rpg_band_new_look">New sprites</string>
+    <string name="rpg_show_helmet">Show helmet</string>
     <string name="rpg_band_bottom">Band at the bottom</string>
 
     <!-- Short numbers: 1.2K, 34M… -->

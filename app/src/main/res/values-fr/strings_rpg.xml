@@ -7,6 +7,8 @@
     <string name="rpg_band_opacity">Opacité de la bande</string>
     <string name="rpg_band_height">Hauteur de la bande</string>
     <string name="rpg_band_retro">Couleurs rétro</string>
+    <string name="rpg_band_new_look">Nouveaux dessins</string>
+    <string name="rpg_show_helmet">Afficher le casque</string>
     <string name="rpg_band_bottom">Bande en bas</string>
 
     <!-- Nombres courts : 1,2k, 34M… -->

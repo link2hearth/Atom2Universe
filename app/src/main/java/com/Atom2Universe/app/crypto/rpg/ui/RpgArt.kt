@@ -24,9 +24,15 @@ import com.Atom2Universe.app.games.pixel.PxSprite
  * pièces d'équipement du « basic asset pack » (`objets/equipement.txt`). Dans le pack rien n'est retourné ni repeint :
  * c'est ici que chaque rôle reçoit son sens (l'équipe regarde à droite, les monstres à gauche) et ses couleurs.
  */
-class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieSource: (() -> String)? = null) {
+class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieSource: (() -> String)? = null,
+             piecesSource: String? = null) {
     val sheet = PxSheet(source)
     val pack = PxPack(packSource).also { if (retro) it.filter = PxColor::retro }
+    /**
+     * Le style « Nouveaux dessins » ([PIECES_PACK], pack GandalfHardcore) : les héros en pièces de personnage
+     * empilées ([heroPieces]). Null : le style actuel, rien de ce pack n'est lu.
+     */
+    val pieces: PxPack? = piecesSource?.let { PxPack(it).also { p -> if (retro) p.filter = PxColor::retro } }
     /**
      * Les zombies (`personnages/zombies.txt`, toutes leurs animations) : une grosse planche, lue seulement au premier étage
      * de zombies ou à l'ouverture de leur page du bestiaire. Sans [zombieSource], ils sont cherchés dans [pack].
@@ -1047,6 +1053,99 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         return (((armor * 1000003L + (helmColor(state).toLong() and 0xFFFFFFFFL)) * 1000003L + weapon) * 1000003L + gloves) * 1000003L + boots
     }
 
+    /** Un calque du style « Nouveaux dessins » : son nom (`gh_<layer>_<animation>`), sa couleur (0 : celle du dessin), et si un gris reste gris (métal). */
+    private class Piece(val layer: String, val color: Int, val metal: Boolean)
+
+    /**
+     * Ce que porte un héros dans le style « Nouveaux dessins », du fond vers l'avant : chaque pièce équipée choisit
+     * son calque (le casque et l'armure d'après le nom de leur dessin, [RpgPieceTables]) et prend la couleur de son
+     * icône : le métal ([blade]) pour l'arme, le casque, le bouclier, les gants, les bottes et les armures de mailles,
+     * l'étoffe ([dye]) pour la cape, les chemises, corsets et robes. Le bas reste un cuir sombre, pour que le haut
+     * et la cape se détachent. Sans casque, ou casque caché ([RpgState.helmShown]), on voit ses cheveux.
+     */
+    private fun heroPieces(state: RpgState, who: Int): List<Piece> {
+        val g = if (who == 1) "f_" else "m_"
+        fun item(slot: RpgSlot) = state.equippedIn(slot, who)
+        val out = ArrayList<Piece>(11)
+        val armor = item(RpgSlot.ARMOR)
+        val cloth = armor?.let { dye(it) } ?: 0
+        if (armor != null) out += Piece("cape", cloth, false)
+        item(RpgSlot.SHIELD)?.let { out += Piece(g + "shield", blade(it), true) }
+        out += Piece(g + "skin", 0, false)
+        val boots = item(RpgSlot.BOOTS)
+        if (boots != null) out += Piece(g + "boots", blade(boots), true)
+        out += Piece(if (who == 1) "f_skirt" else "m_pants", legsColor(boots), false)
+        val kind = armor?.let { RpgPieceTables.ARMORS.getOrElse(designIndex(it)) { 'a' } } ?: 'l'
+        val top = when {
+            who == 1 -> when (kind) { 'r' -> "f_bodice"; 'l' -> "f_corset"; else -> "f_armor" }
+            else -> if (kind == 'a') "m_mail" else "m_shirt"
+        }
+        if (armor == null) out += Piece(top, 0, false)
+        else out += Piece(top, if (top == "m_mail" || top == "f_armor") blade(armor) else cloth, top == "m_mail" || top == "f_armor")
+        item(RpgSlot.GLOVES)?.let { out += Piece(g + "gloves", blade(it), true) }
+        // La coiffe du casque porté ([RpgPieceTables.HELMS] : casque, chapeau ou masque du pack, d'après son nom).
+        // Les cheveux disparaissent sous un vrai casque ; sous un chapeau ou un masque, ils restent.
+        val helm = item(RpgSlot.HELMET)?.takeIf { state.helmShown[who] }
+        val k = helm?.let { RpgPieceTables.HELMS.getOrElse(designIndex(it)) { 'v' } }
+        if (k == null || k in RpgPieceTables.KEEP_HAIR) out += Piece(g + "hair", 0, false)
+        if (helm != null && k != null) out += Piece(g + "helm_" + k, helmParts(helm)[0], true)
+        out += Piece(g + "sword", item(RpgSlot.WEAPON)?.let { blade(it) } ?: 0, true)
+        return out
+    }
+
+    /** Le cuir sombre du bas (pantalon, jupe), à peine teinté par les bottes. */
+    private fun legsColor(boots: RpgItem?): Int {
+        val c = boots?.let { blade(it) } ?: 0x8A6A50
+        val r = (70 + (c shr 16 and 255) / 3) / 2; val g = (52 + (c shr 8 and 255) / 3) / 2; val b = (40 + (c and 255) / 3) / 2
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    }
+
+    /** La tenue d'un héros en pièces, en un seul nombre : quand il change, on rhabille le héros. */
+    private fun piecesOutfit(state: RpgState, who: Int): Long =
+        heroPieces(state, who).fold(17L) { key, p -> (key * 1000003L + p.layer.hashCode()) * 1000003L + (p.color.toLong() and 0xFFFFFFFFL) }
+
+    /**
+     * Recolore un calque vers [target] : sa teinte et sa saturation, en gardant les ombres et les lumières du dessin
+     * (la valeur de chaque pixel, ramenée à la moyenne du calque, [mean]). Les traits noirs restent noirs ; un métal
+     * gris (acier) reste gris, juste plus ou moins clair.
+     */
+    private fun pieceTint(target: Int, metal: Boolean, mean: Float): (Int) -> Int {
+        var th = 0f; var ts = 0f; var tv = 0f
+        PxColor.hsv(target) { th = it[0]; ts = it[1]; tv = it[2] }
+        val grey = metal && ts < .25f
+        val gain = maxOf(tv, .35f) / mean
+        return { c ->
+            PxColor.hsv(c) {
+                if (it[2] > .2f) {
+                    val s = it[1]
+                    it[0] = th
+                    it[1] = if (grey) .06f else minOf(1f, ts * (.75f + .5f * minOf(1f, s / .5f)))
+                    it[2] = minOf(1f, it[2] * gain)
+                }
+            }
+        }
+    }
+
+    /** Une animation du héros en pièces : ses calques empilés dans l'ordre, puis retournée (le pack regarde à gauche). */
+    private fun piecesAnim(parts: List<Piece>, anim: String): PxAnim {
+        val pk = pieces ?: error("style actuel")
+        var frames: Array<IntArray>? = null
+        var model: PxAnim? = null
+        for (part in parts) {
+            val name = "gh_${part.layer}_$anim"
+            if (!pk.has(name)) continue
+            val a = pk.fresh(name, if (part.color == 0) null else pieceTint(part.color, part.metal, RpgPieceTables.MEANS[part.layer] ?: .6f))
+            val into = frames ?: Array(a.frames.size) { IntArray(a.w * a.h) }.also { frames = it; model = a }
+            for (f in a.frames.indices) {
+                val src = a.frames[f].px; val dst = into[f]
+                for (i in src.indices) if (src[i] != 0) dst[i] = src[i]
+            }
+        }
+        val m = model ?: error("aucun calque pour $anim")
+        val out = frames!!
+        return PxAnim(Array(out.size) { PxSprite(m.w, m.h, out[it]) }, m.ax, m.ay, m.restW, m.restH).flipped()
+    }
+
     /**
      * Le chevalier. Le pack n'en a qu'un : ce qu'il porte lui donne ses couleurs. L'armure fait le métal (selon
      * son modèle) et la cape : l'étoffe sombre à la couleur de son icône ([dye]), le ton vif (liseré, écharpe,
@@ -1060,6 +1159,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         private val signature = sign(state)
         /** Un second coup d'épée, quand l'habit en a un : il alterne avec le premier ([slashOf]). */
         private var slash2: PxAnim? = null
+        /** Un troisième, pour les héros en pièces (le coup sauté). */
+        private var slash3: PxAnim? = null
         /** Sa chute, quand l'habit en a une : jouée une fois quand il tombe, avant l'image à terre (la dernière de [hurt]). */
         var fall: PxAnim? = null
             private set
@@ -1069,7 +1170,18 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         val hurt: PxAnim
 
         init {
-            if (who == 1) {
+            if (art.pieces != null) {
+                // Style « Nouveaux dessins » : lui et elle en pièces de personnage. La dernière animation du pack
+                // fait d'abord le héros touché (trois images), puis sa chute jusqu'à terre.
+                val parts = art.heroPieces(state, who)
+                idle = art.piecesAnim(parts, "idle"); run = art.piecesAnim(parts, "run"); slash = art.piecesAnim(parts, "slash")
+                // Deux coups de plus, fabriqués par l'outil avec les poses du pack : le retour (l'épée remonte
+                // devant lui) et le coup sauté. Les trois tournent, un à chaque coup ([slashOf]).
+                slash2 = art.piecesAnim(parts, "slash2"); slash3 = art.piecesAnim(parts, "jump")
+                val down = art.piecesAnim(parts, "hurt")
+                hurt = down.pick(0, 1, 2, down.frames.size - 1)
+                fall = down.pick(*IntArray(down.frames.size - 3) { it + 3 })
+            } else if (who == 1) {
                 // Elle : la bretteuse du pack, teinte zone par zone selon ce qu'elle porte ([heroine]). Le pack ne la
                 // montre ni touchée ni à terre : ces images-là sont dessinées à la main (personnages/heroine.txt).
                 val tints = art.herTints(state)
@@ -1143,15 +1255,19 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
             }
         }
 
-        private fun sign(state: RpgState): Long = if (who == 1) art.herOutfit(state) else if (skin == 1) art.fkOutfit(state) else art.outfit(state)
+        private fun sign(state: RpgState): Long =
+            if (art.pieces != null) art.piecesOutfit(state, who) else if (who == 1) art.herOutfit(state) else if (skin == 1) art.fkOutfit(state) else art.outfit(state)
 
-        fun matches(state: RpgState): Boolean = (who == 1 || skin == state.heroSkin) && signature == sign(state)
+        fun matches(state: RpgState): Boolean = (art.pieces != null || who == 1 || skin == state.heroSkin) && signature == sign(state)
 
-        /** Le dessin de son [n]-ième coup : un coup sur deux est le second, pour qui en a deux. */
-        fun slashOf(n: Int): PxAnim = slash2?.takeIf { n and 1 == 1 } ?: slash
+        /** Ses coups d'épée, dans l'ordre où ils tournent. */
+        private val slashes: Array<PxAnim> by lazy { listOfNotNull(slash, slash2, slash3).toTypedArray() }
+
+        /** Le dessin de son [n]-ième coup : ils tournent, pour qui en a plusieurs. */
+        fun slashOf(n: Int): PxAnim = slashes[Math.floorMod(n, slashes.size)]
 
         /** Vrai si le coup d'épée est déjà dessiné avec sa traînée : la bande n'en ajoute pas une seconde. */
-        val ownTrail: Boolean get() = skin == 1
+        val ownTrail: Boolean get() = skin == 1 || art.pieces != null
 
         private companion object {
             /** Le métal de chaque modèle d'armure (teinte, saturation ×, valeur ×) : cuir, fer, acier, acier poli, écaille. */
@@ -1237,6 +1353,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         val SHEETS = listOf("objets/aventure_icones")
         /** La planche des zombies, lue à part et seulement au besoin. */
         const val ZOMBIE_PACK = "personnages/zombies"
+        /** Les héros en pièces de personnage du style « Nouveaux dessins » (`tools/pixel/convertir_gandalf_heros.py`). */
+        const val PIECES_PACK = "personnages/gandalf_heros"
         val PACKS = listOf("personnages/aventure_heros_et_monstres", "decors/aventure_mondes", "objets/equipement", "personnages/academie", "personnages/aventure_chevalier_zones", "personnages/heroine", "personnages/heroine_zones", "decors/village", "effets/auras", "personnages/mimic", "objets/runes", "objets/elements",
             "personnages/chevalier", "personnages/chevalier_zones", "personnages/monstres_animes", "personnages/guerriere", "personnages/guerriere_zones")
 

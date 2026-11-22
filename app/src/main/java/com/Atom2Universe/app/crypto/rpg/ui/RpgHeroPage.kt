@@ -181,6 +181,15 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         engine.state.heroSkin = 1 - engine.state.heroSkin
         changed()
     }.apply { contentDescription = activity.getString(R.string.rpg_switch_look) }
+    /** Style « Nouveaux dessins » : montrer ou cacher le casque porté. L'icône du casque, pâle quand il est caché. */
+    private val helmToggle = RpgPixelView(activity, null).apply {
+        contentDescription = activity.getString(R.string.rpg_show_helmet)
+        setOnClickListener {
+            val who = engine.state.lead
+            engine.state.helmShown[who] = !engine.state.helmShown[who]
+            changed()
+        }
+    }
     private val headline = ui.label(16f, palette.text, bold = true)
     private val statsBox = GridLayout(activity).apply { columnCount = if (ui.wide) 4 else 2 }
     private val resources = ui.flow()
@@ -244,6 +253,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         frame.addView(portrait, FrameLayout.LayoutParams(px(96f), px(128f)))
         frame.addView(switch, FrameLayout.LayoutParams(wrap, wrap, Gravity.TOP or Gravity.START))
         frame.addView(skin, FrameLayout.LayoutParams(wrap, wrap, Gravity.TOP or Gravity.END))
+        frame.addView(helmToggle, FrameLayout.LayoutParams(px(26f), px(26f), Gravity.TOP or Gravity.END))
         top.addView(frame, LinearLayout.LayoutParams(px(96f), px(128f)))
         val side = ui.column().apply { setPadding(px(12f), 0, 0, 0) }
         side.addView(headline)
@@ -382,7 +392,11 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             val look = art.hero(s, s.lead); shownLook = look; shownWho = s.lead; portrait.sprite = HeroPainter.portrait(look)
         }
         switch.text = symbols[s.lead]
-        skin.visibility = if (s.lead == 0) View.VISIBLE else View.GONE
+        val newLook = art.pieces != null
+        skin.visibility = if (s.lead == 0 && !newLook) View.VISIBLE else View.GONE
+        val helm = s.equippedIn(RpgSlot.HELMET, s.lead)
+        helmToggle.visibility = if (newLook && helm != null) View.VISIBLE else View.GONE
+        if (newLook && helm != null) { helmToggle.sprite = art.icon(helm); helmToggle.alpha = if (s.helmShown[s.lead]) 1f else .35f }
         headline.text = activity.getString(R.string.rpg_join3, activity.getString(R.string.rpg_hero_level, s.level), worldNames[s.world], activity.getString(R.string.rpg_floor, s.floor))
 
         statsBox.removeAllViews()

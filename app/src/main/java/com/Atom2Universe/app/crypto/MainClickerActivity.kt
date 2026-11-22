@@ -3268,6 +3268,16 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
             rpgBandView.reloadArt()
         }
 
+        // Le style du jeu : les dessins actuels, ou les nouveaux (pour l'instant les deux héros, en pièces de personnage).
+        popupView.findViewById<View>(R.id.popup_toggle3_container).visibility = View.VISIBLE
+        popupView.findViewById<TextView>(R.id.popup_toggle3_label).text = getString(R.string.rpg_band_new_look)
+        val lookSwitch = popupView.findViewById<SwitchCompat>(R.id.popup_toggle3_switch)
+        lookSwitch.isChecked = MainClickerPreferences.isRpgNewLook(this)
+        lookSwitch.setOnCheckedChangeListener { _, isChecked ->
+            MainClickerPreferences.setRpgNewLook(this, isChecked)
+            rpgBandView.reloadArt()
+        }
+
         val popup = com.Atom2Universe.app.util.ImmersivePopupWindow(
             popupView,
             ViewGroup.LayoutParams.WRAP_CONTENT,
