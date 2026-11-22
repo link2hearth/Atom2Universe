@@ -1,6 +1,9 @@
 """Les animations en plus des monstres des mondes (marche, attaque, mort), tirées du pack Legacy Collection.
 
-    python -I tools/rpg/convertir_monstres.py "<dossier Assets du pack>" ["<dossier où poser les planches de contrôle>"]
+    python -I tools/rpg/convertir_monstres.py "<dossier Assets du pack>" "<planche du nécromancien>" ["<dossier où poser les planches de contrôle>"]
+
+La planche du nécromancien (« Necromancer_creativekind-Sheet.png », cases de 160 × 128, une animation par ligne) donne
+un monstre entier : `necro` (son repos), `necro_walk`, trois coups, `necro_hurt`, `necro_death`.
 
 Écrit app/src/main/assets/rpg/pack_monstres.txt (format : games/pixel/PxPack.kt). Le dessin de base de chaque monstre
 reste dans pack_sprites.txt (convertir_pack.py) ; ici s'ajoutent `<nom>_idle`, `_walk`, `_attack`, `_death`.
@@ -13,7 +16,8 @@ import sys
 from PIL import Image
 
 ROOT = sys.argv[1]
-SHOW = sys.argv[2] if len(sys.argv) > 2 else None
+NECRO = sys.argv[2]
+SHOW = sys.argv[3] if len(sys.argv) > 3 else None
 sys.argv = [sys.argv[0], ROOT]
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from convertir_pack import encode, frames_of, OUT, GC, M, T, WP  # noqa: E402
@@ -193,13 +197,30 @@ def foe(name, folder, face, more):
     return out
 
 
+def necro():
+    """Le nécromancien : une planche en grille, toutes les animations sur la même toile, donc le même point des pieds.
+    Le coup à l'étoile et le sort à l'orbe sont ses deux attaques ; le coup sans effet (troisième ligne bis) reste en réserve."""
+    im = Image.open(NECRO).convert("RGBA")
+    cw, ch = 160, 128
+    rows = []
+    for y in range(im.height // ch):
+        cells = [im.crop((x * cw, y * ch, (x + 1) * cw, (y + 1) * ch)) for x in range(im.width // cw)]
+        while cells and cells[-1].getbbox() is None:
+            cells.pop()
+        # Une case vide au milieu d'une ligne (le clignotement du « touché ») ne se garde pas.
+        rows.append([c for c in cells if c.getbbox()])
+    rest = rows[0][0].getbbox()
+    names = ["necro", "necro_walk", "necro_attack", "necro_attack3", "necro_attack2", "necro_hurt", "necro_death"]
+    return [part(n, fr, rest) for n, fr in zip(names, rows)]
+
+
 def sheets():
     """Une planche de contrôle par monstre : une ligne par animation."""
     names = []
-    for name, *_ in FOES:
+    for name in [f[0] for f in FOES] + ["necro"]:
         rows = []
         for n, crop, ax, ay in DONE:
-            if n.rsplit("_", 1)[0] != name:
+            if n != name and n.rsplit("_", 1)[0] != name:
                 continue
             w, h = crop[0].size
             row = Image.new("RGBA", (len(crop) * (w + 2) + 2, h + 4), (58, 74, 66, 255))
@@ -219,7 +240,7 @@ HEAD = "; Marche, attaque et mort des monstres des mondes : pack Legacy Collecti
        "; tools/rpg/convertir_monstres.py. Format : voir games/pixel/PxPack.kt.\n\n"
 
 if __name__ == "__main__":
-    parts = [p for spec in FOES for p in foe(*spec)]
+    parts = [p for spec in FOES for p in foe(*spec)] + necro()
     text = HEAD + "\n".join(parts)
     with open(os.path.join(OUT, "pack_monstres.txt"), "w", encoding="utf-8", newline="\n") as f:
         f.write(text)

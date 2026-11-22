@@ -260,7 +260,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
             // Celui qui a un coup et une mort dessinés les joue, comme les zombies ; son dessin de base reste sa marche.
             val m = MOVES[c.name]
             val acts = if (m == null) null else {
-                val attacks = Array(m.hits.size) { get(c.name + if (it == 0) "_attack" else "_attack2") }
+                val attacks = Array(m.hits.size) { get(c.name + if (it == 0) "_attack" else "_attack${it + 1}") }
                 Acts(null, if (m.walk) get(c.name + "_walk") else plain, if (m.run) get(c.name + "_run") else null,
                     attacks, FloatArray(attacks.size) { (m.hits[it] + .5f) / attacks[it].frames.size }, arrayOf(get(c.name + "_death")), c.fps)
             }
@@ -1257,7 +1257,9 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
             "lizard" to Moves(3, idle = true, run = true), "skull" to Moves(3), "jumper" to Moves(3, walk = true),
             "bug" to Moves(3, idle = true), "mummy" to Moves(3, walk = true), "beast" to Moves(2, walk = true),
             "bird_white" to Moves(3), "ogre_bare" to Moves(3, walk = true), "nightmare" to Moves(3, walk = true),
-            "hound" to Moves(3, idle = true, run = true), "imp" to Moves(3), "dragon" to Moves(4, 5, walk = true))
+            "hound" to Moves(3, idle = true, run = true), "imp" to Moves(3), "dragon" to Moves(4, 5, walk = true),
+            // Le nécromancien (planche à part) : l'étoile au bout du bâton, puis le sort à l'orbe ; `necro_attack3` et `necro_hurt` restent en réserve.
+            "necro" to Moves(8, 10, walk = true))
 
         private val ONE = arrayOf("attack")
         private val TWO = arrayOf("attack", "attack2")
@@ -1383,7 +1385,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                     Prop(arrayOf("prop_candle_red", "prop_candle_blue", "prop_candle_green", "prop_candle_violet", "prop_candle_cream"), 880,
                         intArrayOf(150, 330, 520, 640, 790), 1f, 4, 20, fps = 7f, lift = 10, glow = rgb(255, 170, 60)))),
             WorldLook(arrayOf(Cast("bug", fps = 8f), Cast("crow", lift = 32, fps = 5f, tint = shift(.45f, .6f, 1.5f)),
-                Cast("snake", flip = true, tint = shift(-.28f, 1.1f, 1.1f)), Cast("reaper", flip = true, fps = 7f, tint = shift(.12f, .8f, 1.2f)),
+                Cast("snake", flip = true, tint = shift(-.28f, 1.1f, 1.1f)), Cast("necro", fps = 8f),
                 Cast("mummy", lift = -4, fps = 5f), Cast("beast", tint = paint(.11f, .75f, 1.15f, .05f))),
                 arrayOf(Layer("w3_back", 0f), Layer("w3_clouds", .03f, 2f), Layer("w3_far", .08f), Layer("w3_canyon", .2f), Layer("w3_front", .6f)),
                 // Devant le chemin : des herbes sèches, une barrière blanchie par le soleil.
