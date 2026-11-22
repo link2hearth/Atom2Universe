@@ -1696,7 +1696,9 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                     /** La couleur du ciel au-dessus des bandes (0 : celle du premier pixel de la première). */
                     val sky: Int = 0,
                     /** Les plans dont les groupes d'éléments passent tirés au sort ([RpgBackdrop]) ; leurs éléments n'ont pas de place à eux. */
-                    val planes: Array<Plane> = emptyArray()) {
+                    val planes: Array<Plane> = emptyArray(),
+                    /** Sa pénombre, de 0 (plein jour) à 1 (nuit noire) : voir [RpgArt.dusk] ; celle d'un décor à débloquer est dans [SKIN_DUSK]. */
+                    val dusk: Float = 0f) {
         /** Il a des couches ou des éléments sur la couche fine : la bande a besoin d'une couche dessous. */
         val fine: Boolean = layers.any { it.fine } || props.any { it.fine }
     }
@@ -2108,7 +2110,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                 // Le sous-bois, tout devant : fougères sombres, buissons, une vieille barrière.
                 arrayOf(front(arrayOf("prop_tuft"), 1100, intArrayOf(60, 410, 470, 800), TUFT, 3, shift(.08f, .8f, .55f), "f"),
                     front(arrayOf("prop_bush", "prop_bushflower"), 1700, intArrayOf(250, 1200), BUSH, 3, shift(.08f, .8f, .5f), "f"),
-                    front(arrayOf("prop_fence"), 2100, fences(900, 4, 1800, 2), FENCE, 3, shift(0f, .7f, .5f), "f"))),
+                    front(arrayOf("prop_fence"), 2100, fences(900, 4, 1800, 2), FENCE, 3, shift(0f, .7f, .5f), "f")),
+                dusk = .3f),
             WorldLook(arrayOf(Cast("reaper", flip = true, fps = 7f), Cast("wisp", flip = true, lift = 24), Cast("ghost", lift = 4),
                 Cast("lizard", flip = true, fps = 8f, tint = shift(-.3f, .9f, 1.1f)), Cast("skull", lift = 6, fps = 5f), Cast("jumper", fps = 5f)),
                 arrayOf(Layer("w2_back", .1f), Layer("w2_arch", .22f), Layer("w2_walls", .4f), Layer("w2_floor", 1f)),
@@ -2121,7 +2124,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                         light = 14, lightColor = rgb(120, 255, 150)),
                     // Des bougies de toutes les couleurs, posées au sol : elles éclairent autour d'elles.
                     Prop(arrayOf("prop_candle"), 880, intArrayOf(150, 330, 520, 640, 790), 1f, 4, 20, fps = 7f, lift = 10, glow = rgb(255, 170, 60),
-                        key = "wax", tints = arrayOf(null, WAX_BLUE, WAX_GREEN, WAX_VIOLET, WAX_CREAM), light = 18))),
+                        key = "wax", tints = arrayOf(null, WAX_BLUE, WAX_GREEN, WAX_VIOLET, WAX_CREAM), light = 18)),
+                dusk = .6f),
             WorldLook(arrayOf(Cast("bug", fps = 8f), Cast("crow", lift = 32, fps = 5f, tint = shift(.45f, .6f, 1.5f)),
                 Cast("snake", flip = true, tint = shift(-.28f, 1.1f, 1.1f)), Cast("necro", fps = 8f),
                 Cast("mummy", lift = -4, fps = 5f), Cast("beast", tint = paint(.11f, .75f, 1.15f, .05f))),
@@ -2146,8 +2150,22 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                 arrayOf(front(arrayOf("prop_tuft"), 1150, intArrayOf(50, 300, 700, 760), TUFT, 4, paint(.02f, .8f, .5f), "v"),
                     front(arrayOf("prop_fence"), 2100, fences(520, 3, 1600, 2), FENCE, 4, paint(.03f, .5f, .35f), "v"),
                     Prop(arrayOf("prop_fire"), 1700, intArrayOf(980, 1420), 1f, 4, 40, fps = 9f, lift = -9, light = 28)),
-                path = intArrayOf(rgb(58, 34, 48), rgb(30, 18, 30), rgb(120, 60, 50)), weather = EMBERS),
+                path = intArrayOf(rgb(58, 34, 48), rgb(30, 18, 30), rgb(120, 60, 50)), weather = EMBERS, dusk = .3f),
         )
+
+        /**
+         * La pénombre de chaque décor à débloquer, d'après ses planches, de 0 (plein jour : la lanterne ne se voit pas)
+         * à 1 (nuit noire). Elle assombrit tout le décor et les personnages (un bleu devient bleu nuit) ; la lanterne leur
+         * rend leur clarté autour d'elle. Les décors absents sont en plein jour.
+         */
+        private val SKIN_DUSK = mapOf(
+            "cabaret" to .5f, "cour_succubes" to .7f, "foret_sombre" to .8f, "foret_brume" to .35f, "sous_bois" to .4f,
+            "vieux_chateau" to .7f, "chateau_gothique" to .85f, "foret_hantee" to .85f, "fonds_marins" to .5f,
+            "campement" to .1f, "col_rocheux" to .25f, "epaves" to .6f, "montagne_couchant" to .35f,
+            "montagnes_violettes" to .45f, "chaudron" to .3f, "trone_lilith" to .7f, "ville_neon" to .55f, "caveau" to .7f)
+
+        /** La pénombre du décor [look], de 0 (plein jour) à 1 (nuit noire). */
+        fun dusk(look: WorldLook): Float = look.skin?.let { SKIN_DUSK[it] } ?: look.dusk
 
         /**
          * Le cimetière d'un étage de zombies, quel que soit le monde. Du plus loin au plus près : le ciel de nuit et sa
@@ -2167,7 +2185,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                 Prop(arrayOf("g_head1", "g_head2"), 640, intArrayOf(78, 440), .8f, 4, 24, lift = 12),
                 Prop(arrayOf("g_candle"), 640, intArrayOf(126, 270, 520), .8f, 4, 30,
                     fps = 7f, lift = 12, glow = rgb(255, 170, 60), key = "wax", tints = arrayOf(null, WAX_CREAM, WAX_VIOLET))),
-            path = intArrayOf(rgb(40, 38, 50), rgb(28, 26, 38), rgb(84, 92, 96)), weather = MIST)
+            path = intArrayOf(rgb(40, 38, 50), rgb(28, 26, 38), rgb(84, 92, 96)), weather = MIST, dusk = .8f)
 
         /**
          * Les compagnons, dans l'ordre de RpgAlly : Danseuse (elle soigne), Porte-lanterne, Fusilier, Lapin, Loup-garou

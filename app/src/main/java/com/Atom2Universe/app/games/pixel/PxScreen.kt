@@ -51,17 +51,53 @@ class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
      */
     var light = 0
 
+    /**
+     * Les lumières portées (une lanterne) qui rendent leur clarté aux dessins posés par [blit] autour d'elles, malgré
+     * [light] : pour chacune son centre, son rayon et sa couleur, avec la même force que dans le décor ([PxLight.glow]).
+     * Sans [light] elles ne font rien : en plein jour, une lanterne ne change rien.
+     */
+    private val lampAt = IntArray(LAMPS * 4)
+    private var lamps = 0
+
+    /** Ce que deviennent les couleurs éclairées par [light] (ramenées à une palette réduite) ; null : telles quelles. */
+    var lightMap: ((Int) -> Int)? = null
+
+    /** Une lumière portée en ([x], [y]), jusqu'à [radius] pixels, de la couleur [color] (0xRRGGBB). */
+    fun lamp(x: Int, y: Int, radius: Int, color: Int = PxLight.LANTERN) {
+        if (lamps == LAMPS || radius <= 0) return
+        val i = lamps++ * 4
+        lampAt[i] = x; lampAt[i + 1] = y; lampAt[i + 2] = radius; lampAt[i + 3] = color
+    }
+
+    /** Éteint les lumières portées. */
+    fun clearLamps() { lamps = 0 }
+
     fun blit(s: PxSprite, x: Int, y: Int, flash: Int = 0, flipX: Boolean = false) {
         val x0 = max(0, x); val x1 = min(w, x + s.w); val y0 = max(0, y); val y1 = min(h, y + s.h)
         if (x0 >= x1 || y0 >= y1) return
         if (flash == 0 && light != 0) {
             val lr = light shr 16 and 255; val lg = light shr 8 and 255; val lb = light and 255
+            val map = lightMap
             for (yy in y0 until y1) {
                 val row = (yy - y) * s.w; val out = yy * w
                 for (xx in x0 until x1) {
                     val c = s.px[row + if (flipX) s.w - 1 - (xx - x) else xx - x]
-                    if (c != 0) buf[out + xx] = (c and (0xFF shl 24)) or ((c shr 16 and 255) * lr / 255 shl 16) or
-                        ((c shr 8 and 255) * lg / 255 shl 8) or ((c and 255) * lb / 255)
+                    if (c == 0) continue
+                    var r = lr; var g = lg; var b = lb
+                    // Près d'une lanterne, la clarté remonte vers celle de sa lumière.
+                    for (n in 0 until lamps) {
+                        val i = n * 4
+                        val f = PxLight.glow(xx - lampAt[i], yy - lampAt[i + 1], lampAt[i + 2])
+                        if (f == 0) continue
+                        val lc = lampAt[i + 3]
+                        val tr = lc shr 16 and 255; val tg = lc shr 8 and 255; val tb = lc and 255
+                        if (tr > r) r += (tr - r) * f shr 8
+                        if (tg > g) g += (tg - g) * f shr 8
+                        if (tb > b) b += (tb - b) * f shr 8
+                    }
+                    val lit = (c and (0xFF shl 24)) or ((c shr 16 and 255) * r / 255 shl 16) or
+                        ((c shr 8 and 255) * g / 255 shl 8) or ((c and 255) * b / 255)
+                    buf[out + xx] = if (map == null) lit else map(lit)
                 }
             }
             return
@@ -189,5 +225,9 @@ class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
         return yy - y
     }
 
-    companion object { const val MAX_H = 800 }
+    companion object {
+        const val MAX_H = 800
+        /** Le plus de lumières portées à la fois ([lamp]). */
+        const val LAMPS = 4
+    }
 }
