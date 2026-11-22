@@ -538,6 +538,8 @@ class RpgState {
     val capeShown = booleanArrayOf(true, true)
     /** La lanterne de la villageoise (style « Nouveaux dessins ») : allumée ou rangée. Un toucher sur elle, dans la bande, la bascule. */
     var lantern = true
+    /** La robe du chat, troisième familier du style « Nouveaux dessins » (rang dans RpgArt.CAT_COATS) : on la choisit à la taverne. */
+    var catCoat = 0
     val bag = ArrayList<RpgItem>()
     /** Rareté jusqu'à laquelle le butin est démonté tout seul ; -1 : jamais. */
     var autoDismantle = -1

@@ -9,6 +9,8 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
 import com.Atom2Universe.app.crypto.rpg.engine.RpgState
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.crypto.rpg.ui.RpgArt
+import com.Atom2Universe.app.crypto.rpg.ui.RpgCat
+import com.Atom2Universe.app.games.pixel.PxScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -80,9 +82,43 @@ class RpgPiecesTest {
             assertEquals(art.petIdle(p).frames[0].w * 4 / art.petFine(p), on.frames[0].w)
         }
         // La sorcière et le Krampus passent sur la couche fine ; le Krampus a une marche inventée (son repos qui se balance).
-        assertEquals(2, art.petFine(RpgPet.SCARAB.ordinal))
         assertEquals(2, art.petFine(RpgPet.PENGUIN.ordinal))
-        assertEquals(art.petIdle(RpgPet.PENGUIN.ordinal).frames.size * 2, art.pet(RpgPet.PENGUIN.ordinal).frames.size)
+        assertEquals(2, art.petFine(RpgPet.DRAGONET.ordinal))
+        assertEquals(art.petIdle(RpgPet.DRAGONET.ordinal).frames.size * 2, art.pet(RpgPet.DRAGONET.ordinal).frames.size)
+        // Le chat est le troisième, à la taille de la bande.
+        assertEquals(RpgPet.BAT.ordinal, RpgArt.CAT)
+        assertEquals(1, art.petFine(RpgArt.CAT))
+    }
+
+    @Test
+    fun `le chat a tous ses dessins dans toutes ses robes et vit sa vie sans sortir de son coin`() {
+        val art = art()
+        val grey = RpgArt.CAT_COATS[0].main or (0xFF shl 24)
+        for (coat in RpgArt.CAT_COATS.indices) {
+            art.catCoat = coat
+            for (id in RpgCat.NAMES.indices) assertTrue("cat_${RpgCat.NAMES[id]}", art.cat(id).frames.isNotEmpty())
+            // La robe repeint le pelage du chat gris : plus aucun pixel de ce gris dans les autres robes.
+            val px = art.cat(RpgCat.WALK_ANIM + RpgCat.R).frames[0].px
+            if (coat > 0) assertTrue("robe $coat", px.none { it == grey })
+        }
+        // Dix minutes de bande : l'équipe marche une seconde sur cinq, un boss de temps en temps, on le touche parfois.
+        val cat = RpgCat(art)
+        val screen = PxScreen(240, 76, 76)
+        val random = java.util.Random(7)
+        var walking = false
+        var clock = 0f
+        repeat(36_000) { k ->
+            val dt = 1f / 60f
+            clock += dt
+            if (clock > (if (walking) 1.1f else 2f + random.nextFloat() * 8f)) { walking = !walking; clock = 0f }
+            cat.step(dt, walking, random.nextInt(4) == 0)
+            if (k % 900 == 0) cat.poke()
+            screen.clear(0)
+            cat.draw(screen, 120, 66, true, k * dt)
+            // Ni son corps ni son papillon ne sortent de son coin de plus de quelques pixels.
+            for (y in 0 until 76) for (x in 0 until 240) if (screen.buf[y * 240 + x] != 0)
+                assertTrue("pixel en $x hors du coin", x in 120 - RpgCat.ZONE_W / 2 - 40..120 + RpgCat.ZONE_W / 2 + 40)
+        }
     }
 
     @Test

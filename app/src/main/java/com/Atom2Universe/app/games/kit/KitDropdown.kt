@@ -21,9 +21,10 @@ object KitDropdown {
     /**
      * [selected] dit le choix en cours (pour le mettre en valeur dans la liste) ; [onPick] reçoit
      * un autre choix. Pour remettre le bouton sur le choix en cours : `setSelection(i, false)`.
+     * [icon] : une petite image devant chaque choix (la robe d'un chat), ou rien.
      */
     fun create(activity: Activity, palette: KitPalette, labels: List<String>, selected: () -> Int,
-               onPick: (Int) -> Unit): Spinner {
+               icon: ((Int) -> android.graphics.drawable.Drawable?)? = null, onPick: (Int) -> Unit): Spinner {
         val dp = activity.resources.displayMetrics.density
         val spinner = ImmersiveSpinner(activity)
         fun shape(color: Int) = GradientDrawable().apply {
@@ -47,8 +48,13 @@ object KitDropdown {
                     gravity = Gravity.CENTER_VERTICAL
                     setTextColor(if (dropDown && position == selected()) palette.ink else palette.text)
                     val h = ((if (dropDown) 20 else 14) * dp).toInt()
-                    val v = ((if (dropDown) 12 else 6) * dp).toInt()
+                    // Avec une image, la ligne est déjà haute : moins de marge.
+                    val v = (when { dropDown && icon != null -> 6; dropDown -> 12; icon != null -> 3; else -> 6 } * dp).toInt()
                     setPadding(h, v, h, v)
+                    if (icon != null) {
+                        setCompoundDrawablesRelative(icon(position), null, null, null)
+                        compoundDrawablePadding = (8 * dp).toInt()
+                    }
                 }
         }
         spinner.setSelection(selected(), false)

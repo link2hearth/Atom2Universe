@@ -179,9 +179,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                     // Celui qui porte un volant au-dessus de lui lui laisse aussi sa largeur ; s'il n'est pas encore
                     // là, le volant garde quand même sa place.
                     val rider = perch[pet]
-                    val flies = rider >= 0 && st.pets[rider] > 0
-                    if (st.pets[pet] <= 0 && !flies) continue
-                    val own = if (st.pets[pet] > 0) art.petW(pet) else 0
+                    val flies = rider >= 0 && hasPet(rider)
+                    if (!hasPet(pet) && !flies) continue
+                    // Le chat prend tout son coin, où il se promène.
+                    val own = if (!hasPet(pet)) 0 else if (isCat(pet)) RpgCat.ZONE_W else art.petW(pet)
                     if (flies) maxOf(own, art.pet(rider).w / art.petFine(rider) + 2) else own
                 }
             fileWho[n] = who; fileWide[n] = wide; n++
@@ -204,9 +205,17 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 spotX[i] = (zoneRight() - st.spotBack[i]).coerceIn(ZONE_LEFT, zoneRight())
                 spotY[i] = (ground + 1 - st.spotUp[i]).coerceIn(ZONE_TOP, h - 1)
             } else if (i < ALLIES) { spotX[i] = allyX[i]; spotY[i] = ground + 1 }
-            else { spotX[i] = petX[i - ALLIES]; spotY[i] = ground + 1 - art.petLift(i - ALLIES) }
+            else { spotX[i] = petX[i - ALLIES]; spotY[i] = ground + 1 + if (isCat(i - ALLIES)) RpgCat.BELOW else -art.petLift(i - ALLIES) }
         }
     }
+
+    /** Le chat : il vit sa vie dans son coin ([RpgCat]) ; son « pied » est le milieu du bord de devant de ce coin. */
+    private val cat = RpgCat(art)
+
+    private fun isCat(pet: Int): Boolean = pet == RpgArt.CAT && art.lady
+
+    /** Le familier [pet] est là : trouvé, il suit les héros. */
+    private fun hasPet(pet: Int): Boolean = engine.state.pets[pet] > 0
 
     // ── Réarranger l'équipe ───────────────────────────────────────────────────────────────────
 
@@ -231,13 +240,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** Le bord droit de la zone de l'équipe : juste derrière le second héros. */
     private fun zoneRight(): Int = (heroX - PAIR - ZONE_GAP).coerceAtLeast(ZONE_LEFT)
 
-    private fun present(i: Int): Boolean = if (i < ALLIES) engine.state.allies[i] > 0 else engine.state.pets[i - ALLIES] > 0
+    private fun present(i: Int): Boolean = if (i < ALLIES) engine.state.allies[i] > 0 else hasPet(i - ALLIES)
 
     private fun rest(i: Int): PxAnim = if (i < ALLIES) art.ally(i).idle else art.pet(i - ALLIES)
 
-    /** Sa taille au repos, en pixels de la bande (un familier de la couche fine en a deux fois moins que son dessin). */
-    private fun restW(i: Int): Int = if (i < ALLIES) art.ally(i).idle.restW else art.petW(i - ALLIES)
-    private fun restH(i: Int): Int = if (i < ALLIES) art.ally(i).idle.restH else art.petH(i - ALLIES)
+    /** Sa taille au repos, en pixels de la bande (un familier de la couche fine en a deux fois moins que son dessin ; le chat, son coin). */
+    private fun restW(i: Int): Int = if (i < ALLIES) art.ally(i).idle.restW else if (isCat(i - ALLIES)) RpgCat.ZONE_W else art.petW(i - ALLIES)
+    private fun restH(i: Int): Int = if (i < ALLIES) art.ally(i).idle.restH else if (isCat(i - ALLIES)) RpgCat.ZONE_H else art.petH(i - ALLIES)
 
     /** Le doigt se pose : il prend celui qui est dessous, le plus en avant d'abord. Rend vrai s'il en tient un. */
     fun grab(x: Float, y: Float): Boolean {
@@ -324,6 +333,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 art.lanternLit = engine.state.lantern
             }
         }
+        // Le chat : le toucher le fait miauler (ou le réveille).
+        val ci = ALLIES + RpgArt.CAT
+        if (isCat(RpgArt.CAT) && hasPet(RpgArt.CAT) && cat.hit(x, y, spotX[ci], spotY[ci])) cat.poke()
         helpTap()
         return 0
     }
@@ -364,6 +376,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val arriving = engine.phase == RpgEngine.Phase.WALK
         if (arriving && !foeArriving) pick = Random.nextInt(1 shl 20)
         foeArriving = arriving
+        // Le chat vit sa vie, dans la robe choisie à la taverne, sans suivre la marche de l'équipe.
+        if (hasPet(RpgArt.CAT) && art.lady) {
+            art.catCoat = engine.state.catCoat
+            cat.step(dt, arriving, !arriving && !engine.mimic && engine.foe.boss)
+        }
         foeHurt += dt
         consume()
         for (f in fx) if (f.life > 0f) { f.life -= dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += f.gravity * dt }
@@ -984,6 +1001,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 else { anim = look.idle; sp = anim.at(time + i * .21f, if (anim.frames.size <= 2) BREATH else look.idleFps) }
                 if (grounded) s.shade(x - 7, y, 14, 2, PxPal.MAROON, 2)
                 anim.put(s, sp, x, y)
+            } else if (isCat(i - ALLIES)) {
+                // Le chat dans son coin ; pendant qu'on range l'équipe, le coin se voit.
+                if (arranging) catZone(s, x, y)
+                cat.draw(s, x, y, y - RpgCat.BELOW >= ground + 1 - SHADOW_UP, time)
             } else {
                 val p = i - ALLIES
                 val flying = art.petLift(p) > 0
@@ -1013,6 +1034,14 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val t = (time * 6f).toInt()
         for (x in 1..x1) { if ((x + t) and 3 < 2) s.px(x, 1, PxPal.WHITE); if ((x - t) and 3 < 2) s.px(x, y1, PxPal.WHITE) }
         for (y in 1..y1) { if ((y - t) and 3 < 2) s.px(1, y, PxPal.WHITE); if ((y + t) and 3 < 2) s.px(x1, y, PxPal.WHITE) }
+    }
+
+    /** Le coin du chat, quand on range l'équipe : un cadre de points, plus discret que celui de toute la zone. */
+    private fun catZone(s: PxScreen, cx: Int, bottom: Int) {
+        val x0 = cx - RpgCat.ZONE_W / 2; val x1 = x0 + RpgCat.ZONE_W - 1
+        val y1 = bottom + 1; val y0 = y1 - RpgCat.ZONE_H
+        for (x in x0..x1) if (x and 3 == 0) { s.px(x, y0, PxPal.PALE); s.px(x, y1, PxPal.PALE) }
+        for (y in y0..y1) if (y and 3 == 0) { s.px(x0, y, PxPal.PALE); s.px(x1, y, PxPal.PALE) }
     }
 
     /** Quatre coins jaunes autour de celui que le doigt tient. */
@@ -1327,13 +1356,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         /** Quel familier volant plane au-dessus de chaque familier (rang dans RpgPet), ou -1 : le corbeau sur le loup, le diablotin sur le lézard. */
         private val PERCH = intArrayOf(-1, RpgPet.BAT.ordinal, -1, RpgPet.DRAGONET.ordinal, -1, -1)
         /**
-         * Style « Nouveaux dessins » : au sol le chien, le renard, le Krampus et la dame vampire ; le feu follet plane
-         * au-dessus du renard, la sorcière volante au-dessus du chien.
+         * Style « Nouveaux dessins » (RpgArt.NEW_PETS) : au sol le chien, le renard, le Krampus, et le coin du chat là
+         * où se tenait la dame vampire ; le feu follet plane au-dessus du renard, la sorcière volante au-dessus du chien.
          */
         private val FILE_NEW = intArrayOf(-RpgPet.SLIMELET.ordinal - 1, RpgAlly.THIEF.ordinal,
-            -RpgPet.FOX.ordinal - 1, RpgAlly.ARCHER.ordinal, -RpgPet.PENGUIN.ordinal - 1, RpgAlly.MAGE.ordinal,
-            RpgAlly.PRIEST.ordinal, -RpgPet.DRAGONET.ordinal - 1, RpgAlly.BERSERKER.ordinal)
-        private val PERCH_NEW = intArrayOf(RpgPet.SCARAB.ordinal, RpgPet.BAT.ordinal, -1, -1, -1, -1)
+            -RpgPet.FOX.ordinal - 1, RpgAlly.ARCHER.ordinal, -RpgPet.DRAGONET.ordinal - 1, RpgAlly.MAGE.ordinal,
+            RpgAlly.PRIEST.ordinal, -RpgPet.BAT.ordinal - 1, RpgAlly.BERSERKER.ordinal)
+        private val PERCH_NEW = intArrayOf(RpgPet.PENGUIN.ordinal, RpgPet.SCARAB.ordinal, -1, -1, -1, -1)
         /** La marche : le décor garde sa vitesse sur ce début de la durée, puis ralentit jusqu'à l'arrêt, en même temps que le monstre arrive. */
         private const val WALK_CRUISE = .35f
         /** Durée du coup d'épée du héros et de l'action d'un compagnon, en secondes. */

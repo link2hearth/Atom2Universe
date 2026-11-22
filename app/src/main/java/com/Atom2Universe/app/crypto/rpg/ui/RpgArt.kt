@@ -617,13 +617,36 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     fun allyMelee(ally: Int): Boolean = if (lady) NEW_ALLIES[ally].melee else com.Atom2Universe.app.crypto.rpg.engine.RpgAlly.ALL[ally].melee
 
     /** Un familier, qui regarde à droite : sa marche. */
-    fun pet(pet: Int): PxAnim = if (lady) newPet(pet).run else pets.getOrPut(pet) { cast(PETS[pet].name, PETS[pet].flip) }
+    fun pet(pet: Int): PxAnim = if (lady) { if (pet == CAT) cat(RpgCat.WALK_ANIM + RpgCat.R) else newPet(pet).run }
+        else pets.getOrPut(pet) { cast(PETS[pet].name, PETS[pet].flip) }
 
     private val petIdles = HashMap<Int, PxAnim>()
 
     /** Le même au repos, pendant le combat : celui qui trotte se tient debout et respire, celui qui vole bat toujours des ailes. */
     fun petIdle(pet: Int): PxAnim =
-        if (lady) newPet(pet).idle else petIdles.getOrPut(pet) { if (PET_LIFT[pet] > 0) pet(pet) else breathing(pet(pet), PET_REST[pet]) }
+        if (lady) { if (pet == CAT) catSitting(catCoat) else newPet(pet).idle }
+        else petIdles.getOrPut(pet) { if (PET_LIFT[pet] > 0) pet(pet) else breathing(pet(pet), PET_REST[pet]) }
+
+    /**
+     * La robe du chat montrée sur la bande et à la taverne (rang dans [CAT_COATS]) : à tenir à jour par l'écran
+     * ([RpgState.catCoat]). En changer oublie les dessins de l'ancienne robe déjà repeints.
+     */
+    var catCoat = 0
+        set(value) {
+            val c = value.coerceIn(0, CAT_COATS.size - 1)
+            if (c != field) { field = c; java.util.Arrays.fill(catAnims, null) }
+        }
+    private val catAnims = arrayOfNulls<PxAnim>(RpgCat.NAMES.size)
+    private val catSits = arrayOfNulls<PxAnim>(CAT_COATS.size)
+
+    /** Le dessin [id] du chat ([RpgCat.NAMES]) dans sa robe : le demander à chaque image ne fabrique rien. */
+    fun cat(id: Int): PxAnim = catAnims[id] ?: catIn(id, catCoat).also { catAnims[id] = it }
+
+    /** Le même dans la robe [coat] (la liste des robes de la taverne). */
+    private fun catIn(id: Int, coat: Int): PxAnim = pieces!!.anim("cat_" + RpgCat.NAMES[id], "coat$coat", CAT_RECOLOR[coat])
+
+    /** Le chat assis de face, une seule image, dans la robe [coat] : son portrait. */
+    fun catSitting(coat: Int): PxAnim = catSits[coat] ?: catIn(RpgCat.SIT_POSE, coat).pick(0).also { catSits[coat] = it }
 
     /** Style « Nouveaux dessins » : un familier du pack GandalfHardcore ([NEW_PETS]), son repos et sa marche. */
     private class PetLook(val idle: PxAnim, val run: PxAnim)
@@ -1733,7 +1756,9 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         /** Ce que lit le style « Nouveaux dessins », en une seule planche ([pieces]). */
         /** Les compagnons du pack GandalfHardcore du style « Nouveaux dessins » (`tools/pixel/convertir_gandalf_compagnons.py`). */
         const val COMPANIONS_PACK = "personnages/gandalf_compagnons"
-        val NEW_PACKS = listOf(PIECES_PACK, ENEMIES_PACK, COMPANIONS_PACK)
+        /** Le chat, troisième familier de ce style (`tools/rpg/convertir_chat.py`, [RpgCat]). */
+        const val CAT_PACK = "personnages/chat"
+        val NEW_PACKS = listOf(PIECES_PACK, ENEMIES_PACK, COMPANIONS_PACK, CAT_PACK)
         /** Le compagnon que la villageoise remplace dans ce style : le premier. */
         const val LADY = 0
         /** Dans l'ordre de RpgAlly : la villageoise (elle soigne), le guerrier, la servante d'armes, le magicien, l'archer. */
@@ -1753,16 +1778,57 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         private class NewPet(val key: String, val run: Boolean, val idleFps: Float, val runFps: Float, val lift: Int = 0, val fine: Int = 1)
 
         /**
-         * Dans l'ordre de RpgPet (un par monde) : le chien, le renard, le feu follet (il plane au-dessus du renard),
-         * la sorcière volante (au-dessus du chien), le Krampus, la dame vampire.
+         * Dans l'ordre de RpgPet (un par monde) : le chien, le renard, le chat (il vit sa vie dans son coin : [RpgCat] ;
+         * il a pris la place de la dame vampire le 23/11/2026), le feu follet (il plane au-dessus du renard), la
+         * sorcière volante (au-dessus du chien), le Krampus.
          */
         private val NEW_PETS = arrayOf(
             NewPet("dog", run = true, idleFps = 6f, runFps = 12f),
             NewPet("fox", run = true, idleFps = 6f, runFps = 12f),
+            NewPet("cat", run = true, idleFps = 1f, runFps = 11f),
             NewPet("wisp", run = false, idleFps = 8f, runFps = 8f, lift = 22),
             NewPet("witch", run = false, idleFps = 8f, runFps = 8f, lift = 22, fine = 2),
-            NewPet("krampus", run = true, idleFps = 10f, runFps = 10f, fine = 2),
-            NewPet("vampire", run = true, idleFps = 8f, runFps = 10f))
+            NewPet("krampus", run = true, idleFps = 10f, runFps = 10f, fine = 2))
+        /** Le rang du chat dans RpgPet (style « Nouveaux dessins »). */
+        const val CAT = 2
+
+        /**
+         * Une robe du chat : son pelage, l'ombre du pelage, le reflet sur son dos et l'intérieur de ses oreilles. Le
+         * dessin est le chat gris du pack ; ses contours, son nez, ses yeux et sa langue ne changent jamais.
+         */
+        class CatCoat(val main: Int, val shade: Int, val light: Int, val ear: Int)
+
+        /**
+         * Les robes, dans l'ordre de la liste de la taverne (noms : `rpg_cat_coats`) : les trois du pack (gris, roux,
+         * blanc), puis les nôtres : noir, crème, chocolat, bleu, doré, et trois fantaisie (rose, menthe, lilas).
+         */
+        val CAT_COATS = arrayOf(
+            CatCoat(0x626773, 0x414752, 0x868d9b, 0x9a877e),
+            CatCoat(0xab572c, 0x8f3622, 0xcc7f3f, 0xc2b1a9),
+            CatCoat(0xe1dee7, 0xbdb5c8, 0xe1dee7, 0x9a877e),
+            CatCoat(0x2f2b38, 0x231f2b, 0x4a4558, 0x6b4a57),
+            CatCoat(0xd9bf96, 0xb8956c, 0xefdcb9, 0xd1949c),
+            CatCoat(0x6f4b3c, 0x52352b, 0x8e6752, 0xa87d7b),
+            CatCoat(0x6d7c99, 0x4f5b77, 0x909dba, 0x9a877e),
+            CatCoat(0xd6a23f, 0xad7a2a, 0xefc867, 0xe09b98),
+            CatCoat(0xe59ac0, 0xc2739d, 0xf5c6dc, 0xca719f),
+            CatCoat(0x7fc9a9, 0x5a9f84, 0xb2e5cc, 0xd1949c),
+            CatCoat(0xa58fcf, 0x7f6aab, 0xc8b8ea, 0xd1949c))
+
+        /** Ce que chaque robe fait des couleurs du chat gris. */
+        private val CAT_RECOLOR: Array<(Int) -> Int> = Array(CAT_COATS.size) { k ->
+            val c = CAT_COATS[k]
+            val fn: (Int) -> Int = { color ->
+                when (color and 0xFFFFFF) {
+                    0x626773 -> c.main or OPAQUE
+                    0x414752 -> c.shade or OPAQUE
+                    0x868d9b -> c.light or OPAQUE
+                    0x9a877e -> c.ear or OPAQUE
+                    else -> color
+                }
+            }
+            fn
+        }
         private const val OPAQUE = 0xFF shl 24
         /**
          * Combien d'ennemis décodés [ghFoes] garde : un étage en fait passer sept (six ordinaires et son boss), il faut

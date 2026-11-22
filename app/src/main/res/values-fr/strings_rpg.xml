@@ -80,7 +80,11 @@
         <item>Champignon</item><item>Loup</item><item>Corbeau</item><item>Lézard</item><item>Oiseau blanc</item><item>Diablotin</item>
     </string-array>
     <string-array name="rpg_pets_new">
-        <item>Chien</item><item>Renard</item><item>Feu follet</item><item>Sorcière volante</item><item>Krampus</item><item>Dame vampire</item>
+        <item>Chien</item><item>Renard</item><item>Chat</item><item>Feu follet</item><item>Sorcière volante</item><item>Krampus</item>
+    </string-array>
+    <string-array name="rpg_cat_coats">
+        <item>Gris</item><item>Roux</item><item>Blanc</item><item>Noir</item><item>Crème</item><item>Chocolat</item>
+        <item>Bleu</item><item>Doré</item><item>Rose</item><item>Menthe</item><item>Lilas</item>
     </string-array>
     <string name="rpg_symbol_him">♂︎</string>
     <string name="rpg_symbol_her">♀︎</string>

@@ -81,7 +81,11 @@
         <item>Mushroom</item><item>Wolf</item><item>Crow</item><item>Lizard</item><item>White bird</item><item>Imp</item>
     </string-array>
     <string-array name="rpg_pets_new">
-        <item>Dog</item><item>Fox</item><item>Wisp</item><item>Flying witch</item><item>Krampus</item><item>Vampire lady</item>
+        <item>Dog</item><item>Fox</item><item>Cat</item><item>Wisp</item><item>Flying witch</item><item>Krampus</item>
+    </string-array>
+    <string-array name="rpg_cat_coats">
+        <item>Grey</item><item>Ginger</item><item>White</item><item>Black</item><item>Cream</item><item>Chocolate</item>
+        <item>Blue</item><item>Golden</item><item>Pink</item><item>Mint</item><item>Lilac</item>
     </string-array>
     <string name="rpg_symbol_him">♂︎</string>
     <string name="rpg_symbol_her">♀︎</string>
