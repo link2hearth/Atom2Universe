@@ -31,6 +31,7 @@
     <string name="rpg_item_title">%1$s +%2$d</string>
     <string name="rpg_percent">%1$s%%</string>
     <string name="rpg_bonus_line">+%1$s%% %2$s</string>
+    <string name="rpg_points_line" translatable="false">+%1$s %2$s</string>
     <string name="rpg_chance">%1$d%%</string>
     <string name="rpg_equip">Equip</string>
     <string name="rpg_upgrade">Upgrade</string>

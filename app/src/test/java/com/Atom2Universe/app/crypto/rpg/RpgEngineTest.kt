@@ -306,8 +306,12 @@ class RpgEngineTest {
         val gold = engine.stats.gold; val find = engine.stats.find; val crit = engine.stats.crit
         s.levels[RpgWorld.DESERT.ordinal] += 10; s.levels[RpgWorld.ICE.ordinal] += 10; s.levels[RpgWorld.VOLCANO.ordinal] += 10; engine.refresh()
         assertTrue(engine.stats.gold > gold && engine.stats.find > find && engine.stats.crit > crit)
-        // De petits pas : dix niveaux ne doublent rien.
-        assertTrue(engine.stats.hp < hp * 1.2 && engine.stats.attack < attack * 1.2)
+        // Des points, pas des multiplicateurs : dix niveaux de plus donnent toujours la même chose.
+        val hp10 = engine.stats.hp; val attack10 = engine.stats.attack
+        s.levels[RpgWorld.PRAIRIE.ordinal] += 10; s.levels[RpgWorld.FOREST.ordinal] += 10; engine.refresh()
+        assertEquals(hp10 - hp, engine.stats.hp - hp10, 1e-6)
+        assertEquals(attack10 - attack, engine.stats.attack - attack10, 1e-6)
+        s.levels[RpgWorld.PRAIRIE.ordinal] -= 10; s.levels[RpgWorld.FOREST.ordinal] -= 10; engine.refresh()
 
         // Dans un autre monde, c'est son niveau à lui qui monte.
         s.maxFloors[0] = RpgWorld.GATE + 1
@@ -327,8 +331,12 @@ class RpgEngineTest {
     fun `les chiffres restent petits jusqu'au bout du dernier monde`() {
         val end = (RpgWorld.ALL.size - 1) * RpgWorld.STEP + RpgWorld.GATE
         val boss = RpgRules.foeHp(end, RpgRules.WAVES, com.Atom2Universe.app.crypto.rpg.engine.RpgFoe.KING)
-        // Depuis le 22/11 les monstres grossissent de plus en plus après l'étage 100 : le dernier boss a une centaine de fois plus de vie.
-        assertTrue("vie du dernier boss : $boss", boss < 5e9 && boss > 5e8)
+        // Depuis le 22/11 les monstres sont taillés d'après le butin de leur étage : le dernier boss a quelques millions de vie.
+        assertTrue("vie du dernier boss : $boss", boss < 2e7 && boss > 2e5)
+        // Toujours plus durs que ce qu'ils lâchent, et de plus en plus : c'est ce qui empêche le jeu de s'emballer.
+        for (depth in 1 until 3000) assertTrue(RpgRules.foeOver(depth + 1) > RpgRules.foeOver(depth))
+        // Un an de jeu assidu (profondeur 1000 environ au banc) : des chiffres qui se lisent encore.
+        assertTrue(RpgRules.foeHp(1000, RpgRules.WAVES, com.Atom2Universe.app.crypto.rpg.engine.RpgFoe.KING) < 1e10)
         assertTrue(RpgRules.goldFor(end, com.Atom2Universe.app.crypto.rpg.engine.RpgFoe.KING) < 1e6)
         // Une pièce de dix étages plus haut n'écrase pas l'ancienne : une belle rareté se garde.
         val low = RpgItem(1, RpgSlot.WEAPON, RpgRarity.LEGENDARY, 50, 0, IntArray(0), DoubleArray(0))
@@ -341,7 +349,7 @@ class RpgEngineTest {
         // Un héros qui encaisse tout mais ne frappe presque pas : il ne meurt pas sous les coups, c'est le temps qui l'arrête.
         fun tank(): RpgEngine {
             val engine = RpgEngine(RpgState())
-            engine.state.levels[RpgWorld.PRAIRIE.ordinal] = 700
+            engine.state.levels[RpgWorld.PRAIRIE.ordinal] = 20_000
             engine.state.floors[0] = 170; engine.state.maxFloors[0] = 170
             engine.refresh()
             return engine

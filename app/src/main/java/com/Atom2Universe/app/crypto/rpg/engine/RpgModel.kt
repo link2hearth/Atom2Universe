@@ -125,21 +125,23 @@ enum class RpgPower(val value: Double, val family: RpgStat, val worth: Double, v
  * précédent en est à son étage [STEP] : ses premiers étages sont une promenade, puis le mur revient.
  *
  * Chaque monde entraîne une stat du héros, [stat] : l'expérience qu'on y gagne fait monter le niveau de ce
- * monde, et chaque niveau donne [step] pour cent : en se cumulant pour la vie et l'attaque ([compound] : chaque
- * niveau multiplie), en s'ajoutant pour le reste. La Prairie endurcit, la Forêt apprend à frapper… Quand un monde
- * cale, c'est un autre qui débloque la suite : ils valent tous la peine d'être montés.
+ * monde, et chaque niveau donne [step]. Pour la vie, l'attaque et la défense ce sont des points ([flat]), ajoutés
+ * à ceux des pièces : ils comptent beaucoup au début, de moins en moins ensuite. Pour l'or, la trouvaille et le
+ * critique, des points de pourcentage. La Prairie endurcit, la Forêt apprend à frapper…
  *
- * Réglé au banc : ce que donnent les niveaux doit rester en dessous de ce que les monstres gagnent par étage,
- * sinon le jeu s'emballe. C'est pourquoi les derniers mondes entraînent l'or, la trouvaille et un peu de
- * critique plutôt qu'une stat de combat de plus.
+ * Depuis le 22/11 rien ne se multiplie plus : la force du héros vient de son équipement, qui est celui de l'étage,
+ * et les monstres sont taillés d'après lui ([RpgRules.foeHp]). Les niveaux ne peuvent plus emballer le jeu.
  */
-enum class RpgWorld(val stat: RpgStat, val step: Double, val compound: Boolean = false) {
-    PRAIRIE(RpgStat.HEALTH, 0.8, compound = true),
-    FOREST(RpgStat.ATTACK, 1.1, compound = true),
-    CAVE(RpgStat.DEFENSE, 0.6),
+enum class RpgWorld(val stat: RpgStat, val step: Double) {
+    PRAIRIE(RpgStat.HEALTH, 3.0),
+    FOREST(RpgStat.ATTACK, 0.3),
+    CAVE(RpgStat.DEFENSE, 0.1),
     DESERT(RpgStat.GOLD, 1.0),
     ICE(RpgStat.FIND, 1.0),
     VOLCANO(RpgStat.CRIT, 0.1);
+
+    /** Vrai si ses niveaux donnent des points (vie, attaque, défense), faux si ce sont des points de pourcentage. */
+    val flat: Boolean get() = stat == RpgStat.HEALTH || stat == RpgStat.ATTACK || stat == RpgStat.DEFENSE
 
     companion object {
         val ALL = entries.toTypedArray()

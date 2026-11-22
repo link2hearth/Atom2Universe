@@ -159,7 +159,8 @@ internal class RpgWorldPage(private val ui: RpgUi, private val engine: RpgEngine
         val stat = stats[RpgWorld.ALL[world].stat.ordinal]
         tile.addView(ui.label(12f, palette.secondary).apply {
             text = if (!open) stat else activity.getString(R.string.rpg_join2, activity.getString(R.string.rpg_item_level, s.levels[world]),
-                activity.getString(R.string.rpg_bonus_line, bonus(RpgRules.worldBonus(RpgWorld.ALL[world], s.levels[world])), stat))
+                activity.getString(if (RpgWorld.ALL[world].flat) R.string.rpg_points_line else R.string.rpg_bonus_line,
+                    bonus(RpgRules.worldBonus(RpgWorld.ALL[world], s.levels[world])), stat))
             maxLines = 1
             setPadding(px(10f), 0, px(10f), px(6f))
         })
