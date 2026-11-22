@@ -550,4 +550,17 @@ class CivitaiSlideshowTest {
         assertEquals(220, slideshow.position(recent, first).total)
         assertEquals(220, imageRequests())
     }
+
+    @Test fun largeOriginalsAreReplacedByTheSmallestCdnWidthThatCoversTheKeptSize() {
+        val original = okhttp3.HttpUrl.Builder().scheme("https").host("image.civitai.com")
+            .addPathSegments("xG1nk/b29ad7fe/original=true/b29ad7fe.jpeg").build()
+        fun sized(width: Int, height: Int) = CivitaiSlideshow.sizedImageUrl(original, width, height).pathSegments[2]
+        // Wide 11 MP image: about 2170 px are kept, the CDN rounds up to 2200.
+        assertEquals("width=2200", sized(5120, 2176))
+        // Same image standing up: about 920 px wide are kept.
+        assertEquals("width=1200", sized(2176, 5120))
+        // Small originals would be enlarged by the CDN: the original stays.
+        assertEquals("original=true", sized(832, 1248))
+        assertEquals("original=true", sized(0, 0))
+    }
 }

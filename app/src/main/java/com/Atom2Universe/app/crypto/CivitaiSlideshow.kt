@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -73,8 +74,11 @@ internal class CivitaiSlideshow(
         private const val HOUR = 3_600_000L
         private const val RETRY_DELAY = 60_000L
         private const val MAX_PAGES_PER_IMAGE = 40
-        // Originals are often 3 to 9 MB; they are shrunk while decoding, so a large download costs no extra memory.
+        // Large originals are no longer downloaded (sizedImageUrl); this only guards against an odd big file.
         private const val MAX_IMAGE_BYTES = 16L * 1024 * 1024
+        // The Civitai CDN rounds a requested width up to one of these (measured 22/11/2026)
+        // and enlarges an original narrower than that.
+        private val CDN_WIDTHS = intArrayOf(450, 1200, 1600, 2200)
         private const val MAX_FAILED_IMAGES = 20
         private const val SITE_FILES = 1000
         // Safety net only: the file count of each site is the real limit.
@@ -83,6 +87,16 @@ internal class CivitaiSlideshow(
         const val RED_VISIBLE = "red_visible"
         const val SECRET_WORD = "red"
         private const val BEFORE_RED = "source_before_red"
+
+        // Originals reach 13 MB (PNG) and the CDN sends them slowly, while the cache keeps about 2 megapixels:
+        // ask for the smallest CDN JPEG that still covers the kept size, and the original only when it is already small.
+        fun sizedImageUrl(url: HttpUrl, width: Int, height: Int): HttpUrl {
+            val segments = url.pathSegments
+            if (width <= 0 || height <= 0 || segments.size != 4 || '=' !in segments[2]) return url
+            val kept = CivitaiWebp.keptWidth(width, height)
+            val cdn = CDN_WIDTHS.firstOrNull { it >= kept } ?: CDN_WIDTHS.last()
+            return if (cdn > width) url else url.newBuilder().setPathSegment(2, "width=$cdn").build()
+        }
 
         fun preferences(context: Context): SharedPreferences =
             context.getSharedPreferences("clicker_civitai", Context.MODE_PRIVATE)
@@ -598,8 +612,10 @@ internal class CivitaiSlideshow(
                 if (imageUrl.isHttps && (imageUrl.host.endsWith(".civitai.com") || imageUrl.host.endsWith(".${site.host}"))) {
                     val title = item.optString("title").takeUnless { it.isBlank() || it == "null" }.orEmpty()
                     val date = runCatching { LocalDate.parse(item.optString("createdAt").take(10)) }.getOrNull() ?: today()
-                    add(Entry(id.toString(), imageUrl.toString(), title.take(200), date.toString(),
-                        ImageOrientation.shapeOf(item.optInt("width"), item.optInt("height"))))
+                    val width = item.optInt("width")
+                    val height = item.optInt("height")
+                    add(Entry(id.toString(), sizedImageUrl(imageUrl, width, height).toString(), title.take(200),
+                        date.toString(), ImageOrientation.shapeOf(width, height)))
                 }
             }
         }

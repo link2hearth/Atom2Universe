@@ -10,12 +10,18 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
+import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 internal object CivitaiWebp {
+    // A copy only a few percent larger than needed (the Civitai CDN rounds widths up) is kept as is:
+    // shrinking it so slightly would only blur it.
     private fun scale(w: Int, h: Int) = minOf(1.0, 2400.0 / maxOf(w, h),
-        sqrt(2_000_000.0 / (w.toDouble() * h)))
+        sqrt(2_000_000.0 / (w.toDouble() * h))).let { if (it >= 0.95) 1.0 else it }
+
+    // Width of the WebP kept for an image of this size.
+    fun keptWidth(w: Int, h: Int) = ceil(w * scale(w, h)).toInt()
 
     fun write(bytes: ByteArray, destination: File) {
         val bitmap = if (Build.VERSION.SDK_INT >= 28) {
