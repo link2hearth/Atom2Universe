@@ -747,7 +747,6 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             }, LinearLayout.LayoutParams(0, wrap, 1f))
             ui.price(cost, art.sprite("coin"), format.short(RpgRules.forgeGold(forge)), s.gold >= RpgRules.forgeGold(forge))
             ui.price(cost, art.ore(), format.short(RpgRules.forgeOre(forge)), s.ore >= RpgRules.forgeOre(forge))
-            if (RpgRules.forgeDust(forge) > 0) ui.price(cost, art.sprite("dust"), format.short(RpgRules.forgeDust(forge)), s.dust >= RpgRules.forgeDust(forge))
             val chance = RpgRules.forgeChance(forge, s.pitiesOf(s.lead)[item.slot.ordinal])
             if (chance < 100) cost.addView(ui.label(13f, palette.secondary, bold = true).apply { text = activity.getString(R.string.rpg_chance, chance); setPadding(px(12f), 0, 0, 0) })
             if (ui.wide) ui.add(cost, upgrade, 12f)
@@ -758,14 +757,6 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         // Les autres actions : sur une rangée si la place le permet, sinon sur deux.
         var actions = ui.row(Gravity.CENTER_VERTICAL or Gravity.END).apply { setPadding(0, px(6f), 0, 0) }
         if (inBag && !item.favorite) ui.add(actions, ui.button(activity.getString(R.string.rpg_dismantle), pad = 14f) { engine.dismantle(item); changed() })
-        // Fusion : cette pièce et deux semblables du sac en donnent une de la rareté au-dessus.
-        if (inBag && !item.favorite && RpgRules.canFuse(item.rarity)) {
-            ui.price(actions, art.sprite("dust"), RpgRules.fuseDust(item.rarity).toString(), s.dust >= RpgRules.fuseDust(item.rarity))
-            ui.add(actions, ui.button(activity.getString(R.string.rpg_fuse), enabled = engine.canFuse(item), pad = 14f) {
-                val made = engine.fuse(item)
-                if (made != null) { selected = made; changed(); pulse(1.06f) }
-            }, 6f)
-        }
         if (inBag && !ui.wide) {
             box.addView(actions)
             actions = ui.row(Gravity.CENTER_VERTICAL or Gravity.END).apply { setPadding(0, px(6f), 0, 0) }

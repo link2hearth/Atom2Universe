@@ -73,7 +73,7 @@ enum class RpgPower(val value: Double, val family: RpgStat, val worth: Double, v
     DOUBLE(6.0, RpgStat.ATTACK, 0.5),
     /** Bouclier au début de chaque combat, en part de la vie. */
     BARRIER(6.0, RpgStat.DEFENSE, 0.4),
-    /** Part de l'attaque du monstre (avant la défense) qui lui est renvoyée à chacun de ses coups. */
+    /** À chaque coup reçu, le monstre prend cette part de l'attaque du héros. */
     THORNS(20.0, RpgStat.DEFENSE, 0.15),
     /** Dégâts en plus sur un monstre sous 30 % de vie. */
     EXECUTE(16.0, RpgStat.ATTACK, 0.15),
@@ -384,7 +384,6 @@ enum class RpgFeat(vararg val goals: Int) {
     BOSSES(10, 50, 100, 250, 500, 1_000),
     RARITY(2, 3, 4, 5),
     FORGE(3, 5, 8, 10, 12, 15),
-    FUSIONS(1, 5, 20, 50),
     ALLIES(1, 2, 3, 4, 5),
     PETS(1, 2, 3, 4, 5, 6);
 
@@ -510,9 +509,8 @@ class RpgState {
     var chests = 0L
     /** Secondes de jeu avant le prochain coffre baladeur (le mimic) : gardées d'une séance à l'autre. */
     var chestIn = RpgRules.MIMIC_FIRST
-    /** Pour les succès : boss battus, fusions faites et plus belle rareté obtenue. */
+    /** Pour les succès : boss battus et plus belle rareté obtenue. */
     var bossKills = 0L
-    var fusions = 0
     var bestRarity = 0
     /** Paliers déjà réclamés de chaque succès, dans l'ordre de [RpgFeat]. */
     val feats = IntArray(RpgFeat.ALL.size)

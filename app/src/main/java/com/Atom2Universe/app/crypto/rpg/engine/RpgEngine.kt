@@ -432,8 +432,9 @@ class RpgEngine(val state: RpgState) {
                 }
             }
             if (stats.has(RpgPower.THORNS)) {
-                // Les épines renvoient une part du coup tel qu'il part, avant la défense : elles ne faiblissent pas quand le héros s'endurcit.
-                val back = hit * stats.power(RpgPower.THORNS)
+                // Les épines piquent à chaque coup reçu, d'une part de l'attaque du héros. Pas d'une part du coup du monstre :
+                // depuis que son attaque suit l'endurance du héros, elle grandit plus vite que sa vie et il se tuait tout seul.
+                val back = stats.attack * stats.power(RpgPower.THORNS)
                 foeHp -= back
                 events.add(RpgEvents.THORNS, back)
                 if (foeHp <= 0.0) kill()
@@ -729,7 +730,7 @@ class RpgEngine(val state: RpgState) {
                 s.runes[rune]++
                 return RpgChest(null, true, false, lot, 1, RpgRules.runeRarity(rune), rune)
             }
-            val amount = times * when (lot) { RpgChest.ORE -> RpgRules.CHEST_ORE; RpgChest.DUST -> RpgRules.CHEST_DUST; else -> RpgRules.CHEST_FOOD }
+            val amount = times * RpgRules.chestLot(s, when (lot) { RpgChest.ORE -> RpgRules.CHEST_ORE; RpgChest.DUST -> RpgRules.CHEST_DUST; else -> RpgRules.CHEST_FOOD })
             when (lot) { RpgChest.ORE -> s.ore += amount; RpgChest.DUST -> s.dust += amount; else -> s.food += amount }
             return RpgChest(null, true, false, lot, amount, if (big) RpgRarity.UNCOMMON.ordinal else RpgRarity.COMMON.ordinal)
         }
@@ -814,7 +815,7 @@ class RpgEngine(val state: RpgState) {
     fun canUpgrade(slot: RpgSlot, who: Int = state.lead): Boolean {
         val s = state; val forge = s.forgesOf(who)[slot.ordinal]
         return s.gear(who)[slot.ordinal] != null &&
-            s.gold >= RpgRules.forgeGold(forge) && s.ore >= RpgRules.forgeOre(forge) && s.dust >= RpgRules.forgeDust(forge)
+            s.gold >= RpgRules.forgeGold(forge) && s.ore >= RpgRules.forgeOre(forge)
     }
 
     fun canReroll(item: RpgItem, index: Int): Boolean = index in item.bonusStats.indices && state.dust >= RpgRules.rerollDust(item)
@@ -846,33 +847,6 @@ class RpgEngine(val state: RpgState) {
         return true
     }
 
-    /** Les pièces du sac qui peuvent être fondues avec [item] : même emplacement, même rareté, et pas favorites. */
-    private fun isMate(item: RpgItem, other: RpgItem) = other !== item && !other.favorite && other.slot == item.slot && other.rarity == item.rarity
-    private fun fuseMates(item: RpgItem): Int = state.bag.count { isMate(item, it) }
-
-    /** Fusion possible : la pièce (pas favorite) est dans le sac avec deux autres du même emplacement et de la même rareté. */
-    fun canFuse(item: RpgItem): Boolean = !item.favorite && RpgRules.canFuse(state, item.rarity) && item in state.bag &&
-        fuseMates(item) >= 2 && state.dust >= RpgRules.fuseDust(item.rarity)
-
-    /**
-     * Fond [item] et les deux plus faibles pièces semblables du sac en une pièce de la rareté au-dessus,
-     * du niveau de la meilleure des trois. Rend la nouvelle pièce, rangée à la place de [item].
-     */
-    fun fuse(item: RpgItem): RpgItem? {
-        if (!canFuse(item)) return null
-        val s = state
-        val mates = s.bag.filter { isMate(item, it) }.sortedBy { worth(it) }.take(2)
-        val best = (mates + item).maxByOrNull { it.level }!!
-        s.dust -= RpgRules.fuseDust(item.rarity)
-        val made = RpgRules.rollItem(s, best.level, false, 0.0, item.slot, RpgRarity.ALL[item.rarity.ordinal + 1], item.world, catalog)
-        s.bag[s.bag.indexOf(item)] = made
-        s.bag.removeAll(mates)
-        s.fusions++
-        collect(made)
-        if (made.rarity.ordinal > s.bestRarity) s.bestRarity = made.rarity.ordinal
-        return made
-    }
-
     /** Forge l'emplacement [slot]. Un échec ne fait rien perdre d'acquis : il coûte les matériaux et fait monter la garantie. */
     fun upgrade(slot: RpgSlot, who: Int = state.lead): Forge {
         if (!canUpgrade(slot, who)) return Forge.REFUSED
@@ -882,7 +856,6 @@ class RpgEngine(val state: RpgState) {
         val chance = RpgRules.forgeChance(forge, pities[k])
         s.gold -= RpgRules.forgeGold(forge)
         s.ore -= RpgRules.forgeOre(forge)
-        s.dust -= RpgRules.forgeDust(forge)
         if (s.random() * 100.0 >= chance) {
             pities[k] += RpgRules.PITY_STEP
             return Forge.FAILED
@@ -912,7 +885,6 @@ class RpgEngine(val state: RpgState) {
                 best.toLong()
             }
             RpgFeat.FORGE -> maxOf(s.forges.max(), s.forgesHer.max()).toLong()
-            RpgFeat.FUSIONS -> s.fusions.toLong()
             RpgFeat.ALLIES -> s.allies.count { it > 0 }.toLong()
             RpgFeat.PETS -> s.pets.count { it > 0 }.toLong()
         }

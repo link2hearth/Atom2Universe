@@ -40,7 +40,6 @@ internal class RpgFeatPage(private val ui: RpgUi, private val engine: RpgEngine,
         RpgFeat.BOSSES -> art.sprite("crown", 2)
         RpgFeat.RARITY -> art.sprite("bag", 2)
         RpgFeat.FORGE -> art.sprite("hammer", 2)
-        RpgFeat.FUSIONS -> art.sprite("dust", 2)
         RpgFeat.ALLIES -> art.sprite("mug", 2)
         RpgFeat.PETS -> art.sprite("heart", 2)
     }

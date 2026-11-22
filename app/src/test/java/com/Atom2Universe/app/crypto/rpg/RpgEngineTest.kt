@@ -435,40 +435,11 @@ class RpgEngineTest {
     }
 
     @Test
-    fun `trois pieces semblables fusionnent en une de la rarete au-dessus`() {
-        val engine = RpgEngine(RpgState())
-        val s = engine.state
-        fun piece(level: Int, slot: RpgSlot, rarity: RpgRarity) = RpgRules.rollItem(s, level, false, 0.0, slot, rarity)
-        val strong = piece(12, RpgSlot.HELMET, RpgRarity.RARE)
-        val chosen = piece(5, RpgSlot.HELMET, RpgRarity.RARE)
-        val third = piece(8, RpgSlot.HELMET, RpgRarity.RARE)
-        val other = piece(30, RpgSlot.BOOTS, RpgRarity.RARE)
-        s.bag.addAll(listOf(chosen, other, strong))
-        s.dust = 100
-        assertTrue("il en faut trois", !engine.canFuse(chosen))
-        s.bag.add(third)
-        assertTrue("pas de fusion vers une rareté que les monstres ne donnent pas encore", !engine.canFuse(chosen))
-        s.maxFloors[0] = 60
-        val made = engine.fuse(chosen)!!
-        assertEquals(RpgRarity.EPIC, made.rarity)
-        assertEquals(RpgSlot.HELMET, made.slot)
-        assertEquals("niveau de la meilleure des trois", 12, made.level)
-        assertEquals("la nouvelle pièce prend la place de celle choisie, les deux autres disparaissent", listOf(made, other), s.bag)
-        assertEquals(100 - RpgRules.fuseDust(RpgRarity.RARE), s.dust)
-
-        // Trois Épiques donnent une Légendaire, avec son pouvoir ; trois Légendaires ne fusionnent pas.
-        s.bag.clear()
-        val epics = List(3) { piece(20, RpgSlot.WEAPON, RpgRarity.EPIC) }
-        s.bag.addAll(epics)
-        val legend = engine.fuse(epics[0])!!
-        assertEquals(RpgRarity.LEGENDARY, legend.rarity)
-        assertTrue(legend.power >= 0)
-        s.bag.clear()
-        val legends = List(3) { piece(20, RpgSlot.WEAPON, RpgRarity.LEGENDARY) }
-        s.bag.addAll(legends)
-        assertTrue(!engine.canFuse(legends[0]))
-        assertNull(engine.fuse(legends[0]))
-        assertTrue("une Épique n'a pas de pouvoir", piece(20, RpgSlot.RING, RpgRarity.EPIC).power < 0)
+    fun `seules les legendaires et les mythiques portent un pouvoir`() {
+        val s = RpgEngine(RpgState()).state
+        fun piece(slot: RpgSlot, rarity: RpgRarity) = RpgRules.rollItem(s, 20, false, 0.0, slot, rarity)
+        assertTrue(piece(RpgSlot.WEAPON, RpgRarity.LEGENDARY).power >= 0)
+        assertTrue("une Épique n'a pas de pouvoir", piece(RpgSlot.RING, RpgRarity.EPIC).power < 0)
     }
 
     @Test
@@ -717,10 +688,6 @@ class RpgEngineTest {
         assertTrue(!engine.isBetter(fav))
         assertEquals(0, engine.equipBest())
         assertTrue(!engine.dismantle(fav)); assertEquals(0, engine.dismantleAll(listOf(fav)))
-        // Deux semblables et de quoi payer : la fusion ne la prend ni comme pièce fondue, ni comme compagne.
-        repeat(2) { s.bag.add(RpgRules.rollItem(s, 60, false, 0.0, RpgSlot.WEAPON, RpgRarity.COMMON)) }
-        s.dust = 1_000_000
-        assertTrue(!engine.canFuse(fav)); assertTrue(!engine.canFuse(s.bag[1]))
         assertTrue(fav in s.bag)
         // La sauvegarde garde l'étoile.
         assertTrue(RpgCodec.read(RpgCodec.write(s)).bag.first { it.id == fav.id }.favorite)

@@ -95,6 +95,14 @@ object RpgRules {
     const val CHEST_RAMP = 0.2
     private val CHEST_WEIGHT = doubleArrayOf(380.0, 320.0, 200.0, 80.0, 18.0, 2.0)
 
+    /**
+     * Un lot de ressources grandit avec la note de la sauvegarde, comme le prix du coffre : de [FORGE_ORE_SLOW] tous
+     * les [DUMMY_FORGE_EVERY] étages de note, le rythme auquel la forge renchérit pour le mannequin. L'or garde ainsi
+     * de quoi acheter jusqu'au bout de la partie. [base] : le lot du tout début.
+     */
+    fun chestLot(s: RpgState, base: Int): Int = Math.round(base * CHEST_LOT_SCALE * FORGE_ORE_SLOW.pow(saveNote(s) / DUMMY_FORGE_EVERY)).toInt()
+    const val CHEST_LOT_SCALE = 3.0
+
     /** La profondeur dont viennent les coffres : l'étage le plus haut atteint dans le monde en cours. */
     fun chestDepth(s: RpgState): Int = s.depth(s.maxFloor)
 
@@ -286,10 +294,11 @@ object RpgRules {
      * Réglé au banc (30 profils sur 180 jours, plus un joueur « au maximum » sur un an : toutes les collections
      * finies dès le départ, le bon élément partout, douze heures par jour à dix touchers par seconde). Sans la part
      * [FOE_OVER] ce joueur-là repart en flèche après la profondeur 1000 ; avec un mannequin moins bien habillé
-     * (pièces Rares, sans forge ni collections) aussi.
+     * (pièces Rares, sans forge ni collections) aussi. Attention à tout pouvoir qui se mesure à l'attaque du monstre
+     * (les Épines d'avant) : elle suit l'endurance du héros et grandit plus vite que la vie du monstre.
      */
     const val FOE_GAP = 150.0
-    const val FOE_OVER = 1.0018
+    const val FOE_OVER = 1.0015
     fun foeOver(depth: Int): Double = (1.0 + (depth - 1) / FOE_GAP) * FOE_OVER.pow(depth - 1)
     /** En plus, leur vie seule prend 1 % tous les dix étages : ce que les collections d'objets donnent aux héros. */
     const val FOE_TOUGH = 0.001
@@ -375,8 +384,6 @@ object RpgRules {
     const val FORGE_ORE_GROWTH = 1.75
     const val FORGE_ORE_SLOW = 1.10
     const val FORGE_KNEE = 12
-    /** Au-delà de [FORGE_SAFE], un niveau coûte aussi de la poussière : cette part de son minerai. */
-    const val FORGE_DUST = 0.35
     /** Jusqu'à ce niveau la forge réussit toujours. */
     const val FORGE_SAFE = 5
     const val PITY_STEP = 10
@@ -732,12 +739,11 @@ object RpgRules {
 
     // ── Forge ─────────────────────────────────────────────────────────────────────────────────
 
-    /** Or, minerai et poussière pour faire passer un emplacement du niveau de forge [forge] au suivant. */
+    /** Or et minerai pour faire passer un emplacement du niveau de forge [forge] au suivant (plus de poussière depuis le 22/11 : elle ne sert qu'à la refonte). */
     fun forgeGold(forge: Int): Double =
         Math.round(FORGE_GOLD * FORGE_GOLD_GROWTH.pow(min(forge, FORGE_KNEE)) * FORGE_GOLD_SLOW.pow(max(forge - FORGE_KNEE, 0))).toDouble()
     fun forgeOre(forge: Int): Int =
         min(1e9, FORGE_ORE * FORGE_ORE_GROWTH.pow(min(forge, FORGE_KNEE)) * FORGE_ORE_SLOW.pow(max(forge - FORGE_KNEE, 0))).let { Math.round(it).toInt() }
-    fun forgeDust(forge: Int): Int = if (forge < FORGE_SAFE) 0 else Math.round(forgeOre(forge) * FORGE_DUST).toInt()
 
     /** Chance de réussite en pourcentage, garantie [pity] comprise. */
     fun forgeChance(forge: Int, pity: Int): Int =
@@ -745,13 +751,6 @@ object RpgRules {
 
     /** Poussière pour refondre un bonus : plus chère à chaque refonte de la même pièce. */
     fun rerollDust(item: RpgItem): Int = (3 + 2 * item.rarity.ordinal) * (1 + item.rerolls)
-    /** Poussière pour fondre trois pièces de cette rareté en une de la suivante. */
-    fun fuseDust(rarity: RpgRarity): Int = 4 * (rarity.ordinal + 1)
-    /** La fusion monte jusqu'à Légendaire ; une Mythique ne vient que d'un boss. */
-    fun canFuse(rarity: RpgRarity): Boolean = rarity.ordinal < RpgRarity.LEGENDARY.ordinal
-    /** Elle ne donne jamais une rareté que les monstres ne lâchent pas encore au plus haut étage atteint. */
-    fun canFuse(s: RpgState, rarity: RpgRarity): Boolean = canFuse(rarity) && rarity.ordinal + 1 <= maxRarity(runeCap(s))
-
     /** Ce que rend une pièce démontée : le minerai et la poussière de sa rareté. */
     fun dismantleOre(item: RpgItem): Int = item.rarity.ore
     fun dismantleDust(item: RpgItem): Int = item.rarity.dust
