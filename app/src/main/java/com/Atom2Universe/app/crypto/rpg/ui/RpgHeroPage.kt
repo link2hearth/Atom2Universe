@@ -190,6 +190,23 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             changed()
         }
     }
+    /** Pour elle, en bas, près des pieds : ses bottes en cuissardes (pantalon) ou sa robe. L'icône des bottes, pâle pour la robe. */
+    private val bootsToggle = RpgPixelView(activity, null).apply {
+        contentDescription = activity.getString(R.string.rpg_show_boots)
+        setOnClickListener {
+            engine.state.bootsShown = !engine.state.bootsShown
+            changed()
+        }
+    }
+    /** En bas à gauche, pour l'un et l'autre : montrer ou cacher la cape de l'armure. La cape à sa couleur, pâle quand elle est cachée. */
+    private val capeToggle = RpgPixelView(activity, null).apply {
+        contentDescription = activity.getString(R.string.rpg_show_cape)
+        setOnClickListener {
+            val who = engine.state.lead
+            engine.state.capeShown[who] = !engine.state.capeShown[who]
+            changed()
+        }
+    }
     private val headline = ui.label(16f, palette.text, bold = true)
     private val statsBox = GridLayout(activity).apply { columnCount = if (ui.wide) 4 else 2 }
     private val resources = ui.flow()
@@ -254,6 +271,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         frame.addView(switch, FrameLayout.LayoutParams(wrap, wrap, Gravity.TOP or Gravity.START))
         frame.addView(skin, FrameLayout.LayoutParams(wrap, wrap, Gravity.TOP or Gravity.END))
         frame.addView(helmToggle, FrameLayout.LayoutParams(px(26f), px(26f), Gravity.TOP or Gravity.END))
+        frame.addView(bootsToggle, FrameLayout.LayoutParams(px(26f), px(26f), Gravity.BOTTOM or Gravity.END))
+        frame.addView(capeToggle, FrameLayout.LayoutParams(px(26f), px(26f), Gravity.BOTTOM or Gravity.START))
         top.addView(frame, LinearLayout.LayoutParams(px(96f), px(128f)))
         val side = ui.column().apply { setPadding(px(12f), 0, 0, 0) }
         side.addView(headline)
@@ -397,6 +416,12 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         val helm = s.equippedIn(RpgSlot.HELMET, s.lead)
         helmToggle.visibility = if (newLook && helm != null) View.VISIBLE else View.GONE
         if (newLook && helm != null) { helmToggle.sprite = art.icon(helm); helmToggle.alpha = if (s.helmShown[s.lead]) 1f else .35f }
+        val boots = if (newLook && s.lead == 1) s.equippedIn(RpgSlot.BOOTS, 1) else null
+        bootsToggle.visibility = if (boots != null) View.VISIBLE else View.GONE
+        if (boots != null) { bootsToggle.sprite = art.icon(boots); bootsToggle.alpha = if (s.bootsShown) 1f else .35f }
+        val cape = art.capeIcon(s, s.lead)
+        capeToggle.visibility = if (cape != null) View.VISIBLE else View.GONE
+        if (cape != null) { capeToggle.sprite = cape; capeToggle.alpha = if (s.capeShown[s.lead]) 1f else .35f }
         headline.text = activity.getString(R.string.rpg_join3, activity.getString(R.string.rpg_hero_level, s.level), worldNames[s.world], activity.getString(R.string.rpg_floor, s.floor))
 
         statsBox.removeAllViews()

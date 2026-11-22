@@ -13,7 +13,9 @@ object RpgCodec {
         line("maxFloors", s.maxFloors.joinToString(",")); line("farms", s.farms.joinToString(","))
         line("pushings", s.pushings.joinToString(",") { if (it) "1" else "0" })
         line("zombies", s.zombies.joinToString(",") { if (it) "1" else "0" })
+        line("bossTurns", s.bossTurns.joinToString(","))
         line("ore", s.ore); line("food", s.food); line("runes", s.runes.joinToString(","))
+        line("skins", s.skins.joinToString(",")); line("skinPick", s.skinPick.joinToString(","))
         line("forges", s.forges.joinToString(",")); line("pities", s.pities.joinToString(","))
         line("forgesHer", s.forgesHer.joinToString(",")); line("pitiesHer", s.pitiesHer.joinToString(","))
         line("allies", s.allies.joinToString(",")); line("pets", s.pets.joinToString(",")); line("petXps", s.petXps.joinToString(","))
@@ -21,7 +23,7 @@ object RpgCodec {
         line("bossKills", s.bossKills); line("bestRarity", s.bestRarity)
         line("feats", s.feats.joinToString(","))
         line("kills", s.kills); line("nextId", s.nextId); line("bagSeen", s.bagSeen); line("rng", s.rng); line("lastSeen", s.lastSeen)
-        line("lead", s.lead); line("heroSkin", s.heroSkin); line("helmShown", s.helmShown.joinToString(",") { if (it) "1" else "0" }); line("lantern", if (s.lantern) 1 else 0)
+        line("lead", s.lead); line("heroSkin", s.heroSkin); line("helmShown", s.helmShown.joinToString(",") { if (it) "1" else "0" }); line("bootsShown", if (s.bootsShown) 1 else 0); line("capeShown", s.capeShown.joinToString(",") { if (it) "1" else "0" }); line("lantern", if (s.lantern) 1 else 0)
         line("slain", s.slain.joinToString(",")); line("auraSlain", s.auraSlain.joinToString(","))
         line("found", s.found.joinToString(",") { w -> w.joinToString(",") { it.joinToString(",") } })
         line("spots", s.spotSet.indices.joinToString(",") { if (s.spotSet[it]) "${s.spotBack[it]}:${s.spotUp[it]}" else "" })
@@ -68,8 +70,12 @@ object RpgCodec {
                 "maxFloors" -> ints(v, s.maxFloors, 1, Int.MAX_VALUE); "farms" -> ints(v, s.farms, 0, Int.MAX_VALUE)
                 "pushings" -> v.split(',').forEachIndexed { i, x -> if (i < s.pushings.size) s.pushings[i] = x == "1" }
                 "zombies" -> v.split(',').forEachIndexed { i, x -> if (i < s.zombies.size) s.zombies[i] = x == "1" }
+                "bossTurns" -> ints(v, s.bossTurns, 0, Int.MAX_VALUE)
                 "ore" -> s.ore = v.toInt().coerceAtLeast(0); "food" -> s.food = v.toInt().coerceAtLeast(0)
                 "runes" -> ints(v, s.runes, 0, Int.MAX_VALUE)
+                // Les décors gagnés se retrouvent par leur clé : un décor ajouté plus tard ne décale rien.
+                "skins" -> v.split(',').forEach { if (it in RpgSkins.KEYS) s.skins += it }
+                "skinPick" -> v.split(',').forEachIndexed { i, x -> if (i < s.skinPick.size) s.skinPick[i] = x }
                 "forges" -> ints(v, s.forges, 0, Int.MAX_VALUE); "pities" -> ints(v, s.pities, 0, 100)
                 "forgesHer" -> ints(v, s.forgesHer, 0, Int.MAX_VALUE); "pitiesHer" -> ints(v, s.pitiesHer, 0, 100)
                 "allies" -> ints(v, s.allies, 0, Int.MAX_VALUE); "pets" -> ints(v, s.pets, 0, Int.MAX_VALUE)
@@ -85,6 +91,8 @@ object RpgCodec {
                 "lead" -> s.lead = v.toInt().coerceIn(0, 1)
                 "heroSkin" -> s.heroSkin = v.toInt().coerceIn(0, 1)
                 "helmShown" -> v.split(',').forEachIndexed { i, x -> if (i < s.helmShown.size) s.helmShown[i] = x != "0" }
+                "bootsShown" -> s.bootsShown = v != "0"
+                "capeShown" -> v.split(',').forEachIndexed { i, x -> if (i < s.capeShown.size) s.capeShown[i] = x != "0" }
                 "lantern" -> s.lantern = v != "0"
                 "heroShift" -> s.heroShift = v.toInt()
                 "chestEpic" -> ints(v, s.chestEpic, 0, RpgRules.CHEST_EPIC); "chestLegend" -> ints(v, s.chestLegend, 0, RpgRules.CHEST_LEGEND)

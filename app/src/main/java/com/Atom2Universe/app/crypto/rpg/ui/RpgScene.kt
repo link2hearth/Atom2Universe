@@ -10,6 +10,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgPet
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPower
 import com.Atom2Universe.app.crypto.rpg.engine.RpgReport
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
+import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.games.pixel.PxAnim
 import com.Atom2Universe.app.games.pixel.PxFont
@@ -61,6 +62,14 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private set
     var layered = false
         private set
+    /**
+     * Sous [screen], deux fois plus fine : le lointain d'un décor à débloquer (fonds du pack, maisons, arbres). [screen]
+     * est alors transparent là où rien ne le couvre. [backed] dit si elle sert à cette image.
+     */
+    var back: PxScreen? = null
+        private set
+    var backed = false
+        private set
     private var ground = 72
     private var heroX = 60
     /** Les deux héros, lui (0) et elle (1). Celui que le joueur a choisi se tient en [heroX], l'autre [PAIR] pixels derrière. */
@@ -99,6 +108,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private var healSeed = 0
     private var hasBetter = false
     private var newWorld = false
+    /** Un décor vient d'être gagné : la carte des mondes clignote jusqu'à ce qu'on l'ouvre (on l'y choisit). */
+    private var skinNews = false
     private var teamNews = false
     private var featNews = false
     private var newsClock = 0f
@@ -280,7 +291,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             return 0
         }
         // Les quatre boutons, en colonne le long du bord droit : la zone de toucher déborde un peu de leur image, pour le doigt.
-        if (x >= w - BUTTONS && y < 1 + 4 * buttonStep()) return 1 + (y / buttonStep()).toInt().coerceIn(0, 3)
+        if (x >= w - BUTTONS && y < 1 + 4 * buttonStep()) return (1 + (y / buttonStep()).toInt().coerceIn(0, 3)).also { if (it == MAP) skinNews = false }
         // Le bouton invisible du coin haut gauche : la ligne des ressources passe de l'or seul au détail complet, et inversement.
         if (x < SWITCH_W && y < SWITCH_H) { goldOnly = !goldOnly; return 0 }
         // Le coffre qui passe au bas de la bande : le toucher lance le combat contre le mimic.
@@ -464,6 +475,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 flashColor = RpgArt.rarityColor(RpgRules.runeRarity(rank)); flashLife = 1.2f
                 fly(art.rune(rank), foeMid, foeTop, w - 10f, 9f, 1.1f, fine = true)
             }
+            RpgEvents.SKIN -> {
+                // Un décor gagné : un éclair turquoise, et la carte des mondes qui vole vers son bouton, où on le choisit.
+                flashColor = PxPal.CYAN; flashLife = 1.4f; skinNews = true
+                fly(art.sprite("map", 1), foeMid, foeTop, w - 10f, 1f + buttonStep() * 1.5f, 1.1f)
+            }
             RpgEvents.MIMIC -> when (e.flag[i]) {
                 0 -> { flashColor = PxPal.WHITE; flashLife = .5f }
                 // Battu : son or jaillit vers le compteur, son minerai aussi ; sa pièce suit.
@@ -485,7 +501,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (engine.phase == RpgEngine.Phase.WALK) RpgRules.foeAt(engine.state.floor, engine.state.wave) else engine.foe
 
     private fun foeLook(): RpgArt.FoeLook = engine.state.let {
-        if (engine.mimic) art.mimicLook else if (it.zombie) art.zombie(foeNow(), it.floor, it.wave) else art.foe(it.world, foeNow(), it.floor, dress, pick = pick)
+        if (engine.mimic) art.mimicLook else if (it.zombie) art.zombie(foeNow(), it.floor, it.wave) else art.foe(it.world, foeNow(), it.floor, dress, pick = pick, turn = it.bossTurn)
     }
 
     /** Où en est le coffre qui traverse la bande, de droite à gauche : le milieu de ses pieds. */
@@ -578,8 +594,18 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (lit) scenery.lamp(spotX[RpgArt.LADY] + LADY_LAMP_X, spotY[RpgArt.LADY] - LADY_LAMP_UP, LADY_LIGHT + ((time * 6f).toInt() and 1))
         // Le porte-lanterne éclaire autour de lui quand il fait sombre : sa lanterne est à mi-hauteur, devant lui.
         if (!engine.mimic && !art.lady && engine.state.allies[LANTERN] > 0) scenery.lamp(allyX[LANTERN] + 6, ground - 20, 26 + ((time * 6f).toInt() and 1))
-        if (engine.mimic) RpgVault.draw(s, w, h, ground, time)
-        else scenery.draw(s, engine.state.world, w, h, ground, scroll, time, engine.state.kills, if (zombie) RpgArt.GRAVEYARD else null)
+        backed = false
+        val vault = if (engine.mimic) art.vaultLook() else null
+        if (engine.mimic && vault == null) RpgVault.draw(s, w, h, ground, time)
+        else {
+            // Le décor du monde : celui de base, ou un décor gagné (choisi, ou à son tour) ; le cimetière passe avant tout.
+            // Le caveau du mimic ne défile pas : il est calé sur le bord droit de la bande, où dort le dragon.
+            val look = vault ?: if (zombie) RpgArt.GRAVEYARD else art.skinLook(engine.state, engine.state.world)
+            val under = if (look?.fine == true) (back?.takeIf { it.w == w * 2 } ?: PxScreen(w * 2, h * 2).also { back = it }).also { it.resize(h * 2) } else null
+            backed = under != null
+            val shift = if (vault != null) (RpgSkins.VAULT_W - w).toFloat() else scroll
+            scenery.draw(s, engine.state.world, w, h, ground, shift, time, engine.state.kills, look, under)
+        }
         // La nuit, les personnages s'assombrissent avec le décor (un peu moins que lui) ; le jour, rien ne change.
         val dim = if (engine.mimic || lit) 0 else scenery.cast
         val phase = engine.phase
@@ -667,8 +693,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         team(s, phase)
         hero(s, phase)
         s.light = 0
-        // Le coffre qui passe, tout devant, au bas de la bande.
-        if (engine.chest >= 0f) art.mimic("walk").let { it.put(s, it.at(time, 10f), chestX(), h - 1) }
         // Effets : animations jouées une fois, nombres qui sautent, butin qui vole vers le sac.
         for (f in bursts) {
             val a = f.anim ?: continue
@@ -684,6 +708,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 o.text(font, f.text, f.x.roundToInt(), f.y.roundToInt(), f.color, 1, f.scale, PxPal.BLACK)
         }
         hud(o)
+        // Le coffre qui passe au bas de la bande : sur la couche du dessus, par-dessus tout (familiers et monstres fins,
+        // effets, boutons), pour qu'on le voie et qu'on le touche.
+        if (engine.chest >= 0f) art.mimic("walk").let { it.put(o, it.at(time, 10f), chestX(), h - 1) }
         if (flashLife > 0f && (flashLife * 8).toInt() and 1 == 0) { o.frame(0, 0, w, h, flashColor); o.frame(1, 1, w - 2, h - 2, flashColor) }
         if (floorBanner > 0f) {
             val label = engine.state.floor.toString()
@@ -908,7 +935,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         else {
             button(0, art.sprite("bag", 2), 0)
             if (hasBetter && blink) s.blit(art.sprite("up"), w - 9, 12)
-            button(1, art.sprite("map", 1), if (newWorld && blink) PxPal.YELLOW else 0)
+            button(1, art.sprite("map", 1), if ((newWorld || skinNews) && blink) PxPal.YELLOW else 0)
             button(2, art.sprite("mug", 2), if (teamNews && blink) PxPal.YELLOW else 0)
             // La coupe clignote quand un palier est à prendre.
             button(3, art.sprite("trophy", 2), if (featNews && blink) PxPal.WHITE else 0)
@@ -1256,17 +1283,21 @@ class RpgBackdrop(private val art: RpgArt) {
      * donne l'heure : le jour baisse peu à peu jusqu'à la nuit, puis remonte par l'aube, en 100 étages. Le temps
      * passe donc en jouant, même en rebouclant le même étage.
      */
-    fun draw(s: PxScreen, world: Int, w: Int, h: Int, ground: Int, scroll: Float, time: Float, kills: Long = 0L, special: RpgArt.WorldLook? = null) {
+    fun draw(s: PxScreen, world: Int, w: Int, h: Int, ground: Int, scroll: Float, time: Float, kills: Long = 0L, special: RpgArt.WorldLook? = null,
+             back: PxScreen? = null) {
         val look = special ?: RpgArt.WORLDS[world]
         // Les bandes ont été découpées pour un chemin de douze pixels sous le bord du sol.
         val bottom = ground + 12
         // Au-dessus de la plus haute bande, le ciel continue de la couleur de son premier pixel.
-        val sky = art.layer(look.layers[0].name).frames[0].px[0]
-        s.rect(0, 0, w, h, sky)
+        val sky = if (look.sky != 0) look.sky else art.layer(look, look.layers[0].name).frames[0].px[0]
+        // Un décor à couche fine : le ciel et le lointain vont sur [back], deux fois plus fine, sous la bande ; la bande
+        // reste transparente là où rien ne la couvre.
+        val fine = if (look.fine) back else null
+        if (fine != null) { fine.clear(sky); s.clear(0) } else s.rect(0, 0, w, h, sky)
         light.clear()
         for (n in 0 until lampCount) light.add(lamps[n * 4], lamps[n * 4 + 1], lamps[n * 4 + 2], lamps[n * 4 + 3])
         lampCount = 0
-        scenery(s, look, w, h, ground, bottom, scroll, time)
+        scenery(s, look, w, h, ground, bottom, scroll, time, fine)
         cast = 0
         val part = (kills % KILLS_PER_DAY).toFloat() / KILLS_PER_DAY
         if (look.cycle) daylight(s, w, h, ground, scroll, time, part, sky)
@@ -1428,18 +1459,22 @@ class RpgBackdrop(private val art: RpgArt) {
     }
 
     /** Les bandes, les éléments posés entre elles, le chemin et la météo, en plein jour. */
-    private fun scenery(s: PxScreen, look: RpgArt.WorldLook, w: Int, h: Int, ground: Int, bottom: Int, scroll: Float, time: Float) {
+    private fun scenery(s: PxScreen, look: RpgArt.WorldLook, w: Int, h: Int, ground: Int, bottom: Int, scroll: Float, time: Float,
+                        back: PxScreen? = null) {
         for (i in look.layers.indices) {
-            props(s, look, i, w, bottom, scroll, time)
+            props(s, look, i, w, bottom, scroll, time, back)
             val layer = look.layers[i]
-            val a = art.layer(layer.name)
+            // Une bande fine se dessine sur [back], où tout compte double (sans couche fine, elle n'est pas montrée).
+            val on = if (layer.fine) back ?: continue else s
+            val k = if (layer.fine) 2 else 1
+            val a = art.layer(look, layer.name)
             val sp = a.frames[0]
-            val shift = (scroll * layer.speed + time * layer.drift).toInt()
+            val shift = ((scroll * layer.speed + time * layer.drift) * k).toInt()
             var x = -(((shift % sp.w) + sp.w) % sp.w)
-            val y = bottom - a.base - sp.h
-            while (x < w) { s.blit(sp, x, y); x += sp.w }
+            val y = bottom * k - a.base - sp.h
+            while (x < w * k) { on.blit(sp, x, y); x += sp.w }
         }
-        props(s, look, look.layers.size, w, bottom, scroll, time)
+        props(s, look, look.layers.size, w, bottom, scroll, time, back)
         look.path?.let { c ->
             s.rect(0, ground, w, h - ground, c[0])
             s.rect(0, ground, w, 1, c[2])
@@ -1450,7 +1485,7 @@ class RpgBackdrop(private val art: RpgArt) {
                 s.rect(x, ground + 3 + k * 5 % 7, 2, 1, c[1])
             }
             // Le tout premier plan : ce qui est posé devant le chemin, au bas de l'image.
-            props(s, look, look.layers.size + 1, w, bottom, scroll, time)
+            props(s, look, look.layers.size + 1, w, bottom, scroll, time, back)
         }
         when (look.weather) {
             RpgArt.SNOW -> for (k in 0 until 30) {
@@ -1476,14 +1511,22 @@ class RpgBackdrop(private val art: RpgArt) {
     }
 
     /** Les éléments à dessiner juste avant la bande [index] : l'arbre de la Prairie, les cristaux de la Grotte. */
-    private fun props(s: PxScreen, look: RpgArt.WorldLook, index: Int, w: Int, bottom: Int, scroll: Float, time: Float) {
+    private fun props(s: PxScreen, look: RpgArt.WorldLook, index: Int, w: Int, bottom: Int, scroll: Float, time: Float,
+                      back: PxScreen? = null) {
         for (p in look.props) {
             if (p.before != index) continue
             val g = (scroll * p.speed).toInt()
             for (k in p.at.indices) {
-                val a = art.prop(p, k)
+                val a = art.prop(look, p, k)
                 val sp = if (p.fps > 0f) a.at(time + k * .37f, p.fps) else a.frames[0]
+                if (p.fly > 0f) { flyer(s, p, k, a, sp, w, bottom, g, time); continue }
                 var x = ((p.at[k] - g) % p.period + p.period) % p.period - p.margin
+                // Un élément fin : ses positions sont en pixels de la bande, il se dessine deux fois plus fin sur [back].
+                if (p.fine) {
+                    val on = back ?: continue
+                    while (x < w) { on.blit(sp, x * 2, bottom * 2 - p.lift * 2 - a.base - sp.h); x += p.period }
+                    continue
+                }
                 while (x < w) {
                     val y = bottom - p.lift - a.base - sp.h
                     if (p.glow != 0) {
@@ -1503,6 +1546,34 @@ class RpgBackdrop(private val art: RpgArt) {
                 }
             }
         }
+    }
+
+    /**
+     * Une bête qui vole ([RpgArt.Prop.fly]) : elle traverse la bande dans son sens, à une allure qui varie doucement
+     * (sans jamais reculer), en montant et descendant au hasard (deux ondes lentes et un léger battement). Chacune tire
+     * de sa place son sens, sa vitesse et ses rythmes. Les dessins regardent à gauche : qui va à droite est retournée.
+     */
+    private fun flyer(s: PxScreen, p: RpgArt.Prop, k: Int, a: PxAnim, sp: PxSprite, w: Int, bottom: Int, g: Int, time: Float) {
+        val seed = p.at[k] * 31 + k * 977 + p.period
+        val right = chance(seed, 0) < .5f
+        val speed = p.fly * (.75f + .5f * chance(seed, 1))
+        val pace = .3f + .4f * chance(seed, 2)
+        val travel = speed * (time + .35f / pace * sin(pace * time + 6.28f * chance(seed, 3)))
+        val span = p.period.toFloat()
+        val along = p.at[k] + (if (right) travel % span else -(travel % span)) - g
+        var x = ((along % span + span) % span).toInt() - p.margin
+        val up = p.bob * (.65f * sin(time * (.45f + .5f * chance(seed, 4)) + 6.28f * chance(seed, 5)) +
+            .35f * sin(time * (1.2f + .8f * chance(seed, 6)) + 6.28f * chance(seed, 7))) +
+            minOf(1.5f, p.bob * .25f) * sin(time * (5f + 2f * chance(seed, 8)))
+        val y = bottom - p.lift - a.base - sp.h - up.roundToInt()
+        while (x < w) { s.blit(sp, x, y, flipX = right); x += p.period }
+    }
+
+    /** Un nombre entre 0 et 1 tiré de [seed] et [n], toujours le même. */
+    private fun chance(seed: Int, n: Int): Float {
+        var x = seed * 374761393 + n * 668265263
+        x = (x xor (x ushr 13)) * 1274126177
+        return ((x xor (x ushr 16)) and 0xFFFF) / 65535f
     }
 }
 

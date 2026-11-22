@@ -169,6 +169,35 @@ object RpgRules {
     private val RUNE_WEIGHT = doubleArrayOf(60.0, 28.0, 10.0, 2.0)
     private val RUNE_RICH = doubleArrayOf(30.0, 38.0, 24.0, 8.0)
 
+    /**
+     * Les décors à débloquer ([RpgSkins]) : chacun a un monde pour thème et se gagne en farmant le monde suivant (ceux
+     * des Enfers, aux Enfers). Un monstre en laisse un [SKIN_CHANCE] fois sur cent, un boss [SKIN_BOSS] fois sur cent,
+     * tant qu'il en reste à gagner dans ce monde. Dans un monde réglé sur « à tour de rôle », la bande passe d'un décor
+     * au suivant tous les [SKIN_TURN] monstres battus (le décor de base compris).
+     */
+    const val SKIN_CHANCE = 0.002
+    const val SKIN_BOSS = 0.05
+    const val SKIN_TURN = 40L
+    const val SKIN_ALTERNATE = "*"
+    const val SKIN_CLASSIC = "-"
+
+    /** Le monde où se gagne le décor [skin] (rang dans [RpgSkins.KEYS]). */
+    fun skinSource(skin: Int): Int = min(RpgSkins.HOME[skin] + 1, RpgWorld.ALL.size - 1)
+
+    /** La clé du décor que montre la bande dans le monde [world], ou null pour le décor de base. Rien n'est fabriqué : appelé à chaque image. */
+    fun skinShown(s: RpgState, world: Int): String? {
+        val pick = s.skinPick[world]
+        if (pick == SKIN_CLASSIC) return null
+        if (pick != SKIN_ALTERNATE) return if (pick in s.skins) pick else null
+        var pool = 0
+        for (i in RpgSkins.KEYS.indices) if (RpgSkins.HOME[i] == world && RpgSkins.KEYS[i] in s.skins) pool++
+        if (pool == 0) return null
+        var turn = ((s.kills / SKIN_TURN) % (pool + 1)).toInt()
+        if (turn == 0) return null
+        for (i in RpgSkins.KEYS.indices) if (RpgSkins.HOME[i] == world && RpgSkins.KEYS[i] in s.skins && --turn == 0) return RpgSkins.KEYS[i]
+        return null
+    }
+
     /** La rareté dont une pierre prend la couleur (cadre, éclat) : Peu commune pour la première, Légendaire pour la dernière. */
     fun runeRarity(rune: Int): Int = rune + 1
 
@@ -207,17 +236,28 @@ object RpgRules {
     /** L'élément des monstres de chaque monde : la Prairie n'en a pas, les éléments commencent au deuxième monde. */
     private val WORLD_ELEMENT = intArrayOf(0, RpgElement.PLANT.ordinal, RpgElement.SHADOW.ordinal,
         RpgElement.EARTH.ordinal, RpgElement.WATER.ordinal, RpgElement.FIRE.ordinal)
-    /** Les mondes dont le second boss (étages au-delà de 50) est une machine : il est de foudre. */
+    /** Les mondes dont le second boss est une machine : il est de foudre. */
     private val MECHA = booleanArrayOf(false, true, false, false, true, true)
 
     fun worldElement(world: Int): Int = WORLD_ELEMENT[world]
-    /** Vrai si le boss de cet étage est une machine de foudre. */
-    fun mechaBoss(world: Int, floor: Int): Boolean = MECHA[world] && floor > RpgWorld.GATE / 2
+    /** Vrai si le boss [second] (le second, sinon le premier) du monde [world] est une machine de foudre. */
+    fun mechaBoss(world: Int, second: Boolean): Boolean = MECHA[world] && second
+
+    /**
+     * Chaque monde a deux boss. Jusqu'à l'étage [RpgWorld.GATE], ils se relaient tous les [BOSS_SPAN] étages : le
+     * premier garde les étages 1 à 10, le second 11 à 20, le premier 21 à 30… Au-delà, chacun son tour, à chaque
+     * combat de boss, même perdu puis retenté au même étage : [turn] compte ces combats (RpgState.bossTurns).
+     */
+    const val BOSS_SPAN = 10
+
+    /** Vrai si le boss de l'étage [floor] est le second de son monde ([turn] : voir [BOSS_SPAN]). */
+    fun secondBoss(floor: Int, turn: Int): Boolean =
+        if (floor <= RpgWorld.GATE) (floor - 1) / BOSS_SPAN % 2 == 1 else turn % 2 == 1
 
     /** L'élément du monstre de la vague [wave] de l'étage [floor] du monde [world] ; les zombies sont d'ombre. */
-    fun foeElement(world: Int, floor: Int, wave: Int, zombie: Boolean): Int =
+    fun foeElement(world: Int, floor: Int, wave: Int, zombie: Boolean, turn: Int = 0): Int =
         if (world == 0) 0 else if (zombie) RpgElement.SHADOW.ordinal
-        else if (wave >= WAVES && mechaBoss(world, floor)) RpgElement.BOLT.ordinal else WORLD_ELEMENT[world]
+        else if (wave >= WAVES && mechaBoss(world, secondBoss(floor, turn))) RpgElement.BOLT.ordinal else WORLD_ELEMENT[world]
 
     // ── Collections d'objets, sac ─────────────────────────────────────────────────────────────
 
@@ -242,8 +282,8 @@ object RpgRules {
     // ── Bestiaire ─────────────────────────────────────────────────────────────────────────────
 
     /**
-     * Le bestiaire range d'abord six monstres par monde : ses quatre premiers ordinaires, le boss de ses étages 1 à 50
-     * et celui des suivants ; puis les zombies, leur chef, le mimic ; enfin ([EXTRA]) les deux autres ordinaires de
+     * Le bestiaire range d'abord six monstres par monde : ses quatre premiers ordinaires, son premier boss et son
+     * second ([secondBoss]) ; puis les zombies, leur chef, le mimic ; enfin ([EXTRA]) les deux autres ordinaires de
      * chaque monde ([RpgFoe.BRAWLER], [RpgFoe.SKIRMISHER]), venus après : les rangs déjà comptés ne bougent pas.
      */
     const val WORLD_BEASTS = 6
@@ -261,11 +301,11 @@ object RpgRules {
     const val BEAST_BOSS_GOAL = 10L
     const val BEAST_STEP = 2.0
 
-    /** Le rang, dans le bestiaire, du monstre de la vague [wave] de l'étage [floor] du monde [world]. */
-    fun beast(world: Int, floor: Int, wave: Int, zombie: Boolean): Int {
+    /** Le rang, dans le bestiaire, du monstre de la vague [wave] de l'étage [floor] du monde [world] ([turn] : voir [BOSS_SPAN]). */
+    fun beast(world: Int, floor: Int, wave: Int, zombie: Boolean, turn: Int = 0): Int {
         val boss = wave >= WAVES
         if (zombie) return RpgWorld.ALL.size * WORLD_BEASTS + if (boss) ZOMBIE_KINDS else zombieKind(floor, wave)
-        if (boss) return world * WORLD_BEASTS + if (floor > RpgWorld.GATE / 2) 5 else 4
+        if (boss) return world * WORLD_BEASTS + if (secondBoss(floor, turn)) 5 else 4
         val c = foeAt(floor, wave).common
         return if (c < 4) world * WORLD_BEASTS + c else EXTRA + world * 2 + c - 4
     }

@@ -44,7 +44,10 @@ object RpgGame {
         val app = context.applicationContext
         RpgArt(read(RpgArt.SHEETS), read(RpgArt.PACKS), MainClickerPreferences.isRpgRetro(context), {
             app.assets.open("${PxLibrary.ROOT}/${RpgArt.ZOMBIE_PACK}.txt").bufferedReader().use { it.readText() }
-        }, if (MainClickerPreferences.isRpgNewLook(context)) read(RpgArt.NEW_PACKS) else null).also { art = it }
+        }, if (MainClickerPreferences.isRpgNewLook(context)) read(RpgArt.NEW_PACKS) else null, { key ->
+            // Un décor à débloquer : son fichier n'est lu que quand la bande le montre.
+            runCatching { app.assets.open("${PxLibrary.ROOT}/${RpgArt.SKINS_DIR}/$key.txt").bufferedReader().use { it.readText() } }.getOrNull()
+        }).also { art = it }
     }
 
     /** Le réglage des couleurs a changé : les dessins seront relus à la prochaine demande. */
@@ -101,6 +104,8 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     /** Les deux couches d'un monstre dessiné plus fin que la bande (voir [RpgScene.fine]). */
     private val finePresenter = PxPresenter()
     private val topPresenter = PxPresenter()
+    /** Le lointain d'un décor à débloquer, deux fois plus fin, sous la bande ([RpgScene.back]). */
+    private val backPresenter = PxPresenter()
     /** La partie montrée : celle de [RpgGame], reprise à chaque départ si elle a été remise à zéro entre-temps. */
     var engine: RpgEngine = RpgGame.engine(context)
         private set
@@ -199,6 +204,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (scene.backed) scene.back?.let { backPresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
         presenter.draw(canvas, scene.screen, 0, 0, scale.toFloat())
         if (scene.layered) {
             scene.fine?.let { finePresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
@@ -244,7 +250,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     override fun onDetachedFromWindow() {
         stop()
-        presenter.release(); finePresenter.release(); topPresenter.release()
+        presenter.release(); finePresenter.release(); topPresenter.release(); backPresenter.release()
         super.onDetachedFromWindow()
     }
 

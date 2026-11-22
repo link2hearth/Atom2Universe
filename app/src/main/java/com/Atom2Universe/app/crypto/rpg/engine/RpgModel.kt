@@ -447,6 +447,13 @@ class RpgState {
      * un boss, le mimic, le chef des zombies ou un coffre de la boutique en laisse parfois une.
      */
     val runes = IntArray(RpgRules.RUNE_LEVELS.size)
+    /** Les décors à débloquer déjà gagnés : leurs clés ([RpgSkins.KEYS]). */
+    val skins = LinkedHashSet<String>()
+    /**
+     * Par monde, le décor que montre la bande : [RpgRules.SKIN_ALTERNATE] (à tour de rôle, celui de base et les décors
+     * gagnés dont ce monde est le thème), [RpgRules.SKIN_CLASSIC] (celui de base) ou la clé d'un décor gagné.
+     */
+    val skinPick = Array(RpgWorld.ALL.size) { RpgRules.SKIN_ALTERNATE }
     /** Niveau de forge de chaque emplacement, et sa garantie : points de pourcentage gagnés par les échecs passés. */
     val forges = IntArray(RpgSlot.ALL.size)
     val pities = IntArray(RpgSlot.ALL.size)
@@ -476,6 +483,11 @@ class RpgState {
      */
     val zombies = BooleanArray(RpgWorld.ALL.size)
     var zombie: Boolean get() = zombies[world]; set(v) { zombies[world] = v }
+    /** Les combats de boss livrés au-delà de l'étage [RpgWorld.GATE], gagnés ou perdus : là, les deux boss du monde viennent chacun son tour. */
+    val bossTurns = IntArray(RpgWorld.ALL.size)
+    var bossTurn: Int get() = bossTurns[world]; set(v) { bossTurns[world] = v }
+    /** Vrai si le boss de l'étage [floor] du monde en cours est son second ([RpgRules.secondBoss]). */
+    fun secondBoss(floor: Int = this.floor): Boolean = RpgRules.secondBoss(floor, bossTurn)
     /** Niveau et expérience du monde en cours. */
     var worldLevel: Int get() = levels[world]; set(v) { levels[world] = v }
     var xp: Double get() = xps[world]; set(v) { xps[world] = v }
@@ -518,6 +530,10 @@ class RpgState {
     var heroSkin = 0
     /** Pour lui (0) et elle (1) : le casque porté se voit sur la tête (style « Nouveaux dessins »), sinon ses cheveux. */
     val helmShown = booleanArrayOf(true, true)
+    /** Pour elle (style « Nouveaux dessins ») : ses bottes portées se voient en cuissardes, comme un pantalon ; sinon sa robe. */
+    var bootsShown = false
+    /** Pour lui (0) et elle (1), style « Nouveaux dessins » : la cape que donne l'armure portée se voit, ou non. */
+    val capeShown = booleanArrayOf(true, true)
     /** La lanterne de la villageoise (style « Nouveaux dessins ») : allumée ou rangée. Un toucher sur elle, dans la bande, la bascule. */
     var lantern = true
     val bag = ArrayList<RpgItem>()

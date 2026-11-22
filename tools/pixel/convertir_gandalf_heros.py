@@ -51,6 +51,9 @@ LAYERS = {
     "f_boots": CAP + "Female Clothing/Boots.png",
     "m_pants": CAP + "Male Clothing/Pants.png",
     "f_skirt": CAP + "Female Clothing/Skirt.png",
+    # Ses cuissardes (jusqu'en haut des cuisses, on dirait un pantalon) : à la place de la jupe et des bottes courtes
+    # quand elle montre ses bottes. Les brunes : le même cuir que les bottes courtes, plus un reflet.
+    "f_thigh": "GandalfHardcore 43x Female Clothing/Brown Thigh-High Boots.png",
     "m_shirt": CAP + "Male Clothing/Shirt v2.png",
     "m_mail": "GandalfHardcore 7x Male Clothing/Chainmail.png",
     "f_corset": "GandalfHardcore 43x Female Clothing/Corset v2 Long Sleeves.png",
@@ -234,13 +237,22 @@ def jump(raw, name):
     return [put(rest, 0), put(crouch[1], 0), put(air[0], 6), put(air[2], 10), put(hit[4], 0), put(hit[5], 0)]
 
 
-def mean_value(frames):
+# Le seuil sous lequel un pixel reste tel quel quand le jeu recolore le calque : les traits du pack (#13131c, #0c1019,
+# #140b0f, #1c1a1a : 0,08 à 0,11). Au-dessus, tout prend la couleur de la pièce, ombres comprises : à 0,2, l'ombre du
+# cuir des bottes (#261e19), les plis du pantalon (#330f1f), les rainures du bouclier, l'ombre des sangles de l'armure
+# ou du chapeau de sorcière restaient de leur couleur d'origine, quelle que soit celle de la pièce.
+TINT_FLOOR = .12
+# Sauf : le masque de l'homme, un chapeau noir (tons de 0,04 à 0,14) : à 0,12, quelques pixels passaient en couleur.
+TINT_FLOORS = {"m_helm_m": .2}
+
+
+def mean_value(frames, floor=TINT_FLOOR):
     vals = []
     for f in frames:
         for c in f.getdata():
             if c[3] >= 128:
                 v = max(c[:3]) / 255
-                if v > .2:
+                if v > floor:
                     vals.append(v)
     return sum(vals) / len(vals) if vals else .6
 
@@ -312,7 +324,7 @@ def main():
     layer_names = sorted({n for n, _ in raw})
     
     for name in layer_names:
-        means[name] = mean_value([f for (n, a), fs in raw.items() if n == name and a in WRITTEN for f in fs])
+        means[name] = mean_value([f for (n, a), fs in raw.items() if n == name and a in WRITTEN for f in fs], TINT_FLOORS.get(name, TINT_FLOOR))
         for anim in WRITTEN:
             x0, y0, x1, y1 = boxes[anim]
             frames = [f.crop((x0, y0, x1, y1)) for f in raw[(name, anim)]]
@@ -345,6 +357,12 @@ def main():
         f.write("    /** La valeur moyenne (de 0 à 1) de chaque calque : recoloré, il garde ses ombres et ses lumières. */\n")
         f.write("    val MEANS = mapOf(\n")
         f.write(",\n".join('        "%s" to %.3ff' % (n, means[n]) for n in layer_names))
+        f.write(",\n    )\n\n")
+        f.write("    /** Le seuil de valeur sous lequel un pixel reste tel quel quand le jeu recolore un calque : les traits noirs. */\n")
+        f.write("    const val FLOOR = %.3ff\n\n" % TINT_FLOOR)
+        f.write("    /** Les calques qui ont un autre seuil que [FLOOR]. */\n")
+        f.write("    val FLOORS = mapOf(\n")
+        f.write(",\n".join('        "%s" to %.3ff' % (n, TINT_FLOORS[n]) for n in sorted(TINT_FLOORS)))
         f.write(",\n    )\n}\n")
     print("personnages/gandalf_heros.txt : %d dessins, %d Ko ; casques %d, armures %d" % (len(parts), kb, len(helms), len(armors)))
     if CONTROLE:

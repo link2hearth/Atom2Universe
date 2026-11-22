@@ -33,6 +33,8 @@ internal class RpgChestView(context: Context, val scene: RpgChestScene, private 
     private var bitmap: Bitmap? = null
     /** La couche fine de la scène (une pierre runique), posée par-dessus. */
     private var fineBitmap: Bitmap? = null
+    /** La couche de dessous (le caveau et le dragon de l'antre), posée avant la scène. */
+    private var backBitmap: Bitmap? = null
     private var last = 0L
     private var told = true
 
@@ -62,8 +64,17 @@ internal class RpgChestView(context: Context, val scene: RpgChestScene, private 
         last = now
         scene.step(dt)
         scene.draw(s)
+        dst.set(0, 0, gw * k, RpgChestScene.HEIGHT * k)
+        val under = scene.back
+        if (scene.backed && under != null) {
+            val ub = backBitmap?.takeIf { it.width == under.w && it.height == under.h }
+                ?: Bitmap.createBitmap(under.w, under.h, Bitmap.Config.ARGB_8888).also { backBitmap = it }
+            ub.setPixels(under.buf, 0, under.w, 0, 0, under.w, under.h)
+            src.set(0, 0, under.w, under.h)
+            canvas.drawBitmap(ub, src, dst, paint)
+        }
         b.setPixels(s.buf, 0, gw, 0, 0, gw, RpgChestScene.HEIGHT)
-        src.set(0, 0, gw, RpgChestScene.HEIGHT); dst.set(0, 0, gw * k, RpgChestScene.HEIGHT * k)
+        src.set(0, 0, gw, RpgChestScene.HEIGHT)
         canvas.drawBitmap(b, src, dst, paint)
         val f = scene.fine
         if (scene.layered && f != null) {

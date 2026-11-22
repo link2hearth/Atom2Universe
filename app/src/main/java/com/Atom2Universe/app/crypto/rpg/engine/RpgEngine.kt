@@ -57,6 +57,8 @@ class RpgEvents(private val capacity: Int = 64) {
         const val RUNE = 20
         /** Un pouvoir vient d'agir : drapeau = son rang dans [RpgPower], valeur = dégâts ou soin (0 pour une esquive). */
         const val POWER = 21
+        /** Un décor à débloquer vient d'être gagné : drapeau = son rang dans [RpgSkins.KEYS]. */
+        const val SKIN = 22
 
         const val CRIT = 1
         const val TAP = 2
@@ -292,12 +294,12 @@ class RpgEngine(val state: RpgState) {
         val s = state
         foe = RpgRules.foeAt(s.floor, s.wave)
         if (foe.boss) aura = 0
-        beast = RpgRules.beast(s.world, s.floor, s.wave, s.zombie)
+        beast = RpgRules.beast(s.world, s.floor, s.wave, s.zombie, s.bossTurn)
         // Plus costaud sous une aura ; plus fragile quand le bestiaire le connaît bien (cela vaut pour tous les coups).
         foeMaxHp = RpgRules.foeHp(s.depth(), s.wave, foe) * (if (aura != 0) RpgRules.AURA_HP else 1.0) / hunted(beast)
         foeHp = foeMaxHp
         foeAttack = RpgRules.foeAttack(s.depth(), s.wave, foe)
-        foeElement = RpgRules.foeElement(s.world, s.floor, s.wave, s.zombie)
+        foeElement = RpgRules.foeElement(s.world, s.floor, s.wave, s.zombie, s.bossTurn)
         // Les pouvoirs qui entament le monstre avant le premier coup : jamais plus de la moitié de sa vie.
         if (harvest && !foe.boss) { foeHp = foeMaxHp * 0.5; events.add(RpgEvents.POWER, foeMaxHp * 0.5, RpgPower.HARVEST.ordinal) }
         else if (carry > 0.0) {
@@ -518,7 +520,22 @@ class RpgEngine(val state: RpgState) {
         if (foe.boss && s.zombie) { receive(RpgRules.rollItem(s, s.depth(), true, stats.find, catalog = catalog)); gainRune(rich = true) }
         else if (foe.boss && s.random() < RpgRules.RUNE_BOSS) gainRune(rich = false)
         if (foe.boss && s.pets[s.world] == 0 && (s.floor >= RpgRules.PET_FLOOR || s.random() < RpgRules.PET_CHANCE)) findPet(s.world)
+        rollSkin(foe.boss)
         enter(Phase.WIN)
+    }
+
+    /** Parfois, un décor à débloquer : seulement parmi ceux qui se gagnent dans ce monde et pas encore gagnés. */
+    private fun rollSkin(boss: Boolean) {
+        val s = state
+        var left = 0
+        for (i in RpgSkins.KEYS.indices) if (RpgRules.skinSource(i) == s.world && RpgSkins.KEYS[i] !in s.skins) left++
+        if (left == 0 || s.random() >= if (boss) RpgRules.SKIN_BOSS else RpgRules.SKIN_CHANCE) return
+        var k = s.randomInt(left)
+        for (i in RpgSkins.KEYS.indices) if (RpgRules.skinSource(i) == s.world && RpgSkins.KEYS[i] !in s.skins && k-- == 0) {
+            s.skins += RpgSkins.KEYS[i]
+            events.add(RpgEvents.SKIN, 0.0, i)
+            return
+        }
     }
 
     private fun findPet(pet: Int) {
@@ -538,9 +555,16 @@ class RpgEngine(val state: RpgState) {
         return gained
     }
 
+    /** Au-delà de l'étage [RpgWorld.GATE], chaque combat contre un boss du monde, gagné ou perdu, passe la main à l'autre. */
+    private fun bossDone() {
+        val s = state
+        if (s.floor > RpgWorld.GATE && !s.zombie) s.bossTurn++
+    }
+
     private fun advance() {
         val s = state
         if (foe.boss) {
+            bossDone()
             s.floor++; s.wave = 1
             // Le nouvel étage est parfois un étage de zombies.
             val before = s.zombie
@@ -567,6 +591,7 @@ class RpgEngine(val state: RpgState) {
         if (mimic) { leave(); return }
         // Tombé devant un monstre à aura : rien ne change, le même monstre revient sans elle.
         if (aura != 0) { aura = 0; heroHp = stats.hp; enter(Phase.WALK); return }
+        if (foe.boss) bossDone()
         if (!foe.boss && s.floor > 1) s.floor--
         val graveyard = s.zombie
         s.pushing = false; s.farmWaves = 0; s.wave = 1; s.zombie = false
@@ -1016,12 +1041,12 @@ class RpgEngine(val state: RpgState) {
 
     /** La vie d'un monstre telle que le hors ligne la compte : bestiaire et fauchage ([RpgPower.HARVEST]) déduits. */
     private fun foeLife(floor: Int, wave: Int): Double =
-        RpgRules.foeHp(state.depth(floor), wave, RpgRules.foeAt(floor, wave)) / hunted(RpgRules.beast(state.world, floor, wave, false)) *
+        RpgRules.foeHp(state.depth(floor), wave, RpgRules.foeAt(floor, wave)) / hunted(RpgRules.beast(state.world, floor, wave, false, state.bossTurn)) *
             (if (wave >= RpgRules.WAVES) 1.0 else 1.0 - 0.5 * stats.power(RpgPower.HARVEST))
 
     /** La durée d'un combat ; [fury] : la part de la fureur qu'on y compte. */
     private fun fightTime(floor: Int, wave: Int, fury: Double): Double =
-        FIRST_STRIKE + foeLife(floor, wave) / (teamDps(fury) * edgeFor(RpgRules.foeElement(state.world, floor, wave, false)) *
+        FIRST_STRIKE + foeLife(floor, wave) / (teamDps(fury) * edgeFor(RpgRules.foeElement(state.world, floor, wave, false, state.bossTurn)) *
             if (wave >= RpgRules.WAVES) 1.0 + stats.power(RpgPower.SLAYER) else 1.0)
 
     /** La fureur d'un combat dépend de sa durée, qui dépend d'elle : une durée sans elle donne sa part, et la part la durée. */
@@ -1035,7 +1060,7 @@ class RpgEngine(val state: RpgState) {
         val f = RpgRules.foeAt(floor, wave)
         val depth = state.depth(floor)
         val boss = wave >= RpgRules.WAVES
-        val element = RpgRules.foeElement(state.world, floor, wave, false)
+        val element = RpgRules.foeElement(state.world, floor, wave, false, state.bossTurn)
         val perSecond = RpgRules.damageTaken(RpgRules.foeAttack(depth, wave, f), stats.defense) * guardFor(element) *
             (1.0 - stats.power(RpgPower.STONE)) * (1.0 - stats.power(RpgPower.DODGE)) * (1.0 - stats.power(RpgPower.FROST)) / f.interval
         val fury = furyAt(floor, wave)
@@ -1081,7 +1106,7 @@ class RpgEngine(val state: RpgState) {
             addXp(RpgRules.xpFor(s.world, floor, f) * times * (1.0 + stats.power(RpgPower.SCHOLAR)))
             addPetXp(s.world, (if (wave >= RpgRules.WAVES) RpgRules.PET_BOSS_KILLS else 1.0) * times)
             // Le bestiaire compte aussi ce qui est battu pendant l'absence (sans aura : elles ne viennent que sous les yeux du joueur).
-            s.slain[RpgRules.beast(s.world, floor, wave, false)] += times.toLong()
+            s.slain[RpgRules.beast(s.world, floor, wave, false, s.bossTurn)] += times.toLong()
         }
         val pause = (walkTime() + WIN_TIME).toDouble()
         var guard = 0
@@ -1093,6 +1118,7 @@ class RpgEngine(val state: RpgState) {
             for (w in 1..RpgRules.WAVES) reward(s.floor, w, 1.0)
             kills += RpgRules.WAVES; bosses++
             drops += (RpgRules.WAVES - 1) * RpgRules.dropChance(stats.find)
+            bossDone()
             s.floor++
         }
         if (s.floor > 1 && !sustains(s.floor)) s.floor--

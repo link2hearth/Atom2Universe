@@ -886,6 +886,42 @@ class RpgEngineTest {
     }
 
     @Test
+    fun `les deux boss se relaient tous les dix etages, puis chacun son tour au-dela du 100`() {
+        for (f in 1..10) assertTrue(!RpgRules.secondBoss(f, 0))
+        for (f in 11..20) assertTrue(RpgRules.secondBoss(f, 0))
+        for (f in 21..30) assertTrue(!RpgRules.secondBoss(f, 1))
+        assertTrue(RpgRules.secondBoss(100, 0))
+        // Chacun sa place au bestiaire ; la machine de foudre (Forêt) suit le second.
+        assertTrue(RpgRules.beast(1, 5, RpgRules.WAVES, false) != RpgRules.beast(1, 15, RpgRules.WAVES, false))
+        assertEquals(RpgElement.BOLT.ordinal, RpgRules.foeElement(1, 15, RpgRules.WAVES, false))
+        assertEquals(RpgRules.worldElement(1), RpgRules.foeElement(1, 25, RpgRules.WAVES, false))
+        // Au-delà du 100 : un héros sans équipement tombe trois fois devant le boss du même étage, qui change à chaque fois.
+        val engine = RpgEngine(RpgState())
+        val s = engine.state
+        s.floor = 150; s.maxFloor = 150
+        val seen = ArrayList<Boolean>()
+        var last = engine.phase
+        var guard = 0
+        while (s.bossTurn < 3 && guard++ < 200_000) {
+            if (engine.phase == RpgEngine.Phase.WALK) { s.floor = 150; s.wave = RpgRules.WAVES; s.pushing = true }
+            engine.step(.05f); engine.events.clear()
+            if (last != RpgEngine.Phase.FIGHT && engine.phase == RpgEngine.Phase.FIGHT) { assertTrue(engine.foe.boss); seen += s.secondBoss() }
+            last = engine.phase
+        }
+        assertEquals(150, s.floor)
+        assertEquals(listOf(false, true, false), seen)
+        assertEquals(s.bossTurns.toList(), RpgCodec.read(RpgCodec.write(s)).bossTurns.toList())
+        // En deçà du 100, une défaite ne change pas le tour : c'est l'étage qui décide.
+        val low = RpgEngine(RpgState())
+        low.state.floor = 50; low.state.maxFloor = 50; low.state.wave = RpgRules.WAVES
+        guard = 0
+        while (low.phase != RpgEngine.Phase.DOWN && guard++ < 100_000) low.step(.05f)
+        while (low.phase == RpgEngine.Phase.DOWN && guard++ < 200_000) low.step(.05f)
+        assertEquals(50, low.state.floor)
+        assertEquals(0, low.state.bossTurn)
+    }
+
+    @Test
     fun `un coffre de la boutique se paie, et chaque emplacement a sa propre garantie`() {
         val state = RpgState()
         val engine = RpgEngine(state)

@@ -42,9 +42,22 @@ class RpgPiecesTest {
                 for (slot in arrayOf(RpgSlot.WEAPON, RpgSlot.HELMET, RpgSlot.ARMOR, RpgSlot.BOOTS, RpgSlot.SHIELD, RpgSlot.GLOVES))
                     gear[slot.ordinal] = item(id + slot.ordinal, slot, world)
                 state.helmShown[who] = n % 2 == 0
+                state.bootsShown = n % 3 == 0
+                state.capeShown[who] = n % 4 != 1
                 val look = art.hero(state, who)
                 assertTrue(look.matches(state))
-                assertTrue("habillé, il couvre plus que nu", opaque(look) > bare)
+                // La cape : cachée ou montrée, le héros se rhabille ; son bouton la montre à sa couleur.
+                state.capeShown[who] = !state.capeShown[who]
+                assertTrue(!look.matches(state))
+                state.capeShown[who] = !state.capeShown[who]
+                val cape = art.capeIcon(state, who)!!
+                assertTrue(cape.w in 4..40 && cape.h in 8..60 && cape.px.any { it != 0 })
+                // Elle : bottes montrées, ses cuissardes remplacent la jupe ; le changement la rhabille. Lui ne change pas.
+                state.bootsShown = !state.bootsShown
+                assertEquals(who == 0, look.matches(state))
+                state.bootsShown = !state.bootsShown
+                // (Sans rien, elle a sa jupe, plus large que des cuissardes : la comparaison ne vaut qu'en robe.)
+                if (who == 0 || !state.bootsShown) assertTrue("habillé, il couvre plus que nu", opaque(look) > bare)
                 assertEquals(6, look.slash.frames.size)
                 assertEquals(4, look.hurt.frames.size)
                 assertEquals(7, look.fall!!.frames.size)

@@ -4,6 +4,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgFoe
 import com.Atom2Universe.app.crypto.rpg.engine.RpgCatalog
 import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
+import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
 import com.Atom2Universe.app.crypto.rpg.engine.RpgState
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
@@ -25,7 +26,10 @@ import com.Atom2Universe.app.games.pixel.PxSprite
  * c'est ici que chaque rôle reçoit son sens (l'équipe regarde à droite, les monstres à gauche) et ses couleurs.
  */
 class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieSource: (() -> String)? = null,
-             piecesSource: String? = null) {
+             piecesSource: String? = null,
+             /** Le texte de `decors/skins/<clé>.txt`, un décor à débloquer ; null : la bande ne montre que les décors de base. */
+             private val skinSource: ((String) -> String?)? = null) {
+    private val retroColors = retro
     val sheet = PxSheet(source)
     val pack = PxPack(packSource).also { if (retro) it.filter = PxColor::retro }
     /**
@@ -149,6 +153,43 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     /** Une bande de décor. */
     fun layer(name: String): PxAnim = pack.anim(name)
 
+    /** Une bande du décor [look] : dans son fichier à lui si c'est un décor à débloquer. */
+    fun layer(look: WorldLook, name: String): PxAnim = look.skin?.let { skinPack(it)?.anim(name) } ?: pack.anim(name)
+
+    /** Un élément du décor [look] (les décors à débloquer ne sont jamais repeints). */
+    fun prop(look: WorldLook, p: Prop, k: Int): PxAnim = look.skin?.let { skinPack(it)?.anim(p.names[k % p.names.size]) } ?: prop(p, k)
+
+    /** Les fichiers des décors déjà lus : les quatre derniers montrés (celui de la bande, le précédent, le caveau du mimic, l'antre). */
+    private val skinPacks = LinkedHashMap<String, PxPack>(4, .75f, true)
+
+    private fun skinPack(key: String): PxPack? {
+        skinPacks[key]?.let { return it }
+        val text = skinSource?.invoke(key) ?: return null
+        val made = PxPack(text).also { if (retroColors) it.filter = PxColor::retro }
+        skinPacks[key] = made
+        while (skinPacks.size > 4) skinPacks.remove(skinPacks.keys.first())
+        return made
+    }
+
+    private val skinLooks = HashMap<String, WorldLook>()
+
+    /** Le décor que la bande montre dans le monde [world] (voir [RpgRules.skinShown]) ; null : celui de base ([WORLDS]). */
+    fun skinLook(s: RpgState, world: Int): WorldLook? {
+        if (skinSource == null) return null
+        val key = RpgRules.skinShown(s, world) ?: return null
+        return skinLooks[key] ?: RpgSkinTables.look(key)?.also { skinLooks[key] = it }
+    }
+
+    /** Le dragon endormi de l'antre, où s'ouvrent les coffres ([RpgSkins.LAIR]) ; null sans fichiers de décors (bancs d'essai). */
+    fun lairDragon(): PxAnim? = if (skinSource == null) null else skinPack(RpgSkins.LAIR)?.anim(RpgSkins.LAIR + "_dragon")
+
+    /** La salle au trésor où l'on se bat contre le mimic ([RpgSkins.VAULT]) ; null sans fichiers de décors (bancs d'essai). */
+    fun vaultLook(): WorldLook? {
+        if (skinSource == null) return null
+        val key = RpgSkins.VAULT
+        return skinLooks[key] ?: RpgSkinTables.look(key)?.also { skinLooks[key] = it }
+    }
+
     /** Les éléments déjà repeints : la bande les redemande à chaque image. */
     private val tinted = java.util.IdentityHashMap<Prop, HashMap<String, PxAnim>>()
 
@@ -248,7 +289,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         if (beast >= RpgRules.EXTRA) (beast - RpgRules.EXTRA).let { return foe(it / 2, RpgFoe.COMMON[4 + it % 2], 1, rest = true) }
         if (beast >= worlds) return undeadLook(beast - worlds)
         val slot = beast % RpgRules.WORLD_BEASTS
-        return foe(beast / RpgRules.WORLD_BEASTS, if (slot >= 4) RpgFoe.KING else RpgFoe.COMMON[slot], if (slot == 5) RpgWorld.GATE / 2 + 1 else 1, rest = true)
+        // Le second boss : pris à son premier étage, juste après les dix du premier.
+        return foe(beast / RpgRules.WORLD_BEASTS, if (slot >= 4) RpgFoe.KING else RpgFoe.COMMON[slot], if (slot == 5) RpgRules.BOSS_SPAN + 1 else 1, rest = true)
     }
 
     /**
@@ -335,22 +377,22 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     private val undead = HashMap<String, FoeLook>()
 
     /**
-     * Le monstre [foe] du monde [world]. Sa couleur change tous les dix étages ; le boss n'est pas le même
-     * dans la première moitié du monde et dans la seconde. [dress] : la tenue de la guerrière, quand c'est elle
-     * (0 : celle du dessin ; voir [nextDress]). [small] : son repos à la taille de la bande, même dans le style
-     * « Nouveaux dessins » (la carte des mondes). [pick] : le tirage du combat, pour les places à plusieurs dessins
-     * ([GhCast.alts]). [rest] : son repos seul (le bestiaire).
+     * Le monstre [foe] du monde [world]. Sa couleur change tous les dix étages (un boss : au hasard de [pick]) ; les deux boss du monde se
+     * relaient ([RpgRules.secondBoss], [turn] : les combats de boss livrés au-delà de l'étage 100). [dress] : la
+     * tenue de la guerrière, quand c'est elle (0 : celle du dessin ; voir [nextDress]). [small] : son repos à la
+     * taille de la bande, même dans le style « Nouveaux dessins » (la carte des mondes). [pick] : le tirage du
+     * combat, pour les places à plusieurs dessins ([GhCast.alts]). [rest] : son repos seul (le bestiaire).
      */
-    fun foe(world: Int, foe: RpgFoe, floor: Int, dress: Int = 0, small: Boolean = false, pick: Int = 0, rest: Boolean = false): FoeLook {
-        val late = floor > RpgWorld.GATE / 2
+    fun foe(world: Int, foe: RpgFoe, floor: Int, dress: Int = 0, small: Boolean = false, pick: Int = 0, rest: Boolean = false,
+            turn: Int = 0): FoeLook {
         // Les places d'un monde : ses quatre premiers ordinaires, ses deux boss, puis ses deux autres ordinaires.
         val slot = when {
-            foe.boss -> if (late) 5 else 4
+            foe.boss -> if (RpgRules.secondBoss(floor, turn)) 5 else 4
             foe.common < 4 -> foe.common
             else -> foe.common + 2
         }
-        // Le second boss arrive dans ses propres couleurs : pour lui, les dizaines se comptent depuis son premier étage.
-        val tier = ((floor - 1 - if (slot == 5) RpgWorld.GATE / 2 else 0) / 10) % TIERS.size
+        // Un boss tire ses couleurs au hasard à chaque combat ([pick]), parmi celles qu'il a ; les autres en changent tous les dix étages.
+        val tier = (if (foe.boss) pick ushr 8 else (floor - 1) / 10) % TIERS.size
         val gh = pieces?.let { p -> GH_FOES.getOrNull(world)?.let { p to it[slot] } }
         if (gh != null) {
             val (p, c) = gh
@@ -1262,7 +1304,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
      * son calque (le casque et l'armure d'après le nom de leur dessin, [RpgPieceTables]) et prend la couleur de son
      * icône : le métal ([blade]) pour l'arme, le casque, le bouclier, les gants, les bottes et les armures de mailles,
      * l'étoffe ([dye]) pour la cape, les chemises, corsets et robes. Le bas reste un cuir sombre, pour que le haut
-     * et la cape se détachent. Sans casque, ou casque caché ([RpgState.helmShown]), on voit ses cheveux.
+     * et la cape se détachent. Sans casque, ou casque caché ([RpgState.helmShown]), on voit ses cheveux. Elle, bottes
+     * montrées, porte des cuissardes à la place de la jupe ; les trois tons de leur cuir prennent la couleur des bottes.
      */
     private fun heroPieces(state: RpgState, who: Int): List<Piece> {
         val g = if (who == 1) "f_" else "m_"
@@ -1270,12 +1313,17 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         val out = ArrayList<Piece>(11)
         val armor = item(RpgSlot.ARMOR)
         val cloth = armor?.let { dye(it) } ?: 0
-        if (armor != null) out += Piece("cape", cloth, false)
+        if (armor != null && state.capeShown[who]) out += Piece("cape", cloth, false)
         item(RpgSlot.SHIELD)?.let { out += Piece(g + "shield", blade(it), true) }
         out += Piece(g + "skin", 0, false)
         val boots = item(RpgSlot.BOOTS)
-        if (boots != null) out += Piece(g + "boots", blade(boots), true)
-        out += Piece(if (who == 1) "f_skirt" else "m_pants", legsColor(boots), false)
+        // Elle, bottes montrées ([RpgState.bootsShown]) : ses cuissardes à la couleur des bottes, comme un pantalon,
+        // à la place de la jupe ; sinon sa jupe, avec les bottes courtes dessous.
+        if (who == 1 && boots != null && state.bootsShown) out += Piece("f_thigh", blade(boots), true)
+        else {
+            if (boots != null) out += Piece(g + "boots", blade(boots), true)
+            out += Piece(if (who == 1) "f_skirt" else "m_pants", legsColor(boots), false)
+        }
         val kind = armor?.let { RpgPieceTables.ARMORS.getOrElse(designIndex(it)) { 'a' } } ?: 'l'
         val top = when {
             who == 1 -> when (kind) { 'r' -> "f_bodice"; 'l' -> "f_corset"; else -> "f_armor" }
@@ -1307,23 +1355,49 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
 
     /**
      * Recolore un calque vers [target] : sa teinte et sa saturation, en gardant les ombres et les lumières du dessin
-     * (la valeur de chaque pixel, ramenée à la moyenne du calque, [mean]). Les traits noirs restent noirs ; un métal
-     * gris (acier) reste gris, juste plus ou moins clair.
+     * (la valeur de chaque pixel, ramenée à la moyenne du calque, [mean]). Les traits noirs (valeur sous [floor])
+     * restent noirs ; un métal gris (acier) reste gris, juste plus ou moins clair.
      */
-    private fun pieceTint(target: Int, metal: Boolean, mean: Float): (Int) -> Int {
+    private fun pieceTint(target: Int, metal: Boolean, mean: Float, floor: Float): (Int) -> Int {
         var th = 0f; var ts = 0f; var tv = 0f
         PxColor.hsv(target) { th = it[0]; ts = it[1]; tv = it[2] }
         val grey = metal && ts < .25f
         val gain = maxOf(tv, .35f) / mean
         return { c ->
             PxColor.hsv(c) {
-                if (it[2] > .2f) {
+                if (it[2] > floor) {
                     val s = it[1]
                     it[0] = th
                     it[1] = if (grey) .06f else minOf(1f, ts * (.75f + .5f * minOf(1f, s / .5f)))
                     it[2] = minOf(1f, it[2] * gain)
                 }
             }
+        }
+    }
+
+    /** Le recoloriage d'un calque, avec la valeur moyenne et le seuil des traits que l'outil a mesurés pour lui. */
+    private fun tintOf(part: Piece): (Int) -> Int =
+        pieceTint(part.color, part.metal, RpgPieceTables.MEANS[part.layer] ?: .6f, RpgPieceTables.FLOORS[part.layer] ?: RpgPieceTables.FLOOR)
+
+    private val capeIcons = HashMap<Int, PxSprite>()
+
+    /**
+     * Le bouton de la cape (page Héros) : la cape du héros de profil, à sa couleur ([dye] de l'armure), recadrée ;
+     * null sans armure (pas de cape) ou dans le style actuel.
+     */
+    fun capeIcon(state: RpgState, who: Int): PxSprite? {
+        val pk = pieces ?: return null
+        val armor = state.equippedIn(RpgSlot.ARMOR, who) ?: return null
+        val cloth = dye(armor)
+        return capeIcons.getOrPut(cloth) {
+            val f = pk.fresh("gh_cape_idle", tintOf(Piece("cape", cloth, false))).frames[0]
+            var x0 = f.w; var y0 = f.h; var x1 = -1; var y1 = -1
+            for (y in 0 until f.h) for (x in 0 until f.w) if (f.px[y * f.w + x] != 0) {
+                x0 = minOf(x0, x); x1 = maxOf(x1, x); y0 = minOf(y0, y); y1 = maxOf(y1, y)
+            }
+            val w = x1 - x0 + 1; val h = y1 - y0 + 1
+            // Retournée comme le héros (le pack regarde à gauche).
+            PxSprite(w, h, IntArray(w * h) { f.px[(y0 + it / w) * f.w + x1 - it % w] })
         }
     }
 
@@ -1335,7 +1409,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         for (part in parts) {
             val name = "gh_${part.layer}_$anim"
             if (!pk.has(name)) continue
-            val a = pk.fresh(name, if (part.color == 0) null else pieceTint(part.color, part.metal, RpgPieceTables.MEANS[part.layer] ?: .6f))
+            val a = pk.fresh(name, if (part.color == 0) null else tintOf(part))
             val into = frames ?: Array(a.frames.size) { IntArray(a.w * a.h) }.also { frames = it; model = a }
             for (f in a.frames.indices) {
                 val src = a.frames[f].px; val dst = into[f]
@@ -1524,7 +1598,9 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     class AllyCast(val idle: String, val run: String, val act: String, val flip: Boolean = false, val idleFps: Float = 6f, val rest: Int = 0)
 
     /** Une bande de décor : elle se répète et défile à [speed] fois la vitesse du chemin, plus [drift] pixels par seconde. */
-    class Layer(val name: String, val speed: Float, val drift: Float = 0f)
+    class Layer(val name: String, val speed: Float, val drift: Float = 0f,
+                /** Dessinée sur la couche fine, sous les combattants : un pixel du dessin = un demi-pixel de la bande. */
+                val fine: Boolean = false)
 
     /**
      * Un élément de décor posé de loin en loin : tous les [period] pixels, aux abscisses [at], dessiné avant la bande
@@ -1539,21 +1615,37 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
      */
     class Prop(val names: Array<String>, val period: Int, val at: IntArray, val speed: Float, val before: Int, val margin: Int,
                val fps: Float = 0f, val lift: Int = 0, val glow: Int = 0, val tint: ((Int) -> Int)? = null, val key: String = "",
-               val tints: Array<((Int) -> Int)?> = emptyArray(), val light: Int = 0, val lightColor: Int = 0)
+               val tints: Array<((Int) -> Int)?> = emptyArray(), val light: Int = 0, val lightColor: Int = 0,
+               /** Sur la couche fine, sous les combattants (positions et hauteurs restent en pixels de la bande). */
+               val fine: Boolean = false,
+               /**
+                * Une bête qui vole : elle traverse la bande à environ [fly] pixels par seconde (un papillon flâne, un
+                * oiseau file), en montant et descendant de [bob] pixels au plus. 0 : posée.
+                */
+               val fly: Float = 0f, val bob: Float = 0f)
 
     /**
      * Ce qui fait un monde à l'écran. [foes] : ses quatre monstres dans l'ordre de [RpgFoe] (équilibré, rapide,
-     * costaud, fragile), puis le boss des étages 1 à 50 et celui des étages 51 à 100. [path] : la couleur du
+     * costaud, fragile), puis son premier boss et son second ([RpgRules.secondBoss]). [path] : la couleur du
      * chemin, son ombre et son liseré, quand le décor du pack n'a pas de sol.
      */
     class WorldLook(val foes: Array<Cast>, val layers: Array<Layer>, val props: Array<Prop> = emptyArray(),
-                    val path: IntArray? = null, val weather: Int = NONE, val cycle: Boolean = false)
+                    val path: IntArray? = null, val weather: Int = NONE, val cycle: Boolean = false,
+                    /** Un décor à débloquer ([RpgSkinTables]) : ses dessins sont dans `decors/skins/<skin>.txt`, lu à la demande. */
+                    val skin: String? = null,
+                    /** La couleur du ciel au-dessus des bandes (0 : celle du premier pixel de la première). */
+                    val sky: Int = 0) {
+        /** Il a des couches ou des éléments sur la couche fine : la bande a besoin d'une couche dessous. */
+        val fine: Boolean = layers.any { it.fine } || props.any { it.fine }
+    }
 
     companion object {
         /** La planche d'icônes dessinée à la main et celles des packs, dans `assets/pixel/` : chaque groupe se lit comme une seule. */
         val SHEETS = listOf("objets/aventure_icones")
         /** La planche des zombies, lue à part et seulement au besoin. */
         const val ZOMBIE_PACK = "personnages/zombies"
+        /** Les décors à débloquer : un fichier par décor (`<clé>.txt`, tools/pixel/convertir_gandalf_decors.py), lu à la demande. */
+        const val SKINS_DIR = "decors/skins"
         /** Les héros en pièces de personnage du style « Nouveaux dessins » (`tools/pixel/convertir_gandalf_heros.py`). */
         const val PIECES_PACK = "personnages/gandalf_heros"
         /** Les ennemis du pack GandalfHardcore du style « Nouveaux dessins » (`tools/pixel/convertir_gandalf_ennemis.py --jeu`). */
@@ -1611,7 +1703,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
 
         /**
          * Les six mondes du style « Nouveaux dessins » (sa répartition du 22/11) : leurs huit places ([foe]) : quatre
-         * ordinaires (équilibré, rapide, costaud, fragile), le boss des étages 1 à 50, celui des suivants, puis les deux
+         * ordinaires (équilibré, rapide, costaud, fragile), le premier boss, le second (ils se relaient), puis les deux
          * autres ordinaires ([RpgFoe.BRAWLER], [RpgFoe.SKIRMISHER]). Prairie, Forêt sombre, Crypte, Désert, Forteresse,
          * Enfers ; leurs décors restent ceux des mondes d'avant. Les boss repris de l'ancienne version (crapaud, ogre,
          * crâne de feu, nécromancien, momie géante, dragon bleu, cauchemar, démon, dragon) sont dans le même fichier.
@@ -1635,7 +1727,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         val PACKS = listOf("personnages/aventure_heros_et_monstres", "decors/aventure_mondes", "objets/equipement", "personnages/academie", "personnages/aventure_chevalier_zones", "personnages/heroine", "personnages/heroine_zones", "decors/village", "effets/auras", "personnages/mimic", "objets/runes", "objets/elements",
             "personnages/chevalier", "personnages/chevalier_zones", "personnages/monstres_animes", "personnages/guerriere", "personnages/guerriere_zones")
 
-        /** La guerrière, boss des étages 1 à 50 de la Prairie : ses dessins sont `warrior_*` ([warrior]). */
+        /** La guerrière, premier boss de la Prairie : ses dessins sont `warrior_*` ([warrior]). */
         const val WARRIOR = "warrior"
         /** Les zones de `personnages/guerriere_zones.txt` que ses tenues repeignent (a = 1 : cheveux… k = 11 : épée au dos). */
         private const val W_ARMOR = 4

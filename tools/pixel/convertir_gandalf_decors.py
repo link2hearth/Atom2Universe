@@ -1,0 +1,645 @@
+"""Les décors à débloquer de l'Aventure (« skins » de zone) : chaque décor a son fichier de dessins
+(`assets/pixel/decors/skins/<clé>.txt`, lu seulement quand la bande le montre), et sa description pour le jeu
+(`RpgSkinTables.kt` côté écran, `RpgSkins.kt` côté moteur), tous deux écrits par cet outil.
+
+    python -I tools/pixel/convertir_gandalf_decors.py
+
+Un décor se décrit de l'arrière vers l'avant, en pixels du jeu (bande de 76 de haut, pieds des figurants à 62) :
+- `bg` : une bande qui se répète en largeur ; `fine=True` : un pixel de l'image = un demi-pixel du jeu (couche fine,
+  dessinée sous les combattants : les fonds du pack, trop hauts pour la bande, s'y voient deux fois plus loin) ;
+- `put` : un dessin (une image ou une animation) posé tous les `period` pixels, aux abscisses `xs` (milieu du dessin) ;
+- `ground` : le chemin, une tuile du pack qui se répète sous les pieds.
+Tout ce qui est fin passe avant le reste (la couche fine est sous la bande). Les dessins viennent des packs
+GandalfHardcore et Legacy Collection ; le cabaret est dessiné ici, à la main.
+Le caveau du mimic s'écrit ici aussi (`VAULT`), mais ne se gagne pas : il n'est pas dans la liste des décors.
+L'antre (la boutique des coffres) y prend son dragon endormi (`LAIR`).
+"""
+import os
+import sys
+import warnings
+
+from PIL import Image, ImageDraw
+
+warnings.filterwarnings("ignore", category=DeprecationWarning)
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+import pxpack  # noqa: E402
+import convertir_gandalf_ennemis as ge  # noqa: E402
+
+GH = r"C:\Users\link2\Downloads\Pixels\GandalfHardcore"
+LEG = r"C:\Users\link2\Downloads\Pixels\basic asset pack\Legacy Collection\Legacy Collection\Assets"
+BAND = 76
+FEET = 62  # les pieds des figurants : deux pixels derrière ceux des combattants
+EXTRA = 24  # lignes gardées au-dessus du haut de la bande (une bande plus haute, sur téléphone)
+VAULT = "caveau"  # le caveau du mimic : composé sur VAULT_W pixels, que le jeu cale sur le bord droit de la bande
+VAULT_W = 438
+LAIR = "antre"  # le dragon endormi de l'antre, où s'ouvrent les coffres
+# Le mur de pierre du caveau : une image du propriétaire (pixels de 8, motif de 64 pixels qui se répète), assombrie
+# vers le noir violacé du caveau de l'antre (RpgVault).
+STONE = r"C:\Users\link2\AndroidStudioProjects\Documents NON commit du projet\Atom2Universe\idle_rpg\decors_choix\murs\mur_pierre.png"
+STONE_TINT = (.36, .32, .42)
+UI = os.path.join(REPO, "app", "src", "main", "java", "com", "Atom2Universe", "app", "crypto", "rpg", "ui")
+ENGINE = os.path.join(REPO, "app", "src", "main", "java", "com", "Atom2Universe", "app", "crypto", "rpg", "engine")
+
+
+def gimg(rel):
+    return Image.open(os.path.join(GH, rel)).convert("RGBA")
+
+
+def limg(rel):
+    return Image.open(os.path.join(LEG, rel)).convert("RGBA")
+
+
+def trim(im):
+    b = im.getbbox()
+    return im.crop(b) if b else im
+
+
+def shade(im, k):
+    """Un figurant un cran plus sombre : il recule derrière le combat."""
+    px = im.load()
+    out = im.copy()
+    po = out.load()
+    for y in range(im.height):
+        for x in range(im.width):
+            r, g, b, a = px[x, y]
+            if a:
+                po[x, y] = (int(r * k), int(g * k), int(b * k), a)
+    return out
+
+
+# ---- découpes ---------------------------------------------------------------------------------------------------------
+def boxes(img, gap=1, minarea=30):
+    """Les objets d'une planche de tuiles : taches opaques reliées, voisines fusionnées, dans l'ordre de lecture."""
+    a = img.getchannel("A")
+    W, H = img.size
+    px = a.load()
+    seen = bytearray(W * H)
+    out = []
+    for y in range(H):
+        for x in range(W):
+            if px[x, y] < 16 or seen[y * W + x]:
+                continue
+            st = [(x, y)]
+            seen[y * W + x] = 1
+            x0 = x1 = x
+            y0 = y1 = y
+            n = 0
+            while st:
+                cx, cy = st.pop()
+                n += 1
+                x0, x1, y0, y1 = min(x0, cx), max(x1, cx), min(y0, cy), max(y1, cy)
+                for dx in (-1, 0, 1):
+                    for dy in (-1, 0, 1):
+                        nx, ny = cx + dx, cy + dy
+                        if 0 <= nx < W and 0 <= ny < H and not seen[ny * W + nx] and px[nx, ny] >= 16:
+                            seen[ny * W + nx] = 1
+                            st.append((nx, ny))
+            out.append([x0, y0, x1 + 1, y1 + 1, n])
+    changed = True
+    while changed:
+        changed = False
+        res = []
+        for b in out:
+            for r in res:
+                if b[0] <= r[2] + gap and r[0] <= b[2] + gap and b[1] <= r[3] + gap and r[1] <= b[3] + gap:
+                    r[0], r[1], r[2], r[3], r[4] = min(r[0], b[0]), min(r[1], b[1]), max(r[2], b[2]), max(r[3], b[3]), r[4] + b[4]
+                    changed = True
+                    break
+            else:
+                res.append(b)
+        out = res
+    out = [tuple(b[:4]) for b in out if b[4] >= minarea]
+    out.sort(key=lambda b: (b[1] // 16, b[0]))
+    return out
+
+
+_cut = {}
+DECOR = "GandalfHardcore FREE Platformer Assets/Decor.png"
+
+
+def piece(rel, i):
+    """Le i-ème objet d'une planche de tuiles (les numéros des contacts de la planche de choix)."""
+    im = gimg(rel)
+    if rel not in _cut:
+        _cut[rel] = boxes(im)
+    return im.crop(_cut[rel][i])
+
+
+def fig(rel, cw, ch, row=0, start=0, count=None, chunk=None, rows=1, half=False):
+    """Un figurant : une rangée de sa planche (une seule personne : `chunk` = son groupe de 5 images quand la rangée en
+    porte deux, comme les filles en maillot), ou plusieurs rangées bout à bout (`rows`, le Diable). Images recadrées
+    sur leur boîte commune, pieds en bas. `half` : les feux, qui mettent deux images l'une sur l'autre dans une case."""
+    # Les rangées vides ne comptent pas (certaines planches ont une marge en haut) : comme sur les planches de choix.
+    grid = [r for r in ge.grid(gimg(rel), cw, ch) if any(c is not None for c in r)]
+    fs = [c for r in grid[row:row + rows] for c in r if c is not None]
+    if chunk is not None:
+        fs = fs[chunk * 5:(chunk + 1) * 5]
+    fs = fs[start:start + count] if count else fs[start:]
+    if half:
+        fs = [f.crop((0, 0, f.width, f.height // 2)) for f in fs]
+    box = ge.box_of(fs)
+    return [f.crop(box) for f in fs]
+
+
+MF = "GandalfHardcore Pixel Art Medieval Fantasy Assets/"
+FP = "GandalfHardcore FREE Platformer Assets/"
+VH = "GandalfHardcore Pixel Art Village Houses tiles/"
+DS = "GandalfHardcore Desert Asset Pack 32x32/"
+HL = "GandalfHardcore Hell Asset Pack 32x32/"
+CP = "GandalfHardcore characters pack/"
+CP2 = "GandalfHardcore characters pack 2/"
+MN = "GandalfHardcore Modern NPCs/"
+FURN = MF + "House Furniture Tiles 32x32.png"
+
+
+def furn(box):
+    return trim(gimg(FURN).crop(box))
+
+
+def animal(r):
+    """Les petites bêtes : 0 grenouille, 2 pigeon (3 en vol), 4 oiseau bleu (5 en vol), 6 crabe, 10 poussin,
+    11 et 13 papillons, 12 abeille, 15 libellule."""
+    return fig(CP + "GandalfHardcore Small Creatures.png", 16, 16, r)
+
+
+# Celles qui volent : vitesse (pixels de la bande par seconde, chacune ± 25 %), de combien elles montent et descendent,
+# images par seconde. Un papillon flâne et vole en zigzag, une abeille butine, une libellule file, un oiseau passe.
+FLYERS = {11: (7, 6, 6), 13: (7, 6, 6), 12: (10, 4, 12), 15: (16, 5, 12), 3: (24, 3, 7), 5: (30, 3, 9)}
+
+
+def flyer(s, r, xs, feet, period=1100):
+    v, bob, fps = FLYERS[r]
+    s.put(animal(r), xs, feet, period=period, fps=fps, fly=v, bob=bob)
+
+
+GRASS = (FP + "Floor Tiles1.png", (32, 0, 64, 16))
+SNOW = (FP + "Floor Tiles1.png", (32, 384, 64, 400))
+SAND = (DS + "GandalfHardcore Desert Tiles 32x32.png", (32, 0, 64, 16))
+HELL_DARK = (HL + "GandalfHardcore Hell Tiles 32x32 dark.png", (32, 0, 64, 16))
+CASTLE = (MF + "Castle Tiles.png", (32, 0, 64, 16))
+
+
+# ---- le cabaret, dessiné à la main ---------------------------------------------------------------------------------------
+WOOD = [(196, 140, 84), (164, 108, 62), (126, 80, 46), (92, 56, 34), (62, 36, 24), (40, 24, 18)]
+VELVET = [(150, 34, 48), (118, 24, 38), (90, 16, 30), (64, 10, 22)]
+BRASS = [(236, 198, 98), (196, 150, 64), (140, 100, 40)]
+WALL = [(64, 34, 46), (56, 29, 40), (48, 24, 34)]
+GLASS = [(70, 120, 60), (120, 70, 40), (150, 110, 40), (60, 70, 120), (110, 40, 60), (80, 100, 90)]
+
+
+def blank(w, h):
+    return Image.new("RGBA", (w, h), (0, 0, 0, 0))
+
+
+def wall(w=64, h=62):
+    """Le mur : papier peint rayé prune à petits motifs, cimaise, lambris à panneaux (22 pixels)."""
+    im = blank(w, h)
+    d = ImageDraw.Draw(im)
+    d.rectangle((0, 0, w, h), fill=WALL[1])
+    top = h - 25
+    for x in range(0, w, 8):
+        d.line((x + 2, 0, x + 2, top - 1), fill=WALL[0])
+        d.line((x + 5, 0, x + 5, top - 1), fill=WALL[2])
+        for y in range(4, top - 1, 8):
+            d.point((x + 6, y), fill=WALL[0])
+            d.point((x + 6, y + 1), fill=(76, 42, 56))
+    d.rectangle((0, top, w, top + 1), fill=WOOD[2])
+    d.line((0, top, w, top), fill=WOOD[1])
+    d.line((0, top + 2, w, top + 2), fill=WOOD[5])
+    d.rectangle((0, top + 3, w, h), fill=WOOD[4])
+    for x in range(0, w, 16):
+        d.rectangle((x + 2, top + 6, x + 13, h - 3), fill=WOOD[3])
+        d.line((x + 2, top + 6, x + 13, top + 6), fill=WOOD[2])
+        d.line((x + 2, top + 6, x + 2, h - 3), fill=WOOD[2])
+        d.line((x + 13, top + 7, x + 13, h - 3), fill=WOOD[5])
+        d.line((x + 3, h - 3, x + 13, h - 3), fill=WOOD[5])
+    return im
+
+
+def backdrop(w, h):
+    """Le rideau de fond de scène : plis de velours, frange dorée."""
+    im = blank(w, h)
+    d = ImageDraw.Draw(im)
+    for x in range(w):
+        k = x % 8
+        c = VELVET[1] if k in (0, 1) else VELVET[2] if k in (2, 3, 7) else VELVET[3] if k in (4, 5) else VELVET[0]
+        d.line((x, 0, x, h), fill=c)
+    d.rectangle((0, 0, w, 2), fill=BRASS[2])
+    for x in range(0, w, 3):
+        d.point((x, 3), fill=BRASS[1])
+    return im
+
+
+def stage(w, h=11):
+    """L'estrade : plancher clair, liseré doré, face en planches."""
+    im = blank(w, h)
+    d = ImageDraw.Draw(im)
+    d.rectangle((0, 0, w, 2), fill=WOOD[1])
+    d.line((0, 0, w, 0), fill=WOOD[0])
+    for x in range(5, w, 13):
+        d.point((x, 1), fill=WOOD[2])
+    d.line((0, 3, w, 3), fill=BRASS[1])
+    d.line((0, 4, w, 4), fill=BRASS[2])
+    d.rectangle((0, 5, w, h - 1), fill=WOOD[3])
+    for x in range(0, w, 9):
+        d.line((x, 5, x, h - 2), fill=WOOD[4])
+        d.line((x + 1, 5, x + 1, h - 2), fill=WOOD[2])
+    d.line((0, h - 1, w, h - 1), fill=WOOD[5])
+    return im
+
+
+def bottle(d, x, y, glass, label=None):
+    dark = tuple(max(0, c - 40) for c in glass)
+    d.rectangle((x + 1, y, x + 1, y + 2), fill=dark)
+    d.rectangle((x, y + 3, x + 2, y + 8), fill=glass)
+    d.line((x + 2, y + 3, x + 2, y + 8), fill=dark)
+    d.point((x, y + 4), fill=(230, 240, 220))
+    if label:
+        d.line((x, y + 6, x + 2, y + 6), fill=label)
+
+
+def shelf(w):
+    """L'étagère à bouteilles derrière le comptoir, deux planches."""
+    im = blank(w, 26)
+    d = ImageDraw.Draw(im)
+    for row, y in enumerate((0, 13)):
+        for i, x in enumerate(range(2, w - 4, 5)):
+            bottle(d, x, y + 1, GLASS[(i * 3 + row * 2) % len(GLASS)], (226, 214, 180) if (i + row) % 3 == 0 else None)
+        d.rectangle((0, y + 10, w, y + 11), fill=WOOD[2])
+        d.line((0, y + 10, w, y + 10), fill=WOOD[1])
+        d.line((0, y + 12, w, y + 12), fill=WOOD[5])
+    return im
+
+
+def counter(w, h=20):
+    """Le comptoir : plateau verni, façade à panneaux, barre de pied en laiton, chopes et verres posés dessus."""
+    im = blank(w, h + 5)
+    d = ImageDraw.Draw(im)
+    o = 5
+    d.rectangle((0, o, w - 1, o + 2), fill=WOOD[1])
+    d.line((0, o, w - 1, o), fill=WOOD[0])
+    d.line((0, o + 3, w - 1, o + 3), fill=WOOD[5])
+    d.rectangle((1, o + 4, w - 2, o + h - 1), fill=WOOD[3])
+    for x in range(3, w - 10, 14):
+        d.rectangle((x, o + 6, x + 10, o + h - 6), fill=WOOD[4])
+        d.line((x, o + 6, x + 10, o + 6), fill=WOOD[5])
+        d.line((x, o + 6, x, o + h - 6), fill=WOOD[5])
+        d.line((x + 1, o + h - 6, x + 10, o + h - 6), fill=WOOD[2])
+        d.line((x + 10, o + 7, x + 10, o + h - 6), fill=WOOD[2])
+    d.line((0, o + h - 3, w - 1, o + h - 3), fill=BRASS[1])
+    d.line((0, o + h - 2, w - 1, o + h - 2), fill=BRASS[2])
+    for x in range(4, w, 18):
+        d.point((x, o + h - 4), fill=BRASS[0])
+    for x, kind in ((8, 0), (w // 2 - 6, 1), (w // 2 + 4, 0), (w - 14, 1)):
+        if kind == 0:
+            d.rectangle((x, 0, x + 3, 4), fill=(226, 170, 60))
+            d.line((x, 0, x + 3, 0), fill=(250, 246, 230))
+            d.line((x + 4, 1, x + 4, 3), fill=WOOD[2])
+        else:
+            d.rectangle((x, 0, x + 2, 1), fill=(170, 40, 60))
+            d.point((x + 1, 2), fill=(200, 210, 220))
+            d.point((x + 1, 3), fill=(200, 210, 220))
+            d.line((x, 4, x + 2, 4), fill=(200, 210, 220))
+    return im
+
+
+def floor():
+    """Le plancher, une tuile de 32 × 16."""
+    im = blank(32, 16)
+    d = ImageDraw.Draw(im)
+    d.rectangle((0, 0, 32, 16), fill=WOOD[3])
+    d.line((0, 0, 32, 0), fill=WOOD[1])
+    d.line((0, 1, 32, 1), fill=WOOD[2])
+    for y in (5, 10, 15):
+        d.line((0, y, 32, y), fill=WOOD[4])
+    for x, y in ((7, 2), (23, 6), (13, 11)):
+        d.line((x, y, x, y + 3), fill=WOOD[5])
+    return im
+
+
+def curtain(side):
+    x0 = 352 + side * 37
+    return furn((x0, 0, x0 + 30, 63))
+
+
+# ---- description d'un décor ----------------------------------------------------------------------------------------------
+class Skin:
+    def __init__(self, key, home, weather=None):
+        self.key, self.home, self.weather = key, home, weather
+        self.items = []  # ("layer", ...) ou ("prop", ...), de l'arrière vers l'avant
+        self.sky = None
+
+    def bg(self, im, src_row, band_y, fine=True, speed=.1, drift=0.0):
+        """La ligne src_row de l'image tombe en band_y ; l'image se répète en largeur."""
+        self.items.append(("layer", im, src_row, band_y, fine, speed, drift))
+
+    def put(self, frames, xs, feet=FEET, fine=False, speed=1.0, period=900, fps=8.0, dim=1.0, fly=0, bob=0):
+        """`fly` > 0 : une bête qui traverse la bande (voir flyer) ; `feet` est alors la hauteur moyenne de son vol."""
+        if isinstance(frames, Image.Image):
+            frames = [frames]
+        if dim != 1.0:
+            frames = [shade(f, dim) for f in frames]
+        assert not (fly and (fine or period < 438 + 2 * frames[0].width)), "une bête qui vole reste sur la bande et sort de l'écran avant de revenir"
+        self.items.append(("prop", frames, list(xs), feet, fine, speed, period, fps, fly, bob))
+
+    def ground(self, t):
+        rel, box = t
+        im = gimg(rel).crop(box) if isinstance(rel, str) else rel
+        self.bg(im, 0, FEET - 1, fine=False, speed=1.0)
+
+
+def stone_wall(rows):
+    """Le mur de pierre, `rows` lignes de haut (le motif de 64 se répète), assombri par STONE_TINT."""
+    im = Image.open(STONE).convert("RGB")
+    tile = im.crop((0, 0, 512, 512)).resize((64, 64), Image.BOX)
+    r, g, b = STONE_TINT
+    tile = tile.point(lambda v: v)  # copie
+    tile = Image.merge("RGB", [ch.point(lambda v, k=k: int(v * k)) for ch, k in zip(tile.split(), (r, g, b))]).convert("RGBA")
+    out = Image.new("RGBA", (64, rows))
+    for y in range(0, rows, 64):
+        out.paste(tile, (0, y))
+    return out
+
+
+def castle(s, season="Normal BG", top=46):
+    d = FP + "GandalfHardcore Background layers/%s/" % season
+    c = {"Normal BG": "Background Castle .png", "Autumn BG": "Background Castle Autumn.png", "Winter BG": "Background Castle  Winter.png"}[season]
+    for n, sp in (("GandalfHardcore Background layers_layer 5.png", .02), (c, .03), ("GandalfHardcore Background layers_layer 4.png", .06),
+                  ("GandalfHardcore Background layers_layer 3.png", .1), ("GandalfHardcore Background layers_layer 2.png", .14),
+                  ("GandalfHardcore Background layers_layer 1.png", .2)):
+        s.bg(gimg(d + n), top, 0, speed=sp)
+
+
+HELLDK = [HL + "GandalfHardcore Hell background dark/" + n for n in ("Background layer.png", "back layer.png", "middle layer.png", "front layer.png")]
+
+
+def skins():
+    out = []
+
+    # Prairie d'été : le château du pack au loin, une ferme, des arbres ; le barde, des bêtes.
+    s = Skin("prairie_ete", 0)
+    castle(s)
+    s.put(gimg(VH + "House2.png"), [140], 62, fine=True, speed=.35, period=1500)
+    s.put(trim(gimg(FP + "Tree1.png")), [620], 61, fine=True, speed=.35, period=1500)
+    s.put(trim(gimg(FP + "Birch2.png")), [930], 61, fine=True, speed=.35, period=1500)
+    s.put(trim(gimg(FP + "Tree2.png")), [1250], 61, fine=True, speed=.35, period=1500)
+    s.put(fig("GandalfHardcore Farm Animals/Brown Cow sheet.png", 112, 80, 0), [330], 61, fine=True, speed=.35, period=1500)
+    s.put(fig("GandalfHardcore Farm Animals/Black Chicken sheet.png", 32, 32, 0, 0, 8), [380, 392], 61, fine=True, speed=.35, period=1500)
+    s.put(piece(DECOR, 82), [520], speed=1, period=1100)
+    s.put(fig(CP2 + "Bard.png", 64, 32, 0), [980], dim=.92, period=1600, fps=6)
+    s.put(animal(4), [200], period=700)
+    s.ground(GRASS)
+    s.put(animal(0), [800], 64, period=1300)
+    flyer(s, 11, [450], 42)
+    flyer(s, 13, [80], 34)
+    flyer(s, 12, [760], 52)
+    flyer(s, 5, [300], 16, period=1500)
+    out.append(s)
+
+    # Jour pastel (« Plateforme de jour », Legacy) : ciel turquoise, gros nuages roses, ligne d'arbres.
+    s = Skin("jour", 0)
+    P = "Gothicvania/Environments/Day-Platformer/PNG/"
+    sky = limg(P + "sky.png")
+    s.sky = sky.getpixel((0, 0))[:3]
+    s.bg(sky, 0, 0, speed=0)
+    s.bg(limg(P + "clouds.png"), 142, 46, speed=.03, drift=1.0)
+    s.bg(limg(P + "trees.png"), 0, 36, speed=.12)
+    s.put(trim(gimg(FP + "Tree3.png")), [200], 62, fine=True, speed=.35, period=1200)
+    s.put(piece(DECOR, 82), [600], 62, fine=True, speed=.35, period=1200)
+    s.put(piece(DECOR, 81), [950], 62, fine=True, speed=.35, period=1200)
+    s.put(fig(CP + "GandalfHardcore characters sheet 4.png", 64, 64, 10, 0, 5), [300], dim=.93, period=1500, fps=6)
+    s.put(fig(CP + "GandalfHardcore characters sheet 5.png", 64, 64, 9, 0, 5), [1100], dim=.93, period=1500, fps=6)
+    s.put(animal(4), [700], period=900)
+    s.ground(GRASS)
+    flyer(s, 13, [420], 38)
+    flyer(s, 11, [950], 30)
+    flyer(s, 3, [200], 14, period=1500)
+    out.append(s)
+
+    # Fête du village : maisons et étals du pack, musiciens et danseurs, chacun seul sur son dessin.
+    s = Skin("fete", 0)
+    castle(s)
+    for x, n in ((100, "House2.png"), (420, "market stall2.png"), (700, "House3.png"), (1050, "House.png"), (1320, "market stall1.png")):
+        s.put(gimg(VH + n), [x], 64, fine=True, speed=.35, period=1500)
+    T = CP + "GandalfHardcore tavern NPCs.png"
+    M = CP2 + "Musicians.png"
+    for x, f in ((150, fig(T, 64, 64, 3)), (380, fig(M, 64, 64, 0)), (412, fig(M, 64, 64, 2)), (700, fig(T, 64, 64, 0)),
+                 (732, fig(T, 64, 64, 1)), (1000, fig(CP + "Town crier.png", 64, 64, 0, 0, 6)), (1200, fig(CP + "Medieval servant.png", 64, 64, 0)),
+                 (1420, fig(T, 64, 64, 2))):
+        s.put(f, [x], dim=.93, period=1600, fps=7)
+    s.put(animal(10), [560], 63, period=1100)
+    s.ground(GRASS)
+    flyer(s, 3, [300], 15, period=1400)
+    flyer(s, 11, [850], 36)
+    out.append(s)
+
+    # Cabaret : la salle dessinée à la main, les meubles du pack ; danseuses sur scène, filles au comptoir.
+    s = Skin("cabaret", 0)
+    s.sky = WALL[1]
+    s.bg(wall(64, 62), 62, 62, fine=False, speed=1)
+    R = 900
+    s.put(backdrop(112, 52), [56], 50, period=R)
+    s.put(stage(116, 11), [56], 62, period=R)
+    s.put(curtain(0), [10], 50, period=R)
+    s.put(curtain(1), [103], 50, period=R)
+    s.put(fig(MN + "Altered Versions/Pole Dancer altered sheet.png", 80, 64, 0), [40], 50, period=R, fps=8)
+    s.put(fig(MN + "Dancers.png", 64, 64, 0), [80], 50, period=R, fps=8)
+    s.put(furn((292, 30, 346, 56)), [250, 650], 22, period=R)
+    s.put(furn((142, 394, 179, 416)), [262, 700], period=R)
+    s.put(furn((326, 10, 344, 30)), [264, 702], 50, period=R)
+    s.put(furn((199, 400, 216, 416)), [244, 682, 720], period=R)
+    s.put(fig(CP + "Drunk Lady.png", 64, 64, 0), [236], dim=.92, period=R, fps=6)
+    s.put(shelf(92), [392], 34, period=R)
+    s.put(counter(92, 20), [392], period=R)
+    s.put(fig(MN + "Altered Versions/Secretary altered sheet.png", 64, 64, 0), [372], dim=.92, period=R, fps=6)
+    s.put(fig(MN + "Altered Versions/Latina Nurse altered sheet.png", 64, 64, 0), [415], dim=.92, period=R, fps=6)
+    s.put(furn((199, 400, 216, 416)), [356, 392, 428], period=R)
+    s.put(furn((195, 96, 253, 128)), [580], period=R)
+    s.put(fig(MN + "Cheeky on floor sheet.png", 64, 32, 0), [575], 59, dim=.92, period=R, fps=6)
+    s.put(fig(MN + "Altered Versions/Pole Dancers altered sheet.png", 80, 64, 0), [800], period=R, fps=8, dim=.92)
+    s.ground((floor(), None))
+    out.append(s)
+
+    # Plage : ciel et mer d'« Ocean View » (Legacy), palmiers du pack ; filles en maillot, une seule personne à la fois.
+    s = Skin("plage", 3)
+    O = "Warped/Environments/Ocean View Files/Layers/Day/"
+    s.bg(limg(O + "Back.png"), 128, 56, speed=.03)
+    s.bg(limg(O + "Clouds.png"), 128, 56, speed=.05, drift=1.0)
+    palm = trim(gimg(DS + "Large Palm Tree.png"))
+    s.put(palm, [120, 700], 62, fine=True, speed=.35, period=1000)
+    s.put(palm.transpose(Image.FLIP_LEFT_RIGHT), [395], 62, fine=True, speed=.35, period=1000)
+    B1 = CP2 + "GandalfHardcore characters pack 2 bikini girls.png"
+    B2 = CP + "GandalfHardcore characters pack bikini girls.png"
+    for x, f in ((60, fig(B1, 64, 64, 0, chunk=0)), (260, fig(B2, 64, 64, 0, chunk=1)), (420, fig(B1, 64, 64, 1, chunk=0)),
+                 (640, fig(B2, 64, 64, 2, chunk=1)), (820, fig(MN + "Summer Lady sheet.png", 64, 64, 0, 0, 5)),
+                 (1000, fig(MN + "Beach Lady sheet.png", 64, 64, 0)), (1032, fig(MN + "Beach Lady sheet.png", 64, 64, 1)),
+                 (1250, fig(B1, 64, 64, 4, chunk=0))):
+        s.put(f, [x], dim=.93, period=1500, fps=6)
+    s.put(fig(B2, 64, 64, 0, chunk=0), [900], 64, period=1500, fps=6)
+    s.ground(SAND)
+    s.put(animal(6), [500], 64, period=1100)
+    flyer(s, 3, [400], 14, period=1300)
+    out.append(s)
+
+    # Bain chaud en plein air : la forêt du pack, l'eau animée à la taille des baigneuses, le bord en pierre devant.
+    s = Skin("thermes", 1)
+    castle(s)
+    s.put(trim(gimg(MF + "Bamboos.png")), [30, 520], 50, fine=True, speed=.35, period=900)
+    s.put(trim(gimg(MF + "Sakura Tree.png")), [300], 48, fine=True, speed=.35, period=900)
+    BM = CP + "Bathmaids bare.png"
+    BC = CP + "Bathing characters.png"
+    for x, f in ((60, fig(BM, 64, 64, 0)), (95, fig(BC, 64, 64, 0)), (330, fig(BM, 64, 64, 3)), (365, fig(BC, 64, 64, 1)), (600, fig(BM, 64, 64, 2))):
+        s.put(f, [x], 66, period=900, fps=6)
+    s.bg(gimg(FP + "Animated Sprites/GandalfHardcore Water Tiles sheet.png").crop((0, 0, 32, 32)), 0, 42, fine=False, speed=1)
+    s.put(piece(DECOR, 63), [200], 47, period=900)
+    s.put(piece(DECOR, 64), [720], 47, period=900)
+    s.ground(CASTLE)
+    s.put(fig(CP2 + "Bathtime/Bathtime.png", 128, 64, 0), [480], dim=.95, period=900, fps=6)
+    s.put(fig(CP2 + "Bathtime/Bathtime Knight.png", 64, 64, 0), [820], dim=.95, period=900, fps=6)
+    s.put(animal(0), [150], 64, period=900)
+    flyer(s, 15, [400], 36)
+    flyer(s, 13, [800], 28)
+    out.append(s)
+
+    # Forteresse en hiver : le château du pack sous la neige, rochers et buissons enneigés, sapin, bonshommes de neige.
+    s = Skin("hiver", 4, weather="SNOW")
+    castle(s, "Winter BG")
+    s.put(piece(DECOR, 74), [100], 62, fine=True, speed=.35, period=1000)
+    s.put(trim(gimg(FP + "Christmas tree.png")), [300], 62, fine=True, speed=.35, period=1000)
+    s.put(piece(DECOR, 87), [420], 62, fine=True, speed=.35, period=1000)
+    s.put(fig(CP + "Snowman Couple.png", 64, 64, 0, 0, 6), [650], 62, fine=True, speed=.35, period=1000)
+    s.put(fig(CP + "Crusader.png", 64, 64, 0), [850], dim=.88, period=1300, fps=6)
+    s.ground(SNOW)
+    out.append(s)
+
+    # Cour des succubes : les enfers sombres ; la géante et la Mère ailée au loin, la cour à la taille du jeu.
+    s = Skin("cour_succubes", 5, weather="EMBERS")
+    for n, sp in zip(HELLDK, (.02, .05, .1, .16)):
+        s.bg(gimg(n), 140, 0, speed=sp)
+    s.put(fig(HL + "GandalfHardcore The Damned Enemies and NPCs/Female Hell Giant.png", 112, 128, 0), [300], 62, fine=True, speed=.2, period=1400, fps=6, dim=.65)
+    s.put(fig("GandalfHardcore Bonus Succubus Mother/GandalfHardcore Succubus Mother.png", 144, 64, 0, rows=10), [800], 28, fine=True, speed=.25, period=1400, fps=6, dim=.75)
+    PR = "GandalfHardcore Bonus Succubus Pair/GandalfHardcore Bonus Succubus pair.png"
+    s.put(fig("GandalfHardcore Bonus Succubus Lilith/GandalfHardcore Lilith Bonus.png", 64, 80, 0), [80], 78, period=1400, fps=6)
+    for x, f in ((300, fig(PR, 64, 64, 0)), (520, fig("GandalfHardcore Bonus Succubus Lilim/GandalfHardcore Bonus Succubus Lilim.png", 64, 64, 0)),
+                 (700, fig("GandalfHardcore Bonus Succubus Mother/GandalfHardcore Succubus Mother bare no wings.png", 64, 64, 0)),
+                 (900, fig("GandalfHardcore Bonus Succubus Eisheth/GandalfHardcore Eisheth Bonus.png", 64, 64, 2)), (1250, fig(PR, 64, 64, 2))):
+        s.put(f, [x], dim=.92, period=1400, fps=6)
+    s.put(fig("GandalfHardcore Bonus Succubus Morgana/GandalfHardcore Morgana.png", 96, 80, 0), [1100], 60, dim=.92, period=1400, fps=6)
+    s.ground(HELL_DARK)
+    out.append(s)
+
+    # Le caveau du mimic : un mur de pierre sombre, les montagnes d'or de la salle au trésor (Legacy), des coffres du
+    # pack (le mimic se cache parmi eux). Le jeu ne le fait pas défiler et le cale sur le bord droit de la bande.
+    s = Skin(VAULT, -1)
+    T = "Gothicvania/Environments/treasure-hoard-platform/PNG/"
+    R = 2000
+    s.bg(stone_wall(2 * (BAND + EXTRA)), 2 * EXTRA, 0, speed=1)
+    s.bg(limg(T + "back-gold.png"), 60, 60, speed=1)
+    s.bg(limg(T + "gold.png"), 62, 64, speed=1)
+    C = "GandalfHardcore Chests/chest sheet %d.png"
+    s.put(fig(C % 10, 32, 32, 0)[0], [26], period=R)
+    s.put(fig(C % 5, 32, 32, 0)[0], [128], period=R)
+    s.ground((limg(T + "ground.png"), None))
+    out.append(s)
+    return out
+
+
+# ---- écriture ---------------------------------------------------------------------------------------------------------
+def header_base(text, base):
+    first, rest = text.split("\n", 1)
+    parts = first.split(" ")
+    parts[-1] = str(base)
+    return " ".join(parts) + "\n" + rest
+
+
+def layer_drawing(name, im, src_row, band_y, fine):
+    """Ne garde que les lignes que la bande peut montrer (plus EXTRA au-dessus) ; rend (texte, couleur du ciel)."""
+    k = 2 if fine else 1
+    r0 = max(0, src_row - k * (band_y + EXTRA))
+    r1 = min(im.height, src_row + k * (BAND - band_y))
+    part = im.crop((0, r0, im.width, r1))
+    y_top = k * band_y - (src_row - r0)
+    base = k * BAND - y_top - part.height
+    sky = part.getpixel((0, 0))
+    return header_base(pxpack.encode(name, [part], 0, 0), base), sky
+
+
+def kt_float(v):
+    return ("%gf" % v).replace("e", "E")
+
+
+def export():
+    all_skins = skins()
+    won = [s for s in all_skins if s.home >= 0]
+    looks = []
+    for s in all_skins:
+        parts, layers, props = [], [], []
+        seen_native = False
+        n = 0
+        for it in s.items:
+            name = "sk_%s_%d" % (s.key, n)
+            n += 1
+            if it[0] == "layer":
+                _, im, src_row, band_y, fine, speed, drift = it
+                assert not (fine and seen_native), "%s : une couche fine après un dessin de la bande" % s.key
+                seen_native |= not fine
+                text, sky = layer_drawing(name, im, src_row, band_y, fine)
+                if s.sky is None and sky[3] > 0:
+                    s.sky = sky[:3]
+                parts.append(text)
+                layers.append('RpgArt.Layer("%s", %s, %s, %s)' % (name, kt_float(speed), kt_float(drift), "true" if fine else "false"))
+            else:
+                _, frames, xs, feet, fine, speed, period, fps, fly, bob = it
+                assert not (fine and seen_native), "%s : un dessin fin après un dessin de la bande" % s.key
+                seen_native |= not fine
+                w = frames[0].width
+                wb = (w + 1) // 2 if fine else w
+                parts.append(pxpack.encode(name, frames, w // 2, frames[0].height))
+                # Le jeu le pose en ((at - défilement) mod période) - marge : `at` compte la marge, pour qu'il tombe à
+                # sa place (sinon chaque élément glisse de sa largeur et la composition se défait).
+                margin = wb + 2
+                at = ", ".join(str(int(x - wb / 2) + margin) for x in xs)
+                flight = ", fly = %s, bob = %s" % (kt_float(fly), kt_float(bob)) if fly else ""
+                props.append('RpgArt.Prop(arrayOf("%s"), %d, intArrayOf(%s), %s, %d, %d, fps = %s, lift = %d, fine = %s%s)' % (
+                    name, period, at, kt_float(speed), len(layers), margin, kt_float(fps if len(frames) > 1 else 0.0), BAND - feet,
+                    "true" if fine else "false", flight))
+        kb = pxpack.write("decors/skins/" + s.key, ["Décor « %s » de l'Aventure (pack GandalfHardcore et Legacy Collection)," % s.key,
+                                                   "écrit par tools/pixel/convertir_gandalf_decors.py."], parts)
+        print("%-16s %4d Ko  %d couches, %d éléments" % (s.key, kb, len(layers), len(props)))
+        sky = "0xFF%02X%02X%02X.toInt()" % tuple(s.sky or (0, 0, 0))
+        weather = {None: "RpgArt.NONE", "SNOW": "RpgArt.SNOW", "EMBERS": "RpgArt.EMBERS", "MIST": "RpgArt.MIST"}[s.weather]
+        looks.append('            "%s" -> RpgArt.WorldLook(emptyArray(),\n                arrayOf(%s),\n                arrayOf(\n                    %s),\n'
+                     '                weather = %s, skin = "%s", sky = %s)' % (
+                         s.key, ",\n                    ".join(layers), ",\n                    ".join(props), weather, s.key, sky))
+    kt = ("package com.Atom2Universe.app.crypto.rpg.ui\n\n"
+          "// Écrit par tools/pixel/convertir_gandalf_decors.py : ne pas retoucher à la main.\n\n"
+          "/** Les décors à débloquer : couches et éléments de chacun, dans l'ordre où ils se dessinent (voir RpgArt.WorldLook). */\n"
+          "internal object RpgSkinTables {\n"
+          "    fun look(key: String): RpgArt.WorldLook? = when (key) {\n" + "\n".join(looks) + "\n            else -> null\n        }\n}\n")
+    with open(os.path.join(UI, "RpgSkinTables.kt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(kt)
+    eng = ("package com.Atom2Universe.app.crypto.rpg.engine\n\n"
+           "// Écrit par tools/pixel/convertir_gandalf_decors.py : ne pas retoucher à la main.\n\n"
+           "/** Les décors à débloquer : leur clé (celle de la sauvegarde) et le monde dont ils sont le thème. */\n"
+           "object RpgSkins {\n"
+           "    val KEYS = arrayOf(" + ", ".join('"%s"' % s.key for s in won) + ")\n"
+           "    val HOME = intArrayOf(" + ", ".join(str(s.home) for s in won) + ")\n\n"
+           "    /** Le caveau du mimic (il ne se gagne pas) : composé sur [VAULT_W] pixels, calé sur le bord droit de la bande. */\n"
+           "    const val VAULT = \"%s\"\n"
+           "    const val VAULT_W = %d\n\n"
+           "    /** L'antre, où s'ouvrent les coffres : son fichier ne porte que le dragon endormi (`<LAIR>_dragon`). */\n"
+           "    const val LAIR = \"%s\"\n}\n" % (VAULT, VAULT_W, LAIR))
+    with open(os.path.join(ENGINE, "RpgSkins.kt"), "w", encoding="utf-8", newline="\n") as f:
+        f.write(eng)
+    # L'antre : le dragon endormi sur son or, la tête tournée vers le coffre (le jeu le pose sur sa couche fine).
+    dragon = fig(CP2 + "Sleeping Dragon.png", 208, 128, 1, rows=4)
+    kb = pxpack.write("decors/skins/" + LAIR, ["Le dragon endormi de l'antre (pack GandalfHardcore, characters pack 2),",
+                                              "écrit par tools/pixel/convertir_gandalf_decors.py."],
+                      [pxpack.encode(LAIR + "_dragon", dragon, dragon[0].width // 2, dragon[0].height)])
+    print("%-16s %4d Ko  le dragon (%d images)" % (LAIR, kb, len(dragon)))
+
+
+if __name__ == "__main__":
+    export()

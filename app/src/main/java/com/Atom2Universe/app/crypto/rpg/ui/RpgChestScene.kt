@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.crypto.rpg.ui
 
+import com.Atom2Universe.app.games.pixel.PxAnim
 import com.Atom2Universe.app.games.pixel.PxPal
 import com.Atom2Universe.app.games.pixel.PxScreen
 import com.Atom2Universe.app.games.pixel.PxSprite
@@ -9,8 +10,9 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Un caveau de pierre : un mur, deux torches, des tas d'or, un sol dallé. C'est la salle du mimic sur la bande et
- * celle des coffres de la boutique. Rien d'Android ici.
+ * Un caveau de pierre : un mur, deux torches, des tas d'or, un sol dallé. C'est l'antre, où s'ouvrent les coffres,
+ * et la salle du mimic sur la bande quand la salle au trésor ([RpgSkins.VAULT]) n'est pas lue (bancs d'essai).
+ * Rien d'Android ici.
  */
 internal object RpgVault {
     private const val WALL = 0xFF2A2233.toInt()
@@ -19,8 +21,11 @@ internal object RpgVault {
     private const val FLOOR = 0xFF3E3340.toInt()
     private const val EDGE = 0xFF6A5A66.toInt()
 
-    /** Dessine le caveau sur tout l'écran de [w] × [h] ; [ground] : la ligne du sol ; [time] fait vaciller les torches. */
-    fun draw(s: PxScreen, w: Int, h: Int, ground: Int, time: Float) {
+    /**
+     * Dessine le caveau sur tout l'écran de [w] × [h] ; [ground] : la ligne du sol ; [time] fait vaciller les torches.
+     * [lair] : le dragon de l'antre dort à gauche ; la torche et le tas d'or qu'il cacherait ne sont pas posés.
+     */
+    fun draw(s: PxScreen, w: Int, h: Int, ground: Int, time: Float, lair: Boolean = false) {
         s.rect(0, 0, w, ground, WALL)
         var row = 0
         var y = ground - 9
@@ -31,7 +36,7 @@ internal object RpgVault {
             y -= 9; row++
         }
         // Deux torches : une lueur tramée qui vacille, la flamme, son support.
-        for (k in 0..1) {
+        for (k in (if (lair) 1 else 0)..1) {
             val cx = if (k == 0) w / 4 else w * 3 / 4 - 10
             val cy = ground - 36
             val r = 15 + ((time * 9f).toInt() + k) % 2
@@ -45,7 +50,8 @@ internal object RpgVault {
             s.rect(cx - 2, cy - 4, 5, 5, PxPal.ORANGE); s.rect(cx - 1, cy - 6 - f % 2, 3, 3, PxPal.ORANGE)
             s.rect(cx - 1, cy - 3, 3, 3, PxPal.YELLOW); s.px(cx - 1 + f, cy - 7, PxPal.YELLOW)
         }
-        heap(s, w / 8, 13, ground, time); heap(s, w / 2 - 20, 9, ground, time); heap(s, w - 34, 16, ground, time); heap(s, w * 5 / 8, 7, ground, time)
+        if (!lair) heap(s, w / 8, 13, ground, time)
+        heap(s, w / 2 - 20, 9, ground, time); heap(s, w - 34, 16, ground, time); heap(s, w * 5 / 8, 7, ground, time)
         // Le sol dallé.
         s.rect(0, ground, w, h - ground, FLOOR)
         s.rect(0, ground, w, 1, EDGE)
@@ -94,6 +100,16 @@ internal class RpgChestScene(private val art: RpgArt) {
         private set
     var layered = false
         private set
+    /** Le dragon endormi de l'antre (null : pas de fichiers de décors, sur les bancs d'essai). */
+    private val dragon = art.lairDragon()
+    /**
+     * La couche de dessous, deux fois plus fine, posée sous la scène quand [backed] : le caveau agrandi et le dragon
+     * couché dessus. La scène reste alors transparente là où elle ne dessine rien.
+     */
+    var back: PxScreen? = null
+        private set
+    var backed = false
+        private set
     /** Secondes depuis l'achat du coffre montré, et depuis toujours (ce qui bouge sans arrêt). */
     private var time = 0f
     private var clock = 0f
@@ -128,7 +144,9 @@ internal class RpgChestScene(private val art: RpgArt) {
         val ground = h - 14
         val cx = w / 2
         val foot = ground - 2
-        RpgVault.draw(s, w, h, ground, clock)
+        RpgVault.draw(s, w, h, ground, clock, dragon != null)
+        backed = false
+        dragon?.let { lair(s, it, cx, ground) }
         val shown = icon
         val r = rarity
         val ramp = ramps[r]
@@ -203,6 +221,28 @@ internal class RpgChestScene(private val art: RpgArt) {
             if (r >= 5) rain(s, w, ground, ramp)
         }
         if (r >= 3 && u < FLASH) { if (r >= 4 && u < FLASH * .4f) s.rect(0, 0, w, h, PxPal.WHITE) else s.shade(0, 0, w, h, PxPal.WHITE, 2) }
+    }
+
+    /**
+     * Le caveau passe sur [back], agrandi deux fois, et le dragon s'y couche, deux fois plus fin que la scène : à gauche
+     * de l'estrade, le museau tourné vers le coffre, le corps qui sort de l'écran. La scène, vidée, se dessine par-dessus.
+     */
+    private fun lair(s: PxScreen, d: PxAnim, cx: Int, ground: Int) {
+        val w = s.w; val h = s.h
+        val b = back?.takeIf { it.w == w * 2 } ?: PxScreen(w * 2, h * 2).also { back = it }
+        b.resize(h * 2)
+        val bw = w * 2
+        for (y in 0 until h) {
+            val row = y * w; val up = y * 2 * bw
+            for (x in 0 until w) {
+                val c = s.buf[row + x]; val at = up + x * 2
+                b.buf[at] = c; b.buf[at + 1] = c; b.buf[at + bw] = c; b.buf[at + bw + 1] = c
+            }
+        }
+        val sp = d.at(clock, DRAGON_FPS)
+        b.blit(sp, (cx - DRAGON_GAP) * 2 - sp.w, (ground + 2) * 2 - sp.h)
+        s.clear(0)
+        backed = true
     }
 
     /**
@@ -314,6 +354,9 @@ internal class RpgChestScene(private val art: RpgArt) {
     companion object {
         /** Hauteur de la scène, en pixels du jeu. */
         const val HEIGHT = 96
+        /** Le dragon de l'antre : son museau s'arrête à [DRAGON_GAP] pixels à gauche du coffre ; il respire à [DRAGON_FPS]. */
+        private const val DRAGON_GAP = 28
+        private const val DRAGON_FPS = 5f
         /** Les lignes du dessin du coffre qui font son couvercle ; la hauteur de son dedans, une fois dressé. */
         private const val LID = 9
         private const val LID_UP = 11

@@ -14,8 +14,10 @@ import com.Atom2Universe.app.R
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgFoe
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
+import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
 import com.Atom2Universe.app.crypto.rpg.engine.RpgState
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
+import com.Atom2Universe.app.games.kit.KitDropdown
 import com.Atom2Universe.app.games.pixel.PxPal
 import com.Atom2Universe.app.games.pixel.PxScreen
 import java.util.Locale
@@ -59,7 +61,7 @@ internal class RpgWorldView(context: Context, private val ui: RpgUi, private val
             val left = if (here) 50 else 4
             var x = gw - 3
             for (foe in LINE) {
-                val look = ui.art.foe(world, foe, st.floors[world], small = true)
+                val look = ui.art.foe(world, foe, st.floors[world], small = true, turn = st.bossTurns[world])
                 val anim = look.anim
                 x -= anim.restW
                 if (x < left) break
@@ -140,7 +142,7 @@ internal class RpgWorldPage(private val ui: RpgUi, private val engine: RpgEngine
             fun icon(e: Int) = caption.addView(RpgPixelView(activity, art.element(e)).apply { contentDescription = elements[e] },
                 LinearLayout.LayoutParams(px(22f), px(22f)).apply { leftMargin = px(5f) })
             icon(element)
-            if (RpgRules.mechaBoss(world, RpgWorld.GATE)) icon(com.Atom2Universe.app.crypto.rpg.engine.RpgElement.BOLT.ordinal)
+            if (RpgRules.mechaBoss(world, second = true)) icon(com.Atom2Universe.app.crypto.rpg.engine.RpgElement.BOLT.ordinal)
         }
         caption.addView(ui.label(12f, palette.secondary).apply {
             text = if (open) activity.getString(R.string.rpg_floor, s.floors[world])
@@ -164,7 +166,29 @@ internal class RpgWorldPage(private val ui: RpgUi, private val engine: RpgEngine
             maxLines = 1
             setPadding(px(10f), 0, px(10f), px(6f))
         })
+        if (open && s.skins.isNotEmpty()) tile.addView(decor(world), LinearLayout.LayoutParams(fill, wrap))
         return tile
+    }
+
+    private val skinNames = ui.res.getStringArray(R.array.rpg_skins)
+
+    /**
+     * Le décor que la bande montre dans ce monde : « Alterner » (le décor de base et les décors gagnés dont ce monde est
+     * le thème, à tour de rôle), « Classique » (celui de base), ou n'importe quel décor gagné, d'où qu'il vienne.
+     */
+    private fun decor(world: Int): View {
+        val s = engine.state
+        val won = RpgSkins.KEYS.indices.filter { RpgSkins.KEYS[it] in s.skins }
+        val labels = listOf(activity.getString(R.string.rpg_skin_alternate), activity.getString(R.string.rpg_skin_classic)) +
+            won.map { skinNames.getOrElse(it) { RpgSkins.KEYS[it] } }
+        val values = listOf(RpgRules.SKIN_ALTERNATE, RpgRules.SKIN_CLASSIC) + won.map { RpgSkins.KEYS[it] }
+        val row = ui.row().apply { setPadding(px(10f), 0, px(10f), px(8f)) }
+        row.addView(ui.label(12f, palette.secondary).apply { text = activity.getString(R.string.rpg_skin_label); maxLines = 1; setPadding(0, 0, px(8f), 0) })
+        row.addView(KitDropdown.create(activity, palette, labels, { values.indexOf(s.skinPick[world]).coerceAtLeast(0) }) {
+            s.skinPick[world] = values[it]
+            onChanged()
+        })
+        return row
     }
 
     override fun refresh() {
