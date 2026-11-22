@@ -82,7 +82,11 @@ object RpgGame {
         val now = System.currentTimeMillis()
         val last = e.state.lastSeen
         e.state.lastSeen = now
-        return if (last <= 0L || now <= last) null else e.offline((now - last) / 1000L)
+        val report = if (last <= 0L || now <= last) null else e.offline((now - last) / 1000L)
+        // Écrite tout de suite : une appli tuée avant sa première sauvegarde (réinstallation, arrêt forcé)
+        // recompterait sinon la même absence, et ses gains, au départ suivant.
+        save(context)
+        return report
     }
 
     fun save(context: Context) {
