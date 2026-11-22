@@ -234,11 +234,14 @@ interface RpgCatalog {
  * se battent derrière les deux héros et ne tombent jamais : les monstres ne visent qu'eux. [world] : le monde
  * qu'il faut avoir ouvert pour le recruter ; [interval] : secondes entre deux actions ;
  * [power] : part des dégâts des héros par coup, ou de leur vie par soin ; [melee] : il frappe au contact.
+ *
+ * La première recrutée soigne (22/11 : la villageoise, la seule qui n'attaque pas) ; les tirs rapides viennent au
+ * quatrième monde. Au banc, l'échange ne change pas le rythme de la partie.
  */
 enum class RpgAlly(val world: Int, val interval: Float, val power: Double, val heals: Boolean = false, val melee: Boolean = false) {
-    ARCHER(1, 0.8f, 0.30),
+    PRIEST(1, 3.0f, 0.06, heals = true),
     MAGE(2, 2.5f, 1.0),
-    PRIEST(3, 3.0f, 0.06, heals = true),
+    ARCHER(3, 0.8f, 0.30),
     THIEF(4, 0.6f, 0.20, melee = true),
     BERSERKER(5, 1.8f, 0.90, melee = true);
 

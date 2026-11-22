@@ -64,16 +64,16 @@
     <string name="rpg_train">Train</string>
     <string name="rpg_arrange">Rearrange</string>
     <string-array name="rpg_allies">
-        <item>Rifleman</item><item>Lantern bearer</item><item>Dancer</item><item>Rabbit</item><item>Werewolf</item>
+        <item>Dancer</item><item>Lantern bearer</item><item>Rifleman</item><item>Rabbit</item><item>Werewolf</item>
     </string-array>
     <string-array name="rpg_allies_new">
         <item>Villager</item><item>Warrior</item><item>Maid-at-arms</item><item>Wizard</item><item>Archer</item>
     </string-array>
     <string-array name="rpg_ally_roles_new">
-        <item>Sparks of light</item><item>Mighty sword blows</item><item>Heals the heroes</item><item>Quick spells, more gold</item><item>Powerful arrows</item>
+        <item>Heals the heroes</item><item>Mighty sword blows</item><item>Fast sword strikes</item><item>Quick spells, more gold</item><item>Powerful arrows</item>
     </string-array>
     <string-array name="rpg_ally_roles">
-        <item>Fast shots</item><item>Powerful spells</item><item>Heals the heroes</item><item>Quick strikes, more gold</item><item>Mighty claw swipes</item>
+        <item>Heals the heroes</item><item>Powerful spells</item><item>Fast shots</item><item>Quick strikes, more gold</item><item>Mighty claw swipes</item>
     </string-array>
     <string-array name="rpg_pets">
         <item>Mushroom</item><item>Wolf</item><item>Crow</item><item>Lizard</item><item>White bird</item><item>Imp</item>

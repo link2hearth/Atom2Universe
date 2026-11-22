@@ -92,6 +92,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private var flashLife = 0f
     private var floorBanner = 0f
     private var levelGlow = 0f
+    /** Le halo de soin : ce qu'il lui reste à vivre, et autour de quel compagnon. */
+    private var healGlow = 0f
+    private var healer = 0
+    /** Change à chaque soin : les étoiles ne retombent pas aux mêmes endroits. */
+    private var healSeed = 0
     private var hasBetter = false
     private var newWorld = false
     private var teamNews = false
@@ -325,6 +330,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (flashLife > 0f) flashLife -= dt
         if (floorBanner > 0f) floorBanner -= dt
         if (levelGlow > 0f) levelGlow -= dt
+        if (healGlow > 0f) healGlow -= dt
         draw()
     }
 
@@ -410,6 +416,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 text(format.short(e.value[i]), foeMid + 6f + slot * 5, foeTop - 6f - slot * 6, if (ally == RpgAlly.MAGE.ordinal) PxPal.PINK else PxPal.LIME)
             }
             RpgEvents.ALLY_HEAL -> {
+                // Autour de celle qui soigne : un halo vert qui s'élargit, et des étincelles qui montent.
+                healGlow = HEAL_GLOW; healer = e.flag[i]; healSeed++
+                for (k in 0 until 4) fly(art.sprite("plus"), spotX[healer] - 9f + k * 6, spotY[healer] - 8f - k % 2 * 9, spotX[healer] - 9f + k * 6, spotY[healer] - 34f - k % 2 * 6, .5f, 0f)
                 text("+" + format.short(e.value[i]), heroX.toFloat(), ground - 58f, PxPal.LIME)
                 for (k in 0 until 3) fly(art.sprite("plus"), heroX - 7f + k * 7, ground - 22f - k % 2 * 6, heroX - 7f + k * 7, ground - 44f, .6f, 0f)
             }
@@ -699,6 +708,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 } else if (walking) { anim = look.run; sp = anim.at(time + i * .13f, 12f) }
                 else { anim = look.idle; sp = anim.at(time + i * .21f, if (anim.frames.size <= 2) BREATH else look.idleFps) }
                 if (grounded) s.shade(x - 7, y, 14, 2, PxPal.MAROON, 2)
+                if (healGlow > 0f && i == healer) halo(s, x, y - look.idle.restH / 2, 1f - healGlow / HEAL_GLOW)
                 anim.put(s, sp, x, y)
             } else {
                 val p = i - ALLIES
@@ -713,6 +723,45 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             }
             if (i == held) rest(i).let { corners(s, x - it.restW / 2 - 2, y - it.restH - 2, it.restW + 4, it.restH + 5) }
         }
+    }
+
+    /**
+     * Le soin sur les héros : quelques étoiles qui scintillent un instant, sur eux et le long de leur barre de vie.
+     * Discret : un point, qui s'ouvre en petite croix, puis se referme.
+     */
+    private fun healStars(s: PxScreen, left: Int, wide: Int) {
+        val light = s.light
+        s.light = 0
+        val k = 1f - healGlow / HEAL_GLOW
+        for (n in 0 until HEAL_STARS) {
+            // Chacune a sa place (tirée du numéro du soin) et son moment dans la durée du halo.
+            val h = (healSeed * 31 + n * 17) * 0x9E3779B1.toInt() ushr 8
+            val x = left + 2 + (h and 0xFFFF) % (wide - 4)
+            // Les trois dernières sont posées sur la barre de vie, les autres sur les héros.
+            val y = if (n >= HEAL_STARS - 3) ground + BAR + (h ushr 20 and 1) else ground - 6 - (h ushr 16 and 0xFF) % 32
+            val t = (k - n * .09f) / .45f
+            if (t < 0f || t > 1f) continue
+            val c = if (n and 1 == 0) PxPal.WHITE else PxPal.LIME
+            s.px(x, y, c)
+            if (t > .3f && t < .7f) { s.px(x - 1, y, c); s.px(x + 1, y, c); s.px(x, y - 1, c); s.px(x, y + 1, c) }
+        }
+        s.light = light
+    }
+
+    /** Le halo de soin autour de ([cx], [cy]) : un anneau vert en pointillés qui s'élargit ([k] de 0 à 1) puis s'éteint. */
+    private fun halo(s: PxScreen, cx: Int, cy: Int, k: Float) {
+        val light = s.light
+        s.light = 0
+        val r = 9f + 13f * k
+        val dots = 20
+        for (n in 0 until dots) {
+            // Un point sur deux s'éteint dans la seconde moitié : l'anneau se défait en s'élargissant.
+            if (k > .5f && n and 1 == 1) continue
+            val t = n * 6.2832f / dots + k * 1.5f
+            val x = cx + (kotlin.math.cos(t) * r).roundToInt(); val y = cy + (sin(t) * r * .9f).roundToInt()
+            s.px(x, y, if (n % 4 == 0) PxPal.WHITE else PxPal.LIME)
+        }
+        s.light = light
     }
 
     /** Pendant qu'on range l'équipe : le contour de la zone où on peut la poser, en pointillés qui tournent. */
@@ -742,6 +791,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val x = heroX
         val left = heroX - PAIR - 11; val wide = PAIR + 22
         if (phase != RpgEngine.Phase.DOWN) bar(s, left, ground + BAR, wide, (engine.heroHp / engine.stats.hp).toFloat(), PxPal.GREEN)
+        if (healGlow > 0f && phase != RpgEngine.Phase.DOWN) healStars(s, left, wide)
         // Le bouclier du pouvoir Barrière : une bulle autour du héros de devant, et sa jauge sous la barre de vie.
         if (phase == RpgEngine.Phase.FIGHT && engine.barrier > 0.0) {
             s.ring(x.toFloat(), ground - 19f, 24f, PxPal.CYAN, dotted = (time * 6f).toInt() and 1 == 0)
@@ -1079,6 +1129,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val LADY_LAMP_X = 7
         private const val LADY_LAMP_UP = 13
         private const val LADY_LIGHT = 150
+        /** La durée du halo vert autour de celle qui soigne. */
+        private const val HEAL_GLOW = .7f
+        /** Les étoiles du soin sur les héros (les trois dernières sur leur barre de vie). */
+        private const val HEAL_STARS = 7
         /** Le compagnon qui porte une lanterne (dessin `lantern`, le deuxième de RpgArt.ALLIES). */
         private val LANTERN = RpgAlly.MAGE.ordinal
         private const val RUN_FPS = 14f

@@ -63,16 +63,16 @@
     <string name="rpg_train">Entraîner</string>
     <string name="rpg_arrange">Réarranger</string>
     <string-array name="rpg_allies">
-        <item>Fusilier</item><item>Porte-lanterne</item><item>Danseuse</item><item>Lapin</item><item>Loup-garou</item>
+        <item>Danseuse</item><item>Porte-lanterne</item><item>Fusilier</item><item>Lapin</item><item>Loup-garou</item>
     </string-array>
     <string-array name="rpg_allies_new">
         <item>Villageoise</item><item>Guerrier</item><item>Servante d\'armes</item><item>Magicien</item><item>Archer</item>
     </string-array>
     <string-array name="rpg_ally_roles_new">
-        <item>Éclats de lumière</item><item>Grands coups d\'épée</item><item>Soigne les héros</item><item>Sorts vifs, plus d\'or</item><item>Flèches puissantes</item>
+        <item>Soigne les héros</item><item>Grands coups d\'épée</item><item>Coups d\'épée rapides</item><item>Sorts vifs, plus d\'or</item><item>Flèches puissantes</item>
     </string-array>
     <string-array name="rpg_ally_roles">
-        <item>Tirs rapides</item><item>Sorts puissants</item><item>Soigne les héros</item><item>Coups vifs, plus d\'or</item><item>Grands coups de griffes</item>
+        <item>Soigne les héros</item><item>Sorts puissants</item><item>Tirs rapides</item><item>Coups vifs, plus d\'or</item><item>Grands coups de griffes</item>
     </string-array>
     <string-array name="rpg_pets">
         <item>Champignon</item><item>Loup</item><item>Corbeau</item><item>Lézard</item><item>Oiseau blanc</item><item>Diablotin</item>

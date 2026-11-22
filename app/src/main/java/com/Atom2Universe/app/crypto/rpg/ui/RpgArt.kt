@@ -495,7 +495,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     var lanternLit = true
     private val newAllies = arrayOfNulls<AllyLook>(NEW_ALLIES.size + 1)
 
-    /** Qui n'a pas de geste dans le pack garde son repos : la villageoise ne frappe pas, son éclat de lumière part tout seul. */
+    /** Qui n'a pas de geste dans le pack garde son repos : la villageoise ne frappe pas, elle soigne. */
     private fun newAlly(ally: Int, lit: Boolean): AllyLook {
         val at = if (lit) NEW_ALLIES.size else ally
         return newAllies[at] ?: pieces!!.let { p ->
@@ -516,7 +516,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     /** Ce que le compagnon [ally] envoie sur le monstre quand il agit, ou null (il frappe au contact, ou il soigne). */
     fun allyShot(ally: Int): PxSprite? =
         if (lady) NEW_ALLIES[ally].shot.let { if (it.isEmpty()) null else if (it.startsWith("gc_")) pieces!!.anim(it).frames[0] else anim(it).frames[0] }
-        else when (ally) { 0 -> anim("fx_orb").frames[0]; 1 -> anim("fx_fireball").frames[0]; else -> null }
+        else when (ally) { ARCHER -> anim("fx_orb").frames[0]; MAGE -> anim("fx_fireball").frames[0]; else -> null }
 
     /** Vrai s'il avance d'un pas pour frapper. */
     fun allyMelee(ally: Int): Boolean = if (lady) NEW_ALLIES[ally].melee else com.Atom2Universe.app.crypto.rpg.engine.RpgAlly.ALL[ally].melee
@@ -1528,10 +1528,12 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         val NEW_PACKS = listOf(PIECES_PACK, ENEMIES_PACK, COMPANIONS_PACK)
         /** Le compagnon que la villageoise remplace dans ce style : le premier. */
         const val LADY = 0
-        /** Dans l'ordre de RpgAlly : la villageoise, le guerrier, la servante d'armes (elle soigne), le magicien, l'archer. */
-        private val NEW_ALLIES = arrayOf(NewAlly("lady", run = true, act = false, fps = 6f, shot = "fx_orb"),
+        /** Dans l'ordre de RpgAlly : la villageoise (elle soigne), le guerrier, la servante d'armes, le magicien, l'archer. */
+        private val ARCHER = com.Atom2Universe.app.crypto.rpg.engine.RpgAlly.ARCHER.ordinal
+        private val MAGE = com.Atom2Universe.app.crypto.rpg.engine.RpgAlly.MAGE.ordinal
+        private val NEW_ALLIES = arrayOf(NewAlly("lady", run = true, act = false, fps = 6f),
             NewAlly("warrior", run = true, act = true, fps = 6f, melee = true),
-            NewAlly("maid", run = true, act = true, fps = 6f),
+            NewAlly("maid", run = true, act = true, fps = 6f, melee = true),
             NewAlly("wizard", run = true, act = true, fps = 6f, shot = "fx_orb"),
             NewAlly("archer", run = true, act = true, fps = 6f, shot = "gc_arrow"))
         private const val OPAQUE = 0xFF shl 24
@@ -1938,14 +1940,14 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
             path = intArrayOf(rgb(40, 38, 50), rgb(28, 26, 38), rgb(84, 92, 96)), weather = MIST)
 
         /**
-         * Les compagnons, dans l'ordre de RpgAlly : Bretteuse, Fusilier, Porte-lanterne, Danseuse, Lapin, Loup-garou
+         * Les compagnons, dans l'ordre de RpgAlly : Danseuse (elle soigne), Porte-lanterne, Fusilier, Lapin, Loup-garou
          * (le lapin et le loup-garou n'ont pas de geste d'attaque : ils chargent en courant). Et les familiers, dans l'ordre de RpgPet (un par monde) : Champignon, Loup, Corbeau, Lézard,
          * Oiseau blanc, Diablotin.
          */
         private val ALLIES = arrayOf(
-            AllyCast("gunner_idle", "gunner_run", "gunner_act"),
-            AllyCast("lantern", "lantern", "lantern", idleFps = 2.5f),
             AllyCast("dancer_idle", "dancer_run", "dancer_act", flip = true, idleFps = 7f),
+            AllyCast("lantern", "lantern", "lantern", idleFps = 2.5f),
+            AllyCast("gunner_idle", "gunner_run", "gunner_act"),
             AllyCast("bunny_idle", "bunny_run", "bunny_run"),
             AllyCast("werewolf", "werewolf_run", "werewolf_run"),
         )
