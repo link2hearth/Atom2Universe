@@ -25,6 +25,7 @@ class PxLight {
     private var count = 0
     private val sx = IntArray(MAX); private val sy = IntArray(MAX); private val sr = IntArray(MAX); private val sc = IntArray(MAX)
     private val sd = IntArray(MAX)
+    private val sq = IntArray(MAX)
     /** Les sources qui portent sur la ligne en cours. */
     private val row = IntArray(MAX)
 
@@ -40,10 +41,13 @@ class PxLight {
     /**
      * Une source en ([x], [y]) qui éclaire jusqu'à [radius] pixels, de la couleur [color] (0xRRGGBB). [depth] : son
      * plan, de 0 (le premier) à 255 (le lointain), en pixels comme le rayon ; -1 : elle éclaire tous les plans.
+     * [deep] : jusqu'où elle porte en profondeur, s'il est moins loin que [radius] (une lanterne qui éclaire large le
+     * long du chemin sans atteindre les arbres du fond).
      */
-    fun add(x: Int, y: Int, radius: Int, color: Int = FIRE, depth: Int = -1) {
+    fun add(x: Int, y: Int, radius: Int, color: Int = FIRE, depth: Int = -1, deep: Int = radius) {
         if (count == MAX || radius <= 0) return
-        sx[count] = x; sy[count] = y; sr[count] = radius; sc[count] = color; sd[count] = depth; count++
+        sx[count] = x; sy[count] = y; sr[count] = radius; sc[count] = color; sd[count] = depth
+        sq[count] = deep.coerceIn(1, radius); count++
     }
 
     /** La même ambiance partout. */
@@ -97,7 +101,9 @@ class PxLight {
                 if (dp >= emissive && emits(c)) { if (pr < 256) pr = 256; if (pg < 256) pg = 256; if (pb < 256) pb = 256 }
                 if (inside) for (m in 0 until n) {
                     val k = row[m]
-                    val f = glow(x - sx[k], y - sy[k], if (sd[k] < 0) 0 else (dp - sd[k]) * dzScale, sr[k])
+                    val dz = if (sd[k] < 0) 0 else (dp - sd[k]) * dzScale * sr[k] / sq[k]
+                    if (dz >= sr[k] || dz <= -sr[k]) continue
+                    val f = glow(x - sx[k], y - sy[k], dz, sr[k])
                     if (f == 0) continue
                     val col = sc[k]
                     val tr = top * (col shr 16 and 255) / 255; val tg = top * (col shr 8 and 255) / 255; val tb = top * (col and 255) / 255

@@ -1404,7 +1404,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
          */
         private const val LADY_LAMP_X = 7
         private const val LADY_LAMP_UP = 13
-        private const val LADY_LIGHT = 90
+        private const val LADY_LIGHT = 150
         /** Le plus de lumières du premier plan à la fois (lanternes, aura, soin, coups, sorts). */
         private const val CARRIED = 10
         /** La lueur d'un monstre à aura, au-delà de sa moitié de taille, en pixels de la bande. */
@@ -1502,6 +1502,11 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
          * d'une vitesse de 0,37 tout est au lointain (255).
          */
         const val DEPTH_PX = 150f
+        /**
+         * Jusqu'où portent en profondeur les lumières du premier plan (la lanterne) : les tombes du cimetière (37) un peu,
+         * les arbres de la Prairie (100) jamais.
+         */
+        const val FRONT_DEEP = 90
         /** Le plan à partir duquel une couleur de flamme peinte garde sa clarté la nuit ([PxLight.emits]) : tout sauf le premier plan. */
         const val EMIT_DEPTH = 1
 
@@ -1737,7 +1742,8 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         marking = look.cycle || dusk > 0f || (special == null && world in 1..5)
         if (marking) { if (depth.size < w * h) depth = ByteArray(w * h); java.util.Arrays.fill(depth, 0, w * h, (-1).toByte()) }
         // Les lumières du premier plan : la lanterne, les sorts, l'aura du monstre.
-        for (n in 0 until lampCount) light.add(lamps[n * 4], lamps[n * 4 + 1], lamps[n * 4 + 2], lamps[n * 4 + 3], 0)
+        // Elles éclairent large le long du chemin, mais en profondeur pas plus loin que [FRONT_DEEP].
+        for (n in 0 until lampCount) light.add(lamps[n * 4], lamps[n * 4 + 1], lamps[n * 4 + 2], lamps[n * 4 + 3], 0, FRONT_DEEP)
         lampCount = 0
         scenery(s, look, w, h, ground, bottom, scroll, time, fine)
         // La pénombre du décor : elle assombrit tout (le lointain aussi), et les lumières éclairent d'autant plus fort.
