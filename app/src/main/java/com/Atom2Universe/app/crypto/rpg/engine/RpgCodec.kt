@@ -72,7 +72,7 @@ object RpgCodec {
                 "runes" -> ints(v, s.runes, 0, Int.MAX_VALUE)
                 "forges" -> ints(v, s.forges, 0, Int.MAX_VALUE); "pities" -> ints(v, s.pities, 0, 100)
                 "forgesHer" -> ints(v, s.forgesHer, 0, Int.MAX_VALUE); "pitiesHer" -> ints(v, s.pitiesHer, 0, 100)
-                "allies" -> ints(v, s.allies, 0, Int.MAX_VALUE); "pets" -> ints(v, s.pets, 0, RpgRules.PET_MAX)
+                "allies" -> ints(v, s.allies, 0, Int.MAX_VALUE); "pets" -> ints(v, s.pets, 0, Int.MAX_VALUE)
                 "petXps" -> v.split(',').forEachIndexed { i, x -> if (i < s.petXps.size) s.petXps[i] = x.toDouble().coerceAtLeast(0.0) }
                 "auto" -> s.autoDismantle = v.toInt()
                 "bossKills" -> s.bossKills = v.toLong().coerceAtLeast(0L); "fusions" -> s.fusions = v.toInt().coerceAtLeast(0)

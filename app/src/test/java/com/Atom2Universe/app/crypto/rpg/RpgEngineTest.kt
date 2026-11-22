@@ -327,7 +327,8 @@ class RpgEngineTest {
     fun `les chiffres restent petits jusqu'au bout du dernier monde`() {
         val end = (RpgWorld.ALL.size - 1) * RpgWorld.STEP + RpgWorld.GATE
         val boss = RpgRules.foeHp(end, RpgRules.WAVES, com.Atom2Universe.app.crypto.rpg.engine.RpgFoe.KING)
-        assertTrue("vie du dernier boss : $boss", boss < 5e7)
+        // Depuis le 22/11 les monstres grossissent de plus en plus après l'étage 100 : le dernier boss a une centaine de fois plus de vie.
+        assertTrue("vie du dernier boss : $boss", boss < 5e9 && boss > 5e8)
         assertTrue(RpgRules.goldFor(end, com.Atom2Universe.app.crypto.rpg.engine.RpgFoe.KING) < 1e6)
         // Une pièce de dix étages plus haut n'écrase pas l'ancienne : une belle rareté se garde.
         val low = RpgItem(1, RpgSlot.WEAPON, RpgRarity.LEGENDARY, 50, 0, IntArray(0), DoubleArray(0))

@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.crypto.rpg.engine
 
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -97,9 +98,28 @@ object RpgRules {
     /** La profondeur dont viennent les coffres : l'étage le plus haut atteint dans le monde en cours. */
     fun chestDepth(s: RpgState): Int = s.depth(s.maxFloor)
 
+    /**
+     * La note de la sauvegarde, en étages équivalents : l'étage le plus profond atteint (tous mondes ouverts, difficulté
+     * comprise), plus [NOTE_LEVELS] par niveau des mondes et [NOTE_FORGE] par niveau de forge des deux héros. Elle
+     * grandit avec tout ce que le joueur a bâti, pas seulement avec sa profondeur : le prix d'un coffre la suit.
+     */
+    fun saveNote(s: RpgState): Double {
+        var deepest = 1; var levels = 0L
+        for (w in RpgWorld.ALL.indices) {
+            if (!s.unlocked(w)) continue
+            deepest = max(deepest, s.maxFloors[w] + w * RpgWorld.STEP)
+            levels += s.levels[w]
+        }
+        var forged = 0L
+        for (who in 0..1) for (f in s.forgesOf(who)) forged += f
+        return deepest + NOTE_LEVELS * levels + NOTE_FORGE * forged
+    }
+    const val NOTE_LEVELS = 0.1
+    const val NOTE_FORGE = 0.5
+
     /** Le prix d'un coffre ; [target] : l'emplacement visé, ou négatif. Arrondi à deux chiffres : un prix rond se lit mieux. */
     fun chestPrice(s: RpgState, target: Int = -1): Double {
-        val raw = CHEST_KILLS * goldFor(chestDepth(s), RpgFoe.SLIME) * if (target >= 0) CHEST_TARGET else 1.0
+        val raw = CHEST_KILLS * 4.0 * GOLD_GROWTH.pow(saveNote(s) - 1.0) * RpgFoe.SLIME.hp * if (target >= 0) CHEST_TARGET else 1.0
         var unit = 1.0
         while (raw / unit >= 100.0) unit *= 10.0
         return Math.round(raw / unit) * unit
@@ -261,7 +281,7 @@ object RpgRules {
     /** En plus, leur vie seule prend 1 % tous les dix étages : ce que les collections d'objets donnent aux héros. */
     const val FOE_TOUGH = 0.001
     /** La stat de base d'une pièce, par étage ; ses affixes suivent [AFFIX_GROWTH]. Réglés ensemble au banc (22/11). */
-    const val ITEM_GROWTH = 1.0035
+    const val ITEM_GROWTH = 1.0066
     /** L'or suit le prix de la forge. */
     const val GOLD_GROWTH = 1.01
     /**
@@ -353,7 +373,6 @@ object RpgRules {
     const val TRAIN_GROWTH = 1.10
     /** Le voleur recruté : bonus d'or en points de pourcentage, plus un par niveau. */
     const val THIEF_GOLD = 15.0
-    const val PET_MAX = 150
     /** L'expérience d'un familier : il grandit en regardant le héros combattre dans son monde. */
     const val PET_KILLS_BASE = 6.0
     const val PET_KILLS_STEP = 0.6
@@ -381,17 +400,22 @@ object RpgRules {
      * pièce de l'étage 1 ; elle compte multipliée par [affixScale] (× 1,35 à l'étage 100, × 5 au bout du sixième
      * monde). Une rune +10 fait gagner 3 % aux affixes et 3,5 % à la stat de base, une +50 environ 16 et 19 %.
      */
-    const val AFFIX_GROWTH = 1.003
+    const val AFFIX_GROWTH = 1.0061
     fun affixScale(level: Int): Double = AFFIX_GROWTH.pow(level - 1)
 
     fun foeAt(floor: Int, wave: Int): RpgFoe =
         if (wave >= WAVES) RpgFoe.KING else RpgFoe.COMMON[PATTERN[(wave - 1 + (floor - 1) * 2) % PATTERN.size]]
 
+    /** Au-delà de l'étage [FOE_LATE_FROM], les monstres grossissent de [FOE_LATE] de plus par étage : la fin est bien plus haute. */
+    const val FOE_LATE_FROM = 100
+    const val FOE_LATE = 1.0102
+    private fun late(floor: Int): Double = FOE_LATE.pow(max(floor - FOE_LATE_FROM, 0))
+
     fun foeHp(floor: Int, wave: Int, foe: RpgFoe): Double =
-        FOE_HP * FOE_GROWTH.pow(floor - 1) * (1.0 + FOE_TOUGH * (floor - 1)) * foe.hp * (1.0 + 0.02 * (wave - 1))
+        FOE_HP * FOE_GROWTH.pow(floor - 1) * late(floor) * (1.0 + FOE_TOUGH * (floor - 1)) * foe.hp * (1.0 + 0.02 * (wave - 1))
 
     fun foeAttack(floor: Int, wave: Int, foe: RpgFoe): Double =
-        FOE_ATK * FOE_GROWTH.pow(floor - 1) * foe.atk * (1.0 + 0.02 * (wave - 1))
+        FOE_ATK * FOE_GROWTH.pow(floor - 1) * late(floor) * foe.atk * (1.0 + 0.02 * (wave - 1))
 
     /**
      * Dégâts reçus : chaque tranche de [DEF_SCALE] points de défense vaut une vie de plus (25 points : moitié
@@ -637,11 +661,11 @@ object RpgRules {
     fun trainFood(level: Int): Int = 10 + 6 * level
 
     /** Bonus d'un familier, en points de pourcentage. */
-    fun petBonus(pet: RpgPet, level: Int): Double = pet.base + pet.step * (level - 1)
+    fun petBonus(pet: RpgPet, level: Int): Double = pet.base + pet.step * ln(level.coerceAtLeast(1).toDouble())
     /** Monstres battus dans son monde pour que le familier passe du niveau [level] au suivant (un boss en compte [PET_BOSS_KILLS]). */
     fun petKills(level: Int): Double = PET_KILLS_BASE + PET_KILLS_STEP * level
     /** Un familier ne dépasse jamais le niveau de son monde (comme les compagnons) : pour le faire grandir, on y retourne. */
-    fun petCap(s: RpgState, pet: Int): Int = max(1, min(PET_MAX, s.levels[pet]))
+    fun petCap(s: RpgState, pet: Int): Int = max(1, s.levels[pet])
 
     // ── Forge ─────────────────────────────────────────────────────────────────────────────────
 

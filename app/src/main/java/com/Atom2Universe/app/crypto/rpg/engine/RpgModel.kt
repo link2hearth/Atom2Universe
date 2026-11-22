@@ -242,12 +242,12 @@ enum class RpgAlly(val world: Int, val interval: Float, val power: Double, val h
  * par niveau.
  */
 enum class RpgPet(val stat: RpgStat, val base: Double, val step: Double) {
-    SLIMELET(RpgStat.GOLD, 6.0, 1.0),
-    FOX(RpgStat.FIND, 6.0, 1.0),
-    BAT(RpgStat.LIFESTEAL, 0.5, 0.05),
-    SCARAB(RpgStat.CRIT, 1.0, 0.1),
-    PENGUIN(RpgStat.HEALTH, 2.0, 0.3),
-    DRAGONET(RpgStat.ATTACK, 2.0, 0.3);
+    SLIMELET(RpgStat.GOLD, 4.0, 4.5),
+    FOX(RpgStat.FIND, 4.0, 4.5),
+    BAT(RpgStat.LIFESTEAL, 0.4, 0.35),
+    SCARAB(RpgStat.CRIT, 0.8, 0.8),
+    PENGUIN(RpgStat.HEALTH, 1.5, 3.5),
+    DRAGONET(RpgStat.ATTACK, 1.5, 3.5);
 
     companion object { val ALL = entries.toTypedArray() }
 }
