@@ -10,7 +10,9 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.games.pixel.PxAnim
 import com.Atom2Universe.app.games.pixel.PxColor
 import com.Atom2Universe.app.games.pixel.PxPack
+import com.Atom2Universe.app.games.pixel.PxMaterial
 import com.Atom2Universe.app.games.pixel.PxPal
+import com.Atom2Universe.app.games.pixel.PxRamps
 import com.Atom2Universe.app.games.pixel.PxSheet
 import com.Atom2Universe.app.games.pixel.PxSprite
 
@@ -165,7 +167,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
      * où le coup porte) et ses morts (elles alternent aussi). Toutes regardent à gauche et partagent le même point des pieds.
      */
     class Acts(val idle2: PxAnim?, val walk: PxAnim, val run: PxAnim?, val attacks: Array<PxAnim>, val hits: FloatArray,
-               val deaths: Array<PxAnim>, val walkFps: Float)
+               val deaths: Array<PxAnim>, val walkFps: Float, val hurt: PxAnim? = null)
 
     /**
      * Le zombie de la vague [wave] d'un étage de zombies : neuf zombies différents, qui changent d'un étage à
@@ -248,11 +250,13 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
 
     /**
      * Le monstre [foe] du monde [world]. Sa couleur change tous les dix étages ; le boss n'est pas le même
-     * dans la première moitié du monde et dans la seconde.
+     * dans la première moitié du monde et dans la seconde. [dress] : la tenue de la guerrière, quand c'est elle
+     * (0 : celle du dessin ; voir [nextDress]).
      */
-    fun foe(world: Int, foe: RpgFoe, floor: Int): FoeLook {
+    fun foe(world: Int, foe: RpgFoe, floor: Int, dress: Int = 0): FoeLook {
         val late = floor > RpgWorld.GATE / 2
         val slot = if (foe.boss && late) 5 else foe.ordinal
+        if (WORLDS[world].foes[slot].name == WARRIOR) return warrior(dress)
         // Le second boss arrive dans ses propres couleurs : pour lui, les dizaines se comptent depuis son premier étage.
         val tier = ((floor - 1 - if (slot == 5) RpgWorld.GATE / 2 else 0) / 10) % TIERS.size
         val key = (world * 8 + slot) * 16 + tier
@@ -277,6 +281,49 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
             }
             FoeLook(if (m != null && m.idle) get(c.name + "_idle") else plain, c.lift, c.fps, 1, acts).also { foes[key] = it }
         }
+    }
+
+    /** Les tenues de la guerrière déjà habillées : celle du dessin (le bestiaire) et celle du combat en cours. */
+    private val warriors = HashMap<Int, FoeLook>()
+
+    /**
+     * La guerrière (`personnages/guerriere.txt`, pack « Warrior » de Clembod), boss des premiers étages de la Prairie,
+     * dans la tenue [dress] : elle arrive en ruée puis en courant, attend en garde, frappe de deux façons (le grand
+     * coup d'épée, l'attaque en ruée), plie sous un coup critique et joue toute sa chute. Dans le pack elle regarde à
+     * droite : tout est retourné.
+     */
+    private fun warrior(dress: Int): FoeLook = warriors[dress] ?: run {
+        if (warriors.size > 1) warriors.keys.retainAll(setOf(0))
+        fun get(name: String) = dressed("warrior_$name", dress)
+        val attacks = arrayOf(get("attack"), get("dash_attack"))
+        val acts = Acts(null, get("run"), get("dash_dust"), attacks, floatArrayOf((5 + .5f) / attacks[0].frames.size, (3 + .5f) / attacks[1].frames.size),
+            arrayOf(get("death")), 11f, get("hurt"))
+        FoeLook(get("idle"), 0, 8f, 1, acts).also { warriors[dress] = it }
+    }
+
+    /**
+     * Un dessin de la guerrière repeint zone par zone ([WarriorDress.paint], d'après `personnages/guerriere_zones.txt`)
+     * et retourné. Rien n'est gardé d'une tenue à l'autre que les dessins du fichier.
+     */
+    private fun dressed(name: String, dress: Int): PxAnim {
+        val raw = pack.raw(name)
+        val zones = pack.raw(name + "_zones")
+        val look = DRESSES.getOrNull(dress - 1)
+        val filter = pack.filter
+        val w = raw.w
+        return PxAnim(Array(raw.frames.size) { i ->
+            val src = raw.frames[i].px
+            val zone = zones.frames[i].px
+            val px = IntArray(src.size)
+            for (p in src.indices) {
+                val c = src[p]
+                if (c == 0) continue
+                var out = look?.paint(zone[p] and 0xFFFFFF, c) ?: c
+                if (filter != null) out = filter(out)
+                px[p - p % w + w - 1 - p % w] = out
+            }
+            PxSprite(w, raw.h, px)
+        }, w - 1 - raw.ax, raw.ay, raw.restW, raw.restH, raw.base)
     }
 
     /** Le minerai (il forge les emplacements) et les vivres (ils paient les compagnons). */
@@ -1125,6 +1172,30 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                val tint: ((Int) -> Int)? = null, val touch: ((PxAnim, PxAnim) -> PxAnim)? = null)
 
     /**
+     * Une tenue de la guerrière : une matière de [PxRamps] pour son armure (les jambières et les mains suivent), sa
+     * jupe, ses dorures et sa lame (l'épée rangée dans le dos aussi, en plus sombre). Ses cheveux, sa peau, ses yeux
+     * ne changent pas : c'est toujours elle.
+     */
+    class WarriorDress(private val armor: PxMaterial, private val skirt: PxMaterial, private val trim: PxMaterial,
+                       private val blade: PxMaterial) {
+        private val legs = PxMaterial(armor.ramp, armor.picks[1], armor.picks[2])
+        private val hands = PxMaterial(armor.ramp, (armor.picks[0] - 1).coerceAtLeast(0))
+        private val sheathed = PxMaterial(blade.ramp, 0, 1, 1, 2, 2, 3)
+
+        /** La couleur [c] du dessin, dans la zone [zone] de `personnages/guerriere_zones.txt`, dans cette tenue. */
+        fun paint(zone: Int, c: Int): Int = when (zone) {
+            W_ARMOR -> armor.paint(c, W_ARMOR_TONES)
+            W_LEGS -> legs.paint(c, W_LEGS_TONES)
+            W_HANDS -> hands.paint(c, W_HANDS_TONES)
+            W_SKIRT -> skirt.paint(c, W_SKIRT_TONES)
+            W_TRIM -> trim.paint(c, W_TRIM_TONES)
+            W_BLADE -> blade.paint(c, W_BLADE_TONES)
+            W_BACK -> sheathed.paint(c, W_BACK_TONES)
+            else -> c
+        }
+    }
+
+    /**
      * Ce qu'un monstre des mondes a en plus de son dessin de base `<nom>` (`personnages/monstres_animes.txt`, fait par
      * tools/rpg/convertir_monstres.py) : toujours `<nom>_attack` et `<nom>_death` ; [hits] : l'image où porte chacun
      * de ses coups (deux : il a aussi `<nom>_attack2`) ; [idle], [walk], [run] : il a aussi `<nom>_idle` (son repos
@@ -1167,7 +1238,74 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         /** La planche des zombies, lue à part et seulement au besoin. */
         const val ZOMBIE_PACK = "personnages/zombies"
         val PACKS = listOf("personnages/aventure_heros_et_monstres", "decors/aventure_mondes", "objets/equipement", "personnages/academie", "personnages/aventure_chevalier_zones", "personnages/heroine", "personnages/heroine_zones", "decors/village", "effets/auras", "personnages/mimic", "objets/runes", "objets/elements",
-            "personnages/chevalier", "personnages/chevalier_zones", "personnages/monstres_animes")
+            "personnages/chevalier", "personnages/chevalier_zones", "personnages/monstres_animes", "personnages/guerriere", "personnages/guerriere_zones")
+
+        /** La guerrière, boss des étages 1 à 50 de la Prairie : ses dessins sont `warrior_*` ([warrior]). */
+        const val WARRIOR = "warrior"
+        /** Les zones de `personnages/guerriere_zones.txt` que ses tenues repeignent (a = 1 : cheveux… k = 11 : épée au dos). */
+        private const val W_ARMOR = 4
+        private const val W_LEGS = 5
+        private const val W_HANDS = 6
+        private const val W_SKIRT = 7
+        private const val W_TRIM = 8
+        private const val W_BLADE = 9
+        private const val W_BACK = 11
+        /** Les tons du dessin dans chacune, du plus sombre au plus clair. */
+        private val W_ARMOR_TONES = tones(0x2c2c2c, 0x3f4b4e, 0x7e8e93)
+        private val W_LEGS_TONES = tones(0x3f4b4e, 0x7e8e93)
+        private val W_HANDS_TONES = tones(0x120022)
+        private val W_SKIRT_TONES = tones(0x120022, 0x320632, 0x560b28)
+        private val W_TRIM_TONES = tones(0xb05f28, 0xf2bf57, 0xfbffe2)
+        private val W_BLADE_TONES = tones(0x176f72, 0x8173a8, 0xc3cbdb, 0xfcfcfc)
+        /** L'épée rangée : le pommeau sombre, la fusée dorée et le bout de lame, mêlés. */
+        private val W_BACK_TONES = tones(0x2c2c2c, 0xb05f28, 0x8173a8, 0xf2bf57, 0xc3cbdb, 0xfcfcfc)
+
+        private fun tones(vararg rgb: Int): IntArray = IntArray(rgb.size) { rgb[it] or (0xFF shl 24) }
+
+        /** Les matières de ses tenues : armures (trois tons), tissus de la jupe (trois), dorures (trois), lames (quatre). */
+        private val STEEL_PLATE = PxMaterial(PxRamps.SLATE, 0, 1, 3)
+        private val DARK_IRON = PxMaterial(PxRamps.INK, 1, 3, 5)
+        private val BLUE_STEEL = PxMaterial(PxRamps.NAVY, 0, 1, 3)
+        private val LEATHER_ARMOR = PxMaterial(PxRamps.TAN, 0, 1, 2)
+        private val BRONZE = PxMaterial(PxRamps.AMBER, 0, 2, 3)
+        private val SILVER_PLATE = PxMaterial(PxRamps.SLATE, 1, 3, 5)
+        private val JADE_SCALE = PxMaterial(PxRamps.GREEN, 0, 1, 3)
+        private val WINE = PxMaterial(PxRamps.RED, 0, 1, 2)
+        private val CRIMSON = PxMaterial(PxRamps.RED, 1, 2, 3)
+        private val NAVY_CLOTH = PxMaterial(PxRamps.NAVY, 0, 1, 2)
+        private val FOREST = PxMaterial(PxRamps.GREEN, 0, 1, 2)
+        private val ROYAL = PxMaterial(PxRamps.VIOLET, 0, 1, 2)
+        private val BLACK_CLOTH = PxMaterial(PxRamps.INK, 0, 2, 4)
+        private val BROWN_CLOTH = PxMaterial(PxRamps.TAN, 0, 1, 2)
+        private val GOLD_TRIM = PxMaterial(PxRamps.AMBER, 2, 4, 5)
+        private val SILVER_TRIM = PxMaterial(PxRamps.SILVER, 1, 3, 5)
+        private val COPPER_TRIM = PxMaterial(PxRamps.COPPER, 1, 3, 5)
+        private val STEEL_BLADE = PxMaterial(PxRamps.STEEL, 1, 2, 4, 5)
+        private val ICE_BLADE = PxMaterial(PxRamps.ICE, 1, 3, 4, 5)
+        private val FIRE_BLADE = PxMaterial(PxRamps.FIRE, 1, 2, 4, 5)
+        private val BLOOD_BLADE = PxMaterial(PxRamps.RED, 2, 3, 4, 5)
+        private val JADE_BLADE = PxMaterial(PxRamps.JADE, 1, 2, 3, 4)
+        private val ARCANE_BLADE = PxMaterial(PxRamps.ARCANE, 1, 2, 4, 5)
+        private val GOLD_BLADE = PxMaterial(PxRamps.AMBER, 2, 3, 4, 5)
+
+        /** Ses tenues, en plus de celle du dessin (la tenue 0) : chacune assortie, toutes tirées des mêmes palettes. */
+        private val DRESSES = arrayOf(
+            WarriorDress(BLUE_STEEL, NAVY_CLOTH, SILVER_TRIM, ICE_BLADE),      // givre
+            WarriorDress(DARK_IRON, CRIMSON, GOLD_TRIM, FIRE_BLADE),           // braise
+            WarriorDress(LEATHER_ARMOR, FOREST, COPPER_TRIM, JADE_BLADE),            // rôdeuse
+            WarriorDress(SILVER_PLATE, ROYAL, SILVER_TRIM, ARCANE_BLADE),      // arcane
+            WarriorDress(BRONZE, BROWN_CLOTH, GOLD_TRIM, GOLD_BLADE),          // sable
+            WarriorDress(DARK_IRON, BLACK_CLOTH, SILVER_TRIM, BLOOD_BLADE),    // nuit
+            WarriorDress(SILVER_PLATE, CRIMSON, GOLD_TRIM, STEEL_BLADE),       // paladine
+            WarriorDress(JADE_SCALE, BLACK_CLOTH, GOLD_TRIM, JADE_BLADE),      // jade
+            WarriorDress(STEEL_PLATE, NAVY_CLOTH, COPPER_TRIM, BLOOD_BLADE),   // sentinelle
+            WarriorDress(LEATHER_ARMOR, WINE, GOLD_TRIM, ICE_BLADE))                 // mercenaire
+
+        /** La tenue de son prochain combat : une autre que [previous], tirée par [roll] (un nombre au hasard). */
+        fun nextDress(previous: Int, roll: Int): Int {
+            val n = DRESSES.size + 1
+            return (previous + 1 + Math.floorMod(roll, n - 1)) % n
+        }
 
         /** Les zones du second habit du héros (`personnages/chevalier_zones.txt`, lettres a à h) et la pièce qui colore chacune ; la ceinture ne change pas. */
         private val FK_SLOTS = arrayOf(RpgSlot.HELMET, RpgSlot.ARMOR, RpgSlot.GLOVES, RpgSlot.BOOTS, RpgSlot.WEAPON, RpgSlot.ARMOR, null, RpgSlot.ARMOR)
@@ -1266,7 +1404,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         /** Les monstres des mondes, par le nom de leur dessin de base. Un bond fabriqué porte à sa quatrième image. */
         private val MOVES = mapOf(
             "snake" to Moves(3, idle = true), "bird" to Moves(3), "froggy" to Moves(1), "shroom" to Moves(4),
-            "lancer" to Moves(3, walk = true), "toad" to Moves(2, walk = true),
+            "toad" to Moves(2, walk = true),
             "wolf" to Moves(3), "crow" to Moves(3), "merman" to Moves(3, walk = true), "treant" to Moves(3, walk = true),
             "ogre" to Moves(4, walk = true),
             "reaper" to Moves(3), "wisp" to Moves(3), "ghost" to Moves(2, walk = true),
@@ -1371,7 +1509,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         /** Les mondes, dans l'ordre de RpgWorld : Prairie, Forêt, Grotte, Désert, Glace, Volcan. */
         val WORLDS = arrayOf(
             WorldLook(arrayOf(Cast("snake", flip = true), Cast("bird", flip = true, lift = 30, fps = 10f, tint = BIRD_WINGS, touch = BIRD_SHADE), Cast("froggy", fps = 9f),
-                Cast("shroom", flip = true, fps = 8f), Cast("lancer", fps = 5f), Cast("toad", flip = true, fps = 5f)),
+                Cast("shroom", flip = true, fps = 8f), Cast(WARRIOR, flip = true, fps = 8f), Cast("toad", flip = true, fps = 5f)),
                 arrayOf(Layer("w0_back", .04f), Layer("w0_forest", .18f), Layer("w0_grass", 1f)),
                 // Du plus loin au plus près : un village à la place de la forêt du fond, de loin en loin (il défile avec elle) ; un hameau (chaumière,
                 // maison à étage, cabane : `tools/rpg/dessiner_village.py`) et son feu de camp, plus loin que les arbres ;

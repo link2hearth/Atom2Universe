@@ -276,8 +276,8 @@ class RpgEngine(val state: RpgState) {
     }
 
     /** Secondes de marche entre deux monstres : moins avec le pouvoir [RpgPower.HASTE]. */
-    /** Le temps laissé au monstre vaincu avant le suivant : un zombie a une vraie mort à jouer, plus longue. */
-    fun winTime(): Float = if (state.zombie) ZOMBIE_OUT else WIN_TIME
+    /** Le temps laissé au monstre vaincu avant le suivant : un zombie et un boss ont une vraie mort à jouer, plus longue. */
+    fun winTime(): Float = if (state.zombie || foe.boss) ZOMBIE_OUT else WIN_TIME
 
     fun walkTime(): Float = (RpgRules.WALK_TIME / (1.0 + stats.power(RpgPower.HASTE))).toFloat()
 

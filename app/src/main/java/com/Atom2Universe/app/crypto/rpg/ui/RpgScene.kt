@@ -19,6 +19,7 @@ import com.Atom2Universe.app.games.pixel.PxScreen
 import com.Atom2Universe.app.games.pixel.PxSprite
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import kotlin.random.Random
 
 /** Les nombres courts de l'idle RPG : 950, 1,2k, 34M… puis aa, ab… Les suffixes et la virgule viennent des textes de l'appli. */
 class RpgFormat(private val suffixes: Array<String>, private val decimal: Char) {
@@ -71,6 +72,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private var scroll = 0f
     /** Le chemin déjà parcouru pendant la marche en cours. */
     private var walked = 0f
+    /** La tenue de la guerrière (boss de la Prairie) : elle en change à chaque combat, quand elle arrive ([RpgArt.nextDress]). */
+    private var dress = 0
+    private var bossComing = false
+    /** Depuis combien de temps le monstre a reçu un coup critique : celui qui a une pose « touché » la joue. */
+    private var foeHurt = 9f
 
     private class Fx { var life = 0f; var span = 1f; var x = 0f; var y = 0f; var vx = 0f; var vy = 0f
         var text = ""; var color = 0; var scale = 1; var sprite: PxSprite? = null; var gravity = 0f
@@ -293,6 +299,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         } else if (walked > 0f) { scroll += walkTotal() - walked; walked = 0f }
         // L'allure de l'aura (quelle flamme, quoi devant) change d'un monstre à l'autre, pas pendant qu'il tombe.
         if (engine.phase != RpgEngine.Phase.WIN) auraLook = (engine.state.kills % (RpgArt.AURA_FLAMES * 3)).toInt()
+        // Un boss qui arrive : la guerrière change de tenue à chaque combat.
+        val coming = engine.phase == RpgEngine.Phase.WALK && foeNow().boss && !engine.mimic
+        if (coming && !bossComing) dress = RpgArt.nextDress(dress, Random.nextInt())
+        bossComing = coming
+        foeHurt += dt
         consume()
         for (f in fx) if (f.life > 0f) { f.life -= dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += f.gravity * dt }
         for (f in bursts) if (f.t < f.span) f.t += dt
@@ -340,7 +351,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 val flag = e.flag[i] and RpgEvents.HER.inv()
                 val from = standX(who)
                 when (flag) {
-                    RpgEvents.CRIT -> text(format.short(e.value[i]) + "!", foeMid + jitter, foeTop - 22f, PxPal.YELLOW, 2, .8f)
+                    RpgEvents.CRIT -> { text(format.short(e.value[i]) + "!", foeMid + jitter, foeTop - 22f, PxPal.YELLOW, 2, .8f); foeHurt = 0f }
                     RpgEvents.TAP -> text(format.short(e.value[i]), foeMid + jitter - 8f, foeTop - 12f, PxPal.CYAN)
                     // Les éléments se lisent sur les chiffres de celui qui frappe : verts quand ses pièces battent le monstre, gris quand il les bat.
                     else -> engine.elementEdge(who).let { keen ->
@@ -444,7 +455,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (engine.phase == RpgEngine.Phase.WALK) RpgRules.foeAt(engine.state.floor, engine.state.wave) else engine.foe
 
     private fun foeLook(): RpgArt.FoeLook = engine.state.let {
-        if (engine.mimic) art.mimicLook else if (it.zombie) art.zombie(foeNow(), it.floor, it.wave) else art.foe(it.world, foeNow(), it.floor)
+        if (engine.mimic) art.mimicLook else if (it.zombie) art.zombie(foeNow(), it.floor, it.wave) else art.foe(it.world, foeNow(), it.floor, dress)
     }
 
     /** Où en est le coffre qui traverse la bande, de droite à gauche : le milieu de ses pieds. */
@@ -499,6 +510,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 if (engine.sinceFoeStrike < span * (1f - acts.hits[last])) {
                     poseAt = acts.hits[last] + engine.sinceFoeStrike / span
                     return acts.attacks[last]
+                }
+                // Un coup critique la fait plier, quand elle ne frappe pas.
+                val hurt = acts.hurt
+                if (hurt != null && foeHurt < HURT_TIME) {
+                    poseAt = foeHurt / HURT_TIME
+                    return hurt
                 }
                 // De temps en temps, son second repos.
                 val other = acts.idle2
@@ -1040,6 +1057,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val CHEST_TALL = 36
         /** Durée de la morsure ou du coup de langue du mimic, en secondes. */
         private const val BITE_TIME = .7f
+        /** La durée de la pose « touché » après un coup critique. */
+        private const val HURT_TIME = .4f
         /** Un zombie : la durée de son coup (au plus), la cadence de sa course, et tous les combien de secondes son repos peut changer. */
         private const val ATTACK_TIME = .85f
         /** Le compagnon qui porte une lanterne (dessin `lantern`, le deuxième de RpgArt.ALLIES). */
