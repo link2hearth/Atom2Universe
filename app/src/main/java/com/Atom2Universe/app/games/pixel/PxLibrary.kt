@@ -15,7 +15,8 @@ import android.content.res.AssetManager
  * Le rangement, par genre et non par jeu :
  * - `effets/` : les familles de [PxEffects], `legacy` (explosions, coups, tirs), `auras` (Aventure) ;
  * - `personnages/` : héros et monstres (`legacy_gothique`, `legacy_scifi`, `legacy_rpg`, `legacy_mignons`, `zombies`,
- *   `academie`, `chevalier`…), et ceux de Survivor et du Donjon ;
+ *   `academie`, `chevalier`, `guerriere` : un personnage de plateforme complet, avec ses zones…), et ceux de Survivor
+ *   et du Donjon ;
  * - `vaisseaux/`, `objets/`, `decors/`, `interface/`, `polices/`.
  *
  * Un dessin n'y est qu'une fois, dans une seule couleur : ses variantes se font ici, en repeignant sa palette
@@ -31,9 +32,15 @@ object PxLibrary {
     /** Une famille d'effets : explosions, impacts, sorts… */
     fun effects(assets: AssetManager, family: PxEffects): PxPack = pack(assets, "effets/${family.file}")
 
-    /** La planche `assets/pixel/<path>.txt`. */
-    fun pack(assets: AssetManager, path: String): PxPack =
-        PxPack(assets.open("$ROOT/$path.txt").bufferedReader().use { it.readText() })
+    /**
+     * La planche `assets/pixel/<path>.txt`. Plusieurs chemins se lisent comme une seule planche : un personnage et ses
+     * zones, à repeindre par [PxPack.zoned] :
+     *
+     *     val warrior = PxLibrary.pack(assets, "personnages/guerriere", "personnages/guerriere_zones")
+     *     val idle = warrior.zoned("warrior_idle", "bleue") { zone, c -> if (zone == 7) PxColor.hsv(c) { it[0] = .62f } else c }
+     */
+    fun pack(assets: AssetManager, vararg paths: String): PxPack =
+        PxPack(paths.joinToString("\n") { path -> assets.open("$ROOT/$path.txt").bufferedReader().use { it.readText() } })
 }
 
 /**
