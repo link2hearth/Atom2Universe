@@ -18,6 +18,10 @@ import android.content.res.AssetManager
  *   `academie`, `chevalier`…), et ceux de Survivor et du Donjon ;
  * - `vaisseaux/`, `objets/`, `decors/`, `interface/`, `polices/`.
  *
+ * Un dessin n'y est qu'une fois, dans une seule couleur : ses variantes se font ici, en repeignant sa palette
+ * ([PxPack.anim] avec une repeinte ; [PxColor.hsv] pour tout le dessin, [PxColor.only] pour une seule matière).
+ * `tools/pixel/doublons.py` signale les dessins de même forme.
+ *
  * `tools/pixel/planches.py` refait les planches d'aperçu (chaque dessin sous son nom) et le catalogue de tous les
  * fichiers ; `tools/pixel/convertir_gigapack.py` et `convertir_legacy.py` refont les fichiers tirés des deux packs.
  */
@@ -41,9 +45,9 @@ enum class PxEffects(val file: String) {
     EXPLOSIONS("explosions"),
     /** directional_impact_001-004, symmetrical_impact_001-004 et 006, toon_impact_002. */
     IMPACTS("impacts"),
-    /** fire_looping_003A, 003B, 004A, 004B : des feux en boucle. */
+    /** fire_looping_003B et 004B : des feux en boucle (les deux autres sont dans `effets/auras`, à repeindre). */
     FIRE("feu"),
-    /** lightning_aura_002 (en boucle), lightning_burst_001-003, lightning_strike_001. */
+    /** lightning_burst_001-003, lightning_strike_001 (l'arc en boucle est dans `effets/auras`). */
     LIGHTNING("eclairs"),
     /** directional_, looping_ (001-002), stylized_skull_ et symmetrical_smoke_burst_001. */
     SMOKE("fumee"),

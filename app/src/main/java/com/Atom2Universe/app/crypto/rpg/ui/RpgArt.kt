@@ -122,10 +122,21 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     val mimicLook: FoeLook by lazy { FoeLook(mimic("idle"), 0, 10f) }
 
     /** Un élément de décor, dans les couleurs que lui donne son monde. L'heure du jour, c'est [RpgBackdrop] qui l'éclaire. */
-    fun prop(p: Prop, name: String): PxAnim {
+    fun prop(p: Prop, k: Int): PxAnim {
+        val name = p.names[k % p.names.size]
+        if (p.tints.isNotEmpty()) {
+            // Une couleur par emplacement : le même dessin, repeint (les bougies).
+            val n = k % p.tints.size
+            val tint = p.tints[n] ?: return pack.anim(name)
+            val made = tintedEach.getOrPut(p) { arrayOfNulls(p.at.size) }
+            // Avec des zones, seule la zone 1 change (la cire, pas la flamme).
+            return made[k] ?: (if (pack.has(name + "_zones")) pack.zoned(name, "${p.key}$n") { zone, c -> if (zone == 1) tint(c) else c }
+                               else pack.anim(name, "${p.key}$n", tint)).also { made[k] = it }
+        }
         val tint = p.tint ?: return pack.anim(name)
         return tinted.getOrPut(p) { HashMap() }.getOrPut(name) { pack.anim(name, p.key, tint) }
     }
+    private val tintedEach = java.util.IdentityHashMap<Prop, Array<PxAnim?>>()
 
     /** Une bande de décor. */
     fun layer(name: String): PxAnim = pack.anim(name)
@@ -1133,9 +1144,12 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
      * [glow] : la couleur de sa lumière (0 : aucune), un halo tramé autour du haut du dessin, la flamme.
      * [before] = nombre de bandes : devant toutes les bandes ; un de plus : devant le chemin aussi (le tout premier plan).
      * [tint] : ses couleurs dans ce monde (la touffe d'herbe devient givre ou braise), [key] nomme cette variante.
+     * [tints] : à la place, une couleur par emplacement, tour à tour (null : celles du dessin) ; un seul dessin suffit
+     * alors pour toutes ses couleurs (les bougies).
      */
     class Prop(val names: Array<String>, val period: Int, val at: IntArray, val speed: Float, val before: Int, val margin: Int,
-               val fps: Float = 0f, val lift: Int = 0, val glow: Int = 0, val tint: ((Int) -> Int)? = null, val key: String = "")
+               val fps: Float = 0f, val lift: Int = 0, val glow: Int = 0, val tint: ((Int) -> Int)? = null, val key: String = "",
+               val tints: Array<((Int) -> Int)?> = emptyArray())
 
     /**
      * Ce qui fait un monde à l'écran. [foes] : ses quatre monstres dans l'ordre de [RpgFoe] (équilibré, rapide,
@@ -1291,6 +1305,14 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         private fun shift(h: Float = 0f, s: Float = 1f, v: Float = 1f): (Int) -> Int =
             { color -> PxColor.hsv(color) { it[0] += h; it[1] *= s; it[2] *= v } }
 
+        /**
+         * La cire d'une bougie (ses rouges francs) dans une autre couleur. La flamme a les mêmes rouges : c'est le
+         * dessin `<bougie>_zones` qui la met à part, elle et la mèche ne changent pas ([prop]).
+         */
+        private fun wax(h: Float, s: Float = 1f, v: Float = 1f): (Int) -> Int = PxColor.only(.98f, .08f, .35f, h, s, v)
+        private val WAX_BLUE = wax(.6f); private val WAX_GREEN = wax(.36f, 1f, .95f)
+        private val WAX_VIOLET = wax(.78f); private val WAX_CREAM = wax(.12f, .3f, 1.5f)
+
         /** Tout dans une seule teinte : les ombres et les lumières du dessin restent. */
         private fun paint(h: Float, s: Float = 1f, v: Float = 1f, add: Float = 0f): (Int) -> Int =
             { color -> PxColor.hsv(color) { it[0] = h; it[1] *= s; it[2] = it[2] * v + add } }
@@ -1382,8 +1404,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                     Prop(arrayOf("w2_crystal2", "w2_crystal1"), 1140, intArrayOf(250, 1010), 1f, 4, 40, tint = shift(.58f), key = "blue"),
                     Prop(arrayOf("w2_crystal1"), 1140, intArrayOf(630), 1f, 4, 40, tint = shift(.38f, .9f, .9f), key = "green"),
                     // Des bougies de toutes les couleurs, posées au sol : elles éclairent autour d'elles.
-                    Prop(arrayOf("prop_candle_red", "prop_candle_blue", "prop_candle_green", "prop_candle_violet", "prop_candle_cream"), 880,
-                        intArrayOf(150, 330, 520, 640, 790), 1f, 4, 20, fps = 7f, lift = 10, glow = rgb(255, 170, 60)))),
+                    Prop(arrayOf("prop_candle"), 880, intArrayOf(150, 330, 520, 640, 790), 1f, 4, 20, fps = 7f, lift = 10, glow = rgb(255, 170, 60),
+                        key = "wax", tints = arrayOf(null, WAX_BLUE, WAX_GREEN, WAX_VIOLET, WAX_CREAM)))),
             WorldLook(arrayOf(Cast("bug", fps = 8f), Cast("crow", lift = 32, fps = 5f, tint = shift(.45f, .6f, 1.5f)),
                 Cast("snake", flip = true, tint = shift(-.28f, 1.1f, 1.1f)), Cast("necro", fps = 8f),
                 Cast("mummy", lift = -4, fps = 5f), Cast("beast", tint = paint(.11f, .75f, 1.15f, .05f))),
@@ -1427,8 +1449,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                 Prop(arrayOf("g_tomb0", "g_tomb7", "g_tomb2", "g_tomb1", "g_tomb6", "g_tomb3", "g_tomb4", "g_tomb5"), 640,
                     intArrayOf(30, 52, 104, 160, 186, 240, 300, 326, 392, 414, 480, 546, 600), .8f, 4, 24, lift = 12),
                 Prop(arrayOf("g_head1", "g_head2"), 640, intArrayOf(78, 440), .8f, 4, 24, lift = 12),
-                Prop(arrayOf("g_candle_red", "g_candle_cream", "g_candle_violet"), 640, intArrayOf(126, 270, 520), .8f, 4, 30,
-                    fps = 7f, lift = 12, glow = rgb(255, 170, 60))),
+                Prop(arrayOf("g_candle"), 640, intArrayOf(126, 270, 520), .8f, 4, 30,
+                    fps = 7f, lift = 12, glow = rgb(255, 170, 60), key = "wax", tints = arrayOf(null, WAX_CREAM, WAX_VIOLET))),
             path = intArrayOf(rgb(40, 38, 50), rgb(28, 26, 38), rgb(84, 92, 96)), weather = MIST)
 
         /**

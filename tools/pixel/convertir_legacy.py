@@ -12,7 +12,8 @@
 Thèmes : gothique (Gothicvania), scifi (Warped), rpg (TinyRPG), mignons (Misc).
 Le nom d'un dessin vient de son dossier : « Hell-Hound-Files/Sprites/Run » donne « hell_hound_run ».
 Les planches assemblées (spritesheet, atlas) et les aperçus du pack sont laissés de côté : on prend les images une à une.
-Les dessins retouchés pour l'Aventure (personnages/aventure_heros_et_monstres.txt…) restent faits par tools/rpg.
+Ce qui est déjà dans la bibliothèque, retouché pour l'Aventure par tools/rpg (personnages/aventure_heros_et_monstres.txt,
+monstres_animes.txt, decors/aventure_mondes.txt…), n'est pas rangé une seconde fois : voir DEJA_DIRS et DEJA_FILES.
 """
 import os
 import re
@@ -29,6 +30,57 @@ SKIP_DIR = re.compile(r"spritesheet|spritsheet|preview|mockup|psd|gif|old versio
 SKIP_FILE = re.compile(r"spritesheet|spritsheet|sheet\.png|atlas|preview|sprites\.png| copy|x2\.png|x3\.png|-big\.png|^explosion-5\.png$|aseprite", re.I)
 # Des mots du chemin qui ne disent rien du dessin.
 NOISE = {"sprites", "sprite", "png", "layers", "layer", "layered", "files", "file", "characters", "environments", "web", "pack", "frames"}
+# Déjà dans la bibliothèque, retouchés pour l'Aventure par tools/rpg (convertir_pack, convertir_monstres, convertir_aura,
+# convertir_academie) : on ne les range pas une seconde fois. Des dossiers d'animation, puis des images de décor.
+GC, WP, MC, TB, FX, GE = "Gothicvania/Characters/", "Warped/Characters/", "Misc/Characters/", "TinyRPG/Characters/Battle Sprites/", "Explosions and Magic/", "Gothicvania/Environments/"
+
+
+def under(base, *names):
+    return [base + n for n in names]
+
+
+DEJA_DIRS = {p.lower() for p in
+             under(GC + "Terrible Knight/Sprites/", "Idle", "Run", "SwordSlash", "Hurt")
+             + under(GC + "Bridge Heroine/Heroine base/Sprites/", "idle", "run", "player-attack")
+             + under(MC + "sunny-bunny/Sprites/", "idle", "run", "jump")
+             + under(MC + "sunny-mushroom/sprites/", "walking", "breatth-attack")
+             + under(MC + "sunny-froggy/Sprites/", "walking", "taunting")
+             + under(TB, "Living Pack 1/Frog/Sprites", "Living Pack 1/Mummy/Sprites", "Monster Pack Files/Sprites/Jumping-Demon", "Monster Pack Files/Sprites/Treant")
+             + under(WP + "space-marine-lite/Sprites/", "Idle Gun/sprites", "Run with Gun/sprites", "Shoot/sprites")
+             + under(WP + "Grotto-escape-2-lizzard/sprites/", "walk", "idle", "run", "tongue")
+             + under(WP + "Grotto-escape-2-snake/sprites/", "walk", "idle", "shoot")
+             + under(WP + "alien-walking-enemy/Sprites/", "walk", "Idle")
+             + under(GC + "death/Sprites/", "walk", "No-lamp-walk", "rise")
+             + under(GC + "Dancing Girl Files/sprites/", "hips", "Skip", "snap")
+             + under(GC, "wolf-runing-cycle/Sprites", "crow/Sprites/fly", "flying-bird/Sprites/white", "flying-bird/Sprites/Colored", "flying-eye-demon/Sprites",
+                     "meerman/Sprites", "enemy-ghost/Sprites/no-particles", "Fire-Skull-Files/Sprites/NoFire", "Fire-Skull-Files/Sprites/Fire")
+             + under(GC + "mutant-toad/Sprites/", "idle", "jump", "attack")
+             + under(GC + "Ghost-Files/Sprites/", "Idle", "Chase", "Shriek", "Vanish")
+             + under(GC + "Hell-Hound-Files/Sprites/", "Walk", "Idle", "Run", "Jump")
+             + under(GC + "Hell-Beast-Files/", "Idle/Sprites", "Breath/Sprites", "Burn/Sprites")
+             + under(GC + "WereWolf/Sprites/", "Idle", "run")
+             + under(GC + "Ogre/Sprites/", "Idle", "idle-unarmed", "walk", "Attack", "walk-unarmed")
+             + under(GC + "Nightmare-Files/Sprites/", "Idle", "Run")
+             + under(GC + "Grotto-escape-2-boss-dragon/sprites/", "idle", "breath", "tail")
+             + under(FX + "Grotto-escape-2-FX/sprites/", "slash-horizontal", "slash-upward", "fire-ball", "electro-shock")
+             + under(FX, "Hit/Sprites", "EnemyDeath/Sprites", "Explosions pack/explosion-1-b/Sprites")
+             # Le poignard et son impact sont aussi dans Gothicvania/Misc et Explosions and Magic : une fois suffit.
+             + under(GC + "Terrible Knight/Projectiles", "", "/Hit/Sprites")
+             + ["Gothicvania/Misc/EnemyProjectile/Sprites"]}
+DEJA_FILES = {(p + ".png").lower() for p in
+              under(GE + "country-platform-files/layers/", "country-platform-back", "country-platform-forest", "country-platform-tiles-example", "country-platform-tileset")
+              + under(GE + "forest-road-background/PNG/", "back", "middle", "front")
+              + under(GE + "caverns-files-web/layers/", "background", "back-walls", "tiles")
+              + under(GE + "Rocky Pass Files/PNG/", "near", "Props/crystal-1", "Props/crystal-2")
+              + under(GE + "Mountain Dusk/Version C/layers/", "sky", "clouds", "far-mountains", "canyon", "front")
+              + under(GE + "Mountain Dusk/version B/Layers/", "sky", "far-mountains", "middle-mountains", "far-trees", "near-trees")
+              + under(GE + "lava-background/PNG/", "background", "middle-rocks", "lava-tile")
+              + under(GE + "night-town-background-files/layers/", "night-town-background-town", "night-town-background-far-buildings", "night-town-background-sky",
+                      "night-town-background-clouds", "night-town-background-mountains-lights", "night-town-background-forest")
+              + under(GE, "Day-Platformer/PNG/tileset", "Gothic-Horror-Files/PNG/layers/tiles", "HauntedForest/Layers/back-tileset",
+                      "HauntedForest/Layers/Props/pillars", "HauntedForest/Layers/Props/tree", "HauntedForest/Layers/Props/tree-2")}
+USED = set()
+
 # Au-delà, un fichier de décors est coupé en plusieurs (un jeu ne lit que ceux dont il se sert).
 DECOR_MAX = 1000 * 1024
 
@@ -74,7 +126,12 @@ def collect():
         rel = os.path.relpath(d, ROOT).replace("\\", "/")
         if SKIP_DIR.search(rel):
             continue
-        pngs = sorted((f for f in files if f.lower().endswith(".png") and not f.startswith(".") and not SKIP_FILE.search(f)), key=pxpack.nat)
+        if rel.lower() in DEJA_DIRS:
+            USED.add(rel.lower())
+            continue
+        USED.update((rel + "/" + f).lower() for f in files if (rel + "/" + f).lower() in DEJA_FILES)
+        pngs = sorted((f for f in files if f.lower().endswith(".png") and not f.startswith(".") and not SKIP_FILE.search(f)
+                       and (rel + "/" + f).lower() not in DEJA_FILES), key=pxpack.nat)
         if not pngs:
             continue
         seg = rel.split("/")
@@ -137,3 +194,5 @@ if __name__ == "__main__":
             total += len(chunk)
             print("%s.txt : %d dessins, %d images, %d Ko" % (rel, len(chunk), sum(it[2] for it in chunk), ko))
     print("%d dessins en tout" % total)
+    for p in sorted((DEJA_DIRS | DEJA_FILES) - USED):
+        print("   introuvable dans le pack (liste DEJA à corriger) :", p)

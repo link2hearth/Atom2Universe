@@ -67,10 +67,33 @@ def write(rel, comment, parts):
     return len(text) // 1024
 
 
+def zones(text, zone_of):
+    """Le dessin `<nom>_zones` d'un dessin déjà écrit ([text], rendu par encode) : même taille, même ancrage, et pour
+    chaque pixel plein la couleur `00000N` de sa zone. zone_of(image, x, y) rend N (0 : aucune zone). Le jeu repeint
+    alors zone par zone (PxPack.zoned) : la cire d'une bougie sans sa flamme."""
+    head = text.split("\n", 1)[0].split()
+    (name, frames), = parse(text)
+    out = []
+    for f in frames:
+        z = Image.new("RGBA", f.size)
+        for y in range(f.height):
+            for x in range(f.width):
+                n = zone_of(f, x, y) if f.getpixel((x, y))[3] else 0
+                if n:
+                    z.putpixel((x, y), (0, 0, n, 255))
+        out.append(z)
+    body = encode(name + "_zones", out, int(head[4]), int(head[5]))
+    return "\n".join(["@%s_zones %s" % (name, " ".join(head[1:]))] + body.split("\n")[1:])
+
+
 def read(path):
     """Relit un fichier au format PxPack : une liste de (nom, images)."""
+    return parse(open(path, encoding="utf-8").read())
+
+
+def parse(text):
     out = []
-    lines = open(path, encoding="utf-8").read().split("\n")
+    lines = text.split("\n")
     i = 0
     while i < len(lines):
         if not lines[i].startswith("@"):

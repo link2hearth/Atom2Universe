@@ -20,7 +20,9 @@ BASIC = sys.argv[2]
 LEGACY = sys.argv[3] if len(sys.argv) > 3 else None
 sys.argv = [sys.argv[0], ACAD]  # convertir_pack lit argv[1] au chargement ; il n'en fait rien ici
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from convertir_pack import encode, recolor, strip, OUT  # noqa: E402
+from convertir_pack import encode, strip, OUT
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "pixel"))
+import pxpack  # noqa: E402  # noqa: E402
 
 # Combien de fois plus fins que la bande sont les zombies (voir fine).
 FINE = 2
@@ -38,7 +40,6 @@ PROPS = [
     ("prop_fire", "torch candle camp fire/camp fire.png", 26),
 ]
 # La bougie, dans cinq cires (rouge d'origine, bleue, verte, violette, crème) : seule la cire change, pas la flamme.
-CANDLES = [("red", None), ("blue", (.6, 1, 1)), ("green", (.36, 1, .95)), ("violet", (.78, 1, 1)), ("cream", (.12, .3, 1.5))]
 
 
 def occupied(alpha):
@@ -267,16 +268,21 @@ def houses():
     return out
 
 
-def candles(prefix="prop_candle_", target=30):
+def candles(name="prop_candle", target=30):
+    """La bougie, rouge comme dans le pack, et ses zones : ses autres couleurs sont faites par le jeu, qui ne repeint
+    que la zone 1, la cire (RpgArt.wax, PxPack.zoned). La flamme et la mèche n'ont pas de zone : elles ne changent pas."""
     frames, _ = cells_of(os.path.join(ACAD, "torch candle camp fire/Candle.png"))
-    out = []
-    for tint, how in CANDLES:
-        fr = frames
-        if how:
-            hue, sat, val = how
-            fr = [recolor(f, lambda h, s, v: (hue, s * sat, min(1, v * val)) if s > .35 and (h < .06 or h > .9) else (h, s, v)) for f in frames]
-        out.append(sprite(prefix + tint, None, target, frames=fr))
-    return out
+    text = sprite(name, None, target, frames=frames)
+    return [text, pxpack.zones(text, wax_zone)]
+
+
+def wax_zone(im, x, y):
+    """1 pour la cire. La flamme est tout ce qui dépasse en haut : les lignes étroites (quatre pixels au plus) avant
+    la première ligne large, celle du haut de la cire."""
+    for row in range(y + 1):
+        if sum(1 for i in range(im.width) if im.getpixel((i, row))[3]) > 4:
+            return 1
+    return 0
 
 
 def legacy_props():
@@ -413,8 +419,9 @@ if __name__ == "__main__":
     for name, rel, target, *grid in FOES + PROPS:
         parts.append(sprite(name, os.path.join(ACAD, rel), target, *grid))
     parts += candles()
-    parts += candles("g_candle_", 15)  # les mêmes, petites, entre les tombes du cimetière
-    for name, im, target in houses() + legacy_props():
+    parts += candles("g_candle", 15)  # la même, petite, entre les tombes du cimetière
+    # houses() n'est plus écrit : le hameau de la Prairie vient de dessiner_village.py.
+    for name, im, target in legacy_props():
         parts.append(solid(name, im, target))
     strips, props = graveyard()
     parts += strips

@@ -64,6 +64,19 @@ object PxColor {
         return (color and (0xFF shl 24)) or ((rr * 255f).toInt() shl 16) or ((gg * 255f).toInt() shl 8) or (bb * 255f).toInt()
     }
 
+    /**
+     * Une repeinte qui ne touche qu'une matière du dessin : les couleurs franches (saturation au-dessus de [minSat])
+     * dont la teinte est à moins de [width] de [from]. Elles prennent la teinte [to], leur saturation est multipliée
+     * par [s] et leur valeur par [v] ; tout le reste du dessin garde ses couleurs. À donner à [PxPack.anim] : un seul
+     * dessin sert alors pour toutes ses couleurs (la cire d'une bougie change, pas sa flamme).
+     */
+    fun only(from: Float, width: Float, minSat: Float, to: Float, s: Float = 1f, v: Float = 1f): (Int) -> Int = { color ->
+        hsv(color) {
+            val d = Math.abs(it[0] - from).let { gap -> if (gap > .5f) 1f - gap else gap }
+            if (it[1] > minSat && d < width) { it[0] = to; it[1] *= s; it[2] = (it[2] * v).coerceAtMost(1f) }
+        }
+    }
+
     private val palette = IntArray(32) { PxPal.of("0123456789abcdefghijklmnopqrstuv"[it]) }
 
     /** La couleur la plus proche parmi les 32 de [PxPal] : le rendu « vieille console » des autres jeux. */
@@ -122,6 +135,23 @@ class PxPack(private val source: String) {
 
     /** Le dessin [name] dans les couleurs du fichier, sans [filter] : pour y reconnaître une partie à sa couleur. */
     fun raw(name: String): PxAnim = cache.getOrPut("$name|raw") { decode(name, null, filtered = false) }
+
+    /**
+     * Le dessin [name] repeint zone par zone, quand la couleur seule ne dit pas ce qu'est un pixel (la flamme d'une
+     * bougie a les mêmes rouges que sa cire). Le dessin `<name>_zones`, de même taille, donne à chaque pixel sa zone :
+     * la couleur `00000N` pour la zone N, rien pour la zone 0. [paint] reçoit la zone et la couleur du fichier, et rend
+     * la couleur à montrer ; [key] nomme cette variante, pour ne la fabriquer qu'une fois.
+     */
+    fun zoned(name: String, key: String, paint: (zone: Int, color: Int) -> Int): PxAnim = cache.getOrPut("$name|zoned|$key") {
+        val raw = decode(name, null, filtered = false); val zones = decode(name + "_zones", null, filtered = false)
+        val f = filter
+        PxAnim(Array(raw.frames.size) { i ->
+            val from = raw.frames[i].px; val zone = zones.frames[i].px
+            PxSprite(raw.w, raw.h, IntArray(from.size) { p ->
+                if (from[p] == 0) 0 else paint(zone[p] and 0xFFFFFF, from[p]).let { c -> if (f == null) c else f(c) }
+            })
+        }, raw.ax, raw.ay, raw.restW, raw.restH, raw.base)
+    }
 
     /** La fin de la ligne qui commence en [from]. */
     private fun lineEnd(from: Int): Int = source.indexOf('\n', from).let { if (it < 0) source.length else it }

@@ -39,6 +39,9 @@ FAMILIES = [
 ]
 # Les mots en anglais : pas dans la bibliothèque.
 SKIP = re.compile(r"_text_|symbol_place_")
+# Déjà dans effets/auras.txt (tools/rpg/convertir_aura.py), ramenés à des couleurs repères que le jeu remplace :
+# aura_fire_a, aura_fire_b, aura_sparkle, aura_bolt. On ne les range pas une seconde fois.
+DEJA = {"fire_looping_003A", "fire_looping_004A", "status_sparkling_001", "lightning_aura_002"}
 
 
 def nat(s):
@@ -114,7 +117,7 @@ if __name__ == "__main__":
         parts, drawings = [], []
         root = os.path.join(GIGA, "PNG", folder)
         for effect in sorted(os.listdir(root), key=nat):
-            if SKIP.search(effect):
+            if SKIP.search(effect) or effect in DEJA:
                 continue
             small = [v for v in os.listdir(os.path.join(root, effect)) if "_small_" in v]
             if len(small) != 1:
