@@ -478,8 +478,10 @@ class RpgState {
     var pushing: Boolean get() = pushings[world]; set(v) { pushings[world] = v }
     var farmWaves: Int get() = farms[world]; set(v) { farms[world] = v }
     /**
-     * L'étage en cours est un étage de zombies : un cimetière, neuf zombies puis leur chef, un meilleur butin. Il se
-     * tire au sort à chaque nouvel étage ([RpgRules.ZOMBIE_CHANCE]) et se dissipe à la première défaite.
+     * L'étage en cours commence par un étage bonus de zombies : un cimetière, neuf zombies puis leur chef, un meilleur
+     * butin. Il se tire au sort à chaque nouvel étage et à chaque tour fait sur l'étage après une défaite
+     * ([RpgRules.ZOMBIE_CHANCE]), ne compte pas (son chef battu, le même étage se joue pour de bon) et se dissipe à la
+     * première défaite.
      */
     val zombies = BooleanArray(RpgWorld.ALL.size)
     var zombie: Boolean get() = zombies[world]; set(v) { zombies[world] = v }

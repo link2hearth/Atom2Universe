@@ -10,9 +10,18 @@ import kotlin.math.sqrt
 object RpgRules {
     /** Vagues par étage ; la dernière est le boss. */
     const val WAVES = 10
-    /** Chance qu'un nouvel étage soit un étage de zombies ; ses monstres lâchent [ZOMBIE_DROP] fois plus souvent une pièce, son chef une de plus. */
-    const val ZOMBIE_CHANCE = 0.05
+    /**
+     * Chance qu'un nouvel étage commence par un étage bonus de zombies, qui ne compte pas : son chef battu, le héros
+     * joue l'étage pour de bon, sans que le compteur monte. Même chance pour le tour fait sur l'étage après une défaite :
+     * bloqué devant un boss, le héros en trouve encore. Ses monstres lâchent [ZOMBIE_DROP] fois plus souvent une
+     * pièce, son chef une de plus ; il a [ZOMBIE_BOSS_HP] fois la vie du boss de l'étage. Ses pièces ne sont jamais
+     * Mythiques par le tirage habituel ([chiefRarity]) : à la place, une sur [ZOMBIE_MYTHIC] chefs en laisse une, là où
+     * la Mythique est ouverte ([maxRarity]).
+     */
+    const val ZOMBIE_CHANCE = 0.10
     const val ZOMBIE_DROP = 2.0
+    const val ZOMBIE_BOSS_HP = 0.95
+    const val ZOMBIE_MYTHIC = 0.01
     const val MODELS = 5
     /** Les zombies ordinaires sont de [ZOMBIE_KINDS] sortes, qui tournent d'une vague et d'un étage à l'autre ; leur chef est à part. */
     const val ZOMBIE_KINDS = 13
@@ -697,9 +706,8 @@ object RpgRules {
 
     fun dropChance(find: Double): Double = min(0.6, DROP_CHANCE * (1.0 + find))
 
-    fun rollRarity(s: RpgState, floor: Int, boss: Boolean, find: Double): RpgRarity {
+    fun rollRarity(s: RpgState, floor: Int, boss: Boolean, find: Double, top: Int = maxRarity(floor)): RpgRarity {
         val weights = if (boss) BOSS_WEIGHT else RARITY_WEIGHT
-        val top = maxRarity(floor)
         var total = 0.0
         for (i in 0..top) total += weights[i] * if (i > 0) 1.0 + find else 1.0
         var pick = s.random() * total
@@ -709,6 +717,14 @@ object RpgRules {
         }
         return RpgRarity.COMMON
     }
+
+    /** La rareté d'une pièce du chef des zombies : celle d'un boss, sans la Mythique, qui a son propre tirage ([ZOMBIE_MYTHIC]). */
+    fun chiefRarity(s: RpgState, depth: Int, find: Double): RpgRarity =
+        rollRarity(s, depth, true, find, min(maxRarity(depth), RpgRarity.LEGENDARY.ordinal))
+
+    /** Vrai si le chef des zombies battu à la profondeur [depth] laisse une Mythique : une fois sur cent, là où elle est ouverte. */
+    fun chiefMythic(s: RpgState, depth: Int): Boolean =
+        maxRarity(depth) >= RpgRarity.MYTHIC.ordinal && s.random() < ZOMBIE_MYTHIC
 
     fun rollItem(s: RpgState, floor: Int, boss: Boolean, find: Double,
                  slot: RpgSlot = RpgSlot.ALL[s.randomInt(RpgSlot.ALL.size)],

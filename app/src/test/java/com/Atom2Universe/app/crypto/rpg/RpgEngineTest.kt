@@ -732,6 +732,68 @@ class RpgEngineTest {
     }
 
     @Test
+    fun `l'etage de zombies est un bonus, son chef a 0,95 fois la vie d'un boss et ne fait pas monter l'etage`() {
+        val state = RpgState()
+        val engine = RpgEngine(state)
+        arm(engine, 40)
+        state.floor = 5; state.maxFloor = 5; state.wave = RpgRules.WAVES; state.zombie = true
+        engine.refresh()
+        var guard = 0
+        while (engine.phase != RpgEngine.Phase.FIGHT && guard++ < 2000) { engine.step(.05f); engine.events.clear() }
+        assertTrue(engine.foe.boss)
+        assertEquals(RpgRules.foeHp(5, RpgRules.WAVES, engine.foe) * RpgRules.ZOMBIE_BOSS_HP, engine.foeMaxHp, 1e-9)
+        assertEquals(RpgEngine.Phase.WIN, fightOut(engine))
+        // Les héros reprennent la route : le même étage, pour de bon cette fois.
+        while (engine.phase == RpgEngine.Phase.WIN && guard++ < 4000) { engine.step(.05f); engine.events.clear() }
+        assertEquals(5, state.floor)
+        assertEquals(5, state.maxFloor)
+        assertEquals(1, state.wave)
+        assertTrue(!state.zombie)
+        // Ses pièces ne sont jamais Mythiques par le tirage habituel, même là où la Mythique est ouverte ; son tirage à lui, une fois sur cent.
+        val deep = RpgState()
+        assertTrue((1..5000).none { RpgRules.chiefRarity(deep, 300, 2.0) == RpgRarity.MYTHIC })
+        assertTrue((1..2000).none { RpgRules.chiefMythic(deep, RpgWorld.GATE) })
+        val hits = (1..20000).count { RpgRules.chiefMythic(deep, 300) }
+        assertTrue("environ 1 %, ici $hits sur 20000", hits in 120..290)
+    }
+
+    @Test
+    fun `bloque devant un boss, le tour fait sur l'etage est parfois un etage de zombies avec son chef au bout`() {
+        // Un héros nu au 30e étage : le boss le bat à chaque fois, il reste à l'étage et refait un tour.
+        var graveyards = 0
+        for (i in 1..300) {
+            val state = RpgState()
+            state.rng = 0x2545F4914F6CDD1DL * i
+            state.floor = 30; state.maxFloor = 30; state.wave = RpgRules.WAVES
+            val engine = RpgEngine(state)
+            assertEquals(RpgEngine.Phase.DOWN, fightOut(engine))
+            var guard = 0
+            while (engine.phase == RpgEngine.Phase.DOWN && guard++ < 2000) { engine.step(.05f); engine.events.clear() }
+            assertEquals(30, state.floor)
+            assertEquals(1, state.wave)
+            if (state.zombie) graveyards++
+        }
+        assertTrue("environ 10 %, ici $graveyards sur 300", graveyards in 15..50)
+        // Le tour de zombies : neuf zombies, puis leur chef à la place du boss ; battu, l'étage se rejoue pour de bon.
+        val state = RpgState()
+        val engine = RpgEngine(state)
+        arm(engine, 40)
+        state.floor = 5; state.maxFloor = 5; state.wave = 1; state.pushing = false; state.zombie = true
+        engine.refresh()
+        for (wave in 1 until RpgRules.WAVES) {
+            assertEquals(RpgEngine.Phase.WIN, fightOut(engine))
+            assertTrue(!engine.foe.boss)
+        }
+        assertEquals(RpgEngine.Phase.WIN, fightOut(engine))
+        assertTrue(engine.foe.boss)
+        var guard = 0
+        while (engine.phase == RpgEngine.Phase.WIN && guard++ < 4000) { engine.step(.05f); engine.events.clear() }
+        assertEquals(5, state.floor)
+        assertEquals(1, state.wave)
+        assertTrue(!state.zombie)
+    }
+
+    @Test
     fun `un monstre a aura est plus costaud, laisse son butin, et ne coute rien quand on tombe devant lui`() {
         // Chaque couleur laisse la ressource de sa flamme.
         for (kind in 1..3) {
@@ -918,7 +980,8 @@ class RpgEngineTest {
         var last = engine.phase
         var guard = 0
         while (s.bossTurn < 3 && guard++ < 200_000) {
-            if (engine.phase == RpgEngine.Phase.WALK) { s.floor = 150; s.wave = RpgRules.WAVES; s.pushing = true }
+            // Le tour après une défaite peut être un étage de zombies : ici, seuls les boss du monde comptent.
+            if (engine.phase == RpgEngine.Phase.WALK) { s.floor = 150; s.wave = RpgRules.WAVES; s.pushing = true; s.zombie = false }
             engine.step(.05f); engine.events.clear()
             if (last != RpgEngine.Phase.FIGHT && engine.phase == RpgEngine.Phase.FIGHT) { assertTrue(engine.foe.boss); seen += s.secondBoss() }
             last = engine.phase

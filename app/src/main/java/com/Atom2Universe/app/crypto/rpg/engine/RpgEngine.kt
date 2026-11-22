@@ -297,7 +297,8 @@ class RpgEngine(val state: RpgState) {
         if (foe.boss) aura = 0
         beast = RpgRules.beast(s.world, s.floor, s.wave, s.zombie, s.bossTurn)
         // Plus costaud sous une aura ; plus fragile quand le bestiaire le connaît bien (cela vaut pour tous les coups).
-        foeMaxHp = RpgRules.foeHp(s.depth(), s.wave, foe) * (if (aura != 0) RpgRules.AURA_HP else 1.0) / hunted(beast)
+        foeMaxHp = RpgRules.foeHp(s.depth(), s.wave, foe) * (if (aura != 0) RpgRules.AURA_HP else 1.0) *
+            (if (foe.boss && s.zombie) RpgRules.ZOMBIE_BOSS_HP else 1.0) / hunted(beast)
         foeHp = foeMaxHp
         foeAttack = RpgRules.foeAttack(s.depth(), s.wave, foe)
         foeElement = RpgRules.foeElement(s.world, s.floor, s.wave, s.zombie, s.bossTurn)
@@ -513,12 +514,20 @@ class RpgEngine(val state: RpgState) {
         addPetXp(s.world, if (foe.boss) RpgRules.PET_BOSS_KILLS else 1.0)
         // Les premières pièces sont offertes, une pour chacun : les deux héros s'habillent dès la première minute.
         val gift = when (s.kills) { 1L, 2L -> RpgSlot.WEAPON; 3L, 4L -> RpgSlot.ARMOR; 6L, 7L -> RpgSlot.HELMET; 10L, 11L -> RpgSlot.BOOTS; else -> null }
+        // Les pièces du chef des zombies ne sont jamais Mythiques par le tirage habituel : il a le sien, plus bas.
+        val chief = foe.boss && s.zombie
+        fun bossPiece(): RpgItem = if (chief) RpgRules.rollItem(s, s.depth(), true, stats.find, rarity = RpgRules.chiefRarity(s, s.depth(), stats.find), catalog = catalog)
+            else RpgRules.rollItem(s, s.depth(), true, stats.find, catalog = catalog)
         if (gift != null) receive(RpgRules.rollItem(s, s.depth(), false, 0.0, gift, RpgRarity.COMMON, catalog = catalog))
-        else if (foe.boss || s.random() < RpgRules.dropChance(stats.find) * (if (s.zombie) RpgRules.ZOMBIE_DROP else 1.0))
-            receive(RpgRules.rollItem(s, s.depth(), foe.boss, stats.find, catalog = catalog))
-        if (foe.boss) for (i in 0 until share(stats.power(RpgPower.GREED))) receive(RpgRules.rollItem(s, s.depth(), true, stats.find, catalog = catalog))
-        // Le chef des zombies laisse une pièce de plus, et toujours une pierre runique ; un autre boss, parfois.
-        if (foe.boss && s.zombie) { receive(RpgRules.rollItem(s, s.depth(), true, stats.find, catalog = catalog)); gainRune(rich = true) }
+        else if (foe.boss) receive(bossPiece())
+        else if (s.random() < RpgRules.dropChance(stats.find) * (if (s.zombie) RpgRules.ZOMBIE_DROP else 1.0))
+            receive(RpgRules.rollItem(s, s.depth(), false, stats.find, catalog = catalog))
+        if (foe.boss) for (i in 0 until share(stats.power(RpgPower.GREED))) receive(bossPiece())
+        // Le chef des zombies laisse une pièce de plus (Mythique une fois sur cent), et toujours une pierre runique ; un autre boss, parfois.
+        if (chief) {
+            receive(if (RpgRules.chiefMythic(s, s.depth())) RpgRules.rollItem(s, s.depth(), true, stats.find, rarity = RpgRarity.MYTHIC, catalog = catalog) else bossPiece())
+            gainRune(rich = true)
+        }
         else if (foe.boss && s.random() < RpgRules.RUNE_BOSS) gainRune(rich = false)
         if (foe.boss && s.pets[s.world] == 0 && (s.floor >= RpgRules.PET_FLOOR || s.random() < RpgRules.PET_CHANCE)) findPet(s.world)
         rollSkin(foe.boss)
@@ -564,10 +573,16 @@ class RpgEngine(val state: RpgState) {
 
     private fun advance() {
         val s = state
+        if (foe.boss && s.zombie) {
+            // L'étage de zombies était un bonus : son chef battu, le héros joue l'étage pour de bon, au même numéro.
+            s.zombie = false; s.wave = 1
+            refresh()
+            return
+        }
         if (foe.boss) {
             bossDone()
             s.floor++; s.wave = 1
-            // Le nouvel étage est parfois un étage de zombies.
+            // Le nouvel étage commence parfois par un étage bonus de zombies.
             val before = s.zombie
             s.zombie = s.random() < RpgRules.ZOMBIE_CHANCE
             // Un cimetière change l'élément des monstres : la note de l'équipe est à refaire.
@@ -585,7 +600,11 @@ class RpgEngine(val state: RpgState) {
         if (s.wave >= RpgRules.WAVES && !s.pushing) s.wave = 1
     }
 
-    /** Aucune punition : battu par un boss, le héros reste à l'étage ; par un monstre ordinaire, il redescend d'un étage. */
+    /**
+     * Aucune punition : battu par un boss, le héros reste à l'étage ; par un monstre ordinaire, il redescend d'un étage.
+     * Le tour qu'il fait alors sur l'étage avant de retenter le boss est parfois un étage bonus de zombies : bloqué
+     * devant un boss, il en trouve encore, et c'est là qu'il farme les Mythiques.
+     */
     private fun revive() {
         val s = state
         carry = 0.0; harvest = false
@@ -595,8 +614,10 @@ class RpgEngine(val state: RpgState) {
         if (foe.boss) bossDone()
         if (!foe.boss && s.floor > 1) s.floor--
         val graveyard = s.zombie
-        s.pushing = false; s.farmWaves = 0; s.wave = 1; s.zombie = false
-        if (graveyard) refresh()
+        s.pushing = false; s.farmWaves = 0; s.wave = 1
+        // Ses neuf zombies prennent la place des neuf vagues du tour, leur chef celle du boss.
+        s.zombie = s.random() < RpgRules.ZOMBIE_CHANCE
+        if (graveyard || s.zombie) refresh()
         heroHp = stats.hp
         enter(Phase.WALK)
     }
