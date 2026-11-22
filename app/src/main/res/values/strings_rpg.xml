@@ -127,8 +127,8 @@
     </string-array>
     <string name="rpg_elem_edge">Element damage</string>
     <string name="rpg_elem_guard">Element guard</string>
-    <string name="rpg_signed_up" translatable="false">+%1$s%%</string>
-    <string name="rpg_signed_down" translatable="false">−%1$s%%</string>
+    <string name="rpg_signed_up">+%1$s%%</string>
+    <string name="rpg_signed_down">−%1$s%%</string>
     <string-array name="rpg_sorts">
         <item>By rarity</item><item>By slot</item><item>By level</item>
     </string-array>
@@ -151,7 +151,7 @@
     <string name="rpg_beasts_title">Bestiary</string>
     <string name="rpg_beasts_monsters">Monsters</string>
     <string name="rpg_beasts_items">Items</string>
-    <string name="rpg_plus_percent">+%1$d %%</string>
+    <string name="rpg_plus_percent">+%1$d%%</string>
     <string name="rpg_bosses">Bosses</string>
     <string name="rpg_damage">Damage</string>
     <string name="rpg_graveyard">Graveyard</string>

@@ -126,6 +126,8 @@
     </string-array>
     <string name="rpg_elem_edge">Dégâts d\'élément</string>
     <string name="rpg_elem_guard">Garde d\'élément</string>
+    <string name="rpg_signed_up">+%1$s %%</string>
+    <string name="rpg_signed_down">−%1$s %%</string>
     <string-array name="rpg_sorts">
         <item>Par rareté</item><item>Par emplacement</item><item>Par niveau</item>
     </string-array>

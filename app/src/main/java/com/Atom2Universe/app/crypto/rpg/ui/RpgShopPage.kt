@@ -11,7 +11,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.crypto.rpg.engine.RpgChest
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
@@ -55,7 +54,7 @@ internal class RpgChestView(context: Context, val scene: RpgChestScene, private 
         val k = zoom(width)
         val gw = (width + k - 1) / k
         if (gw <= 0) return
-        val s = screen?.takeIf { it.w == gw } ?: PxScreen(gw, RpgChestScene.HEIGHT).also {
+        val s = screen?.takeIf { it.w == gw } ?: PxScreen(gw, RpgChestScene.HEIGHT, RpgChestScene.HEIGHT).also {
             screen = it; bitmap = Bitmap.createBitmap(gw, RpgChestScene.HEIGHT, Bitmap.Config.ARGB_8888)
         }
         val b = bitmap ?: return
@@ -121,7 +120,6 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
     private val scene = RpgChestView(activity, RpgChestScene(art)) { hidden = false; result() }
     private val found = ui.row().apply { minimumHeight = px(30f) }
     private val cost = ui.row()
-    private var costLabel: TextView? = null
     private val openButton = ui.button(activity.getString(R.string.rpg_shop_open), main = true) { open() }
     private val list = ui.column()
     override val view = ScrollView(activity).apply { addView(list); isVerticalScrollBarEnabled = false }
@@ -160,8 +158,6 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
             else -> scene.scene.show(art.sprite("food", 2), got.rarity)
         }
         scene.arm()
-        // Tout de suite sur le disque : un coffre payé ne doit pas pouvoir se rouvrir.
-        RpgGame.save(activity)
         result(); price()
         onChanged()
     }
@@ -190,7 +186,7 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
     private fun price() {
         val enough = engine.canOpenChest(target)
         cost.removeAllViews()
-        costLabel = ui.price(cost, art.sprite("coin"), ui.format.short(engine.chestPrice(target)), enough)
+        ui.price(cost, art.sprite("coin"), ui.format.short(engine.chestPrice(target)), enough)
         openButton.alpha = if (enough) 1f else .4f
     }
 

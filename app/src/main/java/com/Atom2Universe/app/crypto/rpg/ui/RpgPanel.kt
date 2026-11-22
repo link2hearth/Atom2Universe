@@ -124,6 +124,8 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
             override fun run() {
                 if (!dialog.isShowing) return
                 pages[current]?.tick()
+                // Un palier de succès atteint pendant que la fenêtre est ouverte : sa pastille s'allume.
+                markFeats()
                 root.postDelayed(this, 500L)
             }
         }
@@ -132,8 +134,11 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
 
     private fun markFeats() { featDot.visibility = if (RpgFeat.ALL.any { engine.canClaim(it) }) View.VISIBLE else View.GONE }
 
-    /** Une page a changé la partie : la pastille des succès suit, et la bande est prévenue. */
-    private val changed: () -> Unit = { markFeats(); onChanged() }
+    /**
+     * Une page a changé la partie : la pastille des succès suit, la bande est prévenue, et c'est tout de suite sur le
+     * disque (une forge réussie ne se perd pas, une forge ratée, un coffre ou un palier payés ne se reprennent pas).
+     */
+    private val changed: () -> Unit = { markFeats(); RpgGame.save(activity); onChanged() }
 
     private fun open(tab: Int) {
         current = tab

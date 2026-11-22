@@ -15,12 +15,13 @@ class PxSprite(val w: Int, val h: Int, val px: IntArray)
  * L'écran d'un jeu en pixel art : un tableau de pixels de basse définition. Tout y est dessiné point par
  * point, puis l'image entière est agrandie d'un facteur entier vers l'écran réel.
  */
-class PxScreen(val w: Int, h: Int) {
+class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
     var h: Int = h
         private set
-    val buf = IntArray(w * MAX_H)
+    /** De quoi tenir [maxH] lignes : un écran qui ne change jamais de hauteur ne réserve que la sienne. */
+    val buf = IntArray(w * maxH)
 
-    fun resize(height: Int) { h = height.coerceIn(1, MAX_H) }
+    fun resize(height: Int) { h = height.coerceIn(1, maxH) }
 
     fun clear(color: Int) = java.util.Arrays.fill(buf, 0, w * h, color)
 

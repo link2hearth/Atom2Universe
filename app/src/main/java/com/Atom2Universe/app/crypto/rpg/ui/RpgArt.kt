@@ -150,9 +150,6 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     }
     private val tintedEach = java.util.IdentityHashMap<Prop, Array<PxAnim?>>()
 
-    /** Une bande de décor. */
-    fun layer(name: String): PxAnim = pack.anim(name)
-
     /** Une bande du décor [look] : dans son fichier à lui si c'est un décor à débloquer. */
     fun layer(look: WorldLook, name: String): PxAnim = look.skin?.let { skinPack(it)?.anim(name) } ?: pack.anim(name)
 
@@ -256,14 +253,26 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
      * passent devant lui, dans un carré un peu plus grand qu'un monstre de [w] × [h] pixels ; le point des pieds de
      * l'effet est le milieu de son bas. Le monstre, lui, garde ses couleurs.
      */
-    fun auraSparkle(kind: Int, w: Int, h: Int): PxAnim = auras.getOrPut((kind shl 22) or (w shl 11) or h) {
-        val src = pack.anim(AURA_SHAPES[AURA_SPARKLE], "aura$kind") { c -> AURA_MARKS.indexOf(c).let { if (it < 0) c else AURA[kind * 3 + it] } }
-        val side = maxOf(w, h) * 5 / 4 + 8
-        PxAnim(Array(src.frames.size) { i ->
-            val f = src.frames[i]
-            PxSprite(side, side, IntArray(side * side) { f.px[(it / side) * f.h / side * f.w + (it % side) * f.w / side] })
-        }, side / 2, side, side, side)
+    fun auraSparkle(kind: Int, w: Int, h: Int): PxAnim {
+        val key = (kind shl 22) or (w shl 11) or h
+        // Redemandées à chaque image : la dernière se rend sans rien fabriquer.
+        if (key == sparkleKey) sparkleLast?.let { return it }
+        return sparkles.getOrPut(key) {
+            val src = pack.anim(AURA_SHAPES[AURA_SPARKLE], "aura$kind") { c -> AURA_MARKS.indexOf(c).let { if (it < 0) c else AURA[kind * 3 + it] } }
+            val side = maxOf(w, h) * 5 / 4 + 8
+            PxAnim(Array(src.frames.size) { i ->
+                val f = src.frames[i]
+                PxSprite(side, side, IntArray(side * side) { f.px[(it / side) * f.h / side * f.w + (it % side) * f.w / side] })
+            }, side / 2, side, side, side)
+        }.also { sparkleKey = key; sparkleLast = it }
     }
+
+    /** Les étincelles déjà faites, par aura et taille de monstre : un seul monstre se bat à la fois, quelques-unes suffisent. */
+    private val sparkles = object : LinkedHashMap<Int, PxAnim>(8, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, PxAnim>?): Boolean = size > 4
+    }
+    private var sparkleKey = -1
+    private var sparkleLast: PxAnim? = null
 
     /**
      * L'effet [shape] (rang dans [AURA_SHAPES]) aux couleurs de la rareté [rarity], pour un objet de [w] × [h] pixels :
@@ -313,7 +322,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     /** Une place de monde ([foe]) dans le style actuel. Les deux derniers ordinaires (places 6 et 7) n'y ont pas de
      *  dessin à eux : ce sont les deux premiers, plus sombres. */
     private fun castAt(world: Int, slot: Int): Cast = WORLDS[world].foes.getOrNull(slot) ?: WORLDS[world].foes[slot - 6].let { c ->
-        Cast(c.name, c.flip, c.lift, c.fps, { color -> PxColor.hsv(c.tint?.invoke(color) ?: color) { it[1] = minOf(1f, it[1] * 1.1f); it[2] *= .68f } })
+        // La copie sombre garde la retouche de son modèle (l'aile ombrée de l'oiseau de la Prairie).
+        Cast(c.name, c.flip, c.lift, c.fps, { color -> PxColor.hsv(c.tint?.invoke(color) ?: color) { it[1] = minOf(1f, it[1] * 1.1f); it[2] *= .68f } }, c.touch)
     }
 
     /**
@@ -334,9 +344,11 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
      * l'a. Ses couleurs changent tous les dix étages ([tier]) quand le pack lui en donne ([RpgFoeTables.COLORS]). Il
      * regarde déjà à gauche. Décodé sans passer par le cache de la planche : seul [ghFoes] le garde.
      */
-    private fun ghFoe(world: Int, slot: Int, tier: Int, c: GhCast, gh: PxPack, pick: Int): FoeLook {
+    private fun ghFoe(world: Int, slot: Int, drawn: Int, c: GhCast, gh: PxPack, pick: Int): FoeLook {
         val name = c.keyAt(pick)
         val alt = if (name == c.key) 0 else c.alts.indexOf(name) + 1
+        // Le palier ramené à ceux que le dessin a vraiment : un boss d'une seule palette garde une seule entrée.
+        val tier = RpgFoeTables.COLORS[name]?.let { drawn % it.size } ?: 0
         val key = ((world * 8 + slot) * 16 + tier) * 8 + alt
         return ghFoes[key] ?: run {
             val recolor = ghColors(name, tier)
@@ -402,10 +414,12 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
                 else -> ghFoe(world, slot, tier, c, p, pick)
             }
         }
+        val key = (world * 8 + slot) * 16 + tier
+        // Le cache d'abord : ce monstre est redemandé deux fois par image.
+        foes[key]?.let { return it }
         val c = castAt(world, slot)
         if (c.name == WARRIOR) return warrior(dress)
-        val key = (world * 8 + slot) * 16 + tier
-        return foes[key] ?: run {
+        return run {
             val t = TIERS[tier]
             val base = c.tint
             val recolor: ((Int) -> Int)? = when {
@@ -1705,8 +1719,11 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
             NewPet("krampus", run = true, idleFps = 10f, runFps = 10f, fine = 2),
             NewPet("vampire", run = true, idleFps = 8f, runFps = 10f))
         private const val OPAQUE = 0xFF shl 24
-        /** Combien d'ennemis décodés [ghFoes] garde (le combat en cours, le suivant, quelques retours). */
-        private const val GH_KEPT = 6
+        /**
+         * Combien d'ennemis décodés [ghFoes] garde : un étage en fait passer sept (six ordinaires et son boss), il faut
+         * les tenir tous pour que le boss ne soit pas redécodé à chaque combat.
+         */
+        private const val GH_KEPT = 8
 
         /**
          * Un ennemi du style « Nouveaux dessins » : ses dessins `ge_<key>_<animation>` ; [WARRIOR] : la guerrière

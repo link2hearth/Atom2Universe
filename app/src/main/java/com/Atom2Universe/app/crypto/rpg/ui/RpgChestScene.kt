@@ -211,7 +211,7 @@ internal class RpgChestScene(private val art: RpgArt) {
             val glare = if (r >= 2 && out < RISE * .5f) PxPal.WHITE else 0
             if (fineIcon) {
                 val k = RpgArt.ZOMBIE_FINE
-                val f = fine?.takeIf { it.w == w * k && it.h == h * k } ?: PxScreen(w * k, h * k).also { fine = it }
+                val f = fine?.takeIf { it.w == w * k && it.h == h * k } ?: PxScreen(w * k, h * k, h * k).also { fine = it }
                 f.clear(0)
                 f.blitC(shown, ix * k, iy * k, glare)
                 layered = true
@@ -229,7 +229,7 @@ internal class RpgChestScene(private val art: RpgArt) {
      */
     private fun lair(s: PxScreen, d: PxAnim, cx: Int, ground: Int) {
         val w = s.w; val h = s.h
-        val b = back?.takeIf { it.w == w * 2 } ?: PxScreen(w * 2, h * 2).also { back = it }
+        val b = back?.takeIf { it.w == w * 2 && it.maxH >= h * 2 } ?: PxScreen(w * 2, h * 2, h * 2).also { back = it }
         b.resize(h * 2)
         val bw = w * 2
         for (y in 0 until h) {

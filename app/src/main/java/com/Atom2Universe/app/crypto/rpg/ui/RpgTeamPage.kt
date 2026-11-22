@@ -44,11 +44,10 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
      * Une ligne compacte : l'image, le nom et son niveau, ce qu'il fait, puis à droite ce que ça coûte et les
      * boutons. Sur un écran étroit les boutons passent dessous et les textes tiennent sur une seule ligne.
      */
-    private fun row(picture: PxSprite, title: String, level: String?, subtitle: String, highlighted: Boolean, dim: Boolean,
+    private fun row(picture: PxSprite, title: String, level: String?, subtitle: String, dim: Boolean,
                     fill: (LinearLayout) -> Unit) {
         val box = (if (ui.wide) ui.row() else ui.column()).apply {
-            background = ui.surface(if (highlighted) palette.cellHighlight else palette.raised, 12f,
-                if (highlighted) palette.accent else palette.outline, if (highlighted) 2f else 1f)
+            background = ui.surface(palette.raised, 12f, palette.outline, 1f)
             setPadding(px(8f), px(5f), px(8f), px(5f))
             alpha = if (dim) .5f else 1f
         }
@@ -94,7 +93,17 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     /** Ce qui change la page elle-même : le niveau de chaque familier, et s'il grandit encore ou a atteint son monde. */
     private fun shapeOf(s: com.Atom2Universe.app.crypto.rpg.engine.RpgState) =
-        RpgPet.ALL.joinToString(",") { "${s.pets[it.ordinal]}${if (s.pets[it.ordinal] in 1 until RpgRules.petCap(s, it.ordinal)) "+" else ""}" }
+        RpgPet.ALL.joinToString(",") { "${s.pets[it.ordinal]}${if (s.pets[it.ordinal] in 1 until RpgRules.petCap(s, it.ordinal)) "+" else ""}" } + "|" +
+            // Et chaque compagnon : son niveau, celui de son monde, et ce qu'on peut payer (prix rouges ou non, boutons pâles ou non).
+            RpgAlly.ALL.joinToString(",") { ally ->
+                val level = s.allies[ally.ordinal]
+                val gold = if (level == 0) RpgRules.recruitGold(ally) else RpgRules.trainGold(ally, level)
+                val food = if (level == 0) RpgRules.recruitFood(ally) else RpgRules.trainFood(level)
+                "$level:${s.levels[ally.world]}:${if (s.gold >= gold) 1 else 0}${if (s.food >= food) 1 else 0}"
+            }
+
+    /** L'instant du dernier recrutement : « Entraîner » prend la place de « Recruter », un double toucher ne doit pas payer les deux. */
+    private var recruitedAt = 0L
 
     /** Pendant que la taverne est ouverte : les ressources et les compteurs des familiers montent, la page se refait si un familier change de niveau. */
     override fun tick() {
@@ -131,19 +140,23 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
             // Fermé : le monde qui l'ouvre, à la place de ce qu'il fait.
             val subtitle = if (open) roles[ally.ordinal] else worlds[ally.world]
             row(picture, allyNames[ally.ordinal], if (level > 0) activity.getString(R.string.rpg_item_level, level) else null,
-                subtitle, false, !open) { actions ->
+                subtitle, !open) { actions ->
                 if (!open) return@row
                 val food = art.food()
                 if (level == 0) {
                     ui.price(actions, art.sprite("coin"), format.short(RpgRules.recruitGold(ally)), s.gold >= RpgRules.recruitGold(ally))
                     ui.price(actions, food, RpgRules.recruitFood(ally).toString(), s.food >= RpgRules.recruitFood(ally))
-                    button(actions, R.string.rpg_recruit, true, engine.canRecruit(ally)) { if (engine.recruit(ally)) changed() }
+                    button(actions, R.string.rpg_recruit, true, engine.canRecruit(ally)) {
+                        if (engine.recruit(ally)) { recruitedAt = android.os.SystemClock.uptimeMillis(); changed() }
+                    }
                 } else {
                     if (level < s.levels[ally.world]) {
                         ui.price(actions, art.sprite("coin"), format.short(RpgRules.trainGold(ally, level)), s.gold >= RpgRules.trainGold(ally, level))
                         ui.price(actions, food, RpgRules.trainFood(level).toString(), s.food >= RpgRules.trainFood(level))
                     }
-                    button(actions, R.string.rpg_train, false, engine.canTrain(ally)) { if (engine.train(ally)) changed() }
+                    button(actions, R.string.rpg_train, false, engine.canTrain(ally)) {
+                        if (android.os.SystemClock.uptimeMillis() - recruitedAt >= DOUBLE_TAP && engine.train(ally)) changed()
+                    }
                 }
             }
         }
@@ -158,7 +171,7 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
             // Pas encore trouvé : son monde et le bonus qu'il donnera.
             row(art.sprite("lock", 2), petNames[pet.ordinal], null,
                 activity.getString(R.string.rpg_join2, worlds[pet.ordinal], activity.getString(R.string.rpg_bonus_line, value, stats[pet.stat.ordinal])),
-                false, true) { }
+                true) { }
         }
     }
 
@@ -187,5 +200,10 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
             text = activity.getString(R.string.rpg_bonus_line, value, stats[pet.stat.ordinal]); maxLines = 1; gravity = Gravity.END
         }, LinearLayout.LayoutParams(wrap, wrap).apply { leftMargin = px(8f) })
         list.addView(box, LinearLayout.LayoutParams(fillWidth, wrap).apply { topMargin = px(5f) })
+    }
+
+    private companion object {
+        /** Millisecondes après un recrutement pendant lesquelles « Entraîner », venu à la même place, ne répond pas. */
+        const val DOUBLE_TAP = 400L
     }
 }

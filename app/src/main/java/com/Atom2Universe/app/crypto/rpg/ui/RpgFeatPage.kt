@@ -114,8 +114,6 @@ internal class RpgFeatPage(private val ui: RpgUi, private val engine: RpgEngine,
         var claimed = false
         while (engine.claim(feat) >= 0) claimed = true
         if (!claimed) return
-        // Tout de suite sur le disque : un palier payé ne doit pas pouvoir se reprendre.
-        RpgGame.save(activity)
         refresh()
         onChanged()
     }

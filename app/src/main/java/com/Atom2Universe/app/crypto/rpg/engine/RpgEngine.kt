@@ -24,7 +24,7 @@ class RpgEvents(private val capacity: Int = 64) {
         const val FOE_HIT = 2
         /** Monstre tué : valeur = or gagné. */
         const val KILL = 3
-        /** Pièce rangée dans le sac : drapeau = rareté, valeur = 1 si elle est meilleure que celle portée. */
+        /** Pièce rangée dans le sac : valeur = son identifiant, drapeau = rareté, plus [BETTER] si elle est meilleure que celle portée. */
         const val LOOT = 4
         /** Pièce démontée d'office : drapeau = rareté. */
         const val SCRAP = 5
@@ -63,6 +63,8 @@ class RpgEvents(private val capacity: Int = 64) {
         const val CRIT = 1
         const val TAP = 2
         const val HER = 4
+        /** Sur [LOOT] : la pièce est meilleure que celle portée. */
+        const val BETTER = 8
     }
 }
 
@@ -119,7 +121,6 @@ class RpgEngine(val state: RpgState) {
     private var tapCooldown = 0f
     /** Secondes depuis le dernier coup porté par chaque héros, par le monstre : pour les animations. */
     val sinceStrike = FloatArray(2) { 9f }
-    val sinceHeroStrike: Float get() = sinceStrike[0]
     var sinceFoeStrike = 9f
         private set
     /** Le héros que le monstre vient de frapper : il vise l'un, puis l'autre. */
@@ -277,10 +278,10 @@ class RpgEngine(val state: RpgState) {
         events.add(RpgEvents.RUNE, 0.0, rune)
     }
 
-    /** Secondes de marche entre deux monstres : moins avec le pouvoir [RpgPower.HASTE]. */
     /** Le temps laissé au monstre vaincu avant le suivant : un zombie et un boss ont une vraie mort à jouer, plus longue. */
     fun winTime(): Float = if (state.zombie || foe.boss) ZOMBIE_OUT else WIN_TIME
 
+    /** Secondes de marche entre deux monstres : moins avec le pouvoir [RpgPower.HASTE]. */
     fun walkTime(): Float = (RpgRules.WALK_TIME / (1.0 + stats.power(RpgPower.HASTE))).toFloat()
 
     /** Un pouvoir qui se compte en pièces ou en minerais : chaque tranche de 100 % en donne un à coup sûr, le reste est une chance. */
@@ -622,8 +623,6 @@ class RpgEngine(val state: RpgState) {
     /** Le joueur choisit qui marche devant : c'est aussi celui que sa fiche habille. */
     fun lead(who: Int) { state.lead = who.coerceIn(0, 1) }
 
-    private fun worth(item: RpgItem): Double = item.base() / item.slot.base
-
     /**
      * Le catalogue des dessins : l'écran le donne dès qu'il a lu ses planches. Aussitôt, tout ce que les héros
      * possèdent déjà entre dans les collections, et les collections terminées sont recomptées.
@@ -706,16 +705,17 @@ class RpgEngine(val state: RpgState) {
         s.bag.add(item)
         var kept = true
         while (s.bag.size > s.bagRoom) {
-            // Les favorites ne partent jamais : la moins utile des autres (la nouvelle venue n'en est jamais une).
+            // Les favorites ne partent jamais : la moins utile des autres (la nouvelle venue n'en est jamais une), et
+            // jamais une pièce qu'on vient d'acheter.
             var worst: RpgItem? = null; var low = 0.0
-            for (other in s.bag) { if (other.favorite) continue; val v = score(other); if (worst == null || v < low) { low = v; worst = other } }
+            for (other in s.bag) { if (other.favorite || (bought && other === item)) continue; val v = score(other); if (worst == null || v < low) { low = v; worst = other } }
             if (worst == null) break
             s.bag.remove(worst)
             scores.remove(worst)
             scrap(worst)
             if (worst === item) kept = false
         }
-        if (kept) events.add(RpgEvents.LOOT, if (better) 1.0 else 0.0, item.rarity.ordinal)
+        if (kept) events.add(RpgEvents.LOOT, item.id.toDouble(), item.rarity.ordinal or if (better) RpgEvents.BETTER else 0)
         return kept
     }
 
@@ -795,6 +795,7 @@ class RpgEngine(val state: RpgState) {
 
     fun dismantle(item: RpgItem): Boolean {
         if (item.favorite || !state.bag.remove(item)) return false
+        scores.remove(item)
         state.ore += RpgRules.dismantleOre(item)
         state.dust += RpgRules.dismantleDust(item)
         return true
@@ -810,6 +811,7 @@ class RpgEngine(val state: RpgState) {
             val item = each.next()
             if (item !in chosen || item.favorite) continue
             each.remove()
+            scores.remove(item)
             state.ore += RpgRules.dismantleOre(item)
             state.dust += RpgRules.dismantleDust(item)
             count++
@@ -821,6 +823,8 @@ class RpgEngine(val state: RpgState) {
     fun travel(world: Int): Boolean {
         val s = state
         if (world == s.world || world !in RpgWorld.ALL.indices || !s.unlocked(world)) return false
+        // Le monstre vient de tomber (son butin est déjà donné) : sa vague, ou l'étage pour un boss, est acquise avant de partir.
+        if (phase == Phase.WIN && !mimic) advance()
         s.world = world
         s.wave = 1; s.pushing = true; s.farmWaves = 0
         heroHp = stats.hp
@@ -860,7 +864,11 @@ class RpgEngine(val state: RpgState) {
 
     /** Une pierre de rang [rune] peut graver [item] : il en reste une, et la pièce est sous le plus haut étage atteint. */
     fun canEngrave(item: RpgItem, rune: Int): Boolean =
-        rune in state.runes.indices && state.runes[rune] > 0 && RpgRules.engraved(state, item, rune) > item.level
+        rune in state.runes.indices && state.runes[rune] > 0 && RpgRules.engraved(state, item, rune) > item.level && owned(item)
+
+    /** Vrai si la pièce est encore au sac ou portée : le sac plein a pu la démonter pendant qu'une bulle était ouverte. */
+    private fun owned(item: RpgItem): Boolean =
+        state.bag.any { it === item } || state.equipped.any { it === item } || state.equippedHer.any { it === item }
 
     /** Grave une pierre runique sur une pièce (du sac ou portée) : elle monte de niveau, comme tombée plus haut. */
     fun engrave(item: RpgItem, rune: Int): Boolean {
@@ -1121,8 +1129,9 @@ class RpgEngine(val state: RpgState) {
             bossDone()
             s.floor++
         }
-        if (s.floor > 1 && !sustains(s.floor)) s.floor--
+        // Le record d'abord : le boss de l'étage d'en dessous est bien tombé, même si le héros y redescend (comme en jeu).
         if (s.floor > s.maxFloor) s.maxFloor = s.floor
+        if (s.floor > 1 && !sustains(s.floor)) s.floor--
         // Le temps qui reste : les vagues ordinaires de l'étage atteint, en boucle.
         var loop = 0.0
         for (w in 1 until RpgRules.WAVES) loop += fightTime(s.floor, w) + pause

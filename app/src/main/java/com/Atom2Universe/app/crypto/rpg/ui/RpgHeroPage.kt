@@ -246,6 +246,11 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     /** La liste : l'en-tête (héros, emplacements, outils du sac), puis les cases, et la fiche ouverte sur toute la largeur. */
     private val adapter = object : RecyclerView.Adapter<Holder>() {
+        // Des identifiants stables : un butin qui tombe refait le sac sans arracher l'en-tête (ses listes déroulantes
+        // ouvertes restent ouvertes, un toucher en cours n'est pas perdu).
+        init { setHasStableIds(true) }
+        override fun getItemId(position: Int): Long =
+            if (position == 0) HEADER_ID else (entries[position - 1] as? RpgItem)?.id ?: CARD_ID
         override fun getItemCount() = 1 + entries.size
         override fun getItemViewType(position: Int) = if (position == 0) HEADER else if (entries[position - 1] === CARD_ROW) CARD else TILE
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder = when (viewType) {
@@ -392,6 +397,11 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         for (item in s.bag) key = key * 31 + item.id
         for (who in 0..1) for (slot in RpgSlot.ALL) key = key * 31 + (s.equippedIn(slot, who)?.id ?: 0L)
         key = key * 31 + s.lead
+        // Ce que le combat change aussi sur la fiche : niveau, étage et monde (en-tête, stats), forge payable ou non.
+        key = key * 31 + s.level
+        key = key * 31 + s.depth()
+        for (level in s.pets) key = key * 31 + level
+        for (slot in RpgSlot.ALL) key = key * 2 + if (engine.canUpgrade(slot)) 1 else 0
         return key
     }
 
@@ -407,6 +417,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         val s = engine.state
         gearKey = gearKeyOf(s)
         if (selected != null && selected !in s.bag) selected = null
+        // Une pièce cochée a pu quitter le sac (équipée, démontée pour faire de la place) : le compte reste juste.
+        if (picked.isNotEmpty()) picked.retainAll(s.bag.toHashSet())
         if (shownWho != s.lead || shownLook?.matches(s) != true) {
             val look = art.hero(s, s.lead); shownLook = look; shownWho = s.lead; portrait.sprite = HeroPainter.portrait(look)
         }
@@ -813,6 +825,9 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         const val HEADER = 0
         const val TILE = 1
         const val CARD = 2
+        /** Les identifiants de l'en-tête et de la fiche : ceux des pièces commencent à 1. */
+        const val HEADER_ID = -1L
+        const val CARD_ID = -2L
         /** La place de la fiche de la pièce ouverte, dans la liste du sac. */
         val CARD_ROW = Any()
     }

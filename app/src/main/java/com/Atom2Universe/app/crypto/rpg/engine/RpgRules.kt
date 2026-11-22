@@ -363,12 +363,12 @@ object RpgRules {
      * s'affiche jamais en chiffres, seulement en barre.
      */
     const val XP_GROWTH = 1.03
+    /** Un monde plus lointain paie comme [XP_SHIFT] étages de plus : ses premiers niveaux tombent vite, il rattrape les autres. */
+    const val XP_SHIFT = 40
     /**
      * Coût d'un niveau de monde : il grimpe vite jusqu'au niveau [XP_KNEE] (les premiers niveaux d'un monde
      * filent, puis le mur arrive), ensuite au rythme [XP_CURVE].
      */
-    /** Un monde plus lointain paie comme [XP_SHIFT] étages de plus : ses premiers niveaux tombent vite, il rattrape les autres. */
-    const val XP_SHIFT = 40
     const val XP_BASE = 30.0
     const val XP_EARLY = 1.3
     const val XP_KNEE = 20

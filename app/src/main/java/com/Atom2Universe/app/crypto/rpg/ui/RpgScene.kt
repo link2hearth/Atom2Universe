@@ -11,7 +11,6 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgPower
 import com.Atom2Universe.app.crypto.rpg.engine.RpgReport
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
-import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.games.pixel.PxAnim
 import com.Atom2Universe.app.games.pixel.PxFont
 import com.Atom2Universe.app.games.pixel.PxLight
@@ -47,7 +46,7 @@ class RpgFormat(private val suffixes: Array<String>, private val decimal: Char) 
  * le banc d'essai en tire aussi ses images. Tout se passe sur une seule file.
  */
 class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: RpgEngine, private val format: RpgFormat) {
-    var screen = PxScreen(240, 84)
+    var screen = PxScreen(240, 84, 84)
         private set
     private var w = 240
     private var h = 84
@@ -58,6 +57,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
      */
     var fine: PxScreen? = null
         private set
+    private val fines = arrayOfNulls<PxScreen>(8)
     var top: PxScreen? = null
         private set
     var layered = false
@@ -137,7 +137,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     init { refreshBag() }
 
     fun resize(width: Int, height: Int) {
-        if (width != w) screen = PxScreen(width, height) else screen.resize(height)
+        // Chaque écran ne réserve que sa hauteur (pas les 800 lignes d'office du moteur pixel) : refait s'il grandit.
+        if (width != w || height > screen.maxH) screen = PxScreen(width, height, height) else screen.resize(height)
         w = width; h = height
         ground = h - 12
         layout()
@@ -282,7 +283,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         layout()
     }
 
-    fun drop() { held = -1 }
+    /** Le doigt se lève ; rend vrai s'il tenait quelqu'un (ou les héros). */
+    fun drop(): Boolean = (held != -1).also { held = -1 }
 
     /** À rappeler quand le sac ou l'équipement a changé hors de la bande (fiches). */
     fun refreshBag() {
@@ -346,6 +348,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // Le décor et le monstre avancent d'un seul tenant : le monstre est posé sur le chemin, il ne glisse jamais dessus.
         if (engine.phase == RpgEngine.Phase.WALK) {
             val done = walkTotal() * walkShare((engine.phaseTime / engine.walkTime()).coerceIn(0f, 1f))
+            // Une marche neuve a commencé sans passer par un combat (retour d'absence, voyage) : le décor ne recule pas.
+            if (done < walked) walked = 0f
             scroll += done - walked; walked = done
         } else if (walked > 0f) { scroll += walkTotal() - walked; walked = 0f }
         // Un boss qui arrive : la guerrière change de tenue à chaque combat.
@@ -393,6 +397,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
 
     private fun consume() {
         val e = engine.events
+        if (e.count == 0) return
         val fl = foeLook()
         // Les nombres partent du haut du monstre, mais jamais de sous la ligne des compteurs (un grand boss y monte).
         val foeTop = maxOf(ground + 1 - fl.lift - fl.restH, HUD + 24).toFloat()
@@ -427,10 +432,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 if (fl.acts == null) burst(art.anim(if (foeNow().boss) "fx_boom" else "fx_death"), foeMid.toInt(), foeHeart, .55f)
             }
             RpgEvents.LOOT -> {
-                val item = engine.state.bag.lastOrNull()
+                // Chaque pièce vole avec son dessin, même quand plusieurs tombent à la même image (mimic, Avidité).
+                val id = e.value[i].toLong()
+                val item = engine.state.bag.lastOrNull { it.id == id }
                 if (item != null) fly(art.icon(item), foeMid, foeTop, w - 10f, 9f, .9f, fine = true)
-                if (e.flag[i] >= 2) { flashColor = RpgArt.rarityColor(e.flag[i]); flashLife = 1.2f }
-                if (e.value[i] > 0.0) hasBetter = true
+                val rarity = e.flag[i] and RpgEvents.BETTER.inv()
+                if (rarity >= 2) { flashColor = RpgArt.rarityColor(rarity); flashLife = 1.2f }
+                if (e.flag[i] and RpgEvents.BETTER != 0) hasBetter = true
             }
             RpgEvents.SCRAP -> fly(art.ore(), foeMid, foeTop, oreX.toFloat(), oreY.toFloat(), .6f)
             RpgEvents.LEVEL_UP -> { levelGlow = 1f; refreshBag() }
@@ -522,7 +530,21 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun chestX(): Int = (w + 20 - engine.chest * (w + 40)).roundToInt()
 
     /** La couche fine sous la bande, à la taille de l'écran. */
-    private fun backScreen(): PxScreen = (back?.takeIf { it.w == w * 2 } ?: PxScreen(w * 2, h * 2).also { back = it }).also { it.resize(h * 2) }
+    private fun backScreen(): PxScreen = layer(back, w * 2, h * 2).also { back = it }
+
+    /** Pose [sp] centré en ([cx], [cy]), chaque pixel en carré de [z] × [z] (1 : tel quel). */
+    private fun zoomed(on: PxScreen, sp: PxSprite, cx: Float, cy: Float, z: Int) {
+        if (z <= 1) { on.blitC(sp, cx, cy); return }
+        val x0 = (cx - sp.w * z / 2f).roundToInt(); val y0 = (cy - sp.h * z / 2f).roundToInt()
+        for (y in 0 until sp.h) for (x in 0 until sp.w) {
+            val c = sp.px[y * sp.w + x]
+            if (c != 0) on.rect(x0 + x * z, y0 + y * z, z, z, c)
+        }
+    }
+
+    /** Une couche de [cw] × [ch] : [old] si elle a la bonne largeur et assez de lignes, sinon une neuve à sa juste taille. */
+    private fun layer(old: PxScreen?, cw: Int, ch: Int): PxScreen =
+        (old?.takeIf { it.w == cw && it.maxH >= ch } ?: PxScreen(cw, ch, ch)).also { it.resize(ch) }
 
     /** Le décor à passer à [RpgBackdrop.draw] : null pour celui de base du monde (avec son soleil et son orage). */
     private fun special(look: RpgArt.WorldLook, world: Int): RpgArt.WorldLook? = if (look === RpgArt.WORLDS[world]) null else look
@@ -554,9 +576,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         scenery.draw(s, shownWorld, w, h, ground, scroll, time, st.kills, special(old, shownWorld), under)
         castNow = scenery.cast
         if (new == null) return
-        val m = mix?.takeIf { it.w == w } ?: PxScreen(w, h).also { mix = it }
-        m.resize(h)
-        val mb = if (new.fine) (mixBack?.takeIf { it.w == w * 2 } ?: PxScreen(w * 2, h * 2).also { mixBack = it }).also { it.resize(h * 2) } else null
+        val m = layer(mix, w, h).also { mix = it }
+        val mb = if (new.fine) layer(mixBack, w * 2, h * 2).also { mixBack = it } else null
         incoming.draw(m, comingWorld, w, h, ground, scroll, time, st.kills, special(new, comingWorld), mb)
         RpgSeam.join(s, m, under, mb, (seamAt - scroll).toInt(), SEAM)
     }
@@ -681,9 +702,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         var o = s
         if (layered) {
             val k = if (fineFoe) fl.fine else RpgArt.ZOMBIE_FINE
-            val f = fine?.takeIf { it.w == w * k } ?: PxScreen(w * k, h * k).also { fine = it }
-            val t = top?.takeIf { it.w == w } ?: PxScreen(w, h).also { top = it }
-            f.resize(h * k); t.resize(h)
+            // Une couche fine gardée par finesse : un boss quatre fois plus fin ne fait pas refaire celle des zombies.
+            val f = layer(fines.getOrNull(k), w * k, h * k).also { if (k < fines.size) fines[k] = it; fine = it }
+            val t = layer(top, w, h).also { top = it }
             f.clear(0); t.clear(0)
             o = t
         }
@@ -698,7 +719,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             RpgEngine.Phase.FIGHT, RpgEngine.Phase.DOWN -> {
                 // Un zombie a son propre coup, dessiné : pas de bond en plus.
                 if (engine.sinceFoeStrike < .12f && acts == null) left -= 4f
-                if (engine.sinceHeroStrike < .07f) { flash = PxPal.WHITE; left += 2f }
+                // Les coups des deux héros le font blanchir et reculer, quel que soit celui qui marche devant.
+                if (minOf(engine.sinceStrike[0], engine.sinceStrike[1]) < .07f) { flash = PxPal.WHITE; left += 2f }
             }
             // Vaincu : il blanchit un instant, puis le nuage de l'effet prend sa place. Un zombie joue sa mort ;
             // ce qu'il en reste à terre clignote avant de disparaître.
@@ -758,7 +780,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         }
         for (f in fx) if (f.life > 0f) {
             val sp = f.sprite
-            if (sp != null && f.fine) fine?.let { it.blitC(sp, f.x * it.w / w, f.y * it.w / w) }
+            // Les dessins fins sont faits pour la couche des zombies : sur celle d'un boss plus fin encore, ils gardent leur taille.
+            if (sp != null && f.fine) fine?.let { zoomed(it, sp, f.x * it.w / w, f.y * it.w / w, it.w / w / RpgArt.ZOMBIE_FINE) }
             else if (sp != null) o.blitC(sp, f.x, f.y)
             else if (f.life > f.span * .25f || (f.life * 30).toInt() and 1 == 0)
                 o.text(font, f.text, f.x.roundToInt(), f.y.roundToInt(), f.color, 1, f.scale, PxPal.BLACK)
@@ -1073,7 +1096,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         return l
     }
 
-    private val draft = PxScreen(96, LABEL_H)
+    private val draft = PxScreen(96, LABEL_H, LABEL_H)
 
     /**
      * Écrit une ressource à la suite de la ligne : son icône, puis son compte. Si elle ne tient plus, elle passe
@@ -1098,7 +1121,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun ink(s: PxScreen, sp: PxSprite, x: Int, y: Int, flash: Int = 0) {
         val map = if (flash == 0) inked else inkedGrey
         val done = map[sp] ?: run {
-            val t = PxScreen(sp.w + 2 * INK, sp.h + 2 * INK)
+            val t = PxScreen(sp.w + 2 * INK, sp.h + 2 * INK, sp.h + 2 * INK)
             t.clear(0)
             var i = 0
             while (i < HALO.size) { t.blit(sp, INK + HALO[i], INK + HALO[i + 1], PxPal.BLACK); i += 2 }
@@ -1792,7 +1815,7 @@ object HeroPainter {
 
     /** Le héros debout, seul sur fond transparent : pour sa fiche. */
     fun portrait(look: RpgArt.HeroLook): PxSprite {
-        val s = PxScreen(48, 64)
+        val s = PxScreen(48, 64, 64)
         s.clear(0)
         stand(s, look, 24, 60)
         return PxSprite(48, 64, s.buf.copyOf(48 * 64))

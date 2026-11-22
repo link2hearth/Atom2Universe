@@ -35,7 +35,10 @@ object RpgGame {
         val f = file(context.applicationContext)
         val text = try { if (f.exists()) f.readText() else null } catch (_: java.io.IOException) { null }
         // Le moteur apprend de l'écran quels dessins a chaque monde : c'est ce que comptent les collections.
-        RpgEngine(RpgCodec.read(text)).also { e -> engine = e; e.catalog = art(context.applicationContext).catalog }
+        RpgEngine(RpgCodec.read(text)).also { e ->
+            engine = e
+            art(context.applicationContext).let { a -> if (e.catalog !== a.catalog) e.catalog = a.catalog }
+        }
     }
 
     fun art(context: Context): RpgArt = art ?: run {
@@ -47,7 +50,11 @@ object RpgGame {
         }, if (MainClickerPreferences.isRpgNewLook(context)) read(RpgArt.NEW_PACKS) else null, { key ->
             // Un décor à débloquer : son fichier n'est lu que quand la bande le montre.
             runCatching { app.assets.open("${PxLibrary.ROOT}/${RpgArt.SKINS_DIR}/$key.txt").bufferedReader().use { it.readText() } }.getOrNull()
-        }).also { art = it }
+        }).also { a ->
+            art = a
+            // Des dessins relus (couleurs, style) : le moteur prend leur catalogue, l'ancien jeu de planches est libéré.
+            engine?.let { e -> if (e.catalog !== a.catalog) e.catalog = a.catalog }
+        }
     }
 
     /** Le réglage des couleurs a changé : les dessins seront relus à la prochaine demande. */
@@ -223,7 +230,8 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                     else if (scene.grab(x, y)) parent?.requestDisallowInterceptTouchEvent(true)
                 }
                 MotionEvent.ACTION_MOVE -> scene.drag(x, y)
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { scene.drop(); RpgGame.save(context) }
+                // Rien n'est écrit quand le doigt n'avait pris personne.
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (scene.drop()) RpgGame.save(context)
             }
             redraw()
             return true

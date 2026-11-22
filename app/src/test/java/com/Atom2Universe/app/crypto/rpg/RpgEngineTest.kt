@@ -717,6 +717,21 @@ class RpgEngineTest {
     }
 
     @Test
+    fun `partir dans un autre monde juste apres un boss battu garde l'etage gagne`() {
+        val state = RpgState()
+        state.maxFloors[0] = RpgWorld.GATE + 1
+        val engine = RpgEngine(state)
+        arm(engine, 40)
+        state.floor = 5; state.wave = RpgRules.WAVES
+        assertEquals(RpgEngine.Phase.WIN, fightOut(engine))
+        assertTrue(engine.foe.boss)
+        // Le boss vient de tomber, son butin est donné : le joueur part avant que les héros reprennent la route.
+        assertTrue(engine.travel(1))
+        assertEquals("l'étage du boss battu est acquis", 6, state.floors[0])
+        assertEquals(1, state.waves[0])
+    }
+
+    @Test
     fun `un monstre a aura est plus costaud, laisse son butin, et ne coute rien quand on tombe devant lui`() {
         // Chaque couleur laisse la ressource de sa flamme.
         for (kind in 1..3) {

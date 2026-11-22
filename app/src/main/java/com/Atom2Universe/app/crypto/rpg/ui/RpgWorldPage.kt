@@ -53,7 +53,7 @@ internal class RpgWorldView(context: Context, private val ui: RpgUi, private val
         val k = ui.pixel
         val gw = (width + k - 1) / k
         if (gw <= 0) return null
-        val s = PxScreen(gw, HEIGHT)
+        val s = PxScreen(gw, HEIGHT, HEIGHT)
         val ground = HEIGHT - 10
         backdrop.draw(s, world, gw, HEIGHT, ground, world * 131f, 0f)
         if (open) {
