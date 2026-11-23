@@ -24,9 +24,17 @@ class PxAnim(val frames: Array<PxSprite>, val ax: Int, val ay: Int, val restW: I
     /** La même animation qui regarde de l'autre côté. */
     fun flipped(): PxAnim = PxAnim(Array(frames.size) { i ->
         val f = frames[i]
-        val px = IntArray(f.px.size)
-        for (y in 0 until f.h) for (x in 0 until f.w) px[y * f.w + x] = f.px[y * f.w + f.w - 1 - x]
-        PxSprite(f.w, f.h, px)
+        val codes = f.codes; val colors = f.colors
+        if (codes != null && colors != null) {
+            val out = ByteArray(codes.size)
+            for (y in 0 until f.h) for (x in 0 until f.w) out[y * f.w + x] = codes[y * f.w + f.w - 1 - x]
+            PxSprite.indexed(f.w, f.h, out, colors)
+        } else {
+            val src = f.px
+            val px = IntArray(src.size)
+            for (y in 0 until f.h) for (x in 0 until f.w) px[y * f.w + x] = src[y * f.w + f.w - 1 - x]
+            PxSprite(f.w, f.h, px)
+        }
     }, w - 1 - ax, ay, restW, restH, base)
 
     /** Une partie de ses images, dans l'ordre donné. */
@@ -105,9 +113,28 @@ object PxColor {
  *
  * Rien n'est décodé avant d'être demandé : la planche peut être grosse sans rien coûter au démarrage.
  */
-class PxPack(private val source: String) {
+class PxPack(private val source: ByteArray) {
+    /** La planche écrite en texte (les tests, les planches assemblées à la main). */
+    constructor(text: String) : this(text.toByteArray(Charsets.UTF_8))
+
+    /**
+     * Un dessin lu une fois : sa taille, ses couleurs telles que dans le fichier ([colors], 0 en tête pour le vide) et
+     * ses numéros de couleur, une image par case. Toutes ses variantes de couleur repartent de là : une variante ne
+     * coûte qu'une palette.
+     */
+    private class Shape(
+        val count: Int, val w: Int, val h: Int,
+        val ax: Int, val ay: Int, val restW: Int, val restH: Int, val base: Int,
+        val colors: IntArray, val frames: Array<ByteArray>,
+    )
+
+    /** Un dessin et ses zones mis ensemble : un numéro par couple (zone, couleur du fichier). */
+    private class ZonedShape(val shape: Shape, val zones: IntArray, val colors: IntArray, val frames: Array<ByteArray>?)
+
     /** Où commence chaque dessin dans le texte (la position de son `@`) : rien n'est découpé ni copié d'avance. */
     private val index = HashMap<String, Int>()
+    private val shapes = HashMap<String, Shape>()
+    private val zonedShapes = HashMap<String, ZonedShape>()
     private val cache = HashMap<String, PxAnim>()
     private val plain = HashMap<String, PxAnim>()
 
@@ -116,12 +143,17 @@ class PxPack(private val source: String) {
         set(value) { field = value; cache.clear(); plain.clear() }
 
     init {
-        var at = if (source.startsWith("@")) 0 else source.indexOf("\n@") + 1
-        while (at > 0 || source.startsWith("@")) {
-            index[source.substring(at + 1, source.indexOf(' ', at))] = at
-            val next = source.indexOf("\n@", at)
-            if (next < 0) break
-            at = next + 1
+        val n = source.size
+        var at = 0
+        while (at < n) {
+            if (source[at] == AT) {
+                var e = at + 1
+                while (e < n && source[e] != SPACE && source[e] != NL) e++
+                index[String(source, at + 1, e - at - 1, Charsets.UTF_8)] = at
+            }
+            // Au début de la ligne suivante.
+            while (at < n && source[at] != NL) at++
+            at++
         }
     }
 
@@ -146,59 +178,113 @@ class PxPack(private val source: String) {
      * la couleur à montrer ; [key] nomme cette variante, pour ne la fabriquer qu'une fois.
      */
     fun zoned(name: String, key: String, paint: (zone: Int, color: Int) -> Int): PxAnim = cache.getOrPut("$name|zoned|$key") {
-        val raw = decode(name, null, filtered = false); val zones = decode(name + "_zones", null, filtered = false)
+        val z = zonedShape(name); val s = z.shape
         val f = filter
-        PxAnim(Array(raw.frames.size) { i ->
-            val from = raw.frames[i].px; val zone = zones.frames[i].px
-            PxSprite(raw.w, raw.h, IntArray(from.size) { p ->
-                if (from[p] == 0) 0 else paint(zone[p] and 0xFFFFFF, from[p]).let { c -> if (f == null) c else f(c) }
-            })
-        }, raw.ax, raw.ay, raw.restW, raw.restH, raw.base)
+        val frames = z.frames
+        if (frames != null) {
+            // Une palette par variante, les numéros sont partagés.
+            val pal = IntArray(z.colors.size)
+            for (k in 1 until pal.size) pal[k] = paint(z.zones[k], z.colors[k]).let { c -> if (f == null) c else f(c) }
+            PxAnim(Array(s.count) { PxSprite.indexed(s.w, s.h, frames[it], pal) }, s.ax, s.ay, s.restW, s.restH, s.base)
+        } else {
+            // Trop de couples pour un octet : en couleurs dépliées, comme avant.
+            val zones = shape(name + "_zones")
+            PxAnim(Array(s.count) { i ->
+                val from = s.frames[i]; val zone = zones.frames[i]
+                PxSprite(s.w, s.h, IntArray(from.size) { p ->
+                    val k = from[p].toInt() and 255
+                    if (k == 0) 0 else paint(zones.colors[zone[p].toInt() and 255] and 0xFFFFFF, s.colors[k]).let { c -> if (f == null) c else f(c) }
+                })
+            }, s.ax, s.ay, s.restW, s.restH, s.base)
+        }
+    }
+
+    private fun zonedShape(name: String): ZonedShape = zonedShapes.getOrPut(name) {
+        val s = shape(name); val zs = shape(name + "_zones")
+        // Les couples (zone, numéro de couleur), numérotés dans l'ordre où ils apparaissent ; 0 reste le vide.
+        val pairs = HashMap<Int, Int>()
+        val zoneOf = ArrayList<Int>().apply { add(0) }; val colorOf = ArrayList<Int>().apply { add(0) }
+        var fits = true
+        val frames = Array(s.count) { i ->
+            val from = s.frames[i]; val zone = zs.frames[i]
+            val out = ByteArray(from.size)
+            if (fits) for (p in from.indices) {
+                val k = from[p].toInt() and 255
+                if (k == 0) continue
+                val zn = zs.colors[zone[p].toInt() and 255] and 0xFFFFFF
+                val code = pairs.getOrPut(zn * 256 + k) { zoneOf.add(zn); colorOf.add(s.colors[k]); zoneOf.size - 1 }
+                if (code > 255) { fits = false; break }
+                out[p] = code.toByte()
+            }
+            out
+        }
+        if (fits) ZonedShape(s, zoneOf.toIntArray(), colorOf.toIntArray(), frames)
+        else ZonedShape(s, IntArray(0), IntArray(0), null)
     }
 
     /** La fin de la ligne qui commence en [from]. */
-    private fun lineEnd(from: Int): Int = source.indexOf('\n', from).let { if (it < 0) source.length else it }
+    private fun lineEnd(from: Int): Int {
+        var e = from
+        while (e < source.size && source[e] != NL) e++
+        return e
+    }
 
-    private fun decode(name: String, recolor: ((Int) -> Int)?, filtered: Boolean = true): PxAnim {
+    private fun text(from: Int, to: Int): String = String(source, from, to - from, Charsets.UTF_8).trim()
+
+    private fun shape(name: String): Shape = shapes.getOrPut(name) {
         val at = index[name] ?: error("Dessin inconnu : $name")
         var end = lineEnd(at)
-        val head = source.substring(at, end).trim().split(' ')
+        val head = text(at, end).split(' ')
         val count = head[1].toInt(); val w = head[2].toInt(); val h = head[3].toInt()
-        // La palette : une ligne qui commence par « ~ », une couleur par lettre de l'alphabet.
+        // La palette : une ligne qui commence par « ~ », une couleur par lettre de l'alphabet (numéros 1, 2, 3…).
         var pos = end + 1
         end = lineEnd(pos)
-        val table = IntArray(128)
-        var k = 0
-        for (hex in source.substring(pos + 1, end).trim().split(' ')) {
-            if (hex.isEmpty()) continue
-            var c = hex.toInt(16) or (0xFF shl 24)
-            if (recolor != null) c = recolor(c)
-            if (filtered) filter?.let { c = it(c) }
-            table[ALPHABET[k++].code] = c
+        val hexes = text(pos + 1, end).split(' ').filter { it.isNotEmpty() }
+        val colors = IntArray(hexes.size + 1)
+        val code = ByteArray(128)
+        for ((k, hex) in hexes.withIndex()) {
+            colors[k + 1] = hex.toInt(16) or (0xFF shl 24)
+            code[ALPHABET[k].code] = (k + 1).toByte()
         }
         pos = end + 1
         // Les lignes, lues à même le texte : un nombre annonce une suite de pixels identiques.
         val frames = Array(count) {
-            val px = IntArray(w * h)
+            val px = ByteArray(w * h)
             for (y in 0 until h) {
                 var o = y * w; var run = 0
-                while (pos < source.length) {
-                    val ch = source[pos++]
-                    if (ch == '\n') break
-                    if (ch == '\r') continue
-                    if (ch in '0'..'9') { run = run * 10 + (ch - '0'); continue }
+                while (pos < source.size) {
+                    val ch = source[pos++].toInt()
+                    if (ch == 10) break
+                    if (ch == 13) continue
+                    if (ch in 48..57) { run = run * 10 + (ch - 48); continue }
                     val n = if (run == 0) 1 else run
                     run = 0
-                    if (ch != '.') java.util.Arrays.fill(px, o, o + n, table[ch.code])
+                    if (ch != 46) java.util.Arrays.fill(px, o, o + n, code[ch and 127])
                     o += n
                 }
             }
-            PxSprite(w, h, px)
+            px
         }
-        return PxAnim(frames, head[4].toInt(), head[5].toInt(), head[6].toInt(), head[7].toInt(), head[8].toInt())
+        Shape(count, w, h, head[4].toInt(), head[5].toInt(), head[6].toInt(), head[7].toInt(), head[8].toInt(), colors, frames)
+    }
+
+    private fun decode(name: String, recolor: ((Int) -> Int)?, filtered: Boolean = true): PxAnim {
+        val s = shape(name)
+        val f = if (filtered) filter else null
+        val pal = IntArray(s.colors.size)
+        for (k in 1 until pal.size) {
+            var c = s.colors[k]
+            if (recolor != null) c = recolor(c)
+            if (f != null) c = f(c)
+            pal[k] = c
+        }
+        return PxAnim(Array(s.count) { PxSprite.indexed(s.w, s.h, s.frames[it], pal) }, s.ax, s.ay, s.restW, s.restH, s.base)
     }
 
     companion object {
         const val ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!#\$%&()*+,-/:<=>?[]^_{|}"
+        private const val AT = '@'.code.toByte()
+        private const val SPACE = ' '.code.toByte()
+        private const val NL = '\n'.code.toByte()
     }
 }

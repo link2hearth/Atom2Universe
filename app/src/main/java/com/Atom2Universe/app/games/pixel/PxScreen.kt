@@ -8,8 +8,43 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** Une image en pixels : couleurs ARGB, 0 pour le vide. */
-class PxSprite(val w: Int, val h: Int, val px: IntArray)
+/**
+ * Une image en pixels : couleurs ARGB, 0 pour le vide.
+ *
+ * Les dessins des planches ([PxPack]) sont gardés en couleurs numérotées : un octet par pixel ([codes], 0 pour le
+ * vide) et leur palette ([colors]), quatre fois moins de mémoire, et toutes les variantes de couleur d'un dessin
+ * partagent les mêmes numéros. [blit] les lit tels quels. Le premier code qui demande [px] reçoit les couleurs
+ * dépliées, que l'image garde ensuite (elle redevient une image ordinaire, comme celles faites à la main).
+ */
+class PxSprite private constructor(
+    val w: Int, val h: Int,
+    @Volatile private var argb: IntArray?,
+    @Volatile private var indexed: ByteArray?,
+    private val pal: IntArray?,
+) {
+    constructor(w: Int, h: Int, px: IntArray) : this(w, h, px, null, null)
+
+    /** Les numéros de couleur, un par pixel ; null pour une image ordinaire (ou déjà dépliée). */
+    val codes: ByteArray? get() = indexed
+    /** La palette de [codes] : la couleur du numéro k est `colors[k]`, `colors[0]` est le vide. */
+    val colors: IntArray? get() = if (indexed != null) pal else null
+
+    /** Les couleurs ARGB de chaque pixel. */
+    val px: IntArray get() {
+        argb?.let { return it }
+        // Les couleurs sont posées avant que les numéros soient lâchés : sans numéros, elles sont là.
+        val c = indexed ?: return argb!!
+        val p = pal!!
+        val out = IntArray(c.size) { p[c[it].toInt() and 255] }
+        argb = out; indexed = null
+        return out
+    }
+
+    companion object {
+        /** Une image en couleurs numérotées ; [codes] peut être partagé par plusieurs images (il n'est jamais modifié). */
+        fun indexed(w: Int, h: Int, codes: ByteArray, colors: IntArray) = PxSprite(w, h, null, codes, colors)
+    }
+}
 
 /**
  * L'écran d'un jeu en pixel art : un tableau de pixels de basse définition. Tout y est dessiné point par
@@ -99,6 +134,9 @@ class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
         val x0 = max(0, x); val x1 = min(w, x + s.w); val y0 = max(0, y); val y1 = min(h, y + s.h)
         if (x0 >= x1 || y0 >= y1) return
         val split = lightSpan > 0 && lightAfter != light
+        // Une image en couleurs numérotées est lue telle quelle (lus une fois : une autre partie du code peut la déplier).
+        val codes = s.codes; val pal = s.colors
+        val src = if (codes != null && pal != null) null else s.px
         if (flash == 0 && (light != 0 || split)) {
             val a = if (light == 0) FULL else light
             val lr = a shr 16 and 255; val lg = a shr 8 and 255; val lb = a and 255
@@ -114,7 +152,8 @@ class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
             for (yy in y0 until y1) {
                 val row = (yy - y) * s.w; val out = yy * w
                 for (xx in x0 until x1) {
-                    val c = s.px[row + if (flipX) s.w - 1 - (xx - x) else xx - x]
+                    val k = row + if (flipX) s.w - 1 - (xx - x) else xx - x
+                    val c = if (src != null) src[k] else pal!![codes!![k].toInt() and 255]
                     if (c == 0) continue
                     var r = lr; var g = lg; var b = lb
                     // Passé la jonction de deux décors, la lumière du nouveau.
@@ -142,18 +181,27 @@ class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
         }
         if (flash == 0 && !flipX) {
             // Le cas de presque tous les dessins : une boucle nue, sans test par pixel autre que le vide.
-            val src = s.px
-            for (yy in y0 until y1) {
-                var i = (yy - y) * s.w + (x0 - x); var o = yy * w + x0
-                val end = o + (x1 - x0)
-                while (o < end) { val c = src[i++]; if (c != 0) buf[o] = c; o++ }
+            if (src != null) {
+                for (yy in y0 until y1) {
+                    var i = (yy - y) * s.w + (x0 - x); var o = yy * w + x0
+                    val end = o + (x1 - x0)
+                    while (o < end) { val c = src[i++]; if (c != 0) buf[o] = c; o++ }
+                }
+            } else {
+                val p = pal!!; val cs = codes!!
+                for (yy in y0 until y1) {
+                    var i = (yy - y) * s.w + (x0 - x); var o = yy * w + x0
+                    val end = o + (x1 - x0)
+                    while (o < end) { val c = p[cs[i++].toInt() and 255]; if (c != 0) buf[o] = c; o++ }
+                }
             }
             return
         }
         for (yy in y0 until y1) {
             val row = (yy - y) * s.w; val out = yy * w
             for (xx in x0 until x1) {
-                val c = s.px[row + if (flipX) s.w - 1 - (xx - x) else xx - x]
+                val k = row + if (flipX) s.w - 1 - (xx - x) else xx - x
+                val c = if (src != null) src[k] else pal!![codes!![k].toInt() and 255]
                 if (c != 0) buf[out + xx] = if (flash != 0) flash else c
             }
         }

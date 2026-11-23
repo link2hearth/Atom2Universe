@@ -39,8 +39,14 @@ object PxLibrary {
      *     val warrior = PxLibrary.pack(assets, "personnages/guerriere", "personnages/guerriere_zones")
      *     val idle = warrior.zoned("warrior_idle", "bleue") { zone, c -> if (zone == 7) PxColor.hsv(c) { it[0] = .62f } else c }
      */
-    fun pack(assets: AssetManager, vararg paths: String): PxPack =
-        PxPack(paths.joinToString("\n") { path -> assets.open("$ROOT/$path.txt").bufferedReader().use { it.readText() } })
+    fun pack(assets: AssetManager, vararg paths: String): PxPack {
+        // Lu en octets (un par lettre), sans passer par un texte Java qui en prendrait deux.
+        val parts = paths.map { path -> assets.open("$ROOT/$path.txt").use { it.readBytes() } }
+        if (parts.size == 1) return PxPack(parts[0])
+        val out = java.io.ByteArrayOutputStream(parts.sumOf { it.size + 1 })
+        parts.forEachIndexed { i, b -> if (i > 0) out.write('\n'.code); out.write(b) }
+        return PxPack(out.toByteArray())
+    }
 }
 
 /**
