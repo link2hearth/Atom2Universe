@@ -79,6 +79,9 @@ object PxColor {
 
     private val palette = IntArray(32) { PxPal.of("0123456789abcdefghijklmnopqrstuv"[it]) }
 
+    /** Les 32 couleurs de [retro] (une copie) : pour tramer vers elles ([PxDither]). */
+    val retroPalette: IntArray get() = palette.copyOf()
+
     /** La couleur la plus proche parmi les 32 de [PxPal] : le rendu « vieille console » des autres jeux. */
     fun retro(color: Int): Int {
         val r = color shr 16 and 255; val g = color shr 8 and 255; val b = color and 255

@@ -13,6 +13,8 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
 import com.Atom2Universe.app.games.pixel.PxAnim
+import com.Atom2Universe.app.games.pixel.PxColor
+import com.Atom2Universe.app.games.pixel.PxDither
 import com.Atom2Universe.app.games.pixel.PxFont
 import com.Atom2Universe.app.games.pixel.PxLight
 import com.Atom2Universe.app.games.pixel.PxPal
@@ -502,7 +504,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 vfx.heal(heroX - PAIR / 2f, ground.toFloat(), PxRamps.JADE, PAIR + 22f, HEAL_HIGH, delay = HEAL_DELAY)
                 text("+" + format.short(e.value[i]), heroX.toFloat(), ground - 58f, PxPal.LIME)
             }
-            RpgEvents.PET_FOUND -> { flashColor = PxPal.LIME; flashLife = 2f; teamNews = true }
+            RpgEvents.PET_FOUND -> {
+                flashColor = PxPal.LIME; flashLife = 2f; teamNews = true
+                // Des cœurs montent du nouveau venu, déjà à sa place dans l'équipe.
+                val at = ALLIES + e.flag[i]
+                if (at < spotX.size) vfx.bubbles(spotX[at].toFloat(), spotY[at] - restH(at) * .6f, PxRamps.ROSE, PxVfx.HEART, 1.1f, 9)
+            }
             RpgEvents.STORM -> {
                 // La foudre du pouvoir Tempête : des éclairs autour du monstre.
                 burst(art.anim("fx_shock"), foeMid.toInt(), ground + 1 - fl.lift, .45f, foot = true)
@@ -512,11 +519,20 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             // Les autres pouvoirs : la brûlure en petits chiffres de feu, l'esquive (un zéro au-dessus du héros),
             // et ce qui entame le monstre dès son arrivée (dégâts reportés, fauchage) en violet.
             RpgEvents.POWER -> when (e.flag[i]) {
-                RpgPower.BURN.ordinal -> text(format.short(e.value[i]), foeMid + 9f, foeTop - 8f, PxPal.FLAME)
+                RpgPower.BURN.ordinal -> {
+                    text(format.short(e.value[i]), foeMid + 9f, foeTop - 8f, PxPal.FLAME)
+                    // Le monstre brûle : une langue de feu monte de lui à chaque brûlure, chaque fois d'un autre endroit.
+                    val side = ((time * 7.3f) % 1f - .5f) * fl.restW * .5f
+                    vfx.wisp(foeMid + side, foeHeart + fl.restH * .2f, PxVfx.HOT, .55f, life = .35f, speed = 2.2f)
+                }
                 RpgPower.DODGE.ordinal -> text("0", heroX.toFloat(), ground - 52f, PxPal.CYAN)
                 else -> text(format.short(e.value[i]), foeMid, foeTop - 22f, PxPal.VIOLET, 1, .9f)
             }
-            RpgEvents.COLLECTED -> { flashColor = PxPal.CYAN; flashLife = .8f }
+            RpgEvents.COLLECTED -> {
+                flashColor = PxPal.CYAN; flashLife = .8f
+                // Une collection complète : une gerbe de petites formes (ronds, triangles, carrés, losanges, étoiles) monte des héros.
+                vfx.bubbles(heroX - PAIR / 2f, ground - 22f, PxRamps.TEAL, PxVfx.MIXED, 1.1f, 12)
+            }
             RpgEvents.AURA -> {
                 // Le butin d'un monstre à aura : il jaillit en gerbe vers les compteurs, à la couleur de sa flamme.
                 val kind = e.flag[i]
@@ -529,7 +545,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                     for (n in 0 until 6) fly(sp, foeMid + (n - 2.5f) * 5f, foeHeart.toFloat(), oreX.toFloat(), oreY.toFloat(), .5f + n * .09f)
                 }
             }
-            RpgEvents.REVIVED -> { levelGlow = 1f; flashColor = PxPal.YELLOW; flashLife = .8f }
+            RpgEvents.REVIVED -> {
+                levelGlow = 1f; flashColor = PxPal.YELLOW; flashLife = .8f
+                // Le phénix : une spirale d'or qui ondule et tourne au sol autour des héros, puis des étoiles au-dessus d'eux.
+                vfx.spiral(heroX - PAIR / 2f, ground - 1f, PxVfx.GOLD, 1.4f, arms = 3, flat = .38f)
+                vfx.twinkle(heroX - PAIR / 2f, ground - 30f, PxVfx.GOLD, 1f, delay = .35f)
+            }
             RpgEvents.RUNE -> {
                 // Une pierre runique : un éclat à la couleur de sa rareté, et elle vole vers le sac, dessinée fin.
                 val rank = e.flag[i]
@@ -542,7 +563,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 fly(art.sprite("map", 1), foeMid, foeTop, w - 10f, 1f + buttonStep() * 1.5f, 1.1f)
             }
             RpgEvents.MIMIC -> when (e.flag[i]) {
-                0 -> { flashColor = PxPal.WHITE; flashLife = .5f }
+                // Attrapé : une spirale violette s'ouvre là où il se montre, au fond de son caveau.
+                0 -> { flashColor = PxPal.WHITE; flashLife = .5f; vfx.spiral(foeMid, foeHeart.toFloat(), PxRamps.ARCANE, 1.2f, arms = 2, turn = -1) }
                 // Battu : son or jaillit vers le compteur, son minerai aussi ; sa pièce suit.
                 1 -> {
                     flashColor = PxPal.YELLOW; flashLife = 1.2f
@@ -1448,8 +1470,28 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         const val RARE_SHARE = 150
         /** Combien de monstres battus font une journée entière : 100 étages de 10 vagues, même en rebouclant le même. */
         const val KILLS_PER_DAY = 1000L
-        /** La couleur de la brume du cimetière. */
-        const val MIST_COLOR = 0xFF3F5C5E.toInt()
+        /**
+         * La brume du cimetière : jusqu'où elle monte au-dessus du sol, jusqu'où elle descend sur le chemin (en pixels de
+         * la bande), et la vitesse de son plan (celui des tombes).
+         */
+        const val FOG_HIGH = 22
+        const val FOG_LOW = 4
+        const val FOG_SPEED = .8f
+        /**
+         * Les feux follets : combien au plus, la durée d'un tour (allumé puis éteint), la portée de leur lueur, sa couleur,
+         * et leur plan (celui des tombes, que leur lueur éclaire, sans toucher le chemin ni le ciel).
+         */
+        const val SOULS = 4
+        const val SOUL_CYCLE = 6.5f
+        const val SOUL_LIGHT = 22
+        const val SOUL_COLOR = 0x70FFD8
+        const val SOUL_DEPTH = 37
+        /** Un feu fume à partir de cette portée de lumière (un feu de camp, une forge, pas une torche) ; sa volute fait sa portée sur ceci. */
+        const val SMOKE_FIRE = 38
+        const val SMOKE_REF = 44f
+        /** Les ronds d'une goutte sur le chemin, sous l'averse : leur durée, leurs tons. */
+        const val DROP_TIME = .55f
+        val RAIN = intArrayOf(PxPal.GREY, PxPal.PALE, PxPal.WHITE)
 
         /**
          * Une journée, qui se referme sur elle-même. Par ligne : la part de la journée (0 à 1), la lumière du haut du
@@ -1565,18 +1607,24 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
      * La lumière d'un élément du décor [p] qui vient d'être posé, son dessin [sp] (une image de [a]) en ([x], [y]) :
      * sur la couche fine ([back], où tout compte double et tout est au lointain) ou sur la bande, au plan de [speed].
      * Les feux du décor de base ont leur [RpgArt.Prop.light] ; les décors à débloquer, leur [RpgArt.glow].
+     * Un grand feu (un feu de camp, une forge, un chaudron) fume : une volute claire monte de sa flamme, sur [on], tirée
+     * de [seed] (sa place) et animée par [time]. Elle est posée avant le dessin du feu, qui couvre son pied.
      */
-    private fun emit(p: RpgArt.Prop, a: PxAnim, sp: PxSprite, x: Int, y: Int, speed: Float, back: Boolean, w: Int) {
+    private fun emit(p: RpgArt.Prop, a: PxAnim, sp: PxSprite, x: Int, y: Int, speed: Float, back: Boolean, w: Int,
+                     on: PxScreen, time: Float, seed: Int) {
         val k = if (back) 2 else 1
         val g = RpgArt.glow(p)
         val flicker = a.frames.indexOf(sp) % 2
-        val lx: Int; val ly: Int; val r: Int; val c: Int
-        if (g != null) { lx = x + g.x; ly = y + g.y; r = (g.radius + flicker) * k; c = g.color }
+        val lx: Int; val ly: Int; val r: Int; val c: Int; val base: Int; val top: Int
+        if (g != null) { lx = x + g.x; ly = y + g.y; r = (g.radius + flicker) * k; c = g.color; base = g.radius; top = ly - 4 * k }
         else if (p.light > 0) {
             lx = x + sp.w / 2; ly = if (p.glow != 0) y + 5 else y + sp.h / 2
-            r = (p.light + flicker) * k; c = if (p.lightColor != 0) p.lightColor else PxLight.FIRE
+            r = (p.light + flicker) * k; c = if (p.lightColor != 0) p.lightColor else PxLight.FIRE; base = p.light; top = y + 2 * k
         } else return
         if (lx + r < 0 || lx - r > w * k) return
+        // Sur la bande, la fumée prend le plan de son feu : la flamme l'éclaire la nuit, au lieu de la laisser au plan du ciel.
+        if (c == PxLight.FIRE && base >= SMOKE_FIRE) PxVfx.smoke(on, lx.toFloat(), top.toFloat(), time, seed, PxVfx.ASH, base / SMOKE_REF * k,
+            depth = if (!back && marking) depth else null, plane = depthOf(speed))
         if (back) { far.add(lx, ly, r, c, 255); return }
         val d = depthOf(speed)
         light.add(lx, ly, r, c, d)
@@ -1731,7 +1779,7 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         // reste transparente là où rien ne la couvre.
         val fine = if (look.fine) back else null
         if (fine != null) { fine.clear(sky); s.clear(0) } else s.rect(0, 0, w, h, sky)
-        light.clear(); far.clear(); reachCount = 0
+        light.clear(); far.clear(); reachCount = 0; soulCount = 0
         val dusk = RpgArt.dusk(look)
         // Une image qui peut être assombrie (la nuit, l'orage, un décor sombre) : chaque pixel de la bande note son plan,
         // pour que chaque lumière n'éclaire que ce qui est près d'elle en profondeur. Le ciel est au lointain.
@@ -1755,6 +1803,7 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         else if (special == null) storm(s, world, w, h, ground, scroll, time, part)
         // Un décor sombre sans nuit ni orage du moment (une forêt de nuit, un caveau, un cimetière) : sa pénombre seule.
         if (!shone && dusk > 0f) shine(s, w, h, ground)
+        if (soulCount > 0) drawSouls(s, time)
         under = null
         cast = people()
     }
@@ -1815,7 +1864,8 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         }
         shine(s, w, h, ground)
         when (world) {
-            // L'averse : des traits penchés, et de petits éclats sur le chemin.
+            // L'averse : des traits penchés, et les gouttes qui font des ronds sur le chemin (chacune ailleurs à chaque fois,
+            // posée sur le chemin qui défile).
             1 -> {
                 for (n in 0 until (k * 70).toInt()) {
                     val y = (n * 37 + (time * (150f + n % 4 * 22f)).toInt()) % (h + 4)
@@ -1823,10 +1873,14 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
                     val c = if (n % 3 == 0) PxPal.PALE else PxPal.GREY
                     s.px(x, y, c); s.px(x, y - 1, c); s.px(x + 1, y - 2, c)
                 }
-                for (n in 0 until (k * 14).toInt()) if ((n * 3 + (time * 9f).toInt()) % 5 == 0) {
-                    val x = ((n * 89 + (time * 9f).toInt() / 5 * 47 - scr) % w + w) % w
-                    val y = ground + 2 + n * 7 % (h - ground - 3).coerceAtLeast(1)
-                    s.px(x - 1, y, PxPal.PALE); s.px(x + 1, y, PxPal.PALE); s.px(x, y - 1, PxPal.WHITE)
+                val deep = (h - ground - 4).coerceAtLeast(1)
+                for (n in 0 until (k * 12).toInt()) {
+                    val f = time / DROP_TIME + chance(n, 3)
+                    val lap = kotlin.math.floor(f).toInt(); val u = f - lap
+                    val x = ((chance(n * 31 + lap, 1) * w).toInt() - scr % w + w) % w
+                    val y = ground + 2 + (chance(n * 31 + lap, 2) * deep).toInt()
+                    if (u < .15f) s.px(x, y - 1, PxPal.WHITE)
+                    PxVfx.rippleAt(s, x.toFloat(), y.toFloat(), u, RAIN, .45f)
                 }
             }
             // Les lucioles : des points qui flottent, s'allument et s'éteignent, avec un halo quand ils brillent.
@@ -1914,18 +1968,24 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
      */
     private fun shine(s: PxScreen, w: Int, h: Int, ground: Int) {
         val map = if (art.pack.filter == null) null else toRetro
+        // Dans la variante 32 couleurs, le décor éclairé est ramené à la palette en tramant : le ciel du soir, assombri
+        // ligne à ligne, fond d'un ton à l'autre au lieu de faire une marche, et le lointain garde ses ombres.
+        val dither = if (map == null) null else retroDither ?: PxDither(PxColor.retroPalette).also { retroDither = it }
         val nr = night[0]; val ng = night[1]; val nb = night[2]
         // Les feux, les bougies et les lanternes rendent leur clarté aux pixels autour d'eux, chacun dans sa profondeur :
         // voir [PxLight].
         light.ambient(sun[0] * nr, sun[1] * ng, sun[2] * nb, sun[3] * nr, sun[4] * ng, sun[5] * nb, ground * 6 / 10)
-        light.apply(s, w, h, map, if (marking) depth else null, emissive = glowing)
+        light.apply(s, w, h, map, if (marking) depth else null, emissive = glowing, dither = dither)
         // Le lointain de la couche fine : tout y est au plan 255, et ses pixels comptent double.
         under?.let {
             far.ambient(sun[0] * nr, sun[1] * ng, sun[2] * nb, sun[3] * nr, sun[4] * ng, sun[5] * nb, it.h * ground / h * 6 / 10)
-            far.apply(it, it.w, it.h, map, null, 255, 2, glowing)
+            far.apply(it, it.w, it.h, map, null, 255, 2, glowing, dither)
         }
         shone = true
     }
+
+    /** Le tramage vers les 32 couleurs, fait à la première image éclairée de la variante « vieille console ». */
+    private var retroDither: PxDither? = null
 
     /** [color] ramenée aux 32 couleurs par [filter], retenue : le calcul ne se refait que pour une couleur nouvelle. */
     private fun retro(color: Int, filter: (Int) -> Int): Int {
@@ -1954,16 +2014,17 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
             // Chaque bande de la bande note son plan, selon sa vitesse ; une bande fine est toujours au lointain.
             if (!layer.flip && layer.rest == 0) {
                 while (x < w * k) { if (layer.fine) on.blit(sp, x, y) else put(on, sp, x, y, layer.speed); x += sp.w }
-                continue
+            } else {
+                // Chaque tuile tire sa variante et son sens (toujours les mêmes pour la même tuile : rien ne clignote).
+                while (x < w * k) {
+                    val pick = tileDice(tile, i)
+                    val f = tileFrame(layer, a.frames.size, tile, pick)
+                    val flip = layer.flip && (pick and 0xFF) < FLIP_SHARE
+                    if (layer.fine) on.blit(a.frames[f], x, y, flipX = flip) else put(on, a.frames[f], x, y, layer.speed, flip)
+                    x += sp.w; tile++
+                }
             }
-            // Chaque tuile tire sa variante et son sens (toujours les mêmes pour la même tuile : rien ne clignote).
-            while (x < w * k) {
-                val pick = tileDice(tile, i)
-                val f = tileFrame(layer, a.frames.size, tile, pick)
-                val flip = layer.flip && (pick and 0xFF) < FLIP_SHARE
-                if (layer.fine) on.blit(a.frames[f], x, y, flipX = flip) else put(on, a.frames[f], x, y, layer.speed, flip)
-                x += sp.w; tile++
-            }
+            between(look, i, on, k, w, ground, scroll, time)
         }
         props(s, look, look.layers.size, w, bottom, scroll, time, back)
         look.path?.let { c ->
@@ -1986,14 +2047,11 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
                 val y = (k * 53 + (time * (12f + k % 5 * 4f)).toInt()) % ground
                 s.px(w - 1 - x, y, PxPal.WHITE)
             }
-            // La brume du cimetière : des nappes tramées qui glissent au ras du sol.
-            RpgArt.MIST -> for (k in 0 until 5) {
-                val wide = 70 + k * 23 % 60
-                val x = ((k * 131 - scroll * .9f + time * (3f + k % 3 * 2f)).toInt() % (w + wide) + w + wide) % (w + wide) - wide
-                val y = ground - 9 + k * 3 % 7
-                s.shade(x + 10, y, wide - 30, 1, MIST_COLOR, 1)
-                s.shade(x, y + 1, wide, 2, MIST_COLOR, 2)
-                s.shade(x + 16, y + 3, wide - 24, 1, MIST_COLOR, 1)
+            // La brume du cimetière : des nappes qui roulent au ras du sol, entre les tombes et jusque sur le chemin, avec
+            // des trouées ; des feux follets y flottent.
+            RpgArt.MIST -> {
+                PxVfx.fog(s, 0, ground - FOG_HIGH, w, FOG_HIGH + FOG_LOW, time, scroll * FOG_SPEED)
+                placeSouls(w, ground, scroll, time)
             }
             RpgArt.EMBERS -> for (k in 0 until 18) {
                 val x = ((k * 41 - scroll * .3f + sin(time * 2f + k) * 3f).toInt() % w + w) % w
@@ -2001,7 +2059,64 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
                 s.px(x, y, if (k % 3 == 0) PxPal.YELLOW else PxPal.ORANGE)
             }
         }
+        // Sous l'eau, des bulles montent du fond, devant le décor (les lointaines sont posées entre ses bandes : [between]).
+        if (look.skin == "fonds_marins" || look.skin == "epaves")
+            PxVfx.bubbleField(s, 0, 0, w, ground + 3, time, scroll, PxRamps.ICE, count = 7, rise = .8f)
     }
+
+    /**
+     * Ce qui vit entre deux bandes d'un décor, posé sur [on] juste après la bande [i] ([k] : 2 sur la couche fine) :
+     * deux traces d'oscilloscope au néon dans le ciel de la ville, derrière ses tours ; les bulles lointaines des fonds
+     * marins, derrière les rochers.
+     */
+    private fun between(look: RpgArt.WorldLook, i: Int, on: PxScreen, k: Int, w: Int, ground: Int, scroll: Float, time: Float) {
+        when (look.skin) {
+            "ville_neon" -> if (i == 0) {
+                PxVfx.scope(on, 0, ground * k * 16 / 100, w * k, 3.5f * k, time, PxVfx.NEON, PxVfx.WAVE_SINE, 2.2f, .3f)
+                PxVfx.scope(on, 0, ground * k * 27 / 100, w * k, 2.5f * k, time * .8f + 3f, PxRamps.TEAL, PxVfx.WAVE_HEART, 1.6f, .25f)
+            }
+            "fonds_marins", "epaves" -> if (i == 1)
+                PxVfx.bubbleField(on, 0, 0, w * k, (ground + 4) * k, time, scroll * .1f * k, PxRamps.ICE, count = 9, size = k * .5f, rise = .55f, seed = 77)
+        }
+    }
+
+    /**
+     * Les feux follets du cimetière : quelques flammes pâles qui flottent entre les tombes (elles défilent avec elles),
+     * dérivent, montent et descendent, s'allument et s'éteignent chacune à son rythme, ailleurs à chaque fois. Chacune
+     * éclaire les tombes autour d'elle ; elles se dessinent après la lumière, pour garder leur clarté ([drawSouls]).
+     */
+    private fun placeSouls(w: Int, ground: Int, scroll: Float, time: Float) {
+        soulCount = 0
+        val wrap = w + 60f
+        for (k in 0 until SOULS) {
+            val f = time / (SOUL_CYCLE + k * 1.3f) + k * .37f
+            val lap = kotlin.math.floor(f).toInt(); val u = f - lap
+            // Elle s'allume, brille, puis s'éteint ; elle reste éteinte un moment avant de renaître ailleurs.
+            val strength = minOf(1f, minOf(u, .85f - u) * 6f)
+            if (strength <= 0f) continue
+            val at = chance(k * 131 + lap, 11) * wrap
+            val x = ((at - scroll * FOG_SPEED + time * (2f + k)) % wrap + wrap) % wrap - 30f + sin(time * .9f + k) * 6f
+            val y = ground - 8f - chance(k * 131 + lap, 12) * 14f + sin(time * (1.3f + k * .2f) + k * 2f) * 3f
+            val i = soulCount++ * 3
+            soulAt[i] = x; soulAt[i + 1] = y; soulAt[i + 2] = strength
+            light.add(x.roundToInt(), y.roundToInt(), (SOUL_LIGHT * strength).toInt(), SOUL_COLOR, SOUL_DEPTH)
+        }
+    }
+
+    /** Les feux follets posés par [placeSouls], par-dessus la lumière : ils gardent leur clarté dans la nuit. */
+    private fun drawSouls(s: PxScreen, time: Float) {
+        val ramp = soulTones ?: (art.pack.filter?.let { f -> IntArray(PxRamps.TEAL.size) { retro(PxRamps.TEAL[it], f) } } ?: PxRamps.TEAL)
+            .also { soulTones = it }
+        for (n in 0 until soulCount) {
+            val i = n * 3
+            PxVfx.soul(s, soulAt[i].roundToInt(), soulAt[i + 1].roundToInt(), time, n * 7, ramp, soulAt[i + 2])
+        }
+    }
+
+    /** Les feux follets de l'image en cours (x, y, force), et leurs tons (ramenés à la variante « vieille console » s'il le faut). */
+    private val soulAt = FloatArray(SOULS * 3)
+    private var soulCount = 0
+    private var soulTones: IntArray? = null
 
     /** Les éléments à dessiner juste avant la bande [index] : l'arbre de la Prairie, les cristaux de la Grotte. */
     private fun props(s: PxScreen, look: RpgArt.WorldLook, index: Int, w: Int, bottom: Int, scroll: Float, time: Float,
@@ -2019,7 +2134,8 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
                     val on = back ?: continue
                     while (x < w) {
                         val y = bottom * 2 - p.lift * 2 - a.base - sp.h
-                        on.blit(sp, x * 2, y); emit(p, a, sp, x * 2, y, p.speed, true, w)
+                        emit(p, a, sp, x * 2, y, p.speed, true, w, on, time, p.at[k] * 31 + k)
+                        on.blit(sp, x * 2, y)
                         x += p.period
                     }
                     continue
@@ -2037,7 +2153,7 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
                         }
                     }
                     // Ce qu'il éclaire quand il fait sombre : la flamme d'une bougie est en haut du dessin, un feu en son milieu.
-                    emit(p, a, sp, x, y, p.speed, false, w)
+                    emit(p, a, sp, x, y, p.speed, false, w, s, time, p.at[k] * 31 + k)
                     put(s, sp, x, y, p.speed); x += p.period
                 }
             }
@@ -2060,10 +2176,11 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
                     if (p.fine) {
                         val on = back ?: continue
                         val bx = x * 2 - u2; val by = bottom * 2 - p.lift * 2 - a.base - sp.h
-                        on.blit(sp, bx, by); emit(p, a, sp, bx, by, plane.speed, true, w)
+                        emit(p, a, sp, bx, by, plane.speed, true, w, on, time, run.serial[j] * 7 + m)
+                        on.blit(sp, bx, by)
                     } else {
                         val y = bottom - p.lift - a.base - sp.h
-                        emit(p, a, sp, x - ui, y, plane.speed, false, w)
+                        emit(p, a, sp, x - ui, y, plane.speed, false, w, s, time, run.serial[j] * 7 + m)
                         put(s, sp, x - ui, y, plane.speed)
                     }
                 }

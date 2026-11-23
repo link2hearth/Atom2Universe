@@ -166,16 +166,68 @@ class PxVfx(capacity: Int = 12) {
         spawn(CONFETTI, x, y, RAINBOW, size, 0, delay, CONFETTI_END)
     }
 
-    /** Déplace l'effet de numéro [id] (une tornade, une flaque) ; rien s'il est fini. */
+    /**
+     * Une volute de fumée qui monte de ([x], [y]) pendant [life] secondes : des bouffées qui s'enroulent, gonflent et
+     * s'effilochent en montant ([smoke]). Avec [HOT], une langue de feu qui tourne à la braise. [speed] : plus vite (une
+     * flamme) ou plus lentement (une fumée qui traîne). Rend un numéro pour la déplacer ([move]) ou l'arrêter ([stop]).
+     */
+    fun wisp(x: Float, y: Float, ramp: IntArray = ASH, size: Float = 1f, life: Float = 1.6f, speed: Float = 1f, delay: Float = 0f): Int {
+        val k = speed.coerceIn(.3f, 4f)
+        val at = spawn(WISP, x, y, ramp, size, 0, delay, max(life, .1f) + SMOKE_CLIMB / k)
+        tall[at] = k
+        return handle(at)
+    }
+
+    /**
+     * Des bulles qui montent de ([x], [y]) en se balançant, grossissent et éclatent. [shape] : leur forme ([CIRCLE],
+     * [TRIANGLE], [SQUARE], [DIAMOND], [STAR], [HEART], ou [MIXED] : un peu de chaque, sauf le cœur) ; les formes à
+     * angles tournent sur elles-mêmes. [count] : combien (seize au plus).
+     */
+    fun bubbles(x: Float, y: Float, ramp: IntArray = PxRamps.ICE, shape: Int = CIRCLE, size: Float = 1f, count: Int = 8, delay: Float = 0f) {
+        val at = spawn(BUBBLES, x, y, ramp, size, 0, delay, BUBBLES_END)
+        tx[at] = shape.toFloat(); ty[at] = count.coerceIn(1, BUBBLE_MAX).toFloat()
+    }
+
+    /**
+     * Des spirales qui ondulent : [arms] bras qui se déroulent depuis ([x], [y]) en tournant, parcourus de vagues qui
+     * filent vers leur pointe, puis qui rentrent et s'éteignent en un éclat. [flat] sous 1 les couche vers le sol (vues
+     * de trois quarts, autour de quelqu'un) ; [turn] : 1 dans le sens des aiguilles d'une montre, -1 sinon.
+     */
+    fun spiral(x: Float, y: Float, ramp: IntArray = PxRamps.ARCANE, size: Float = 1f, arms: Int = 3, flat: Float = 1f, turn: Int = 1,
+               delay: Float = 0f) {
+        val at = spawn(SPIRAL, x, y, ramp, size, if (turn < 0) -1 else 1, delay, SPIRAL_END)
+        tx[at] = arms.coerceIn(1, 6).toFloat(); ty[at] = flat.coerceIn(.2f, 1f)
+    }
+
+    /** Des ronds dans l'eau : trois ellipses qui s'élargissent au sol autour de ([x], [y]) et s'effacent en pointillés. */
+    fun ripple(x: Float, y: Float, ramp: IntArray = PxRamps.ICE, size: Float = 1f, delay: Float = 0f) {
+        spawn(RIPPLE, x, y, ramp, size, 0, delay, RIPPLE_END)
+    }
+
+    /**
+     * Une onde d'oscilloscope de ([x], [y]) à ([toX], [toY]) : une sinusoïde lumineuse qui file d'un point à l'autre,
+     * ondule en laissant sa rémanence derrière elle, puis s'éteint ; un éclat au bout.
+     */
+    fun wave(x: Float, y: Float, toX: Float, toY: Float, ramp: IntArray = PxRamps.TEAL, size: Float = 1f, delay: Float = 0f) {
+        val at = spawn(WAVE, x, y, ramp, size, 0, delay, WAVE_END)
+        tx[at] = toX; ty[at] = toY
+    }
+
+    /** Déplace l'effet de numéro [id] (une tornade, une flaque, une volute) ; rien s'il est fini. */
     fun move(id: Int, x: Float, y: Float) {
         val at = id and 255
         if (at < kind.size && kind[at] != NONE && gen[at] == id ushr 8) { ex[at] = x; ey[at] = y }
     }
 
-    /** Fait s'éteindre l'effet de numéro [id] (une tornade, une flaque) ; rien s'il est fini. */
+    /**
+     * Fait s'éteindre l'effet de numéro [id] (une tornade, une flaque) ; rien s'il est fini. Une volute ne lâche plus de
+     * bouffée : les dernières finissent de monter.
+     */
     fun stop(id: Int) {
         val at = id and 255
-        if (at < kind.size && kind[at] != NONE && gen[at] == id ushr 8) age[at] = max(age[at], span[at] - FADE_OUT)
+        if (at >= kind.size || kind[at] == NONE || gen[at] != id ushr 8) return
+        if (kind[at] == WISP) span[at] = min(span[at], max(0f, age[at]) + SMOKE_CLIMB / tall[at])
+        else age[at] = max(age[at], span[at] - FADE_OUT)
     }
 
     private fun handle(at: Int): Int = at or (gen[at] shl 8)
@@ -197,6 +249,7 @@ class PxVfx(capacity: Int = 12) {
             SLASH -> SLASH_FLASH; BOLT -> BOLT_FLASH; NOVA -> NOVA_FLASH; VORTEX -> span[k]
             METEOR -> { t -= METEOR_FALL; METEOR_BOOM }
             FIREWORK -> { t -= FIREWORK_RISE; .5f }
+            SPIRAL -> SPIRAL_END; WAVE -> WAVE_END
             else -> return false
         }
         if (t < 0f) return false
@@ -204,10 +257,11 @@ class PxVfx(capacity: Int = 12) {
         if (p >= 1f) return false
         val r = when (kind[k]) {
             IMPACT -> 8f; CRIT -> 11f; BLAST -> 10f; TWINKLE -> 8f; SLASH -> 9f; BOLT -> 12f; NOVA -> 14f; VORTEX -> 11f
-            METEOR -> 18f; FIREWORK -> 16f; else -> 14f
+            METEOR -> 18f; FIREWORK -> 16f; SPIRAL -> 12f; WAVE -> 9f; else -> 14f
         } * size[k]
         val ramp = rampOf[k]!!
-        out[0] = (if (kind[k] == BOLT) tx[k] else ex[k]).roundToInt(); out[1] = (if (kind[k] == BOLT) ty[k] else ey[k]).roundToInt()
+        val far = kind[k] == BOLT || kind[k] == WAVE
+        out[0] = (if (far) tx[k] else ex[k]).roundToInt(); out[1] = (if (far) ty[k] else ey[k]).roundToInt()
         out[2] = (r * 2.6f * (1f - p * (if (kind[k] == VORTEX) 0f else .7f))).toInt()
         out[3] = (if (kind[k] == CRIT) GOLD[4] else ramp[ramp.size - 2]) and 0xFFFFFF
         return true
@@ -234,6 +288,8 @@ class PxVfx(capacity: Int = 12) {
                 SLASH -> drawSlash(s, i); BOLT -> drawBolt(s, i); NOVA -> drawNova(s, i); SPLAT -> drawSplatter(s, i)
                 VORTEX -> drawVortex(s, i); POISON -> drawPoison(s, i); METEOR -> drawMeteor(s, i)
                 FIREWORK -> drawFirework(s, i); CONFETTI -> drawConfetti(s, i)
+                WISP -> drawWisp(s, i); BUBBLES -> drawBubbles(s, i); SPIRAL -> drawSpiral(s, i)
+                RIPPLE -> drawRipple(s, i); WAVE -> drawWave(s, i)
             }
         }
     }
@@ -265,14 +321,18 @@ class PxVfx(capacity: Int = 12) {
             val tail = max(0f, (p - .2f) / .8f).pow(.8f)
             val ringR = r * (.35f + 1.05f * easeOut(p)); val ringW = 1.4f * sz * q + .4f
             val reach = r * 2.3f
-            for (y in floor(cy - reach).toInt()..ceil(cy + reach).toInt()) for (x in floor(cx - reach).toInt()..ceil(cx + reach).toInt()) {
-                val dx = x + .5f - cx; val dy = y + .5f - cy
-                val d = sqrt(dx * dx + dy * dy)
-                var v = if (d < core) (1f - d / core) * 1.7f * q + .3f else 0f
-                val rd = abs(d - ringR)
-                if (rd < ringW) v = max(v, (1f - rd / ringW) * .8f * q * (.6f + .8f * noise(dx * .4f, dy * .4f, sd)))
-                v = max(v, ray(dx, dy, n, head, tail, 1f - .5f * p))
-                tone(s, x, y, v, ramp, 2)
+            val buf = s.buf; val sw = s.w; val xa = lo(cx - reach); val xb = hiX(s, cx + reach)
+            for (y in lo(cy - reach)..hiY(s, cy + reach)) {
+                val dy = y + .5f - cy; val dy2 = dy * dy; val row = y * sw
+                for (x in xa..xb) {
+                    val dx = x + .5f - cx
+                    val d = sqrt(dx * dx + dy2)
+                    var v = if (d < core) (1f - d / core) * 1.7f * q + .3f else 0f
+                    val rd = abs(d - ringR)
+                    if (rd < ringW) v = max(v, (1f - rd / ringW) * .8f * q * (.6f + .8f * noise(dx * .4f, dy * .4f, sd)))
+                    v = max(v, ray(dx, dy, n, head, tail, 1f - .5f * p))
+                    put(buf, row + x, x, y, v, ramp, 2)
+                }
             }
         }
         sparks(s, cx, cy, t, sd, 6, r * 1.6f, IMPACT_END, dir[i], 140f, ramp, 2)
@@ -295,21 +355,25 @@ class PxVfx(capacity: Int = 12) {
             val head = easeOut(min(1f, p / .25f)) * (1f + .3f * p)
             val tail = max(0f, (p - .15f) / .85f).pow(.8f)
             val reach = r * 2.5f
-            for (y in floor(cy - reach).toInt()..ceil(cy + reach).toInt()) for (x in floor(cx - reach).toInt()..ceil(cx + reach).toInt()) {
-                val dx = x + .5f - cx; val dy = y + .5f - cy
-                val ax = abs(dx); val ay = abs(dy)
-                val d = sqrt(dx * dx + dy * dy)
-                // L'or : l'étoile, son cœur, les anneaux.
-                var g = if (d < core) (1f - d / core) * 1.8f else 0f
-                g = max(g, spike(ax, ay, lh, wide)); g = max(g, spike(ay, ax, lv, wide))
-                val u = abs(dx + dy) * .7071f; val w = abs(dx - dy) * .7071f
-                g = max(g, spike(u, w, ld, wide * .6f)); g = max(g, spike(w, u, ld, wide * .6f))
-                val e1 = abs(d - ring1)
-                if (e1 < w1) g = max(g, (1f - e1 / w1) * .9f * q)
-                if (p2 > 0f) { val e2 = abs(d - ring2); if (e2 < w2) g = max(g, (1f - e2 / w2) * .7f * (1f - p2)) }
-                val c = color(x, y, g, GOLD, 1)
-                if (c != 0) s.px(x, y, c)
-                else tone(s, x, y, ray(dx, dy, n, head, tail, 1f - .5f * p), ramp, 2)
+            val buf = s.buf; val sw = s.w; val xa = lo(cx - reach); val xb = hiX(s, cx + reach)
+            for (y in lo(cy - reach)..hiY(s, cy + reach)) {
+                val dy = y + .5f - cy; val dy2 = dy * dy; val ay = abs(dy); val row = y * sw
+                for (x in xa..xb) {
+                    val dx = x + .5f - cx
+                    val ax = abs(dx)
+                    val d = sqrt(dx * dx + dy2)
+                    // L'or : l'étoile, son cœur, les anneaux.
+                    var g = if (d < core) (1f - d / core) * 1.8f else 0f
+                    g = max(g, spike(ax, ay, lh, wide)); g = max(g, spike(ay, ax, lv, wide))
+                    val u = abs(dx + dy) * .7071f; val w = abs(dx - dy) * .7071f
+                    g = max(g, spike(u, w, ld, wide * .6f)); g = max(g, spike(w, u, ld, wide * .6f))
+                    val e1 = abs(d - ring1)
+                    if (e1 < w1) g = max(g, (1f - e1 / w1) * .9f * q)
+                    if (p2 > 0f) { val e2 = abs(d - ring2); if (e2 < w2) g = max(g, (1f - e2 / w2) * .7f * (1f - p2)) }
+                    val c = color(x, y, g, GOLD, 1)
+                    if (c != 0) buf[row + x] = c
+                    else put(buf, row + x, x, y, ray(dx, dy, n, head, tail, 1f - .5f * p), ramp, 2)
+                }
             }
         }
         sparks(s, cx, cy, t, sd, 10, r * 1.7f, CRIT_END, dir[i], 140f, ramp, 2)
@@ -330,26 +394,37 @@ class PxVfx(capacity: Int = 12) {
         val off = (sd and 1023).toFloat()
         if (t < BLAST_FLASH) {
             val reach = max(fr, sr) * 1.35f + 2f
-            for (y in floor(fy - reach).toInt()..ceil(cy + reach).toInt()) for (x in floor(cx - reach).toInt()..ceil(cx + reach).toInt()) {
-                val dx = x + .5f - cx; val dy = y + .5f - fy
-                val d = sqrt(dx * dx + dy * dy)
-                // Le feu : chaud au centre, déchiré par le bruit qui monte, puis rongé par les trous qui s'ouvrent.
-                val n = noise(dx * .3f + off, dy * .3f + p * 2.5f, sd) * .65f + noise(dx * .6f + 31f, dy * .6f + p * 4f, sd) * .35f
-                var heat = (1f - d / fr) * 1.35f + (n - .5f) * .9f + .35f * q - .55f * p - max(0f, p - .3f) * 2.2f * (1f - n)
-                if (p < .08f) heat += .8f
-                val c = color(x, y, heat, ramp, 0)
-                if (c != 0) { s.px(x, y, c); continue }
-                // L'onde de choc, au tout début.
-                if (ps < 1f) {
-                    val e = abs(sqrt(dx * dx + (y + .5f - cy) * (y + .5f - cy)) - ringR)
-                    if (e < 1.4f) { val cc = color(x, y, (1f - e / 1.4f) * (1f - ps), ramp, 3); if (cc != 0) { s.px(x, y, cc); continue } }
-                }
-                // La fumée, qui monte derrière.
-                if (smoke > 0f) {
-                    val sx = x + .5f - cx; val sdy = y + .5f - sy
-                    val ds = sqrt(sx * sx + sdy * sdy)
-                    val n2 = noise(sx * .25f + 50f, sdy * .25f + p * 1.5f, sd)
-                    tone(s, x, y, ((1f - ds / sr) * 1.1f + (n2 - .5f) * .9f) * smoke, SMOKE, 0)
+            // Le feu ne peut pas dépasser ce que lui donnerait le bruit le plus fort : au-delà, pas de bruit à calculer.
+            val bonus = .45f + .35f * q - .55f * p + (if (p < .08f) .8f else 0f)
+            val buf = s.buf; val sw = s.w; val xa = lo(cx - reach); val xb = hiX(s, cx + reach)
+            for (y in lo(fy - reach)..hiY(s, cy + reach)) {
+                val dy = y + .5f - fy; val dy2 = dy * dy; val row = y * sw
+                val ry = y + .5f - cy; val ry2 = ry * ry
+                val sdy = y + .5f - sy; val sdy2 = sdy * sdy
+                for (x in xa..xb) {
+                    val dx = x + .5f - cx
+                    val d = sqrt(dx * dx + dy2)
+                    // Le feu : chaud au centre, déchiré par le bruit qui monte, puis rongé par les trous qui s'ouvrent.
+                    if ((1f - d / fr) * 1.35f + bonus > 0f) {
+                        val n = noise(dx * .3f + off, dy * .3f + p * 2.5f, sd) * .65f + noise(dx * .6f + 31f, dy * .6f + p * 4f, sd) * .35f
+                        var heat = (1f - d / fr) * 1.35f + (n - .5f) * .9f + .35f * q - .55f * p - max(0f, p - .3f) * 2.2f * (1f - n)
+                        if (p < .08f) heat += .8f
+                        val c = color(x, y, heat, ramp, 0)
+                        if (c != 0) { buf[row + x] = c; continue }
+                    }
+                    // L'onde de choc, au tout début.
+                    if (ps < 1f) {
+                        val e = abs(sqrt(dx * dx + ry2) - ringR)
+                        if (e < 1.4f) { val cc = color(x, y, (1f - e / 1.4f) * (1f - ps), ramp, 3); if (cc != 0) { buf[row + x] = cc; continue } }
+                    }
+                    // La fumée, qui monte derrière.
+                    if (smoke > 0f) {
+                        val sx = x + .5f - cx
+                        val ds = sqrt(sx * sx + sdy2)
+                        if ((1f - ds / sr) * 1.1f + .45f <= 0f) continue
+                        val n2 = noise(sx * .25f + 50f, sdy * .25f + p * 1.5f, sd)
+                        put(buf, row + x, x, y, ((1f - ds / sr) * 1.1f + (n2 - .5f) * .9f) * smoke, SMOKE, 0)
+                    }
                 }
             }
         }
@@ -368,21 +443,31 @@ class PxVfx(capacity: Int = 12) {
             val far = r * (.45f + .6f * rnd(sd, k + 20)) * go
             rc[k] = cx + cos(a) * far; rs[k] = cy + sin(a) * far * .7f - r * .15f * p
             rl[k] = r * (.32f + .22f * rnd(sd, k + 40)) * (.6f + .7f * p)
+            // Jusqu'où compte chaque bouffée, au carré (un peu large : le vrai test suit).
+            rw[k] = rl[k] * 1.4f * rl[k] * 1.4f * 1.001f + .01f
         }
         val off = (sd and 1023).toFloat()
         val reach = r * 1.9f
-        for (y in floor(cy - reach).toInt()..ceil(cy + reach * .6f).toInt()) for (x in floor(cx - reach).toInt()..ceil(cx + reach).toInt()) {
-            val px = x + .5f; val py = y + .5f
-            var f = -1f
-            for (k in 0 until n) {
-                val dx = px - rc[k]; val dy = py - rs[k]
-                val d = sqrt(dx * dx + dy * dy)
-                if (d < rl[k] * 1.4f) f = max(f, 1f - d / rl[k])
+        val buf = s.buf; val sw = s.w; val xa = lo(cx - reach); val xb = hiX(s, cx + reach)
+        for (y in lo(cy - reach)..hiY(s, cy + reach * .6f)) {
+            val py = y + .5f; val row = y * sw
+            for (x in xa..xb) {
+                val px = x + .5f
+                var f = -1f
+                for (k in 0 until n) {
+                    val dx = px - rc[k]; val dy = py - rs[k]
+                    val q = dx * dx + dy * dy
+                    if (q >= rw[k]) continue
+                    val d = sqrt(q)
+                    if (d < rl[k] * 1.4f) f = max(f, 1f - d / rl[k])
+                }
+                if (f <= -.4f) continue
+                // Même avec le bruit le plus fort, rien ne se verrait.
+                if ((f + .35f) * 1.3f - p * 1.05f + .15f <= 0f) continue
+                val nz = noise((px - cx) * .35f + off, (py - cy) * .35f - p * 2f, sd)
+                // Il s'effiloche : le bruit ronge les bords de plus en plus.
+                put(buf, row + x, x, y, (f + (nz - .5f) * .7f) * 1.3f - p * 1.05f + .15f, ramp, 1)
             }
-            if (f <= -.4f) continue
-            val nz = noise((px - cx) * .35f + off, (py - cy) * .35f - p * 2f, sd)
-            // Il s'effiloche : le bruit ronge les bords de plus en plus.
-            tone(s, x, y, (f + (nz - .5f) * .7f) * 1.3f - p * 1.05f + .15f, ramp, 1)
         }
     }
 
@@ -401,21 +486,28 @@ class PxVfx(capacity: Int = 12) {
         val ring = r * (.3f + 1.1f * easeOut(min(1f, p / .4f))); val rw = 1.3f
         val ringK = max(0f, 1f - p / .4f)
         val reach = r * 1.6f + 8f * sz
-        for (y in floor(cy - reach).toInt()..ceil(cy + reach).toInt()) for (x in floor(cx - reach).toInt()..ceil(cx + reach).toInt()) {
-            val px = x + .5f; val py = y + .5f
-            var v = 0f
-            for (k in 0 until n) {
-                val len = rl[k]; if (len <= 0f) continue
-                val ax = abs(px - rc[k]); val ay = abs(py - rs[k])
-                if (ax >= len && ay >= len) continue
-                val wide = .45f + len * .18f
-                v = max(v, max(spike(ax, ay, len, wide), spike(ay, ax, len, wide)))
+        val buf = s.buf; val sw = s.w; val xa = lo(cx - reach); val xb = hiX(s, cx + reach)
+        for (y in lo(cy - reach)..hiY(s, cy + reach)) {
+            val py = y + .5f; val row = y * sw
+            val ry = py - cy; val ry2 = ry * ry
+            for (x in xa..xb) {
+                val px = x + .5f
+                var v = 0f
+                for (k in 0 until n) {
+                    val len = rl[k]; if (len <= 0f) continue
+                    val ax = abs(px - rc[k]); val ay = abs(py - rs[k])
+                    if (ax >= len && ay >= len) continue
+                    // Ni la branche couchée ni la branche debout ne passent par ce pixel.
+                    val wide = .45f + len * .18f
+                    if ((ax >= len || ay >= wide) && (ay >= len || ax >= wide)) continue
+                    v = max(v, max(spike(ax, ay, len, wide), spike(ay, ax, len, wide)))
+                }
+                if (ringK > 0f) {
+                    val e = abs(sqrt((px - cx) * (px - cx) + ry2) - ring)
+                    if (e < rw) v = max(v, (1f - e / rw) * .8f * ringK)
+                }
+                put(buf, row + x, x, y, v, ramp, 1)
             }
-            if (ringK > 0f) {
-                val e = abs(sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy)) - ring)
-                if (e < rw) v = max(v, (1f - e / rw) * .8f * ringK)
-            }
-            tone(s, x, y, v, ramp, 1)
         }
     }
 
@@ -431,25 +523,31 @@ class PxVfx(capacity: Int = 12) {
         // L'arc déjà tracé : les anneaux se dessinent en tournant, depuis le haut.
         val sweep = draw * TAU
         val reach = r * 1.15f
-        for (y in floor(cy - reach).toInt()..ceil(cy + reach).toInt()) for (x in floor(cx - reach).toInt()..ceil(cx + reach).toInt()) {
-            val dx = x + .5f - cx; val dy = y + .5f - cy
-            val d = sqrt(dx * dx + dy * dy)
-            if (d > reach) continue
-            var ang = kotlin.math.atan2(dx, -dy)
-            if (ang < 0f) ang += TAU
-            if (ang > sweep) continue
-            var v = 0f
-            val e1 = abs(d - outer); if (e1 < 1.1f) v = (1f - e1 / 1.1f) * 1.2f
-            val e2 = abs(d - inner); if (e2 < .9f) v = max(v, (1f - e2 / .9f))
-            // Les runes : de petits traits, deux à deux, qui tournent entre les anneaux.
-            if (d > inner + 2f && d < outer - 2f) {
-                val cell = ((ang - rot) / TAU * RUNES + RUNES * 8).toInt() % RUNES
-                val mid = (cell + .5f) / RUNES * TAU + rot
-                val off = abs(((ang - mid + PI * 9f) % TAU) - PI) * d
-                val pick = rnd(sd, cell)
-                if (off < .7f || (pick > .5f && abs(d - (inner + outer) / 2f) < .7f && off < 2.2f)) v = max(v, .75f)
+        val buf = s.buf; val sw = s.w; val xa = lo(cx - reach); val xb = hiX(s, cx + reach)
+        for (y in lo(cy - reach)..hiY(s, cy + reach)) {
+            val dy = y + .5f - cy; val dy2 = dy * dy; val row = y * sw
+            for (x in xa..xb) {
+                val dx = x + .5f - cx
+                val d = sqrt(dx * dx + dy2)
+                if (d > reach) continue
+                // Hors des anneaux et de ce qu'ils enferment, rien : pas d'angle à calculer.
+                if (d <= inner - .9f || d >= outer + 1.1f) continue
+                var ang = kotlin.math.atan2(dx, -dy)
+                if (ang < 0f) ang += TAU
+                if (ang > sweep) continue
+                var v = 0f
+                val e1 = abs(d - outer); if (e1 < 1.1f) v = (1f - e1 / 1.1f) * 1.2f
+                val e2 = abs(d - inner); if (e2 < .9f) v = max(v, (1f - e2 / .9f))
+                // Les runes : de petits traits, deux à deux, qui tournent entre les anneaux.
+                if (d > inner + 2f && d < outer - 2f) {
+                    val cell = ((ang - rot) / TAU * RUNES + RUNES * 8).toInt() % RUNES
+                    val mid = (cell + .5f) / RUNES * TAU + rot
+                    val off = abs(((ang - mid + PI * 9f) % TAU) - PI) * d
+                    val pick = rnd(sd, cell)
+                    if (off < .7f || (pick > .5f && abs(d - (inner + outer) / 2f) < .7f && off < 2.2f)) v = max(v, .75f)
+                }
+                put(buf, row + x, x, y, v * fade, ramp, 2)
             }
-            tone(s, x, y, v * fade, ramp, 2)
         }
         // L'étoile à six branches, inscrite dans l'anneau du dedans, qui tourne dans l'autre sens.
         if (draw > .6f && fade > .3f) {
@@ -475,9 +573,13 @@ class PxVfx(capacity: Int = 12) {
         val flash = (p - .62f) / .3f
         if (flash > 0f && flash < 1f) {
             val core = r * .55f * sin(flash * PI)
-            for (y in floor(cy - core).toInt()..ceil(cy + core).toInt()) for (x in floor(cx - core).toInt()..ceil(cx + core).toInt()) {
-                val dx = x + .5f - cx; val dy = y + .5f - cy
-                tone(s, x, y, (1f - sqrt(dx * dx + dy * dy) / core) * 1.6f, ramp, 2)
+            val buf = s.buf; val sw = s.w; val xa = lo(cx - core); val xb = hiX(s, cx + core)
+            for (y in lo(cy - core)..hiY(s, cy + core)) {
+                val dy = y + .5f - cy; val dy2 = dy * dy; val row = y * sw
+                for (x in xa..xb) {
+                    val dx = x + .5f - cx
+                    put(buf, row + x, x, y, (1f - sqrt(dx * dx + dy2) / core) * 1.6f, ramp, 2)
+                }
             }
         }
     }
@@ -549,21 +651,25 @@ class PxVfx(capacity: Int = 12) {
             val icx = cx - cos(face) * r * .34f; val icy = cy - sin(face) * r * .34f; val ri = r * .92f
             val off = (sd and 1023).toFloat()
             val reach = r + 1f
-            for (y in floor(cy - reach).toInt()..ceil(cy + reach).toInt()) for (x in floor(cx - reach).toInt()..ceil(cx + reach).toInt()) {
-                val px = x + .5f; val py = y + .5f
-                val dx = px - cx; val dy = py - cy
-                val dOut = r - sqrt(dx * dx + dy * dy); if (dOut < 0f) continue
-                val ix = px - icx; val iy = py - icy
-                val dIn = sqrt(ix * ix + iy * iy) - ri; if (dIn < 0f) continue
-                val del = (((kotlin.math.atan2(dy, dx) - face + PI * 9f) % TAU) - PI) * turn
-                if (del > head || del < tail) continue
-                // Vif sur le bord extérieur et à la pointe qui avance ; rongé par le bruit vers la queue.
-                val edge = dOut / (dOut + dIn + .3f)
-                val nz = noise(px * .3f + off, py * .3f, sd)
-                var v = 1.4f - edge * 1.2f + (nz - .5f) * .55f - p * .5f
-                if (p > .3f) v -= max(0f, tail + .7f - del) * .9f
-                if (head - del < .25f) v += .35f
-                tone(s, x, y, v, ramp, 0)
+            val buf = s.buf; val sw = s.w; val xa = lo(cx - reach); val xb = hiX(s, cx + reach)
+            for (y in lo(cy - reach)..hiY(s, cy + reach)) {
+                val py = y + .5f; val dy = py - cy; val dy2 = dy * dy; val iy = py - icy; val iy2 = iy * iy; val row = y * sw
+                for (x in xa..xb) {
+                    val px = x + .5f
+                    val dx = px - cx
+                    val dOut = r - sqrt(dx * dx + dy2); if (dOut < 0f) continue
+                    val ix = px - icx
+                    val dIn = sqrt(ix * ix + iy2) - ri; if (dIn < 0f) continue
+                    val del = (((kotlin.math.atan2(dy, dx) - face + PI * 9f) % TAU) - PI) * turn
+                    if (del > head || del < tail) continue
+                    // Vif sur le bord extérieur et à la pointe qui avance ; rongé par le bruit vers la queue.
+                    val edge = dOut / (dOut + dIn + .3f)
+                    val nz = noise(px * .3f + off, py * .3f, sd)
+                    var v = 1.4f - edge * 1.2f + (nz - .5f) * .55f - p * .5f
+                    if (p > .3f) v -= max(0f, tail + .7f - del) * .9f
+                    if (head - del < .25f) v += .35f
+                    put(buf, row + x, x, y, v, ramp, 0)
+                }
             }
         }
         // Des braises arrachées au bord, qui filent vers l'extérieur et retombent.
@@ -643,13 +749,17 @@ class PxVfx(capacity: Int = 12) {
             val tail = max(0f, (p - .3f) / .7f)
             val off = (sd and 1023).toFloat()
             val reach = r * 2.6f
-            for (y in floor(cy - reach).toInt()..ceil(cy + reach).toInt()) for (x in floor(cx - reach).toInt()..ceil(cx + reach).toInt()) {
-                val dx = x + .5f - cx; val dy = y + .5f - cy
-                val d = sqrt(dx * dx + dy * dy)
-                var v = 0f
-                if (d < core * 1.5f) v = ((1f - d / core) * 1.7f + (noise(dx * .35f + off, dy * .35f, sd) - .5f) * 1.1f) * q + .2f * q
-                v = max(v, ray(dx, dy, m, head, tail, 1.3f * q + .2f))
-                tone(s, x, y, v, ramp, 1)
+            val buf = s.buf; val sw = s.w; val xa = lo(cx - reach); val xb = hiX(s, cx + reach)
+            for (y in lo(cy - reach)..hiY(s, cy + reach)) {
+                val dy = y + .5f - cy; val dy2 = dy * dy; val row = y * sw
+                for (x in xa..xb) {
+                    val dx = x + .5f - cx
+                    val d = sqrt(dx * dx + dy2)
+                    var v = 0f
+                    if (d < core * 1.5f) v = ((1f - d / core) * 1.7f + (noise(dx * .35f + off, dy * .35f, sd) - .5f) * 1.1f) * q + .2f * q
+                    v = max(v, ray(dx, dy, m, head, tail, 1.3f * q + .2f))
+                    put(buf, row + x, x, y, v, ramp, 1)
+                }
             }
         }
         // Puis il reste un petit tourbillon, deux arcs qui tournent en sens contraires et raccourcissent.
@@ -688,21 +798,25 @@ class PxVfx(capacity: Int = 12) {
             val hole = r * .9f * max(0f, (p - .25f) / .75f)
             val off = (sd and 1023).toFloat()
             val reach = r * 2.1f
-            for (y in floor(cy - reach).toInt()..ceil(cy + reach).toInt()) for (x in floor(cx - reach).toInt()..ceil(cx + reach).toInt()) {
-                val dx = x + .5f - cx; val dy = y + .5f - cy
-                val d = sqrt(dx * dx + dy * dy)
-                var v = 0f
-                if (d > hole && d < r * 1.4f) {
-                    val jag = noise(dx / (d + .01f) * 2.2f + off, dy / (d + .01f) * 2.2f + off, sd)
-                    val edge = r * grow * (.55f + .75f * jag * jag)
-                    if (d < edge) {
-                        v = (1f - d / edge) * .9f + .35f + (noise(dx * .4f + off, dy * .4f, sd) - .5f) * .6f - p * .7f
-                        if (p < .12f) v += .6f
+            val buf = s.buf; val sw = s.w; val xa = lo(cx - reach); val xb = hiX(s, cx + reach)
+            for (y in lo(cy - reach)..hiY(s, cy + reach)) {
+                val dy = y + .5f - cy; val dy2 = dy * dy; val row = y * sw
+                for (x in xa..xb) {
+                    val dx = x + .5f - cx
+                    val d = sqrt(dx * dx + dy2)
+                    var v = 0f
+                    if (d > hole && d < r * 1.4f) {
+                        val jag = noise(dx / (d + .01f) * 2.2f + off, dy / (d + .01f) * 2.2f + off, sd)
+                        val edge = r * grow * (.55f + .75f * jag * jag)
+                        if (d < edge) {
+                            v = (1f - d / edge) * .9f + .35f + (noise(dx * .4f + off, dy * .4f, sd) - .5f) * .6f - p * .7f
+                            if (p < .12f) v += .6f
+                        }
                     }
+                    val u = abs(dx * ca + dy * sa); val w = abs(dy * ca - dx * sa)
+                    v = max(v, max(spike(u, w, cross, crossW), spike(w, u, cross, crossW)))
+                    put(buf, row + x, x, y, v, ramp, 0)
                 }
-                val u = abs(dx * ca + dy * sa); val w = abs(dy * ca - dx * sa)
-                v = max(v, max(spike(u, w, cross, crossW), spike(w, u, cross, crossW)))
-                tone(s, x, y, v, ramp, 0)
             }
         }
         sparks(s, cx, cy, t, sd, 8, r * 1.5f, SPLAT_END, 0, 170f, ramp, 1)
@@ -746,12 +860,16 @@ class PxVfx(capacity: Int = 12) {
         // Le nuage : un brouillard qui roule lentement au-dessus de la flaque, tramé pour qu'on voie au travers.
         val ny = cy - r * .3f
         val reach = r * 1.3f
-        for (y in floor(ny - reach * .8f).toInt()..ceil(ny + reach * .6f).toInt()) for (x in floor(cx - reach).toInt()..ceil(cx + reach).toInt()) {
-            val dx = x + .5f - cx; val dy = (y + .5f - ny) / .6f
-            val e = sqrt(dx * dx + dy * dy)
-            if (e > reach) continue
-            val nz = noise(dx * .18f + off + t * .6f, dy * .25f - t * .4f, sd) * .7f + noise(dx * .4f, dy * .4f + t, sd) * .3f
-            tone(s, x, y, ((1f - e / reach) * 1.1f + (nz - .5f) * 1.2f) * env * .75f, ramp, 0)
+        val buf = s.buf; val sw = s.w; val xa = lo(cx - reach); val xb = hiX(s, cx + reach)
+        for (y in lo(ny - reach * .8f)..hiY(s, ny + reach * .6f)) {
+            val dy = (y + .5f - ny) / .6f; val dy2 = dy * dy; val row = y * sw
+            for (x in xa..xb) {
+                val dx = x + .5f - cx
+                val e = sqrt(dx * dx + dy2)
+                if (e > reach) continue
+                val nz = noise(dx * .18f + off + t * .6f, dy * .25f - t * .4f, sd) * .7f + noise(dx * .4f, dy * .4f + t, sd) * .3f
+                put(buf, row + x, x, y, ((1f - e / reach) * 1.1f + (nz - .5f) * 1.2f) * env * .75f, ramp, 0)
+            }
         }
         // Au sol : une ellipse en pointillés qui tourne.
         if (env > .3f) {
@@ -809,18 +927,22 @@ class PxVfx(capacity: Int = 12) {
             val dy0 = gy - dome * .4f
             val off = (sd and 1023).toFloat()
             val reach = rx + 3f
-            for (y in floor(gy - reach).toInt()..ceil(gy + reach * .5f).toInt()) for (x in floor(gx - reach).toInt()..ceil(gx + reach).toInt()) {
-                val dx = x + .5f - gx
-                val ey0 = (y + .5f - gy) / .42f
-                val e = abs(sqrt(dx * dx + ey0 * ey0) - rx)
-                var v = if (e < ringW) (1f - e / ringW) * 1.1f * (1f - p) else 0f
-                val dd = sqrt(dx * dx + (y + .5f - dy0) * (y + .5f - dy0))
-                if (dd < dome * 1.3f) v = max(v, (1f - dd / dome) * 1.4f + (noise(dx * .35f + off, (y - dy0) * .35f - p * 3f, sd) - .5f) * .9f - p * .9f + .3f)
-                val c = color(x, y, v, ramp, 0)
-                if (c != 0) { s.px(x, y, c); continue }
-                if (p > .2f) {
-                    val dust = (1f - abs(dx) / (rx * 1.1f)) * (1f - abs(ey0) / (rx * .9f)) * 1.3f + (noise(dx * .25f + 40f, ey0 * .25f - p, sd) - .5f) * .8f
-                    tone(s, x, y, dust * min(1f, (p - .2f) * 4f) * (1f - p), SMOKE, 0)
+            val buf = s.buf; val sw = s.w; val xa = lo(gx - reach); val xb = hiX(s, gx + reach)
+            for (y in lo(gy - reach)..hiY(s, gy + reach * .5f)) {
+                val ey0 = (y + .5f - gy) / .42f; val ey2 = ey0 * ey0; val row = y * sw
+                val ddy = y + .5f - dy0; val ddy2 = ddy * ddy
+                for (x in xa..xb) {
+                    val dx = x + .5f - gx
+                    val e = abs(sqrt(dx * dx + ey2) - rx)
+                    var v = if (e < ringW) (1f - e / ringW) * 1.1f * (1f - p) else 0f
+                    val dd = sqrt(dx * dx + ddy2)
+                    if (dd < dome * 1.3f) v = max(v, (1f - dd / dome) * 1.4f + (noise(dx * .35f + off, (y - dy0) * .35f - p * 3f, sd) - .5f) * .9f - p * .9f + .3f)
+                    val c = color(x, y, v, ramp, 0)
+                    if (c != 0) { buf[row + x] = c; continue }
+                    if (p > .2f) {
+                        val dust = (1f - abs(dx) / (rx * 1.1f)) * (1f - abs(ey0) / (rx * .9f)) * 1.3f + (noise(dx * .25f + 40f, ey0 * .25f - p, sd) - .5f) * .8f
+                        put(buf, row + x, x, y, dust * min(1f, (p - .2f) * 4f) * (1f - p), SMOKE, 0)
+                    }
                 }
             }
         }
@@ -891,13 +1013,131 @@ class PxVfx(capacity: Int = 12) {
         }
     }
 
+    private fun drawWisp(s: PxScreen, i: Int) {
+        val k = tall[i]
+        smoke(s, ex[i] + offX, ey[i] + offY, age[i], seed[i], rampOf[i]!!, size[i], k, 0f, span[i] - SMOKE_CLIMB / k)
+    }
+
+    private fun drawBubbles(s: PxScreen, i: Int) {
+        val t = age[i]; val sd = seed[i]; val ramp = rampOf[i]!!; val sz = size[i]; val n = ramp.size
+        val cx = ex[i] + offX; val cy = ey[i] + offY
+        val shape = tx[i].toInt(); val count = ty[i].toInt()
+        for (k in 0 until count) {
+            // Chacune part à son heure, monte de plus en plus vite en se balançant, et grossit un peu.
+            val start = rnd(sd, k + 500) * .3f
+            val life = .55f + .55f * rnd(sd, k + 510)
+            val u = (t - start) / life
+            if (u < 0f || u >= 1f + POP) continue
+            val v = min(u, 1f)
+            val x = cx + (rnd(sd, k + 520) - .5f) * 22f * sz + sin(v * (5f + 3f * rnd(sd, k + 550)) + k) * 2.2f * sz
+            val y = cy + (rnd(sd, k + 530) - .5f) * 6f * sz - (18f + 26f * rnd(sd, k + 540)) * sz * v * (.4f + .6f * v)
+            val r = (1f + 2.6f * rnd(sd, k + 560)) * sz * (.6f + .4f * v)
+            if (u >= 1f) { pop(s, x, y, r + 1f + (u - 1f) / POP * 2f, ramp[n - 1]); continue }
+            val form = if (shape == MIXED) k % 5 else shape
+            val spin = (rnd(sd, k + 570) - .5f) * 6f
+            // Une bulle a le liseré clair ; un cœur, le liseré sombre autour de son plein.
+            val rim = if (form == HEART) ramp[max(0, n - 4)] else ramp[if (v > .7f) n - 3 else n - 2]
+            bubble(s, x, y, r, form, rnd(sd, k + 580) * TAU + t * spin, rim, ramp[n - 3], ramp[n - 1])
+        }
+    }
+
+    private fun drawSpiral(s: PxScreen, i: Int) {
+        val t = age[i]; val sd = seed[i]; val ramp = rampOf[i]!!; val sz = size[i]; val n = ramp.size
+        val cx = ex[i] + offX; val cy = ey[i] + offY
+        val arms = tx[i].toInt(); val flat = ty[i]; val turn = dir[i].toFloat()
+        val p = min(1f, t / SPIRAL_TIME)
+        val open = easeOut(min(1f, p / .4f))
+        val close = smooth(max(0f, (p - .6f) / .4f))
+        val reach = 16f * sz * (.35f + .65f * open)
+        val spin = turn * (t * 4f + p * p * 4f)
+        val steps = max(10, (reach * 1.5f).toInt())
+        // Les bras se déroulent jusqu'à [tip] de leur longueur, puis rentrent par leur pointe.
+        val tip = open * (1f - close)
+        val ix = cx.roundToInt(); val iy = cy.roundToInt()
+        for (a in 0 until arms) {
+            val base = spin + a * TAU / arms
+            var x0 = ix; var y0 = iy
+            for (j in 1..steps) {
+                val u = j.toFloat() / steps
+                if (u > tip) break
+                // Le bras ondule : une vague qui file vers sa pointe, plus ample au loin.
+                val ang = base + turn * u * SPIRAL_TURN
+                val rad = u * reach + sin(u * 17f - t * 15f) * 1.4f * sz * u
+                val x1 = (cx + cos(ang) * rad).roundToInt(); val y1 = (cy + sin(ang) * rad * flat).roundToInt()
+                // Une vague de clarté le parcourt aussi ; il est plus vif près du centre.
+                val v = (1.25f - .55f * u) * (.75f + .3f * sin(u * 11f - t * 13f)) * (1f - .4f * close)
+                s.line(x0, y0, x1, y1, ramp[(v * (n - 1)).toInt().coerceIn(1, n - 1)])
+                x0 = x1; y0 = y1
+            }
+            if (tip > .05f) s.px(x0, y0, ramp[n - 1])
+        }
+        // Le cœur, qui bat pendant qu'elle tourne, puis l'éclat quand elle se referme, et des lueurs qui s'échappent.
+        if (close < 1f) {
+            s.px(ix, iy, ramp[n - 1])
+            if ((t * 10f).toInt() and 1 == 0) { s.px(ix - 1, iy, ramp[n - 2]); s.px(ix + 1, iy, ramp[n - 2]) }
+        }
+        val flash = (p - .82f) / .18f
+        if (flash > 0f && flash < 1f) s.disc(cx, cy, 1f + 4f * sz * sin(flash * PI), ramp[n - 1])
+        val after = t - SPIRAL_TIME * .9f
+        if (after > 0f) sparks(s, cx, cy, after, sd, 8, reach * .9f, SPIRAL_END - SPIRAL_TIME * .9f, 0, 30f, ramp, 2)
+    }
+
+    private fun drawRipple(s: PxScreen, i: Int) {
+        val t = age[i]; val ramp = rampOf[i]!!; val sz = size[i]
+        for (k in 0 until 3) rippleAt(s, ex[i] + offX, ey[i] + offY, (t - k * RIPPLE_GAP) / RIPPLE_LIFE, ramp, sz * (1f - k * .18f))
+    }
+
+    private fun drawWave(s: PxScreen, i: Int) {
+        val t = age[i]; val ramp = rampOf[i]!!; val sz = size[i]; val n = ramp.size
+        val ax = ex[i] + offX; val ay = ey[i] + offY; val zx = tx[i] + offX; val zy = ty[i] + offY
+        val len = sqrt((zx - ax) * (zx - ax) + (zy - ay) * (zy - ay))
+        if (len < 2f) return
+        val ux = (zx - ax) / len; val uy = (zy - ay) / len
+        val fade = 1f - smooth(max(0f, (t - WAVE_HOLD) / (WAVE_END - WAVE_HOLD)))
+        val amp = 4.5f * sz * (.6f + .4f * fade)
+        // La rémanence : la même onde un peu plus tôt, plus sombre, derrière la trace vive et son halo.
+        for (g in WAVE_TRAIL downTo 0) {
+            val tt = t - g * .035f
+            if (tt <= 0f) continue
+            val front = min(1f, tt / WAVE_RUN) * len
+            if (g == 0 && fade > .3f) {
+                waveLine(s, ax, ay, ux, uy, len, front, amp, tt, ramp[max(0, n - 4)], -1)
+                waveLine(s, ax, ay, ux, uy, len, front, amp, tt, ramp[max(0, n - 4)], 1)
+            }
+            waveLine(s, ax, ay, ux, uy, len, front, amp, tt, if (g == 0) ramp[if (fade > .5f) n - 1 else n - 2] else ramp[max(0, n - 2 - g)], 0)
+        }
+        // Au bout, quand l'onde arrive : un éclat.
+        val hit = t - WAVE_RUN
+        if (hit > 0f && hit < .12f) s.disc(zx, zy, 1f + 2.5f * sz * (1f - hit / .12f), ramp[n - 1])
+    }
+
+    /** L'onde de [drawWave] jusqu'à [front] pixels de son départ, décalée de [dy] pixels (son halo). */
+    private fun waveLine(s: PxScreen, ax: Float, ay: Float, ux: Float, uy: Float, len: Float, front: Float, amp: Float, t: Float,
+                         c: Int, dy: Int) {
+        var x0 = 0; var y0 = 0; var first = true
+        var d = 0f
+        while (d <= front) {
+            // Ses deux bouts restent posés sur la ligne : elle ondule entre eux.
+            val env = min(1f, d / 6f) * min(1f, (len - d) / 6f)
+            val off = sin(d / WAVE_LEN * TAU - t * 34f) * amp * env
+            val x = (ax + ux * d - uy * off).roundToInt(); val y = (ay + uy * d + ux * off).roundToInt() + dy
+            if (!first) s.line(x0, y0, x, y, c)
+            x0 = x; y0 = y; first = false
+            d += 1.5f
+        }
+    }
+
     /** Un petit disque d'intensité [v], qui pâlit vers son bord : un morceau de traînée. */
     private fun stamp(s: PxScreen, x: Float, y: Float, rad: Float, v: Float, ramp: IntArray) {
         val ir = ceil(rad).toInt()
         val ix = x.roundToInt(); val iy = y.roundToInt()
-        for (dy in -ir..ir) for (dx in -ir..ir) {
-            val d = sqrt((dx * dx + dy * dy).toFloat())
-            if (d <= rad) tone(s, ix + dx, iy + dy, v - d / max(rad, .5f) * .45f, ramp, 0)
+        val buf = s.buf; val sw = s.w
+        for (dy in max(-ir, -iy)..min(ir, s.h - 1 - iy)) {
+            val row = (iy + dy) * sw
+            for (dx in max(-ir, -ix)..min(ir, sw - 1 - ix)) {
+                val d = sqrt((dx * dx + dy * dy).toFloat())
+                if (d <= rad) put(buf, row + ix + dx, ix + dx, iy + dy, v - d / max(rad, .5f) * .45f, ramp, 0)
+            }
         }
     }
 
@@ -939,7 +1179,8 @@ class PxVfx(capacity: Int = 12) {
 
     /** Une branche d'étoile le long d'un axe : [along] jusqu'à [len], fine comme une aiguille vers sa pointe. */
     private fun spike(along: Float, across: Float, len: Float, wide: Float): Float {
-        if (along >= len) return 0f
+        // Hors de la branche à sa base, elle ne passe pas par là : pas de puissance à calculer.
+        if (along >= len || across >= wide) return 0f
         val wa = wide * (1f - along / len).pow(1.7f)
         return if (across < wa) (1f - across / wa) * 1.5f else 0f
     }
@@ -973,22 +1214,36 @@ class PxVfx(capacity: Int = 12) {
         }
     }
 
-    // ── Les tons ──────────────────────────────────────────────────────────────────────────────
-
-    /** Pose en ([x], [y]) le ton de [ramp] (à partir du rang [from]) que donne l'intensité [v] ; rien sous le premier. */
-    private fun tone(s: PxScreen, x: Int, y: Int, v: Float, ramp: IntArray, from: Int) {
-        val c = color(x, y, v, ramp, from)
-        if (c != 0) s.px(x, y, c)
-    }
-
-    private fun color(x: Int, y: Int, v: Float, ramp: IntArray, from: Int): Int {
-        if (v <= 0f) return 0
-        val n = ramp.size - from
-        val i = (v * n + BAYER[(y and 3) * 4 + (x and 3)]).toInt()
-        return if (i <= 0) 0 else ramp[from + min(i, n) - 1]
-    }
-
     companion object {
+        // ── Les tons ──────────────────────────────────────────────────────────────────────────
+
+        /** Pose en ([x], [y]) le ton de [ramp] (à partir du rang [from]) que donne l'intensité [v] ; rien sous le premier. */
+        private fun tone(s: PxScreen, x: Int, y: Int, v: Float, ramp: IntArray, from: Int) {
+            val c = color(x, y, v, ramp, from)
+            if (c != 0) s.px(x, y, c)
+        }
+
+        /** Comme [tone], pour un pixel ([x], [y]) déjà dans l'écran, au rang [at] de son tableau [buf]. */
+        private fun put(buf: IntArray, at: Int, x: Int, y: Int, v: Float, ramp: IntArray, from: Int) {
+            val c = color(x, y, v, ramp, from)
+            if (c != 0) buf[at] = c
+        }
+
+        private fun color(x: Int, y: Int, v: Float, ramp: IntArray, from: Int): Int {
+            if (v <= 0f) return 0
+            val n = ramp.size - from
+            val i = (v * n + BAYER[(y and 3) * 4 + (x and 3)]).toInt()
+            return if (i <= 0) 0 else ramp[from + min(i, n) - 1]
+        }
+
+        /**
+         * Les bornes d'une boucle par pixel, ramenées à l'écran : la première colonne (ou ligne) depuis [v], la dernière
+         * jusqu'à [v]. Rien n'est calculé pour un pixel qui ne se verrait pas.
+         */
+        private fun lo(v: Float): Int = max(0, floor(v).toInt())
+        private fun hiX(s: PxScreen, v: Float): Int = min(s.w - 1, ceil(v).toInt())
+        private fun hiY(s: PxScreen, v: Float): Int = min(s.h - 1, ceil(v).toInt())
+
         private const val NONE = 0
         private const val IMPACT = 1
         private const val CRIT = 2
@@ -1006,6 +1261,52 @@ class PxVfx(capacity: Int = 12) {
         private const val METEOR = 14
         private const val FIREWORK = 15
         private const val CONFETTI = 16
+        private const val WISP = 17
+        private const val BUBBLES = 18
+        private const val SPIRAL = 19
+        private const val RIPPLE = 20
+        private const val WAVE = 21
+
+        /** Les formes des bulles ([bubbles], [bubbleField], [bubble]) ; [MIXED] : un peu de chacune, sauf le cœur. */
+        const val CIRCLE = 0
+        const val TRIANGLE = 1
+        const val SQUARE = 2
+        const val DIAMOND = 3
+        const val STAR = 4
+        const val HEART = 5
+        const val MIXED = 6
+
+        /** Les formes d'une trace d'oscilloscope ([scope]) : sinusoïde, créneaux, dents de scie, battement de cœur. */
+        const val WAVE_SINE = 0
+        const val WAVE_SQUARE = 1
+        const val WAVE_SAW = 2
+        const val WAVE_HEART = 3
+
+        /** Combien de rampes [tint] garde. */
+        private const val TINTS = 24
+        /** Le temps que met une bouffée de fumée à monter tout en haut d'une volute, et combien de bouffées elle a à la fois. */
+        private const val SMOKE_CLIMB = 1.8f
+        private const val SMOKE_PUFFS = 14
+        private const val BUBBLES_END = 1.6f
+        private const val BUBBLE_MAX = 16
+        /** Le temps d'éclater, en part de la vie d'une bulle. */
+        private const val POP = .12f
+        /** Une spirale : le temps de sa forme, puis tout l'effet avec ses dernières lueurs ; de combien chaque bras s'enroule. */
+        private const val SPIRAL_TIME = 1.1f
+        private const val SPIRAL_END = 1.5f
+        private const val SPIRAL_TURN = 7.5f
+        /** Les ronds dans l'eau : l'écart entre deux, et leur durée. */
+        private const val RIPPLE_GAP = .14f
+        private const val RIPPLE_LIFE = .6f
+        private const val RIPPLE_END = .9f
+        /** L'onde : le temps d'aller au bout, de tenir, puis tout l'effet ; ses traces de rémanence ; sa longueur d'onde. */
+        private const val WAVE_RUN = .12f
+        private const val WAVE_HOLD = .25f
+        private const val WAVE_END = .55f
+        private const val WAVE_TRAIL = 3
+        private const val WAVE_LEN = 13f
+        /** L'écart de temps entre deux traces de rémanence d'un oscilloscope. */
+        private const val SCOPE_LAG = .05f
         private const val FIREWORK_RISE = .45f
         private const val FIREWORK_END = 1.8f
         private const val FIREWORK_SPARKS = 26
@@ -1084,8 +1385,265 @@ class PxVfx(capacity: Int = 12) {
         val RAINBOW = ramp(0xe8553a, 0xf59a34, 0xffd75e, 0x7bd65a, 0x4aa8ff, 0xc066e8, 0xff9ee0)
         /** Le sang (ou ce qui en tient lieu) : du lie-de-vin au rose pâle. */
         val BLOOD = ramp(0x4a0f24, 0x8c1a3c, 0xc8325a, 0xf0709a, 0xffc4dc, 0xffffff)
+        /**
+         * La fumée claire d'un feu de bois ([smoke], [wisp]) : des gris pâles, pour que la nuit, assombrie avec le décor,
+         * elle reste près du ton du ciel au lieu de tourner au noir.
+         */
+        val ASH = ramp(0x819796, 0xa8b5b2, 0xc7cfcc, 0xe4e8e4)
+        /** La brume d'un cimetière ([fog]) : gris-bleu, du creux des nappes à leur cœur. */
+        val MIST = ramp(0x2c3e44, 0x3f5a5e, 0x5d7c7c)
+        /** Le néon : du violet de nuit au rose vif, puis au blanc. */
+        val NEON = ramp(0x2a0f4d, 0x6a1b9a, 0xc2189a, 0xff4fd8, 0xffb3f0, 0xffffff)
 
-        private val tints = HashMap<Int, IntArray>()
+        // ── Ce qui se dessine sans place : la brume, les fumées du décor, les bulles, les traces ─────────────
+
+        /**
+         * Une volute de fumée qui monte de ([x], [y]) : des bouffées nées l'une après l'autre, qui montent en s'enroulant,
+         * gonflent, penchent un peu ([lean] : vers la droite s'il est positif) et s'effilochent, tramées pour qu'on voie
+         * au travers. [t] : l'horloge, en secondes ; [speed] : plus vite (une flamme) ou plus lentement. Seules se voient
+         * les bouffées nées entre [from] et [until] (une volute qui commence ou qui s'arrête) : sans eux, elle fume sans
+         * fin. [strength] : de 0 à 1. Rien n'est gardé : tout se relit dans [t] et [seed].
+         * [depth] : le plan de chaque pixel de l'écran (voir [PxLight.apply]) ; la fumée y note [plane], celui de son feu,
+         * pour que sa flamme l'éclaire la nuit.
+         */
+        fun smoke(s: PxScreen, x: Float, y: Float, t: Float, seed: Int, ramp: IntArray = ASH, size: Float = 1f, speed: Float = 1f,
+                  from: Float = -1e9f, until: Float = 1e9f, strength: Float = 1f, lean: Float = -.3f, depth: ByteArray? = null, plane: Int = 0) {
+            val mark = plane.toByte()
+            if (strength <= 0f) return
+            val climb = SMOKE_CLIMB / speed
+            val gap = climb / SMOKE_PUFFS
+            val newest = floor(t / gap).toInt()
+            val tall = 28f * size
+            val buf = s.buf; val sw = s.w
+            // Les plus anciennes d'abord (les plus hautes) : les plus denses, en bas, passent devant.
+            for (j in SMOKE_PUFFS - 1 downTo 0) {
+                val id = newest - j
+                val born = id * gap
+                if (born < from || born > until) continue
+                val u = (t - born) / climb
+                if (u < 0f || u >= 1f) continue
+                val r1 = rnd(seed, id); val r2 = rnd(seed, id + 7919)
+                val px = x + sin(u * 5.2f + t * 1.6f * speed + r1 * TAU) * (.5f + 3.2f * u) * size + lean * u * u * tall
+                val py = y - u * tall - r2 * 1.5f * size
+                val rad = (1f + 3.4f * u * (.8f + .4f * r2)) * size
+                val v0 = strength * (1f - u) * (1.35f - .3f * u)
+                val ir = ceil(rad).toInt(); val ix = px.roundToInt(); val iy = py.roundToInt()
+                val inv = 1f / (rad * rad)
+                for (yy in max(0, iy - ir)..min(s.h - 1, iy + ir)) {
+                    val dy = yy + .5f - py; val dy2 = dy * dy; val row = yy * sw
+                    for (xx in max(0, ix - ir)..min(sw - 1, ix + ir)) {
+                        val dx = xx + .5f - px
+                        val q = (dx * dx + dy2) * inv
+                        if (q >= 1f) continue
+                        // Elle s'effiloche : le bruit ronge chaque bouffée, d'autant plus qu'elle est loin.
+                        val nz = noise(dx * .6f + id * 3.1f, dy * .6f - t * 2f, seed)
+                        val c = color(xx, yy, v0 * (1f - q) + (nz - .5f) * .5f, ramp, 0)
+                        if (c != 0) { buf[row + xx] = c; if (depth != null) depth[row + xx] = mark }
+                    }
+                }
+            }
+        }
+
+        /**
+         * Une nappe de brume sur [w] × [h] pixels depuis ([x0], [y0]) : des bancs qui roulent lentement (le bruit glisse
+         * avec [time], et de [shift] pixels quand le décor défile), épais en bas, effilochés vers le haut, avec des
+         * trouées, tramés pour qu'on voie au travers. [ramp] : ses tons, du plus sombre au plus clair ; [density] : de 0
+         * (quelques filets) à 1 (une purée de pois).
+         */
+        fun fog(s: PxScreen, x0: Int, y0: Int, w: Int, h: Int, time: Float, shift: Float, ramp: IntArray = MIST, density: Float = .7f,
+                seed: Int = 0x6d2b79f5) {
+            if (h <= 0 || w <= 0) return
+            val buf = s.buf; val sw = s.w
+            val xa = max(0, x0); val xb = min(sw - 1, x0 + w - 1)
+            val gain = density * .35f - .55f
+            for (y in max(0, y0)..min(s.h - 1, y0 + h - 1)) {
+                val k = (y - y0 + .5f) / h
+                val prof = smooth(min(1f, k * 1.5f)) * 2.4f
+                val gy = y * .2f; val row = y * sw
+                for (x in xa..xb) {
+                    val wx = x + shift
+                    val n = noise(wx * .042f + time * .06f, gy + time * .02f, seed) * .6f + noise(wx * .11f - time * .2f, gy * 1.8f, seed + 9) * .4f
+                    put(buf, row + x, x, y, min(.95f, (n + gain) * prof), ramp, 0)
+                }
+            }
+        }
+
+        /**
+         * Un feu follet en ([x], [y]) : une petite flamme pâle qui vacille, la pointe qui ondule. [strength] de 0 à 1 : il
+         * naît par son cœur et s'éteint de même (sous 0,3, il ne reste que son cœur). [ramp] : six tons ou plus.
+         */
+        fun soul(s: PxScreen, x: Int, y: Int, time: Float, seed: Int, ramp: IntArray = PxRamps.TEAL, strength: Float = 1f) {
+            if (strength <= 0f) return
+            val n = ramp.size
+            if (strength < .3f) { s.px(x, y, ramp[n - 2]); return }
+            val flick = ((time * 12f).toInt() + seed) and 3
+            val sway = (sin(time * 5f + seed) * 1.4f).roundToInt()
+            if (strength >= .6f) {
+                // Le halo, qui bat ; le bas de la flamme ; sa pointe, qui ondule et s'étire.
+                if (flick and 1 == 0) { s.px(x - 2, y, ramp[n - 5]); s.px(x + 2, y, ramp[n - 5]); s.px(x, y + 3, ramp[n - 5]) }
+                s.px(x - 1, y + 1, ramp[n - 4]); s.px(x + 1, y + 1, ramp[n - 4]); s.px(x, y + 2, ramp[n - 4])
+                s.px(x + sway / 2, y - 2, ramp[n - 3])
+                if (flick != 0) s.px(x + sway, y - 3, ramp[n - 4])
+                if (flick == 3) s.px(x + sway, y - 4, ramp[n - 5])
+            }
+            s.px(x - 1, y, ramp[n - 3]); s.px(x + 1, y, ramp[n - 3]); s.px(x, y - 1, ramp[n - 2]); s.px(x, y + 1, ramp[n - 2])
+            s.px(x, y, ramp[n - 1])
+        }
+
+        /**
+         * Une bulle de rayon [r] en ([x], [y]) : un rond, un triangle, un carré, un losange ou une étoile (les quatre
+         * derniers tournés de [turn] radians), avec un liseré [rim] et un reflet [shine] ; ou un cœur, plein de [fill].
+         */
+        fun bubble(s: PxScreen, x: Float, y: Float, r: Float, shape: Int, turn: Float, rim: Int, fill: Int, shine: Int) {
+            val ix = x.roundToInt(); val iy = y.roundToInt()
+            if (shape == HEART) { heart(s, ix, iy, r, rim, fill, shine); return }
+            if (r < 1.5f) { s.px(ix, iy, rim); return }
+            if (shape == CIRCLE) {
+                val ir = r.roundToInt()
+                s.circle(ix, iy, ir, rim)
+                if (ir >= 2) s.px(ix - (ir + 1) / 2, iy - (ir + 1) / 2, shine)
+                return
+            }
+            val sides = when (shape) { TRIANGLE -> 3; STAR -> 10; else -> 4 }
+            val a0 = turn + when (shape) { TRIANGLE, STAR -> -PI / 2f; SQUARE -> PI / 4f; else -> 0f }
+            var lx = 0; var ly = 0
+            for (k in 0..sides) {
+                val a = a0 + k * TAU / sides
+                // L'étoile rentre une pointe sur deux ; le losange est plus haut que large.
+                val rr = when {
+                    shape == STAR && k and 1 == 1 -> r * .45f
+                    shape == DIAMOND -> if (k and 1 == 1) r * 1.25f else r * .75f
+                    else -> r
+                }
+                val vx = (x + cos(a) * rr).roundToInt(); val vy = (y + sin(a) * rr).roundToInt()
+                if (k > 0) s.line(lx, ly, vx, vy, rim)
+                lx = vx; ly = vy
+            }
+            s.px((x + cos(a0) * r).roundToInt(), (y + sin(a0) * r).roundToInt(), shine)
+        }
+
+        /** Les cœurs, du plus petit au plus grand : o le liseré, f le plein, s le reflet. */
+        private val HEARTS = arrayOf(
+            arrayOf(".o.o.", "ooooo", ".ooo.", "..o.."),
+            arrayOf(".oo.oo.", "osfoffo", "offfffo", ".offfo.", "..ofo..", "...o..."),
+            arrayOf(".ooo.ooo.", "osffofffo", "offfffffo", "offfffffo", ".offfffo.", "..offfo..", "...ofo...", "....o...."))
+
+        private fun heart(s: PxScreen, x: Int, y: Int, r: Float, rim: Int, fill: Int, shine: Int) {
+            val p = HEARTS[if (r < 2.2f) 0 else if (r < 3.8f) 1 else 2]
+            val x0 = x - p[0].length / 2; val y0 = y - p.size / 2
+            for (row in p.indices) {
+                val line = p[row]
+                for (col in line.indices) {
+                    val c = when (line[col]) { 'o' -> rim; 'f' -> fill; 's' -> shine; else -> 0 }
+                    if (c != 0) s.px(x0 + col, y0 + row, c)
+                }
+            }
+        }
+
+        /** Une bulle qui éclate : quatre éclats à [r] pixels de ([x], [y]). */
+        private fun pop(s: PxScreen, x: Float, y: Float, r: Float, c: Int) {
+            val ix = x.roundToInt(); val iy = y.roundToInt(); val k = r.roundToInt()
+            s.px(ix - k, iy, c); s.px(ix + k, iy, c); s.px(ix, iy - k, c); s.px(ix, iy + k, c)
+        }
+
+        /**
+         * Des bulles qui montent sans fin sur [w] × [h] pixels depuis ([x0], [y0]) : elles naissent au bas, montent en se
+         * balançant, grossissent et éclatent à des hauteurs diverses ; chacune repart d'ailleurs à chaque tour. Leurs
+         * colonnes défilent de [shift] pixels avec le décor ; [rise] : plus vite ou plus lentement. [shape] : comme pour
+         * [bubbles].
+         */
+        fun bubbleField(s: PxScreen, x0: Int, y0: Int, w: Int, h: Int, time: Float, shift: Float, ramp: IntArray = PxRamps.ICE,
+                        shape: Int = CIRCLE, count: Int = 12, size: Float = 1f, rise: Float = 1f, seed: Int = 0x1b873593) {
+            val n = ramp.size
+            val wrap = w + 40f
+            for (k in 0 until count) {
+                val period = (3f + 3f * rnd(seed, k)) / rise
+                val f = time / period + rnd(seed, k + 50)
+                val lap = floor(f).toInt(); val u = f - lap
+                val top = .45f + .55f * hash(k, lap + 77, seed)
+                if (u > top + .03f) continue
+                val col = hash(k, lap, seed) * wrap
+                val x = x0 + ((col - shift) % wrap + wrap) % wrap - 20f + sin(time * (1.4f + rnd(seed, k + 60)) + k) * 1.6f * size
+                val y = y0 + h - u * h
+                if (u > top) { pop(s, x, y, 2f * size + 1f, ramp[n - 1]); continue }
+                val r = (.8f + (1f + 2.2f * hash(k, lap + 31, seed)) * min(1f, u * 3f)) * size
+                val form = if (shape == MIXED) (k + lap) % 5 else shape
+                bubble(s, x, y, r, form, rnd(seed, k + 90) * TAU + time * (rnd(seed, k + 95) - .5f) * 2f,
+                    ramp[if (form == HEART) max(0, n - 4) else n - 2], ramp[n - 3], ramp[n - 1])
+            }
+        }
+
+        /** Un rond dans l'eau en ([x], [y]), où il en est [u] (0 à 1) : une ellipse qui s'élargit, pâlit, finit en pointillés. */
+        fun rippleAt(s: PxScreen, x: Float, y: Float, u: Float, ramp: IntArray = PxRamps.ICE, size: Float = 1f) {
+            if (u <= 0f || u >= 1f) return
+            val n = ramp.size
+            val rx = (1.5f + 10f * easeOut(u)) * size
+            s.ellipse(x, y, rx, max(1f, rx * .3f), ramp[(n - 1 - (u * 3.5f).toInt()).coerceAtLeast(1)], u > .55f)
+        }
+
+        /**
+         * La trace d'un oscilloscope sur [w] pixels depuis ([x0], [y0]), sa ligne de repos : [kind] dit sa forme
+         * ([WAVE_SINE], [WAVE_SQUARE], [WAVE_SAW], [WAVE_HEART] : un battement de cœur), [amp] sa hauteur, [cycles]
+         * combien de périodes tiennent dans la largeur. Elle défile avec [time], de [speed] périodes par seconde ; la
+         * trace vive a un halo, et derrière elle sa rémanence, [trail] traces de plus en plus sombres.
+         */
+        fun scope(s: PxScreen, x0: Int, y0: Int, w: Int, amp: Float, time: Float, ramp: IntArray = PxRamps.TEAL, kind: Int = WAVE_SINE,
+                  cycles: Float = 3f, speed: Float = .5f, trail: Int = 3) {
+            if (w <= 0) return
+            val n = ramp.size
+            for (g in min(trail, n - 2) downTo 0) {
+                val tt = time - g * SCOPE_LAG
+                if (g == 0) {
+                    trace(s, x0, y0, w, amp, tt, kind, cycles, speed, ramp[max(0, n - 4)], -1)
+                    trace(s, x0, y0, w, amp, tt, kind, cycles, speed, ramp[max(0, n - 4)], 1)
+                }
+                trace(s, x0, y0, w, amp, tt, kind, cycles, speed, ramp[if (g == 0) n - 1 else max(0, n - 2 - g)], 0)
+            }
+        }
+
+        /** Une trace de [scope], décalée de [dy] pixels ; ses fronts raides sont tracés debout, pour qu'elle reste d'un seul tenant. */
+        private fun trace(s: PxScreen, x0: Int, y0: Int, w: Int, amp: Float, t: Float, kind: Int, cycles: Float, speed: Float, c: Int, dy: Int) {
+            var last = Int.MIN_VALUE
+            for (x in max(0, x0)..min(s.w - 1, x0 + w - 1)) {
+                val ph = (x - x0).toFloat() / w * cycles - t * speed
+                val y = (y0 - waveform(kind, ph, t) * amp).roundToInt() + dy
+                if (last == Int.MIN_VALUE || abs(y - last) <= 1) s.px(x, y, c)
+                else {
+                    val step = if (y > last) 1 else -1
+                    var yy = last
+                    while (yy != y) { yy += step; s.px(x, yy, c) }
+                }
+                last = y
+            }
+        }
+
+        /** La forme d'une onde de [scope] à la phase [ph] (en périodes), entre -1 et 1 ; [t] fait respirer la sinusoïde. */
+        private fun waveform(kind: Int, ph: Float, t: Float): Float {
+            val f = ph - floor(ph)
+            return when (kind) {
+                WAVE_SQUARE -> max(-1f, min(1f, sin(f * TAU) * 4f))
+                WAVE_SAW -> 1f - 2f * f
+                // Une petite bosse, la pointe du cœur qui bat (un creux, un grand pic, un creux), puis une bosse plus large.
+                WAVE_HEART -> when {
+                    f < .08f -> 0f
+                    f < .18f -> .2f * sin((f - .08f) / .1f * PI)
+                    f < .26f -> 0f
+                    f < .29f -> -.25f * (f - .26f) / .03f
+                    f < .33f -> -.25f + 1.25f * (f - .29f) / .04f
+                    f < .37f -> 1f - 1.45f * (f - .33f) / .04f
+                    f < .40f -> -.45f + .45f * (f - .37f) / .03f
+                    f < .52f -> 0f
+                    f < .70f -> .32f * sin((f - .52f) / .18f * PI)
+                    else -> 0f
+                }
+                else -> sin(f * TAU) * .75f + sin(f * TAU * 3f + t * 1.3f) * .25f
+            }
+        }
+
+        /** Les rampes déjà faites par [tint] : leurs couleurs, et les rampes, sans rien emballer à chaque coup. */
+        private val tintKeys = IntArray(TINTS) { -1 }
+        private val tintRamps = arrayOfNulls<IntArray>(TINTS)
+        private var tintNext = 0
 
         /**
          * Une rampe de six tons dans la teinte de [color] (une arme, un élément), du sombre au presque blanc. Une
@@ -1093,15 +1651,15 @@ class PxVfx(capacity: Int = 12) {
          */
         fun tint(color: Int): IntArray {
             val key = color and 0xFFFFFF
-            tints[key]?.let { return it }
+            for (k in 0 until TINTS) if (tintKeys[k] == key) return tintRamps[k]!!
             var sat = 0f
             PxColor.hsv(color) { sat = it[1] }
             val out = if (sat < .2f) PxRamps.STEEL else {
                 val sv = floatArrayOf(1.1f, .35f, 1f, .55f, .95f, .78f, .8f, .95f, .45f, 1f, .12f, 1f)
                 IntArray(6) { k -> PxColor.hsv(color or (0xFF shl 24)) { it[1] = min(1f, sat * sv[k * 2]); it[2] = sv[k * 2 + 1] } }
             }
-            if (tints.size >= 24) tints.clear()
-            tints[key] = out
+            tintKeys[tintNext] = key; tintRamps[tintNext] = out
+            tintNext = (tintNext + 1) % TINTS
             return out
         }
 

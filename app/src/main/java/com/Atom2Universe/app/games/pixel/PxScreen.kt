@@ -36,12 +36,23 @@ class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
         rect(x, y, rw, 1, c); rect(x, y + rh - 1, rw, 1, c); rect(x, y, 1, rh, c); rect(x + rw - 1, y, 1, rh, c)
     }
 
-    /** Assombrit une zone un pixel sur deux (ou trois sur quatre) : le fondu des vieilles consoles. */
+    /**
+     * Assombrit une zone un pixel sur quatre (niveau 1), sur deux (2) ou trois sur quatre (3) : le fondu des vieilles
+     * consoles ; 4 : toute la zone. Les pixels touchés sont les mêmes d'une zone à l'autre (ils suivent l'écran).
+     */
     fun shade(x: Int, y: Int, rw: Int, rh: Int, c: Int, level: Int = 2) {
-        for (yy in max(0, y) until min(h, y + rh)) for (xx in max(0, x) until min(w, x + rw)) {
-            val on = when (level) { 1 -> (xx and 1 == 0) && (yy and 1 == 0); 2 -> (xx + yy) and 1 == 0
-                3 -> !((xx and 1 == 0) && (yy and 1 == 0)); else -> true }
-            if (on) buf[yy * w + xx] = c
+        val x0 = max(0, x); val x1 = min(w, x + rw); if (x0 >= x1) return
+        // Chaque ligne saute d'un pixel sur deux depuis la bonne parité, au lieu de tester chaque pixel.
+        for (yy in max(0, y) until min(h, y + rh)) {
+            val row = yy * w
+            val even = yy and 1 == 0
+            when (level) {
+                1 -> if (even) { var xx = x0 + (x0 and 1); while (xx < x1) { buf[row + xx] = c; xx += 2 } }
+                2 -> { var xx = x0 + ((x0 + yy) and 1); while (xx < x1) { buf[row + xx] = c; xx += 2 } }
+                3 -> if (even) { var xx = x0 + 1 - (x0 and 1); while (xx < x1) { buf[row + xx] = c; xx += 2 } }
+                    else java.util.Arrays.fill(buf, row + x0, row + x1, c)
+                else -> java.util.Arrays.fill(buf, row + x0, row + x1, c)
+            }
         }
     }
 
@@ -160,6 +171,29 @@ class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
             while ((half + 1) * (half + 1) + dy * dy <= r2) half++
             val x0 = max(0, ix - half); val x1 = min(w, ix + half + 1)
             if (x0 < x1) java.util.Arrays.fill(buf, yy * w + x0, yy * w + x1, c)
+        }
+    }
+
+    /** Un cercle d'un pixel d'épaisseur, de rayon entier [r], autour de ([cx], [cy]) : le tracé de Bresenham, sans trou ni pixel en double. */
+    fun circle(cx: Int, cy: Int, r: Int, c: Int) {
+        if (r <= 0) { px(cx, cy, c); return }
+        var x = r; var y = 0; var err = 1 - r
+        while (x >= y) {
+            px(cx + x, cy + y, c); px(cx + y, cy + x, c); px(cx - y, cy + x, c); px(cx - x, cy + y, c)
+            px(cx - x, cy - y, c); px(cx - y, cy - x, c); px(cx + y, cy - x, c); px(cx + x, cy - y, c)
+            y++
+            if (err < 0) err += 2 * y + 1 else { x--; err += 2 * (y - x) + 1 }
+        }
+    }
+
+    /** Une ellipse d'un pixel d'épaisseur, de demi-axes [rx] et [ry] ; [dotted] : un point sur deux. */
+    fun ellipse(cx: Float, cy: Float, rx: Float, ry: Float, c: Int, dotted: Boolean = false) {
+        // Environ un point par pixel du tour.
+        val n = max(8, ((rx + ry) * 3.2f).toInt())
+        for (i in 0 until n) {
+            if (dotted && i and 1 == 1) continue
+            val a = i * 6.2831855f / n
+            px((cx + cos(a) * rx).roundToInt(), (cy + sin(a) * ry).roundToInt(), c)
         }
     }
 

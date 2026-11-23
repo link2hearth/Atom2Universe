@@ -28,6 +28,8 @@ class PxLight {
     private val sq = IntArray(MAX)
     /** Les sources qui portent sur la ligne en cours. */
     private val row = IntArray(MAX)
+    /** Ce que chaque source rend au centre, en rouge, vert et bleu (le même pour tous ses pixels, calculé une fois par image). */
+    private val tr = IntArray(MAX); private val tg = IntArray(MAX); private val tb = IntArray(MAX)
 
     /**
      * Au centre d'une source, de combien les pixels peuvent dépasser les couleurs du dessin, de 0 à 1 : une forêt
@@ -66,12 +68,18 @@ class PxLight {
      * vaut [dzScale] pixels de cette image (2 sur une couche deux fois plus fine).
      * [emissive] : à partir de ce plan, les pixels qui ont la couleur d'une flamme ou d'une lampe ([emits]) gardent
      * leur clarté, la nuit aussi (une fenêtre allumée, une torche peinte) ; 256 : aucun.
+     * [dither], s'il y en a un, remplace [map] : chaque couleur éclairée est ramenée à sa palette en tramant ([PxDither]),
+     * pour qu'un dégradé ne fasse pas de marche.
      */
     fun apply(s: PxScreen, w: Int, h: Int, map: ((Int) -> Int)? = null, depth: ByteArray? = null, flat: Int = 255,
-              dzScale: Int = 1, emissive: Int = 256) {
+              dzScale: Int = 1, emissive: Int = 256, dither: PxDither? = null) {
         val buf = s.buf
         // Ce qu'une source rend au centre : le plein jour, et la part de [boost] en plus.
         val top = 256 + (boost * 256f).toInt()
+        for (k in 0 until count) {
+            val col = sc[k]
+            tr[k] = top * (col shr 16 and 255) / 255; tg[k] = top * (col shr 8 and 255) / 255; tb[k] = top * (col and 255) / 255
+        }
         for (y in 0 until h) {
             val t = (y.toFloat() / horizon).coerceAtMost(1f)
             val r = ((amb[0] + (amb[3] - amb[0]) * t) * 256f).toInt()
@@ -101,21 +109,24 @@ class PxLight {
                 if (dp >= emissive && emits(c)) { if (pr < 256) pr = 256; if (pg < 256) pg = 256; if (pb < 256) pb = 256 }
                 if (inside) for (m in 0 until n) {
                     val k = row[m]
-                    val dz = if (sd[k] < 0) 0 else (dp - sd[k]) * dzScale * sr[k] / sq[k]
-                    if (dz >= sr[k] || dz <= -sr[k]) continue
-                    val f = glow(x - sx[k], y - sy[k], dz, sr[k])
+                    val rad = sr[k]
+                    // Hors de son carré, une source ne porte pas : rien à calculer.
+                    val dx = x - sx[k]
+                    if (dx >= rad || dx <= -rad) continue
+                    // Une source qui porte aussi loin en profondeur qu'en largeur (presque toutes) : sans division.
+                    val dz = if (sd[k] < 0) 0 else if (sq[k] == rad) (dp - sd[k]) * dzScale else (dp - sd[k]) * dzScale * rad / sq[k]
+                    if (dz >= rad || dz <= -rad) continue
+                    val f = glow(dx, y - sy[k], dz, rad)
                     if (f == 0) continue
-                    val col = sc[k]
-                    val tr = top * (col shr 16 and 255) / 255; val tg = top * (col shr 8 and 255) / 255; val tb = top * (col and 255) / 255
-                    if (tr > pr) pr += (tr - pr) * f shr 8
-                    if (tg > pg) pg += (tg - pg) * f shr 8
-                    if (tb > pb) pb += (tb - pb) * f shr 8
+                    if (tr[k] > pr) pr += (tr[k] - pr) * f shr 8
+                    if (tg[k] > pg) pg += (tg[k] - pg) * f shr 8
+                    if (tb[k] > pb) pb += (tb[k] - pb) * f shr 8
                 }
                 val lr = minOf(255, (c shr 16 and 255) * pr shr 8)
                 val lg = minOf(255, (c shr 8 and 255) * pg shr 8)
                 val lb = minOf(255, (c and 255) * pb shr 8)
                 val lit = (0xFF shl 24) or (lr shl 16) or (lg shl 8) or lb
-                buf[i] = if (map == null) lit else map(lit)
+                buf[i] = if (dither != null) dither.at(lit, x, y) else if (map == null) lit else map(lit)
             }
         }
     }
@@ -128,7 +139,8 @@ class PxLight {
         fun glow(dx: Int, dy: Int, dz: Int, r: Int): Int {
             val d = dx * dx + dy * dy + dz * dz; val rr = r * r
             if (d >= rr) return 0
-            val q = 256 - (d * 256L / rr).toInt()
+            // Sur 32 bits tant que le calcul y tient (toujours, aux rayons des jeux) : le même résultat, plus vite.
+            val q = 256 - (if (rr < 1 shl 23) (d shl 8) / rr else (d * 256L / rr).toInt())
             val f = q * q shr 8
             return f * GLOW_STEPS / 256 * 256 / GLOW_STEPS
         }
