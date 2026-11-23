@@ -65,6 +65,16 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private val fines = arrayOfNulls<PxScreen>(8)
     var top: PxScreen? = null
         private set
+    /**
+     * Entre la bande et la couche du monstre, [RpgArt.TEAM_FINE] fois plus fine que la bande : les compagnons et les
+     * familiers trop grands pour elle, réduits (un cowboy d'un quart, la sorcière et les fantômes de moitié). Elle
+     * prend la lumière de l'équipe comme la bande ; ce qui est devant (effets, nombres, compteurs) va sur [top].
+     * [crewed] dit si elle sert à cette image ([layered] l'est alors aussi).
+     */
+    var crew: PxScreen? = null
+        private set
+    var crewed = false
+        private set
     var layered = false
         private set
     /**
@@ -194,7 +204,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         var n = 0; var need = 0
         for (who in file) {
             // Un compagnon prend la place de sa plus large allure : le loup-garou s'allonge quand il court.
-            val wide = if (who >= 0) { if (st.allies[who] <= 0) continue; art.ally(who).let { maxOf(it.idle.restW, it.run.restW) } }
+            val wide = if (who >= 0) { if (st.allies[who] <= 0) continue; art.ally(who).let { maxOf(it.idle.restW, it.run.restW) * art.allyFine(who) / RpgArt.TEAM_FINE } }
                 else {
                     val pet = -who - 1
                     // Celui qui porte un volant au-dessus de lui lui laisse aussi sa largeur ; s'il n'est pas encore
@@ -263,11 +273,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
 
     private fun present(i: Int): Boolean = if (i < ALLIES) engine.state.allies[i] > 0 else hasPet(i - ALLIES)
 
-    private fun rest(i: Int): PxAnim = if (i < ALLIES) art.ally(i).idle else art.pet(i - ALLIES)
-
     /** Sa taille au repos, en pixels de la bande (un familier de la couche fine en a deux fois moins que son dessin ; le chat, son coin). */
-    private fun restW(i: Int): Int = if (i < ALLIES) art.ally(i).idle.restW else if (isCat(i - ALLIES)) RpgCat.ZONE_W else art.petW(i - ALLIES)
-    private fun restH(i: Int): Int = if (i < ALLIES) art.ally(i).idle.restH else if (isCat(i - ALLIES)) RpgCat.ZONE_H else art.petH(i - ALLIES)
+    private fun restW(i: Int): Int = if (i < ALLIES) art.ally(i).idle.restW * art.allyFine(i) / RpgArt.TEAM_FINE else if (isCat(i - ALLIES)) RpgCat.ZONE_W else art.petW(i - ALLIES)
+    private fun restH(i: Int): Int = if (i < ALLIES) art.ally(i).idle.restH * art.allyFine(i) / RpgArt.TEAM_FINE else if (isCat(i - ALLIES)) RpgCat.ZONE_H else art.petH(i - ALLIES)
 
     /** Le doigt se pose : il prend celui qui est dessous, le plus en avant d'abord. Rend vrai s'il en tient un. */
     fun grab(x: Float, y: Float): Boolean {
@@ -350,8 +358,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // la villageoise allume ou range sa lanterne, les autres jouent ou non leur geste d'attaque.
         if (art.lady) for (i in engine.state.spotOrder.reversed()) {
             if (i >= ALLIES || engine.state.allies[i] <= 0) continue
-            val a = rest(i); val lx = spotX[i]; val ly = spotY[i]
-            if (x < lx - a.restW / 2f - REACH || x > lx + a.restW / 2f + REACH || y < ly - a.restH - REACH || y > ly + REACH) continue
+            val rw = restW(i); val rh = restH(i); val lx = spotX[i]; val ly = spotY[i]
+            if (x < lx - rw / 2f - REACH || x > lx + rw / 2f + REACH || y < ly - rh - REACH || y > ly + REACH) continue
             if (i == RpgArt.LADY) {
                 engine.state.lantern = !engine.state.lantern
                 art.lanternLit = engine.state.lantern
@@ -545,6 +553,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 if (art.lady) { if (shown && !cult) art.allyShot(ally)?.let { fly(it, x + 8f, feet - 23f, tx, ty, .1f, 0f) } }
                 else if (ally == RpgAlly.ARCHER.ordinal) fly(art.anim("fx_orb").frames[0], x + 8f, feet - 23f, tx, ty, .1f, 0f)
                 else if (ally == RpgAlly.MAGE.ordinal) fly(art.anim("fx_fireball").frames[0], x, feet - 19f, tx, ty, .22f, 0f)
+                // Les cowboys (apparences de l'archer) : la balle fait jaillir une petite étincelle ; le vieux, qui
+                // frappe de sa canne, soulève un peu de poussière.
+                if (shown && look.startsWith("cowboy")) {
+                    if (look == "cowboy4") vfx.puff(tx, ty, PxRamps.TAN, .6f, delay = .1f) else vfx.impact(tx, ty, PxVfx.GOLD, .5f, delay = .1f)
+                }
                 // Le sort éclate là où il touche le monstre, selon l'apparence du magicien.
                 if (shown && art.allySpell(ally)) spell(look, tx, ty, if (art.lady) .1f else .22f)
                 text(format.short(e.value[i]), foeMid + 6f + slot * 5, foeTop - 6f - slot * 6, if (ally == RpgAlly.MAGE.ordinal) PxPal.PINK else PxPal.LIME)
@@ -966,10 +979,15 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val fineFoe = fl.fine > 1
         var fineFx = false
         for (f in fx) if (f.life > 0f && f.fine) fineFx = true
-        // Les familiers trop grands pour la bande (la sorcière, le Krampus) se posent aussi sur la couche fine.
-        var finePets = false
-        if (art.lady) for (p in engine.state.pets.indices) if (engine.state.pets[p] > 0 && art.petFine(p) > 1) finePets = true
-        layered = fineFoe || fineFx || finePets
+        // Les compagnons et familiers trop grands pour la bande (un cowboy, la sorcière, un fantôme) ont la leur.
+        var fineCrew = false
+        if (art.lady) {
+            for (p in engine.state.pets.indices) if (engine.state.pets[p] > 0 && art.petFine(p) > 1) fineCrew = true
+            for (a in engine.state.allies.indices) if (engine.state.allies[a] > 0 && art.allyFine(a) < RpgArt.TEAM_FINE) fineCrew = true
+        }
+        crewed = fineCrew
+        if (fineCrew) layer(crew, w * RpgArt.TEAM_FINE, h * RpgArt.TEAM_FINE).also { crew = it }.clear(0)
+        layered = fineFoe || fineFx || fineCrew
         var o = s
         if (layered) {
             val k = if (fineFoe) fl.fine else RpgArt.ZOMBIE_FINE
@@ -1095,7 +1113,15 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 } else if (walking) { anim = look.run; sp = anim.at(time + i * .13f, 12f) }
                 else { anim = look.idle; sp = anim.at(time + i * .21f, if (anim.frames.size <= 2) BREATH else look.idleFps) }
                 if (grounded) s.shade(x - 7, y, 14, 2, PxPal.MAROON, 2)
-                anim.put(s, sp, x, y)
+                val c = crew
+                if (crewed && c != null && art.allyFine(i) < RpgArt.TEAM_FINE) {
+                    // Trop grand pour la bande : réduit, sur la couche de l'équipe, à la lumière de l'équipe.
+                    val k = RpgArt.TEAM_FINE
+                    val big = art.allyOn(i).let { if (anim === look.act) it.act else if (anim === look.run) it.run else it.idle }
+                    carry(c, k)
+                    big.put(c, big.frames[anim.frames.indexOf(sp)], x * k, y * k)
+                    douse(c)
+                } else anim.put(s, sp, x, y)
             } else if (isCat(i - ALLIES)) {
                 // Le chat dans son coin ; pendant qu'on range l'équipe, le coin se voit.
                 if (arranging) catZone(s, x, y)
@@ -1109,10 +1135,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 val fps = art.petFps(p, walking).takeIf { it > 0f } ?: if (!flying && !walking) BREATH else if (anim.frames.size <= 2) 5f else 10f
                 val up = if (flying) (sin(time * 4f + p) * 2f).roundToInt() else 0
                 if (!flying && grounded) s.shade(x - 6, y, 12, 2, PxPal.MAROON, 2)
-                val f = fine
-                if (art.petFine(p) > 1 && layered && f != null) {
-                    // Trop grand pour la bande : sur la couche fine, à la lumière de l'équipe.
-                    val k = f.w / w
+                val f = crew
+                if (art.petFine(p) > 1 && crewed && f != null) {
+                    // Trop grand pour la bande : réduit, sur la couche de l'équipe, à la lumière de l'équipe.
+                    val k = RpgArt.TEAM_FINE
                     val a = art.petOn(p, walking, k)
                     carry(f, k)
                     a.put(f, a.at(time + p * .37f, fps), x * k, (y - up) * k)
@@ -1450,7 +1476,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         /** Quel familier volant plane au-dessus de chaque familier (rang dans RpgPet), ou -1 : le corbeau sur le loup, le diablotin sur le lézard. */
         private val PERCH = intArrayOf(-1, RpgPet.BAT.ordinal, -1, RpgPet.DRAGONET.ordinal, -1, -1)
         /**
-         * Style « Nouveaux dessins » (RpgArt.NEW_PETS) : au sol le chien, le renard, le Krampus, et le coin du chat là
+         * Style « Nouveaux dessins » (RpgArt.NEW_PETS) : au sol le chien, le renard, les fantômes, et le coin du chat là
          * où se tenait la dame vampire ; le feu follet plane au-dessus du renard, la sorcière volante au-dessus du chien.
          */
         private val FILE_NEW = intArrayOf(-RpgPet.SLIMELET.ordinal - 1, RpgAlly.THIEF.ordinal,

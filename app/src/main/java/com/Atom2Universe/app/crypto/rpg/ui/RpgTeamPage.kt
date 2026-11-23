@@ -181,7 +181,7 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
         }
     }
 
-    /** Les familiers qui changent de robe (style « Nouveaux dessins ») : tous sauf le Krampus. */
+    /** Les familiers qui changent de robe (style « Nouveaux dessins ») : tous. */
     private fun hasCoats(pet: RpgPet): Boolean = art.coatCount(pet.ordinal) > 1
 
     /**

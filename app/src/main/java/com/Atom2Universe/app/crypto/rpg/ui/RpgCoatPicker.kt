@@ -84,8 +84,8 @@ internal class RpgCoatPicker(private val ui: RpgUi, private val engine: RpgEngin
     }
 
     private companion object {
-        /** Les noms des robes de chaque familier (rang dans RpgPet) ; le Krampus n'en a pas. */
+        /** Les noms des robes de chaque familier (rang dans RpgPet) ; la sorcière et les fantômes : leurs tenues. */
         val NAMES = intArrayOf(R.array.rpg_dog_coats, R.array.rpg_fox_coats, R.array.rpg_cat_coats, R.array.rpg_wisp_coats,
-            R.array.rpg_witch_looks, 0)
+            R.array.rpg_witch_looks, R.array.rpg_ghost_looks)
     }
 }

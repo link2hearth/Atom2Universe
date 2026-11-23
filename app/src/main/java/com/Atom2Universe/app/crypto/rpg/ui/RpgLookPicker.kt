@@ -83,6 +83,6 @@ internal class RpgLookPicker(private val ui: RpgUi, private val engine: RpgEngin
 
     private companion object {
         /** Les noms des apparences de chaque compagnon (rang dans RpgAlly) ; 0 : il n'en a pas. */
-        val NAMES = intArrayOf(0, 0, 0, R.array.rpg_wizard_looks, 0)
+        val NAMES = intArrayOf(0, 0, 0, R.array.rpg_wizard_looks, R.array.rpg_archer_looks)
     }
 }

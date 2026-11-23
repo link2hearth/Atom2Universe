@@ -130,6 +130,8 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private val presenter = PxPresenter()
     /** Les deux couches d'un monstre dessiné plus fin que la bande (voir [RpgScene.fine]). */
     private val finePresenter = PxPresenter()
+    /** La couche de l'équipe, entre la bande et celle du monstre ([RpgScene.crew]). */
+    private val crewPresenter = PxPresenter()
     private val topPresenter = PxPresenter()
     /** Le lointain d'un décor à débloquer, deux fois plus fin, sous la bande ([RpgScene.back]). */
     private val backPresenter = PxPresenter()
@@ -239,6 +241,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         if (scene.backed) scene.back?.let { backPresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
         presenter.draw(canvas, scene.screen, 0, 0, scale.toFloat())
         if (scene.layered) {
+            if (scene.crewed) scene.crew?.let { crewPresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
             scene.fine?.let { finePresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
             scene.top?.let { topPresenter.draw(canvas, it, 0, 0, scale.toFloat()) }
         }
@@ -301,7 +304,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     override fun onDetachedFromWindow() {
         stop()
-        presenter.release(); finePresenter.release(); topPresenter.release(); backPresenter.release()
+        presenter.release(); finePresenter.release(); crewPresenter.release(); topPresenter.release(); backPresenter.release()
         super.onDetachedFromWindow()
     }
 

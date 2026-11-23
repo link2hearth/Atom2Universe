@@ -699,7 +699,15 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
      */
     private class NewAlly(val key: String, val run: Boolean, val act: Boolean, val fps: Float, val melee: Boolean = false, val shot: String = "",
                           /** Ses apparences à choisir à la taverne (clés de ses dessins) ; la première est [key]. */
-                          val looks: Array<String> = arrayOf(key))
+                          val looks: Array<String> = arrayOf(key),
+                          /** Ce qu'envoient ses apparences qui ne tirent pas comme lui (clé de l'apparence → dessin ; vide : rien). */
+                          val lookShots: Map<String, String> = emptyMap(),
+                          /**
+                           * Ses apparences trop grandes pour la bande, et leur taille en quarts de leur dessin : elles se
+                           * posent sur la couche de l'équipe ([TEAM_FINE] fois plus fine), chaque pixel du dessin en carré
+                           * de ce nombre de pixels. Absente : à sa taille, sur la bande.
+                           */
+                          val lookFine: Map<String, Int> = emptyMap())
 
     /** L'apparence portée par chaque compagnon (rang dans RpgAlly) : à tenir à jour par l'écran ([syncAllyLooks]). */
     private val allyLooks = IntArray(NEW_ALLIES.size)
@@ -711,6 +719,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
             if (c == allyLooks[ally]) continue
             allyLooks[ally] = c
             newAllies[ally] = null
+            alliesOn[ally] = null
         }
     }
 
@@ -720,12 +729,26 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     /** La clé de l'apparence portée par le compagnon [ally] (« wizardblue », « cult2 »…) ; style actuel : vide. */
     fun allyLookKey(ally: Int): String = if (lady) NEW_ALLIES[ally].looks[allyLooks[ally]] else ""
 
+    /**
+     * Sa taille en quarts de son dessin : [TEAM_FINE] (sa taille, sur la bande) ou moins (sur la couche de l'équipe,
+     * [allyOn]). Les cowboys sont d'un quart plus petits que leur dessin : à la taille de l'archer.
+     */
+    fun allyFine(ally: Int): Int = if (lady) NEW_ALLIES[ally].lookFine[allyLookKey(ally)] ?: TEAM_FINE else TEAM_FINE
+
+    private val alliesOn = arrayOfNulls<AllyLook>(NEW_ALLIES.size)
+
+    /** Le compagnon [ally] pour la couche de l'équipe : chaque pixel de son dessin y fait [allyFine] pixels. */
+    fun allyOn(ally: Int): AllyLook = alliesOn[ally] ?: ally(ally).let { a ->
+        val k = allyFine(ally)
+        AllyLook(a.idle.enlarged(k), a.run.enlarged(k), a.act.enlarged(k), a.idleFps)
+    }.also { alliesOn[ally] = it }
+
     /** Le compagnon [ally] au repos dans l'apparence [look], pour le choix de la taverne. */
     fun allyLookIdle(ally: Int, look: Int): PxAnim = pieces!!.anim("gc_" + NEW_ALLIES[ally].looks[look] + "_idle")
 
     /** Ce que le compagnon [ally] envoie sur le monstre quand il agit, ou null (il frappe au contact, ou il soigne). */
     fun allyShot(ally: Int): PxSprite? =
-        if (lady) NEW_ALLIES[ally].shot.let { if (it.isEmpty()) null else if (it.startsWith("gc_")) pieces!!.anim(it).frames[0] else anim(it).frames[0] }
+        if (lady) NEW_ALLIES[ally].let { a -> a.lookShots[allyLookKey(ally)] ?: a.shot }.let { if (it.isEmpty()) null else if (it.startsWith("gc_")) pieces!!.anim(it).frames[0] else anim(it).frames[0] }
         else when (ally) { ARCHER -> anim("fx_orb").frames[0]; MAGE -> anim("fx_fireball").frames[0]; else -> null }
 
     /** Vrai si le compagnon [ally] lance un sort, qui éclate sur le monstre : le mage des anciens dessins, le sorcier des nouveaux. */
@@ -777,7 +800,12 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
      * ou un autre dessin du pack ([WITCH_LOOKS]).
      */
     fun petIn(pet: Int, coat: Int): PetLook = pieces!!.let { p ->
-        if (pet == WITCH) return@let p.anim("gc_${WITCH_LOOKS[coat.coerceIn(0, WITCH_LOOKS.size - 1)]}_idle").let { PetLook(it, it) }
+        val looks = PET_LOOKS[pet]
+        if (looks != null) {
+            val key = "gc_" + looks[coat.coerceIn(0, looks.size - 1)]
+            val idle = p.anim(key + "_idle")
+            return@let PetLook(idle, if (p.has(key + "_run")) p.anim(key + "_run") else idle)
+        }
         val c = NEW_PETS[pet]
         val paint = PET_COATS[pet]?.let { it.recolor[coat.coerceIn(0, it.size - 1)] }
         fun get(act: String) = if (paint == null) p.anim("gc_${c.key}_$act") else p.anim("gc_${c.key}_$act", "coat$coat", paint)
@@ -800,11 +828,11 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         }
     }
 
-    /** Combien de robes (ou de tenues) le familier [pet] peut porter ; 0 : il n'en change pas (le Krampus). */
+    /** Combien de robes (ou de tenues) le familier [pet] peut porter ; 0 : il n'en change pas. */
     fun coatCount(pet: Int): Int = when {
         !lady -> 0
         pet == CAT -> CAT_COATS.size
-        pet == WITCH -> WITCH_LOOKS.size
+        pet in PET_LOOKS -> PET_LOOKS.getValue(pet).size
         else -> PET_COATS.getOrNull(pet)?.size ?: 0
     }
 
@@ -814,7 +842,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     /** Les quatre tons d'une robe, du sombre au clair : la couleur de sa bille ; null pour la sorcière (on montre ses tenues). */
     fun coatRamp(pet: Int, coat: Int): IntArray? = when (pet) {
         CAT -> CAT_COATS[coat].let { intArrayOf(it.shade or OPAQUE, it.main or OPAQUE, it.main or OPAQUE, it.light or OPAQUE) }
-        WITCH -> null
+        WITCH, GHOST -> null
         else -> PET_COATS[pet]?.ramp(coat)
     }
 
@@ -2010,9 +2038,9 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         const val COMPANIONS_PACK = "personnages/gandalf_compagnons"
         /** Le chat, troisième familier de ce style (`tools/rpg/convertir_chat.py`, [RpgCat]). */
         const val CAT_PACK = "personnages/chat"
-        /** Les autres apparences du magicien (`tools/pixel/convertir_magiciens.py`). */
-        const val MAGES_PACK = "personnages/magiciens"
-        val NEW_PACKS = listOf(PIECES_PACK, ENEMIES_PACK, COMPANIONS_PACK, CAT_PACK, MAGES_PACK)
+        /** Les autres apparences des compagnons, magicien et archer (`tools/pixel/convertir_apparences.py`). */
+        const val LOOKS_PACK = "personnages/apparences"
+        val NEW_PACKS = listOf(PIECES_PACK, ENEMIES_PACK, COMPANIONS_PACK, CAT_PACK, LOOKS_PACK)
         /** Le compagnon que la villageoise remplace dans ce style : le premier. */
         const val LADY = 0
         /** Dans l'ordre de RpgAlly : la villageoise (elle soigne), le guerrier, la servante d'armes, le magicien, l'archer. */
@@ -2021,10 +2049,14 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         private val NEW_ALLIES = arrayOf(NewAlly("lady", run = true, act = false, fps = 6f),
             NewAlly("warrior", run = true, act = true, fps = 6f, melee = true),
             NewAlly("maid", run = true, act = true, fps = 6f, melee = true),
-            // Ses robes du pack GandalfHardcore puis les cultistes du giga pack (pack 007) : tools/pixel/convertir_magiciens.py.
+            // Ses robes du pack GandalfHardcore puis les cultistes du giga pack (pack 007) : tools/pixel/convertir_apparences.py.
             NewAlly("wizard", run = true, act = true, fps = 6f, shot = "fx_orb", looks = arrayOf("wizard", "wizardblue", "wizardbrown",
                 "wizardgreen", "wizardpurple", "wizardred", "wizardwhite", "wizardyellow", "cult1", "cult2", "cult3", "cult4")),
-            NewAlly("archer", run = true, act = true, fps = 6f, shot = "gc_arrow"))
+            // Et les six cowboys du giga pack (pack 177), qui tirent une balle ; le vieux (cowboy4) frappe de sa canne.
+            NewAlly("archer", run = true, act = true, fps = 6f, shot = "gc_arrow", looks = arrayOf("archer", "cowboy1", "cowboy2",
+                "cowboy3", "cowboy4", "cowboy5", "cowboy6"), lookShots = mapOf("cowboy1" to "gc_bullet", "cowboy2" to "gc_bullet",
+                "cowboy3" to "gc_bullet", "cowboy4" to "", "cowboy5" to "gc_bullet", "cowboy6" to "gc_bullet"),
+                lookFine = (1..6).associate { "cowboy$it" to 3 }))
 
         /**
          * Un familier du style « Nouveaux dessins » : ses dessins `gc_<key>_…` ; [run] : il a une marche (sinon son
@@ -2036,7 +2068,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         /**
          * Dans l'ordre de RpgPet (un par monde) : le chien, le renard, le chat (il vit sa vie dans son coin : [RpgCat] ;
          * il a pris la place de la dame vampire le 23/11/2026), le feu follet (il plane au-dessus du renard), la
-         * sorcière volante (au-dessus du chien), le Krampus.
+         * sorcière volante (au-dessus du chien), les fantômes.
          */
         private val NEW_PETS = arrayOf(
             NewPet("dog", run = true, idleFps = 6f, runFps = 12f),
@@ -2044,7 +2076,9 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
             NewPet("cat", run = true, idleFps = 1f, runFps = 11f),
             NewPet("wisp", run = false, idleFps = 8f, runFps = 8f, lift = 22),
             NewPet("witch", run = false, idleFps = 8f, runFps = 8f, lift = 22, fine = 2),
-            NewPet("krampus", run = true, idleFps = 10f, runFps = 10f, fine = 2))
+            // Les fantômes du giga pack (pack 108, tools/pixel/convertir_apparences.py), à la place du Krampus (sa demande
+            // du 23/11/2026) : à moitié de leur dessin, sur la couche de l'équipe, et ils flottent un peu.
+            NewPet("ghost", run = true, idleFps = 10f, runFps = 12f, lift = 6, fine = 2))
         /** Le rang du chat dans RpgPet (style « Nouveaux dessins »). */
         const val CAT = 2
         /** Les rangs du chien, du renard, du feu follet et de la sorcière dans RpgPet (style « Nouveaux dessins »). */
@@ -2052,9 +2086,12 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         const val FOX = 1
         const val WISP = 3
         const val WITCH = 4
+        const val GHOST = 5
 
         /** Les tenues de la sorcière, dans l'ordre de `rpg_witch_looks` : au balai, au balai dénudée, volante (l'alternative). */
         private val WITCH_LOOKS = arrayOf("witchb", "witchbare", "witch")
+        /** Les familiers qui changent de dessin plutôt que de couleurs : la sorcière, et les huit fantômes (`rpg_ghost_looks`). */
+        private val PET_LOOKS = mapOf(WITCH to WITCH_LOOKS, GHOST to Array(8) { "ghost${it + 1}" })
 
         /**
          * Les robes d'un familier du pack : [keys], les couleurs de son dessin que les robes repeignent ; [coats], les
@@ -2454,6 +2491,11 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         private val HORDE_CHIEF = HordeCast("warg")
         private const val HORDE_IDLE_FPS = 9f
         const val ZOMBIE_FINE = 2
+        /**
+         * La couche de l'équipe : quatre fois plus fine que la bande, entre elle et celle du monstre. S'y posent les
+         * compagnons et les familiers trop grands pour la bande, réduits d'un quart ou de moitié sans perdre de pixel.
+         */
+        const val TEAM_FINE = 4
         private const val ZOMBIE_IDLE_FPS = 7f
 
         private fun shift(h: Float = 0f, s: Float = 1f, v: Float = 1f): (Int) -> Int =

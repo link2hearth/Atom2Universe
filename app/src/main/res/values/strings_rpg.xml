@@ -99,7 +99,7 @@
         <item>Mushroom</item><item>Wolf</item><item>Crow</item><item>Lizard</item><item>White bird</item><item>Imp</item>
     </string-array>
     <string-array name="rpg_pets_new">
-        <item>Dog</item><item>Fox</item><item>Cat</item><item>Wisp</item><item>Flying witch</item><item>Krampus</item>
+        <item>Dog</item><item>Fox</item><item>Cat</item><item>Wisp</item><item>Flying witch</item><item>Ghost</item>
     </string-array>
     <string-array name="rpg_cat_coats">
         <item>Grey</item><item>Ginger</item><item>White</item><item>Black</item><item>Cream</item><item>Chocolate</item>
@@ -119,6 +119,14 @@
         <item>Black robe</item><item>Blue robe</item><item>Brown robe</item><item>Green robe</item><item>Purple robe</item>
         <item>Red robe</item><item>White robe</item><item>Yellow robe</item>
         <item>Pale cultist</item><item>Crimson cultist</item><item>Violet cultist</item><item>Shadow cultist</item>
+    </string-array>
+    <string-array name="rpg_archer_looks">
+        <item>Archer</item><item>Bandana kid</item><item>Man in black</item><item>Ranch hand</item><item>Old prospector</item>
+        <item>Red hat</item><item>Masked outlaw</item>
+    </string-array>
+    <string-array name="rpg_ghost_looks">
+        <item>Gentleman</item><item>Lady with parasol</item><item>Boy</item><item>Old man</item><item>Knight</item>
+        <item>King</item><item>Milkmaid</item><item>Monk</item>
     </string-array>
     <string-array name="rpg_witch_looks">
         <item>On her broom</item><item>On her broom, bare</item><item>Flying</item>
