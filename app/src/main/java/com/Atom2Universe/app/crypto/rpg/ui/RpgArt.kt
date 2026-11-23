@@ -200,6 +200,12 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
     /** Le dragon endormi de l'antre, où s'ouvrent les coffres ([RpgSkins.LAIR]) ; null sans fichiers de décors (bancs d'essai). */
     fun lairDragon(): PxAnim? = if (skinSource == null) null else skinPack(RpgSkins.LAIR)?.anim(RpgSkins.LAIR + "_dragon")
 
+    /**
+     * Un objet du décor de l'antre, à côté du dragon : `window` (le vitrail), `sack` ; null s'il manque.
+     */
+    fun lairProp(key: String): PxAnim? =
+        if (skinSource == null) null else runCatching { skinPack(RpgSkins.LAIR)?.anim(RpgSkins.LAIR + "_" + key) }.getOrNull()
+
     /** La salle au trésor où l'on se bat contre le mimic ([RpgSkins.VAULT]) ; null sans fichiers de décors (bancs d'essai). */
     fun vaultLook(): WorldLook? {
         if (skinSource == null) return null
@@ -801,9 +807,14 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
     fun petIn(pet: Int, coat: Int): PetLook = pieces!!.let { p ->
         val looks = PET_LOOKS[pet]
         if (looks != null) {
-            val key = "gc_" + looks[coat.coerceIn(0, looks.size - 1)]
-            val idle = p.anim(key + "_idle")
-            return@let PetLook(idle, if (p.has(key + "_run")) p.anim(key + "_run") else idle)
+            // Les fantômes : [coat] = dessin + 8 × teinte de leur corps ([GHOST_TINTS]).
+            val c = coat.coerceAtLeast(0)
+            val tint = if (pet == GHOST) (c / looks.size).coerceIn(0, GHOST_TINTS.size - 1) else 0
+            val key = "gc_" + looks[(if (pet == GHOST) c % looks.size else c).coerceIn(0, looks.size - 1)]
+            val paint = GHOST_RECOLOR[tint]
+            fun get(name: String) = if (paint == null) p.anim(name) else p.anim(name, "tint$tint", paint)
+            val idle = get(key + "_idle")
+            return@let PetLook(idle, if (p.has(key + "_run")) get(key + "_run") else idle)
         }
         val c = NEW_PETS[pet]
         val paint = PET_COATS[pet]?.let { it.recolor[coat.coerceIn(0, it.size - 1)] }
@@ -831,9 +842,16 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
     fun coatCount(pet: Int): Int = when {
         !lady -> 0
         pet == CAT -> CAT_COATS.size
+        pet == GHOST -> GHOST_LOOKS * GHOST_TINTS.size
         pet in PET_LOOKS -> PET_LOOKS.getValue(pet).size
         else -> PET_COATS.getOrNull(pet)?.size ?: 0
     }
+
+    /** Combien de teintes pour le corps des fantômes (`rpg_ghost_tints`). */
+    val ghostTints get() = GHOST_TINTS.size
+
+    /** Les quatre tons de la teinte [tint] du corps des fantômes, du sombre au clair : sa bille. */
+    fun ghostTintRamp(tint: Int): IntArray = IntArray(4) { ghostTint(GHOST_BALL[it] or OPAQUE, tint) }
 
     /** Le familier [pet] en grand dans la robe [coat], pour le choix de la taverne : le chat fait sa toilette, les autres se reposent. */
     fun coatLook(pet: Int, coat: Int): PxAnim = if (pet == CAT) catIn(RpgCat.WASH_SIT, coat) else petIn(pet, coat).idle
@@ -2091,6 +2109,32 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         private val WITCH_LOOKS = arrayOf("witchb", "witchbare", "witch")
         /** Les familiers qui changent de dessin plutôt que de couleurs : la sorcière, et les huit fantômes (`rpg_ghost_looks`). */
         private val PET_LOOKS = mapOf(WITCH to WITCH_LOOKS, GHOST to Array(8) { "ghost${it + 1}" })
+        /** Combien de fantômes ; leur robe vaut dessin + [GHOST_LOOKS] × teinte. */
+        const val GHOST_LOOKS = 8
+
+        /**
+         * Les teintes du corps des fantômes, dans l'ordre de `rpg_ghost_tints` (sa demande du 23/11/2026) : la teinte
+         * (en degrés) et un facteur de saturation, pastel délavé comme le bleu d'origine (la première, inchangée).
+         * Seul le corps change : les tons bleu-vert clairs du dessin ; habits, chapeau, couronne, bâton restent.
+         */
+        private val GHOST_TINTS = arrayOf(floatArrayOf(-1f, 1f), floatArrayOf(135f, 1f), floatArrayOf(330f, 1f),
+            floatArrayOf(25f, .95f), floatArrayOf(268f, 1f), floatArrayOf(52f, .95f), floatArrayOf(225f, 1f), floatArrayOf(0f, 0f))
+        private val GHOST_RECOLOR: Array<((Int) -> Int)?> = Array(GHOST_TINTS.size) { t ->
+            if (t == 0) null else { color: Int -> ghostTint(color, t) }
+        }
+        /** Quatre tons du corps du dessin, du sombre au clair : la bille d'une teinte. */
+        private val GHOST_BALL = intArrayOf(0x78a0a8, 0x8eb2b8, 0xa1cacf, 0xcaefed)
+
+        /** [color] repeinte dans la teinte [t] si c'est le corps du fantôme (bleu-vert, clair, un peu saturé). */
+        private fun ghostTint(color: Int, t: Int): Int {
+            val g = GHOST_TINTS[t]
+            if (g[0] < 0f) return color
+            val hsl = FloatArray(3)
+            androidx.core.graphics.ColorUtils.colorToHSL(color, hsl)
+            if (hsl[0] < 165f || hsl[0] > 215f || hsl[1] < .12f || hsl[2] < .45f) return color
+            hsl[0] = g[0]; hsl[1] = minOf(1f, hsl[1] * g[1])
+            return (color and OPAQUE) or (androidx.core.graphics.ColorUtils.HSLToColor(hsl) and 0xFFFFFF)
+        }
 
         /**
          * Les robes d'un familier du pack : [keys], les couleurs de son dessin que les robes repeignent ; [coats], les

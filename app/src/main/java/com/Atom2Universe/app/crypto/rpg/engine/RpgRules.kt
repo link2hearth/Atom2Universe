@@ -450,9 +450,16 @@ object RpgRules {
     const val FORGE_SAFE = 5
     const val PITY_STEP = 10
 
-    /** Force gagnée par un compagnon à chaque niveau, et de combien son entraînement renchérit. */
-    const val ALLY_STEP = 0.02
-    const val TRAIN_GROWTH = 1.10
+    /**
+     * Force gagnée par un compagnon à chaque niveau (le prêtre, qui soigne, en gagne la moitié : sinon le héros ne
+     * tomberait plus). L'entraînement ne coûte que des vivres, [TRAIN_FOOD] fois le carré du niveau (500, 2 000, 4 500, 8 000…), et les vivres
+     * laissés grandissent avec la profondeur ([FOOD_GROWTH]) : les niveaux ralentissent sans jamais s'arrêter
+     * (sa demande du 23/11 : « une progression lente et qui consomme les gigots tout le long de la partie »).
+     */
+    const val ALLY_STEP = 0.10
+    const val TRAIN_FOOD = 500L
+    /** Les vivres laissés par les monstres grandissent avec la profondeur, comme l'or : l'entraînement ne bloque jamais. */
+    const val FOOD_GROWTH = 1.008
     /** Le voleur recruté : bonus d'or en points de pourcentage, plus un par niveau. */
     const val THIEF_GOLD = 15.0
     /** L'expérience d'un familier : il grandit en regardant le héros combattre dans son monde. */
@@ -845,15 +852,20 @@ object RpgRules {
 
     // ── Compagnons et familiers ───────────────────────────────────────────────────────────────
 
-    fun allyScale(level: Int): Double = 1.0 + ALLY_STEP * (level - 1)
+    fun allyScale(ally: RpgAlly, level: Int): Double = 1.0 + (if (ally.heals) ALLY_STEP / 2 else ALLY_STEP) * (level - 1)
 
     /** Prix d'un compagnon : une soixantaine de monstres de l'étage [RECRUIT_FLOOR] de son monde. */
     fun recruitGold(ally: RpgAlly): Double = 60.0 * goldFor(ally.world * RpgWorld.STEP + RECRUIT_FLOOR, RpgFoe.SLIME)
     fun recruitFood(ally: RpgAlly): Int = 40
-    /** Faire passer un compagnon du niveau [level] au suivant. */
-    fun trainGold(ally: RpgAlly, level: Int): Double = recruitGold(ally) * 0.5 * TRAIN_GROWTH.pow(level - 1)
-    /** Les vivres : de plus en plus à chaque niveau. */
-    fun trainFood(level: Int): Int = 10 + 6 * level
+    /** Les vivres pour faire passer un compagnon du niveau [level] au suivant : de plus en plus à chaque niveau. */
+    fun trainFood(level: Int): Int = min(TRAIN_FOOD * level * level, Int.MAX_VALUE.toLong()).toInt()
+
+    /** [base] vivres, multipliés par la profondeur du monde en cours ; le reste à virgule se tire au sort. */
+    fun foodLot(s: RpgState, base: Double): Int {
+        val v = base * FOOD_GROWTH.pow(s.depth() - 1)
+        val whole = v.toInt()
+        return whole + if (s.random() < v - whole) 1 else 0
+    }
 
     /** Bonus d'un familier, en points de pourcentage. */
     fun petBonus(pet: RpgPet, level: Int): Double = pet.base + pet.step * ln(level.coerceAtLeast(1).toDouble())

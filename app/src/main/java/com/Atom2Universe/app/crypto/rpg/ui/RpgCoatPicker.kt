@@ -41,6 +41,8 @@ internal class RpgCoatPicker(private val ui: RpgUi, private val engine: RpgEngin
         val colors = ui.flow().apply { justifyContent = com.google.android.flexbox.JustifyContent.CENTER }
         root.addView(colors, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.px(10f) })
 
+        if (pet == RpgArt.GHOST) { ghosts(stage, colors); show(root, width); return }
+
         val swatches = ArrayList<FrameLayout>()
         fun paint() {
             for (i in swatches.indices) {
@@ -71,7 +73,78 @@ internal class RpgCoatPicker(private val ui: RpgUi, private val engine: RpgEngin
             })
         }
         paint()
+        show(root, width)
+    }
 
+    /**
+     * Les fantômes : leurs huit dessins (dans la teinte choisie), puis les teintes de leur corps en billes. Leur robe
+     * vaut dessin + [RpgArt.GHOST_LOOKS] × teinte.
+     */
+    private fun ghosts(stage: RpgHairPicker.Stage, looksRow: com.google.android.flexbox.FlexboxLayout) {
+        val s = engine.state
+        val pet = RpgArt.GHOST
+        val n = RpgArt.GHOST_LOOKS
+        val count = art.coatCount(pet)
+        fun worn(): Int = s.petCoat[pet].coerceIn(0, count - 1)
+        val lookNames = ui.res.getStringArray(R.array.rpg_ghost_looks)
+        val tintNames = ui.res.getStringArray(R.array.rpg_ghost_tints)
+        val tintsRow = ui.flow().apply { justifyContent = com.google.android.flexbox.JustifyContent.CENTER }
+        (looksRow.parent as LinearLayout).addView(tintsRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.px(8f) })
+
+        val looks = ArrayList<FrameLayout>()
+        val lookViews = ArrayList<RpgPixelView>()
+        val tints = ArrayList<FrameLayout>()
+        fun choose(coat: Int) {
+            if (coat == worn()) return
+            s.petCoat[pet] = coat
+            art.syncCoats(s.petCoat)
+            onChanged()
+        }
+        fun paint() {
+            val look = worn() % n
+            val tint = worn() / n
+            for (i in looks.indices) {
+                looks[i].background = if (i == look) ui.surface(palette.cellHighlight, 40f, palette.accent, 2.5f) else null
+                looks[i].isSelected = i == look
+                lookViews[i].sprite = art.coatLook(pet, i + n * tint).frames[0]
+            }
+            for (i in tints.indices) {
+                tints[i].background = if (i == tint) ui.surface(palette.cellHighlight, 40f, palette.accent, 2.5f) else null
+                tints[i].isSelected = i == tint
+            }
+            stage.anim = art.coatLook(pet, worn())
+        }
+        fun cell(view: RpgPixelView, name: String?, action: () -> Unit) = FrameLayout(activity).apply {
+            contentDescription = name
+            addView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
+                val m = ui.px(6f); setMargins(m, m, m, m)
+            })
+            setOnClickListener { action(); paint() }
+        }
+        val big = ui.px(72f)
+        for (i in 0 until n) {
+            val view = RpgPixelView(activity, art.coatLook(pet, i).frames[0])
+            val cell = cell(view, lookNames.getOrNull(i)) { choose(i + n * (worn() / n)) }
+            looks += cell; lookViews += view
+            looksRow.addView(cell, com.google.android.flexbox.FlexboxLayout.LayoutParams(big, big).apply {
+                val m = ui.px(2f); setMargins(m, m, m, m)
+            })
+        }
+        val small = ui.px(46f)
+        for (t in 0 until art.ghostTints) {
+            val cell = cell(RpgPixelView(activity, RpgHairPicker.ball(art.ghostTintRamp(t))), tintNames.getOrNull(t)) {
+                choose(worn() % n + n * t)
+            }
+            tints += cell
+            tintsRow.addView(cell, com.google.android.flexbox.FlexboxLayout.LayoutParams(small, small).apply {
+                val m = ui.px(2f); setMargins(m, m, m, m)
+            })
+        }
+        paint()
+    }
+
+    private fun show(root: LinearLayout, width: Int) {
         val dialog = ImmersiveDialog(activity)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)

@@ -520,7 +520,7 @@ class RpgState {
     val petCoat = IntArray(RpgPet.ALL.size)
     /**
      * L'apparence de chaque compagnon du style « Nouveaux dessins » (rang dans RpgAlly ; 0 : son dessin d'origine) :
-     * on la choisit à la taverne (RpgArt.allyLookCount, RpgLookPicker). Seul le magicien en a d'autres pour l'instant.
+     * on la choisit à la taverne (RpgArt.allyLookCount, RpgAllyWindow). Seul le magicien en a d'autres pour l'instant.
      */
     val allyLook = IntArray(RpgAlly.ALL.size)
     /**

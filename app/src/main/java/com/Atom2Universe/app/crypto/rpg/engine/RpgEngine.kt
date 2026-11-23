@@ -235,7 +235,7 @@ class RpgEngine(val state: RpgState) {
         val gold = RpgRules.goldFor(s.depth(), RpgFoe.KING) * RpgRules.MIMIC_GOLD * (1.0 + stats.gold)
         s.gold += gold
         s.ore += RpgRules.MIMIC_ORE; s.dust += RpgRules.MIMIC_DUST
-        if (s.foodOpen) s.food += RpgRules.MIMIC_FOOD
+        if (s.foodOpen) s.food += RpgRules.foodLot(s, RpgRules.MIMIC_FOOD.toDouble())
         events.add(RpgEvents.MIMIC, gold, 1)
         receive(RpgRules.rollItem(s, s.depth(), true, stats.find, catalog = catalog))
         // Le mimic vaut un boss pour les pouvoirs des pièces.
@@ -363,7 +363,7 @@ class RpgEngine(val state: RpgState) {
             val ally = RpgAlly.ALL[i]
             allyCooldown[i] += ally.interval
             sinceAlly[i] = 0f
-            val scale = ally.power * RpgRules.allyScale(s.allies[i])
+            val scale = ally.power * RpgRules.allyScale(ally, s.allies[i])
             if (ally.heals) {
                 val heal = stats.hp * scale
                 heroHp = min(stats.hp, heroHp + heal)
@@ -472,15 +472,15 @@ class RpgEngine(val state: RpgState) {
         when (RpgAura.ALL[special]) {
             RpgAura.ORE -> { s.ore += RpgRules.AURA_ORE; events.add(RpgEvents.AURA, RpgRules.AURA_ORE.toDouble(), special) }
             RpgAura.DUST -> { s.dust += RpgRules.AURA_DUST; events.add(RpgEvents.AURA, RpgRules.AURA_DUST.toDouble(), special) }
-            RpgAura.FOOD -> { s.food += RpgRules.AURA_FOOD; events.add(RpgEvents.AURA, RpgRules.AURA_FOOD.toDouble(), special) }
+            RpgAura.FOOD -> { val f = RpgRules.foodLot(s, RpgRules.AURA_FOOD.toDouble()); s.food += f; events.add(RpgEvents.AURA, f.toDouble(), special) }
             RpgAura.LOOT -> {
                 events.add(RpgEvents.AURA, 0.0, special)
                 receive(RpgRules.rollItem(s, s.depth(), true, stats.find, rarity = RpgRules.auraRarity(s, s.depth(), stats.find), catalog = catalog))
             }
             RpgAura.NONE -> {}
         }
-        if (foe.boss) { s.ore += RpgRules.BOSS_ORE; if (s.foodOpen) s.food += RpgRules.BOSS_FOOD }
-        else { if (s.random() < RpgRules.ORE_CHANCE) s.ore++; if (s.foodOpen && s.random() < RpgRules.FOOD_CHANCE) s.food++ }
+        if (foe.boss) { s.ore += RpgRules.BOSS_ORE; if (s.foodOpen) s.food += RpgRules.foodLot(s, RpgRules.BOSS_FOOD.toDouble()) }
+        else { if (s.random() < RpgRules.ORE_CHANCE) s.ore++; if (s.foodOpen) s.food += RpgRules.foodLot(s, RpgRules.FOOD_CHANCE) }
         s.ore += share(stats.power(RpgPower.PROSPECT))
         if (addXp(RpgRules.xpFor(s.world, s.floor, foe) * rich * (1.0 + stats.power(RpgPower.SCHOLAR))) > 0) { heroHp = stats.hp; events.add(RpgEvents.LEVEL_UP, s.level.toDouble()) }
         addPetXp(s.world, if (foe.boss) RpgRules.PET_BOSS_KILLS else 1.0)
@@ -977,14 +977,13 @@ class RpgEngine(val state: RpgState) {
     /** Un compagnon ne dépasse jamais le niveau de son monde : pour le faire grandir, on y retourne. */
     fun canTrain(ally: RpgAlly): Boolean {
         val level = state.allies[ally.ordinal]
-        return level in 1 until state.levels[ally.world] && state.gold >= RpgRules.trainGold(ally, level) && state.food >= RpgRules.trainFood(level)
+        return level in 1 until state.levels[ally.world] && state.food >= RpgRules.trainFood(level)
     }
 
     fun train(ally: RpgAlly): Boolean {
         if (!canTrain(ally)) return false
         val s = state
         val level = s.allies[ally.ordinal]
-        s.gold -= RpgRules.trainGold(ally, level)
         s.food -= RpgRules.trainFood(level)
         s.allies[ally.ordinal] = level + 1
         refresh()
@@ -1031,10 +1030,17 @@ class RpgEngine(val state: RpgState) {
         var total = heroDps(fury)
         for (a in RpgAlly.ALL) {
             if (s.allies[a.ordinal] <= 0 || a.heals) continue
-            total += stats.dps() * a.power * RpgRules.allyScale(s.allies[a.ordinal]) / a.interval * (1.0 + stats.power(RpgPower.COMMANDER))
+            total += stats.dps() * a.power * RpgRules.allyScale(a, s.allies[a.ordinal]) / a.interval * (1.0 + stats.power(RpgPower.COMMANDER))
         }
         return total
     }
+
+    /** Un coup du compagnon [ally] s'il était au niveau [level] (sans le hasard ni le bestiaire), pour sa fiche. */
+    fun allyHit(ally: RpgAlly, level: Int): Double =
+        stats.dps() * ally.power * RpgRules.allyScale(ally, level) * (1.0 + stats.power(RpgPower.COMMANDER))
+
+    /** Un soin du compagnon [ally] (le prêtre) au niveau [level]. */
+    fun allyHeal(ally: RpgAlly, level: Int): Double = stats.hp * ally.power * RpgRules.allyScale(ally, level)
 
     /** Vie rendue au héros par seconde de combat. */
     private fun healRate(): Double {
@@ -1042,7 +1048,7 @@ class RpgEngine(val state: RpgState) {
         var total = 0.0
         for (a in RpgAlly.ALL) {
             if (s.allies[a.ordinal] <= 0 || !a.heals) continue
-            total += stats.hp * a.power * RpgRules.allyScale(s.allies[a.ordinal]) / a.interval
+            total += stats.hp * a.power * RpgRules.allyScale(a, s.allies[a.ordinal]) / a.interval
         }
         return total + stats.hp * stats.power(RpgPower.REGROWTH)
     }
@@ -1147,7 +1153,7 @@ class RpgEngine(val state: RpgState) {
         s.kills += kills
         s.bossKills += bosses
         s.ore += ((kills - bosses) * RpgRules.ORE_CHANCE).toInt() + bosses * RpgRules.BOSS_ORE + (kills * stats.power(RpgPower.PROSPECT)).toInt()
-        if (s.foodOpen) s.food += ((kills - bosses) * RpgRules.FOOD_CHANCE).toInt() + bosses * RpgRules.BOSS_FOOD
+        if (s.foodOpen) s.food += RpgRules.foodLot(s, (kills - bosses) * RpgRules.FOOD_CHANCE + bosses * RpgRules.BOSS_FOOD)
         // Le familier du monde : donné à coup sûr à partir d'un certain étage, sinon une chance par boss battu.
         if (bosses > 0 && s.pets[s.world] == 0 && (s.floor > RpgRules.PET_FLOOR || s.random() < 1.0 - Math.pow(1.0 - RpgRules.PET_CHANCE, bosses.toDouble())))
             findPet(s.world)
