@@ -15,8 +15,9 @@ Le caveau du mimic s'écrit ici aussi (`VAULT`), mais ne se gagne pas : il n'est
 L'antre (la boutique des coffres) y prend son dragon endormi (`LAIR`).
 
 Les huit premiers décors sont décrits ici à la main. Les suivants sont les bandes qu'il a validées sur les planches de
-choix (`decors_choix/outils`, scenes.py et scenes_v2.py, hors dépôt) : `from_sheet` les rejoue sans notre équipe ni
-l'ennemi ; voir SHEET_SKINS.
+choix (`decors_choix/outils`, scenes.py, scenes_v2.py et scenes_v3.py, hors dépôt) : `from_sheet` les rejoue sans
+notre équipe ni l'ennemi ; voir SHEET_SKINS. Les bureaux et le studio photo (scenes_v3.py) viennent du pack « Modern
+Platformer » ; ses objets passent aussi dans la plage et le cabaret (`modern`).
 Pour tous, `space_out` range les éléments par groupes (une table et ses tabourets, une rangée de figurants), en deux
 plans (le premier, au pas du chemin ; le lointain, plus lent). C'est le jeu qui fait passer les groupes, tirés au sort au
 fil du défilement (RpgBackdrop), jamais plus de NEAR (FAR) à la fois sur la bande : ajouter ou retirer un élément ne
@@ -36,6 +37,8 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import pxpack  # noqa: E402
 import convertir_gandalf_ennemis as ge  # noqa: E402
+import convertir_craftpix  # noqa: E402
+import decors_craftpix as DC  # noqa: E402
 
 GH = r"C:\Users\link2\Downloads\Pixels\GandalfHardcore"
 LEG = r"C:\Users\link2\Downloads\Pixels\basic asset pack\Legacy Collection\Legacy Collection\Assets"
@@ -167,6 +170,19 @@ FURN = MF + "House Furniture Tiles 32x32.png"
 
 def furn(box):
     return trim(gimg(FURN).crop(box))
+
+
+# Le pack « Modern Platformer » : ses objets se touchent sur la planche, chacun a sa boîte (même table que moderne.py
+# des planches de choix, qui s'en sert pour les bureaux et le studio).
+MPA = "GandalfHardcore Modern Platformer Assets/"
+MODERN = {"umbrella": ("Furniture.png", (12, 132, 79, 192)), "deckchair": ("Furniture.png", (200, 34, 251, 64)),
+          "towels": ("Small Decorations 16x16.png", (32, 2, 47, 16)), "bag_purple": ("Small Decorations 16x16.png", (65, 5, 79, 16)),
+          "palm": ("Plants.png", (0, 0, 32, 64)), "pink": ("Plants.png", (71, 41, 90, 64))}
+
+
+def modern(name):
+    sheet, box = MODERN[name]
+    return trim(gimg(MPA + sheet).crop(box))
 
 
 def animal(r):
@@ -342,6 +358,7 @@ class Skin:
         self.items = []  # ("layer", ...) ou ("prop", ...), de l'arrière vers l'avant
         self.sky = None
         self.planes = []  # voir space_out
+        self.craftpix = False  # il a des éléments du pack craftpix (decors_craftpix)
 
     def bg(self, im, src_row, band_y, fine=True, speed=.1, drift=0.0, **opts):
         """La ligne src_row de l'image tombe en band_y ; l'image se répète en largeur."""
@@ -355,7 +372,8 @@ class Skin:
         if dim != 1.0:
             frames = [shade(f, dim) for f in frames]
         assert not (fly and (fine or period < 438 + 2 * frames[0].width)), "une bête qui vole reste sur la bande et sort de l'écran avant de revenir"
-        self.items.append(("prop", frames, list(xs), feet, fine, speed, period, fps, fly, bob))
+        # Le dernier champ : le plan imposé (voir space_out ; None : d'après sa taille).
+        self.items.append(("prop", frames, list(xs), feet, fine, speed, period, fps, fly, bob, None))
 
     def ground(self, t):
         rel, box = t
@@ -492,7 +510,10 @@ SHEETS = r"C:\Users\link2\AndroidStudioProjects\Documents NON commit du projet\A
 # Les couches qui ont des variantes dessinées ici : (décor, rang de la couche dans sa planche) -> fonction.
 LAYER_VARIANTS = {("sous_bois", 0): "sun_variants"}
 # Les décors dont aucune couche ne se retourne (enseignes, fenêtres de la ville ; le cabaret, le caveau).
-NO_FLIP = {"cabaret", "ville_brume", "ville_moderne", "ville_neon", VAULT}
+NO_FLIP = {"cabaret", "ville_brume", "ville_moderne", "ville_neon", "bureaux", VAULT}
+# Les décors dont les éléments ne se montrent jamais en miroir (le jeu retourne tous les autres au hasard) : la voiture
+# de police de la ville porte son nom écrit.
+NO_MIRROR = {"ville_moderne"}
 # Les figurants debout plus haut que ça (mais au sol) y descendent : le trottoir de la ville commence à 61.
 FLOOR_AT = {"ville_moderne": 62}
 # (clé, fonction de la planche, monde thème, météo, nom anglais, nom français), dans l'ordre des noms (rpg_skins)
@@ -519,6 +540,9 @@ SHEET_SKINS = [
     ("chaudron", "enfers_a", 5, "EMBERS", "Devil\\'s cauldron", "Chaudron du Diable"),
     ("trone_lilith", "enfers_b", 5, "EMBERS", "Lilith\\'s throne", "Trône de Lilith"),
     ("ville_neon", "synthwave", 5, None, "Neon city", "Ville néon"),
+    # Le pack « Modern Platformer » (23/11) : scenes_v3.py.
+    ("bureaux", "bureaux", 1, None, "Offices", "Bureaux"),
+    ("studio", "studio", 5, None, "Photo studio", "Studio photo"),
 ]
 
 
@@ -561,14 +585,15 @@ _sheets = None
 
 
 def sheet_modules():
-    """Les fonctions des planches (scenes_v2 d'abord, puis scenes), sans équipe ni ennemi, les bêtes reconnaissables."""
+    """Les fonctions des planches (scenes_v3, scenes_v2, puis scenes), sans équipe ni ennemi, les bêtes reconnaissables."""
     global _sheets
     if _sheets is None:
         sys.path.insert(0, SHEETS)
         import kit
         import scenes as S
         import scenes_v2 as V
-        for m in (kit, S, V):
+        import scenes_v3 as V3
+        for m in (kit, S, V, V3):
             m.Band = _Rec
             m.team = lambda *a, **k: None
             m.foe = lambda *a, **k: _Skip()
@@ -578,7 +603,7 @@ def sheet_modules():
             b.row = r
             return b
         V.animal = beast
-        _sheets = (S, V)
+        _sheets = (S, V, V3)
     return _sheets
 
 
@@ -600,8 +625,8 @@ def from_sheet(key, name, home, weather=None):
     """Le décor `key` d'après la bande `name` des planches validées. Le fond et le lointain passent sur la couche fine
     (une bande « de la taille du jeu » posée sous un élément fin y monte, deux fois plus grande) ; tout ce qui est fin
     se dessine avant le reste, comme dans le jeu. Les éléments gardent leur place de la planche : space_out les écarte."""
-    S, V = sheet_modules()
-    rec = getattr(V, name, None) or getattr(S, name)
+    S, V, V3 = sheet_modules()
+    rec = getattr(V3, name, None) or getattr(V, name, None) or getattr(S, name)
     rec = rec()
     items = [it for it in rec.items if not (it[0] == "put" and isinstance(it[1], _Skip))]
     last_fine = max((i for i, it in enumerate(items) if it[0] != "path" and it[4]), default=-1)
@@ -691,23 +716,32 @@ def _groups(insts):
 
 
 def space_out(s):
-    """Range les éléments du décor `s` (sauf les bêtes qui volent, libres) en groupes, sur deux plans : un groupe où
+    """Range les éléments du décor `s` (sauf les bêtes qui volent, libres) en groupes, par plans : un groupe où
     quelqu'un est à la taille du jeu va au premier plan (au pas du chemin), un groupe tout en couche fine au lointain.
+    Les éléments du pack craftpix disent leur plan (decors_craftpix) : `deep` le loin, entre les bandes du fond ;
+    `front` le tout premier plan, devant le chemin ; `free` aucun (un éclair : il garde sa place, de loin en loin).
     s.planes = [(vitesse, au plus à l'écran, [(largeur, [(item, écart depuis le bord gauche du groupe)])])] ; les
     éléments rangés n'ont plus de place à eux (xs vide) : c'est le jeu qui les pose."""
     insts = []
     for i, it in enumerate(s.items):
-        if it[0] != "prop" or it[8]:
+        if it[0] != "prop" or it[8] or it[10] == "free":
             continue
-        _, frames, xs, feet, fine, speed, period, fps, fly, bob = it
+        _, frames, xs, feet, fine, speed, period, fps, fly, bob, kind = it
         w = frames[0].width / (2 if fine else 1)
         for x in xs:
-            insts.append((i, x, w, fine))
+            insts.append((i, x, w, fine, kind))
+
+    def plane_of(g):
+        kinds = {m[4] for m in g["members"]} - {None}
+        for k in ("front", "near", "deep", "far"):
+            if k in kinds:
+                return k
+        return "near" if any(not m[3] for m in g["members"]) else "far"
     s.planes = []
-    for near in (True, False):
-        groups = [g for g in _groups(insts) if any(not m[3] for m in g["members"]) == near]
+    for name, speed, keep in (("near", 1.0, NEAR), ("far", FAR_SPEED, FAR), ("deep", DC.DEEP_SPEED, FAR), ("front", 1.0, DC.FRONT_KEEP)):
+        groups = [g for g in _groups(insts) if plane_of(g) == name]
         if groups:
-            s.planes.append((1.0 if near else FAR_SPEED, NEAR if near else FAR,
+            s.planes.append((speed, keep,
                              [(int(g["right"] - g["left"] + .999), [(m[0], int(round(m[1] - m[2] / 2 - g["left"]))) for m in g["members"]])
                               for g in groups]))
     ranged = {m[0] for m in insts}
@@ -783,6 +817,7 @@ def skins():
     s.put(stage(116, 11), [56], 62, period=R)
     s.put(curtain(0), [10], 50, period=R)
     s.put(curtain(1), [103], 50, period=R)
+    s.put(modern("palm"), [138], period=R)
     s.put(fig(MN + "Altered Versions/Pole Dancer altered sheet.png", 80, 64, 0), [40], 50, period=R, fps=8)
     s.put(fig(MN + "Dancers.png", 64, 64, 0), [80], 50, period=R, fps=8)
     s.put(furn((292, 30, 346, 56)), [250, 650], 22, period=R)
@@ -795,6 +830,7 @@ def skins():
     s.put(fig(MN + "Altered Versions/Secretary altered sheet.png", 64, 64, 0), [372], dim=.92, period=R, fps=6)
     s.put(fig(MN + "Altered Versions/Latina Nurse altered sheet.png", 64, 64, 0), [415], dim=.92, period=R, fps=6)
     s.put(furn((199, 400, 216, 416)), [356, 392, 428], period=R)
+    s.put(modern("pink"), [541], period=R)
     s.put(furn((195, 96, 253, 128)), [580], period=R)
     s.put(fig(MN + "Cheeky on floor sheet.png", 64, 32, 0), [575], 59, dim=.92, period=R, fps=6)
     s.put(fig(MN + "Altered Versions/Pole Dancers altered sheet.png", 80, 64, 0), [800], period=R, fps=8, dim=.92)
@@ -811,6 +847,13 @@ def skins():
     s.put(palm.transpose(Image.FLIP_LEFT_RIGHT), [395], 62, fine=True, speed=.35, period=1000)
     B1 = CP2 + "GandalfHardcore characters pack 2 bikini girls.png"
     B2 = CP + "GandalfHardcore characters pack bikini girls.png"
+    # Du pack « Modern Platformer » : parasols, transat, serviettes, sac de plage, posés avant les filles (elles devant).
+    umbrella = modern("umbrella")
+    s.put(umbrella, [282], period=1500)
+    s.put(umbrella.transpose(Image.FLIP_LEFT_RIGHT), [1226], period=1500)
+    s.put(modern("deckchair"), [608], period=1500)
+    s.put(modern("towels"), [872], period=1500)
+    s.put(modern("bag_purple"), [1056], period=1500)
     for x, f in ((60, fig(B1, 64, 64, 0, chunk=0)), (260, fig(B2, 64, 64, 0, chunk=1)), (420, fig(B1, 64, 64, 1, chunk=0)),
                  (640, fig(B2, 64, 64, 2, chunk=1)), (820, fig(MN + "Summer Lady sheet.png", 64, 64, 0, 0, 5)),
                  (1000, fig(MN + "Beach Lady sheet.png", 64, 64, 0)), (1032, fig(MN + "Beach Lady sheet.png", 64, 64, 1)),
@@ -872,7 +915,11 @@ def skins():
     # Les bandes validées sur les planches de choix.
     for key, name, home, weather, _en, _fr in SHEET_SKINS:
         out.append(from_sheet(key, name, home, weather))
+    # Le pack craftpix « nature » : arbres, buissons, rochers, cristaux, nuages et éclairs, par thème et par plan.
     for s in out:
+        used = DC.enrich(s, sys.modules[__name__])
+        s.craftpix = bool(used)
+        CRAFTPIX_USED.update(used)
         space_out(s)
 
     # Le caveau du mimic : un mur de pierre sombre, les montagnes d'or de la salle au trésor (Legacy), des coffres du
@@ -887,8 +934,13 @@ def skins():
     s.put(fig(C % 10, 32, 32, 0)[0], [26], period=R)
     s.put(fig(C % 5, 32, 32, 0)[0], [128], period=R)
     s.ground((limg(T + "ground.png"), None))
+    CRAFTPIX_USED.update(DC.vault(s, sys.modules[__name__], R))  # l'or et ses cristaux, entre les coffres
+    s.craftpix = True
     out.append(s)
     return out
+
+
+CRAFTPIX_USED = set()  # les noms du pack craftpix posés dans un décor (le reste est signalé à l'écriture)
 
 
 # ---- écriture ---------------------------------------------------------------------------------------------------------
@@ -948,7 +1000,7 @@ def export():
                 layers.append('RpgArt.Layer("%s", %s, %s, %s%s)' % (name, kt_float(speed), kt_float(drift), "true" if fine else "false", extra))
                 nl += 1
             else:
-                _, frames, xs, feet, fine, speed, period, fps, fly, bob = it
+                _, frames, xs, feet, fine, speed, period, fps, fly, bob = it[:10]
                 assert not (fine and seen_native), "%s : un dessin fin après un dessin de la bande" % s.key
                 seen_native |= not fine
                 w = frames[0].width
@@ -962,7 +1014,8 @@ def export():
                 props.append('RpgArt.Prop(arrayOf("%s"), %d, intArrayOf(%s), %s, %d, %d, fps = %s, lift = %d, fine = %s%s)' % (
                     name, period, at, kt_float(speed), len(layers), margin, kt_float(fps if len(frames) > 1 else 0.0), BAND - feet,
                     "true" if fine else "false", flight))
-        kb = pxpack.write("decors/skins/" + s.key, ["Décor « %s » de l'Aventure (pack GandalfHardcore et Legacy Collection)," % s.key,
+        packs = "packs GandalfHardcore, Legacy Collection et craftpix « nature »" if s.craftpix else "pack GandalfHardcore et Legacy Collection"
+        kb = pxpack.write("decors/skins/" + s.key, ["Décor « %s » de l'Aventure (%s)," % (s.key, packs),
                                                    "écrit par tools/pixel/convertir_gandalf_decors.py."], parts)
         print("%-16s %4d Ko  %d couches, %d éléments" % (s.key, kb, len(layers), len(props)))
         sky = "0xFF%02X%02X%02X.toInt()" % tuple(s.sky or (0, 0, 0))
@@ -976,8 +1029,9 @@ def export():
                 for w, members in groups))
             for speed, keep, groups in s.planes)
         looks.append((s.key, fn, '    private fun %s() = RpgArt.WorldLook(emptyArray(),\n        arrayOf(%s),\n        arrayOf(\n            %s),\n'
-                      '        weather = %s, skin = "%s", sky = %s,\n        planes = arrayOf(%s))\n' % (
+                      '        weather = %s, skin = "%s", sky = %s,%s\n        planes = arrayOf(%s))\n' % (
                           fn, ",\n            ".join(layers), ",\n            ".join(props), weather, s.key, sky,
+                          " mirror = false," if s.key in NO_MIRROR else "",
                           ("\n            " + planes) if planes else "")))
     kt = ("package com.Atom2Universe.app.crypto.rpg.ui\n\n"
           "// Écrit par tools/pixel/convertir_gandalf_decors.py : ne pas retoucher à la main.\n\n"

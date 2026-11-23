@@ -1492,6 +1492,11 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
          * sur une tuile sur [RARE_EVERY] (jamais deux à l'écran), et [RARE_SHARE] fois sur 256.
          */
         const val FLIP_SHARE = 110
+        /**
+         * Les éléments posés se montrent aussi en miroir, environ [FLIP_SHARE] fois sur 256 : chaque groupe d'un plan
+         * tiré au sort selon son numéro de passage, chaque élément fixe selon son tour (voir [mirrored]).
+         */
+        const val MIRROR_SALT = 7919
         const val RARE_EVERY = 4
         const val RARE_SHARE = 150
         /** Combien de monstres battus font une journée entière : 100 étages de 10 vagues, même en rebouclant le même. */
@@ -1637,12 +1642,13 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
      * de [seed] (sa place) et animée par [time]. Elle est posée avant le dessin du feu, qui couvre son pied.
      */
     private fun emit(p: RpgArt.Prop, a: PxAnim, sp: PxSprite, x: Int, y: Int, speed: Float, back: Boolean, w: Int,
-                     on: PxScreen, time: Float, seed: Int) {
+                     on: PxScreen, time: Float, seed: Int, flipX: Boolean = false) {
         val k = if (back) 2 else 1
         val g = RpgArt.glow(p)
         val flicker = a.frames.indexOf(sp) % 2
         val lx: Int; val ly: Int; val r: Int; val c: Int; val base: Int; val top: Int
-        if (g != null) { lx = x + g.x; ly = y + g.y; r = (g.radius + flicker) * k; c = g.color; base = g.radius; top = ly - 4 * k }
+        // Un dessin en miroir a sa flamme de l'autre côté.
+        if (g != null) { lx = x + if (flipX) sp.w - 1 - g.x else g.x; ly = y + g.y; r = (g.radius + flicker) * k; c = g.color; base = g.radius; top = ly - 4 * k }
         else if (p.light > 0) {
             lx = x + sp.w / 2; ly = if (p.glow != 0) y + 5 else y + sp.h / 2
             r = (p.light + flicker) * k; c = if (p.lightColor != 0) p.lightColor else PxLight.FIRE; base = p.light; top = y + 2 * k
@@ -2144,29 +2150,41 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
     private var soulCount = 0
     private var soulTones: IntArray? = null
 
+    /**
+     * Le passage [n] d'un élément ou d'un groupe ([salt] : lequel) se montre-t-il en miroir ? Toujours la même réponse
+     * pour le même passage tant que le décor reste (rien ne se retourne sous les yeux), une autre à chaque partie.
+     */
+    private fun mirrored(n: Int, salt: Int): Boolean = (tileDice(n, MIRROR_SALT + salt) and 0xFF) < FLIP_SHARE
+
     /** Les éléments à dessiner juste avant la bande [index] : l'arbre de la Prairie, les cristaux de la Grotte. */
     private fun props(s: PxScreen, look: RpgArt.WorldLook, index: Int, w: Int, bottom: Int, scroll: Float, time: Float,
                       back: PxScreen? = null) {
-        for (p in look.props) {
+        for (pn in look.props.indices) {
+            val p = look.props[pn]
             if (p.before != index) continue
             val g = (scroll * p.speed).toInt()
+            val canFlip = look.mirror && p.mirror
             for (k in p.at.indices) {
                 val a = art.prop(look, p, k)
                 val sp = if (p.fps > 0f) a.at(time + k * .37f, p.fps) else a.frames[0]
                 if (p.fly > 0f) { flyer(s, p, k, a, sp, w, bottom, g, time); continue }
                 var x = ((p.at[k] - g) % p.period + p.period) % p.period - p.margin
+                // Son tour : combien de périodes le séparent de sa place de départ (le même pour lui tant qu'il est à l'écran).
+                var turn = Math.floorDiv(x + p.margin - (p.at[k] - g), p.period)
                 // Un élément fin : ses positions sont en pixels de la bande, il se dessine deux fois plus fin sur [back].
                 if (p.fine) {
                     val on = back ?: continue
                     while (x < w) {
                         val y = bottom * 2 - p.lift * 2 - a.base - sp.h
-                        emit(p, a, sp, x * 2, y, p.speed, true, w, on, time, p.at[k] * 31 + k)
-                        on.blit(sp, x * 2, y)
-                        x += p.period
+                        val flip = canFlip && mirrored(turn, pn * 31 + k)
+                        emit(p, a, sp, x * 2, y, p.speed, true, w, on, time, p.at[k] * 31 + k, flip)
+                        on.blit(sp, x * 2, y, flipX = flip)
+                        x += p.period; turn++
                     }
                     continue
                 }
                 while (x < w) {
+                    val flip = canFlip && mirrored(turn, pn * 31 + k)
                     val y = bottom - p.lift - a.base - sp.h
                     if (p.glow != 0) {
                         // La lumière d'une flamme : un halo tramé, plus dense au centre, qui vacille un peu.
@@ -2179,8 +2197,8 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
                         }
                     }
                     // Ce qu'il éclaire quand il fait sombre : la flamme d'une bougie est en haut du dessin, un feu en son milieu.
-                    emit(p, a, sp, x, y, p.speed, false, w, s, time, p.at[k] * 31 + k)
-                    put(s, sp, x, y, p.speed); x += p.period
+                    emit(p, a, sp, x, y, p.speed, false, w, s, time, p.at[k] * 31 + k, flip)
+                    put(s, sp, x, y, p.speed, flip); x += p.period; turn++
                 }
             }
         }
@@ -2193,6 +2211,10 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
             for (j in 0 until run.count) {
                 val gr = plane.groups[run.group[j]]
                 if (run.start[j] - ui >= w || run.start[j] + gr.width - ui <= 0) continue
+                // Un groupe en miroir se retourne tout entier (une table garde ses tabourets autour d'elle) : chacun de
+                // ses éléments, et leur place dans le groupe. Il faut qu'aucun ne s'y oppose (un dessin qui porte du texte).
+                var flip = look.mirror && mirrored(run.serial[j], 1000 + pi)
+                if (flip) for (m in gr.props.indices) if (!look.props[gr.props[m]].mirror) { flip = false; break }
                 for (m in gr.props.indices) {
                     val p = look.props[gr.props[m]]
                     if (p.before != index) continue
@@ -2201,13 +2223,16 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
                     val x = run.start[j] + gr.dx[m]
                     if (p.fine) {
                         val on = back ?: continue
-                        val bx = x * 2 - u2; val by = bottom * 2 - p.lift * 2 - a.base - sp.h
-                        emit(p, a, sp, bx, by, plane.speed, true, w, on, time, run.serial[j] * 7 + m)
-                        on.blit(sp, bx, by)
+                        // Sur la couche fine, l'élément fait sp.w demi-pixels : retourné, son bord droit vient à la place du gauche.
+                        val bx = (if (flip) (run.start[j] + gr.width - gr.dx[m]) * 2 - sp.w else x * 2) - u2
+                        val by = bottom * 2 - p.lift * 2 - a.base - sp.h
+                        emit(p, a, sp, bx, by, plane.speed, true, w, on, time, run.serial[j] * 7 + m, flip)
+                        on.blit(sp, bx, by, flipX = flip)
                     } else {
                         val y = bottom - p.lift - a.base - sp.h
-                        emit(p, a, sp, x - ui, y, plane.speed, false, w, s, time, run.serial[j] * 7 + m)
-                        put(s, sp, x - ui, y, plane.speed)
+                        val nx = if (flip) run.start[j] + gr.width - gr.dx[m] - sp.w else x
+                        emit(p, a, sp, nx - ui, y, plane.speed, false, w, s, time, run.serial[j] * 7 + m, flip)
+                        put(s, sp, nx - ui, y, plane.speed, flip)
                     }
                 }
             }

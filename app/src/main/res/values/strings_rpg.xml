@@ -201,6 +201,8 @@
         <item>Devil\'s cauldron</item>
         <item>Lilith\'s throne</item>
         <item>Neon city</item>
+        <item>Offices</item>
+        <item>Photo studio</item>
     </string-array>
     <string name="rpg_shop_title">Lair</string>
     <string name="rpg_shop_open">Open</string>
