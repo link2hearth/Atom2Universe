@@ -968,10 +968,8 @@ class RpgEngineTest {
         for (f in 11..20) assertTrue(RpgRules.secondBoss(f, 0))
         for (f in 21..30) assertTrue(!RpgRules.secondBoss(f, 1))
         assertTrue(RpgRules.secondBoss(100, 0))
-        // Chacun sa place au bestiaire ; la machine de foudre (Forêt) suit le second.
+        // Chacun sa place au bestiaire.
         assertTrue(RpgRules.beast(1, 5, RpgRules.WAVES, false) != RpgRules.beast(1, 15, RpgRules.WAVES, false))
-        assertEquals(RpgElement.BOLT.ordinal, RpgRules.foeElement(1, 15, RpgRules.WAVES, false))
-        assertEquals(RpgRules.worldElement(1), RpgRules.foeElement(1, 25, RpgRules.WAVES, false))
         // Au-delà du 100 : un héros sans équipement tombe trois fois devant le boss du même étage, qui change à chaque fois.
         val engine = RpgEngine(RpgState())
         val s = engine.state
@@ -1067,7 +1065,7 @@ class RpgEngineTest {
             val power = RpgPower.ALL[item.power]
             seen += item.power
             assertEquals("famille de l'emplacement", slot.stat, power.family)
-            assertTrue("pouvoir d'élément sur une pièce de cet élément", power.element.ordinal == 0 || power.element.ordinal == item.element)
+            assertTrue("un sort de feu, de foudre… sur une pièce dont le nom l'évoque", power.element.ordinal == 0 || power.element.ordinal == item.element)
             assertEquals("même dessin, même pouvoir",
                 RpgRules.designPower(slot, item.world, RpgCatalog.Plain.skin(item), item.element), item.power)
             if (item.rarity == RpgRarity.MYTHIC) {
@@ -1084,47 +1082,19 @@ class RpgEngineTest {
     }
 
     @Test
-    fun `les elements commencent au deuxieme monde et une piece qui bat le monstre aide`() {
+    fun `le theme du nom d'une piece ne sert qu'a ses sorts, jamais aux degats`() {
         val state = RpgState()
         val engine = RpgEngine(state)
-        val fire = RpgElement.FIRE.ordinal
-        val water = RpgElement.WATER.ordinal
-        val plant = RpgElement.PLANT.ordinal
-        // La Prairie n'a pas d'élément, ni ses pièces ; la Forêt est de plante, ses zombies d'ombre, son second boss de foudre.
-        assertEquals(0, RpgRules.foeElement(0, 30, 3, false))
-        assertEquals(0, RpgRules.foeElement(0, 30, 3, true))
-        assertEquals(plant, RpgRules.foeElement(1, 30, 3, false))
-        assertEquals(plant, RpgRules.foeElement(1, 30, RpgRules.WAVES, false))
-        assertEquals(RpgElement.SHADOW.ordinal, RpgRules.foeElement(1, 30, 3, true))
-        assertEquals(RpgElement.BOLT.ordinal, RpgRules.foeElement(1, 60, RpgRules.WAVES, false))
+        // Les pièces de la Prairie n'évoquent rien ; ailleurs, le nom choisit les sorts.
         repeat(50) { assertEquals(0, RpgRules.rollItem(state, 10, false, 0.0).element) }
-        // Chaque élément en bat un seul, et aucun ne se bat lui-même.
-        for (e in RpgElement.ALL.drop(1)) {
-            assertTrue(e.beats != e && e.beats.beats.beats == e)
-            assertEquals(1, RpgElement.duel(e.ordinal, e.beats.ordinal))
-            assertEquals(-1, RpgElement.duel(e.beats.ordinal, e.ordinal))
-        }
-        // Trois épées jumelles, de feu, d'eau et sans élément : en Forêt la première vaut plus, la deuxième moins.
+        // Trois épées jumelles, de feu, d'eau et sans thème : en Forêt, elles valent exactement pareil.
         fun sword(element: Int) = RpgItem(state.nextId++, RpgSlot.WEAPON, RpgRarity.COMMON, 100, 0, IntArray(0), DoubleArray(0), world = 1).also { it.element = element }
-        val plain = sword(0); val hot = sword(fire); val wet = sword(water)
         state.maxFloors[0] = 101; state.world = 1
         engine.refresh()
-        assertTrue(engine.powerWith(hot, 0) > engine.powerWith(plain, 0))
-        assertTrue(engine.powerWith(wet, 0) < engine.powerWith(plain, 0))
-        state.equipped[RpgSlot.WEAPON.ordinal] = hot; engine.refresh()
-        assertEquals(1.0 + RpgRules.ELEM_EDGE, engine.duo[0].edgeNow, 1e-9)
-        assertEquals("elle n'a pas de pièce de feu", 1.0, engine.duo[1].edgeNow, 1e-9)
-        // Une armure d'eau, que la plante bat : il encaisse plus.
-        state.equipped[RpgSlot.ARMOR.ordinal] = RpgItem(state.nextId++, RpgSlot.ARMOR, RpgRarity.COMMON, 100, 0, IntArray(0), DoubleArray(0), world = 1).also { it.element = water }
-        engine.refresh()
-        assertEquals(1.0 + RpgRules.ELEM_GUARD_LOST, engine.duo[0].guardNow, 1e-9)
-        // De retour dans la Prairie, plus rien ne compte.
-        val forest = engine.stats.power
-        engine.travel(0)
-        assertEquals(1.0, engine.duo[0].edgeNow, 1e-9); assertEquals(1.0, engine.duo[0].guardNow, 1e-9)
-        assertTrue(engine.stats.power != forest)
-        assertEquals(engine.powerWith(sword(fire), 0), engine.powerWith(sword(water), 0), 1e-9)
-        // L'élément n'est pas dans la sauvegarde : le moteur le redonne aux pièces à la relecture.
+        val plain = engine.powerWith(sword(0), 0)
+        assertEquals(plain, engine.powerWith(sword(RpgElement.FIRE.ordinal), 0), 1e-9)
+        assertEquals(plain, engine.powerWith(sword(RpgElement.WATER.ordinal), 0), 1e-9)
+        // Le thème n'est pas dans la sauvegarde : le moteur le redonne aux pièces à la relecture.
         val far = RpgRules.rollItem(state, 120, false, 0.0, RpgSlot.RING, RpgRarity.RARE, world = 3)
         assertTrue(far.element != 0)
         state.bag.add(far)

@@ -59,8 +59,8 @@ enum class RpgStat(val low: Double, val high: Double) {
  * des deux héros s'ajoutent et servent à toute l'équipe.
  *
  * [family] : les emplacements où il peut sortir, ceux dont la stat de base est celle-là (attaque : arme, gants,
- * anneau ; défense : casque, bouclier ; vie : armure, bottes, amulette). [element] : un pouvoir d'élément ne sort
- * que sur une pièce de cet élément. [worth] : ce qu'il pèse dans la note d'une pièce, par unité de force
+ * anneau ; défense : casque, bouclier ; vie : armure, bottes, amulette). [element] : un sort de feu, de foudre…
+ * ne sort que sur une pièce dont le nom l'évoque (la Lame de Thor foudroie). [worth] : ce qu'il pèse dans la note d'une pièce, par unité de force
  * (0,5 : 10 % de force valent 5 % de note).
  *
  * Le pouvoir d'une pièce est celui de son dessin ([RpgRules.designPower]) : la même épée a toujours le même.
@@ -185,25 +185,15 @@ enum class RpgAura {
 }
 
 /**
- * Les éléments. À partir du deuxième monde, les monstres en ont un (celui de leur monde) et les pièces aussi
- * (celui que dit leur nom : l'épée de Thor est de foudre). Deux triangles : le feu bat la plante, qui bat l'eau,
- * qui bat le feu ; la foudre bat l'ombre, qui bat la terre, qui bat la foudre.
+ * Ce qu'évoque le nom d'une pièce (la Lame de Thor : la foudre). Il ne sert qu'à choisir ses sorts ([RpgPower.element]) :
+ * pas d'avantage ni de faiblesse face aux monstres (23/11, sa demande : « pas de système à la Pokémon »). Les six
+ * œufs des icônes de mondes gardent leur rang ici (RpgArt.zoneIcon).
  */
 enum class RpgElement {
     NONE, FIRE, PLANT, WATER, BOLT, SHADOW, EARTH;
 
-    /** L'élément que celui-ci bat. */
-    val beats: RpgElement get() = when (this) {
-        FIRE -> PLANT; PLANT -> WATER; WATER -> FIRE
-        BOLT -> SHADOW; SHADOW -> EARTH; EARTH -> BOLT
-        NONE -> NONE
-    }
-
     companion object {
         val ALL = entries.toTypedArray()
-        /** Une pièce d'élément [mine] face à un monstre d'élément [foe] : 1 si elle le bat, -1 s'il la bat, 0 sinon. */
-        fun duel(mine: Int, foe: Int): Int =
-            if (mine == 0 || foe == 0) 0 else if (ALL[mine].beats.ordinal == foe) 1 else if (ALL[foe].beats.ordinal == mine) -1 else 0
     }
 }
 
@@ -216,7 +206,7 @@ interface RpgCatalog {
     fun size(slot: RpgSlot, world: Int): Int
     /** Lequel porte cette pièce, de 0 à [size] - 1 : tiré de son identifiant, donc fixé à sa chute. */
     fun skin(item: RpgItem): Int
-    /** L'élément de cette pièce (rang dans [RpgElement], 0 : aucun) : celui que dit le nom de son dessin. */
+    /** Ce qu'évoque le nom du dessin de cette pièce (rang dans [RpgElement], 0 : rien) : il choisit ses sorts. */
     fun element(item: RpgItem): Int
     /** Le pouvoir que le nom de son dessin impose à cette pièce (rang dans [RpgPower]), ou -1 : le jeu choisit ([RpgRules.designPower]). */
     fun power(item: RpgItem): Int = -1
@@ -293,7 +283,7 @@ class RpgItem(
     var power2: Int = -1,
 ) {
     /**
-     * Son élément (rang dans [RpgElement], 0 : aucun). Il vient du nom de son dessin, que seul le catalogue connaît
+     * Ce qu'évoque son nom (rang dans [RpgElement], 0 : rien), pour ses sorts. Il vient du nom de son dessin, que seul le catalogue connaît
      * ([RpgCatalog.element]) : il n'est pas sauvé, le moteur le redonne à chaque pièce ([RpgEngine.catalog]).
      */
     var element: Int = 0
@@ -337,39 +327,6 @@ class RpgStats {
     var combat = 0.0
     /** Pour les stats des deux héros réunis ([RpgRules.combine]) : la somme de leurs dégâts par seconde ; négatif pour un héros seul. */
     var dpsSum = -1.0
-    /**
-     * Les éléments : combien de pièces d'attaque (arme, gants, anneau) et combien d'autres pièces le héros porte de
-     * chaque élément (rang dans [RpgElement]). Face à un monstre, chaque pièce qui bat son élément aide, chaque
-     * pièce qu'il bat gêne : [edge] multiplie les dégâts portés, [guard] les dégâts reçus.
-     */
-    val strikes = IntArray(RpgElement.ALL.size)
-    val wards = IntArray(RpgElement.ALL.size)
-    /** Pour les stats réunies : [edge] et [guard] face aux monstres ordinaires de l'étage en cours (1 : rien). */
-    var edgeNow = 1.0
-    var guardNow = 1.0
-
-    /** Par combien les éléments du héros multiplient ses dégâts face à un monstre d'élément [foe]. */
-    fun edge(foe: Int): Double {
-        if (foe == 0) return 1.0
-        var total = 1.0
-        for (e in 1 until strikes.size) if (strikes[e] != 0) when (RpgElement.duel(e, foe)) {
-            1 -> total += RpgRules.ELEM_EDGE * strikes[e]
-            -1 -> total -= RpgRules.ELEM_EDGE_LOST * strikes[e]
-        }
-        return total
-    }
-
-    /** Par combien ils multiplient les dégâts qu'il reçoit d'un monstre d'élément [foe]. */
-    fun guard(foe: Int): Double {
-        if (foe == 0) return 1.0
-        var total = 1.0
-        for (e in 1 until wards.size) if (wards[e] != 0) when (RpgElement.duel(e, foe)) {
-            1 -> total -= RpgRules.ELEM_GUARD * wards[e]
-            -1 -> total += RpgRules.ELEM_GUARD_LOST * wards[e]
-        }
-        return total
-    }
-
     /** Chaque pouvoir porté, dans l'ordre de [RpgPower] : 0 aucun, 1 un héros l'a, 2 les deux (il ne compte qu'une fois par héros). */
     val powers = DoubleArray(RpgPower.ALL.size)
 

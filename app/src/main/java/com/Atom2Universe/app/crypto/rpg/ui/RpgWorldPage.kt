@@ -135,15 +135,9 @@ internal class RpgWorldPage(private val ui: RpgUi, private val engine: RpgEngine
         tile.addView(RpgWorldView(activity, ui, backdrop).apply { bind(world, s) }, LinearLayout.LayoutParams(fill, wrap))
         val caption = ui.row().apply { setPadding(px(10f), px(5f), px(10f), px(2f)) }
         caption.addView(ui.label(14f, if (open) palette.text else palette.secondary, bold = true).apply { text = names[world]; maxLines = 1 })
-        // L'élément de ses monstres, puis celui de son second boss quand c'est une machine de foudre.
-        val element = RpgRules.worldElement(world)
-        if (element != 0) {
-            val elements = ui.res.getStringArray(R.array.rpg_elements)
-            fun icon(e: Int) = caption.addView(RpgPixelView(activity, art.element(e)).apply { contentDescription = elements[e] },
-                LinearLayout.LayoutParams(px(22f), px(22f)).apply { leftMargin = px(5f) })
-            icon(element)
-            if (RpgRules.mechaBoss(world, second = true)) icon(com.Atom2Universe.app.crypto.rpg.engine.RpgElement.BOLT.ordinal)
-        }
+        // L'œuf du monde : le même qu'en haut de la bande quand on y est, et que sur les pièces qu'on y trouve.
+        caption.addView(RpgPixelView(activity, art.zoneIcon(world)).apply { contentDescription = names[world] },
+            LinearLayout.LayoutParams(px(22f), px(22f)).apply { leftMargin = px(5f) })
         caption.addView(ui.label(12f, palette.secondary).apply {
             text = if (open) activity.getString(R.string.rpg_floor, s.floors[world])
             else activity.getString(R.string.rpg_join2, names[world - 1], activity.getString(R.string.rpg_floor, RpgWorld.GATE))

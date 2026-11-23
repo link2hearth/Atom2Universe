@@ -131,19 +131,8 @@ class RpgEngine(val state: RpgState) {
         private set
     private var revived = false
     private var stormCooldown = 0f
-    /** L'élément du monstre qui se bat (rang dans [RpgElement], 0 : aucun). */
-    var foeElement = 0
-        private set
-    /**
-     * Ce que les éléments changent pour ce combat : les dégâts de chaque héros ([edge]) et ceux qu'il reçoit
-     * ([guard]), les dégâts de tout ce qui frappe avec eux ([teamEdge]). Face à un boss, le pouvoir
-     * [RpgPower.SLAYER] y est compris. [elementEdge] : la part des seuls éléments, pour l'écran (plus de 1 : avantage).
-     */
-    private val edge = DoubleArray(2) { 1.0 }
-    private val guard = DoubleArray(2) { 1.0 }
-    private var teamEdge = 1.0
-    var elementEdge = 1.0
-        private set
+    /** Face à un boss ou au mimic, le pouvoir [RpgPower.SLAYER] : par combien il multiplie tous les coups de l'équipe (1 sinon). */
+    private var slay = 1.0
     /** Le monstre brûle ([RpgPower.BURN]) depuis le premier coup reçu. */
     private var burning = false
     private var burnCooldown = 0f
@@ -165,24 +154,9 @@ class RpgEngine(val state: RpgState) {
         face()
     }
 
-    /** Par combien les éléments des deux héros multiplient les dégâts de l'équipe face à un monstre d'élément [element]. */
-    private fun edgeFor(element: Int): Double {
-        val a = duo[0].dps(); val b = duo[1].dps()
-        return if (a + b > 0.0) (a * duo[0].edge(element) + b * duo[1].edge(element)) / (a + b) else 1.0
-    }
-
-    /** Ce que les éléments du héros [who] changent à ses coups face au monstre en cours (plus de 1 : avantage). */
-    fun elementEdge(who: Int): Double = duo[who].edge(foeElement)
-
-    /** Et les dégâts reçus : le monstre vise l'un, puis l'autre. */
-    private fun guardFor(element: Int): Double = (duo[0].guard(element) + duo[1].guard(element)) / 2.0
-
-    /** Règle le combat en cours sur l'élément du monstre : à chaque monstre, et dès que l'équipement change. */
+    /** Règle le combat en cours sur le monstre (un boss ?) : à chaque monstre, et dès que l'équipement change. */
     private fun face() {
-        val bossy = if (mimic || foe.boss) 1.0 + stats.power(RpgPower.SLAYER) else 1.0
-        for (who in 0..1) { edge[who] = duo[who].edge(foeElement) * bossy; guard[who] = duo[who].guard(foeElement) }
-        elementEdge = edgeFor(foeElement)
-        teamEdge = elementEdge * bossy
+        slay = if (mimic || foe.boss) 1.0 + stats.power(RpgPower.SLAYER) else 1.0
     }
 
     private fun enter(p: Phase) { phase = p; phaseTime = 0f }
@@ -237,7 +211,6 @@ class RpgEngine(val state: RpgState) {
         caught = false; mimic = true
         keptAura = aura; aura = 0
         foe = RpgFoe.BOAR
-        foeElement = 0
         foeMaxHp = RpgRules.foeHp(s.depth(), RpgRules.WAVES, RpgFoe.KING) * RpgRules.MIMIC_HP / hunted(RpgRules.MIMIC)
         foeHp = foeMaxHp
         foeAttack = RpgRules.foeAttack(s.depth(), 1, RpgFoe.SLIME)
@@ -301,7 +274,6 @@ class RpgEngine(val state: RpgState) {
             (if (foe.boss && s.zombie) RpgRules.ZOMBIE_BOSS_HP else 1.0) / hunted(beast)
         foeHp = foeMaxHp
         foeAttack = RpgRules.foeAttack(s.depth(), s.wave, foe)
-        foeElement = RpgRules.foeElement(s.world, s.floor, s.wave, s.zombie, s.bossTurn)
         // Les pouvoirs qui entament le monstre avant le premier coup : jamais plus de la moitié de sa vie.
         if (harvest && !foe.boss) { foeHp = foeMaxHp * 0.5; events.add(RpgEvents.POWER, foeMaxHp * 0.5, RpgPower.HARVEST.ordinal) }
         else if (carry > 0.0) {
@@ -363,7 +335,7 @@ class RpgEngine(val state: RpgState) {
             stormCooldown -= dt
             if (stormCooldown <= 0f) {
                 stormCooldown += STORM_EVERY
-                val bolt = stats.attack * stats.power(RpgPower.STORM) * teamEdge
+                val bolt = stats.attack * stats.power(RpgPower.STORM) * slay
                 foeHp -= bolt
                 events.add(RpgEvents.STORM, bolt)
                 if (foeHp <= 0.0) { kill(); return }
@@ -374,7 +346,7 @@ class RpgEngine(val state: RpgState) {
             burnCooldown -= dt
             if (burnCooldown <= 0f) {
                 burnCooldown += 1f
-                val fire = stats.attack * stats.power(RpgPower.BURN) * teamEdge
+                val fire = stats.attack * stats.power(RpgPower.BURN) * slay
                 foeHp -= fire
                 events.add(RpgEvents.POWER, fire, RpgPower.BURN.ordinal)
                 if (foeHp <= 0.0) { kill(); return }
@@ -397,7 +369,7 @@ class RpgEngine(val state: RpgState) {
                 heroHp = min(stats.hp, heroHp + heal)
                 events.add(RpgEvents.ALLY_HEAL, heal, i)
             } else {
-                val damage = stats.dps() * scale * (0.9 + 0.2 * s.random()) * teamEdge * (1.0 + stats.power(RpgPower.COMMANDER))
+                val damage = stats.dps() * scale * (0.9 + 0.2 * s.random()) * slay * (1.0 + stats.power(RpgPower.COMMANDER))
                 foeHp -= damage
                 events.add(RpgEvents.ALLY_HIT, damage, i)
                 if (foeHp <= 0.0) { kill(); return }
@@ -415,8 +387,8 @@ class RpgEngine(val state: RpgState) {
                 return
             }
             val hit = foeAttack * (0.9 + 0.2 * state.random())
-            // Les éléments des pièces de celui qui est visé, puis le pouvoir de terre.
-            val raw = RpgRules.damageTaken(hit, duo[foeTarget].defense) * guard[foeTarget] * (1.0 - stats.power(RpgPower.STONE))
+            // La défense de celui qui est visé, puis le pouvoir de terre.
+            val raw = RpgRules.damageTaken(hit, duo[foeTarget].defense) * (1.0 - stats.power(RpgPower.STONE))
             // Le bouclier encaisse d'abord.
             val absorbed = min(barrier, raw)
             barrier -= absorbed
@@ -453,7 +425,7 @@ class RpgEngine(val state: RpgState) {
     fun tap() {
         if (phase != Phase.FIGHT || tapCooldown > 0f || (mimic && phaseTime < MIMIC_INTRO)) return
         tapCooldown = RpgRules.TAP_DELAY
-        val damage = teamDps() * teamEdge * RpgRules.TAP_SHARE * (0.9 + 0.2 * state.random())
+        val damage = teamDps() * slay * RpgRules.TAP_SHARE * (0.9 + 0.2 * state.random())
         foeHp -= damage
         events.add(RpgEvents.HERO_HIT, damage, RpgEvents.TAP)
         if (foeHp <= 0.0) kill()
@@ -466,8 +438,8 @@ class RpgEngine(val state: RpgState) {
         var damage = own.attack * (if (crit) own.critDamage else 1.0) * (0.9 + 0.2 * state.random())
         // Pouvoir de foudre : un éclair de plus sur un coup critique.
         if (crit) damage += own.attack * stats.power(RpgPower.SHOCK)
-        // Les éléments de ses pièces d'attaque (et, face à un boss, le pouvoir qui les chasse).
-        damage *= edge[who]
+        // Face à un boss, le pouvoir qui les chasse.
+        damage *= slay
         if (foeHp < foeMaxHp * EXECUTE_BELOW) damage *= 1.0 + stats.power(RpgPower.EXECUTE)
         if (stats.has(RpgPower.FURY)) damage *= 1.0 + stats.power(RpgPower.FURY) * min(1f, phaseTime / FURY_TIME)
         if (stats.has(RpgPower.BERSERK) && heroHp < stats.hp * BERSERK_BELOW) damage *= 1.0 + stats.power(RpgPower.BERSERK)
@@ -707,8 +679,7 @@ class RpgEngine(val state: RpgState) {
      * ([scores]) tant que rien ne change chez les héros : un sac plein se trie à chaque butin.
      */
     private fun score(item: RpgItem): Double = scores.getOrPut(item) {
-        // Sans les éléments : une pièce faible ici mais forte dans un autre monde ne part pas à la casse pour autant.
-        maxOf(RpgRules.stats(state, probe, item, 0, elements = false).power, RpgRules.stats(state, probe, item, 1, elements = false).power)
+        maxOf(RpgRules.stats(state, probe, item, 0).power, RpgRules.stats(state, probe, item, 1).power)
     }
 
     /**
@@ -1075,7 +1046,7 @@ class RpgEngine(val state: RpgState) {
 
     /** La durée d'un combat ; [fury] : la part de la fureur qu'on y compte. */
     private fun fightTime(floor: Int, wave: Int, fury: Double): Double =
-        FIRST_STRIKE + foeLife(floor, wave) / (teamDps(fury) * edgeFor(RpgRules.foeElement(state.world, floor, wave, false, state.bossTurn)) *
+        FIRST_STRIKE + foeLife(floor, wave) / (teamDps(fury) *
             if (wave >= RpgRules.WAVES) 1.0 + stats.power(RpgPower.SLAYER) else 1.0)
 
     /** La fureur d'un combat dépend de sa durée, qui dépend d'elle : une durée sans elle donne sa part, et la part la durée. */
@@ -1084,13 +1055,12 @@ class RpgEngine(val state: RpgState) {
 
     private fun fightTime(floor: Int, wave: Int): Double = fightTime(floor, wave, furyAt(floor, wave))
 
-    /** Vie perdue pendant un combat : éléments, pouvoirs de défense, soins et vol de vie (sur les seuls coups des héros) déduits. */
+    /** Vie perdue pendant un combat : pouvoirs de défense, soins et vol de vie (sur les seuls coups des héros) déduits. */
     private fun fightCost(floor: Int, wave: Int): Double {
         val f = RpgRules.foeAt(floor, wave)
         val depth = state.depth(floor)
         val boss = wave >= RpgRules.WAVES
-        val element = RpgRules.foeElement(state.world, floor, wave, false, state.bossTurn)
-        val perSecond = RpgRules.damageTaken(RpgRules.foeAttack(depth, wave, f), stats.defense) * guardFor(element) *
+        val perSecond = RpgRules.damageTaken(RpgRules.foeAttack(depth, wave, f), stats.defense) *
             (1.0 - stats.power(RpgPower.STONE)) * (1.0 - stats.power(RpgPower.DODGE)) * (1.0 - stats.power(RpgPower.FROST)) / f.interval
         val fury = furyAt(floor, wave)
         val team = teamDps(fury)

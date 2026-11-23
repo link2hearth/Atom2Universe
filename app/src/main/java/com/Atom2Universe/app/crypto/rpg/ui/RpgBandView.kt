@@ -2,8 +2,11 @@ package com.Atom2Universe.app.crypto.rpg.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.Choreographer
 import android.view.MotionEvent
@@ -17,6 +20,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgReport
 import com.Atom2Universe.app.games.pixel.PxFont
 import com.Atom2Universe.app.games.pixel.PxLibrary
 import com.Atom2Universe.app.games.pixel.PxPresenter
+import com.Atom2Universe.app.games.pixel.PxSprite
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -122,6 +126,11 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         private set
     private var scene = RpgScene(RpgGame.art(context), PxFont.load(context.assets), engine, RpgGame.format(context))
     private var scale = 4
+    /** L'œuf du monde en haut de la bande ([RpgScene.zoneIcon]), gardé en image tant qu'on reste dans ce monde. */
+    private var eggSprite: PxSprite? = null
+    private var eggBitmap: Bitmap? = null
+    private val eggRect = RectF()
+    private val eggPaint = Paint()
     private var running = false
     private var lastFrame = 0L
     private var lastSave = 0L
@@ -221,6 +230,24 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             scene.fine?.let { finePresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
             scene.top?.let { topPresenter.draw(canvas, it, 0, 0, scale.toFloat()) }
         }
+        scene.zoneIcon?.let { egg -> drawEgg(canvas, egg) }
+    }
+
+    /**
+     * L'œuf du monde, à la finesse de l'écran, dans sa case de la bande (son trait noir y est déjà). Il garde ses
+     * points entiers quand il tient en taille réelle ou plus ; plus petit, il est réduit en douceur, sans perdre de ligne.
+     */
+    private fun drawEgg(canvas: Canvas, egg: PxSprite) {
+        val bitmap = eggBitmap?.takeIf { eggSprite === egg } ?: Bitmap.createBitmap(egg.px, egg.w, egg.h, Bitmap.Config.ARGB_8888)
+            .also { eggBitmap = it; eggSprite = egg }
+        val boxW = RpgScene.ZONE_W * scale.toFloat(); val boxH = RpgScene.ZONE_H * scale.toFloat()
+        val exact = minOf(boxW / egg.w, boxH / egg.h)
+        val k = if (exact >= 1f) kotlin.math.floor(exact) else exact
+        eggPaint.isFilterBitmap = k < 1f
+        val ew = egg.w * k; val eh = egg.h * k
+        val left = kotlin.math.round(scene.zoneX * scale + (boxW - ew) / 2f); val top = kotlin.math.round(scene.zoneY * scale + (boxH - eh) / 2f)
+        eggRect.set(left, top, left + ew, top + eh)
+        canvas.drawBitmap(bitmap, null, eggRect, eggPaint)
     }
 
     @SuppressLint("ClickableViewAccessibility")

@@ -75,6 +75,19 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private set
     var backed = false
         private set
+    /**
+     * L'œuf du monde en cours, en haut de la bande à côté de l'étage, et le coin de sa case ([ZONE_W] × [ZONE_H] pixels
+     * de la bande) : la bande n'y pose que le trait noir, l'écran peint l'œuf par-dessus, à sa finesse. Rien quand le
+     * résumé d'une absence couvre la bande.
+     */
+    var zoneIcon: PxSprite? = null
+        private set
+    var zoneX = 0
+        private set
+    var zoneY = 0
+        private set
+    /** La silhouette noire de chaque œuf, à la taille de sa case : c'est elle qui reçoit le large trait des compteurs. */
+    private val zoneMasks = HashMap<PxSprite, PxSprite>()
     private var ground = 72
     private var heroX = 60
     /** Les deux héros, lui (0) et elle (1). Celui que le joueur a choisi se tient en [heroX], l'autre [PAIR] pixels derrière. */
@@ -442,10 +455,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 when (flag) {
                     RpgEvents.CRIT -> { text(format.short(e.value[i]) + "!", foeMid + jitter, foeTop - 22f, PxPal.YELLOW, 2, .8f); foeHurt = 0f }
                     RpgEvents.TAP -> text(format.short(e.value[i]), foeMid + jitter - 8f, foeTop - 12f, PxPal.CYAN)
-                    // Les éléments se lisent sur les chiffres de celui qui frappe : verts quand ses pièces battent le monstre, gris quand il les bat.
-                    else -> engine.elementEdge(who).let { keen ->
-                        text(format.short(e.value[i]), foeMid + jitter, foeTop - 16f, if (keen > 1.005) PxPal.LIME else if (keen < .995) PxPal.GREY else PxPal.WHITE)
-                    }
+                    else -> text(format.short(e.value[i]), foeMid + jitter, foeTop - 16f, PxPal.WHITE)
                 }
                 // Le coup d'épée laisse une traînée devant le héros (plus haute sur un coup critique), puis l'impact.
                 // Le second habit du héros a déjà sa traînée dans le dessin du coup.
@@ -965,9 +975,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             // Sa vie : sous ses pieds, sur le chemin, à la même hauteur que celle du héros.
             if (phase == RpgEngine.Phase.FIGHT || phase == RpgEngine.Phase.DOWN)
                 bar(s, x + 1, ground + BAR, fl.restW - 2, (engine.foeHp / engine.foeMaxHp).toFloat(), PxPal.RED)
-            // Son élément, au bout de sa barre de vie.
-            if ((phase == RpgEngine.Phase.FIGHT || phase == RpgEngine.Phase.DOWN) && engine.foeElement != 0)
-                art.elementMark(engine.foeElement).let { s.blit(it, x + fl.restW + 2, ground + BAR - it.h / 2 + 1) }
             // Le temps qu'il reste pour en finir : un filet sous sa vie, toujours face à un boss, sinon seulement
             // quand le combat traîne. Il clignote en rouge sur la fin.
             val clock = engine.fightLeft()
@@ -1010,7 +1017,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             o.blit(art.sprite("stairs", 2), x + 1, y + 1)
             o.text(font, label, x + 18, y + 1, PxPal.YELLOW, 0, 2, PxPal.BLACK)
         }
-        report?.let { summary(o, it) }
+        report?.let { summary(o, it); zoneIcon = null }
     }
 
     /** Toute l'équipe derrière le héros : les compagnons recrutés, puis les familiers trouvés. */
@@ -1200,13 +1207,17 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             button(3, art.sprite("trophy", 2), if (featNews && blink) PxPal.WHITE else 0)
         }
         val edge = w - BUTTONS - 3
-        // En haut, au milieu de la bande (jamais sous la colonne des boutons) : l'étage, puis les vagues jusqu'au boss.
-        val stairs = art.sprite("stairs"); val skull = art.sprite("skull")
-        val climb = stairs.w + 2 + bigWidth(st.floor) + 5 + (RpgRules.WAVES - 1) * 4 + 2 + skull.w
+        // En haut, au milieu de la bande (jamais sous la colonne des boutons) : l'œuf du monde, l'étage, puis les vagues
+        // jusqu'au boss. L'œuf est un dessin du pack bien plus fin que la bande : ici ne se pose que son large trait
+        // noir, l'œuf lui-même est peint par-dessus à la finesse de l'écran ([zoneIcon], RpgBandView).
+        val skull = art.sprite("skull")
+        val climb = ZONE_W + 2 + bigWidth(st.floor) + 5 + (RpgRules.WAVES - 1) * 4 + 2 + skull.w
         val climbAt = minOf((w - climb) / 2, edge - climb)
         var x = climbAt
-        ink(s, stairs, x, TOP + 8 - stairs.h)
-        x += stairs.w + 2
+        val egg = art.zoneIcon(st.world)
+        ink(s, zoneMask(egg), x, TOP - 2)
+        zoneIcon = egg; zoneX = x; zoneY = TOP - 2
+        x += ZONE_W + 2
         big(s, st.floor, x, TOP - 1)
         x += bigWidth(st.floor) + 5
         s.rect(x - 2, TOP, (RpgRules.WAVES - 1) * 4 + 3, 7, PxPal.BLACK)
@@ -1291,6 +1302,18 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             PxSprite(t.w, t.h, t.buf.copyOf(t.w * t.h)).also { map[sp] = it }
         }
         s.blit(done, x - INK, y - INK)
+    }
+
+    /** La silhouette de [egg] posée dans la case de l'œuf ([ZONE_W] × [ZONE_H]), centrée, en noir : un pixel de la bande par point. */
+    private fun zoneMask(egg: PxSprite): PxSprite = zoneMasks.getOrPut(egg) {
+        val fit = minOf(ZONE_W.toFloat() / egg.w, ZONE_H.toFloat() / egg.h)
+        val ox = (ZONE_W - egg.w * fit) / 2f; val oy = (ZONE_H - egg.h * fit) / 2f
+        val px = IntArray(ZONE_W * ZONE_H)
+        for (y in 0 until ZONE_H) for (x in 0 until ZONE_W) {
+            val ax = ((x + .5f - ox) / fit).toInt(); val ay = ((y + .5f - oy) / fit).toInt()
+            if (ax in 0 until egg.w && ay in 0 until egg.h && egg.px[ay * egg.w + ax] ushr 24 != 0) px[y * ZONE_W + x] = PxPal.BLACK
+        }
+        PxSprite(ZONE_W, ZONE_H, px)
     }
 
     private fun bigWidth(value: Int): Int { var n = 1; var v = value; while (v >= 10) { v /= 10; n++ }; return n * 7 - 1 }
@@ -1395,6 +1418,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         /** La ligne des compteurs : son bord gauche, le haut de ses textes, l'écart entre deux compteurs. */
         private const val LEFT = 4
         private const val TOP = 4
+        /** La case de l'œuf du monde, en haut de la bande : un peu plus haute que les grands chiffres de l'étage. */
+        const val ZONE_W = 11
+        const val ZONE_H = 12
         private const val SPACE = 8
         /** Le large trait noir autour des compteurs : tous les décalages à deux pixels au plus (dx, dy, dx, dy…). */
         private val HALO = ArrayList<Int>().also {

@@ -92,23 +92,23 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         override fun size(slot: RpgSlot, world: Int): Int = zoneStart(slot, world + 1) - zoneStart(slot, world)
         // L'identifiant est brassé pour que deux pièces tombées à la suite n'aient pas deux dessins voisins.
         override fun skin(item: RpgItem): Int = (((item.id * 2654435761L) ushr 13) % size(item.slot, item.world)).toInt()
-        // L'élément est celui que dit le nom du dessin (table écrite par tools/rpg/ecrire_elements.py).
+        // Ce qu'évoque le nom du dessin, pour ses sorts (table écrite par tools/rpg/ecrire_elements.py).
         override fun element(item: RpgItem): Int =
             RpgItemElements.CODES[item.slot.ordinal].getOrElse(zoneStart(item.slot, item.world) + skin(item)) { '0' } - '0'
         override fun power(item: RpgItem): Int =
             RpgItemElements.POWERS[item.slot.ordinal].getOrElse(zoneStart(item.slot, item.world) + skin(item)) { '-' }.let { if (it == '-') -1 else it - 'A' }
     }
 
+    /** Un des six œufs du « basic asset pack » (rang dans RpgElement, à partir de 1), en taille réelle (`tools/rpg/convertir_element.py`). */
+    private fun egg(element: Int): PxSprite = eggIcons[element] ?: icon("elem_$element").also { eggIcons[element] = it }
+    private val eggIcons = arrayOfNulls<PxSprite>(RpgElement.ALL.size)
+
     /**
-     * L'icône d'un élément (rang dans RpgElement, à partir de 1) : un œuf du « basic asset pack », en taille réelle
-     * (`tools/rpg/convertir_element.py`). [elementMark] : sa toute petite marque de 7 pixels, pour la bande seulement,
-     * où un dessin du pack ne tient pas au bout d'une barre de vie.
+     * L'icône d'un monde : un des six œufs, choisi par sa couleur (23/11, sa demande) : vert la Prairie, brun la Forêt,
+     * violet la Grotte, jaune le Désert, bleu la Glace, rouge le Volcan. Elle est en haut de la bande à côté de l'étage,
+     * sur la carte, et sur chaque pièce pour dire de quel monde elle vient.
      */
-    fun element(element: Int): PxSprite = elementIcons[element] ?: icon("elem_$element").also { elementIcons[element] = it }
-    /** Redemandée à chaque image de combat : gardée par élément, sans nom fabriqué. */
-    fun elementMark(element: Int): PxSprite = elementMarks[element] ?: sprite("elem_$element").also { elementMarks[element] = it }
-    private val elementIcons = arrayOfNulls<PxSprite>(RpgElement.ALL.size)
-    private val elementMarks = arrayOfNulls<PxSprite>(RpgElement.ALL.size)
+    fun zoneIcon(world: Int): PxSprite = egg(ZONE_EGG[world.coerceIn(0, ZONE_EGG.size - 1)])
 
     /** Le rang du dessin de cette pièce parmi tous ceux de son emplacement : c'est aussi le rang de son nom (`rpg_item_names_<emplacement>`). */
     fun designIndex(item: RpgItem): Int = zoneStart(item.slot, item.world) + catalog.skin(item)
@@ -1747,6 +1747,14 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         val SHEETS = listOf("objets/aventure_icones")
         /** La planche des zombies, lue à part et seulement au besoin. */
         const val ZOMBIE_PACK = "personnages/zombies"
+        /**
+         * L'œuf de chaque monde ([zoneIcon]), rang dans RpgElement : Prairie l'œuf de lianes (vert), Forêt l'œuf de
+         * pierre moussue (brun), Grotte l'œuf de nuit (violet), Désert l'œuf doré (jaune), Glace l'œuf de cristal
+         * (bleu), Volcan l'œuf de flammes (rouge).
+         */
+        private val ZONE_EGG = intArrayOf(
+            RpgElement.PLANT.ordinal, RpgElement.EARTH.ordinal, RpgElement.SHADOW.ordinal,
+            RpgElement.BOLT.ordinal, RpgElement.WATER.ordinal, RpgElement.FIRE.ordinal)
         /** Les décors à débloquer : un fichier par décor (`<clé>.txt`, tools/pixel/convertir_gandalf_decors.py), lu à la demande. */
         const val SKINS_DIR = "decors/skins"
         /** Les héros en pièces de personnage du style « Nouveaux dessins » (`tools/pixel/convertir_gandalf_heros.py`). */
