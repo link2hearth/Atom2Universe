@@ -173,7 +173,18 @@ def load(pack, anims):
     box = box_of([f for fs in out.values() for f in fs])
     out = {a: [f.crop(box) for f in fs] for a, fs in out.items()}
     rest = box_of(out["idle"])
-    return out, ((rest[0] + rest[2]) // 2, rest[3])
+    return out, (feet_x(out["idle"], rest[3]), rest[3])
+
+
+def feet_x(frames, bottom, rows=4):
+    """Le milieu des pieds au repos (les [rows] dernières lignes), pas celui de la silhouette : une arme tendue ne
+    décale pas le personnage (sa remarque du 23/11 : « ils devraient être calés par rapport à leurs pieds »)."""
+    xs = []
+    for f in frames:
+        m = mask(f).load()
+        for y in range(max(0, bottom - rows), bottom):
+            xs += [x for x in range(f.width) if m[x, y]]
+    return (min(xs) + max(xs)) // 2
 
 
 def box_of(frames):
@@ -231,7 +242,7 @@ def skeleton(folder):
     box = box_of([f for fs in out.values() for f in fs])
     out = {a: [f.crop(box) for f in fs] for a, fs in out.items()}
     rest = box_of(out["idle"])
-    return out, ((rest[0] + rest[2]) // 2, rest[3])
+    return out, (feet_x(out["idle"], rest[3]), rest[3])
 
 
 def effect(pack, src):
@@ -254,10 +265,11 @@ def drawing(name, frames, foot, rest=None):
     return pxpack.encode(name, [f.crop(b) for f in frames], foot[0] - b[0], foot[1] - b[1], rest)
 
 
-def rest_of(anims):
-    """La taille du personnage au repos : sa première animation (le repos)."""
+def rest_of(anims, foot):
+    """La taille du personnage au repos, qui le place face aux héros : la hauteur de son repos, et une largeur
+    centrée sur ses pieds, deux fois la distance des pieds à son dos (une arme tendue devant ne l'éloigne pas)."""
     b = box_of(anims["idle"])
-    return b[2] - b[0], b[3] - b[1]
+    return max(2 * (foot[0] - b[0]), 16), b[3] - b[1]
 
 
 def reach_frame(frames):
@@ -292,7 +304,7 @@ def main():
         size = next(iter(a.values()))[0].size
         liste.append("%02d %-12s %-34s cadre %d x %d   %s" % (n, key, name, size[0], size[1],
                                                            ", ".join("%s (%d)" % (k, len(v)) for k, v in a.items())))
-        parts += [drawing("fz_%s_%s" % (key, k), v, foot, rest_of(a)) for k, v in a.items()]
+        parts += [drawing("fz_%s_%s" % (key, k), v, foot, rest_of(a, foot)) for k, v in a.items()]
         hits += [("%s_%s" % (key, k), reach_frame(v)) for k, v in a.items() if k.startswith("attack") or k == "heavy"]
         print(key, size, len(a))
     a, foot = skeleton(skel)
@@ -300,7 +312,7 @@ def main():
     liste.append("%02d %-12s %-34s cadre %d x %d   %s" % (len(PERSOS) + 1, "squelette", "Squelette (Skeleton enemy)",
                                                        a["idle"][0].width, a["idle"][0].height,
                                                        ", ".join("%s (%d)" % (k, len(v)) for k, v in a.items())))
-    skel_parts = [drawing("sq_%s" % k, v, foot, rest_of(a)) for k, v in a.items()]
+    skel_parts = [drawing("sq_%s" % k, v, foot, rest_of(a, foot)) for k, v in a.items()]
     fx = [(name, *effect(pack, src)) for name, src in EFFETS]
     pxpack.sheet("Effets Foozle", [(n, f) for n, f, _ in fx], os.path.join(out, "effets"))
     liste += ["", "Effets : " + ", ".join("%s (%d)" % (n, len(f)) for n, f, _ in fx)]
