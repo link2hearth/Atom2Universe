@@ -9,7 +9,9 @@ import kotlin.math.sqrt
 /** Toutes les formules et tous les réglages de l'idle RPG, en un seul endroit. */
 object RpgRules {
     /** Vagues par étage ; la dernière est le boss. */
-    const val WAVES = 10
+    const val WAVES = 25
+    /** Ce que le boss, dernière vague, a de vie et d'attaque en plus du premier monstre de l'étage. */
+    private const val WAVE_RISE = 0.18
     /**
      * Chance qu'un nouvel étage commence par un étage bonus de zombies, qui ne compte pas : son chef battu, le héros
      * joue l'étage pour de bon, sans que le compteur monte. Même chance pour le tour fait sur l'étage après une défaite :
@@ -26,6 +28,14 @@ object RpgRules {
     /** Les zombies ordinaires sont de [ZOMBIE_KINDS] sortes, qui tournent d'une vague et d'un étage à l'autre ; leur chef est à part. */
     const val ZOMBIE_KINDS = 13
     fun zombieKind(floor: Int, wave: Int): Int = (wave - 1 + floor * 4) % ZOMBIE_KINDS
+    /**
+     * Un étage bonus sur deux est celui des critters (sa demande du 23/11/2026 : « partagé dans le même pool ») : la
+     * forêt mystérieuse, ses [CRITTER_KINDS] bêtes du pack Foozle puis leur chef, le roi tortue. Mêmes règles que le
+     * cimetière (butin, chef, pierre runique) ; seuls le décor et les monstres changent.
+     */
+    const val CRITTER_SHARE = 0.5
+    const val CRITTER_KINDS = 12
+    fun critterKind(floor: Int, wave: Int): Int = (wave - 1 + floor * 5) % CRITTER_KINDS
 
     /**
      * Chance qu'un monstre ordinaire arrive avec une aura, et le poids de chacune dans l'ordre de [RpgAura] (la
@@ -273,8 +283,11 @@ object RpgRules {
     val MIMIC = RpgWorld.ALL.size * WORLD_BEASTS + ZOMBIE_KINDS + 1
     /** Le rang du cinquième ordinaire du premier monde ; chaque monde en a deux à la suite. */
     val EXTRA = MIMIC + 1
+    /** Le rang du premier critter (après tous les autres : rien ne bouge) ; leur chef, le roi tortue, juste après le dernier. */
+    val CRITTER = EXTRA + RpgWorld.ALL.size * 2
+    val CRITTER_CHIEF = CRITTER + CRITTER_KINDS
     /** Tous les monstres du bestiaire. */
-    val BEASTS = EXTRA + RpgWorld.ALL.size * 2
+    val BEASTS = CRITTER_CHIEF + 1
     /**
      * Les paliers d'un monstre : [BEAST_GOAL] fois battu, puis dix fois plus à chaque palier, sans fin ([BEAST_BOSS_GOAL]
      * pour un boss ou le mimic, qu'on croise bien moins). Chaque palier donne [BEAST_STEP] pour cent de dégâts contre lui.
@@ -284,8 +297,9 @@ object RpgRules {
     const val BEAST_STEP = 2.0
 
     /** Le rang, dans le bestiaire, du monstre de la vague [wave] de l'étage [floor] du monde [world] ([turn] : voir [BOSS_SPAN]). */
-    fun beast(world: Int, floor: Int, wave: Int, zombie: Boolean, turn: Int = 0): Int {
+    fun beast(world: Int, floor: Int, wave: Int, zombie: Boolean, turn: Int = 0, critter: Boolean = false): Int {
         val boss = wave >= WAVES
+        if (zombie && critter) return if (boss) CRITTER_CHIEF else CRITTER + critterKind(floor, wave)
         if (zombie) return RpgWorld.ALL.size * WORLD_BEASTS + if (boss) ZOMBIE_KINDS else zombieKind(floor, wave)
         if (boss) return world * WORLD_BEASTS + if (secondBoss(floor, turn)) 5 else 4
         val c = foeAt(floor, wave).common
@@ -293,6 +307,7 @@ object RpgRules {
     }
 
     fun beastBoss(beast: Int): Boolean = when {
+        beast >= CRITTER -> beast == CRITTER_CHIEF
         beast >= EXTRA -> false
         beast >= RpgWorld.ALL.size * WORLD_BEASTS -> beast >= MIMIC - 1
         else -> beast % WORLD_BEASTS >= 4
@@ -394,7 +409,7 @@ object RpgRules {
      */
     const val FIGHT_LIMIT = 30f
     /** Vagues ordinaires enchaînées après une défaite avant de retenter le boss. */
-    const val FARM_BEFORE_RETRY = 9
+    const val FARM_BEFORE_RETRY = WAVES - 1
 
     const val DROP_CHANCE = 0.14
     /** Chance qu'un monstre ordinaire laisse un minerai, des vivres ; un boss en donne toujours [BOSS_ORE], [BOSS_FOOD]. */
@@ -519,10 +534,10 @@ object RpgRules {
     private val DUMMY_GUARD_1 = dummyGuard(1)
 
     fun foeHp(floor: Int, wave: Int, foe: RpgFoe): Double =
-        FOE_HP * dummyDps(floor) / DUMMY_DPS_1 * foeOver(floor) * (1.0 + FOE_TOUGH * (floor - 1)) * foe.hp * (1.0 + 0.02 * (wave - 1))
+        FOE_HP * dummyDps(floor) / DUMMY_DPS_1 * foeOver(floor) * (1.0 + FOE_TOUGH * (floor - 1)) * foe.hp * (1.0 + WAVE_RISE * (wave - 1) / (WAVES - 1))
 
     fun foeAttack(floor: Int, wave: Int, foe: RpgFoe): Double =
-        FOE_ATK * dummyGuard(floor) / DUMMY_GUARD_1 * foeOver(floor) * foe.atk * (1.0 + 0.02 * (wave - 1))
+        FOE_ATK * dummyGuard(floor) / DUMMY_GUARD_1 * foeOver(floor) * foe.atk * (1.0 + WAVE_RISE * (wave - 1) / (WAVES - 1))
 
     /**
      * Dégâts reçus : chaque tranche de [DEF_SCALE] points de défense vaut une vie de plus (25 points : moitié

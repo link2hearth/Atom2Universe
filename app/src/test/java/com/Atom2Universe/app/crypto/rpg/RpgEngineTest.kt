@@ -263,12 +263,12 @@ class RpgEngineTest {
     @Test
     fun `le debut de partie avance sans mur`() {
         val engine = RpgEngine(RpgState())
-        // Sans pièces offertes (23/11/2026), il faut un quart d'heure pour s'habiller au butin.
+        // Sans pièces offertes (23/11/2026), il faut un quart d'heure pour s'habiller au butin. Étages de 25 vagues (23/11/2026) : environ 4 à 15 min, 17 à 1 h.
         play(engine, 900)
-        assertTrue("étage ${engine.state.floor} après 15 min", engine.state.floor >= 6)
+        assertTrue("étage ${engine.state.floor} après 15 min", engine.state.floor >= 3)
         for (slot in listOf(RpgSlot.WEAPON, RpgSlot.ARMOR, RpgSlot.HELMET, RpgSlot.BOOTS)) assertNotNull("emplacement ${slot.name} vide après 15 min", engine.state.equippedIn(slot))
         play(engine, 2700)
-        assertTrue("étage ${engine.state.floor} après 1 h", engine.state.floor >= 18)
+        assertTrue("étage ${engine.state.floor} après 1 h", engine.state.floor >= 15)
     }
 
     /** Un héros taillé pour la profondeur [depth] : tout son équipement en Mythique de ce niveau, Prairie et Forêt montées d'autant. */
@@ -629,7 +629,7 @@ class RpgEngineTest {
         assertTrue("rien à prendre au départ", RpgFeat.ALL.none { engine.canClaim(it) })
         assertEquals(-1, engine.claim(RpgFeat.LEVEL))
         play(engine, 900)
-        assertTrue(state.maxFloors[0] > 5)
+        assertTrue(state.maxFloors[0] > 2)
         assertTrue(state.bossKills >= state.maxFloors.sumOf { it - 1 })
         // Les paliers se prennent dans l'ordre, un à la fois, jamais deux fois, et chacun paie ce qu'il annonce.
         state.levels.fill(0); state.levels[1] = 24
@@ -951,7 +951,9 @@ class RpgEngineTest {
         val seen = HashSet<Int>()
         for (w in RpgWorld.ALL.indices) for (f in intArrayOf(1, 2, 3, 4, 5, 60)) for (wave in 1..RpgRules.WAVES) seen += RpgRules.beast(w, f, wave, false)
         for (f in 1..20) for (wave in 1..RpgRules.WAVES) seen += RpgRules.beast(0, f, wave, true)
+        for (f in 1..20) for (wave in 1..RpgRules.WAVES) seen += RpgRules.beast(0, f, wave, true, critter = true)
         assertEquals(RpgRules.BEASTS - 1, seen.size)  // tous, sauf le mimic
+        assertTrue(RpgRules.beastBoss(RpgRules.CRITTER_CHIEF) && !RpgRules.beastBoss(RpgRules.CRITTER))
         // Deux paliers : 4 % de dégâts en plus, donc autant de vie en moins à abattre.
         val fresh = RpgEngine(RpgState())
         fresh.state.slain[snake] = 1_000

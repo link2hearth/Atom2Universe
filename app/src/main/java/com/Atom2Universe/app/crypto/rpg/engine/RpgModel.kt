@@ -442,6 +442,12 @@ class RpgState {
      */
     val zombies = BooleanArray(RpgWorld.ALL.size)
     var zombie: Boolean get() = zombies[world]; set(v) { zombies[world] = v }
+    /**
+     * L'étage bonus en cours ([zombie]) est celui des critters (la forêt mystérieuse, leurs douze bêtes puis le roi
+     * tortue) plutôt que le cimetière : même tirage, mêmes règles ([RpgRules.CRITTER_SHARE]). Sans effet hors étage bonus.
+     */
+    val critters = BooleanArray(RpgWorld.ALL.size)
+    var critter: Boolean get() = critters[world]; set(v) { critters[world] = v }
     /** Les combats de boss livrés au-delà de l'étage [RpgWorld.GATE], gagnés ou perdus : là, les deux boss du monde viennent chacun son tour. */
     val bossTurns = IntArray(RpgWorld.ALL.size)
     var bossTurn: Int get() = bossTurns[world]; set(v) { bossTurns[world] = v }

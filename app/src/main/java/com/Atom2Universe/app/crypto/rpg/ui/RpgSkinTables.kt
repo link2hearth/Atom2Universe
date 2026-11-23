@@ -37,9 +37,25 @@ internal object RpgSkinTables {
         "ville_neon" -> villeNeon()
         "bureaux" -> bureaux()
         "studio" -> studio()
+        "foret_critters" -> foretCritters()
         "caveau" -> caveau()
         else -> null
     }
+
+    /** Les lumières des éléments que l'outil sait faire luire (cristaux, champignons) : x, y du dessin, portée, couleur. */
+    val GLOWS: Map<String, RpgArt.Companion.Glow> = mapOf(
+        "sk_foret_critters_7" to RpgArt.Companion.Glow(66, 54, 34, 0xB48CFF),
+        "sk_foret_critters_11" to RpgArt.Companion.Glow(44, 58, 34, 0x6EE6FF),
+        "sk_foret_critters_15" to RpgArt.Companion.Glow(54, 38, 34, 0xB48CFF),
+        "sk_foret_critters_18" to RpgArt.Companion.Glow(38, 40, 34, 0x6EE6FF),
+        "sk_foret_critters_19" to RpgArt.Companion.Glow(32, 28, 34, 0x6EE6FF),
+        "sk_foret_critters_20" to RpgArt.Companion.Glow(8, 7, 26, 0x6EE6FF),
+        "sk_foret_critters_21" to RpgArt.Companion.Glow(6, 6, 26, 0xB48CFF),
+        "sk_foret_critters_22" to RpgArt.Companion.Glow(10, 8, 26, 0xA6FF7A),
+        "sk_foret_critters_24" to RpgArt.Companion.Glow(17, 18, 30, 0x6EE6FF),
+        "sk_foret_critters_26" to RpgArt.Companion.Glow(25, 17, 30, 0xB48CFF),
+        "sk_foret_critters_30" to RpgArt.Companion.Glow(13, 9, 30, 0xB48CFF),
+        "sk_foret_critters_33" to RpgArt.Companion.Glow(11, 9, 30, 0x6EE6FF))
 
     private fun prairieEte() = RpgArt.WorldLook(emptyArray(),
         arrayOf(RpgArt.Layer("sk_prairie_ete_0", 0.02f, 0f, true),
@@ -1506,6 +1522,73 @@ internal object RpgSkinTables {
                 RpgArt.Group(109, intArrayOf(14, 15, 16), intArrayOf(0, 67, 95)),
                 RpgArt.Group(98, intArrayOf(17, 18, 19), intArrayOf(0, 18, 44)),
                 RpgArt.Group(138, intArrayOf(20, 21, 22, 23), intArrayOf(0, 18, 90, 112))))))
+
+    private fun foretCritters() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_foret_critters_0", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_critters_1", 0.05f, 0f, true),
+            RpgArt.Layer("sk_foret_critters_2", 0.1f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_critters_3", 0.18f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_critters_31", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_foret_critters_4"), 1600, intArrayOf(), 0.35f, 4, 29, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_critters_5"), 1600, intArrayOf(), 0.35f, 4, 21, fps = 7f, lift = 34, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_critters_6"), 876, intArrayOf(), 0.35f, 4, 89, fps = 0f, lift = 15, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_critters_7"), 876, intArrayOf(), 0.35f, 4, 69, fps = 0f, lift = 15, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_critters_8"), 876, intArrayOf(), 0.35f, 4, 42, fps = 0f, lift = 15, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_critters_9"), 876, intArrayOf(), 0.35f, 4, 47, fps = 0f, lift = 15, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_critters_10"), 876, intArrayOf(), 0.35f, 4, 42, fps = 0f, lift = 15, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_critters_11"), 876, intArrayOf(), 0.35f, 4, 46, fps = 0f, lift = 15, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_critters_12"), 876, intArrayOf(), 0.35f, 4, 65, fps = 0f, lift = 15, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_critters_13"), 876, intArrayOf(), 0.35f, 4, 45, fps = 0f, lift = 15, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_critters_14"), 876, intArrayOf(), 0.35f, 4, 56, fps = 0f, lift = 15, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_critters_15"), 876, intArrayOf(), 0.35f, 4, 57, fps = 0f, lift = 15, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_critters_16"), 876, intArrayOf(), 0.35f, 4, 53, fps = 0f, lift = 15, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_critters_17"), 876, intArrayOf(), 0.35f, 4, 47, fps = 0f, lift = 15, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_critters_18"), 876, intArrayOf(), 0.35f, 4, 40, fps = 0f, lift = 15, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_critters_19"), 876, intArrayOf(), 0.35f, 4, 34, fps = 0f, lift = 15, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_critters_20"), 1300, intArrayOf(), 1f, 4, 19, fps = 0f, lift = 13, fine = false),
+            RpgArt.Prop(arrayOf("sk_foret_critters_21"), 1300, intArrayOf(), 1f, 4, 15, fps = 0f, lift = 13, fine = false),
+            RpgArt.Prop(arrayOf("sk_foret_critters_22"), 1300, intArrayOf(), 1f, 4, 22, fps = 0f, lift = 13, fine = false),
+            RpgArt.Prop(arrayOf("sk_foret_critters_23"), 876, intArrayOf(), 1f, 4, 45, fps = 0f, lift = 14, fine = false),
+            RpgArt.Prop(arrayOf("sk_foret_critters_24"), 876, intArrayOf(), 1f, 4, 36, fps = 0f, lift = 14, fine = false),
+            RpgArt.Prop(arrayOf("sk_foret_critters_25"), 876, intArrayOf(), 1f, 4, 41, fps = 0f, lift = 14, fine = false),
+            RpgArt.Prop(arrayOf("sk_foret_critters_26"), 876, intArrayOf(), 1f, 4, 53, fps = 0f, lift = 14, fine = false),
+            RpgArt.Prop(arrayOf("sk_foret_critters_27"), 876, intArrayOf(), 1f, 4, 45, fps = 0f, lift = 14, fine = false),
+            RpgArt.Prop(arrayOf("sk_foret_critters_28"), 876, intArrayOf(), 1f, 4, 43, fps = 0f, lift = 14, fine = false),
+            RpgArt.Prop(arrayOf("sk_foret_critters_29"), 876, intArrayOf(), 1f, 4, 63, fps = 0f, lift = 14, fine = false),
+            RpgArt.Prop(arrayOf("sk_foret_critters_30"), 876, intArrayOf(), 1f, 4, 28, fps = 0f, lift = 14, fine = false),
+            RpgArt.Prop(arrayOf("sk_foret_critters_32"), 876, intArrayOf(), 1f, 5, 45, fps = 0f, lift = -6, fine = false),
+            RpgArt.Prop(arrayOf("sk_foret_critters_33"), 876, intArrayOf(), 1f, 5, 25, fps = 0f, lift = -6, fine = false),
+            RpgArt.Prop(arrayOf("sk_foret_critters_34"), 876, intArrayOf(), 1f, 5, 45, fps = 0f, lift = -6, fine = false)),
+        weather = RpgArt.FIREFLIES, skin = "foret_critters", sky = 0xFF0E142E.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(17, intArrayOf(16), intArrayOf(0)),
+                RpgArt.Group(13, intArrayOf(17), intArrayOf(0)),
+                RpgArt.Group(20, intArrayOf(18), intArrayOf(0)),
+                RpgArt.Group(43, intArrayOf(19), intArrayOf(0)),
+                RpgArt.Group(34, intArrayOf(20), intArrayOf(0)),
+                RpgArt.Group(39, intArrayOf(21), intArrayOf(0)),
+                RpgArt.Group(82, intArrayOf(22, 23), intArrayOf(0, 38)),
+                RpgArt.Group(41, intArrayOf(24), intArrayOf(0)),
+                RpgArt.Group(61, intArrayOf(25), intArrayOf(0)),
+                RpgArt.Group(26, intArrayOf(26), intArrayOf(0)))),
+            RpgArt.Plane(0.35f, 2, arrayOf(
+                RpgArt.Group(27, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(19, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(87, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(95, intArrayOf(3, 4), intArrayOf(0, 54)),
+                RpgArt.Group(73, intArrayOf(5, 6), intArrayOf(0, 32)),
+                RpgArt.Group(44, intArrayOf(7), intArrayOf(0)),
+                RpgArt.Group(93, intArrayOf(8, 9), intArrayOf(0, 50)),
+                RpgArt.Group(54, intArrayOf(10), intArrayOf(0)),
+                RpgArt.Group(91, intArrayOf(11, 12), intArrayOf(0, 39)),
+                RpgArt.Group(45, intArrayOf(13), intArrayOf(0)),
+                RpgArt.Group(61, intArrayOf(14, 15), intArrayOf(0, 28)))),
+            RpgArt.Plane(1f, 1, arrayOf(
+                RpgArt.Group(43, intArrayOf(27), intArrayOf(0)),
+                RpgArt.Group(23, intArrayOf(28), intArrayOf(0)),
+                RpgArt.Group(43, intArrayOf(29), intArrayOf(0))))))
 
     private fun caveau() = RpgArt.WorldLook(emptyArray(),
         arrayOf(RpgArt.Layer("sk_caveau_0", 1f, 0f, true),

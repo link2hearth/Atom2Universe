@@ -13,4 +13,7 @@ object RpgSkins {
 
     /** L'antre, où s'ouvrent les coffres : son fichier ne porte que le dragon endormi (`<LAIR>_dragon`). */
     const val LAIR = "antre"
+
+    /** La forêt mystérieuse de l'étage des critters (elle ne se gagne pas). */
+    const val CRITTERS = "foret_critters"
 }

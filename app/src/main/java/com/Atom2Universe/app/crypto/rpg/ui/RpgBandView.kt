@@ -62,6 +62,8 @@ object RpgGame {
         }, if (MainClickerPreferences.isRpgNewLook(context)) read(RpgArt.NEW_PACKS) else null, { key ->
             // Un décor à débloquer : son fichier n'est lu que quand la bande le montre.
             runCatching { app.assets.open("${PxLibrary.ROOT}/${RpgArt.SKINS_DIR}/$key.txt").bufferedReader().use { it.readText() } }.getOrNull()
+        }, {
+            app.assets.open("${PxLibrary.ROOT}/${RpgArt.CRITTER_PACK}.txt").bufferedReader().use { it.readText() }
         }).also { a ->
             art = a
             // Des dessins relus (couleurs, style) : le moteur prend leur catalogue, l'ancien jeu de planches est libéré.

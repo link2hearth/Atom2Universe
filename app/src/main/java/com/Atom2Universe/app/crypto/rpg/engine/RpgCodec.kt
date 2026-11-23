@@ -13,6 +13,7 @@ object RpgCodec {
         line("maxFloors", s.maxFloors.joinToString(",")); line("farms", s.farms.joinToString(","))
         line("pushings", s.pushings.joinToString(",") { if (it) "1" else "0" })
         line("zombies", s.zombies.joinToString(",") { if (it) "1" else "0" })
+        line("critters", s.critters.joinToString(",") { if (it) "1" else "0" })
         line("bossTurns", s.bossTurns.joinToString(","))
         line("ore", s.ore); line("food", s.food); line("runes", s.runes.joinToString(","))
         line("skins", s.skins.joinToString(",")); line("skinPick", s.skinPick.joinToString(","))
@@ -72,6 +73,7 @@ object RpgCodec {
                 "maxFloors" -> ints(v, s.maxFloors, 1, Int.MAX_VALUE); "farms" -> ints(v, s.farms, 0, Int.MAX_VALUE)
                 "pushings" -> v.split(',').forEachIndexed { i, x -> if (i < s.pushings.size) s.pushings[i] = x == "1" }
                 "zombies" -> v.split(',').forEachIndexed { i, x -> if (i < s.zombies.size) s.zombies[i] = x == "1" }
+                "critters" -> v.split(',').forEachIndexed { i, x -> if (i < s.critters.size) s.critters[i] = x == "1" }
                 "bossTurns" -> ints(v, s.bossTurns, 0, Int.MAX_VALUE)
                 "ore" -> s.ore = v.toInt().coerceAtLeast(0); "food" -> s.food = v.toInt().coerceAtLeast(0)
                 "runes" -> ints(v, s.runes, 0, Int.MAX_VALUE)

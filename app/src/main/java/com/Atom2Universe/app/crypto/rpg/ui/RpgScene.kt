@@ -595,7 +595,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (engine.phase == RpgEngine.Phase.WALK) RpgRules.foeAt(engine.state.floor, engine.state.wave) else engine.foe
 
     private fun foeLook(): RpgArt.FoeLook = engine.state.let {
-        if (engine.mimic) art.mimicLook else if (it.zombie) art.zombie(foeNow(), it.floor, it.wave) else art.foe(it.world, foeNow(), it.floor, dress, pick = pick, turn = it.bossTurn)
+        if (engine.mimic) art.mimicLook else if (it.zombie && it.critter) art.critter(foeNow(), it.floor, it.wave)
+        else if (it.zombie) art.zombie(foeNow(), it.floor, it.wave) else art.foe(it.world, foeNow(), it.floor, dress, pick = pick, turn = it.bossTurn)
     }
 
     /** Où en est le coffre qui traverse la bande, de droite à gauche : le milieu de ses pieds. */
@@ -671,8 +672,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         return when {
             phase == RpgEngine.Phase.WIN -> { poseAt = t / RpgEngine.MIMIC_OUT; art.mimic(if (engine.foeHp <= 0.0) "death" else "hide") }
             phase == RpgEngine.Phase.FIGHT && t < RpgEngine.MIMIC_INTRO -> { poseAt = t / RpgEngine.MIMIC_INTRO; art.mimic("reveal") }
-            phase == RpgEngine.Phase.FIGHT && engine.sinceFoeStrike < BITE_TIME -> {
-                poseAt = engine.sinceFoeStrike / BITE_TIME
+            // Le coup part avant l'impact : la morsure ou la langue commence BITE_LEAD secondes plus tôt, pour toucher à l'instant du dégât.
+            phase == RpgEngine.Phase.FIGHT && engine.foeCooldown <= BITE_LEAD -> {
+                poseAt = (BITE_LEAD - engine.foeCooldown) / BITE_TIME
+                art.mimic(if (1 - engine.foeTarget == engine.state.lead) "bite" else "tongue")
+            }
+            phase == RpgEngine.Phase.FIGHT && engine.sinceFoeStrike < BITE_TIME - BITE_LEAD -> {
+                poseAt = (BITE_LEAD + engine.sinceFoeStrike) / BITE_TIME
                 art.mimic(if (engine.foeTarget == engine.state.lead) "bite" else "tongue")
             }
             else -> art.mimic("idle")
@@ -895,7 +901,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         else if (vault != null || zombie) {
             // Le caveau du mimic et le cimetière des zombies se montrent d'un coup. Le caveau ne défile pas : il est calé
             // sur le bord droit de la bande.
-            val look = vault ?: RpgArt.GRAVEYARD
+            // La forêt mystérieuse des critters, sans fichiers de décors (bancs d'essai) : le cimetière.
+            val look = vault ?: (if (engine.state.critter) art.critterLook() else null) ?: RpgArt.GRAVEYARD
             val under = if (look.fine) backScreen() else null
             backed = under != null
             val shift = if (vault != null) (RpgSkins.VAULT_W - w).toFloat() else scroll
@@ -1212,7 +1219,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // jusqu'au boss. L'œuf est un dessin du pack bien plus fin que la bande : ici ne se pose que son large trait
         // noir, l'œuf lui-même est peint par-dessus à la finesse de l'écran ([zoneIcon], RpgBandView).
         val skull = art.sprite("skull")
-        val climb = ZONE_W + 2 + bigWidth(st.floor) + 5 + (RpgRules.WAVES - 1) * 4 + 2 + skull.w
+        // Les vagues ordinaires : une fine barre, deux pixels par vague, un cran noir toutes les cinq vagues.
+        val gauge = (RpgRules.WAVES - 1) * 2 + (RpgRules.WAVES - 2) / 5
+        val climb = ZONE_W + 2 + bigWidth(st.floor) + 5 + gauge + 2 + skull.w
         val climbAt = minOf((w - climb) / 2, edge - climb)
         var x = climbAt
         val egg = art.zoneIcon(st.world)
@@ -1221,10 +1230,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         x += ZONE_W + 2
         big(s, st.floor, x, TOP - 1)
         x += bigWidth(st.floor) + 5
-        s.rect(x - 2, TOP, (RpgRules.WAVES - 1) * 4 + 3, 7, PxPal.BLACK)
+        s.rect(x - 2, TOP, gauge + 3, 7, PxPal.BLACK)
         for (i in 1 until RpgRules.WAVES) {
-            s.rect(x, TOP + 2, 3, 3, if (i < st.wave) PxPal.YELLOW else if (i == st.wave) PxPal.WHITE else PxPal.GREY)
-            x += 4
+            s.rect(x, TOP + 2, 2, 3, if (i < st.wave) PxPal.YELLOW else if (i == st.wave) PxPal.WHITE else PxPal.GREY)
+            x += 2
+            if (i % 5 == 0 && i < RpgRules.WAVES - 1) x += 1
         }
         // Le boss, au bout : toujours affiché, sans clignoter. Il est grisé tant que le héros s'entraîne après une défaite.
         ink(s, skull, x + 2, TOP + (7 - skull.h) / 2, if (st.pushing) 0 else PxPal.GREY)
@@ -1439,6 +1449,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val CHEST_TALL = 36
         /** Durée de la morsure ou du coup de langue du mimic, en secondes. */
         private const val BITE_TIME = .7f
+        private const val BITE_LEAD = .5f
         /** La durée de la pose « touché » après un coup critique. */
         private const val HURT_TIME = .4f
         /** Un zombie : la durée de son coup (au plus), la cadence de sa course, et tous les combien de secondes son repos peut changer. */
@@ -1514,6 +1525,8 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
          * et leur plan (celui des tombes, que leur lueur éclaire, sans toucher le chemin ni le ciel).
          */
         const val SOULS = 4
+        /** Les lucioles de la forêt des critters ([placeFlies]). */
+        const val FLIES = 22
         const val SOUL_CYCLE = 6.5f
         const val SOUL_LIGHT = 22
         const val SOUL_COLOR = 0x70FFD8
@@ -1545,6 +1558,8 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         const val STAR_PALE = 0xFFBFD0FF.toInt()
         /** La part de la lumière du sol que prennent les personnages : ils s'assombrissent la nuit, moins que le décor. */
         const val CAST_SHARE = .6f
+        /** La part de la teinte de la nuit (le bleu) que gardent les personnages : 0, gris pur ; 1, tout le bleu du décor. */
+        const val CAST_TINT = .2f
 
         /** Le mauvais temps des autres mondes : de quelle part à quelle part de la journée, et combien dure sa montée. */
         const val STORM_FROM = .45f
@@ -1812,7 +1827,7 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         // reste transparente là où rien ne la couvre.
         val fine = if (look.fine) back else null
         if (fine != null) { fine.clear(sky); s.clear(0) } else s.rect(0, 0, w, h, sky)
-        light.clear(); far.clear(); reachCount = 0; soulCount = 0
+        light.clear(); far.clear(); reachCount = 0; soulCount = 0; flyCount = 0
         val dusk = RpgArt.dusk(look)
         // Une image qui peut être assombrie (la nuit, l'orage, un décor sombre) : chaque pixel de la bande note son plan,
         // pour que chaque lumière n'éclaire que ce qui est près d'elle en profondeur. Le ciel est au lointain.
@@ -1837,6 +1852,7 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         // Un décor sombre sans nuit ni orage du moment (une forêt de nuit, un caveau, un cimetière) : sa pénombre seule.
         if (!shone && dusk > 0f) shine(s, w, h, ground)
         if (soulCount > 0) drawSouls(s, time)
+        if (flyCount > 0) drawFlies(s)
         under = null
         cast = people()
     }
@@ -1856,9 +1872,15 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
      * la pénombre du décor, pour qu'ils aillent avec lui. 0 : en plein jour, ils gardent leurs couleurs.
      */
     private fun people(): Int {
-        val r = ((if (shone) 1f + (sun[3] - 1f) * CAST_SHARE else 1f) * night[0] * 255f).toInt()
-        val g = ((if (shone) 1f + (sun[4] - 1f) * CAST_SHARE else 1f) * night[1] * 255f).toInt()
-        val b = ((if (shone) 1f + (sun[5] - 1f) * CAST_SHARE else 1f) * night[2] * 255f).toInt()
+        val fr = (if (shone) 1f + (sun[3] - 1f) * CAST_SHARE else 1f) * night[0]
+        val fg = (if (shone) 1f + (sun[4] - 1f) * CAST_SHARE else 1f) * night[1]
+        val fb = (if (shone) 1f + (sun[5] - 1f) * CAST_SHARE else 1f) * night[2]
+        // Sur la peau, le bleu de la nuit fait bizarre : les personnages s'assombrissent presque en gris, ils ne
+        // gardent qu'une trace de la teinte du décor ([CAST_TINT]).
+        val mean = (fr + fg + fb) / 3f
+        val r = ((mean + (fr - mean) * CAST_TINT) * 255f).toInt()
+        val g = ((mean + (fg - mean) * CAST_TINT) * 255f).toInt()
+        val b = ((mean + (fb - mean) * CAST_TINT) * 255f).toInt()
         return if (r >= 255 && g >= 255 && b >= 255) 0 else (r shl 16) or (g shl 8) or b
     }
 
@@ -2086,6 +2108,11 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
                 PxVfx.fog(s, 0, ground - FOG_HIGH, w, FOG_HIGH + FOG_LOW, time, scroll * FOG_SPEED)
                 placeSouls(w, ground, scroll, time)
             }
+            // La forêt des critters : une brume bleue plus légère au ras du sol, et ses lucioles.
+            RpgArt.FIREFLIES -> {
+                PxVfx.fog(s, 0, ground - FOG_HIGH / 2, w, FOG_HIGH / 2 + FOG_LOW, time, scroll * FOG_SPEED, PxRamps.ICE, .45f)
+                placeFlies(w, ground, scroll, time)
+            }
             RpgArt.EMBERS -> for (k in 0 until 18) {
                 val x = ((k * 41 - scroll * .3f + sin(time * 2f + k) * 3f).toInt() % w + w) % w
                 val y = ground - 1 - (k * 29 + (time * (9f + k % 4 * 5f)).toInt()) % ground
@@ -2135,6 +2162,40 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
             light.add(x.roundToInt(), y.roundToInt(), (SOUL_LIGHT * strength).toInt(), SOUL_COLOR, SOUL_DEPTH)
         }
     }
+
+    /**
+     * Les lucioles de la forêt des critters : une vingtaine de points qui flottent à toutes les hauteurs, dérivent un
+     * peu plus lentement que le chemin (elles sont entre les arbres), s'allument et s'éteignent chacune à son rythme.
+     * Allumées, elles éclairent autour d'elles (vert tendre ou bleu) ; elles se dessinent après la lumière ([drawFlies]).
+     */
+    private fun placeFlies(w: Int, ground: Int, scroll: Float, time: Float) {
+        flyCount = 0
+        val wrap = w + 40f
+        for (k in 0 until FLIES) {
+            val glow = sin(time * (1.1f + k % 5 * .23f) + k * 1.7f)
+            if (glow < -.2f) continue
+            val strength = ((glow + .2f) / 1.2f).coerceIn(0f, 1f)
+            val x = ((k * 97f - scroll * (.45f + k % 3 * .15f) + sin(time * .5f + k) * 12f) % wrap + wrap) % wrap - 20f
+            val y = ground - 4f - (k * 37 % (ground - 8).coerceAtLeast(1)) + sin(time * (.8f + k % 4 * .2f) + k * 2f) * 5f
+            val i = flyCount++ * 3
+            flyAt[i] = x; flyAt[i + 1] = y; flyAt[i + 2] = strength
+            if (strength > .35f) light.add(x.roundToInt(), y.roundToInt(), (6 + 8 * strength).toInt(), if (k % 3 == 0) FIREFLY_CYAN else FIREFLY_LIME)
+        }
+    }
+
+    /** Les lucioles posées par [placeFlies] : un point, et sa petite croix de lumière quand elle brille. */
+    private fun drawFlies(s: PxScreen) {
+        for (n in 0 until flyCount) {
+            val i = n * 3
+            val x = flyAt[i].roundToInt(); val y = flyAt[i + 1].roundToInt(); val k = flyAt[i + 2]
+            val c = if (n % 3 == 0) PxPal.CYAN else PxPal.LIME
+            s.px(x, y, if (k > .6f) PxPal.WHITE else c)
+            if (k > .55f) { s.px(x - 1, y, c); s.px(x + 1, y, c); s.px(x, y - 1, c); s.px(x, y + 1, c) }
+        }
+    }
+
+    private val flyAt = FloatArray(FLIES * 3)
+    private var flyCount = 0
 
     /** Les feux follets posés par [placeSouls], par-dessus la lumière : ils gardent leur clarté dans la nuit. */
     private fun drawSouls(s: PxScreen, time: Float) {

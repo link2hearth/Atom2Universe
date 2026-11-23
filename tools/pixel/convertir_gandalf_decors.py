@@ -206,6 +206,7 @@ SNOW = (FP + "Floor Tiles1.png", (32, 384, 64, 400))
 SAND = (DS + "GandalfHardcore Desert Tiles 32x32.png", (32, 0, 64, 16))
 HELL_DARK = (HL + "GandalfHardcore Hell Tiles 32x32 dark.png", (32, 0, 64, 16))
 CASTLE = (MF + "Castle Tiles.png", (32, 0, 64, 16))
+FOREST_GROUND = (MF + "Dark Forest Tiles.png", (32, 0, 64, 16))
 
 
 # ---- le cabaret, dessiné à la main ---------------------------------------------------------------------------------------
@@ -359,6 +360,7 @@ class Skin:
         self.sky = None
         self.planes = []  # voir space_out
         self.craftpix = False  # il a des éléments du pack craftpix (decors_craftpix)
+        self.glows = {}  # id(première image d'un élément) -> (x, y, portée, couleur) : sa lumière dans le noir
 
     def bg(self, im, src_row, band_y, fine=True, speed=.1, drift=0.0, **opts):
         """La ligne src_row de l'image tombe en band_y ; l'image se répète en largeur."""
@@ -693,6 +695,92 @@ def from_sheet(key, name, home, weather=None):
     return s
 
 
+# ---- la forêt mystérieuse des critters ---------------------------------------------------------------------------------
+CRITTERS = "foret_critters"  # l'étage bonus des critters (il ne se gagne pas : pas dans la liste des décors)
+PFV1 = "TinyRPG/Environments/parallax_forest_pack web/v1/layers/parallax-forest-"
+# La « forêt parallaxe v1 » (Legacy), ambre au départ, repeinte de nuit : chaque couleur du calque devient une autre.
+WOODS_COLORS = {
+    "back-trees": {(176, 112, 48): (22, 30, 62), (201, 129, 57): (34, 50, 86)},
+    "lights": {(255, 246, 200): (156, 240, 222), (255, 237, 159): (92, 186, 196)},
+    "middle-trees": {(68, 48, 37): (14, 24, 42)},
+    "front-trees": {(40, 40, 48): (7, 10, 20), (115, 80, 52): (38, 74, 78), (84, 67, 53): (26, 50, 60), (103, 91, 75): (54, 96, 98)},
+}
+# Les lumières des éléments : (x, y, portée en pixels de la bande, couleur), x et y en pixels du dessin.
+GLOW_CYAN, GLOW_VIOLET, GLOW_LIME, GLOW_ROSE = 0x6EE6FF, 0xB48CFF, 0xA6FF7A, 0xFF8CD2
+CRYSTAL_GLOW = {"bleu": GLOW_CYAN, "violet": GLOW_VIOLET, "vert": GLOW_LIME, "citron": GLOW_LIME, "rose": GLOW_ROSE}
+# Les champignons qui luisent : (chapeau du plus clair au plus sombre, tache), une couleur par touffe.
+SHROOM_TONES = [((176, 255, 246), (96, 214, 226), (40, 140, 170), (18, 74, 110)),
+                 ((246, 196, 255), (196, 132, 246), (124, 72, 196), (66, 36, 118)),
+                 ((228, 255, 168), (160, 226, 96), (84, 160, 70), (40, 92, 52))]
+SHROOM_GLOW = [GLOW_CYAN, GLOW_VIOLET, GLOW_LIME]
+
+
+def woods_layer(n):
+    im = limg(PFV1 + n + ".png")
+    table = WOODS_COLORS[n]
+    px = im.load()
+    for y in range(im.height):
+        for x in range(im.width):
+            r, g, b, a = px[x, y]
+            if a:
+                px[x, y] = table.get((r, g, b), (r, g, b)) + (255,)
+    return im
+
+
+def shrooms(tone, layout):
+    """Une touffe de champignons qui luisent, dessinée ici : [layout] = [(x du pied, hauteur du pied, rayon du chapeau)].
+    Pied crème ombré, chapeau en dôme du clair au sombre, quelques taches claires ; pieds sur la dernière ligne."""
+    cap, spot = tone, (255, 255, 255)
+    w = max(x + r + 1 for x, h, r in layout) + 1
+    hh = max(h + r + 1 for x, h, r in layout) + 1
+    im = Image.new("RGBA", (w, hh))
+    px = im.load()
+    for x, h, r in sorted(layout, key=lambda t: -t[1]):
+        for y in range(hh - h, hh):  # le pied
+            px[x, y] = (226, 228, 206, 255)
+            if x + 1 < w:
+                px[x + 1, y] = (168, 176, 162, 255)
+        top = hh - h - r
+        for dy in range(r + 1):  # le chapeau : un demi-disque aplati
+            half = int(((r + .5) ** 2 - (r - dy) ** 2) ** .5 * 1.25)
+            y = top + dy
+            for dx in range(-half, half + 2):
+                xx = x + dx
+                if 0 <= xx < w and 0 <= y < hh:
+                    k = 0 if dy < r * .35 else 1 if dy < r * .7 else 2
+                    if dx > half * .5:
+                        k += 1
+                    px[xx, y] = cap[min(k, 3)] + (255,)
+        if r >= 3:  # les taches
+            for sx, sy in ((-1, 1), (2, 2), (-3, 2)):
+                xx, yy = x + sx, top + sy
+                if 0 <= xx < w and 0 <= yy < hh and px[xx, yy][3]:
+                    px[xx, yy] = spot + (255,)
+    return im
+
+
+def critter_woods():
+    """La forêt mystérieuse de l'étage des critters, de nuit : les quatre plans de la forêt parallaxe v1 repeints
+    (la brume bleue du fond, les rayons de lune, les troncs, les silhouettes devant), la statue de pierre et la fée au
+    loin, des champignons qui luisent au bord du chemin ; les cristaux, arbres et buissons du pack craftpix (PLANS de
+    decors_craftpix). Lucioles et brume : la météo FIREFLIES du jeu ; les cristaux et les champignons éclairent."""
+    s = Skin(CRITTERS, -1, weather="FIREFLIES")
+    s.sky = (14, 20, 46)
+    for n, speed in (("back-trees", .02), ("lights", .05), ("middle-trees", .1), ("front-trees", .18)):
+        im = woods_layer(n)
+        s.bg(im, im.height - 3, 63, fine=True, speed=speed, flip=n != "lights")
+    s.put(shade(trim(gimg(MF + "Rock Statue.png")), .55), [260], 62, fine=True, speed=.35, period=1600)
+    fairy = [shade(f, .85) for f in fig(CP + "Fairy.png", 64, 64, 0)]
+    s.put(fairy, [900], 42, fine=True, speed=.35, period=1600, fps=7)
+    layouts = [[(3, 5, 3), (8, 8, 4), (13, 4, 2)], [(3, 7, 4), (9, 4, 2)], [(2, 4, 2), (6, 9, 5), (12, 6, 3), (16, 3, 2)]]
+    for k, (lay, x) in enumerate(zip(layouts, (120, 520, 820))):
+        im = shrooms(SHROOM_TONES[k % 3], lay)
+        s.put(im, [x], FEET + 1, period=1300)
+        s.glows[id(im)] = (im.width // 2, im.height // 2, 26, SHROOM_GLOW[k % 3])
+    s.ground(FOREST_GROUND)
+    return s
+
+
 # ---- les plans : les groupes que le jeu fait passer, tirés au sort --------------------------------------------------------
 NEAR = 2  # groupes du premier plan (au pas du chemin) visibles à la fois, au plus
 FAR = 2  # groupes du lointain (couche fine, plus lents) visibles à la fois, au plus
@@ -915,6 +1003,8 @@ def skins():
     # Les bandes validées sur les planches de choix.
     for key, name, home, weather, _en, _fr in SHEET_SKINS:
         out.append(from_sheet(key, name, home, weather))
+    # La forêt des critters : elle ne se gagne pas, mais passe par le pack craftpix et les plans comme les autres.
+    out.append(critter_woods())
     # Le pack craftpix « nature » : arbres, buissons, rochers, cristaux, nuages et éclairs, par thème et par plan.
     for s in out:
         used = DC.enrich(s, sys.modules[__name__])
@@ -941,6 +1031,7 @@ def skins():
 
 
 CRAFTPIX_USED = set()  # les noms du pack craftpix posés dans un décor (le reste est signalé à l'écriture)
+GLOW_ROWS = []  # les lumières des éléments, écrites dans RpgSkinTables.GLOWS
 
 
 # ---- écriture ---------------------------------------------------------------------------------------------------------
@@ -1006,6 +1097,9 @@ def export():
                 w = frames[0].width
                 wb = (w + 1) // 2 if fine else w
                 parts.append(pxpack.encode(name, frames, w // 2, frames[0].height))
+                g = s.glows.get(id(frames[0])) or DC.GLOWS.get(id(frames[0]))
+                if g:
+                    GLOW_ROWS.append('"%s" to RpgArt.Companion.Glow(%d, %d, %d, 0x%06X)' % ((name,) + tuple(g)))
                 # Le jeu le pose en ((at - défilement) mod période) - marge : `at` compte la marge, pour qu'il tombe à
                 # sa place (sinon chaque élément glisse de sa largeur et la composition se défait).
                 margin = wb + 2
@@ -1019,7 +1113,8 @@ def export():
                                                    "écrit par tools/pixel/convertir_gandalf_decors.py."], parts)
         print("%-16s %4d Ko  %d couches, %d éléments" % (s.key, kb, len(layers), len(props)))
         sky = "0xFF%02X%02X%02X.toInt()" % tuple(s.sky or (0, 0, 0))
-        weather = {None: "RpgArt.NONE", "SNOW": "RpgArt.SNOW", "EMBERS": "RpgArt.EMBERS", "MIST": "RpgArt.MIST"}[s.weather]
+        weather = {None: "RpgArt.NONE", "SNOW": "RpgArt.SNOW", "EMBERS": "RpgArt.EMBERS", "MIST": "RpgArt.MIST",
+                   "FIREFLIES": "RpgArt.FIREFLIES"}[s.weather]
         # Une fonction par décor : tous dans une seule, la JVM refuserait une méthode aussi longue.
         fn = s.key.split("_")[0] + "".join(p.capitalize() for p in s.key.split("_")[1:])
         planes = ",\n            ".join(
@@ -1039,7 +1134,10 @@ def export():
           "internal object RpgSkinTables {\n"
           "    fun look(key: String): RpgArt.WorldLook? = when (key) {\n"
           + "".join('        "%s" -> %s()\n' % (key, fn) for key, fn, _ in looks)
-          + "        else -> null\n    }\n\n" + "\n".join(body for _, _, body in looks) + "}\n")
+          + "        else -> null\n    }\n\n"
+          + "    /** Les lumières des éléments que l'outil sait faire luire (cristaux, champignons) : x, y du dessin, portée, couleur. */\n"
+          + "    val GLOWS: Map<String, RpgArt.Companion.Glow> = mapOf(\n        " + ",\n        ".join(GLOW_ROWS) + ")\n\n"
+          + "\n".join(body for _, _, body in looks) + "}\n")
     with open(os.path.join(UI, "RpgSkinTables.kt"), "w", encoding="utf-8", newline="\n") as f:
         f.write(kt)
     eng = ("package com.Atom2Universe.app.crypto.rpg.engine\n\n"
@@ -1052,7 +1150,9 @@ def export():
            "    const val VAULT = \"%s\"\n"
            "    const val VAULT_W = %d\n\n"
            "    /** L'antre, où s'ouvrent les coffres : son fichier ne porte que le dragon endormi (`<LAIR>_dragon`). */\n"
-           "    const val LAIR = \"%s\"\n}\n" % (VAULT, VAULT_W, LAIR))
+           "    const val LAIR = \"%s\"\n\n"
+           "    /** La forêt mystérieuse de l'étage des critters (elle ne se gagne pas). */\n"
+           "    const val CRITTERS = \"%s\"\n}\n" % (VAULT, VAULT_W, LAIR, CRITTERS))
     with open(os.path.join(ENGINE, "RpgSkins.kt"), "w", encoding="utf-8", newline="\n") as f:
         f.write(eng)
     # L'antre : le dragon endormi sur son or, la tête tournée vers le coffre (le jeu le pose sur sa couche fine).

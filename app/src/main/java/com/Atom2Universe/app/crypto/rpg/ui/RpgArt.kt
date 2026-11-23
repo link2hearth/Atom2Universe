@@ -30,7 +30,9 @@ import com.Atom2Universe.app.games.pixel.PxSprite
 class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieSource: (() -> String)? = null,
              piecesSource: String? = null,
              /** Le texte de `decors/skins/<clé>.txt`, un décor à débloquer ; null : la bande ne montre que les décors de base. */
-             private val skinSource: ((String) -> String?)? = null) {
+             private val skinSource: ((String) -> String?)? = null,
+             /** Les critters de la forêt mystérieuse ([CRITTER_PACK]), lus au premier étage des critters ; sans lui, cherchés dans [pack]. */
+             critterSource: (() -> String)? = null) {
     private val retroColors = retro
     val sheet = PxSheet(source)
     val pack = PxPack(packSource).also { if (retro) it.filter = PxColor::retro }
@@ -45,6 +47,9 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
      */
     private val undeadPack: PxPack by lazy {
         zombieSource?.let { read -> PxPack(read()).also { if (retro) it.filter = PxColor::retro } } ?: pack
+    }
+    private val critterPack: PxPack by lazy {
+        critterSource?.let { read -> PxPack(read()).also { if (retro) it.filter = PxColor::retro } } ?: pack
     }
     private val icons = Lru<String, PxSprite>(ICONS_KEPT)
     /** Les monstres du style actuel déjà décodés, par monde, place et palier : les derniers seulement. */
@@ -255,6 +260,44 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         }
     }
 
+    /**
+     * Le critter de la vague [wave] d'un étage des critters (pack Foozle) : douze bêtes qui tournent d'une vague et
+     * d'un étage à l'autre, puis leur chef, le roi tortue, une fois et demie plus grand (couche fine, chaque pixel en
+     * fait trois). Ils regardent à droite dans le pack : tout est retourné. Seul le critter en cours reste décodé.
+     */
+    fun critter(foe: RpgFoe, floor: Int, wave: Int): FoeLook {
+        val kind = if (foe.boss) RpgRules.CRITTER_KINDS else RpgRules.critterKind(floor, wave)
+        critterActing?.let { if (critterKind == kind) return it }
+        val c = critterCast(kind)
+        val k = if (kind >= CRITTERS.size) 3 else 1
+        fun get(name: String): PxAnim = critterPack.fresh("fz_${c.key}_$name", null).flipped().let { if (k > 1) it.enlarged(k) else it }
+        val attacks = Array(c.attacks.size) { get(c.attacks[it]) }
+        // L'image où porte le coup (mesurée par l'outil), jamais avant le premier tiers : l'élan se voit.
+        val hits = FloatArray(attacks.size) {
+            val n = attacks[it].frames.size
+            (maxOf(RpgCritterTables.HITS["${c.key}_${c.attacks[it]}"] ?: (n / 2), n / 3) + .5f) / n
+        }
+        val acts = Acts(null, get(c.walk), null, attacks, hits, arrayOf(get("death")), 10f, get("hurt"))
+        return FoeLook(get("idle"), 0, CRITTER_IDLE_FPS, if (k > 1) 2 else 1, acts).also { critterActing = it; critterKind = kind }
+    }
+
+    private var critterActing: FoeLook? = null
+    private var critterKind = -1
+
+    private fun critterCast(kind: Int): CritterCast = if (kind >= CRITTERS.size) CRITTER_CHIEF else CRITTERS[kind]
+
+    /** Le critter de la sorte [kind] au repos, première image, pour le bestiaire (le chef à la taille de la bande). */
+    private fun critterRest(kind: Int): FoeLook = rests.getOrPut(-1000 - kind) {
+        FoeLook(critterPack.fresh("fz_${critterCast(kind).key}_idle", null).flipped().pick(0), 0, CRITTER_IDLE_FPS)
+    }
+
+    /** La forêt mystérieuse des critters ([RpgSkins.CRITTERS]) ; null sans fichiers de décors (bancs d'essai) : le cimetière. */
+    fun critterLook(): WorldLook? {
+        if (skinSource == null) return null
+        val key = RpgSkins.CRITTERS
+        return skinLooks[key] ?: RpgSkinTables.look(key)?.also { skinLooks[key] = it }
+    }
+
     /** Les effets des coffres déjà faits, par effet, rareté et taille : la scène des coffres en montre trois à la fois. */
     private val auras = Lru<Int, PxAnim>(12)
 
@@ -305,6 +348,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     fun beast(beast: Int): FoeLook {
         val worlds = RpgWorld.ALL.size * RpgRules.WORLD_BEASTS
         if (beast == RpgRules.MIMIC) return mimicLook
+        if (beast >= RpgRules.CRITTER) return critterRest(beast - RpgRules.CRITTER)
         if (beast >= RpgRules.EXTRA) (beast - RpgRules.EXTRA).let { return foe(it / 2, RpgFoe.COMMON[4 + it % 2], 1, rest = true) }
         if (beast >= worlds) return rests.getOrPut(worlds - 1 - beast) { undeadLook(beast - worlds).let { FoeLook(it.anim.pick(0), 0, it.fps, it.fine) } }
         val slot = beast % RpgRules.WORLD_BEASTS
@@ -1869,6 +1913,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         val SHEETS = listOf("objets/aventure_icones")
         /** La planche des zombies, lue à part et seulement au besoin. */
         const val ZOMBIE_PACK = "personnages/zombies"
+        /** Les critters de la forêt mystérieuse (pack Foozle), lus à part et seulement au besoin. */
+        const val CRITTER_PACK = "personnages/foozle"
         /**
          * L'œuf de chaque monde ([zoneIcon]), rang dans RpgElement : Prairie l'œuf de lianes (vert), Forêt l'œuf de
          * pierre moussue (brun), Grotte l'œuf de nuit (violet), Désert l'œuf doré (jaune), Glace l'œuf de cristal
@@ -2253,6 +2299,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         const val SNOW = 1
         const val EMBERS = 2
         const val MIST = 3
+        /** La forêt des critters : des lucioles qui éclairent autour d'elles, une brume bleue au ras du sol. */
+        const val FIREFLIES = 4
 
         /**
          * Un zombie de `personnages/zombies.txt` (dessins `z_<name>_<animation>`, faits par tools/rpg/convertir_zombies.py) :
@@ -2300,6 +2348,20 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
             ZombieCast("big", TWO, intArrayOf(5, 4), BURN),
             ZombieCast("fat", ONE, intArrayOf(6), BURN))
         private val ZOMBIE_CHIEF = ZombieCast("hammer", ONE, intArrayOf(5), FALL)
+
+        /** Un critter de `personnages/foozle.txt` (`fz_<key>_<animation>`) : sa marche (sa course, pour la plupart) et ses coups, qui alternent. */
+        class CritterCast(val key: String, val walk: String, val attacks: Array<String>)
+
+        /** Les douze critters d'un étage des critters, du plus petit au plus gros, et leur chef. */
+        private val CRITTERS = arrayOf(
+            CritterCast("souris", "run", arrayOf("attack", "attack3", "heavy")),
+            CritterCast("triton", "run", ONE), CritterCast("ratcher", "run", ONE), CritterCast("garde", "run", ONE),
+            CritterCast("elite", "run", ONE), CritterCast("grognard", "run", ONE),
+            CritterCast("potions", "run", TWO), CritterCast("belette", "run", ONE),
+            CritterCast("chef", "run", arrayOf("attack", "attack3")), CritterCast("commandant", "run", TWO),
+            CritterCast("gardien", "walk", ONE), CritterCast("poissonchat", "run", TWO))
+        private val CRITTER_CHIEF = CritterCast("roitortue", "walk", arrayOf("attack", "attack2", "attack3"))
+        private const val CRITTER_IDLE_FPS = 8f
         const val ZOMBIE_FINE = 2
         private const val ZOMBIE_IDLE_FPS = 7f
 
@@ -2451,7 +2513,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
             "cabaret" to .5f, "cour_succubes" to .7f, "foret_sombre" to .8f, "foret_brume" to .35f, "sous_bois" to .4f,
             "vieux_chateau" to .7f, "chateau_gothique" to .85f, "foret_hantee" to .85f, "fonds_marins" to .5f,
             "campement" to .1f, "col_rocheux" to .25f, "epaves" to .6f, "montagne_couchant" to .35f,
-            "montagnes_violettes" to .45f, "chaudron" to .3f, "trone_lilith" to .7f, "ville_neon" to .55f, "caveau" to .7f)
+            "montagnes_violettes" to .45f, "chaudron" to .3f, "trone_lilith" to .7f, "ville_neon" to .55f, "caveau" to .7f, "foret_critters" to .72f)
 
         /** La pénombre du décor [look], de 0 (plein jour) à 1 (nuit noire). */
         fun dusk(look: WorldLook): Float = look.skin?.let { SKIN_DUSK[it] } ?: look.dusk
@@ -2480,7 +2542,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
             "sk_vieux_chateau_6" to SKULL_CANDLE, "sk_vieux_chateau_7" to SKULL_CANDLE)
 
         /** La lumière d'un élément d'un décor à débloquer, s'il en a une. */
-        fun glow(p: Prop): Glow? = SKIN_GLOWS[p.names[0]]
+        fun glow(p: Prop): Glow? = SKIN_GLOWS[p.names[0]] ?: RpgSkinTables.GLOWS[p.names[0]]
 
         /**
          * Le cimetière d'un étage de zombies, quel que soit le monde. Du plus loin au plus près : le ciel de nuit et sa

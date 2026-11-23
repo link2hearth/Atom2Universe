@@ -268,7 +268,7 @@ class RpgEngine(val state: RpgState) {
         val s = state
         foe = RpgRules.foeAt(s.floor, s.wave)
         if (foe.boss) aura = 0
-        beast = RpgRules.beast(s.world, s.floor, s.wave, s.zombie, s.bossTurn)
+        beast = RpgRules.beast(s.world, s.floor, s.wave, s.zombie, s.bossTurn, s.critter)
         // Plus costaud sous une aura ; plus fragile quand le bestiaire le connaît bien (cela vaut pour tous les coups).
         foeMaxHp = RpgRules.foeHp(s.depth(), s.wave, foe) * (if (aura != 0) RpgRules.AURA_HP else 1.0) *
             (if (foe.boss && s.zombie) RpgRules.ZOMBIE_BOSS_HP else 1.0) / hunted(beast)
@@ -554,7 +554,7 @@ class RpgEngine(val state: RpgState) {
             s.floor++; s.wave = 1
             // Le nouvel étage commence parfois par un étage bonus de zombies.
             val before = s.zombie
-            s.zombie = s.random() < RpgRules.ZOMBIE_CHANCE
+            rollBonus()
             // Un cimetière change l'élément des monstres : la note de l'équipe est à refaire.
             if (s.zombie != before) refresh()
             val record = s.floor > s.maxFloor
@@ -568,6 +568,16 @@ class RpgEngine(val state: RpgState) {
         if (!s.pushing && ++s.farmWaves >= RpgRules.FARM_BEFORE_RETRY) { s.pushing = true; s.farmWaves = 0 }
         s.wave++
         if (s.wave >= RpgRules.WAVES && !s.pushing) s.wave = 1
+    }
+
+    /**
+     * L'étage bonus, tiré au sort ([RpgRules.ZOMBIE_CHANCE]) : un seul tirage pour les deux, puis le cimetière des
+     * zombies ou la forêt des critters, moitié-moitié ([RpgRules.CRITTER_SHARE]).
+     */
+    private fun rollBonus() {
+        val s = state
+        s.zombie = s.random() < RpgRules.ZOMBIE_CHANCE
+        s.critter = s.zombie && s.random() < RpgRules.CRITTER_SHARE
     }
 
     /**
@@ -585,8 +595,8 @@ class RpgEngine(val state: RpgState) {
         if (!foe.boss && s.floor > 1) s.floor--
         val graveyard = s.zombie
         s.pushing = false; s.farmWaves = 0; s.wave = 1
-        // Ses neuf zombies prennent la place des neuf vagues du tour, leur chef celle du boss.
-        s.zombie = s.random() < RpgRules.ZOMBIE_CHANCE
+        // Ses zombies prennent la place des vagues ordinaires du tour, leur chef celle du boss.
+        rollBonus()
         if (graveyard || s.zombie) refresh()
         heroHp = stats.hp
         enter(Phase.WALK)

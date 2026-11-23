@@ -26,6 +26,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import convertir_craftpix as CP  # noqa: E402
 
 DEEP_SPEED = .2
+# Les lumières des cristaux (décors à `glow`) : id(image) -> (x, y, portée, couleur) ; lu par convertir_gandalf_decors.
+GLOWS = {}
+CRYSTAL_LIGHT = {"bleu": 0x6EE6FF, "violet": 0xB48CFF, "vert": 0xA6FF7A, "citron": 0xE6FF8C, "rose": 0xFF8CD2}
 FRONT_KEEP = 1
 X0 = 20000  # les groupes du pack sont posés loin de ceux des planches : ils ne s'y collent jamais
 STEP = 600
@@ -89,6 +92,14 @@ PLANS = {
         lointain=["tree_4@rouge", "jungle_6", "birch_4@rouge bush2_2", "jungle_7", "fir_4", "tree_5@roux"],
         proche=["bush2_4", "bush4_4", "jungle_9", "jungle_13", "fir_10"],
         devant=["bush2_4", "bush4_4"]),
+    # La forêt mystérieuse des critters (23/11) : cristaux bleus et violets qui luisent, sapins et arbres de la jungle
+    # dans la brume bleue, buissons sombres.
+    "foret_critters": dict(
+        fade=.35, glow=True,
+        lointain=["jungle_6", "crystal_violet_1 slate_3", "fir_2 bush8_2", "crystal_bleu_1", "jungle_7 bush3_2",
+                  "fir_4", "crystal_violet_2 bush8_1", "jungle_5", "crystal_bleu_2 crystal_bleu_3"],
+        proche=["bush8_4", "crystal_bleu_4", "jungle_9", "crystal_violet_4 bush3_4", "jungle_12", "bush8_3", "crystal_violet_5"],
+        devant=["bush8_4", "crystal_bleu_5", "bush3_4"]),
     "foret_hantee": dict(
         ciel="noir", eclairs=[2, 5], fade=.3,
         lointain=["jungle_5", "jungle_6 bush4_2", "jungle_7", "slate_2 bush8_2", "crystal_vert_1", "crystal_vert_2 bush4_1"],
@@ -352,7 +363,7 @@ def enrich(s, D):
             row, width = _row(words, fine)
             x0 = X0 + n * STEP
             n += 1
-            for im, left, w, down in row:
+            for wd, (im, left, w, down) in zip(words.split(), row):
                 far = plan.get("far_feet", D.FEET - 1)
                 if kind == "loin":  # plus loin encore : plus sombre, un peu plus haut
                     frames, feet = [D.shade(tint(im), .8)], far - 3
@@ -363,6 +374,11 @@ def enrich(s, D):
                 else:  # devant : son pied sous le bord de l'image
                     frames, feet = [im], D.BAND + min(im.height // 3, 6)
                 feet += down
+                kind_word = wd.partition("@")[0]
+                if plan.get("glow") and kind_word.startswith("crystal_"):
+                    color = CRYSTAL_LIGHT.get(kind_word.split("_")[1])
+                    if color:
+                        GLOWS[id(frames[0])] = (frames[0].width // 2, frames[0].height // 2, 34 if fine else 30, color)
                 cx = x0 + left + w / 2
                 prop = ("prop", frames, [cx], feet, fine, speed, 2 * 438, 8.0, 0, 0,
                         {"loin": "deep", "lointain": "far", "proche": "near", "devant": "front"}[kind])
