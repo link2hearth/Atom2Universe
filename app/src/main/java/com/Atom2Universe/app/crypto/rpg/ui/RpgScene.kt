@@ -126,8 +126,14 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private var scenery = RpgBackdrop(art)
     private var incoming = RpgBackdrop(art)
     private val aside = RpgBackdrop(art)
-    /** La pénombre du décor dessiné à cette image, pour les personnages. */
+    /**
+     * La pénombre du décor dessiné à cette image, pour les personnages ; pendant qu'un décor arrive, [castAfter] celle
+     * du nouveau, à droite de la jonction, avec un fondu de [castSpan] colonnes à partir de [castFrom].
+     */
     private var castNow = 0
+    private var castAfter = 0
+    private var castFrom = 0
+    private var castSpan = 0
     /** Le décor du monde montré (son monde, son allure) ; celui qui arrive, null s'il n'y en a pas, et où passe la jonction (en pixels du chemin). */
     private var shownWorld = 0
     private var shownLook: RpgArt.WorldLook? = null
@@ -616,7 +622,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         carry(incoming)
         incoming.draw(m, comingWorld, w, h, ground, scroll, time, st.kills, special(new, comingWorld), mb)
         gather(incoming)
-        RpgSeam.join(s, m, under, mb, (seamAt - scroll).toInt(), SEAM)
+        val cut = (seamAt - scroll).toInt()
+        // Chacun prend la lumière du décor où il se tient : de part et d'autre de la jonction, tramée comme elle.
+        castAfter = incoming.cast; castFrom = cut - SEAM; castSpan = SEAM * 2
+        RpgSeam.join(s, m, under, mb, cut, SEAM)
     }
 
     /** Où en est l'animation que [mimicPose] vient de choisir, de 0 à 1 ; négatif : elle tourne en boucle. */
@@ -810,17 +819,25 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     }
 
     /**
-     * Donne à la couche [on] la lumière [light] des personnages et toutes leurs lumières, à son échelle : [k] pixels de
-     * la couche par pixel de la bande (la couche fine des zombies et des grands monstres). 0 : tout s'éteint.
+     * Donne à la couche [on] la lumière des personnages ([castNow], et celle du décor qui arrive) et toutes leurs
+     * lumières, à son échelle : [k] pixels de la couche par pixel de la bande (la couche fine des zombies et des grands
+     * monstres).
      */
-    private fun carry(on: PxScreen, light: Int, k: Int = 1) {
-        on.light = light
-        on.lightMap = if (light != 0) retroLit else null
+    private fun carry(on: PxScreen, k: Int = 1) {
+        on.light = castNow
+        on.lightAfter = castAfter; on.lightFrom = castFrom * k; on.lightSpan = castSpan * k
+        val dark = castNow != 0 || castSpan > 0 && castAfter != 0
+        on.lightMap = if (dark) retroLit else null
         on.clearLamps()
-        if (light != 0) for (n in 0 until litCount) {
+        if (dark) for (n in 0 until litCount) {
             val i = n * 5
             on.lamp(lit[i] * k, lit[i + 1] * k, lit[i + 2] * k, lit[i + 3], lit[i + 4] * k)
         }
+    }
+
+    /** Rend à la couche [on] ses couleurs telles quelles : plus de pénombre ni de lumières. */
+    private fun douse(on: PxScreen) {
+        on.light = 0; on.lightSpan = 0; on.lightMap = null; on.clearLamps()
     }
 
     /** Dans la variante 32 couleurs, les personnages éclairés y sont ramenés aussi (une couleur déjà vue est retenue). */
@@ -839,7 +856,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         art.lanternLit = engine.state.lantern
         carriedLights()
         backed = false
-        castNow = 0
+        castNow = 0; castAfter = 0; castSpan = 0
         val vault = if (engine.mimic) art.vaultLook() else null
         if (engine.mimic && vault == null) RpgVault.draw(s, w, h, ground, time)
         else if (vault != null || zombie) {
@@ -856,7 +873,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         } else worldScenery(s)
         // La nuit et dans un décor sombre, les personnages s'assombrissent avec lui ; en plein jour, rien ne change.
         // Près d'une lanterne, ils reprennent leurs couleurs, par paliers, comme le sol autour d'eux.
-        val dim = castNow
         val phase = engine.phase
         // Le monstre.
         val fl = foeLook()
@@ -918,9 +934,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             val on = if (fineFoe) fine!! else s
             val cx = (x + fl.restW / 2) * k
             val kind = engine.aura
-            carry(on, dim, k)
+            carry(on, k)
             pose.put(on, sp, cx, foot * k, flash)
-            carry(on, 0)
+            douse(on)
             if (kind != 0) art.auraSparkle(kind, anim.restW, anim.restH).let {
                 it.put(on, it.at(time, RpgArt.AURA_FPS[RpgArt.AURA_SPARKLE]), cx, foot * k - anim.restH / 2 + it.h / 2)
             }
@@ -939,10 +955,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             }
         }
         // L'équipe et les héros prennent la même lumière ; leurs barres et leurs repères, dessinés sans dessin du pack, non.
-        carry(s, dim)
+        carry(s)
         team(s, phase)
         hero(s, phase)
-        carry(s, 0)
+        douse(s)
         // Effets : animations jouées une fois, nombres qui sautent, butin qui vole vers le sac.
         for (f in bursts) {
             val a = f.anim ?: continue
@@ -962,7 +978,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         hud(o)
         // Le coffre qui passe au bas de la bande : sur la couche du dessus, par-dessus tout (familiers et monstres fins,
         // effets, boutons), pour qu'on le voie et qu'on le touche. Il prend la lumière de l'équipe, et la lanterne.
-        if (engine.chest >= 0f) art.mimic("walk").let { carry(o, dim); it.put(o, it.at(time, 10f), chestX(), h - 1); carry(o, 0) }
+        if (engine.chest >= 0f) art.mimic("walk").let { carry(o); it.put(o, it.at(time, 10f), chestX(), h - 1); douse(o) }
         if (flashLife > 0f && (flashLife * 8).toInt() and 1 == 0) { o.frame(0, 0, w, h, flashColor); o.frame(1, 1, w - 2, h - 2, flashColor) }
         if (floorBanner > 0f) {
             val label = engine.state.floor.toString()
@@ -1017,9 +1033,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                     // Trop grand pour la bande : sur la couche fine, à la lumière de l'équipe.
                     val k = f.w / w
                     val a = art.petOn(p, walking, k)
-                    carry(f, s.light, k)
+                    carry(f, k)
                     a.put(f, a.at(time + p * .37f, fps), x * k, (y - up) * k)
-                    carry(f, 0)
+                    douse(f)
                 } else anim.put(s, anim.at(time + p * .37f, fps), x, y - up)
             }
             if (i == held) corners(s, x - restW(i) / 2 - 2, y - restH(i) - 2, restW(i) + 4, restH(i) + 5)

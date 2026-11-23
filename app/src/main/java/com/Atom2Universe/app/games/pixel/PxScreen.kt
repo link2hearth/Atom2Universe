@@ -52,6 +52,15 @@ class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
     var light = 0
 
     /**
+     * Deux lumières côte à côte, quand un décor en remplace un autre : [light] à gauche de la colonne [lightFrom], puis
+     * elle glisse sur [lightSpan] colonnes vers [lightAfter], qui tient jusqu'au bord droit. [lightSpan] 0 : [light]
+     * partout. 0 dans [light] ou [lightAfter] : la pleine lumière de ce côté.
+     */
+    var lightAfter = 0
+    var lightFrom = 0
+    var lightSpan = 0
+
+    /**
      * Les lumières (une lanterne, un feu, un sort) qui rendent leur clarté aux dessins posés par [blit] autour d'elles,
      * malgré [light] : pour chacune son centre, son rayon, sa couleur et son écart de plan (une source un peu en retrait
      * éclaire moins), avec la même force que dans le décor ([PxLight.glow]). Sans [light] elles ne font rien : en plein
@@ -78,8 +87,12 @@ class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
     fun blit(s: PxSprite, x: Int, y: Int, flash: Int = 0, flipX: Boolean = false) {
         val x0 = max(0, x); val x1 = min(w, x + s.w); val y0 = max(0, y); val y1 = min(h, y + s.h)
         if (x0 >= x1 || y0 >= y1) return
-        if (flash == 0 && light != 0) {
-            val lr = light shr 16 and 255; val lg = light shr 8 and 255; val lb = light and 255
+        val split = lightSpan > 0 && lightAfter != light
+        if (flash == 0 && (light != 0 || split)) {
+            val a = if (light == 0) FULL else light
+            val lr = a shr 16 and 255; val lg = a shr 8 and 255; val lb = a and 255
+            val z = if (lightAfter == 0) FULL else lightAfter
+            val zr = z shr 16 and 255; val zg = z shr 8 and 255; val zb = z and 255
             val map = lightMap
             // Seules comptent les lumières qui atteignent le dessin.
             var count = 0
@@ -93,6 +106,11 @@ class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
                     val c = s.px[row + if (flipX) s.w - 1 - (xx - x) else xx - x]
                     if (c == 0) continue
                     var r = lr; var g = lg; var b = lb
+                    // Passé la jonction de deux décors, la lumière du nouveau.
+                    if (split && xx >= lightFrom) {
+                        val t = if (xx >= lightFrom + lightSpan) 256 else (xx - lightFrom) * 256 / lightSpan
+                        r += (zr - r) * t shr 8; g += (zg - g) * t shr 8; b += (zb - b) * t shr 8
+                    }
                     // Près d'une lumière, la clarté remonte vers celle de sa couleur.
                     for (n in 0 until count) {
                         val i = near[n]
@@ -238,5 +256,7 @@ class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
         const val MAX_H = 800
         /** Le plus de lumières à la fois ([lamp]). */
         const val LAMPS = 16
+        /** La pleine lumière, pour [light] et [lightAfter]. */
+        private const val FULL = 0xFFFFFF
     }
 }
