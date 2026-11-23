@@ -26,8 +26,9 @@ internal object RpgVault {
     /**
      * Dessine le caveau sur tout l'écran de [w] × [h] ; [ground] : la ligne du sol ; [time] fait vaciller les torches.
      * [lair] : le dragon de l'antre dort à gauche ; la torche et le tas d'or qu'il cacherait ne sont pas posés.
+     * [heaps] : faux, pas de tas d'or (l'antre n'en a plus : son vitrail et son sac, voir [RpgChestScene.lair]).
      */
-    fun draw(s: PxScreen, w: Int, h: Int, ground: Int, time: Float, lair: Boolean = false) {
+    fun draw(s: PxScreen, w: Int, h: Int, ground: Int, time: Float, lair: Boolean = false, heaps: Boolean = true) {
         s.rect(0, 0, w, ground, WALL)
         var row = 0
         var y = ground - 9
@@ -39,8 +40,9 @@ internal object RpgVault {
         }
         // Deux torches : une lueur tramée qui vacille, la flamme, son support.
         for (k in (if (lair) 1 else 0)..1) {
-            val cx = if (k == 0) w / 4 else w * 3 / 4 - 10
-            val cy = ground - 36
+            // Dans l'antre, la seule torche est au mur au-dessus du nez du dragon endormi, haut.
+            val cx = if (lair) w / 2 - 34 else if (k == 0) w / 4 else w * 3 / 4 - 10
+            val cy = if (lair) ground - 58 else ground - 36
             val r = 15 + ((time * 9f).toInt() + k) % 2
             for (dy in -r..r) for (dx in -r..r) {
                 val d = dx * dx + dy * dy
@@ -52,8 +54,10 @@ internal object RpgVault {
             s.rect(cx - 2, cy - 4, 5, 5, PxPal.ORANGE); s.rect(cx - 1, cy - 6 - f % 2, 3, 3, PxPal.ORANGE)
             s.rect(cx - 1, cy - 3, 3, 3, PxPal.YELLOW); s.px(cx - 1 + f, cy - 7, PxPal.YELLOW)
         }
-        if (!lair) heap(s, w / 8, 13, ground, time)
-        heap(s, w / 2 - 20, 9, ground, time); heap(s, w - 34, 16, ground, time); heap(s, w * 5 / 8, 7, ground, time)
+        if (heaps) {
+            if (!lair) heap(s, w / 8, 13, ground, time)
+            heap(s, w / 2 - 20, 9, ground, time); heap(s, w - 34, 16, ground, time); heap(s, w * 5 / 8, 7, ground, time)
+        }
         // Le sol dallé.
         s.rect(0, ground, w, h - ground, FLOOR)
         s.rect(0, ground, w, 1, EDGE)
@@ -105,6 +109,10 @@ internal class RpgChestScene(private val art: RpgArt) {
         private set
     /** Le dragon endormi de l'antre (null : pas de fichiers de décors, sur les bancs d'essai). */
     private val dragon = art.lairDragon()
+    /** Le décor de l'antre autour du dragon (giga pack) : le vitrail au mur, l'or, les crânes ; null sur les bancs d'essai. */
+    private val window = art.lairProp("window")?.frames?.get(0)
+    /** Le sac fermé posé au sol, à droite de l'estrade. */
+    private val sack = art.lairProp("sack")?.frames?.get(0)
     /**
      * La couche de dessous, deux fois plus fine, posée sous la scène quand [backed] : le caveau agrandi et le dragon
      * couché dessus. La scène reste alors transparente là où elle ne dessine rien.
@@ -168,7 +176,7 @@ internal class RpgChestScene(private val art: RpgArt) {
         val ground = h - 14
         val cx = w / 2
         val foot = ground - 2
-        RpgVault.draw(s, w, h, ground, clock, dragon != null)
+        RpgVault.draw(s, w, h, ground, clock, dragon != null, heaps = dragon == null)
         backed = false
         dragon?.let { lair(s, it, cx, ground) }
         val shown = icon
@@ -264,6 +272,10 @@ internal class RpgChestScene(private val art: RpgArt) {
                 b.buf[at] = c; b.buf[at + 1] = c; b.buf[at + bw] = c; b.buf[at + bw + 1] = c
             }
         }
+        // Le vitrail à droite (sans sortir par le haut) et le sac au pied du mur, à leur taille.
+        val floor = (ground + 1) * 2
+        window?.let { b.blit(it, (w * WINDOW_X).toInt() * 2 - it.w / 2, maxOf(it.h + 2, (ground - 18) * 2) - it.h) }
+        sack?.let { b.blit(it, (w * SACK_X).toInt() * 2 - it.w / 2, floor + 1 - it.h) }
         val sp = d.at(clock, DRAGON_FPS)
         b.blit(sp, (cx - DRAGON_GAP) * 2 - sp.w, (ground + 2) * 2 - sp.h)
         s.clear(0)
@@ -381,6 +393,10 @@ internal class RpgChestScene(private val art: RpgArt) {
         const val HEIGHT = 96
         /** Le dragon de l'antre : son museau s'arrête à [DRAGON_GAP] pixels à gauche du coffre ; il respire à [DRAGON_FPS]. */
         private const val DRAGON_GAP = 28
+        /** Le milieu du sac de l'antre (en part de la largeur), à droite de l'estrade. */
+        private const val SACK_X = .7f
+        /** Le milieu du vitrail de l'antre (en part de la largeur), à droite de la torche. */
+        private const val WINDOW_X = .86f
         private const val DRAGON_FPS = 5f
         /** Les lignes du dessin du coffre qui font son couvercle ; la hauteur de son dedans, une fois dressé. */
         private const val LID = 9

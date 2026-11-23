@@ -1201,9 +1201,19 @@ def export():
         f.write(eng)
     # L'antre : le dragon endormi sur son or, la tête tournée vers le coffre (le jeu le pose sur sa couche fine).
     dragon = fig(CP2 + "Sleeping Dragon.png", 208, 128, 1, rows=4)
-    kb = pxpack.write("decors/skins/" + LAIR, ["Le dragon endormi de l'antre (pack GandalfHardcore, characters pack 2),",
-                                              "écrit par tools/pixel/convertir_gandalf_decors.py."],
-                      [pxpack.encode(LAIR + "_dragon", dragon, dragon[0].width // 2, dragon[0].height)])
+    # Son décor (ses demandes du 23/11), du giga pack : un vitrail d'église (056) au mur, en grand, et un sac fermé
+    # (164) au sol ; plus de tas d'or. Le jeu les pose sur la couche fine, à leur taille.
+    extra = [(LAIR + "_window", "056 Cozy Medieval Church Interior/spr_church_window.png", False),
+             (LAIR + "_sack", "164 Treasure & Storage Pack/spr_sack_closed.png", False)]
+    props = []
+    for name, rel, strip in extra:
+        ims = DF.giga(rel, strip=strip)
+        if name.endswith("_window"):
+            ims = [im.resize((im.width * 2, im.height * 2), Image.NEAREST) for im in ims]
+        props.append(pxpack.encode(name, ims, ims[0].width // 2, ims[0].height, limit=pxpack.MAX_COLORS))
+    kb = pxpack.write("decors/skins/" + LAIR, ["Le dragon endormi de l'antre (pack GandalfHardcore, characters pack 2), son vitrail,",
+                                              "son or et ses crânes (giga pack MutterPixel), écrit par tools/pixel/convertir_gandalf_decors.py."],
+                      [pxpack.encode(LAIR + "_dragon", dragon, dragon[0].width // 2, dragon[0].height)] + props)
     print("%-16s %4d Ko  le dragon (%d images)" % (LAIR, kb, len(dragon)))
 
 
