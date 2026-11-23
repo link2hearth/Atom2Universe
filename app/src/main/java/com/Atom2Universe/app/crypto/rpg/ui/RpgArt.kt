@@ -643,20 +643,62 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     fun cat(id: Int): PxAnim = catAnims[id] ?: catIn(id, catCoat).also { catAnims[id] = it }
 
     /** Le même dans la robe [coat] (la liste des robes de la taverne). */
-    private fun catIn(id: Int, coat: Int): PxAnim = pieces!!.anim("cat_" + RpgCat.NAMES[id], "coat$coat", CAT_RECOLOR[coat])
+    fun catIn(id: Int, coat: Int): PxAnim = pieces!!.anim("cat_" + RpgCat.NAMES[id], "coat$coat", CAT_RECOLOR[coat])
 
     /** Le chat assis de face, une seule image, dans la robe [coat] : son portrait. */
     fun catSitting(coat: Int): PxAnim = catSits[coat] ?: catIn(RpgCat.SIT_POSE, coat).pick(0).also { catSits[coat] = it }
 
     /** Style « Nouveaux dessins » : un familier du pack GandalfHardcore ([NEW_PETS]), son repos et sa marche. */
-    private class PetLook(val idle: PxAnim, val run: PxAnim)
+    class PetLook(val idle: PxAnim, val run: PxAnim)
     private val newPets = arrayOfNulls<PetLook>(NEW_PETS.size)
 
-    private fun newPet(pet: Int): PetLook = newPets[pet] ?: pieces!!.let { p ->
+    private fun newPet(pet: Int): PetLook = newPets[pet] ?: petIn(pet, coats[pet]).also { newPets[pet] = it }
+
+    /**
+     * Le familier [pet] dans sa robe [coat] (sa tenue, pour la sorcière) : ses couleurs repeintes d'après [PET_COATS],
+     * ou un autre dessin du pack ([WITCH_LOOKS]).
+     */
+    fun petIn(pet: Int, coat: Int): PetLook = pieces!!.let { p ->
+        if (pet == WITCH) return@let p.anim("gc_${WITCH_LOOKS[coat.coerceIn(0, WITCH_LOOKS.size - 1)]}_idle").let { PetLook(it, it) }
         val c = NEW_PETS[pet]
-        val idle = p.anim("gc_${c.key}_idle")
-        PetLook(idle, if (c.run) p.anim("gc_${c.key}_run") else idle)
-    }.also { newPets[pet] = it }
+        val paint = PET_COATS[pet]?.let { it.recolor[coat.coerceIn(0, it.size - 1)] }
+        fun get(act: String) = if (paint == null) p.anim("gc_${c.key}_$act") else p.anim("gc_${c.key}_$act", "coat$coat", paint)
+        val idle = get("idle")
+        PetLook(idle, if (c.run) get("run") else idle)
+    }
+
+    /** La robe portée par chaque familier (rang dans RpgPet) : à tenir à jour par l'écran ([syncCoats]). */
+    private val coats = IntArray(NEW_PETS.size)
+
+    /** Reprend les robes choisies à la taverne ([RpgState.petCoat]) : une robe changée oublie les dessins de l'ancienne. */
+    fun syncCoats(chosen: IntArray) {
+        for (pet in coats.indices) {
+            val c = chosen.getOrElse(pet) { 0 }.coerceIn(0, maxOf(0, coatCount(pet) - 1))
+            if (c == coats[pet]) continue
+            coats[pet] = c
+            if (pet == CAT) catCoat = c
+            newPets[pet] = null
+            petsOn.keys.removeAll { it / 64 == pet }
+        }
+    }
+
+    /** Combien de robes (ou de tenues) le familier [pet] peut porter ; 0 : il n'en change pas (le Krampus). */
+    fun coatCount(pet: Int): Int = when {
+        !lady -> 0
+        pet == CAT -> CAT_COATS.size
+        pet == WITCH -> WITCH_LOOKS.size
+        else -> PET_COATS.getOrNull(pet)?.size ?: 0
+    }
+
+    /** Le familier [pet] en grand dans la robe [coat], pour le choix de la taverne : le chat fait sa toilette, les autres se reposent. */
+    fun coatLook(pet: Int, coat: Int): PxAnim = if (pet == CAT) catIn(RpgCat.WASH_SIT, coat) else petIn(pet, coat).idle
+
+    /** Les quatre tons d'une robe, du sombre au clair : la couleur de sa bille ; null pour la sorcière (on montre ses tenues). */
+    fun coatRamp(pet: Int, coat: Int): IntArray? = when (pet) {
+        CAT -> CAT_COATS[coat].let { intArrayOf(it.shade or OPAQUE, it.main or OPAQUE, it.main or OPAQUE, it.light or OPAQUE) }
+        WITCH -> null
+        else -> PET_COATS[pet]?.ramp(coat)
+    }
 
     /** À quelle hauteur vole le familier [pet] ; 0 : il marche. */
     fun petLift(pet: Int): Int = if (lady) NEW_PETS[pet].lift else PET_LIFT[pet]
@@ -665,7 +707,12 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     fun petFine(pet: Int): Int = if (lady) NEW_PETS[pet].fine else 1
 
     /** Sa cadence en marche ou au repos ; 0 : celle que la bande lui donne (style actuel). */
-    fun petFps(pet: Int, walking: Boolean): Float = if (!lady) 0f else NEW_PETS[pet].let { if (walking) it.runFps else it.idleFps }
+    fun petFps(pet: Int, walking: Boolean): Float = when {
+        !lady -> 0f
+        // La sorcière volante n'a que deux images : elle flotte lentement.
+        pet == WITCH && WITCH_LOOKS[coats[pet]] == "witch" -> 3f
+        else -> NEW_PETS[pet].let { if (walking) it.runFps else it.idleFps }
+    }
 
     /** Sa taille au repos, en pixels de la bande. */
     fun petW(pet: Int): Int = petIdle(pet).restW / petFine(pet)
@@ -1874,6 +1921,94 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
             NewPet("krampus", run = true, idleFps = 10f, runFps = 10f, fine = 2))
         /** Le rang du chat dans RpgPet (style « Nouveaux dessins »). */
         const val CAT = 2
+        /** Les rangs du chien, du renard, du feu follet et de la sorcière dans RpgPet (style « Nouveaux dessins »). */
+        const val DOG = 0
+        const val FOX = 1
+        const val WISP = 3
+        const val WITCH = 4
+
+        /** Les tenues de la sorcière, dans l'ordre de `rpg_witch_looks` : au balai, au balai dénudée, volante (l'alternative). */
+        private val WITCH_LOOKS = arrayOf("witchb", "witchbare", "witch")
+
+        /**
+         * Les robes d'un familier du pack : [keys], les couleurs de son dessin que les robes repeignent ; [coats], les
+         * robes dans l'ordre de leur liste à la taverne, chacune aux places de [keys] ; [ball], les quatre places qui
+         * font sa bille, du sombre au clair. Contours et yeux ne changent jamais.
+         */
+        class PetCoats(private val keys: IntArray, private val coats: Array<IntArray>, private val ball: IntArray) {
+            val size get() = coats.size
+            val recolor: Array<(Int) -> Int> = Array(coats.size) { k ->
+                val to = coats[k]
+                val fn: (Int) -> Int = { color -> keys.indexOf(color and 0xFFFFFF).let { if (it < 0) color else to[it] or OPAQUE } }
+                fn
+            }
+            fun ramp(coat: Int): IntArray = IntArray(4) { coats[coat][ball[it]] or OPAQUE }
+            fun coat(k: Int): IntArray = coats[k]
+        }
+
+        /**
+         * Le chien (noms : `rpg_dog_coats`). Places : son pelage du plus clair au plus sombre (six), ses oreilles et
+         * taches (trois), sa truffe. Les cinq robes du pack (fauve, gris bleu, crème, sable, noir ; « doggy sheet »,
+         * 2 à 5), puis les nôtres : roux, chocolat, blanc, doré, et trois fantaisie (rose, menthe, lilas).
+         */
+        private val DOG_KEYS = intArrayOf(0xd9c69a, 0xbd9d66, 0xa98454, 0x966544, 0x804932, 0x5c2d1e,
+            0x645759, 0x514347, 0x2f2e30, 0x2b2520)
+        val DOG_COATS = PetCoats(DOG_KEYS, arrayOf(
+            DOG_KEYS,
+            intArrayOf(0x898996, 0x767794, 0x585867, 0x616280, 0x43434f, 0x2a2c39, 0x767794, 0x585867, 0x2a2c39, 0x0f0c0b),
+            intArrayOf(0xd9c69a, 0xd4c4a9, 0xb09b82, 0x8c7762, 0x7a6651, 0x4d3d2f, 0x645759, 0x514347, 0x2f2e30, 0x2b2520),
+            intArrayOf(0xd9c69a, 0xd4c4a9, 0xb09b82, 0x8c7762, 0x7a6651, 0x4d3d2f, 0xd4c4a9, 0xb09b82, 0x2f2e30, 0x2b2520),
+            intArrayOf(0x78686b, 0x645759, 0x514347, 0x2f2e30, 0x2f2e30, 0x232220, 0x645759, 0x514347, 0x2f2e30, 0x0f0c0b),
+            intArrayOf(0xf0b070, 0xd98a45, 0xc47538, 0xb0602c, 0x8f4422, 0x5f2a18, 0xa0522a, 0x7d3a1e, 0x4a2214, 0x2b2520),
+            intArrayOf(0xb08a70, 0x8e6550, 0x7c5543, 0x6a4535, 0x553328, 0x3a2018, 0x4a3028, 0x3a2420, 0x241612, 0x1c1412),
+            intArrayOf(0xffffff, 0xeceaf0, 0xdcd8e2, 0xccc6d4, 0xada6ba, 0x857e94, 0xc9c2d2, 0xa9a1b8, 0x6e6780, 0x2b2520),
+            intArrayOf(0xf5dc8a, 0xe8c060, 0xd9ac4c, 0xc9963c, 0xa8772c, 0x7a521e, 0xc9963c, 0xa8772c, 0x6b4a1c, 0x2b2520),
+            intArrayOf(0xf8d4e4, 0xeeaccb, 0xe59ac0, 0xd88ab3, 0xc2739d, 0x8f4f73, 0xca719f, 0xa85a85, 0x6e3a58, 0x2b2520),
+            intArrayOf(0xd4f2e2, 0xb2e5cc, 0x99d8bb, 0x7fc9a9, 0x5a9f84, 0x3d705c, 0x5a9f84, 0x4a8670, 0x2f5a4a, 0x2b2520),
+            intArrayOf(0xe2d8f6, 0xc8b8ea, 0xb6a3dd, 0xa58fcf, 0x7f6aab, 0x5a4a80, 0x7f6aab, 0x6a5794, 0x453a63, 0x2b2520)),
+            intArrayOf(5, 3, 2, 1))
+
+        /**
+         * Le renard (noms : `rpg_fox_coats`). Places : l'orangé de son pelage du plus clair au plus sombre (quatre),
+         * puis le crème de sa gorge et du bout de sa queue (quatre). Celui du pack, cinq nuances de vrais renards
+         * (rouge sang, argenté, polaire, fennec, charbon), puis six fantaisie (bleu nuit, rose, violet, menthe, feu, givre).
+         */
+        private val FOX_KEYS = intArrayOf(0xfc6a22, 0xc74812, 0x9c3208, 0x6b1801, 0xfff6b1, 0xd9c69a, 0xb7ac7f, 0x90856e)
+        val FOX_COATS = PetCoats(FOX_KEYS, arrayOf(
+            FOX_KEYS,
+            intArrayOf(0xe0403a, 0xb02a2a, 0x801c22, 0x4e1018, 0xfff6b1, 0xd9c69a, 0xb7ac7f, 0x90856e),
+            intArrayOf(0x9a9aa8, 0x6e6e7e, 0x4a4a58, 0x2a2a36, 0xe8e8f0, 0xc8c8d4, 0xa4a4b4, 0x7c7c8c),
+            intArrayOf(0xf4f6fa, 0xd8dde8, 0xb4bccc, 0x8a94a8, 0xffffff, 0xf0f2f6, 0xd8dde8, 0xb4bccc),
+            intArrayOf(0xf0c070, 0xd4a050, 0xb07a38, 0x7a5024, 0xfff6b1, 0xd9c69a, 0xb7ac7f, 0x90856e),
+            intArrayOf(0x4a4450, 0x34303a, 0x24202a, 0x141218, 0xece6dc, 0xc8c0b4, 0xa49a8c, 0x7c7468),
+            intArrayOf(0x4a8cf0, 0x2e64c8, 0x1e4296, 0x102660, 0xd8ecff, 0xb0d0f4, 0x88acd8, 0x6484b0),
+            intArrayOf(0xff8ec8, 0xe0609e, 0xb04078, 0x7a2652, 0xfff0f8, 0xf8d0e4, 0xdcacc4, 0xb088a0),
+            intArrayOf(0xb070f0, 0x8a48d0, 0x6430a0, 0x3e1a6a, 0xf4e8ff, 0xdcc8f4, 0xbca4dc, 0x9480b8),
+            intArrayOf(0x60e0a8, 0x38b880, 0x248a5c, 0x145a3c, 0xeefff4, 0xcff0dc, 0xa8d4bc, 0x84ac98),
+            intArrayOf(0xffd040, 0xff8a20, 0xd84a10, 0x8a1c08, 0xfff6b1, 0xffe070, 0xf0b040, 0xc08030),
+            intArrayOf(0x70e8f0, 0x40c0d8, 0x2890a8, 0x145c70, 0xf0ffff, 0xd0f4f8, 0xa8dce4, 0x80b4c0)),
+            intArrayOf(3, 2, 1, 0))
+
+        /**
+         * Le feu follet (noms : `rpg_wisp_coats`). Places : son cœur blanc puis sa flamme du plus clair au plus sombre
+         * (quatre). Bleu (celui du pack), vert, rose, violet, or, feu, turquoise, spectral, ombre, acide.
+         */
+        private val WISP_KEYS = intArrayOf(0xffffff, 0x00f7ff, 0x00d6ff, 0x009aff, 0x0055bc)
+        val WISP_COATS = PetCoats(WISP_KEYS, arrayOf(
+            WISP_KEYS,
+            intArrayOf(0xffffff, 0xa0ff80, 0x60f040, 0x30c030, 0x108020),
+            intArrayOf(0xffffff, 0xffb0f0, 0xff70d8, 0xe040b0, 0x902080),
+            intArrayOf(0xffffff, 0xe0b0ff, 0xb878ff, 0x8840e8, 0x5020a0),
+            intArrayOf(0xffffff, 0xfff080, 0xffd030, 0xf0a010, 0xa06008),
+            intArrayOf(0xffffff, 0xffd060, 0xff8020, 0xe83010, 0x901008),
+            intArrayOf(0xffffff, 0xa0fff0, 0x40f0d0, 0x10c0a8, 0x087068),
+            intArrayOf(0xffffff, 0xf0f4ff, 0xd0dcf0, 0xa8b8d8, 0x7080a8),
+            intArrayOf(0xe0d0ff, 0x9a80d0, 0x6a50a8, 0x402a78, 0x201040),
+            intArrayOf(0xffffff, 0xf0ff90, 0xd0ff40, 0x98e010, 0x509008)),
+            intArrayOf(4, 3, 2, 1))
+
+        /** Les robes par familier (rang dans RpgPet) ; le chat a les siennes ([CAT_COATS]), la sorcière ses tenues. */
+        private val PET_COATS: Array<PetCoats?> = arrayOf(DOG_COATS, FOX_COATS, null, WISP_COATS, null, null)
 
         /**
          * Une robe du chat : son pelage, l'ombre du pelage, le reflet sur son dos et l'intérieur de ses oreilles. Le

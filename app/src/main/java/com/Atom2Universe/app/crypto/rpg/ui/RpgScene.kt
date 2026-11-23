@@ -397,9 +397,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val arriving = engine.phase == RpgEngine.Phase.WALK
         if (arriving && !foeArriving) pick = Random.nextInt(1 shl 20)
         foeArriving = arriving
+        // Les familiers, dans les robes choisies à la taverne.
+        art.syncCoats(engine.state.petCoat)
         // Le chat vit sa vie, dans la robe choisie à la taverne, sans suivre la marche de l'équipe.
         if (hasPet(RpgArt.CAT) && art.lady) {
-            art.catCoat = engine.state.catCoat
             cat.step(dt, arriving, !arriving && !engine.mimic && engine.foe.boss)
         }
         foeHurt += dt

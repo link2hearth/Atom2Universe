@@ -105,6 +105,19 @@
         <item>Grey</item><item>Ginger</item><item>White</item><item>Black</item><item>Cream</item><item>Chocolate</item>
         <item>Blue</item><item>Golden</item><item>Pink</item><item>Mint</item><item>Lilac</item>
     </string-array>
+    <string-array name="rpg_dog_coats">
+        <item>Fawn</item><item>Blue grey</item><item>Cream</item><item>Sand</item><item>Black</item><item>Red</item>
+        <item>Chocolate</item><item>White</item><item>Golden</item><item>Pink</item><item>Mint</item><item>Lilac</item>
+    </string-array>
+    <string-array name="rpg_fox_coats">
+        <item>Red</item><item>Blood red</item><item>Silver</item><item>Arctic</item><item>Fennec</item><item>Charcoal</item><item>Midnight blue</item><item>Pink</item><item>Purple</item><item>Mint</item><item>Fire</item><item>Frost</item>
+    </string-array>
+    <string-array name="rpg_wisp_coats">
+        <item>Blue</item><item>Green</item><item>Pink</item><item>Purple</item><item>Gold</item><item>Fire</item><item>Turquoise</item><item>Ghostly</item><item>Shadow</item><item>Acid</item>
+    </string-array>
+    <string-array name="rpg_witch_looks">
+        <item>On her broom</item><item>On her broom, bare</item><item>Flying</item>
+    </string-array>
     <string name="rpg_symbol_him">♂︎</string>
     <string name="rpg_symbol_her">♀︎</string>
     <string name="rpg_switch_hero">Switch hero</string>

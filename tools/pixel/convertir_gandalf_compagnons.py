@@ -62,9 +62,16 @@ PETS = [
     [("dog", os.path.join(PET, "GandalfHardcore doggy sheet.png"), (32, 32), False, dict(idle=row(0, 5), run=row(1, 6)))],
     [("fox", os.path.join(PET, "GandalfHardcore fox.png"), (32, 32), False, dict(idle=row(0, 5), run=row(1, 6)))],
     [("wisp", os.path.join(PET, "Wisp with outline.png"), (32, 32), False, dict(idle=row(0, 5)))],
-    # La sorcière volante : son vol (rangée 0) ; ses sorts (1) et sa mort (2) ne servent pas.
+    # La sorcière volante, sa tenue alternative : les deux premières images de son vol (rangée 0, son choix du 23/11) ;
+    # le reste du vol, ses sorts (1) et sa mort (2) ne servent pas.
     [("witch", os.path.join(PACK, "GandalfHardcore Pixel Art Enemies", "Flying Witch sheet.png"), (64, 64), True,
-      dict(idle=row(0, 5)))],
+      dict(idle=row(0, 2)))],
+    # La sorcière qui chevauche son balai (pack 2), habillée puis dénudée : ses deux premières tenues à la taverne,
+    # avant la volante ; elles regardent déjà à droite.
+    [("witchb", os.path.join(PACK, "GandalfHardcore characters pack 2", "Witch with broom.png"), (64, 64), False,
+      dict(idle=row(0, 16))),
+     ("witchbare", os.path.join(PACK, "GandalfHardcore characters pack 2", "Witch with broom bare.png"), (64, 64), False,
+      dict(idle=row(0, 16)))],
     [("krampus", os.path.join(PACK, "GandalfHardcore Hell Asset Pack 32x32", "GandalfHardcore The Damned Enemies and NPCs",
                               "Krampus.png"), (64, 80), True, dict(idle=row(0, 6), run="bob"))],
     # Étiquettes de « GandalfHardcore Vampire Lady.ase » : idle 0-4, walk 5-12 ; la 14e case est son portrait.
@@ -146,7 +153,7 @@ def main():
                        "Fait par tools/pixel/convertir_gandalf_compagnons.py : ne pas modifier à la main.",
                        "gc_<compagnon>_<idle|run|act>, regardent à droite ; lady = la villageoise, ladylit = avec sa lanterne,",
                        "warrior = le guerrier, maid = la servante d'armes, wizard = le magicien, archer = l'archer, gc_arrow = sa flèche.",
-                       "Familiers (gc_<clé>_<idle|run>, regardent à droite) : dog, fox, wisp, witch, krampus, vampire."], parts)
+                       "Familiers (gc_<clé>_<idle|run>, regardent à droite) : dog, fox, wisp, witch (witchb, witchbare : ses autres tenues), krampus, vampire."], parts)
     print("gandalf_compagnons.txt : %d Ko, %d dessins" % (kb, len(parts)))
 
 

@@ -104,6 +104,19 @@
         <item>Gris</item><item>Roux</item><item>Blanc</item><item>Noir</item><item>Crème</item><item>Chocolat</item>
         <item>Bleu</item><item>Doré</item><item>Rose</item><item>Menthe</item><item>Lilas</item>
     </string-array>
+    <string-array name="rpg_dog_coats">
+        <item>Fauve</item><item>Gris bleu</item><item>Crème</item><item>Sable</item><item>Noir</item><item>Roux</item>
+        <item>Chocolat</item><item>Blanc</item><item>Doré</item><item>Rose</item><item>Menthe</item><item>Lilas</item>
+    </string-array>
+    <string-array name="rpg_fox_coats">
+        <item>Roux</item><item>Rouge sang</item><item>Argenté</item><item>Polaire</item><item>Fennec</item><item>Charbon</item><item>Bleu nuit</item><item>Rose</item><item>Violet</item><item>Menthe</item><item>Feu</item><item>Givre</item>
+    </string-array>
+    <string-array name="rpg_wisp_coats">
+        <item>Bleu</item><item>Vert</item><item>Rose</item><item>Violet</item><item>Or</item><item>Feu</item><item>Turquoise</item><item>Spectral</item><item>Ombre</item><item>Acide</item>
+    </string-array>
+    <string-array name="rpg_witch_looks">
+        <item>Au balai</item><item>Au balai, nue</item><item>Volante</item>
+    </string-array>
     <string name="rpg_symbol_him">♂︎</string>
     <string name="rpg_symbol_her">♀︎</string>
     <string name="rpg_switch_hero">Changer de héros</string>

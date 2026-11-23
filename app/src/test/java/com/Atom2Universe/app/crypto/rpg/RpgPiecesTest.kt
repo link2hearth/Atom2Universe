@@ -117,11 +117,33 @@ class RpgPiecesTest {
     }
 
     @Test
+    fun `les familiers ont leur repos et leur marche dans toutes leurs robes`() {
+        val art = art()
+        val chosen = IntArray(RpgPet.ALL.size)
+        // Le chien fauve, le renard roux et le feu follet bleu : la couleur principale disparaît dans les autres robes.
+        val base = mapOf(RpgArt.DOG to 0x966544, RpgArt.FOX to 0xfc6a22, RpgArt.WISP to 0x00d6ff)
+        for (pet in RpgPet.ALL.indices) {
+            if (pet == RpgArt.CAT) continue
+            for (coat in 0 until art.coatCount(pet)) {
+                chosen[pet] = coat
+                art.syncCoats(chosen)
+                val idle = art.petIdle(pet); val run = art.pet(pet)
+                assertTrue("$pet robe $coat", idle.frames.isNotEmpty() && run.frames.isNotEmpty())
+                assertTrue("$pet robe $coat", art.coatLook(pet, coat).frames.isNotEmpty())
+                val main = base[pet]?.let { it or (0xFF shl 24) } ?: continue
+                if (coat > 0) assertTrue("$pet robe $coat", run.frames.all { f -> f.px.none { it == main } })
+            }
+        }
+        assertEquals(0, art.coatCount(RpgPet.ALL.size - 1))
+        assertEquals(3, art.coatCount(RpgArt.WITCH))
+    }
+
+    @Test
     fun `le chat a tous ses dessins dans toutes ses robes et vit sa vie sans sortir de son coin`() {
         val art = art()
         val grey = RpgArt.CAT_COATS[0].main or (0xFF shl 24)
         for (coat in RpgArt.CAT_COATS.indices) {
-            art.catCoat = coat
+            art.syncCoats(IntArray(RpgPet.ALL.size).also { it[RpgArt.CAT] = coat })
             for (id in RpgCat.NAMES.indices) assertTrue("cat_${RpgCat.NAMES[id]}", art.cat(id).frames.isNotEmpty())
             // La robe repeint le pelage du chat gris : plus aucun pixel de ce gris dans les autres robes.
             val px = art.cat(RpgCat.WALK_ANIM + RpgCat.R).frames[0].px

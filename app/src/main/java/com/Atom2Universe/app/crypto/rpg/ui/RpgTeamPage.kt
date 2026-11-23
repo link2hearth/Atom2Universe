@@ -1,7 +1,5 @@
 package com.Atom2Universe.app.crypto.rpg.ui
 
-import android.graphics.drawable.BitmapDrawable
-import android.graphics.drawable.Drawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -13,7 +11,6 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgAlly
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPet
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
-import com.Atom2Universe.app.games.kit.KitDropdown
 import com.Atom2Universe.app.games.pixel.PxSprite
 import java.util.Locale
 
@@ -166,7 +163,7 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
         }
 
         val petNames = res.getStringArray(if (art.lady) R.array.rpg_pets_new else R.array.rpg_pets)
-        art.catCoat = s.catCoat
+        art.syncCoats(s.petCoat)
         section(activity.getString(R.string.rpg_join2, activity.getString(R.string.rpg_familiars),
             activity.getString(R.string.rpg_bag_count, s.pets.count { it > 0 }, RpgPet.ALL.size)))
         for (pet in RpgPet.ALL) {
@@ -180,28 +177,8 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
         }
     }
 
-    private fun isCat(pet: RpgPet): Boolean = art.lady && pet.ordinal == RpgArt.CAT
-
-    /**
-     * La robe du chat : un seul bouton qui montre la robe portée (le chat assis et son nom) et déroule les autres,
-     * chacune avec son chat. Un choix se voit tout de suite sur la bande.
-     */
-    private fun coatButton(): View {
-        val names = res.getStringArray(R.array.rpg_cat_coats)
-        return KitDropdown.create(activity, palette, names.toList(), { engine.state.catCoat.coerceIn(0, names.size - 1) },
-            icon = { coatIcon(it) }) { coat ->
-            engine.state.catCoat = coat
-            art.catCoat = coat
-            changed()
-        }
-    }
-
-    /** Le chat assis de la robe [coat], agrandi d'un facteur entier pour des pixels bien carrés. */
-    private fun coatIcon(coat: Int): Drawable {
-        val sprite = art.catSitting(coat).frames[0]
-        val k = (px(24f) / sprite.h).coerceAtLeast(1)
-        return BitmapDrawable(res, ui.bitmap(sprite)).apply { paint.isFilterBitmap = false; setBounds(0, 0, sprite.w * k, sprite.h * k) }
-    }
+    /** Les familiers qui changent de robe (style « Nouveaux dessins ») : tous sauf le Krampus. */
+    private fun hasCoats(pet: RpgPet): Boolean = art.coatCount(pet.ordinal) > 1
 
     /**
      * Un familier trouvé. À gauche, sous son nom : une jauge sans chiffres qui monte avec les monstres battus dans son
@@ -216,9 +193,9 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
         box.addView(RpgPixelView(activity, (if (art.lady) art.petIdle(pet.ordinal) else art.pet(pet.ordinal)).frames[0]), LinearLayout.LayoutParams(px(34f), px(34f)))
         val left = ui.column().apply { setPadding(px(8f), 0, 0, 0) }
         val title = ui.label(14f, palette.text, bold = true).apply { text = name; maxLines = 1 }
-        // Le chat : sa robe se choisit à côté de son nom.
-        if (isCat(pet)) left.addView(ui.row().apply { addView(title); ui.add(this, coatButton(), 10f) })
-        else left.addView(title)
+        left.addView(title)
+        // Un toucher sur sa ligne ouvre le choix de sa robe ([RpgCoatPicker]).
+        if (hasCoats(pet)) box.setOnClickListener { RpgCoatPicker(ui, engine) { changed() }.show(pet.ordinal) }
         val progress = ui.row()
         val gauge = RpgGauge(activity, palette).apply { fraction = fraction(s, pet.ordinal) }
         live.add(Live(pet.ordinal, gauge))

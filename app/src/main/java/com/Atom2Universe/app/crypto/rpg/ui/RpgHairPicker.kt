@@ -43,7 +43,7 @@ internal class RpgHairPicker(private val ui: RpgUi, private val engine: RpgEngin
         // Trois coupes par rangée, trois rangées et le haut de la quatrième à la hauteur du héros : on voit que la
         // liste défile (16 coupes : les siennes d'abord, puis celles de l'autre).
         val stageW = (inner * .42f).toInt()
-        val tile = (inner - stageW - gap) / COLUMNS
+        val tile = (inner - stageW - gap) / K.COLUMNS
         val stageH = (tile * 3.4f).toInt()
 
         val root = LinearLayout(activity).apply {
@@ -57,7 +57,7 @@ internal class RpgHairPicker(private val ui: RpgUi, private val engine: RpgEngin
             contentDescription = activity.getString(R.string.rpg_hairdresser)
         }
         top.addView(stage, LinearLayout.LayoutParams(stageW, stageH))
-        val grid = GridLayout(activity).apply { columnCount = COLUMNS }
+        val grid = GridLayout(activity).apply { columnCount = K.COLUMNS }
         val scroll = ScrollView(activity).apply { isVerticalScrollBarEnabled = false; addView(grid) }
         top.addView(scroll, LinearLayout.LayoutParams(0, stageH, 1f).apply { leftMargin = gap })
         root.addView(top)
@@ -134,11 +134,12 @@ internal class RpgHairPicker(private val ui: RpgUi, private val engine: RpgEngin
         dialog.show()
     }
 
+    companion object {
     /**
      * Une bille de la teinte [ramp] (quatre tons, du sombre au clair), éclairée d'en haut à gauche et cernée du trait
-     * noir des dessins du pack : la pastille d'une teinte.
+     * noir des dessins du pack : la pastille d'une teinte. Sert aussi aux robes des familiers ([RpgCoatPicker]).
      */
-    private fun ball(ramp: IntArray): PxSprite {
+    fun ball(ramp: IntArray): PxSprite {
         val n = 11
         val c = (n - 1) / 2f
         val px = IntArray(n * n)
@@ -146,17 +147,18 @@ internal class RpgHairPicker(private val ui: RpgUi, private val engine: RpgEngin
             val dx = x - c; val dy = y - c
             val d = sqrt(dx * dx + dy * dy)
             if (d > c + .4f) continue
-            if (d > c - .6f) { px[y * n + x] = OUTLINE; continue }
+            if (d > c - .6f) { px[y * n + x] = K.OUTLINE; continue }
             val lx = x - (c - 1.8f); val ly = y - (c - 1.8f)
             val l = sqrt(lx * lx + ly * ly)
             px[y * n + x] = ramp[when { l < 1.5f -> 3; l < 3.5f -> 2; l < 5.5f -> 1; else -> 0 }]
         }
         return PxSprite(n, n, px)
     }
+    }
 
-    /** Le héros en grand, au repos : son animation d'attente en boucle, les pieds sur une ombre, agrandi d'un facteur entier. */
+    /** Le héros (ou un familier) en grand, au repos : son animation en boucle, les pieds sur une ombre, agrandi d'un facteur entier. */
     @SuppressLint("ViewConstructor")
-    private class Stage(context: Context) : View(context) {
+    class Stage(context: Context) : View(context) {
         private val pixel = Paint().apply { isFilterBitmap = false; isAntiAlias = false }
         private val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x33000000 }
         private val src = Rect()
@@ -197,7 +199,7 @@ internal class RpgHairPicker(private val ui: RpgUi, private val engine: RpgEngin
         }
     }
 
-    private companion object {
+    private object K {
         const val COLUMNS = 3
         /** Le trait noir des dessins du pack. */
         const val OUTLINE = 0xFF13131C.toInt()
