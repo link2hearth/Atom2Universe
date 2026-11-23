@@ -32,7 +32,9 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
              /** Le texte de `decors/skins/<clé>.txt`, un décor à débloquer ; null : la bande ne montre que les décors de base. */
              private val skinSource: ((String) -> String?)? = null,
              /** Les critters de la forêt mystérieuse ([CRITTER_PACK]), lus au premier étage des critters ; sans lui, cherchés dans [pack]. */
-             critterSource: (() -> String)? = null) {
+             critterSource: (() -> String)? = null,
+             /** La horde du camp de guerre ([HORDE_PACK]), lue au premier étage de la horde ; sans elle, cherchée dans [pack]. */
+             hordeSource: (() -> String)? = null) {
     private val retroColors = retro
     val sheet = PxSheet(source)
     val pack = PxPack(packSource).also { if (retro) it.filter = PxColor::retro }
@@ -50,6 +52,9 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     }
     private val critterPack: PxPack by lazy {
         critterSource?.let { read -> PxPack(read()).also { if (retro) it.filter = PxColor::retro } } ?: pack
+    }
+    private val hordePack: PxPack by lazy {
+        hordeSource?.let { read -> PxPack(read()).also { if (retro) it.filter = PxColor::retro } } ?: pack
     }
     private val icons = Lru<String, PxSprite>(ICONS_KEPT)
     /** Les monstres du style actuel déjà décodés, par monde, place et palier : les derniers seulement. */
@@ -262,15 +267,17 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
 
     /**
      * Le critter de la vague [wave] d'un étage des critters (pack Foozle) : douze bêtes qui tournent d'une vague et
-     * d'un étage à l'autre, puis leur chef, le roi tortue, une fois et demie plus grand (couche fine, chaque pixel en
-     * fait trois). Ils regardent à droite dans le pack : tout est retourné. Seul le critter en cours reste décodé.
+     * d'un étage à l'autre, un quart plus grands que leur dessin (couche quatre fois plus fine, chaque pixel en fait
+     * cinq : sa demande du 23/11, « un peu petits »), puis leur chef, le roi tortue, une fois et demie plus grand
+     * (couche deux fois plus fine, chaque pixel en fait trois). Ils regardent à droite dans le pack : tout est retourné. Seul le critter en cours reste décodé.
      */
     fun critter(foe: RpgFoe, floor: Int, wave: Int): FoeLook {
         val kind = if (foe.boss) RpgRules.CRITTER_KINDS else RpgRules.critterKind(floor, wave)
         critterActing?.let { if (critterKind == kind) return it }
         val c = critterCast(kind)
-        val k = if (kind >= CRITTERS.size) 3 else 1
-        fun get(name: String): PxAnim = critterPack.fresh("fz_${c.key}_$name", null).flipped().let { if (k > 1) it.enlarged(k) else it }
+        val chief = kind >= CRITTERS.size
+        val k = if (chief) 3 else 5
+        fun get(name: String): PxAnim = critterPack.fresh("fz_${c.key}_$name", null).flipped().enlarged(k)
         val attacks = Array(c.attacks.size) { get(c.attacks[it]) }
         // L'image où porte le coup (mesurée par l'outil), jamais avant le premier tiers : l'élan se voit.
         val hits = FloatArray(attacks.size) {
@@ -278,7 +285,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
             (maxOf(RpgCritterTables.HITS["${c.key}_${c.attacks[it]}"] ?: (n / 2), n / 3) + .5f) / n
         }
         val acts = Acts(null, get(c.walk), null, attacks, hits, arrayOf(get("death")), 10f, get("hurt"))
-        return FoeLook(get("idle"), 0, CRITTER_IDLE_FPS, if (k > 1) 2 else 1, acts).also { critterActing = it; critterKind = kind }
+        return FoeLook(get("idle"), 0, CRITTER_IDLE_FPS, if (chief) 2 else 4, acts).also { critterActing = it; critterKind = kind }
     }
 
     private var critterActing: FoeLook? = null
@@ -289,6 +296,48 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     /** Le critter de la sorte [kind] au repos, première image, pour le bestiaire (le chef à la taille de la bande). */
     private fun critterRest(kind: Int): FoeLook = rests.getOrPut(-1000 - kind) {
         FoeLook(critterPack.fresh("fz_${critterCast(kind).key}_idle", null).flipped().pick(0), 0, CRITTER_IDLE_FPS)
+    }
+
+    /**
+     * Le monstre de la vague [wave] d'un étage de la horde (giga pack MutterPixel) : dix gobelins, squelettes et bêtes
+     * de guerre qui tournent d'une vague et d'un étage à l'autre, puis leur chef, le warg. Les gobelins et les bêtes
+     * sont dessinés à la finesse de la bande ; les squelettes, deux fois plus petits dans le pack, sont grandis une fois
+     * et demie sur une couche deux fois plus fine (chaque pixel en fait trois) ; le warg, un quart plus grand (couche
+     * quatre fois plus fine, chaque pixel en fait cinq). Ils regardent à droite dans le pack : tout est retourné.
+     */
+    fun horde(foe: RpgFoe, floor: Int, wave: Int): FoeLook {
+        val kind = if (foe.boss) RpgRules.HORDE_KINDS else RpgRules.hordeKind(floor, wave)
+        hordeActing?.let { if (hordeKind == kind) return it }
+        val c = hordeCast(kind)
+        val chief = kind >= HORDE.size
+        val (k, fine) = when { chief -> 5 to 4; c.small -> 3 to 2; else -> 1 to 1 }
+        fun get(name: String): PxAnim = hordePack.fresh("hd_${c.key}_$name", null).flipped().let { if (k > 1) it.enlarged(k) else it }
+        val attack = get("attack")
+        val n = attack.frames.size
+        // L'image où porte le coup (mesurée par l'outil), jamais avant le premier tiers : l'élan se voit.
+        val hit = (maxOf(RpgHordeTables.HITS[c.key] ?: (n / 2), n / 3) + .5f) / n
+        val acts = Acts(null, get("walk"), null, arrayOf(attack), floatArrayOf(hit), arrayOf(get("death")), 9f,
+            if (c.small) get("hurt") else null)
+        return FoeLook(get("idle"), 0, HORDE_IDLE_FPS, fine, acts).also { hordeActing = it; hordeKind = kind }
+    }
+
+    private var hordeActing: FoeLook? = null
+    private var hordeKind = -1
+
+    private fun hordeCast(kind: Int): HordeCast = if (kind >= HORDE.size) HORDE_CHIEF else HORDE[kind]
+
+    /** Le monstre de la horde de la sorte [kind] au repos, première image, pour le bestiaire (les squelettes grandis comme dans la bande). */
+    private fun hordeRest(kind: Int): FoeLook = rests.getOrPut(-2000 - kind) {
+        val c = hordeCast(kind)
+        val idle = hordePack.fresh("hd_${c.key}_idle", null).flipped().pick(0)
+        if (c.small) FoeLook(idle.enlarged(3), 0, HORDE_IDLE_FPS, 2) else FoeLook(idle, 0, HORDE_IDLE_FPS)
+    }
+
+    /** Le camp de guerre de la horde ([RpgSkins.HORDE]) ; null sans fichiers de décors (bancs d'essai) : le cimetière. */
+    fun hordeLook(): WorldLook? {
+        if (skinSource == null) return null
+        val key = RpgSkins.HORDE
+        return skinLooks[key] ?: RpgSkinTables.look(key)?.also { skinLooks[key] = it }
     }
 
     /** La forêt mystérieuse des critters ([RpgSkins.CRITTERS]) ; null sans fichiers de décors (bancs d'essai) : le cimetière. */
@@ -348,6 +397,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     fun beast(beast: Int): FoeLook {
         val worlds = RpgWorld.ALL.size * RpgRules.WORLD_BEASTS
         if (beast == RpgRules.MIMIC) return mimicLook
+        if (beast >= RpgRules.HORDE) return hordeRest(beast - RpgRules.HORDE)
         if (beast >= RpgRules.CRITTER) return critterRest(beast - RpgRules.CRITTER)
         if (beast >= RpgRules.EXTRA) (beast - RpgRules.EXTRA).let { return foe(it / 2, RpgFoe.COMMON[4 + it % 2], 1, rest = true) }
         if (beast >= worlds) return rests.getOrPut(worlds - 1 - beast) { undeadLook(beast - worlds).let { FoeLook(it.anim.pick(0), 0, it.fps, it.fine) } }
@@ -636,7 +686,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         val at = if (lit) NEW_ALLIES.size else ally
         return newAllies[at] ?: pieces!!.let { p ->
             val a = NEW_ALLIES[ally]
-            val key = "gc_" + if (lit) "ladylit" else a.key
+            val key = "gc_" + if (lit) "ladylit" else a.looks[allyLooks[ally]]
             val idle = p.anim(key + "_idle")
             AllyLook(idle, if (a.run) p.anim(key + "_run") else idle, if (a.act) p.anim(key + "_act") else idle, a.fps)
         }.also { newAllies[at] = it }
@@ -647,7 +697,31 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
      * de son repos, s'il frappe au contact ([melee]) et ce qu'il envoie sur le monstre ([shot] : un dessin du pack des
      * compagnons s'il commence par `gc_`, sinon un effet du jeu ; vide : rien).
      */
-    private class NewAlly(val key: String, val run: Boolean, val act: Boolean, val fps: Float, val melee: Boolean = false, val shot: String = "")
+    private class NewAlly(val key: String, val run: Boolean, val act: Boolean, val fps: Float, val melee: Boolean = false, val shot: String = "",
+                          /** Ses apparences à choisir à la taverne (clés de ses dessins) ; la première est [key]. */
+                          val looks: Array<String> = arrayOf(key))
+
+    /** L'apparence portée par chaque compagnon (rang dans RpgAlly) : à tenir à jour par l'écran ([syncAllyLooks]). */
+    private val allyLooks = IntArray(NEW_ALLIES.size)
+
+    /** Reprend les apparences choisies à la taverne ([RpgState.allyLook]) : une apparence changée oublie les dessins de l'ancienne. */
+    fun syncAllyLooks(chosen: IntArray) {
+        for (ally in allyLooks.indices) {
+            val c = chosen.getOrElse(ally) { 0 }.coerceIn(0, allyLookCount(ally) - 1)
+            if (c == allyLooks[ally]) continue
+            allyLooks[ally] = c
+            newAllies[ally] = null
+        }
+    }
+
+    /** Combien d'apparences le compagnon [ally] a à la taverne (1 : rien à choisir ; style actuel : 1). */
+    fun allyLookCount(ally: Int): Int = if (lady) NEW_ALLIES[ally].looks.size else 1
+
+    /** La clé de l'apparence portée par le compagnon [ally] (« wizardblue », « cult2 »…) ; style actuel : vide. */
+    fun allyLookKey(ally: Int): String = if (lady) NEW_ALLIES[ally].looks[allyLooks[ally]] else ""
+
+    /** Le compagnon [ally] au repos dans l'apparence [look], pour le choix de la taverne. */
+    fun allyLookIdle(ally: Int, look: Int): PxAnim = pieces!!.anim("gc_" + NEW_ALLIES[ally].looks[look] + "_idle")
 
     /** Ce que le compagnon [ally] envoie sur le monstre quand il agit, ou null (il frappe au contact, ou il soigne). */
     fun allyShot(ally: Int): PxSprite? =
@@ -1915,6 +1989,8 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         const val ZOMBIE_PACK = "personnages/zombies"
         /** Les critters de la forêt mystérieuse (pack Foozle), lus à part et seulement au besoin. */
         const val CRITTER_PACK = "personnages/foozle"
+        /** La horde du camp de guerre (giga pack MutterPixel), lue à part et seulement au besoin. */
+        const val HORDE_PACK = "personnages/horde"
         /**
          * L'œuf de chaque monde ([zoneIcon]), rang dans RpgElement : Prairie l'œuf de lianes (vert), Forêt l'œuf de
          * pierre moussue (brun), Grotte l'œuf de nuit (violet), Désert l'œuf doré (jaune), Glace l'œuf de cristal
@@ -1934,7 +2010,9 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         const val COMPANIONS_PACK = "personnages/gandalf_compagnons"
         /** Le chat, troisième familier de ce style (`tools/rpg/convertir_chat.py`, [RpgCat]). */
         const val CAT_PACK = "personnages/chat"
-        val NEW_PACKS = listOf(PIECES_PACK, ENEMIES_PACK, COMPANIONS_PACK, CAT_PACK)
+        /** Les autres apparences du magicien (`tools/pixel/convertir_magiciens.py`). */
+        const val MAGES_PACK = "personnages/magiciens"
+        val NEW_PACKS = listOf(PIECES_PACK, ENEMIES_PACK, COMPANIONS_PACK, CAT_PACK, MAGES_PACK)
         /** Le compagnon que la villageoise remplace dans ce style : le premier. */
         const val LADY = 0
         /** Dans l'ordre de RpgAlly : la villageoise (elle soigne), le guerrier, la servante d'armes, le magicien, l'archer. */
@@ -1943,7 +2021,9 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         private val NEW_ALLIES = arrayOf(NewAlly("lady", run = true, act = false, fps = 6f),
             NewAlly("warrior", run = true, act = true, fps = 6f, melee = true),
             NewAlly("maid", run = true, act = true, fps = 6f, melee = true),
-            NewAlly("wizard", run = true, act = true, fps = 6f, shot = "fx_orb"),
+            // Ses robes du pack GandalfHardcore puis les cultistes du giga pack (pack 007) : tools/pixel/convertir_magiciens.py.
+            NewAlly("wizard", run = true, act = true, fps = 6f, shot = "fx_orb", looks = arrayOf("wizard", "wizardblue", "wizardbrown",
+                "wizardgreen", "wizardpurple", "wizardred", "wizardwhite", "wizardyellow", "cult1", "cult2", "cult3", "cult4")),
             NewAlly("archer", run = true, act = true, fps = 6f, shot = "gc_arrow"))
 
         /**
@@ -2362,6 +2442,17 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
             CritterCast("gardien", "walk", ONE), CritterCast("poissonchat", "run", TWO))
         private val CRITTER_CHIEF = CritterCast("roitortue", "walk", arrayOf("attack", "attack2", "attack3"))
         private const val CRITTER_IDLE_FPS = 8f
+
+        /** Un monstre de la horde (`personnages/horde.txt`, `hd_<key>_<animation>`) ; [small] : un squelette, dessiné deux fois plus petit, qui a aussi un « touché ». */
+        class HordeCast(val key: String, val small: Boolean = false)
+
+        /** Les dix monstres d'un étage de la horde, du plus petit au plus gros, et leur chef. */
+        private val HORDE = arrayOf(
+            HordeCast("squelette", true), HordeCast("archer_os", true), HordeCast("squelette_arme", true),
+            HordeCast("gob_archer"), HordeCast("gob_guerrier"), HordeCast("gob_chaman"), HordeCast("gob_berserker"),
+            HordeCast("lezard"), HordeCast("sanglier"), HordeCast("ravageur"))
+        private val HORDE_CHIEF = HordeCast("warg")
+        private const val HORDE_IDLE_FPS = 9f
         const val ZOMBIE_FINE = 2
         private const val ZOMBIE_IDLE_FPS = 7f
 

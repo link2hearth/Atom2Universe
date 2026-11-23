@@ -14,6 +14,7 @@ object RpgCodec {
         line("pushings", s.pushings.joinToString(",") { if (it) "1" else "0" })
         line("zombies", s.zombies.joinToString(",") { if (it) "1" else "0" })
         line("critters", s.critters.joinToString(",") { if (it) "1" else "0" })
+        line("hordes", s.hordes.joinToString(",") { if (it) "1" else "0" })
         line("bossTurns", s.bossTurns.joinToString(","))
         line("ore", s.ore); line("food", s.food); line("runes", s.runes.joinToString(","))
         line("skins", s.skins.joinToString(",")); line("skinPick", s.skinPick.joinToString(","))
@@ -25,7 +26,8 @@ object RpgCodec {
         line("feats", s.feats.joinToString(","))
         line("kills", s.kills); line("nextId", s.nextId); line("bagSeen", s.bagSeen); line("rng", s.rng); line("lastSeen", s.lastSeen)
         line("lead", s.lead); line("heroSkin", s.heroSkin); line("helmShown", s.helmShown.joinToString(",") { if (it) "1" else "0" }); line("bootsShown", if (s.bootsShown) 1 else 0); line("capeShown", s.capeShown.joinToString(",") { if (it) "1" else "0" }); line("lantern", if (s.lantern) 1 else 0)
-        line("petCoat", s.petCoat.joinToString(","))
+        line("petCoat", s.petCoat.joinToString(",")); line("allyLook", s.allyLook.joinToString(","))
+        line("allyActShown", s.allyActShown.joinToString(",") { if (it) "1" else "0" })
         line("hair", s.hair.joinToString(",")); line("hairColor", s.hairColor.joinToString(","))
         line("slain", s.slain.joinToString(",")); line("auraSlain", s.auraSlain.joinToString(","))
         line("found", s.found.joinToString(",") { w -> w.joinToString(",") { it.joinToString(",") } })
@@ -74,6 +76,7 @@ object RpgCodec {
                 "pushings" -> v.split(',').forEachIndexed { i, x -> if (i < s.pushings.size) s.pushings[i] = x == "1" }
                 "zombies" -> v.split(',').forEachIndexed { i, x -> if (i < s.zombies.size) s.zombies[i] = x == "1" }
                 "critters" -> v.split(',').forEachIndexed { i, x -> if (i < s.critters.size) s.critters[i] = x == "1" }
+                "hordes" -> v.split(',').forEachIndexed { i, x -> if (i < s.hordes.size) s.hordes[i] = x == "1" }
                 "bossTurns" -> ints(v, s.bossTurns, 0, Int.MAX_VALUE)
                 "ore" -> s.ore = v.toInt().coerceAtLeast(0); "food" -> s.food = v.toInt().coerceAtLeast(0)
                 "runes" -> ints(v, s.runes, 0, Int.MAX_VALUE)
@@ -99,6 +102,8 @@ object RpgCodec {
                 "capeShown" -> v.split(',').forEachIndexed { i, x -> if (i < s.capeShown.size) s.capeShown[i] = x != "0" }
                 "lantern" -> s.lantern = v != "0"
                 "petCoat" -> ints(v, s.petCoat, 0, Int.MAX_VALUE)
+                "allyLook" -> ints(v, s.allyLook, 0, Int.MAX_VALUE)
+                "allyActShown" -> v.split(',').forEachIndexed { i, x -> if (i < s.allyActShown.size) s.allyActShown[i] = x != "0" }
                 "hair" -> ints(v, s.hair, 0, 99); "hairColor" -> ints(v, s.hairColor, 0, 99)
                 "heroShift" -> s.heroShift = v.toInt()
                 "chestEpic" -> ints(v, s.chestEpic, 0, RpgRules.CHEST_EPIC); "chestLegend" -> ints(v, s.chestLegend, 0, RpgRules.CHEST_LEGEND)

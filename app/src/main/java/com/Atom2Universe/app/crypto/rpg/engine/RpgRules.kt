@@ -33,9 +33,17 @@ object RpgRules {
      * forêt mystérieuse, ses [CRITTER_KINDS] bêtes du pack Foozle puis leur chef, le roi tortue. Mêmes règles que le
      * cimetière (butin, chef, pierre runique) ; seuls le décor et les monstres changent.
      */
-    const val CRITTER_SHARE = 0.5
+    const val CRITTER_SHARE = 1.0 / 3
     const val CRITTER_KINDS = 12
     fun critterKind(floor: Int, wave: Int): Int = (wave - 1 + floor * 5) % CRITTER_KINDS
+    /**
+     * Un étage bonus sur trois est le camp de guerre de la horde (sa demande du 23/11/2026, « comme les zombies et
+     * critters ») : ses [HORDE_KINDS] gobelins, squelettes et bêtes de guerre du giga pack, puis leur chef, le warg.
+     * Mêmes règles que le cimetière. Le tirage partage l'étage bonus en trois parts égales ([CRITTER_SHARE], [HORDE_SHARE]).
+     */
+    const val HORDE_SHARE = 1.0 / 3
+    const val HORDE_KINDS = 10
+    fun hordeKind(floor: Int, wave: Int): Int = (wave - 1 + floor * 3) % HORDE_KINDS
 
     /**
      * Chance qu'un monstre ordinaire arrive avec une aura, et le poids de chacune dans l'ordre de [RpgAura] (la
@@ -286,8 +294,11 @@ object RpgRules {
     /** Le rang du premier critter (après tous les autres : rien ne bouge) ; leur chef, le roi tortue, juste après le dernier. */
     val CRITTER = EXTRA + RpgWorld.ALL.size * 2
     val CRITTER_CHIEF = CRITTER + CRITTER_KINDS
+    /** Le rang du premier monstre de la horde, à la suite ; leur chef, le warg, juste après le dernier. */
+    val HORDE = CRITTER_CHIEF + 1
+    val HORDE_CHIEF = HORDE + HORDE_KINDS
     /** Tous les monstres du bestiaire. */
-    val BEASTS = CRITTER_CHIEF + 1
+    val BEASTS = HORDE_CHIEF + 1
     /**
      * Les paliers d'un monstre : [BEAST_GOAL] fois battu, puis dix fois plus à chaque palier, sans fin ([BEAST_BOSS_GOAL]
      * pour un boss ou le mimic, qu'on croise bien moins). Chaque palier donne [BEAST_STEP] pour cent de dégâts contre lui.
@@ -297,8 +308,9 @@ object RpgRules {
     const val BEAST_STEP = 2.0
 
     /** Le rang, dans le bestiaire, du monstre de la vague [wave] de l'étage [floor] du monde [world] ([turn] : voir [BOSS_SPAN]). */
-    fun beast(world: Int, floor: Int, wave: Int, zombie: Boolean, turn: Int = 0, critter: Boolean = false): Int {
+    fun beast(world: Int, floor: Int, wave: Int, zombie: Boolean, turn: Int = 0, critter: Boolean = false, horde: Boolean = false): Int {
         val boss = wave >= WAVES
+        if (zombie && horde) return if (boss) HORDE_CHIEF else HORDE + hordeKind(floor, wave)
         if (zombie && critter) return if (boss) CRITTER_CHIEF else CRITTER + critterKind(floor, wave)
         if (zombie) return RpgWorld.ALL.size * WORLD_BEASTS + if (boss) ZOMBIE_KINDS else zombieKind(floor, wave)
         if (boss) return world * WORLD_BEASTS + if (secondBoss(floor, turn)) 5 else 4
@@ -307,6 +319,7 @@ object RpgRules {
     }
 
     fun beastBoss(beast: Int): Boolean = when {
+        beast >= HORDE -> beast == HORDE_CHIEF
         beast >= CRITTER -> beast == CRITTER_CHIEF
         beast >= EXTRA -> false
         beast >= RpgWorld.ALL.size * WORLD_BEASTS -> beast >= MIMIC - 1

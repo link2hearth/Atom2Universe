@@ -64,6 +64,8 @@ object RpgGame {
             runCatching { app.assets.open("${PxLibrary.ROOT}/${RpgArt.SKINS_DIR}/$key.txt").bufferedReader().use { it.readText() } }.getOrNull()
         }, {
             app.assets.open("${PxLibrary.ROOT}/${RpgArt.CRITTER_PACK}.txt").bufferedReader().use { it.readText() }
+        }, {
+            app.assets.open("${PxLibrary.ROOT}/${RpgArt.HORDE_PACK}.txt").bufferedReader().use { it.readText() }
         }).also { a ->
             art = a
             // Des dessins relus (couleurs, style) : le moteur prend leur catalogue, l'ancien jeu de planches est libéré.

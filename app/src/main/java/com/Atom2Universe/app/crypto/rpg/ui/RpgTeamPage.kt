@@ -46,11 +46,12 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
      * boutons. Sur un écran étroit les boutons passent dessous et les textes tiennent sur une seule ligne.
      */
     private fun row(picture: PxSprite, title: String, level: String?, subtitle: String, dim: Boolean,
-                    fill: (LinearLayout) -> Unit) {
+                    tap: (() -> Unit)? = null, fill: (LinearLayout) -> Unit) {
         val box = (if (ui.wide) ui.row() else ui.column()).apply {
             background = ui.surface(palette.raised, 12f, palette.outline, 1f)
             setPadding(px(8f), px(5f), px(8f), px(5f))
             alpha = if (dim) .5f else 1f
+            tap?.let { t -> setOnClickListener { t() } }
         }
         val name = ui.label(14f, palette.text, bold = true).apply { text = title; maxLines = 1 }
         val rank = level?.let { ui.label(12f, palette.secondary).apply { text = it; maxLines = 1; setPadding(px(8f), 0, 0, 0) } }
@@ -134,14 +135,17 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
         val roles = res.getStringArray(if (art.lady) R.array.rpg_ally_roles_new else R.array.rpg_ally_roles)
         section(activity.getString(R.string.rpg_join2, activity.getString(R.string.rpg_companions),
             activity.getString(R.string.rpg_bag_count, s.allies.count { it > 0 }, RpgAlly.ALL.size)))
+        art.syncAllyLooks(s.allyLook)
         for (ally in RpgAlly.ALL) {
             val level = s.allies[ally.ordinal]
             val open = s.unlocked(ally.world)
             val picture = if (open) art.ally(ally.ordinal).idle.frames[0] else art.sprite("lock", 2)
             // Fermé : le monde qui l'ouvre, à la place de ce qu'il fait.
             val subtitle = if (open) roles[ally.ordinal] else worlds[ally.world]
+            // Recruté et avec d'autres apparences : un toucher sur sa ligne ouvre leur choix ([RpgLookPicker]).
+            val tap = if (level > 0 && art.allyLookCount(ally.ordinal) > 1) { { RpgLookPicker(ui, engine) { changed() }.show(ally.ordinal) } } else null
             row(picture, allyNames[ally.ordinal], if (level > 0) activity.getString(R.string.rpg_item_level, level) else null,
-                subtitle, !open) { actions ->
+                subtitle, !open, tap) { actions ->
                 if (!open) return@row
                 val food = art.food()
                 if (level == 0) {

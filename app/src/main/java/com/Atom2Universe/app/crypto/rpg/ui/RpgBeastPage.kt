@@ -219,6 +219,9 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     /** La forêt des critters a été vue : un de ses monstres (ou leur chef) a été battu. */
     private fun woodsSeen(): Boolean = (RpgRules.CRITTER..RpgRules.CRITTER_CHIEF).any { engine.state.slain[it] > 0 }
 
+    /** Le camp de la horde a été vu : un de ses monstres (ou leur chef) a été battu. */
+    private fun campSeen(): Boolean = (RpgRules.HORDE..RpgRules.HORDE_CHIEF).any { engine.state.slain[it] > 0 }
+
     /** Les onglets des zones : les mondes ouverts, le cimetière s'il a été vu, les boss. Ils défilent de côté si la place manque. */
     private fun zones() {
         val s = engine.state
@@ -238,6 +241,7 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
         for (w in RpgWorld.ALL.indices) if (s.unlocked(w)) tab(worlds[w], w)
         if (yardSeen()) tab(activity.getString(R.string.rpg_graveyard), YARD)
         if (woodsSeen()) tab(activity.getString(R.string.rpg_critter_woods), WOODS)
+        if (campSeen()) tab(activity.getString(R.string.rpg_horde_camp), CAMP)
         tab(activity.getString(R.string.rpg_bosses), BOSSES)
         val strip = HorizontalScrollView(activity).apply { isHorizontalScrollBarEnabled = false; addView(line) }
         list.addView(strip, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(8f); bottomMargin = px(2f) })
@@ -264,7 +268,7 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     private fun monsters() {
         val s = engine.state
         val yard = RpgWorld.ALL.size * RpgRules.WORLD_BEASTS
-        if (zone < RpgWorld.ALL.size && !s.unlocked(zone) || zone == YARD && !yardSeen() || zone == WOODS && !woodsSeen()) zone = s.world
+        if (zone < RpgWorld.ALL.size && !s.unlocked(zone) || zone == YARD && !yardSeen() || zone == WOODS && !woodsSeen() || zone == CAMP && !campSeen()) zone = s.world
         zones()
         val shown = ArrayList<Int>()
         when (zone) {
@@ -273,10 +277,12 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
                 for (w in RpgWorld.ALL.indices) if (s.unlocked(w)) { shown += w * RpgRules.WORLD_BEASTS + 4; shown += w * RpgRules.WORLD_BEASTS + 5 }
                 if (yardSeen()) shown += RpgRules.MIMIC - 1
                 if (woodsSeen()) shown += RpgRules.CRITTER_CHIEF
+                if (campSeen()) shown += RpgRules.HORDE_CHIEF
                 shown += RpgRules.MIMIC
             }
             YARD -> for (k in yard until RpgRules.MIMIC - 1) shown += k
             WOODS -> for (k in RpgRules.CRITTER until RpgRules.CRITTER_CHIEF) shown += k
+            CAMP -> for (k in RpgRules.HORDE until RpgRules.HORDE_CHIEF) shown += k
             else -> {
                 for (k in 0 until 4) shown += zone * RpgRules.WORLD_BEASTS + k
                 for (k in 0 until 2) shown += RpgRules.EXTRA + zone * 2 + k
@@ -349,6 +355,7 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
         /** Les deux onglets qui ne sont pas un monde. */
         const val YARD = 100
         const val WOODS = 102
+        const val CAMP = 103
         const val BOSSES = 101
     }
 }

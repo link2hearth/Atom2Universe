@@ -244,9 +244,20 @@ def effect(pack, src):
     return frames, (frames[0].width // 2, frames[0].height // 2)
 
 
-def drawing(name, frames, foot):
-    text = pxpack.encode(name, frames, foot[0], foot[1])
-    return text
+def drawing(name, frames, foot, rest=None):
+    """Un dessin recadré sur ce qu'il montre (moins de mémoire en jeu), ancré au même pied ; [rest] : la taille du
+    personnage au repos, qui le place face aux héros (sans elle, toute la case : il se tenait trop loin)."""
+    if rest is None:
+        return pxpack.encode(name, frames, foot[0], foot[1])
+    b = box_of(frames)
+    b = (b[0], b[1], b[2], max(b[3], foot[1]))
+    return pxpack.encode(name, [f.crop(b) for f in frames], foot[0] - b[0], foot[1] - b[1], rest)
+
+
+def rest_of(anims):
+    """La taille du personnage au repos : sa première animation (le repos)."""
+    b = box_of(anims["idle"])
+    return b[2] - b[0], b[3] - b[1]
 
 
 def reach_frame(frames):
@@ -281,7 +292,7 @@ def main():
         size = next(iter(a.values()))[0].size
         liste.append("%02d %-12s %-34s cadre %d x %d   %s" % (n, key, name, size[0], size[1],
                                                            ", ".join("%s (%d)" % (k, len(v)) for k, v in a.items())))
-        parts += [drawing("fz_%s_%s" % (key, k), v, foot) for k, v in a.items()]
+        parts += [drawing("fz_%s_%s" % (key, k), v, foot, rest_of(a)) for k, v in a.items()]
         hits += [("%s_%s" % (key, k), reach_frame(v)) for k, v in a.items() if k.startswith("attack") or k == "heavy"]
         print(key, size, len(a))
     a, foot = skeleton(skel)
@@ -289,7 +300,7 @@ def main():
     liste.append("%02d %-12s %-34s cadre %d x %d   %s" % (len(PERSOS) + 1, "squelette", "Squelette (Skeleton enemy)",
                                                        a["idle"][0].width, a["idle"][0].height,
                                                        ", ".join("%s (%d)" % (k, len(v)) for k, v in a.items())))
-    skel_parts = [drawing("sq_%s" % k, v, foot) for k, v in a.items()]
+    skel_parts = [drawing("sq_%s" % k, v, foot, rest_of(a)) for k, v in a.items()]
     fx = [(name, *effect(pack, src)) for name, src in EFFETS]
     pxpack.sheet("Effets Foozle", [(n, f) for n, f, _ in fx], os.path.join(out, "effets"))
     liste += ["", "Effets : " + ", ".join("%s (%d)" % (n, len(f)) for n, f, _ in fx)]

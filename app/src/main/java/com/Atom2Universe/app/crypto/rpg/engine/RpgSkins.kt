@@ -16,4 +16,7 @@ object RpgSkins {
 
     /** La forêt mystérieuse de l'étage des critters (elle ne se gagne pas). */
     const val CRITTERS = "foret_critters"
+
+    /** Le camp de guerre de l'étage de la horde : celui des décors à débloquer, prêté à l'étage bonus. */
+    const val HORDE = "camp_militaire"
 }

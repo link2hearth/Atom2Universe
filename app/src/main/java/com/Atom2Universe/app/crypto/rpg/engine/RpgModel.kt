@@ -231,8 +231,10 @@ interface RpgCatalog {
 enum class RpgAlly(val world: Int, val interval: Float, val power: Double, val heals: Boolean = false, val melee: Boolean = false) {
     PRIEST(1, 3.0f, 0.06, heals = true),
     MAGE(2, 2.5f, 1.0),
-    ARCHER(3, 0.8f, 0.30),
-    THIEF(4, 0.6f, 0.20, melee = true),
+    // Ces deux-là frappaient toutes les 0,8 et 0,6 s : leur geste et leurs effets tournaient en boucle (sa remarque du
+    // 23/11). Trois fois moins souvent pour le second, deux fois pour le premier, mais d'autant plus fort : mêmes dégâts.
+    ARCHER(3, 1.6f, 0.60),
+    THIEF(4, 1.8f, 0.60, melee = true),
     BERSERKER(5, 1.8f, 0.90, melee = true);
 
     companion object { val ALL = entries.toTypedArray() }
@@ -448,6 +450,9 @@ class RpgState {
      */
     val critters = BooleanArray(RpgWorld.ALL.size)
     var critter: Boolean get() = critters[world]; set(v) { critters[world] = v }
+    /** L'étage bonus en cours ([zombie]) est le camp de guerre de la horde (gobelins, squelettes, bêtes de guerre, puis le warg) ([RpgRules.HORDE_SHARE]). */
+    val hordes = BooleanArray(RpgWorld.ALL.size)
+    var horde: Boolean get() = hordes[world]; set(v) { hordes[world] = v }
     /** Les combats de boss livrés au-delà de l'étage [RpgWorld.GATE], gagnés ou perdus : là, les deux boss du monde viennent chacun son tour. */
     val bossTurns = IntArray(RpgWorld.ALL.size)
     var bossTurn: Int get() = bossTurns[world]; set(v) { bossTurns[world] = v }
@@ -513,6 +518,16 @@ class RpgState {
      * choisit à la taverne (RpgArt.coatCount, RpgCoatPicker).
      */
     val petCoat = IntArray(RpgPet.ALL.size)
+    /**
+     * L'apparence de chaque compagnon du style « Nouveaux dessins » (rang dans RpgAlly ; 0 : son dessin d'origine) :
+     * on la choisit à la taverne (RpgArt.allyLookCount, RpgLookPicker). Seul le magicien en a d'autres pour l'instant.
+     */
+    val allyLook = IntArray(RpgAlly.ALL.size)
+    /**
+     * Si chaque compagnon joue son geste d'attaque dans la bande (rang dans RpgAlly) : un toucher sur lui le bascule.
+     * Seulement le dessin : ses coups portent toujours.
+     */
+    val allyActShown = BooleanArray(RpgAlly.ALL.size) { true }
     val bag = ArrayList<RpgItem>()
     /** Rareté jusqu'à laquelle le butin est démonté tout seul ; -1 : jamais. */
     var autoDismantle = -1

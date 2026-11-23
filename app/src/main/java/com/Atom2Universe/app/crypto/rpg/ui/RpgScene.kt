@@ -346,13 +346,17 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (x < SWITCH_W && y < SWITCH_H) { goldOnly = !goldOnly; return 0 }
         // Le coffre qui passe au bas de la bande : le toucher lance le combat contre le mimic.
         if (engine.chest >= 0f && y >= h - CHEST_TALL && x >= chestX() - CHEST_REACH && x <= chestX() + CHEST_REACH && engine.catchChest()) return 0
-        // La villageoise : la toucher allume ou range sa lanterne (le toucher compte aussi comme un coup de main).
-        if (art.lady && engine.state.allies[RpgArt.LADY] > 0) {
-            val a = rest(RpgArt.LADY); val lx = spotX[RpgArt.LADY]; val ly = spotY[RpgArt.LADY]
-            if (x >= lx - a.restW / 2f - REACH && x <= lx + a.restW / 2f + REACH && y >= ly - a.restH - REACH && y <= ly + REACH) {
+        // Un compagnon touché (celui du dessus s'ils se chevauchent ; le toucher compte aussi comme un coup de main) :
+        // la villageoise allume ou range sa lanterne, les autres jouent ou non leur geste d'attaque.
+        if (art.lady) for (i in engine.state.spotOrder.reversed()) {
+            if (i >= ALLIES || engine.state.allies[i] <= 0) continue
+            val a = rest(i); val lx = spotX[i]; val ly = spotY[i]
+            if (x < lx - a.restW / 2f - REACH || x > lx + a.restW / 2f + REACH || y < ly - a.restH - REACH || y > ly + REACH) continue
+            if (i == RpgArt.LADY) {
                 engine.state.lantern = !engine.state.lantern
                 art.lanternLit = engine.state.lantern
-            }
+            } else engine.state.allyActShown[i] = !engine.state.allyActShown[i]
+            break
         }
         // Le chat : le toucher le fait miauler (ou le réveille).
         val ci = ALLIES + RpgArt.CAT
@@ -399,6 +403,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         foeArriving = arriving
         // Les familiers, dans les robes choisies à la taverne.
         art.syncCoats(engine.state.petCoat)
+        // Les compagnons, dans les apparences choisies à la taverne.
+        art.syncAllyLooks(engine.state.allyLook)
         // Le chat vit sa vie, dans la robe choisie à la taverne, sans suivre la marche de l'équipe.
         if (hasPet(RpgArt.CAT) && art.lady) {
             cat.step(dt, arriving, !arriving && !engine.mimic && engine.foe.boss)
@@ -439,6 +445,32 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         best.anim = anim; best.x = x; best.y = y; best.t = 0f; best.span = span; best.foot = foot
     }
 
+    /**
+     * Le sort du magicien qui éclate sur le monstre en ([x], [y]), selon l'apparence choisie à la taverne ([look]) :
+     * dans ses robes, l'explosion de toujours à la couleur de la robe, semée d'étincelles ; les cultistes ont chacun
+     * leur malédiction (os qui s'entrechoquent, crânes qui s'évaporent, bulles de poison, nova d'ombre).
+     */
+    private fun spell(look: String, x: Float, y: Float, delay: Float) {
+        when (look) {
+            "cult1" -> vfx.bones(x, y, PxVfx.BONE, delay = delay)
+            "cult2" -> vfx.skulls(x, y, PxVfx.BLOOD, count = 3, delay = delay)
+            "cult3" -> {
+                vfx.splatter(x, y, PxRamps.JADE, .7f, delay = delay)
+                vfx.bubbles(x, y, PxRamps.JADE, PxVfx.CIRCLE, .9f, 7, delay = delay)
+                vfx.bubbles(x, y, PxRamps.ARCANE, PxVfx.CIRCLE, .8f, 4, delay = delay + .12f)
+            }
+            "cult4" -> {
+                vfx.nova(x, y, PxVfx.SHADOW, .8f, delay = delay)
+                vfx.spiral(x, y, PxVfx.SHADOW, .7f, arms = 2, turn = -1, delay = delay)
+            }
+            else -> {
+                val ramp = ROBES[look] ?: PxVfx.HOT
+                vfx.blast(x, y, ramp, delay = delay)
+                vfx.twinkle(x, y, ramp, .8f, delay = delay + .1f)
+            }
+        }
+    }
+
     private fun consume() {
         val e = engine.events
         if (e.count == 0) return
@@ -447,6 +479,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val foeTop = maxOf(ground + 1 - fl.lift - fl.restH, HUD + 24).toFloat()
         val foeMid = fightX() + fl.restW / 2f
         val foeHeart = ground + 1 - fl.lift - fl.restH / 2
+        // Où porte un coup : un point au hasard sur le corps du monstre (le milieu de sa silhouette au repos, sans ses
+        // bords), pour que les impacts, les tirs et les sorts se répartissent sur lui au lieu de tomber tous au centre.
+        val foeLeft = fightX().toFloat(); val foeFeet = (ground + 1 - fl.lift).toFloat()
+        fun hitX() = foeLeft + fl.restW * (HIT_EDGE + Random.nextFloat() * (1f - 2 * HIT_EDGE))
+        fun hitY() = foeFeet - fl.restH * (HIT_EDGE + Random.nextFloat() * (1f - 2 * HIT_EDGE))
         for (i in 0 until e.count) when (e.kind[i]) {
             RpgEvents.HERO_HIT -> {
                 val jitter = ((i * 7 + (time * 60).toInt()) % 9 - 4).toFloat()
@@ -466,7 +503,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 else if (flag != RpgEvents.TAP) burst(art.slashFx("fx_slash", engine.state, who), from + 51, ground - 20, .25f)
                 // L'impact, dessiné en code à la couleur de l'arme : une étoile d'or sur un coup critique, plus petit sur un toucher.
                 val ramp = engine.state.equippedIn(RpgSlot.WEAPON, who)?.let { PxVfx.tint(art.blade(it)) } ?: PxRamps.STEEL
-                val hx = foeMid + jitter - 4f; val hy = (foeHeart + (i * 5) % 7 - 3).toFloat()
+                val hx = hitX(); val hy = hitY()
                 when (flag) {
                     RpgEvents.CRIT -> vfx.crit(hx, hy, ramp)
                     RpgEvents.TAP -> vfx.impact(hx, hy, ramp, .7f)
@@ -499,11 +536,17 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 val feet = spotY[ally].toFloat()
                 // La balle ou le sort part du compagnon, où qu'il soit posé ; les autres frappent au contact.
                 // Style « Nouveaux dessins » : chacun envoie ce que dit son dessin (éclat de lumière, sort, flèche) ou frappe au contact.
-                if (art.lady) art.allyShot(ally)?.let { fly(it, x + 8f, feet - 23f, foeMid, foeHeart.toFloat(), .1f, 0f) }
-                else if (ally == RpgAlly.ARCHER.ordinal) fly(art.anim("fx_orb").frames[0], x + 8f, feet - 23f, foeMid, foeHeart.toFloat(), .1f, 0f)
-                else if (ally == RpgAlly.MAGE.ordinal) fly(art.anim("fx_fireball").frames[0], x, feet - 19f, foeMid, foeHeart.toFloat(), .22f, 0f)
-                // Le sort éclate en boule de feu quand il touche le monstre.
-                if (art.allySpell(ally)) vfx.blast(foeMid, foeHeart.toFloat(), delay = if (art.lady) .1f else .22f)
+                // Son geste caché d'un toucher ([RpgState.allyActShown]) : ni tir ni sort, seulement ses dégâts.
+                val shown = !art.lady || engine.state.allyActShown[ally]
+                val tx = hitX(); val ty = hitY()
+                // Les cultistes (apparences du magicien) ne lancent rien : leur malédiction naît sur le monstre.
+                val look = art.allyLookKey(ally)
+                val cult = look.startsWith("cult")
+                if (art.lady) { if (shown && !cult) art.allyShot(ally)?.let { fly(it, x + 8f, feet - 23f, tx, ty, .1f, 0f) } }
+                else if (ally == RpgAlly.ARCHER.ordinal) fly(art.anim("fx_orb").frames[0], x + 8f, feet - 23f, tx, ty, .1f, 0f)
+                else if (ally == RpgAlly.MAGE.ordinal) fly(art.anim("fx_fireball").frames[0], x, feet - 19f, tx, ty, .22f, 0f)
+                // Le sort éclate là où il touche le monstre, selon l'apparence du magicien.
+                if (shown && art.allySpell(ally)) spell(look, tx, ty, if (art.lady) .1f else .22f)
                 text(format.short(e.value[i]), foeMid + 6f + slot * 5, foeTop - 6f - slot * 6, if (ally == RpgAlly.MAGE.ordinal) PxPal.PINK else PxPal.LIME)
             }
             RpgEvents.ALLY_HEAL -> {
@@ -533,8 +576,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 RpgPower.BURN.ordinal -> {
                     text(format.short(e.value[i]), foeMid + 9f, foeTop - 8f, PxPal.FLAME)
                     // Le monstre brûle : une langue de feu monte de lui à chaque brûlure, chaque fois d'un autre endroit.
-                    val side = ((time * 7.3f) % 1f - .5f) * fl.restW * .5f
-                    vfx.wisp(foeMid + side, foeHeart + fl.restH * .2f, PxVfx.HOT, .55f, life = .35f, speed = 2.2f)
+                    vfx.wisp(hitX(), hitY(), PxVfx.HOT, .55f, life = .35f, speed = 2.2f)
                 }
                 RpgPower.DODGE.ordinal -> text("0", heroX.toFloat(), ground - 52f, PxPal.CYAN)
                 else -> text(format.short(e.value[i]), foeMid, foeTop - 22f, PxPal.VIOLET, 1, .9f)
@@ -596,6 +638,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
 
     private fun foeLook(): RpgArt.FoeLook = engine.state.let {
         if (engine.mimic) art.mimicLook else if (it.zombie && it.critter) art.critter(foeNow(), it.floor, it.wave)
+        else if (it.zombie && it.horde) art.horde(foeNow(), it.floor, it.wave)
         else if (it.zombie) art.zombie(foeNow(), it.floor, it.wave) else art.foe(it.world, foeNow(), it.floor, dress, pick = pick, turn = it.bossTurn)
     }
 
@@ -901,8 +944,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         else if (vault != null || zombie) {
             // Le caveau du mimic et le cimetière des zombies se montrent d'un coup. Le caveau ne défile pas : il est calé
             // sur le bord droit de la bande.
-            // La forêt mystérieuse des critters, sans fichiers de décors (bancs d'essai) : le cimetière.
-            val look = vault ?: (if (engine.state.critter) art.critterLook() else null) ?: RpgArt.GRAVEYARD
+            // La forêt mystérieuse des critters, le camp de la horde ; sans fichiers de décors (bancs d'essai) : le cimetière.
+            val look = vault ?: (if (engine.state.critter) art.critterLook() else if (engine.state.horde) art.hordeLook() else null) ?: RpgArt.GRAVEYARD
             val under = if (look.fine) backScreen() else null
             backed = under != null
             val shift = if (vault != null) (RpgSkins.VAULT_W - w).toFloat() else scroll
@@ -1044,8 +1087,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 val look = art.ally(i)
                 val since = engine.sinceAlly[i]
                 val anim: PxAnim; val sp: PxSprite
-                // Tenu au doigt, il ne joue pas son coup : il sauterait de côté sous le doigt.
-                if (phase == RpgEngine.Phase.FIGHT && since < ACT_TIME && i != held) {
+                // Tenu au doigt, il ne joue pas son coup : il sauterait de côté sous le doigt. Son geste caché d'un
+                // toucher ([RpgState.allyActShown]) : il reste au repos, ses coups portent quand même.
+                if (phase == RpgEngine.Phase.FIGHT && since < ACT_TIME && i != held && (!art.lady || st.allyActShown[i])) {
                     anim = look.act; sp = anim.once(since / ACT_TIME)
                     if (art.allyMelee(i)) x += 4
                 } else if (walking) { anim = look.run; sp = anim.at(time + i * .13f, 12f) }
@@ -1420,6 +1464,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         /** La durée de la chute d'un héros qui en a une, au début de la phase à terre. */
         private const val FALL_TIME = .6f
         private const val ACT_TIME = .4f
+        /** La part de la silhouette du monstre, de chaque bord, où aucun coup ne porte (le vide autour de son dessin). */
+        private const val HIT_EDGE = .18f
+        /** La couleur du sort du magicien selon sa robe (clé de son apparence) ; ce qui n'y est pas garde le feu. */
+        private val ROBES = mapOf("wizard" to PxVfx.SHADOW, "wizardblue" to PxRamps.ICE, "wizardbrown" to PxRamps.COPPER,
+            "wizardgreen" to PxRamps.JADE, "wizardpurple" to PxRamps.ARCANE, "wizardred" to PxVfx.HOT,
+            "wizardwhite" to PxRamps.STEEL, "wizardyellow" to PxVfx.GOLD)
         /** À partir de cette hauteur, un monstre vole : il ondule et n'a pas d'ombre au sol. */
         private const val FLY = 20
         /** La hauteur de la ligne des compteurs : les nombres qui sautent du monstre ne partent pas de plus haut. */

@@ -33,12 +33,14 @@ def reduce_colors(frames):
     return out, keep, len(count)
 
 
-def encode(name, frames, ax, ay):
-    """Le texte d'un dessin : en-tête, palette, lignes."""
+def encode(name, frames, ax, ay, rest=None):
+    """Le texte d'un dessin : en-tête, palette, lignes. [rest] : (largeur, hauteur) du personnage au repos ; par
+    défaut, toute l'image."""
     frames, colors, _ = reduce_colors(frames)
     letter = {c: ALPHABET[i] for i, c in enumerate(colors)}
     w, h = frames[0].size
-    lines = ["@%s %d %d %d %d %d %d %d 0" % (name, len(frames), w, h, ax, ay, w, h),
+    rw, rh = rest or (w, h)
+    lines = ["@%s %d %d %d %d %d %d %d 0" % (name, len(frames), w, h, ax, ay, rw, rh),
              "~" + " ".join("%02x%02x%02x" % c for c in colors)]
     for f in frames:
         data = list(f.getdata())

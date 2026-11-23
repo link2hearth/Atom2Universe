@@ -213,6 +213,24 @@ class PxVfx(capacity: Int = 12) {
         tx[at] = toX; ty[at] = toY
     }
 
+    /**
+     * Des os qui s'entrechoquent en ([x], [y]) : deux os filent l'un vers l'autre en tournoyant, se cognent dans un
+     * éclat, puis retombent en s'effritant en poussière.
+     */
+    fun bones(x: Float, y: Float, ramp: IntArray = BONE, size: Float = 1f, delay: Float = 0f) {
+        spawn(BONES, x, y, ramp, size, 0, delay, BONES_END)
+    }
+
+    /**
+     * Des crânes autour de ([x], [y]) : chacun surgit d'un « pouf », claque des dents en montant un peu, puis s'évapore
+     * par le bas en volutes. [count] : combien (cinq au plus). Leur os est le plus clair de [ramp], leur contour et leurs
+     * orbites ses tons sombres.
+     */
+    fun skulls(x: Float, y: Float, ramp: IntArray = BONE, size: Float = 1f, count: Int = 3, delay: Float = 0f) {
+        val at = spawn(SKULLS, x, y, ramp, size, 0, delay, SKULLS_END)
+        tx[at] = count.coerceIn(1, SKULL_MAX).toFloat()
+    }
+
     /** Déplace l'effet de numéro [id] (une tornade, une flaque, une volute) ; rien s'il est fini. */
     fun move(id: Int, x: Float, y: Float) {
         val at = id and 255
@@ -290,6 +308,7 @@ class PxVfx(capacity: Int = 12) {
                 FIREWORK -> drawFirework(s, i); CONFETTI -> drawConfetti(s, i)
                 WISP -> drawWisp(s, i); BUBBLES -> drawBubbles(s, i); SPIRAL -> drawSpiral(s, i)
                 RIPPLE -> drawRipple(s, i); WAVE -> drawWave(s, i)
+                BONES -> drawBones(s, i); SKULLS -> drawSkulls(s, i)
             }
         }
     }
@@ -1087,6 +1106,123 @@ class PxVfx(capacity: Int = 12) {
         for (k in 0 until 3) rippleAt(s, ex[i] + offX, ey[i] + offY, (t - k * RIPPLE_GAP) / RIPPLE_LIFE, ramp, sz * (1f - k * .18f))
     }
 
+    private fun drawBones(s: PxScreen, i: Int) {
+        val t = age[i]; val sd = seed[i]; val ramp = rampOf[i]!!; val sz = size[i]; val n = ramp.size
+        val cx = ex[i] + offX; val cy = ey[i] + offY
+        val len = 8f * sz
+        for (b in 0 until 2) {
+            val side = if (b == 0) -1f else 1f
+            val spin = side * (9f + 4f * rnd(sd, b + 600))
+            val x: Float; val y: Float; var crumble = 0f
+            if (t < BONES_CLASH) {
+                // Ils filent l'un vers l'autre en tournoyant, de part et d'autre du point.
+                val u = easeOut(t / BONES_CLASH)
+                x = cx + side * (16f * sz * (1f - u) + 2f * sz); y = cy - 3f * sz * (1f - u) * (1f - u)
+            } else {
+                // Ils rebondissent, retombent, et s'effritent.
+                val d = t - BONES_CLASH
+                x = cx + side * (2f * sz + 9f * sz * d); y = cy - 7f * sz * d + 70f * sz * d * d
+                crumble = ((d - .12f) / (BONES_END - BONES_CLASH - .3f)).coerceIn(0f, 1f)
+            }
+            val ang = spin * t + b * 1.3f
+            bone(s, x, y, len, ang, ramp, crumble, sd + b * 97)
+            // La poussière qui s'en échappe en tombant.
+            if (crumble > 0f) for (k in 0 until 6) {
+                val start = rnd(sd, 640 + b * 10 + k) * .5f
+                val v = crumble - start
+                if (v <= 0f || v >= .6f) continue
+                val dx = (rnd(sd, 660 + b * 10 + k) - .5f) * len * 1.4f
+                s.px((x + dx).roundToInt(), (y + v * 10f * sz).roundToInt(), ramp[if (v < .3f) n - 3 else n - 4])
+            }
+        }
+        // Le choc : un éclat blanc et des étincelles couleur d'os.
+        val c = t - BONES_CLASH
+        if (c >= 0f && c < .1f) s.disc(cx, cy, (3.5f - c * 20f) * sz, ramp[n - 1])
+        if (c >= 0f) sparks(s, cx, cy, c, sd, 7, 9f * sz, .35f, 0, 40f, ramp, 2)
+    }
+
+    /** Un os de longueur [len], penché de [ang] : une tige claire, deux nœuds à chaque bout ; [crumble] l'efface pixel par pixel. */
+    private fun bone(s: PxScreen, x: Float, y: Float, len: Float, ang: Float, ramp: IntArray, crumble: Float, sd: Int) {
+        val n = ramp.size
+        val ux = cos(ang); val uy = sin(ang)
+        val steps = max(3, len.roundToInt())
+        for (j in 0..steps) {
+            val u = j.toFloat() / steps - .5f
+            val px = x + ux * u * len; val py = y + uy * u * len
+            val end = j == 0 || j == steps
+            if (crumble > 0f && rnd(sd, j + 700) < crumble * 1.2f) continue
+            val ix = px.roundToInt(); val iy = py.roundToInt()
+            s.px(ix, iy + 1, ramp[1])
+            s.px(ix, iy, ramp[if (end) n - 1 else n - 2])
+            if (end) {
+                // Les deux nœuds, de part et d'autre de la tige.
+                val nx = (-uy * 1.2f).roundToInt(); val ny = (ux * 1.2f).roundToInt()
+                s.px(ix + nx, iy + ny, ramp[n - 1]); s.px(ix - nx, iy - ny, ramp[n - 1])
+                s.px(ix + nx, iy + ny + 1, ramp[1]); s.px(ix - nx, iy - ny + 1, ramp[1])
+            }
+        }
+    }
+
+    private fun drawSkulls(s: PxScreen, i: Int) {
+        val t = age[i]; val sd = seed[i]; val ramp = rampOf[i]!!; val sz = size[i]; val n = ramp.size
+        val cx = ex[i] + offX; val cy = ey[i] + offY
+        val count = tx[i].toInt()
+        val k2 = if (sz >= 1.6f) 2 else 1
+        for (k in 0 until count) {
+            val start = k * SKULL_GAP
+            val u = (t - start) / SKULL_LIFE
+            if (u < 0f || u >= 1f) continue
+            val bx = cx + (rnd(sd, k + 800) - .5f) * 20f * sz + sin(u * 9f + k) * 1.5f * sz
+            val by = cy + (rnd(sd, k + 810) - .5f) * 10f * sz - 9f * sz * u
+            // Le « pouf » d'où il surgit : un anneau en pointillés qui s'ouvre, et quelques miettes.
+            if (u < .22f) {
+                val q = u / .22f
+                s.ring(bx, by, (2f + 6f * q) * sz, ramp[n - 2], dotted = true)
+                if (q < .5f) s.disc(bx, by, (3f - 4f * q) * sz, ramp[n - 1])
+            }
+            if (u < .1f) continue
+            // Il s'évapore par le bas : chaque rangée disparaît à son tour, et monte en volutes.
+            val gone = ((u - .62f) / .38f).coerceIn(0f, 1f)
+            val chatter = ((t * 12f).toInt() + k) and 1
+            skull(s, bx.roundToInt(), by.roundToInt(), k2, ramp, chatter, gone, sd + k * 31)
+            if (gone > 0f) for (w in 0 until 4) {
+                val v = gone - w * .12f
+                if (v <= 0f) continue
+                val wx = bx + (rnd(sd, 840 + k * 8 + w) - .5f) * 6f * k2 + sin(v * 8f + w) * 1.5f
+                s.px(wx.roundToInt(), (by - v * 10f * sz).roundToInt(), ramp[if (v < .4f) n - 2 else n - 3])
+            }
+        }
+    }
+
+    /**
+     * Un crâne de [SKULL_W] sur [SKULL_H] pixels (fois [k]), centré en ([x], [y]) : contour sombre, os clair, orbites
+     * et nez creux ; [jaw] baisse la mâchoire d'un pixel ; [gone] l'efface par le bas.
+     */
+    private fun skull(s: PxScreen, x: Int, y: Int, k: Int, ramp: IntArray, jaw: Int, gone: Float, sd: Int) {
+        val n = ramp.size
+        val x0 = x - SKULL_W * k / 2; val y0 = y - SKULL_H * k / 2
+        val cut = SKULL_H - (gone * (SKULL_H + 1)).toInt()
+        for (pass in 0..1) for (r in 0 until SKULL_H) {
+            if (r >= cut) continue
+            val row = SKULL[r]
+            val dy = if (r >= SKULL_H - 2) jaw else 0
+            for (c in 0 until SKULL_W) {
+                val ch = row[c]
+                if (ch == '.') continue
+                // La rangée qui s'évapore en ce moment ne garde que la moitié de ses pixels.
+                if (r == cut - 1 && gone > 0f && rnd(sd, r * 8 + c) < .5f) continue
+                val px = x0 + c * k; val py = y0 + (r + dy) * k
+                if (pass == 0) {
+                    // Le contour, tout autour.
+                    for (oy in -1..1) for (ox in -1..1) if (ox != 0 || oy != 0) s.rect(px + ox * k, py + oy * k, k, k, ramp[0])
+                } else {
+                    val col = when (ch) { 'o' -> ramp[1]; 's' -> ramp[n - 3]; else -> ramp[n - 1] }
+                    s.rect(px, py, k, k, col)
+                }
+            }
+        }
+    }
+
     private fun drawWave(s: PxScreen, i: Int) {
         val t = age[i]; val ramp = rampOf[i]!!; val sz = size[i]; val n = ramp.size
         val ax = ex[i] + offX; val ay = ey[i] + offY; val zx = tx[i] + offX; val zy = ty[i] + offY
@@ -1266,6 +1402,19 @@ class PxVfx(capacity: Int = 12) {
         private const val SPIRAL = 19
         private const val RIPPLE = 20
         private const val WAVE = 21
+        private const val BONES = 22
+        private const val SKULLS = 23
+        private const val BONES_END = 1f
+        /** L'instant où les deux os se cognent. */
+        private const val BONES_CLASH = .22f
+        private const val SKULL_MAX = 5
+        private const val SKULL_GAP = .12f
+        private const val SKULL_LIFE = .95f
+        private const val SKULLS_END = SKULL_LIFE + SKULL_GAP * (SKULL_MAX - 1)
+        /** Le dessin d'un crâne : '#' l'os, 's' son ombre, 'o' un creux (orbites, nez, entre les dents), '.' rien. */
+        private val SKULL = arrayOf(".###.", "#####", "#o#o#", "##s##", ".s#s.", ".#o#.")
+        private const val SKULL_W = 5
+        private const val SKULL_H = 6
 
         /** Les formes des bulles ([bubbles], [bubbleField], [bubble]) ; [MIXED] : un peu de chacune, sauf le cœur. */
         const val CIRCLE = 0
@@ -1385,6 +1534,10 @@ class PxVfx(capacity: Int = 12) {
         val RAINBOW = ramp(0xe8553a, 0xf59a34, 0xffd75e, 0x7bd65a, 0x4aa8ff, 0xc066e8, 0xff9ee0)
         /** Le sang (ou ce qui en tient lieu) : du lie-de-vin au rose pâle. */
         val BLOOD = ramp(0x4a0f24, 0x8c1a3c, 0xc8325a, 0xf0709a, 0xffc4dc, 0xffffff)
+        /** L'os : du brun de la terre au blanc ivoire ([bones], [skulls]). */
+        val BONE = ramp(0x2a2018, 0x5a4a3a, 0x9a8a70, 0xcfc2a2, 0xefe6cc, 0xfffbef)
+        /** L'ombre : du noir au rouge sang, comme des yeux qui luisent dans le noir. */
+        val SHADOW = ramp(0x0a0608, 0x1e0c12, 0x4a0f1c, 0x8c1a2a, 0xe0303c, 0xff8a7a)
         /**
          * La fumée claire d'un feu de bois ([smoke], [wisp]) : des gris pâles, pour que la nuit, assombrie avec le décor,
          * elle reste près du ton du ciel au lieu de tourner au noir.
