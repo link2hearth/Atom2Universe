@@ -27,7 +27,7 @@ import com.Atom2Universe.app.games.pixel.PxSprite
  * pièces d'équipement du « basic asset pack » (`objets/equipement.txt`). Dans le pack rien n'est retourné ni repeint :
  * c'est ici que chaque rôle reçoit son sens (l'équipe regarde à droite, les monstres à gauche) et ses couleurs.
  */
-class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieSource: (() -> String)? = null,
+class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? = null,
              piecesSource: String? = null,
              /** Le texte de `decors/skins/<clé>.txt`, un décor à débloquer ; null : la bande ne montre que les décors de base. */
              private val skinSource: ((String) -> String?)? = null,
@@ -35,26 +35,25 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
              critterSource: (() -> String)? = null,
              /** La horde du camp de guerre ([HORDE_PACK]), lue au premier étage de la horde ; sans elle, cherchée dans [pack]. */
              hordeSource: (() -> String)? = null) {
-    private val retroColors = retro
     val sheet = PxSheet(source)
-    val pack = PxPack(packSource).also { if (retro) it.filter = PxColor::retro }
+    val pack = PxPack(packSource)
     /**
      * Le style « Nouveaux dessins » ([PIECES_PACK], pack GandalfHardcore) : les héros en pièces de personnage
      * empilées ([heroPieces]). Null : le style actuel, rien de ce pack n'est lu.
      */
-    val pieces: PxPack? = piecesSource?.let { PxPack(it).also { p -> if (retro) p.filter = PxColor::retro } }
+    val pieces: PxPack? = piecesSource?.let { PxPack(it) }
     /**
      * Les zombies (`personnages/zombies.txt`, toutes leurs animations) : une grosse planche, lue seulement au premier étage
      * de zombies ou à l'ouverture de leur page du bestiaire. Sans [zombieSource], ils sont cherchés dans [pack].
      */
     private val undeadPack: PxPack by lazy {
-        zombieSource?.let { read -> PxPack(read()).also { if (retro) it.filter = PxColor::retro } } ?: pack
+        zombieSource?.let { read -> PxPack(read()) } ?: pack
     }
     private val critterPack: PxPack by lazy {
-        critterSource?.let { read -> PxPack(read()).also { if (retro) it.filter = PxColor::retro } } ?: pack
+        critterSource?.let { read -> PxPack(read()) } ?: pack
     }
     private val hordePack: PxPack by lazy {
-        hordeSource?.let { read -> PxPack(read()).also { if (retro) it.filter = PxColor::retro } } ?: pack
+        hordeSource?.let { read -> PxPack(read()) } ?: pack
     }
     private val icons = Lru<String, PxSprite>(ICONS_KEPT)
     /** Les monstres du style actuel déjà décodés, par monde, place et palier : les derniers seulement. */
@@ -183,7 +182,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
     private fun skinPack(key: String): PxPack? {
         skinPacks[key]?.let { return it }
         val text = skinSource?.invoke(key) ?: return null
-        val made = PxPack(text).also { if (retroColors) it.filter = PxColor::retro }
+        val made = PxPack(text)
         skinPacks[key] = made
         while (skinPacks.size > 4) skinPacks.remove(skinPacks.keys.first())
         return made

@@ -6,7 +6,6 @@
     <string name="crypto_banner_toggle_rpg_label">Afficher le toggle Aventure</string>
     <string name="rpg_band_opacity">Opacité de la bande</string>
     <string name="rpg_band_height">Hauteur de la bande</string>
-    <string name="rpg_band_retro">Couleurs rétro</string>
     <string name="rpg_band_new_look">Nouveaux dessins</string>
     <string name="rpg_show_helmet">Afficher le casque</string>
     <string name="rpg_show_boots">Afficher les bottes</string>
@@ -247,6 +246,76 @@
         <item>Ville néon</item>
         <item>Bureaux</item>
         <item>Studio photo</item>
+        <item>Ville de nuit</item>
+        <item>Ville rose</item>
+        <item>Ville bleue</item>
+        <item>Ville rouge</item>
+        <item>Ville de jour</item>
+        <item>Ville violette</item>
+        <item>Ville sous les nuages</item>
+        <item>Ville turquoise</item>
+        <item>Grand chêne</item>
+        <item>Collines vertes</item>
+        <item>Pic enneigé</item>
+        <item>Bosquets</item>
+        <item>Grands nuages</item>
+        <item>Montagne de nuit</item>
+        <item>Rochers dressés</item>
+        <item>Falaises</item>
+        <item>Colline fleurie</item>
+        <item>Prairie sous le ciel</item>
+        <item>Orage lointain</item>
+        <item>Sapins bleus</item>
+        <item>Montagne verte</item>
+        <item>Allée de bouleaux</item>
+        <item>Plaine</item>
+        <item>Cumulus</item>
+        <item>Lac de montagne</item>
+        <item>Dunes roses</item>
+        <item>Forêt sous la lune</item>
+        <item>Cascades</item>
+        <item>Grotte bleue</item>
+        <item>Grotte grise</item>
+        <item>Grotte violette</item>
+        <item>Grotte rouge</item>
+        <item>Sommets d\'après-midi</item>
+        <item>Falaise sur la mer</item>
+        <item>Mont vert</item>
+        <item>Lune rousse</item>
+        <item>Canyon</item>
+        <item>Deux lunes</item>
+        <item>Aube rouge</item>
+        <item>Forêt profonde</item>
+        <item>Montagnes grises</item>
+        <item>Rue d\'Halloween</item>
+        <item>École abandonnée</item>
+        <item>Têtes de pierre</item>
+        <item>Bois vivant</item>
+        <item>Forêt d\'automne</item>
+        <item>Cimetière d\'automne</item>
+        <item>Au pied du château</item>
+        <item>Salle du trône</item>
+        <item>Cachot</item>
+        <item>Cuisines du château</item>
+        <item>Égouts</item>
+        <item>Bord de mer</item>
+        <item>Champ de maïs</item>
+        <item>Village des cerisiers</item>
+        <item>Bourg</item>
+        <item>Bourg de nuit</item>
+        <item>Bourg sous la neige</item>
+        <item>Rue de la ville</item>
+        <item>Ville morte</item>
+        <item>Ville cyber</item>
+        <item>Gare de la frontière</item>
+        <item>Oasis</item>
+        <item>Village gelé</item>
+        <item>Ville fantôme</item>
+        <item>Village de la forêt</item>
+        <item>Quartier des mages</item>
+        <item>Arbres géants</item>
+        <item>Forêt noire</item>
+        <item>Antre de la sorcière</item>
     </string-array>
     <string name="rpg_shop_title">Antre</string>
     <string name="rpg_shop_open">Ouvrir</string>

@@ -160,7 +160,7 @@ internal class RpgWorldPage(private val ui: RpgUi, private val engine: RpgEngine
             maxLines = 1
             setPadding(px(10f), 0, px(10f), px(6f))
         })
-        if (open && s.skins.isNotEmpty()) tile.addView(decor(world), LinearLayout.LayoutParams(fill, wrap))
+        if (open) tile.addView(decor(world), LinearLayout.LayoutParams(fill, wrap))
         return tile
     }
 
@@ -168,14 +168,14 @@ internal class RpgWorldPage(private val ui: RpgUi, private val engine: RpgEngine
 
     /**
      * Le décor que la bande montre dans ce monde : « Alterner » (le décor de base et les décors gagnés dont ce monde est
-     * le thème, à tour de rôle), « Classique » (celui de base), ou n'importe quel décor gagné, d'où qu'il vienne.
+     * le thème, à tour de rôle), « Classique » (celui de base), ou n'importe quel décor, gagné ou non (sa demande du 23/11).
      */
     private fun decor(world: Int): View {
         val s = engine.state
-        val won = RpgSkins.KEYS.indices.filter { RpgSkins.KEYS[it] in s.skins }
+        val all = RpgSkins.KEYS.indices.toList()
         val labels = listOf(activity.getString(R.string.rpg_skin_alternate), activity.getString(R.string.rpg_skin_classic)) +
-            won.map { skinNames.getOrElse(it) { RpgSkins.KEYS[it] } }
-        val values = listOf(RpgRules.SKIN_ALTERNATE, RpgRules.SKIN_CLASSIC) + won.map { RpgSkins.KEYS[it] }
+            all.map { skinNames.getOrElse(it) { RpgSkins.KEYS[it] } }
+        val values = listOf(RpgRules.SKIN_ALTERNATE, RpgRules.SKIN_CLASSIC) + all.map { RpgSkins.KEYS[it] }
         val row = ui.row().apply { setPadding(px(10f), 0, px(10f), px(8f)) }
         row.addView(ui.label(12f, palette.secondary).apply { text = activity.getString(R.string.rpg_skin_label); maxLines = 1; setPadding(0, 0, px(8f), 0) })
         row.addView(KitDropdown.create(activity, palette, labels, { values.indexOf(s.skinPick[world]).coerceAtLeast(0) }) {

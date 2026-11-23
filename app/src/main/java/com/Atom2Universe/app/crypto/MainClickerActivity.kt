@@ -3258,16 +3258,6 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
             applyRpgBandPlace()
         }
 
-        // La variante de couleurs : les mêmes dessins, ramenés aux 32 couleurs des autres jeux en pixel art.
-        popupView.findViewById<View>(R.id.popup_toggle2_container).visibility = View.VISIBLE
-        popupView.findViewById<TextView>(R.id.popup_toggle2_label).text = getString(R.string.rpg_band_retro)
-        val retroSwitch = popupView.findViewById<SwitchCompat>(R.id.popup_toggle2_switch)
-        retroSwitch.isChecked = MainClickerPreferences.isRpgRetro(this)
-        retroSwitch.setOnCheckedChangeListener { _, isChecked ->
-            MainClickerPreferences.setRpgRetro(this, isChecked)
-            rpgBandView.reloadArt()
-        }
-
         // Le style du jeu : les dessins actuels, ou les nouveaux (pour l'instant les deux héros, en pièces de personnage).
         popupView.findViewById<View>(R.id.popup_toggle3_container).visibility = View.VISIBLE
         popupView.findViewById<TextView>(R.id.popup_toggle3_label).text = getString(R.string.rpg_band_new_look)

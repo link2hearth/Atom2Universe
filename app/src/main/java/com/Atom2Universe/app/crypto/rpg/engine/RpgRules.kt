@@ -215,7 +215,7 @@ object RpgRules {
     fun skinShown(s: RpgState, world: Int): String? {
         val pick = s.skinPick[world]
         if (pick == SKIN_CLASSIC) return null
-        if (pick != SKIN_ALTERNATE) return if (pick in s.skins) pick else null
+        if (pick != SKIN_ALTERNATE) return if (pick in RpgSkins.KEYS) pick else null
         var pool = 0
         for (i in RpgSkins.KEYS.indices) if (RpgSkins.HOME[i] == world && RpgSkins.KEYS[i] in s.skins) pool++
         if (pool == 0) return null

@@ -6,7 +6,6 @@
     <string name="crypto_banner_toggle_rpg_label">Show Adventure toggle</string>
     <string name="rpg_band_opacity">Band opacity</string>
     <string name="rpg_band_height">Band height</string>
-    <string name="rpg_band_retro">Retro colors</string>
     <string name="rpg_band_new_look">New sprites</string>
     <string name="rpg_show_helmet">Show helmet</string>
     <string name="rpg_show_boots">Show boots</string>
@@ -249,6 +248,76 @@
         <item>Neon city</item>
         <item>Offices</item>
         <item>Photo studio</item>
+        <item>Night city</item>
+        <item>Pink city</item>
+        <item>Blue city</item>
+        <item>Red city</item>
+        <item>City by day</item>
+        <item>Violet city</item>
+        <item>City in the clouds</item>
+        <item>Teal city</item>
+        <item>Great oak</item>
+        <item>Green hills</item>
+        <item>Snowy peak</item>
+        <item>Groves</item>
+        <item>Big clouds</item>
+        <item>Mountain at night</item>
+        <item>Standing rocks</item>
+        <item>Sea cliffs</item>
+        <item>Flowery hill</item>
+        <item>Open sky meadow</item>
+        <item>Distant storm</item>
+        <item>Blue firs</item>
+        <item>Green mountain</item>
+        <item>Birch lane</item>
+        <item>Plain</item>
+        <item>Cumulus</item>
+        <item>Mountain lake</item>
+        <item>Pink dunes</item>
+        <item>Moonlit forest</item>
+        <item>Waterfalls</item>
+        <item>Blue cave</item>
+        <item>Grey cave</item>
+        <item>Violet cave</item>
+        <item>Red cave</item>
+        <item>Afternoon peaks</item>
+        <item>Cliff by the sea</item>
+        <item>Green mount</item>
+        <item>Harvest moon</item>
+        <item>Canyon</item>
+        <item>Twin moons</item>
+        <item>Red dawn</item>
+        <item>Deep forest</item>
+        <item>Grey mountains</item>
+        <item>Halloween street</item>
+        <item>Abandoned school</item>
+        <item>Stone heads</item>
+        <item>Living wood</item>
+        <item>Autumn forest</item>
+        <item>Autumn graveyard</item>
+        <item>Castle grounds</item>
+        <item>Throne room</item>
+        <item>Dungeon cell</item>
+        <item>Castle kitchen</item>
+        <item>Sewers</item>
+        <item>Seaside</item>
+        <item>Cornfield</item>
+        <item>Blossom village</item>
+        <item>Market town</item>
+        <item>Town at night</item>
+        <item>Snowy town</item>
+        <item>City street</item>
+        <item>Dead city</item>
+        <item>Cyber city</item>
+        <item>Frontier station</item>
+        <item>Oasis</item>
+        <item>Frozen village</item>
+        <item>Ghost town</item>
+        <item>Forest village</item>
+        <item>Wizard quarter</item>
+        <item>Giant trees</item>
+        <item>Black forest</item>
+        <item>Witch\'s den</item>
     </string-array>
     <string name="rpg_shop_title">Lair</string>
     <string name="rpg_shop_open">Open</string>

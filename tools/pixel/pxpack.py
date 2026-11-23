@@ -5,6 +5,9 @@ import re
 from PIL import Image, ImageDraw
 
 ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!#$%&()*+,-/:<=>?[]^_{|}"
+# Au-delà d'une couleur par lettre, la palette s'écrit « ~~ » et chaque pixel en deux lettres (PxPack.MAX_COLORS : un
+# pixel tient sur un octet dans le jeu).
+MAX_COLORS = 255
 # app/src/main/assets/pixel : la racine de la bibliothèque.
 LIBRARY = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "app", "src", "main", "assets", "pixel"))
 
@@ -14,16 +17,16 @@ def nat(s):
     return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", s)]
 
 
-def reduce_colors(frames):
-    """Pas plus de couleurs que de lettres : les plus rares rejoignent leur voisine la plus proche."""
+def reduce_colors(frames, limit=len(ALPHABET)):
+    """Pas plus de [limit] couleurs : les plus rares rejoignent leur voisine la plus proche."""
     count = {}
     for f in frames:
         for n, p in f.getcolors(f.width * f.height):
             if p[3] >= 128:
                 count[p[:3]] = count.get(p[:3], 0) + n
-    if len(count) <= len(ALPHABET):
+    if len(count) <= limit:
         return frames, list(count), 0
-    keep = sorted(count, key=lambda c: -count[c])[:len(ALPHABET)]
+    keep = sorted(count, key=lambda c: -count[c])[:limit]
     near = {c: min(keep, key=lambda q: 2 * (q[0] - c[0]) ** 2 + 4 * (q[1] - c[1]) ** 2 + 3 * (q[2] - c[2]) ** 2) for c in count}
     out = []
     for f in frames:
@@ -33,15 +36,18 @@ def reduce_colors(frames):
     return out, keep, len(count)
 
 
-def encode(name, frames, ax, ay, rest=None):
+def encode(name, frames, ax, ay, rest=None, limit=len(ALPHABET)):
     """Le texte d'un dessin : en-tête, palette, lignes. [rest] : (largeur, hauteur) du personnage au repos ; par
-    défaut, toute l'image."""
-    frames, colors, _ = reduce_colors(frames)
-    letter = {c: ALPHABET[i] for i, c in enumerate(colors)}
+    défaut, toute l'image. [limit] : le plus de couleurs gardées (jusqu'à MAX_COLORS : au-delà de len(ALPHABET), deux
+    lettres par pixel)."""
+    frames, colors, _ = reduce_colors(frames, min(limit, MAX_COLORS))
+    pairs = len(colors) > len(ALPHABET)
+    n = len(ALPHABET)
+    letter = {c: (ALPHABET[i // n] + ALPHABET[i % n] if pairs else ALPHABET[i]) for i, c in enumerate(colors)}
     w, h = frames[0].size
     rw, rh = rest or (w, h)
     lines = ["@%s %d %d %d %d %d %d %d 0" % (name, len(frames), w, h, ax, ay, rw, rh),
-             "~" + " ".join("%02x%02x%02x" % c for c in colors)]
+             ("~~" if pairs else "~") + " ".join("%02x%02x%02x" % c for c in colors)]
     for f in frames:
         data = list(f.getdata())
         for y in range(h):
@@ -103,8 +109,10 @@ def parse(text):
             continue
         head = lines[i].split()
         count, w, h = int(head[1]), int(head[2]), int(head[3])
-        colors = [tuple(int(c[k:k + 2], 16) for k in (0, 2, 4)) + (255,) for c in lines[i + 1][1:].split()]
-        table = {ALPHABET[k]: c for k, c in enumerate(colors)}
+        pairs = lines[i + 1].startswith("~~")
+        colors = [tuple(int(c[k:k + 2], 16) for k in (0, 2, 4)) + (255,) for c in lines[i + 1].lstrip("~").split()]
+        n = len(ALPHABET)
+        table = {(ALPHABET[k // n] + ALPHABET[k % n] if pairs else ALPHABET[k]): c for k, c in enumerate(colors)}
         i += 2
         frames = []
         for _ in range(count):
@@ -112,10 +120,17 @@ def parse(text):
             for y in range(h):
                 run = 0
                 row = []
-                for ch in lines[i + y].strip("\r"):
+                line = lines[i + y].strip("\r")
+                j = 0
+                while j < len(line):
+                    ch = line[j]
+                    j += 1
                     if ch.isdigit():
                         run = run * 10 + int(ch)
                         continue
+                    if pairs and ch != ".":
+                        ch += line[j]
+                        j += 1
                     row += [table.get(ch, (0, 0, 0, 0))] * (run or 1)
                     run = 0
                 data += (row + [(0, 0, 0, 0)] * w)[:w]

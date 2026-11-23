@@ -109,6 +109,7 @@ object PxColor {
  *
  *     @nom images largeur hauteur piedX piedY largeurRepos hauteurRepos base
  *     ~rrggbb rrggbb …      une couleur par lettre de [ALPHABET]
+ *                           (« ~~ » : plus de couleurs que de lettres, jusqu'à [MAX_COLORS] ; un pixel = deux lettres)
  *     lignes                « hauteur » lignes par image ; `12a` : douze pixels `a` ; le point est le vide
  *
  * Rien n'est décodé avant d'être demandé : la planche peut être grosse sans rien coûter au démarrage.
@@ -237,15 +238,16 @@ class PxPack(private val source: ByteArray) {
         val head = text(at, end).split(' ')
         val count = head[1].toInt(); val w = head[2].toInt(); val h = head[3].toInt()
         // La palette : une ligne qui commence par « ~ », une couleur par lettre de l'alphabet (numéros 1, 2, 3…).
+        // « ~~ » : plus de couleurs que de lettres (MAX_COLORS au plus) ; chaque pixel s'écrit alors en deux lettres.
         var pos = end + 1
         end = lineEnd(pos)
-        val hexes = text(pos + 1, end).split(' ').filter { it.isNotEmpty() }
+        val pairs = pos + 1 < end && source[pos + 1] == TILDE
+        val hexes = text(pos + (if (pairs) 2 else 1), end).split(' ').filter { it.isNotEmpty() }
         val colors = IntArray(hexes.size + 1)
+        // Le rang de chaque lettre dans l'alphabet, plus un (0 : pas une lettre).
         val code = ByteArray(128)
-        for ((k, hex) in hexes.withIndex()) {
-            colors[k + 1] = hex.toInt(16) or (0xFF shl 24)
-            code[ALPHABET[k].code] = (k + 1).toByte()
-        }
+        for (k in ALPHABET.indices) code[ALPHABET[k].code] = (k + 1).toByte()
+        for ((k, hex) in hexes.withIndex()) colors[k + 1] = hex.toInt(16) or (0xFF shl 24)
         pos = end + 1
         // Les lignes, lues à même le texte : un nombre annonce une suite de pixels identiques.
         val frames = Array(count) {
@@ -259,7 +261,10 @@ class PxPack(private val source: ByteArray) {
                     if (ch in 48..57) { run = run * 10 + (ch - 48); continue }
                     val n = if (run == 0) 1 else run
                     run = 0
-                    if (ch != 46) java.util.Arrays.fill(px, o, o + n, code[ch and 127])
+                    if (ch != 46) {
+                        val c = if (pairs) (code[ch and 127] - 1) * ALPHABET.length + code[source[pos++].toInt() and 127] else code[ch and 127].toInt()
+                        java.util.Arrays.fill(px, o, o + n, c.toByte())
+                    }
                     o += n
                 }
             }
@@ -283,6 +288,9 @@ class PxPack(private val source: ByteArray) {
 
     companion object {
         const val ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ!#\$%&()*+,-/:<=>?[]^_{|}"
+        /** Le plus de couleurs d'un dessin : un pixel tient sur un octet (0 est le vide). */
+        const val MAX_COLORS = 255
+        private const val TILDE = '~'.code.toByte()
         private const val AT = '@'.code.toByte()
         private const val SPACE = ' '.code.toByte()
         private const val NL = '\n'.code.toByte()

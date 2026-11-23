@@ -922,7 +922,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         on.light = castNow
         on.lightAfter = castAfter; on.lightFrom = castFrom * k; on.lightSpan = castSpan * k
         val dark = castNow != 0 || castSpan > 0 && castAfter != 0
-        on.lightMap = if (dark) retroLit else null
+        on.lightMap = null
         on.clearLamps()
         if (dark) for (n in 0 until litCount) {
             val i = n * 5
@@ -933,16 +933,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** Rend à la couche [on] ses couleurs telles quelles : plus de pénombre ni de lumières. */
     private fun douse(on: PxScreen) {
         on.light = 0; on.lightSpan = 0; on.lightMap = null; on.clearLamps()
-    }
-
-    /** Dans la variante 32 couleurs, les personnages éclairés y sont ramenés aussi (une couleur déjà vue est retenue). */
-    private val retroSeen = IntArray(8192)
-    private val retroKept = IntArray(8192)
-    private val retroLit: ((Int) -> Int)? = art.pack.filter?.let { f ->
-        { c: Int ->
-            val at = (c * -0x61c88647) ushr 19
-            if (retroSeen[at] == c) retroKept[at] else f(c).also { retroSeen[at] = c; retroKept[at] = it }
-        }
     }
 
     private fun draw() {
@@ -1761,12 +1751,8 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
     /** La lumière du moment, relue dans [DAY] : le haut du ciel, le sol, les étoiles. */
     private val sun = FloatArray(DAY_ROW - 1)
     private val starAt = IntArray(STARS)
-    /** Les couleurs déjà ramenées aux 32 de la variante « vieille console » : l'éclairage en invente de nouvelles. */
-    private val seen = IntArray(8192)
-    private val kept = IntArray(8192)
     /** L'éclairage de l'image : l'heure ou l'orage pour l'ambiance, les feux et les bougies du décor pour sources. */
     private val light = PxLight()
-    private val toRetro: (Int) -> Int = { c -> art.pack.filter?.let { retro(c, it) } ?: c }
 
     /**
      * Où en est un plan du décor montré ([RpgArt.Plane]) : ses groupes posés, de gauche à droite, avec leur début (en
@@ -2076,7 +2062,6 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         for (i in sun.indices) sun[i] = (DAY[row + 1 + i] + (DAY[row + DAY_ROW + 1 + i] - DAY[row + 1 + i]) * k).coerceIn(0f, 1f)
         if (sun[0] > .995f && sun[1] > .995f && sun[2] > .995f && sun[3] > .995f && sun[4] > .995f && sun[5] > .995f) return
         val buf = s.buf
-        val filter = art.pack.filter
         // Les étoiles : repérées avant d'éclairer (le ciel nu a encore sa couleur), posées après.
         var stars = 0
         val count = (sun[6] * STARS).toInt()
@@ -2089,7 +2074,7 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
             if (y < h && buf[y * w + x] == sky) starAt[stars++] = (y * w + x) * 2 + (if (n % 3 == 0) 1 else 0)
         }
         shine(s, w, h, ground)
-        for (n in 0 until stars) buf[starAt[n] shr 1] = if (starAt[n] and 1 == 1) PxPal.WHITE else if (filter == null) STAR_PALE else retro(STAR_PALE, filter)
+        for (n in 0 until stars) buf[starAt[n] shr 1] = if (starAt[n] and 1 == 1) PxPal.WHITE else STAR_PALE
     }
 
     /**
@@ -2098,33 +2083,17 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
      * sans les lanternes. Les personnages en prennent leur part ensuite ([people]).
      */
     private fun shine(s: PxScreen, w: Int, h: Int, ground: Int) {
-        val map = if (art.pack.filter == null) null else toRetro
-        // Dans la variante 32 couleurs, le décor éclairé est ramené à la palette en tramant : le ciel du soir, assombri
-        // ligne à ligne, fond d'un ton à l'autre au lieu de faire une marche, et le lointain garde ses ombres.
-        val dither = if (map == null) null else retroDither ?: PxDither(PxColor.retroPalette).also { retroDither = it }
         val nr = night[0]; val ng = night[1]; val nb = night[2]
         // Les feux, les bougies et les lanternes rendent leur clarté aux pixels autour d'eux, chacun dans sa profondeur :
         // voir [PxLight].
         light.ambient(sun[0] * nr, sun[1] * ng, sun[2] * nb, sun[3] * nr, sun[4] * ng, sun[5] * nb, ground * 6 / 10)
-        light.apply(s, w, h, map, if (marking) depth else null, emissive = glowing, dither = dither)
+        light.apply(s, w, h, null, if (marking) depth else null, emissive = glowing)
         // Le lointain de la couche fine : tout y est au plan 255, et ses pixels comptent double.
         under?.let {
             far.ambient(sun[0] * nr, sun[1] * ng, sun[2] * nb, sun[3] * nr, sun[4] * ng, sun[5] * nb, it.h * ground / h * 6 / 10)
-            far.apply(it, it.w, it.h, map, null, 255, 2, glowing, dither)
+            far.apply(it, it.w, it.h, null, null, 255, 2, glowing)
         }
         shone = true
-    }
-
-    /** Le tramage vers les 32 couleurs, fait à la première image éclairée de la variante « vieille console ». */
-    private var retroDither: PxDither? = null
-
-    /** [color] ramenée aux 32 couleurs par [filter], retenue : le calcul ne se refait que pour une couleur nouvelle. */
-    private fun retro(color: Int, filter: (Int) -> Int): Int {
-        val at = (color * -0x61c88647) ushr 19
-        if (seen[at] == color) return kept[at]
-        val out = filter(color)
-        seen[at] = color; kept[at] = out
-        return out
     }
 
     /** Les bandes, les éléments posés entre elles, le chemin et la météo, en plein jour. */
@@ -2275,7 +2244,7 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
 
     /** Les feux follets posés par [placeSouls], par-dessus la lumière : ils gardent leur clarté dans la nuit. */
     private fun drawSouls(s: PxScreen, time: Float) {
-        val ramp = soulTones ?: (art.pack.filter?.let { f -> IntArray(PxRamps.TEAL.size) { retro(PxRamps.TEAL[it], f) } } ?: PxRamps.TEAL)
+        val ramp = soulTones ?: PxRamps.TEAL
             .also { soulTones = it }
         for (n in 0 until soulCount) {
             val i = n * 3

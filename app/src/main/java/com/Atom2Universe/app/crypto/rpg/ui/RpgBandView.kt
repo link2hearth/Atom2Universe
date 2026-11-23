@@ -57,7 +57,7 @@ object RpgGame {
         fun read(names: List<String>) = names.joinToString("\n\n") { name ->
             context.assets.open("${PxLibrary.ROOT}/$name.txt").bufferedReader().use { it.readText() } }
         val app = context.applicationContext
-        RpgArt(read(RpgArt.SHEETS), read(RpgArt.PACKS), MainClickerPreferences.isRpgRetro(context), {
+        RpgArt(read(RpgArt.SHEETS), read(RpgArt.PACKS), {
             app.assets.open("${PxLibrary.ROOT}/${RpgArt.ZOMBIE_PACK}.txt").bufferedReader().use { it.readText() }
         }, if (MainClickerPreferences.isRpgNewLook(context)) read(RpgArt.NEW_PACKS) else null, { key ->
             // Un décor à débloquer : son fichier n'est lu que quand la bande le montre.

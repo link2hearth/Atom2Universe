@@ -38,6 +38,77 @@ internal object RpgSkinTables {
         "bureaux" -> bureaux()
         "studio" -> studio()
         "foret_critters" -> foretCritters()
+        "camp_horde" -> campHorde()
+        "ville_nuit" -> villeNuit()
+        "ville_rose" -> villeRose()
+        "ville_bleue" -> villeBleue()
+        "ville_rouge" -> villeRouge()
+        "ville_jour" -> villeJour()
+        "ville_violette" -> villeViolette()
+        "ville_nuages" -> villeNuages()
+        "ville_turquoise" -> villeTurquoise()
+        "grand_chene" -> grandChene()
+        "collines" -> collines()
+        "pic_enneige" -> picEnneige()
+        "bosquets" -> bosquets()
+        "grands_nuages" -> grandsNuages()
+        "montagne_nuit" -> montagneNuit()
+        "rochers_dresses" -> rochersDresses()
+        "falaises" -> falaises()
+        "colline_fleurie" -> collineFleurie()
+        "prairie_ciel" -> prairieCiel()
+        "orage_lointain" -> orageLointain()
+        "sapins_bleus" -> sapinsBleus()
+        "montagne_verte" -> montagneVerte()
+        "allee_bouleaux" -> alleeBouleaux()
+        "plaine" -> plaine()
+        "cumulus" -> cumulus()
+        "lac_montagne" -> lacMontagne()
+        "dunes_roses" -> dunesRoses()
+        "foret_lune" -> foretLune()
+        "cascades" -> cascades()
+        "grotte_bleue" -> grotteBleue()
+        "grotte_grise" -> grotteGrise()
+        "grotte_violette" -> grotteViolette()
+        "grotte_rouge" -> grotteRouge()
+        "apres_midi" -> apresMidi()
+        "falaise_mer" -> falaiseMer()
+        "mont_vert" -> montVert()
+        "lune_rousse" -> luneRousse()
+        "canyon" -> canyon()
+        "deux_lunes" -> deuxLunes()
+        "aube_rouge" -> aubeRouge()
+        "foret_profonde" -> foretProfonde()
+        "montagnes_grises" -> montagnesGrises()
+        "rue_halloween" -> rueHalloween()
+        "ecole_abandonnee" -> ecoleAbandonnee()
+        "tetes_de_pierre" -> tetesDePierre()
+        "bois_vivant" -> boisVivant()
+        "foret_automne" -> foretAutomne()
+        "cimetiere_automne" -> cimetiereAutomne()
+        "pied_du_chateau" -> piedDuChateau()
+        "salle_du_trone" -> salleDuTrone()
+        "cachot" -> cachot()
+        "cuisines" -> cuisines()
+        "egouts" -> egouts()
+        "bord_de_mer" -> bordDeMer()
+        "champ_de_mais" -> champDeMais()
+        "village_japonais" -> villageJaponais()
+        "bourg_jour" -> bourgJour()
+        "bourg_nuit" -> bourgNuit()
+        "bourg_neige" -> bourgNeige()
+        "rue_de_la_ville" -> rueDeLaVille()
+        "ville_morte" -> villeMorte()
+        "ville_cyber" -> villeCyber()
+        "gare_frontiere" -> gareFrontiere()
+        "oasis" -> oasis()
+        "village_gele" -> villageGele()
+        "ville_fantome" -> villeFantome()
+        "village_foret" -> villageForet()
+        "quartier_des_mages" -> quartierDesMages()
+        "arbres_geants" -> arbresGeants()
+        "foret_noire" -> foretNoire()
+        "antre_sorciere" -> antreSorciere()
         "caveau" -> caveau()
         else -> null
     }
@@ -55,7 +126,48 @@ internal object RpgSkinTables {
         "sk_foret_critters_24" to RpgArt.Companion.Glow(17, 18, 30, 0x6EE6FF),
         "sk_foret_critters_26" to RpgArt.Companion.Glow(25, 17, 30, 0xB48CFF),
         "sk_foret_critters_30" to RpgArt.Companion.Glow(13, 9, 30, 0xB48CFF),
-        "sk_foret_critters_33" to RpgArt.Companion.Glow(11, 9, 30, 0x6EE6FF))
+        "sk_foret_critters_33" to RpgArt.Companion.Glow(11, 9, 30, 0x6EE6FF),
+        "sk_camp_horde_7" to RpgArt.Companion.Glow(21, 45, 30, 0xFFC878),
+        "sk_camp_horde_14" to RpgArt.Companion.Glow(15, 20, 40, 0xFFC878),
+        "sk_rue_halloween_5" to RpgArt.Companion.Glow(10, 10, 34, 0xFFF2E0),
+        "sk_rue_halloween_6" to RpgArt.Companion.Glow(14, 14, 16, 0xFFDCA0),
+        "sk_rue_halloween_7" to RpgArt.Companion.Glow(13, 14, 16, 0xFFDCA0),
+        "sk_rue_halloween_8" to RpgArt.Companion.Glow(14, 13, 16, 0xFFDCA0),
+        "sk_rue_halloween_9" to RpgArt.Companion.Glow(14, 13, 16, 0xFFDCA0),
+        "sk_rue_halloween_10" to RpgArt.Companion.Glow(12, 4, 20, 0xFFDCA0),
+        "sk_rue_halloween_11" to RpgArt.Companion.Glow(7, 13, 22, 0xFFDCA0),
+        "sk_ecole_abandonnee_7" to RpgArt.Companion.Glow(21, 30, 30, 0xFFC878),
+        "sk_cimetiere_automne_14" to RpgArt.Companion.Glow(12, 4, 20, 0xFFDCA0),
+        "sk_pied_du_chateau_5" to RpgArt.Companion.Glow(14, 8, 30, 0xFFF2E0),
+        "sk_pied_du_chateau_7" to RpgArt.Companion.Glow(12, 6, 26, 0xFFC878),
+        "sk_pied_du_chateau_10" to RpgArt.Companion.Glow(3, 3, 18, 0xFFDCA0),
+        "sk_salle_du_trone_1" to RpgArt.Companion.Glow(7, 3, 22, 0xFFDCA0),
+        "sk_salle_du_trone_5" to RpgArt.Companion.Glow(7, 3, 22, 0xFFDCA0),
+        "sk_salle_du_trone_7" to RpgArt.Companion.Glow(24, 30, 34, 0xFFC878),
+        "sk_cachot_1" to RpgArt.Companion.Glow(6, 3, 26, 0xFFDCA0),
+        "sk_cachot_6" to RpgArt.Companion.Glow(6, 3, 26, 0xFFDCA0),
+        "sk_cuisines_4" to RpgArt.Companion.Glow(32, 90, 34, 0xFFC878),
+        "sk_bourg_jour_5" to RpgArt.Companion.Glow(16, 8, 0, 0xFFF2E0),
+        "sk_bourg_jour_8" to RpgArt.Companion.Glow(16, 8, 0, 0xFFF2E0),
+        "sk_bourg_jour_11" to RpgArt.Companion.Glow(16, 8, 0, 0xFFF2E0),
+        "sk_bourg_nuit_4" to RpgArt.Companion.Glow(16, 8, 34, 0xFFF2E0),
+        "sk_bourg_nuit_7" to RpgArt.Companion.Glow(16, 8, 34, 0xFFF2E0),
+        "sk_bourg_nuit_10" to RpgArt.Companion.Glow(16, 8, 34, 0xFFF2E0),
+        "sk_bourg_neige_4" to RpgArt.Companion.Glow(16, 8, 30, 0xFFF2E0),
+        "sk_bourg_neige_7" to RpgArt.Companion.Glow(16, 8, 30, 0xFFF2E0),
+        "sk_bourg_neige_10" to RpgArt.Companion.Glow(16, 8, 30, 0xFFF2E0),
+        "sk_rue_de_la_ville_5" to RpgArt.Companion.Glow(17, 6, 30, 0xFFF2E0),
+        "sk_rue_de_la_ville_9" to RpgArt.Companion.Glow(17, 6, 30, 0xFFF2E0),
+        "sk_ville_morte_9" to RpgArt.Companion.Glow(21, 30, 30, 0xFFC878),
+        "sk_ville_cyber_4" to RpgArt.Companion.Glow(17, 6, 30, 0xFFF2E0),
+        "sk_ville_cyber_7" to RpgArt.Companion.Glow(17, 6, 30, 0xFFF2E0),
+        "sk_ville_fantome_6" to RpgArt.Companion.Glow(16, 16, 16, 0xFFDCA0),
+        "sk_ville_fantome_8" to RpgArt.Companion.Glow(7, 3, 16, 0xFFDCA0),
+        "sk_ville_fantome_11" to RpgArt.Companion.Glow(16, 16, 16, 0xFFDCA0),
+        "sk_antre_sorciere_1" to RpgArt.Companion.Glow(31, 60, 34, 0xFFC878),
+        "sk_antre_sorciere_4" to RpgArt.Companion.Glow(12, 4, 18, 0xFFDCA0),
+        "sk_antre_sorciere_8" to RpgArt.Companion.Glow(12, 10, 26, 0xFFC878),
+        "sk_antre_sorciere_11" to RpgArt.Companion.Glow(12, 4, 18, 0xFFDCA0))
 
     private fun prairieEte() = RpgArt.WorldLook(emptyArray(),
         arrayOf(RpgArt.Layer("sk_prairie_ete_0", 0.02f, 0f, true),
@@ -1589,6 +1701,1363 @@ internal object RpgSkinTables {
                 RpgArt.Group(43, intArrayOf(27), intArrayOf(0)),
                 RpgArt.Group(23, intArrayOf(28), intArrayOf(0)),
                 RpgArt.Group(43, intArrayOf(29), intArrayOf(0))))))
+
+    private fun campHorde() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_camp_horde_0", 0f, 0f, true, rest = 1),
+            RpgArt.Layer("sk_camp_horde_1", 0.02f, 0f, true),
+            RpgArt.Layer("sk_camp_horde_2", 0.05f, 0f, true, flip = true),
+            RpgArt.Layer("sk_camp_horde_3", 0.09f, 0f, true, flip = true),
+            RpgArt.Layer("sk_camp_horde_4", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_camp_horde_13", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_camp_horde_5"), 1300, intArrayOf(), 1f, 5, 24, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_camp_horde_6"), 1300, intArrayOf(), 1f, 5, 18, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_camp_horde_7"), 1300, intArrayOf(), 1f, 5, 23, fps = 9f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_camp_horde_8"), 1300, intArrayOf(), 1f, 5, 14, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_camp_horde_9"), 1300, intArrayOf(), 1f, 5, 17, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_camp_horde_10"), 1300, intArrayOf(), 1f, 5, 23, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_camp_horde_11"), 1300, intArrayOf(), 1f, 5, 32, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_camp_horde_12"), 1300, intArrayOf(), 1f, 5, 24, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_camp_horde_14"), 1300, intArrayOf(), 1f, 6, 34, fps = 8f, lift = 14, fine = false)),
+        weather = RpgArt.NONE, skin = "camp_horde", sky = 0xFF634281.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(22, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(16, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(21, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(12, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(15, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(21, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(32, intArrayOf(8), intArrayOf(0)),
+                RpgArt.Group(30, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(22, intArrayOf(7), intArrayOf(0))))))
+
+    private fun villeNuit() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_ville_nuit_0", 0f, 0f, true),
+            RpgArt.Layer("sk_ville_nuit_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_nuit_2", 0.065f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_nuit_3", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_nuit_4", 0.155f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_nuit_5", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_nuit_6", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "ville_nuit", sky = 0xFF1F52B7.toInt(),
+        planes = arrayOf())
+
+    private fun villeRose() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_ville_rose_0", 0f, 0f, true),
+            RpgArt.Layer("sk_ville_rose_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_rose_2", 0.056f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_rose_3", 0.092f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_rose_4", 0.128f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_rose_5", 0.164f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_rose_6", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_rose_7", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "ville_rose", sky = 0xFFCD90B9.toInt(),
+        planes = arrayOf())
+
+    private fun villeBleue() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_ville_bleue_0", 0f, 0f, true),
+            RpgArt.Layer("sk_ville_bleue_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_bleue_2", 0.065f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_bleue_3", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_bleue_4", 0.155f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_bleue_5", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_bleue_6", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "ville_bleue", sky = 0xFFA0DAE8.toInt(),
+        planes = arrayOf())
+
+    private fun villeRouge() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_ville_rouge_0", 0f, 0f, true),
+            RpgArt.Layer("sk_ville_rouge_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_rouge_2", 0.056f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_rouge_3", 0.092f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_rouge_4", 0.128f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_rouge_5", 0.164f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_rouge_6", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_rouge_7", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "ville_rouge", sky = 0xFFF8BDA9.toInt(),
+        planes = arrayOf())
+
+    private fun villeJour() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_ville_jour_0", 0f, 0f, true),
+            RpgArt.Layer("sk_ville_jour_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_jour_2", 0.065f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_jour_3", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_jour_4", 0.155f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_jour_5", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_jour_6", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "ville_jour", sky = 0xFF136EB2.toInt(),
+        planes = arrayOf())
+
+    private fun villeViolette() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_ville_violette_0", 0f, 0f, true),
+            RpgArt.Layer("sk_ville_violette_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_violette_2", 0.056f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_violette_3", 0.092f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_violette_4", 0.128f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_violette_5", 0.164f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_violette_6", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_violette_7", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "ville_violette", sky = 0xFFFFB9FF.toInt(),
+        planes = arrayOf())
+
+    private fun villeNuages() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_ville_nuages_0", 0f, 0f, true),
+            RpgArt.Layer("sk_ville_nuages_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_nuages_2", 0.065f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_nuages_3", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_nuages_4", 0.155f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_nuages_5", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_nuages_6", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "ville_nuages", sky = 0xFFFFFFFF.toInt(),
+        planes = arrayOf())
+
+    private fun villeTurquoise() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_ville_turquoise_0", 0f, 0f, true),
+            RpgArt.Layer("sk_ville_turquoise_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_turquoise_2", 0.065f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_turquoise_3", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_turquoise_4", 0.155f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_turquoise_5", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_turquoise_6", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "ville_turquoise", sky = 0xFF4888B7.toInt(),
+        planes = arrayOf())
+
+    private fun grandChene() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_grand_chene_0", 0f, 0f, true),
+            RpgArt.Layer("sk_grand_chene_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_grand_chene_2", 0.065f, 0f, true, flip = true),
+            RpgArt.Layer("sk_grand_chene_3", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_grand_chene_4", 0.155f, 0f, true, flip = true),
+            RpgArt.Layer("sk_grand_chene_5", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_grand_chene_6", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "grand_chene", sky = 0xFF08A6D5.toInt(),
+        planes = arrayOf())
+
+    private fun collines() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_collines_0", 0f, 0f, true),
+            RpgArt.Layer("sk_collines_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_collines_2", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_collines_3", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_collines_4", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "collines", sky = 0xFF65BAE3.toInt(),
+        planes = arrayOf())
+
+    private fun picEnneige() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_pic_enneige_0", 0f, 0f, true),
+            RpgArt.Layer("sk_pic_enneige_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_pic_enneige_2", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_pic_enneige_3", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_pic_enneige_4", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "pic_enneige", sky = 0xFF76B9E3.toInt(),
+        planes = arrayOf())
+
+    private fun bosquets() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_bosquets_0", 0f, 0f, true),
+            RpgArt.Layer("sk_bosquets_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_bosquets_2", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_bosquets_3", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_bosquets_4", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "bosquets", sky = 0xFF90B7C6.toInt(),
+        planes = arrayOf())
+
+    private fun grandsNuages() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_grands_nuages_0", 0f, 0f, true),
+            RpgArt.Layer("sk_grands_nuages_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_grands_nuages_2", 0.08f, 0f, true, flip = true),
+            RpgArt.Layer("sk_grands_nuages_3", 0.14f, 0f, true, flip = true),
+            RpgArt.Layer("sk_grands_nuages_4", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_grands_nuages_5", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "grands_nuages", sky = 0xFF026493.toInt(),
+        planes = arrayOf())
+
+    private fun montagneNuit() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_montagne_nuit_0", 0f, 0f, true),
+            RpgArt.Layer("sk_montagne_nuit_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_montagne_nuit_2", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_montagne_nuit_3", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "montagne_nuit", sky = 0xFF00354E.toInt(),
+        planes = arrayOf())
+
+    private fun rochersDresses() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_rochers_dresses_0", 0f, 0f, true),
+            RpgArt.Layer("sk_rochers_dresses_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_rochers_dresses_2", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "rochers_dresses", sky = 0xFF71BAE7.toInt(),
+        planes = arrayOf())
+
+    private fun falaises() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_falaises_0", 0f, 0f, true),
+            RpgArt.Layer("sk_falaises_1", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "falaises", sky = 0xFFD8EFF5.toInt(),
+        planes = arrayOf())
+
+    private fun collineFleurie() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_colline_fleurie_0", 0f, 0f, true),
+            RpgArt.Layer("sk_colline_fleurie_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_colline_fleurie_2", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_colline_fleurie_3", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_colline_fleurie_4", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "colline_fleurie", sky = 0xFFC1C4C9.toInt(),
+        planes = arrayOf())
+
+    private fun prairieCiel() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_prairie_ciel_0", 0f, 0f, true),
+            RpgArt.Layer("sk_prairie_ciel_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_prairie_ciel_2", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_prairie_ciel_3", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_prairie_ciel_4", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "prairie_ciel", sky = 0xFF3E97B3.toInt(),
+        planes = arrayOf())
+
+    private fun orageLointain() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_orage_lointain_0", 0f, 0f, true),
+            RpgArt.Layer("sk_orage_lointain_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_orage_lointain_2", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_orage_lointain_3", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_orage_lointain_4", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "orage_lointain", sky = 0xFFE3A564.toInt(),
+        planes = arrayOf())
+
+    private fun sapinsBleus() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_sapins_bleus_0", 0f, 0f, true),
+            RpgArt.Layer("sk_sapins_bleus_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_sapins_bleus_2", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_sapins_bleus_3", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "sapins_bleus", sky = 0xFF4A8DDB.toInt(),
+        planes = arrayOf())
+
+    private fun montagneVerte() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_montagne_verte_0", 0f, 0f, true),
+            RpgArt.Layer("sk_montagne_verte_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_montagne_verte_2", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_montagne_verte_3", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_montagne_verte_4", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "montagne_verte", sky = 0xFF6CC2D9.toInt(),
+        planes = arrayOf())
+
+    private fun alleeBouleaux() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_allee_bouleaux_0", 0f, 0f, true),
+            RpgArt.Layer("sk_allee_bouleaux_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_allee_bouleaux_2", 0.08f, 0f, true, flip = true),
+            RpgArt.Layer("sk_allee_bouleaux_3", 0.14f, 0f, true, flip = true),
+            RpgArt.Layer("sk_allee_bouleaux_4", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_allee_bouleaux_5", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "allee_bouleaux", sky = 0xFF4573C9.toInt(),
+        planes = arrayOf())
+
+    private fun plaine() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_plaine_0", 0f, 0f, true),
+            RpgArt.Layer("sk_plaine_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_plaine_2", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_plaine_3", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_plaine_4", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "plaine", sky = 0xFFBCD2F4.toInt(),
+        planes = arrayOf())
+
+    private fun cumulus() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_cumulus_0", 0f, 0f, true),
+            RpgArt.Layer("sk_cumulus_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_cumulus_2", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_cumulus_3", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_cumulus_4", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "cumulus", sky = 0xFF376E95.toInt(),
+        planes = arrayOf())
+
+    private fun lacMontagne() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_lac_montagne_0", 0f, 0f, true),
+            RpgArt.Layer("sk_lac_montagne_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_lac_montagne_2", 0.056f, 0f, true, flip = true),
+            RpgArt.Layer("sk_lac_montagne_3", 0.092f, 0f, true, flip = true),
+            RpgArt.Layer("sk_lac_montagne_4", 0.128f, 0f, true, flip = true),
+            RpgArt.Layer("sk_lac_montagne_5", 0.164f, 0f, true, flip = true),
+            RpgArt.Layer("sk_lac_montagne_6", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_lac_montagne_7", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "lac_montagne", sky = 0xFF3EDEEC.toInt(),
+        planes = arrayOf())
+
+    private fun dunesRoses() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_dunes_roses_0", 0f, 0f, true),
+            RpgArt.Layer("sk_dunes_roses_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_dunes_roses_2", 0.0457143f, 0f, true, flip = true),
+            RpgArt.Layer("sk_dunes_roses_3", 0.0714286f, 0f, true, flip = true),
+            RpgArt.Layer("sk_dunes_roses_4", 0.0971429f, 0f, true, flip = true),
+            RpgArt.Layer("sk_dunes_roses_5", 0.122857f, 0f, true, flip = true),
+            RpgArt.Layer("sk_dunes_roses_6", 0.148571f, 0f, true, flip = true),
+            RpgArt.Layer("sk_dunes_roses_7", 0.174286f, 0f, true, flip = true),
+            RpgArt.Layer("sk_dunes_roses_8", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_dunes_roses_9", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "dunes_roses", sky = 0xFF53BCC6.toInt(),
+        planes = arrayOf())
+
+    private fun foretLune() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_foret_lune_0", 0f, 0f, true),
+            RpgArt.Layer("sk_foret_lune_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_lune_2", 0.05f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_lune_3", 0.08f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_lune_4", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_lune_5", 0.14f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_lune_6", 0.17f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_lune_7", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_lune_8", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "foret_lune", sky = 0xFF12273B.toInt(),
+        planes = arrayOf())
+
+    private fun cascades() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_cascades_0", 0f, 0f, true),
+            RpgArt.Layer("sk_cascades_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_cascades_2", 0.08f, 0f, true, flip = true),
+            RpgArt.Layer("sk_cascades_3", 0.14f, 0f, true, flip = true),
+            RpgArt.Layer("sk_cascades_4", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_cascades_5", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "cascades", sky = 0xFF9186A1.toInt(),
+        planes = arrayOf())
+
+    private fun grotteBleue() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_grotte_bleue_0", 0f, 0f, true),
+            RpgArt.Layer("sk_grotte_bleue_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_grotte_bleue_2", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_grotte_bleue_3", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_grotte_bleue_4", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "grotte_bleue", sky = 0xFF2B3A5F.toInt(),
+        planes = arrayOf())
+
+    private fun grotteGrise() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_grotte_grise_0", 0f, 0f, true),
+            RpgArt.Layer("sk_grotte_grise_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_grotte_grise_2", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_grotte_grise_3", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_grotte_grise_4", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "grotte_grise", sky = 0xFF263238.toInt(),
+        planes = arrayOf())
+
+    private fun grotteViolette() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_grotte_violette_0", 0f, 0f, true),
+            RpgArt.Layer("sk_grotte_violette_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_grotte_violette_2", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_grotte_violette_3", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_grotte_violette_4", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "grotte_violette", sky = 0xFF37375C.toInt(),
+        planes = arrayOf())
+
+    private fun grotteRouge() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_grotte_rouge_0", 0f, 0f, true),
+            RpgArt.Layer("sk_grotte_rouge_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_grotte_rouge_2", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_grotte_rouge_3", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_grotte_rouge_4", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "grotte_rouge", sky = 0xFF110000.toInt(),
+        planes = arrayOf())
+
+    private fun apresMidi() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_apres_midi_0", 0f, 0f, true),
+            RpgArt.Layer("sk_apres_midi_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_apres_midi_2", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_apres_midi_3", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "apres_midi", sky = 0xFF637CD8.toInt(),
+        planes = arrayOf())
+
+    private fun falaiseMer() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_falaise_mer_0", 0f, 0f, true),
+            RpgArt.Layer("sk_falaise_mer_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_falaise_mer_2", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_falaise_mer_3", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "falaise_mer", sky = 0xFF4D9BE6.toInt(),
+        planes = arrayOf())
+
+    private fun montVert() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_mont_vert_0", 0f, 0f, true),
+            RpgArt.Layer("sk_mont_vert_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_mont_vert_2", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_mont_vert_3", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_mont_vert_4", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "mont_vert", sky = 0xFF0099DB.toInt(),
+        planes = arrayOf())
+
+    private fun luneRousse() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_lune_rousse_0", 0f, 0f, true),
+            RpgArt.Layer("sk_lune_rousse_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_lune_rousse_2", 0.065f, 0f, true, flip = true),
+            RpgArt.Layer("sk_lune_rousse_3", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_lune_rousse_4", 0.155f, 0f, true, flip = true),
+            RpgArt.Layer("sk_lune_rousse_5", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_lune_rousse_6", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "lune_rousse", sky = 0xFF3E2E53.toInt(),
+        planes = arrayOf())
+
+    private fun canyon() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_canyon_0", 0f, 0f, true),
+            RpgArt.Layer("sk_canyon_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_canyon_2", 0.08f, 0f, true, flip = true),
+            RpgArt.Layer("sk_canyon_3", 0.14f, 0f, true, flip = true),
+            RpgArt.Layer("sk_canyon_4", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_canyon_5", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "canyon", sky = 0xFFFB6E67.toInt(),
+        planes = arrayOf())
+
+    private fun deuxLunes() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_deux_lunes_0", 0f, 0f, true),
+            RpgArt.Layer("sk_deux_lunes_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_deux_lunes_2", 0.08f, 0f, true, flip = true),
+            RpgArt.Layer("sk_deux_lunes_3", 0.14f, 0f, true, flip = true),
+            RpgArt.Layer("sk_deux_lunes_4", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_deux_lunes_5", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "deux_lunes", sky = 0xFFAB6A8C.toInt(),
+        planes = arrayOf())
+
+    private fun aubeRouge() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_aube_rouge_0", 0f, 0f, true),
+            RpgArt.Layer("sk_aube_rouge_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_aube_rouge_2", 0.05f, 0f, true, flip = true),
+            RpgArt.Layer("sk_aube_rouge_3", 0.08f, 0f, true, flip = true),
+            RpgArt.Layer("sk_aube_rouge_4", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_aube_rouge_5", 0.14f, 0f, true, flip = true),
+            RpgArt.Layer("sk_aube_rouge_6", 0.17f, 0f, true, flip = true),
+            RpgArt.Layer("sk_aube_rouge_7", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_aube_rouge_8", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "aube_rouge", sky = 0xFFFFFFFF.toInt(),
+        planes = arrayOf())
+
+    private fun foretProfonde() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_foret_profonde_0", 0f, 0f, true),
+            RpgArt.Layer("sk_foret_profonde_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_profonde_2", 0.0425f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_profonde_3", 0.065f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_profonde_4", 0.0875f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_profonde_5", 0.11f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_profonde_6", 0.1325f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_profonde_7", 0.155f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_profonde_8", 0.1775f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_profonde_9", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_profonde_10", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "foret_profonde", sky = 0xFF54697F.toInt(),
+        planes = arrayOf())
+
+    private fun montagnesGrises() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_montagnes_grises_0", 0f, 0f, true),
+            RpgArt.Layer("sk_montagnes_grises_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_montagnes_grises_2", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_montagnes_grises_3", 1f, 0f, false)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "montagnes_grises", sky = 0xFF68B5DF.toInt(),
+        planes = arrayOf())
+
+    private fun rueHalloween() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_rue_halloween_0", 0f, 0f, true),
+            RpgArt.Layer("sk_rue_halloween_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_rue_halloween_2", 0.03f, 0f, true, flip = true),
+            RpgArt.Layer("sk_rue_halloween_3", 0.1f, 0f, true, flip = true),
+            RpgArt.Layer("sk_rue_halloween_4", 0.28f, 0f, true, flip = true),
+            RpgArt.Layer("sk_rue_halloween_19", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_rue_halloween_5"), 1400, intArrayOf(), 1f, 5, 13, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_rue_halloween_6"), 1400, intArrayOf(), 1f, 5, 16, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_rue_halloween_7"), 1400, intArrayOf(), 1f, 5, 15, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_rue_halloween_8"), 1400, intArrayOf(), 1f, 5, 16, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_rue_halloween_9"), 1400, intArrayOf(), 1f, 5, 16, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_rue_halloween_10"), 1400, intArrayOf(), 1f, 5, 15, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_rue_halloween_11"), 1400, intArrayOf(), 1f, 5, 10, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_rue_halloween_12"), 1400, intArrayOf(), 1f, 5, 13, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_rue_halloween_13"), 1400, intArrayOf(), 1f, 5, 15, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_rue_halloween_14"), 1400, intArrayOf(), 1f, 5, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_rue_halloween_15"), 1400, intArrayOf(), 1f, 5, 10, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_rue_halloween_16"), 1400, intArrayOf(), 1f, 5, 12, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_rue_halloween_17"), 1400, intArrayOf(), 1f, 5, 18, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_rue_halloween_18"), 1400, intArrayOf(), 1f, 5, 28, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "rue_halloween", sky = 0xFF3E2E53.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(14, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(11, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(13, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(11, intArrayOf(7), intArrayOf(0)),
+                RpgArt.Group(13, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(9), intArrayOf(0)),
+                RpgArt.Group(8, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(13, intArrayOf(8), intArrayOf(0)),
+                RpgArt.Group(11, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(8, intArrayOf(10), intArrayOf(0)),
+                RpgArt.Group(13, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(10, intArrayOf(11), intArrayOf(0)),
+                RpgArt.Group(16, intArrayOf(12), intArrayOf(0)),
+                RpgArt.Group(26, intArrayOf(13), intArrayOf(0))))))
+
+    private fun ecoleAbandonnee() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_ecole_abandonnee_0", 0f, 0f, true),
+            RpgArt.Layer("sk_ecole_abandonnee_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ecole_abandonnee_2", 0.05f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ecole_abandonnee_3", 0.08f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ecole_abandonnee_4", 0.22f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ecole_abandonnee_13", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_ecole_abandonnee_5"), 1400, intArrayOf(), 1f, 5, 24, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ecole_abandonnee_6"), 1400, intArrayOf(), 1f, 5, 12, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ecole_abandonnee_7"), 1400, intArrayOf(), 1f, 5, 23, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ecole_abandonnee_8"), 1400, intArrayOf(), 1f, 5, 23, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ecole_abandonnee_9"), 1400, intArrayOf(), 1f, 5, 12, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ecole_abandonnee_10"), 1400, intArrayOf(), 1f, 5, 13, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ecole_abandonnee_11"), 1400, intArrayOf(), 1f, 5, 13, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ecole_abandonnee_12"), 1400, intArrayOf(), 1f, 5, 14, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "ecole_abandonnee", sky = 0xFF65BAE3.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(22, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(10, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(21, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(21, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(10, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(11, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(11, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(12, intArrayOf(7), intArrayOf(0))))))
+
+    private fun tetesDePierre() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_tetes_de_pierre_0", 0f, 0f, true),
+            RpgArt.Layer("sk_tetes_de_pierre_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_tetes_de_pierre_2", 0.03f, 0f, true, flip = true),
+            RpgArt.Layer("sk_tetes_de_pierre_3", 0.05f, 0f, true, flip = true),
+            RpgArt.Layer("sk_tetes_de_pierre_4", 0.07f, 0f, true, flip = true),
+            RpgArt.Layer("sk_tetes_de_pierre_5", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_tetes_de_pierre_14", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_tetes_de_pierre_6"), 1400, intArrayOf(), 1f, 6, 21, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_tetes_de_pierre_7"), 1400, intArrayOf(), 1f, 6, 20, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_tetes_de_pierre_8"), 1400, intArrayOf(), 1f, 6, 21, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_tetes_de_pierre_9"), 1400, intArrayOf(), 1f, 6, 26, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_tetes_de_pierre_10"), 1400, intArrayOf(), 1f, 6, 17, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_tetes_de_pierre_11"), 1400, intArrayOf(), 1f, 6, 21, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_tetes_de_pierre_12"), 1400, intArrayOf(), 1f, 6, 16, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_tetes_de_pierre_13"), 1400, intArrayOf(), 1f, 6, 11, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "tetes_de_pierre", sky = 0xFF3EDEEC.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(19, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(18, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(19, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(24, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(15, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(19, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(9, intArrayOf(7), intArrayOf(0))))))
+
+    private fun boisVivant() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_bois_vivant_0", 0f, 0f, true),
+            RpgArt.Layer("sk_bois_vivant_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_bois_vivant_2", 0.05f, 0f, true, flip = true),
+            RpgArt.Layer("sk_bois_vivant_3", 0.1f, 0f, true, flip = true),
+            RpgArt.Layer("sk_bois_vivant_4", 0.22f, 0f, true, flip = true),
+            RpgArt.Layer("sk_bois_vivant_17", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_bois_vivant_5"), 1400, intArrayOf(), 1f, 5, 27, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bois_vivant_6"), 1400, intArrayOf(), 1f, 5, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bois_vivant_7"), 1400, intArrayOf(), 1f, 5, 29, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bois_vivant_8"), 1400, intArrayOf(), 1f, 5, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bois_vivant_9"), 1400, intArrayOf(), 1f, 5, 34, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bois_vivant_10"), 1400, intArrayOf(), 1f, 5, 18, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bois_vivant_11"), 1400, intArrayOf(), 1f, 5, 18, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bois_vivant_12"), 1400, intArrayOf(), 1f, 5, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bois_vivant_13"), 1400, intArrayOf(), 1f, 5, 21, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bois_vivant_14"), 1400, intArrayOf(), 1f, 5, 29, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bois_vivant_15"), 1400, intArrayOf(), 1f, 5, 35, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bois_vivant_16"), 1400, intArrayOf(), 1f, 5, 31, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "bois_vivant", sky = 0xFF90B7C6.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(25, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(27, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(32, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(16, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(16, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(7), intArrayOf(0)),
+                RpgArt.Group(19, intArrayOf(8), intArrayOf(0)),
+                RpgArt.Group(27, intArrayOf(9), intArrayOf(0)),
+                RpgArt.Group(33, intArrayOf(10), intArrayOf(0)),
+                RpgArt.Group(29, intArrayOf(11), intArrayOf(0))))))
+
+    private fun foretAutomne() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_foret_automne_0", 0f, 0f, true),
+            RpgArt.Layer("sk_foret_automne_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_automne_2", 0.09f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_automne_3", 0.22f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_automne_11", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_foret_automne_4"), 1400, intArrayOf(), 1f, 4, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_automne_5"), 1400, intArrayOf(), 1f, 4, 15, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_automne_6"), 1400, intArrayOf(), 1f, 4, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_automne_7"), 1400, intArrayOf(), 1f, 4, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_automne_8"), 1400, intArrayOf(), 1f, 4, 20, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_automne_9"), 1400, intArrayOf(), 1f, 4, 24, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_automne_10"), 1400, intArrayOf(), 1f, 4, 21, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "foret_automne", sky = 0xFFBCD2F4.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(14, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(13, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(18, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(22, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(19, intArrayOf(6), intArrayOf(0))))))
+
+    private fun cimetiereAutomne() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_cimetiere_automne_0", 0f, 0f, true),
+            RpgArt.Layer("sk_cimetiere_automne_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_cimetiere_automne_2", 0.08f, 0f, true, flip = true),
+            RpgArt.Layer("sk_cimetiere_automne_3", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_cimetiere_automne_16", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_cimetiere_automne_4"), 1400, intArrayOf(), 1f, 4, 10, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cimetiere_automne_5"), 1400, intArrayOf(), 1f, 4, 18, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cimetiere_automne_6"), 1400, intArrayOf(), 1f, 4, 13, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cimetiere_automne_7"), 1400, intArrayOf(), 1f, 4, 18, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cimetiere_automne_8"), 1400, intArrayOf(), 1f, 4, 14, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cimetiere_automne_9"), 1400, intArrayOf(), 1f, 4, 18, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cimetiere_automne_10"), 1400, intArrayOf(), 1f, 4, 13, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cimetiere_automne_11"), 1400, intArrayOf(), 1f, 4, 12, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cimetiere_automne_12"), 1400, intArrayOf(), 1f, 4, 4, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cimetiere_automne_13"), 1400, intArrayOf(), 1f, 4, 13, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cimetiere_automne_14"), 1400, intArrayOf(), 1f, 4, 15, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cimetiere_automne_15"), 1400, intArrayOf(), 1f, 4, 13, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "cimetiere_automne", sky = 0xFFAB6A8C.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(8, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(16, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(11, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(16, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(12, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(16, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(11, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(10, intArrayOf(7), intArrayOf(0)),
+                RpgArt.Group(2, intArrayOf(8), intArrayOf(0)),
+                RpgArt.Group(11, intArrayOf(9), intArrayOf(0)),
+                RpgArt.Group(13, intArrayOf(10), intArrayOf(0)),
+                RpgArt.Group(11, intArrayOf(11), intArrayOf(0))))))
+
+    private fun piedDuChateau() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_pied_du_chateau_0", 0f, 0f, true),
+            RpgArt.Layer("sk_pied_du_chateau_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_pied_du_chateau_2", 0.05f, 0f, true, flip = true),
+            RpgArt.Layer("sk_pied_du_chateau_3", 0.08f, 0f, true, flip = true),
+            RpgArt.Layer("sk_pied_du_chateau_4", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_pied_du_chateau_17", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_pied_du_chateau_5"), 1400, intArrayOf(), 1f, 5, 17, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_pied_du_chateau_6"), 1400, intArrayOf(), 1f, 5, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_pied_du_chateau_7"), 1400, intArrayOf(), 1f, 5, 14, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_pied_du_chateau_8"), 1400, intArrayOf(), 1f, 5, 13, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_pied_du_chateau_9"), 1400, intArrayOf(), 1f, 5, 19, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_pied_du_chateau_10"), 1400, intArrayOf(), 1f, 5, 6, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_pied_du_chateau_11"), 1400, intArrayOf(), 1f, 5, 17, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_pied_du_chateau_12"), 1400, intArrayOf(), 1f, 5, 12, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_pied_du_chateau_13"), 1400, intArrayOf(), 1f, 5, 13, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_pied_du_chateau_14"), 1400, intArrayOf(), 1f, 5, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_pied_du_chateau_15"), 1400, intArrayOf(), 1f, 5, 17, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_pied_du_chateau_16"), 1400, intArrayOf(), 1f, 5, 17, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "pied_du_chateau", sky = 0xFF0099DB.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(15, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(12, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(11, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(17, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(4, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(15, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(10, intArrayOf(7), intArrayOf(0)),
+                RpgArt.Group(11, intArrayOf(8), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(9), intArrayOf(0)),
+                RpgArt.Group(15, intArrayOf(10), intArrayOf(0)),
+                RpgArt.Group(15, intArrayOf(11), intArrayOf(0))))))
+
+    private fun salleDuTrone() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_salle_du_trone_0", 0.6f, 0f, true),
+            RpgArt.Layer("sk_salle_du_trone_13", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_salle_du_trone_1"), 1400, intArrayOf(), 1f, 1, 10, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_salle_du_trone_2"), 1400, intArrayOf(), 1f, 1, 14, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_salle_du_trone_3"), 1400, intArrayOf(), 1f, 1, 20, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_salle_du_trone_4"), 1400, intArrayOf(), 1f, 1, 21, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_salle_du_trone_5"), 1400, intArrayOf(), 1f, 1, 10, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_salle_du_trone_6"), 1400, intArrayOf(), 1f, 1, 14, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_salle_du_trone_7"), 1400, intArrayOf(), 1f, 1, 26, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_salle_du_trone_8"), 1400, intArrayOf(), 1f, 1, 17, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_salle_du_trone_9"), 1400, intArrayOf(), 1f, 1, 22, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_salle_du_trone_10"), 1400, intArrayOf(), 1f, 1, 15, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_salle_du_trone_11"), 1400, intArrayOf(), 1f, 1, 12, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_salle_du_trone_12"), 1400, intArrayOf(), 1f, 1, 20, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "salle_du_trone", sky = 0xFF352B3B.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(8, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(12, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(18, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(19, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(8, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(12, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(24, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(15, intArrayOf(7), intArrayOf(0)),
+                RpgArt.Group(20, intArrayOf(8), intArrayOf(0)),
+                RpgArt.Group(13, intArrayOf(9), intArrayOf(0)),
+                RpgArt.Group(10, intArrayOf(10), intArrayOf(0)),
+                RpgArt.Group(18, intArrayOf(11), intArrayOf(0))))))
+
+    private fun cachot() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_cachot_0", 0.6f, 0f, true),
+            RpgArt.Layer("sk_cachot_13", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_cachot_1"), 1400, intArrayOf(), 1f, 1, 8, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cachot_2"), 1400, intArrayOf(), 1f, 1, 17, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cachot_3"), 1400, intArrayOf(), 1f, 1, 32, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cachot_4"), 1400, intArrayOf(), 1f, 1, 22, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cachot_5"), 1400, intArrayOf(), 1f, 1, 25, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cachot_6"), 1400, intArrayOf(), 1f, 1, 8, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cachot_7"), 1400, intArrayOf(), 1f, 1, 24, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cachot_8"), 1400, intArrayOf(), 1f, 1, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cachot_9"), 1400, intArrayOf(), 1f, 1, 32, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cachot_10"), 1400, intArrayOf(), 1f, 1, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cachot_11"), 1400, intArrayOf(), 1f, 1, 19, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cachot_12"), 1400, intArrayOf(), 1f, 1, 17, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "cachot", sky = 0xFF19310E.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(6, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(15, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(30, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(20, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(23, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(6, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(22, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(7), intArrayOf(0)),
+                RpgArt.Group(30, intArrayOf(8), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(9), intArrayOf(0)),
+                RpgArt.Group(17, intArrayOf(10), intArrayOf(0)),
+                RpgArt.Group(15, intArrayOf(11), intArrayOf(0))))))
+
+    private fun cuisines() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_cuisines_0", 0.6f, 0f, true),
+            RpgArt.Layer("sk_cuisines_11", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_cuisines_1"), 1400, intArrayOf(), 1f, 1, 38, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cuisines_2"), 1400, intArrayOf(), 1f, 1, 17, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cuisines_3"), 1400, intArrayOf(), 1f, 1, 15, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cuisines_4"), 1400, intArrayOf(), 1f, 1, 34, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cuisines_5"), 1400, intArrayOf(), 1f, 1, 20, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cuisines_6"), 1400, intArrayOf(), 1f, 1, 21, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cuisines_7"), 1400, intArrayOf(), 1f, 1, 46, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cuisines_8"), 1400, intArrayOf(), 1f, 1, 15, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cuisines_9"), 1400, intArrayOf(), 1f, 1, 18, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_cuisines_10"), 1400, intArrayOf(), 1f, 1, 19, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "cuisines", sky = 0xFF3C2F36.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(36, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(15, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(13, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(32, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(18, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(19, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(44, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(13, intArrayOf(7), intArrayOf(0)),
+                RpgArt.Group(16, intArrayOf(8), intArrayOf(0)),
+                RpgArt.Group(17, intArrayOf(9), intArrayOf(0))))))
+
+    private fun egouts() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_egouts_0", 1f, 0f, true),
+            RpgArt.Layer("sk_egouts_17", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_egouts_1"), 1400, intArrayOf(), 1f, 1, 16, fps = 8f, lift = 36, fine = true),
+            RpgArt.Prop(arrayOf("sk_egouts_2"), 1400, intArrayOf(), 1f, 1, 16, fps = 8f, lift = 36, fine = true),
+            RpgArt.Prop(arrayOf("sk_egouts_3"), 1400, intArrayOf(), 1f, 1, 12, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_egouts_4"), 1400, intArrayOf(), 1f, 1, 8, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_egouts_5"), 1400, intArrayOf(), 1f, 1, 23, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_egouts_6"), 1400, intArrayOf(), 1f, 1, 12, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_egouts_7"), 1400, intArrayOf(), 1f, 1, 8, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_egouts_8"), 1400, intArrayOf(), 1f, 1, 12, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_egouts_9"), 1400, intArrayOf(), 1f, 1, 13, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_egouts_10"), 1400, intArrayOf(), 1f, 1, 12, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_egouts_11"), 1400, intArrayOf(), 1f, 1, 8, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_egouts_12"), 1400, intArrayOf(), 1f, 1, 9, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_egouts_13"), 1400, intArrayOf(), 1f, 1, 12, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_egouts_14"), 1400, intArrayOf(), 1f, 1, 13, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_egouts_15"), 1400, intArrayOf(), 1f, 1, 23, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_egouts_16"), 1400, intArrayOf(), 1f, 1, 8, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "egouts", sky = 0xFF384943.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(10, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(17, intArrayOf(0, 3), intArrayOf(0, 11)),
+                RpgArt.Group(21, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(10, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(6, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(10, intArrayOf(7), intArrayOf(0)),
+                RpgArt.Group(11, intArrayOf(8), intArrayOf(0)),
+                RpgArt.Group(10, intArrayOf(9), intArrayOf(0)),
+                RpgArt.Group(24, intArrayOf(10, 1), intArrayOf(0, 10)),
+                RpgArt.Group(7, intArrayOf(11), intArrayOf(0)),
+                RpgArt.Group(10, intArrayOf(12), intArrayOf(0)),
+                RpgArt.Group(11, intArrayOf(13), intArrayOf(0)),
+                RpgArt.Group(21, intArrayOf(14), intArrayOf(0)),
+                RpgArt.Group(6, intArrayOf(15), intArrayOf(0))))))
+
+    private fun bordDeMer() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_bord_de_mer_0", 0f, 0f, true),
+            RpgArt.Layer("sk_bord_de_mer_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_bord_de_mer_2", 0.04f, 0f, true, flip = true),
+            RpgArt.Layer("sk_bord_de_mer_3", 0.18f, 0f, true, flip = true),
+            RpgArt.Layer("sk_bord_de_mer_12", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_bord_de_mer_4"), 1400, intArrayOf(), 1f, 4, 20, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bord_de_mer_5"), 1400, intArrayOf(), 1f, 4, 10, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bord_de_mer_6"), 1400, intArrayOf(), 1f, 4, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bord_de_mer_7"), 1400, intArrayOf(), 1f, 4, 13, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bord_de_mer_8"), 1400, intArrayOf(), 1f, 4, 20, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bord_de_mer_9"), 1400, intArrayOf(), 1f, 4, 15, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bord_de_mer_10"), 1400, intArrayOf(), 1f, 4, 14, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bord_de_mer_11"), 1400, intArrayOf(), 1f, 4, 16, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "bord_de_mer", sky = 0xFF4D9BE6.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(18, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(8, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(11, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(18, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(13, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(12, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(7), intArrayOf(0))))))
+
+    private fun champDeMais() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_champ_de_mais_0", 0f, 0f, true),
+            RpgArt.Layer("sk_champ_de_mais_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_champ_de_mais_2", 0.05f, 0f, true, flip = true),
+            RpgArt.Layer("sk_champ_de_mais_3", 0.1f, 0f, true, flip = true),
+            RpgArt.Layer("sk_champ_de_mais_16", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_champ_de_mais_4"), 1400, intArrayOf(), 1f, 4, 20, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_champ_de_mais_5"), 1400, intArrayOf(), 1f, 4, 31, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_champ_de_mais_6"), 1400, intArrayOf(), 1f, 4, 23, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_champ_de_mais_7"), 1400, intArrayOf(), 1f, 4, 27, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_champ_de_mais_8"), 1400, intArrayOf(), 1f, 4, 21, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_champ_de_mais_9"), 1400, intArrayOf(), 1f, 4, 13, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_champ_de_mais_10"), 1400, intArrayOf(), 1f, 4, 13, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_champ_de_mais_11"), 1400, intArrayOf(), 1f, 4, 21, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_champ_de_mais_12"), 1400, intArrayOf(), 1f, 4, 31, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_champ_de_mais_13"), 1400, intArrayOf(), 1f, 4, 13, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_champ_de_mais_14"), 1400, intArrayOf(), 1f, 4, 20, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_champ_de_mais_15"), 1400, intArrayOf(), 1f, 4, 27, fps = 8f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "champ_de_mais", sky = 0xFF3E97B3.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(18, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(29, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(21, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(25, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(19, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(11, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(11, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(19, intArrayOf(7), intArrayOf(0)),
+                RpgArt.Group(29, intArrayOf(8), intArrayOf(0)),
+                RpgArt.Group(11, intArrayOf(9), intArrayOf(0)),
+                RpgArt.Group(18, intArrayOf(10), intArrayOf(0)),
+                RpgArt.Group(25, intArrayOf(11), intArrayOf(0))))))
+
+    private fun villageJaponais() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_village_japonais_0", 0f, 0f, true),
+            RpgArt.Layer("sk_village_japonais_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_village_japonais_2", 0.12f, 0f, true, flip = true),
+            RpgArt.Layer("sk_village_japonais_7", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_village_japonais_3"), 1400, intArrayOf(), 1f, 3, 18, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_village_japonais_4"), 1400, intArrayOf(), 1f, 3, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_village_japonais_5"), 1400, intArrayOf(), 1f, 3, 17, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_village_japonais_6"), 1400, intArrayOf(), 1f, 3, 19, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "village_japonais", sky = 0xFF76B9E3.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(16, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(15, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(17, intArrayOf(3), intArrayOf(0))))))
+
+    private fun bourgJour() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_bourg_jour_0", 0f, 0f, true),
+            RpgArt.Layer("sk_bourg_jour_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_bourg_jour_2", 0.05f, 0f, true, flip = true),
+            RpgArt.Layer("sk_bourg_jour_3", 0.08f, 0f, true, flip = true),
+            RpgArt.Layer("sk_bourg_jour_4", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_bourg_jour_13", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_bourg_jour_5"), 1400, intArrayOf(), 1f, 5, 19, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bourg_jour_6"), 1400, intArrayOf(), 1f, 5, 21, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bourg_jour_7"), 1400, intArrayOf(), 1f, 5, 19, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bourg_jour_8"), 1400, intArrayOf(), 1f, 5, 19, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bourg_jour_9"), 1400, intArrayOf(), 1f, 5, 20, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bourg_jour_10"), 1400, intArrayOf(), 1f, 5, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bourg_jour_11"), 1400, intArrayOf(), 1f, 5, 19, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bourg_jour_12"), 1400, intArrayOf(), 1f, 5, 14, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "bourg_jour", sky = 0xFF65BAE3.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(17, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(19, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(17, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(17, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(18, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(17, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(12, intArrayOf(7), intArrayOf(0))))))
+
+    private fun bourgNuit() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_bourg_nuit_0", 0f, 0f, true),
+            RpgArt.Layer("sk_bourg_nuit_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_bourg_nuit_2", 0.08f, 0f, true, flip = true),
+            RpgArt.Layer("sk_bourg_nuit_3", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_bourg_nuit_12", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_bourg_nuit_4"), 1400, intArrayOf(), 1f, 4, 19, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bourg_nuit_5"), 1400, intArrayOf(), 1f, 4, 21, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bourg_nuit_6"), 1400, intArrayOf(), 1f, 4, 19, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bourg_nuit_7"), 1400, intArrayOf(), 1f, 4, 19, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bourg_nuit_8"), 1400, intArrayOf(), 1f, 4, 20, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bourg_nuit_9"), 1400, intArrayOf(), 1f, 4, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bourg_nuit_10"), 1400, intArrayOf(), 1f, 4, 19, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bourg_nuit_11"), 1400, intArrayOf(), 1f, 4, 14, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "bourg_nuit", sky = 0xFF1F52B7.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(17, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(19, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(17, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(17, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(18, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(17, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(12, intArrayOf(7), intArrayOf(0))))))
+
+    private fun bourgNeige() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_bourg_neige_0", 0f, 0f, true),
+            RpgArt.Layer("sk_bourg_neige_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_bourg_neige_2", 0.08f, 0f, true, flip = true),
+            RpgArt.Layer("sk_bourg_neige_3", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_bourg_neige_12", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_bourg_neige_4"), 1400, intArrayOf(), 1f, 4, 19, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bourg_neige_5"), 1400, intArrayOf(), 1f, 4, 21, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bourg_neige_6"), 1400, intArrayOf(), 1f, 4, 19, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bourg_neige_7"), 1400, intArrayOf(), 1f, 4, 19, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bourg_neige_8"), 1400, intArrayOf(), 1f, 4, 20, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bourg_neige_9"), 1400, intArrayOf(), 1f, 4, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bourg_neige_10"), 1400, intArrayOf(), 1f, 4, 19, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_bourg_neige_11"), 1400, intArrayOf(), 1f, 4, 14, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "bourg_neige", sky = 0xFF00354E.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(17, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(19, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(17, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(17, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(18, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(17, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(12, intArrayOf(7), intArrayOf(0))))))
+
+    private fun rueDeLaVille() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_rue_de_la_ville_0", 0f, 0f, true),
+            RpgArt.Layer("sk_rue_de_la_ville_1", 0.02f, 0f, true, flip = true),
+            RpgArt.Layer("sk_rue_de_la_ville_2", 0.05f, 0f, true, flip = true),
+            RpgArt.Layer("sk_rue_de_la_ville_3", 0.09f, 0f, true, flip = true),
+            RpgArt.Layer("sk_rue_de_la_ville_4", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_rue_de_la_ville_12", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_rue_de_la_ville_5"), 1400, intArrayOf(), 1f, 5, 19, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_rue_de_la_ville_6"), 1400, intArrayOf(), 1f, 5, 13, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_rue_de_la_ville_7"), 1400, intArrayOf(), 1f, 5, 21, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_rue_de_la_ville_8"), 1400, intArrayOf(), 1f, 5, 18, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_rue_de_la_ville_9"), 1400, intArrayOf(), 1f, 5, 19, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_rue_de_la_ville_10"), 1400, intArrayOf(), 1f, 5, 14, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_rue_de_la_ville_11"), 1400, intArrayOf(), 1f, 5, 20, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "rue_de_la_ville", sky = 0xFF5CAFFD.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(17, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(11, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(19, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(16, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(17, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(12, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(18, intArrayOf(6), intArrayOf(0))))))
+
+    private fun villeMorte() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_ville_morte_0", 0f, 0f, true),
+            RpgArt.Layer("sk_ville_morte_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_morte_2", 0.03f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_morte_3", 0.05f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_morte_4", 0.22f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_morte_12", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_ville_morte_5"), 1400, intArrayOf(), 1f, 5, 10, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ville_morte_6"), 1400, intArrayOf(), 1f, 5, 14, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ville_morte_7"), 1400, intArrayOf(), 1f, 5, 20, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ville_morte_8"), 1400, intArrayOf(), 1f, 5, 23, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ville_morte_9"), 1400, intArrayOf(), 1f, 5, 23, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ville_morte_10"), 1400, intArrayOf(), 1f, 5, 13, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ville_morte_11"), 1400, intArrayOf(), 1f, 5, 13, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "ville_morte", sky = 0xFFF8BDA9.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(8, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(12, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(18, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(21, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(21, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(11, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(11, intArrayOf(6), intArrayOf(0))))))
+
+    private fun villeCyber() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_ville_cyber_0", 0f, 0f, true),
+            RpgArt.Layer("sk_ville_cyber_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_cyber_2", 0.05f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_cyber_3", 0.14f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_cyber_9", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_ville_cyber_4"), 1400, intArrayOf(), 1f, 4, 19, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ville_cyber_5"), 1400, intArrayOf(), 1f, 4, 18, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ville_cyber_6"), 1400, intArrayOf(), 1f, 4, 10, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ville_cyber_7"), 1400, intArrayOf(), 1f, 4, 19, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ville_cyber_8"), 1400, intArrayOf(), 1f, 4, 14, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "ville_cyber", sky = 0xFFFFB9FF.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(17, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(16, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(8, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(17, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(12, intArrayOf(4), intArrayOf(0))))))
+
+    private fun gareFrontiere() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_gare_frontiere_0", 0f, 0f, true),
+            RpgArt.Layer("sk_gare_frontiere_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_gare_frontiere_2", 0.05f, 0f, true, flip = true),
+            RpgArt.Layer("sk_gare_frontiere_3", 0.08f, 0f, true, flip = true),
+            RpgArt.Layer("sk_gare_frontiere_4", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_gare_frontiere_11", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_5"), 1400, intArrayOf(), 1f, 5, 18, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_6"), 1400, intArrayOf(), 1f, 5, 23, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_7"), 1400, intArrayOf(), 1f, 5, 25, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_8"), 1400, intArrayOf(), 1f, 5, 17, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_9"), 1400, intArrayOf(), 1f, 5, 23, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_10"), 1400, intArrayOf(), 1f, 5, 18, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "gare_frontiere", sky = 0xFFFB6E67.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(16, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(21, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(23, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(15, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(21, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(16, intArrayOf(5), intArrayOf(0))))))
+
+    private fun oasis() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_oasis_0", 0f, 0f, true),
+            RpgArt.Layer("sk_oasis_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_oasis_2", 0.0233333f, 0f, true, flip = true),
+            RpgArt.Layer("sk_oasis_3", 0.0366667f, 0f, true, flip = true),
+            RpgArt.Layer("sk_oasis_4", 0.05f, 0f, true, flip = true),
+            RpgArt.Layer("sk_oasis_5", 0.15f, 0f, true, flip = true),
+            RpgArt.Layer("sk_oasis_14", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_oasis_6"), 1400, intArrayOf(), 1f, 6, 24, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_oasis_7"), 1400, intArrayOf(), 1f, 6, 24, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_oasis_8"), 1400, intArrayOf(), 1f, 6, 24, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_oasis_9"), 1400, intArrayOf(), 1f, 6, 31, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_oasis_10"), 1400, intArrayOf(), 1f, 6, 18, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_oasis_11"), 1400, intArrayOf(), 1f, 6, 29, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_oasis_12"), 1400, intArrayOf(), 1f, 6, 32, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_oasis_13"), 1400, intArrayOf(), 1f, 6, 33, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "oasis", sky = 0xFF53BCC6.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(22, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(22, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(22, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(29, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(16, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(27, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(30, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(31, intArrayOf(7), intArrayOf(0))))))
+
+    private fun villageGele() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_village_gele_0", 0f, 0f, true),
+            RpgArt.Layer("sk_village_gele_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_village_gele_2", 0.12f, 0f, true, flip = true),
+            RpgArt.Layer("sk_village_gele_7", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_village_gele_3"), 1400, intArrayOf(), 1f, 3, 15, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_village_gele_4"), 1400, intArrayOf(), 1f, 3, 13, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_village_gele_5"), 1400, intArrayOf(), 1f, 3, 15, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_village_gele_6"), 1400, intArrayOf(), 1f, 3, 15, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "village_gele", sky = 0xFF00354E.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(13, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(11, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(13, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(13, intArrayOf(3), intArrayOf(0))))))
+
+    private fun villeFantome() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_ville_fantome_0", 0f, 0f, true),
+            RpgArt.Layer("sk_ville_fantome_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_fantome_2", 0.05f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_fantome_3", 0.09f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_fantome_4", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_ville_fantome_16", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_ville_fantome_5"), 1400, intArrayOf(), 1f, 5, 23, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ville_fantome_6"), 1400, intArrayOf(), 1f, 5, 19, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ville_fantome_7"), 1400, intArrayOf(), 1f, 5, 27, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ville_fantome_8"), 1400, intArrayOf(), 1f, 5, 10, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ville_fantome_9"), 1400, intArrayOf(), 1f, 5, 31, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ville_fantome_10"), 1400, intArrayOf(), 1f, 5, 20, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ville_fantome_11"), 1400, intArrayOf(), 1f, 5, 19, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ville_fantome_12"), 1400, intArrayOf(), 1f, 5, 32, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ville_fantome_13"), 1400, intArrayOf(), 1f, 5, 18, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ville_fantome_14"), 1400, intArrayOf(), 1f, 5, 31, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_ville_fantome_15"), 1400, intArrayOf(), 1f, 5, 23, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "ville_fantome", sky = 0xFF3E2E53.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(21, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(17, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(25, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(8, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(29, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(18, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(17, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(30, intArrayOf(7), intArrayOf(0)),
+                RpgArt.Group(16, intArrayOf(8), intArrayOf(0)),
+                RpgArt.Group(29, intArrayOf(9), intArrayOf(0)),
+                RpgArt.Group(21, intArrayOf(10), intArrayOf(0))))))
+
+    private fun villageForet() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_village_foret_0", 0f, 0f, true),
+            RpgArt.Layer("sk_village_foret_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_village_foret_2", 0.05f, 0f, true, flip = true),
+            RpgArt.Layer("sk_village_foret_3", 0.12f, 0f, true, flip = true),
+            RpgArt.Layer("sk_village_foret_11", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_village_foret_4"), 1400, intArrayOf(), 1f, 4, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_village_foret_5"), 1400, intArrayOf(), 1f, 4, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_village_foret_6"), 1400, intArrayOf(), 1f, 4, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_village_foret_7"), 1400, intArrayOf(), 1f, 4, 18, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_village_foret_8"), 1400, intArrayOf(), 1f, 4, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_village_foret_9"), 1400, intArrayOf(), 1f, 4, 28, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_village_foret_10"), 1400, intArrayOf(), 1f, 4, 25, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "village_foret", sky = 0xFF4573C9.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(14, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(16, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(26, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(23, intArrayOf(6), intArrayOf(0))))))
+
+    private fun quartierDesMages() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_quartier_des_mages_0", 0f, 0f, true),
+            RpgArt.Layer("sk_quartier_des_mages_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_quartier_des_mages_2", 0.03f, 0f, true, flip = true),
+            RpgArt.Layer("sk_quartier_des_mages_3", 0.05f, 0f, true, flip = true),
+            RpgArt.Layer("sk_quartier_des_mages_4", 0.1f, 0f, true, flip = true),
+            RpgArt.Layer("sk_quartier_des_mages_13", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_quartier_des_mages_5"), 1400, intArrayOf(), 1f, 5, 42, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_quartier_des_mages_6"), 1400, intArrayOf(), 1f, 5, 39, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_quartier_des_mages_7"), 1400, intArrayOf(), 1f, 5, 41, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_quartier_des_mages_8"), 1400, intArrayOf(), 1f, 5, 42, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_quartier_des_mages_9"), 1400, intArrayOf(), 1f, 5, 44, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_quartier_des_mages_10"), 1400, intArrayOf(), 1f, 5, 35, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_quartier_des_mages_11"), 1400, intArrayOf(), 1f, 5, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_quartier_des_mages_12"), 1400, intArrayOf(), 1f, 5, 11, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "quartier_des_mages", sky = 0xFF12273B.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(40, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(37, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(39, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(40, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(42, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(33, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(9, intArrayOf(7), intArrayOf(0))))))
+
+    private fun arbresGeants() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_arbres_geants_0", 0f, 0f, true),
+            RpgArt.Layer("sk_arbres_geants_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_arbres_geants_2", 0.03f, 0f, true, flip = true),
+            RpgArt.Layer("sk_arbres_geants_3", 0.05f, 0f, true, flip = true),
+            RpgArt.Layer("sk_arbres_geants_4", 0.16f, 0f, true, flip = true),
+            RpgArt.Layer("sk_arbres_geants_11", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_arbres_geants_5"), 1400, intArrayOf(), 1f, 5, 41, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_arbres_geants_6"), 1400, intArrayOf(), 1f, 5, 27, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_arbres_geants_7"), 1400, intArrayOf(), 1f, 5, 29, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_arbres_geants_8"), 1400, intArrayOf(), 1f, 5, 30, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_arbres_geants_9"), 1400, intArrayOf(), 1f, 5, 25, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_arbres_geants_10"), 1400, intArrayOf(), 1f, 5, 27, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "arbres_geants", sky = 0xFF54697F.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(39, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(25, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(27, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(28, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(23, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(25, intArrayOf(5), intArrayOf(0))))))
+
+    private fun foretNoire() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_foret_noire_0", 0f, 0f, true),
+            RpgArt.Layer("sk_foret_noire_1", 0.01f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_noire_2", 0.05f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_noire_3", 0.1f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_noire_4", 0.2f, 0f, true, flip = true),
+            RpgArt.Layer("sk_foret_noire_12", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_foret_noire_5"), 1400, intArrayOf(), 1f, 5, 18, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_noire_6"), 1400, intArrayOf(), 1f, 5, 20, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_noire_7"), 1400, intArrayOf(), 1f, 5, 17, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_noire_8"), 1400, intArrayOf(), 1f, 5, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_noire_9"), 1400, intArrayOf(), 1f, 5, 11, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_noire_10"), 1400, intArrayOf(), 1f, 5, 28, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_foret_noire_11"), 1400, intArrayOf(), 1f, 5, 12, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "foret_noire", sky = 0xFF12273B.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(16, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(18, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(15, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(9, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(26, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(10, intArrayOf(6), intArrayOf(0))))))
+
+    private fun antreSorciere() = RpgArt.WorldLook(emptyArray(),
+        arrayOf(RpgArt.Layer("sk_antre_sorciere_0", 0.6f, 0f, true),
+            RpgArt.Layer("sk_antre_sorciere_13", 1f, 0f, false)),
+        arrayOf(
+            RpgArt.Prop(arrayOf("sk_antre_sorciere_1"), 1400, intArrayOf(), 1f, 1, 33, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_antre_sorciere_2"), 1400, intArrayOf(), 1f, 1, 23, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_antre_sorciere_3"), 1400, intArrayOf(), 1f, 1, 16, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_antre_sorciere_4"), 1400, intArrayOf(), 1f, 1, 14, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_antre_sorciere_5"), 1400, intArrayOf(), 1f, 1, 29, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_antre_sorciere_6"), 1400, intArrayOf(), 1f, 1, 36, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_antre_sorciere_7"), 1400, intArrayOf(), 1f, 1, 19, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_antre_sorciere_8"), 1400, intArrayOf(), 1f, 1, 14, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_antre_sorciere_9"), 1400, intArrayOf(), 1f, 1, 18, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_antre_sorciere_10"), 1400, intArrayOf(), 1f, 1, 30, fps = 0f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_antre_sorciere_11"), 1400, intArrayOf(), 1f, 1, 14, fps = 8f, lift = 14, fine = true),
+            RpgArt.Prop(arrayOf("sk_antre_sorciere_12"), 1400, intArrayOf(), 1f, 1, 16, fps = 0f, lift = 14, fine = true)),
+        weather = RpgArt.NONE, skin = "antre_sorciere", sky = 0xFF3B3446.toInt(),
+        planes = arrayOf(
+            RpgArt.Plane(1f, 2, arrayOf(
+                RpgArt.Group(31, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(21, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(12, intArrayOf(3), intArrayOf(0)),
+                RpgArt.Group(27, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(34, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(17, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(12, intArrayOf(7), intArrayOf(0)),
+                RpgArt.Group(16, intArrayOf(8), intArrayOf(0)),
+                RpgArt.Group(28, intArrayOf(9), intArrayOf(0)),
+                RpgArt.Group(12, intArrayOf(10), intArrayOf(0)),
+                RpgArt.Group(14, intArrayOf(11), intArrayOf(0))))))
 
     private fun caveau() = RpgArt.WorldLook(emptyArray(),
         arrayOf(RpgArt.Layer("sk_caveau_0", 1f, 0f, true),

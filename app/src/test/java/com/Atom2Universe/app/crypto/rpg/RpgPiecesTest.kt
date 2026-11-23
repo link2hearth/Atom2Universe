@@ -107,10 +107,12 @@ class RpgPiecesTest {
             val on = art.petOn(p, false, 4)
             assertEquals(art.petIdle(p).frames[0].w * 4 / art.petFine(p), on.frames[0].w)
         }
-        // La sorcière et le Krampus passent sur la couche fine ; le Krampus a une marche inventée (son repos qui se balance).
+        // La sorcière et les fantômes (à la place du Krampus, 23/11) passent sur la couche fine ; les fantômes ont leur
+        // vraie marche, distincte de leur repos.
         assertEquals(2, art.petFine(RpgPet.PENGUIN.ordinal))
-        assertEquals(2, art.petFine(RpgPet.DRAGONET.ordinal))
-        assertEquals(art.petIdle(RpgPet.DRAGONET.ordinal).frames.size * 2, art.pet(RpgPet.DRAGONET.ordinal).frames.size)
+        assertEquals(RpgPet.DRAGONET.ordinal, RpgArt.GHOST)
+        assertEquals(2, art.petFine(RpgArt.GHOST))
+        assertTrue(art.pet(RpgArt.GHOST) !== art.petIdle(RpgArt.GHOST))
         // Le chat est le troisième, à la taille de la bande.
         assertEquals(RpgPet.BAT.ordinal, RpgArt.CAT)
         assertEquals(1, art.petFine(RpgArt.CAT))
@@ -134,7 +136,8 @@ class RpgPiecesTest {
                 if (coat > 0) assertTrue("$pet robe $coat", run.frames.all { f -> f.px.none { it == main } })
             }
         }
-        assertEquals(0, art.coatCount(RpgPet.ALL.size - 1))
+        // Les huit fantômes au choix (rpg_ghost_looks).
+        assertEquals(8, art.coatCount(RpgArt.GHOST))
         assertEquals(3, art.coatCount(RpgArt.WITCH))
     }
 

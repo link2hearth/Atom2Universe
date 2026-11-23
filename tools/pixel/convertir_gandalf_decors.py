@@ -39,6 +39,7 @@ import pxpack  # noqa: E402
 import convertir_gandalf_ennemis as ge  # noqa: E402
 import convertir_craftpix  # noqa: E402
 import decors_craftpix as DC  # noqa: E402
+import decors_fonds as DF  # noqa: E402
 
 GH = r"C:\Users\link2\Downloads\Pixels\GandalfHardcore"
 LEG = r"C:\Users\link2\Downloads\Pixels\basic asset pack\Legacy Collection\Legacy Collection\Assets"
@@ -360,6 +361,7 @@ class Skin:
         self.sky = None
         self.planes = []  # voir space_out
         self.craftpix = False  # il a des éléments du pack craftpix (decors_craftpix)
+        self.rich = False  # ses couches gardent toute la gamme de leurs couleurs (voir rich_palette)
         self.glows = {}  # id(première image d'un élément) -> (x, y, portée, couleur) : sa lumière dans le noir
 
     def bg(self, im, src_row, band_y, fine=True, speed=.1, drift=0.0, **opts):
@@ -1005,6 +1007,15 @@ def skins():
         out.append(from_sheet(key, name, home, weather))
     # La forêt des critters : elle ne se gagne pas, mais passe par le pack craftpix et les plans comme les autres.
     out.append(critter_woods())
+    # Le camp de la horde : l'étage bonus des gobelins, squelettes et bêtes de guerre (il ne se gagne pas non plus).
+    # Les décors faits de fonds peints et du giga pack : toute la gamme de leurs couleurs (rich_palette).
+    rich = [DF.horde_camp(sys.modules[__name__])]
+    # La série des fonds en parallaxe de Downloads\background.
+    rich += DF.serie(sys.modules[__name__])
+    rich += DF.scenes(sys.modules[__name__])
+    for r in rich:
+        r.rich = True
+    out += rich
     # Le pack craftpix « nature » : arbres, buissons, rochers, cristaux, nuages et éclairs, par thème et par plan.
     for s in out:
         used = DC.enrich(s, sys.modules[__name__])
@@ -1042,18 +1053,48 @@ def header_base(text, base):
     return " ".join(parts) + "\n" + rest
 
 
-def layer_drawing(name, im, src_row, band_y, fine, variants=None):
+def rich_palette(parts):
+    """Les images [parts] ramenées ensemble aux couleurs que permet le format (pxpack.ALPHABET) par coupe médiane :
+    la palette couvre toute la gamme. Par défaut, pxpack garde les couleurs les plus fréquentes : sur une couche
+    pleine de bâtiments, les néons, rares, tombaient sur le gris voisin (sa remarque du 23/11 sur la ville cyber)."""
+    count = set()
+    for f in parts:
+        count.update(p[:3] for n, p in f.getcolors(f.width * f.height) if p[3] >= 128)
+    if len(count) <= pxpack.MAX_COLORS:
+        return parts
+    W, H = max(f.width for f in parts), sum(f.height for f in parts)
+    sheet = Image.new("RGB", (W, H), next(iter(count)))
+    y = 0
+    for f in parts:
+        rgb = Image.new("RGB", f.size, next(iter(count)))
+        rgb.paste(f.convert("RGB"), (0, 0), f.getchannel("A").point(lambda v: 255 if v >= 128 else 0))
+        sheet.paste(rgb, (0, y))
+        y += f.height
+    q = sheet.quantize(pxpack.MAX_COLORS - 1, method=Image.Quantize.MEDIANCUT, kmeans=2, dither=Image.Dither.NONE).convert("RGB")
+    out, y = [], 0
+    for f in parts:
+        c = q.crop((0, y, f.width, y + f.height)).convert("RGBA")
+        c.putalpha(f.getchannel("A").point(lambda v: 255 if v >= 128 else 0))
+        out.append(c)
+        y += f.height
+    return out
+
+
+def layer_drawing(name, im, src_row, band_y, fine, variants=None, rich=False):
     """Ne garde que les lignes que la bande peut montrer (plus EXTRA au-dessus) ; rend (texte, couleur du ciel).
-    [variants] : toutes les images de la couche (une image par variante), recadrées de même."""
+    [variants] : toutes les images de la couche (une image par variante), recadrées de même ; [rich] : voir
+    rich_palette."""
     k = 2 if fine else 1
     r0 = max(0, src_row - k * (band_y + EXTRA))
     r1 = min(im.height, src_row + k * (BAND - band_y))
     parts = [v.crop((0, r0, v.width, r1)) for v in (variants or [im])]
+    if rich:
+        parts = rich_palette(parts)
     part = parts[0]
     y_top = k * band_y - (src_row - r0)
     base = k * BAND - y_top - part.height
     sky = part.getpixel((0, 0))
-    return header_base(pxpack.encode(name, parts, 0, 0), base), sky
+    return header_base(pxpack.encode(name, parts, 0, 0, limit=pxpack.MAX_COLORS if rich else len(pxpack.ALPHABET)), base), sky
 
 
 def kt_float(v):
@@ -1081,7 +1122,7 @@ def export():
                 opts = it[7] if len(it) > 7 else {}
                 assert not (fine and seen_native), "%s : une couche fine après un dessin de la bande" % s.key
                 seen_native |= not fine
-                text, sky = layer_drawing(name, im, src_row, band_y, fine, opts.get("variants"))
+                text, sky = layer_drawing(name, im, src_row, band_y, fine, opts.get("variants"), s.rich)
                 if s.sky is None and sky[3] > 0:
                     s.sky = sky[:3]
                 parts.append(text)
@@ -1096,7 +1137,8 @@ def export():
                 seen_native |= not fine
                 w = frames[0].width
                 wb = (w + 1) // 2 if fine else w
-                parts.append(pxpack.encode(name, frames, w // 2, frames[0].height))
+                parts.append(pxpack.encode(name, frames, w // 2, frames[0].height,
+                                           limit=pxpack.MAX_COLORS if s.rich else len(pxpack.ALPHABET)))
                 g = s.glows.get(id(frames[0])) or DC.GLOWS.get(id(frames[0]))
                 if g:
                     GLOW_ROWS.append('"%s" to RpgArt.Companion.Glow(%d, %d, %d, 0x%06X)' % ((name,) + tuple(g)))
@@ -1152,7 +1194,9 @@ def export():
            "    /** L'antre, où s'ouvrent les coffres : son fichier ne porte que le dragon endormi (`<LAIR>_dragon`). */\n"
            "    const val LAIR = \"%s\"\n\n"
            "    /** La forêt mystérieuse de l'étage des critters (elle ne se gagne pas). */\n"
-           "    const val CRITTERS = \"%s\"\n}\n" % (VAULT, VAULT_W, LAIR, CRITTERS))
+           "    const val CRITTERS = \"%s\"\n\n"
+           "    /** Le camp de guerre de l'étage de la horde (il ne se gagne pas). */\n"
+           "    const val HORDE = \"%s\"\n}\n" % (VAULT, VAULT_W, LAIR, CRITTERS, DF.HORDE))
     with open(os.path.join(ENGINE, "RpgSkins.kt"), "w", encoding="utf-8", newline="\n") as f:
         f.write(eng)
     # L'antre : le dragon endormi sur son or, la tête tournée vers le coffre (le jeu le pose sur sa couche fine).

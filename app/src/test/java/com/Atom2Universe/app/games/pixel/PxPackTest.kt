@@ -27,13 +27,16 @@ class PxPackTest {
         val count = head[1].toInt(); val w = head[2].toInt(); val h = head[3].toInt()
         var pos = end + 1
         end = source.indexOf('\n', pos).let { if (it < 0) source.length else it }
-        val table = IntArray(128)
+        // « ~~ » : deux lettres par pixel ; la table est indexée par le rang de la couleur.
+        val pairs = source.startsWith("~~", pos)
+        val n = PxPack.ALPHABET.length
+        val table = IntArray(n * n)
         var k = 0
-        for (hex in source.substring(pos + 1, end).trim().split(' ')) {
+        for (hex in source.substring(pos + (if (pairs) 2 else 1), end).trim().split(' ')) {
             if (hex.isEmpty()) continue
             var c = hex.toInt(16) or (0xFF shl 24)
             if (recolor != null) c = recolor(c)
-            table[PxPack.ALPHABET[k++].code] = c
+            table[k++] = c
         }
         pos = end + 1
         return Array(count) {
@@ -45,10 +48,14 @@ class PxPackTest {
                     if (ch == '\n') break
                     if (ch == '\r') continue
                     if (ch in '0'..'9') { run = run * 10 + (ch - '0'); continue }
-                    val n = if (run == 0) 1 else run
+                    val run1 = if (run == 0) 1 else run
                     run = 0
-                    if (ch != '.') java.util.Arrays.fill(px, o, o + n, table[ch.code])
-                    o += n
+                    if (ch != '.') {
+                        val rank = if (pairs) PxPack.ALPHABET.indexOf(ch) * PxPack.ALPHABET.length + PxPack.ALPHABET.indexOf(source[pos++])
+                        else PxPack.ALPHABET.indexOf(ch)
+                        java.util.Arrays.fill(px, o, o + run1, table[rank])
+                    }
+                    o += run1
                 }
             }
             px
