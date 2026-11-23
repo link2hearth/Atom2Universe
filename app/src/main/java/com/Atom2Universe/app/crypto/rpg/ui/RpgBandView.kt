@@ -149,11 +149,11 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private var lastFrame = 0L
     private var lastSave = 0L
 
-    /** Le joueur a touché le sac, la carte des mondes, la chope de la taverne ou la coupe des succès. */
+    /** Le joueur a touché le sac, la carte des mondes, la chope de la taverne ou le coffre de la boutique. */
     var onOpenBag: (() -> Unit)? = null
     var onOpenMap: (() -> Unit)? = null
     var onOpenTeam: (() -> Unit)? = null
-    var onOpenFeats: (() -> Unit)? = null
+    var onOpenShop: (() -> Unit)? = null
 
     /** Le joueur range son équipe : compagnons et familiers se tirent au doigt, jusqu'à la coche de la bande. */
     fun arrange() { scene.arranging = true; redraw() }
@@ -290,7 +290,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                     RpgScene.BAG -> onOpenBag?.invoke()
                     RpgScene.MAP -> onOpenMap?.invoke()
                     RpgScene.TEAM -> onOpenTeam?.invoke()
-                    RpgScene.FEATS -> onOpenFeats?.invoke()
+                    RpgScene.SHOP -> onOpenShop?.invoke()
                 }
                 // Le bouton invisible du coin haut gauche : on retient le choix.
                 if (scene.goldOnly != before) {

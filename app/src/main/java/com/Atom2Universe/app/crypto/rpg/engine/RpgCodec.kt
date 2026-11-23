@@ -15,7 +15,7 @@ object RpgCodec {
         line("zombies", s.zombies.joinToString(",") { if (it) "1" else "0" })
         line("critters", s.critters.joinToString(",") { if (it) "1" else "0" })
         line("hordes", s.hordes.joinToString(",") { if (it) "1" else "0" })
-        line("bossTurns", s.bossTurns.joinToString(","))
+        line("bossTurns", s.bossTurns.joinToString(",")); line("bossLosts", s.bossLosts.joinToString(","))
         line("ore", s.ore); line("food", s.food); line("runes", s.runes.joinToString(","))
         line("skins", s.skins.joinToString(",")); line("skinPick", s.skinPick.joinToString(","))
         line("forges", s.forges.joinToString(",")); line("pities", s.pities.joinToString(","))
@@ -23,7 +23,6 @@ object RpgCodec {
         line("allies", s.allies.joinToString(",")); line("pets", s.pets.joinToString(",")); line("petXps", s.petXps.joinToString(","))
         line("auto", s.autoDismantle)
         line("bossKills", s.bossKills); line("bestRarity", s.bestRarity)
-        line("feats", s.feats.joinToString(","))
         line("kills", s.kills); line("nextId", s.nextId); line("bagSeen", s.bagSeen); line("rng", s.rng); line("lastSeen", s.lastSeen)
         line("lead", s.lead); line("heroSkin", s.heroSkin); line("helmShown", s.helmShown.joinToString(",") { if (it) "1" else "0" }); line("bootsShown", if (s.bootsShown) 1 else 0); line("capeShown", s.capeShown.joinToString(",") { if (it) "1" else "0" }); line("lantern", if (s.lantern) 1 else 0)
         line("petCoat", s.petCoat.joinToString(",")); line("allyLook", s.allyLook.joinToString(","))
@@ -78,6 +77,7 @@ object RpgCodec {
                 "critters" -> v.split(',').forEachIndexed { i, x -> if (i < s.critters.size) s.critters[i] = x == "1" }
                 "hordes" -> v.split(',').forEachIndexed { i, x -> if (i < s.hordes.size) s.hordes[i] = x == "1" }
                 "bossTurns" -> ints(v, s.bossTurns, 0, Int.MAX_VALUE)
+                "bossLosts" -> ints(v, s.bossLosts, 0, Int.MAX_VALUE)
                 "ore" -> s.ore = v.toInt().coerceAtLeast(0); "food" -> s.food = v.toInt().coerceAtLeast(0)
                 "runes" -> ints(v, s.runes, 0, Int.MAX_VALUE)
                 // Les décors gagnés se retrouvent par leur clé : un décor ajouté plus tard ne décale rien.
@@ -90,9 +90,6 @@ object RpgCodec {
                 "auto" -> s.autoDismantle = v.toInt()
                 "bossKills" -> s.bossKills = v.toLong().coerceAtLeast(0L)
                 "bestRarity" -> s.bestRarity = v.toInt().coerceIn(0, RpgRarity.ALL.size - 1)
-                "feats" -> v.split(',').forEachIndexed { i, x ->
-                    if (i < s.feats.size) s.feats[i] = x.toInt().coerceIn(0, if (RpgFeat.ALL[i].endless) Int.MAX_VALUE else RpgFeat.ALL[i].goals.size)
-                }
                 "kills" -> s.kills = v.toLong(); "nextId" -> s.nextId = v.toLong(); "bagSeen" -> s.bagSeen = v.toLong()
                 "rng" -> s.rng = v.toLong().let { if (it == 0L) 1L else it }; "lastSeen" -> s.lastSeen = v.toLong()
                 "lead" -> s.lead = v.toInt().coerceIn(0, 1)

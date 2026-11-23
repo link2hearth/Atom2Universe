@@ -4,7 +4,6 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgAlly
 import com.Atom2Universe.app.crypto.rpg.engine.RpgAura
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEvents
-import com.Atom2Universe.app.crypto.rpg.engine.RpgFeat
 import com.Atom2Universe.app.crypto.rpg.engine.RpgFoe
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPet
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPower
@@ -140,7 +139,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** Un décor vient d'être gagné : la carte des mondes clignote jusqu'à ce qu'on l'ouvre (on l'y choisit). */
     private var skinNews = false
     private var teamNews = false
-    private var featNews = false
     private var newsClock = 0f
 
     /** Le résumé du retour, montré jusqu'au premier toucher ; [reportClock] est la durée déjà mise en mots. */
@@ -336,11 +334,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // Un monde ouvert où il n'a encore rien fait : la carte le signale.
         newWorld = st.maxFloors.indices.any { it != st.world && st.unlocked(it) && st.maxFloors[it] == 1 }
         teamNews = RpgAlly.ALL.any { engine.canRecruit(it) }
-        featNews = RpgFeat.ALL.any { engine.canClaim(it) }
         for (who in 0..1) if (!looks[who].matches(engine.state)) looks[who] = art.hero(engine.state, who)
     }
 
-    /** Un toucher, en pixels du jeu. Rend [BAG], [MAP], [TEAM] ou [FEATS] (dans l'ordre de la colonne) s'il vise un bouton : c'est alors à l'écran d'ouvrir la fiche. */
+    /** Un toucher, en pixels du jeu. Rend [BAG], [MAP], [TEAM] ou [SHOP] (dans l'ordre de la colonne) s'il vise un bouton : c'est alors à l'écran d'ouvrir la fiche. */
     fun tap(x: Float, y: Float): Int {
         if (report != null) { report = null; return 0 }
         // L'équipe se range : un seul bouton, qui valide ; le reste de la bande sert à tirer les personnages.
@@ -392,7 +389,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (newsClock <= 0f) {
             newsClock = 1.5f
             teamNews = RpgAlly.ALL.any { engine.canRecruit(it) }
-            featNews = RpgFeat.ALL.any { engine.canClaim(it) }
         }
         // Le décor et le monstre avancent d'un seul tenant : le monstre est posé sur le chemin, il ne glisse jamais dessus.
         if (engine.phase == RpgEngine.Phase.WALK) {
@@ -1260,7 +1256,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun hud(s: PxScreen) {
         val st = engine.state
         val blink = (time * 3f).toInt() and 1 == 0
-        // La colonne : le sac, la carte des mondes, la chope de la taverne, la coupe des succès.
+        // La colonne : le sac, la carte des mondes, la chope de la taverne, le coffre de la boutique.
         val step = buttonStep()
         val mid = w - 3 - COLUMN / 2
         fun button(k: Int, sp: PxSprite, flash: Int) = s.blit(sp, mid - sp.w / 2, 2 + k * step + (14 - sp.h) / 2, flash)
@@ -1271,8 +1267,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             if (hasBetter && blink) s.blit(art.sprite("up"), w - 9, 12)
             button(1, art.sprite("map", 1), if ((newWorld || skinNews) && blink) PxPal.YELLOW else 0)
             button(2, art.sprite("mug", 2), if (teamNews && blink) PxPal.YELLOW else 0)
-            // La coupe clignote quand un palier est à prendre.
-            button(3, art.sprite("trophy", 2), if (featNews && blink) PxPal.WHITE else 0)
+            button(3, art.sprite("chest", 2), 0)
         }
         val edge = w - BUTTONS - 3
         // En haut, au milieu de la bande (jamais sous la colonne des boutons) : l'œuf du monde, l'étage, puis les vagues
@@ -1296,8 +1291,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             x += 2
             if (i % 5 == 0 && i < RpgRules.WAVES - 1) x += 1
         }
-        // Le boss, au bout : toujours affiché, sans clignoter. Il est grisé tant que le héros s'entraîne après une défaite.
-        ink(s, skull, x + 2, TOP + (7 - skull.h) / 2, if (st.pushing) 0 else PxPal.GREY)
+        // Le boss, au bout : toujours affiché, sans clignoter. Rouge sur l'étage dont le boss a battu le héros, grisé
+        // tant que le héros s'entraîne après une autre défaite.
+        val skullTint = if (st.bossLost == st.floor) PxPal.RED else if (st.pushing) 0 else PxPal.GREY
+        ink(s, skull, x + 2, TOP + (7 - skull.h) / 2, skullTint)
         // À gauche : l'or, le minerai, la poussière, les vivres. La première ligne s'arrête avant l'étage.
         penX = LEFT; penY = TOP; penEnd = climbAt - SPACE
         val coin = art.sprite("coin")
@@ -1360,10 +1357,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** Les icônes déjà cernées de noir : telles quelles, et grisées (le crâne du boss pendant l'entraînement). */
     private val inked = java.util.IdentityHashMap<PxSprite, PxSprite>()
     private val inkedGrey = java.util.IdentityHashMap<PxSprite, PxSprite>()
+    private val inkedRed = java.util.IdentityHashMap<PxSprite, PxSprite>()
 
     /** Une icône cernée d'un large trait noir : dessinée une fois avec son trait, puis posée d'un bloc. */
     private fun ink(s: PxScreen, sp: PxSprite, x: Int, y: Int, flash: Int = 0) {
-        val map = if (flash == 0) inked else inkedGrey
+        val map = if (flash == 0) inked else if (flash == PxPal.RED) inkedRed else inkedGrey
         val done = map[sp] ?: run {
             val t = PxScreen(sp.w + 2 * INK, sp.h + 2 * INK, sp.h + 2 * INK)
             t.clear(0)
@@ -1426,7 +1424,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         const val BAG = 1
         const val MAP = 2
         const val TEAM = 3
-        const val FEATS = 4
+        const val SHOP = 4
         /** Ce que rend [tap] quand le joueur valide le rangement de son équipe. */
         const val DONE = 5
         private val ALLIES = RpgAlly.ALL.size

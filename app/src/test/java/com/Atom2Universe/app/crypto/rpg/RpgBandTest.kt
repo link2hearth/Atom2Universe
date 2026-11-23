@@ -150,20 +150,15 @@ class RpgBandTest {
         band.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 1180f, 190f, 0))
         val tavern = ShadowDialog.getLatestDialog()
         assertTrue(tavern !== map && tavern.isShowing)
-        fun tavernButton(textRes: Int) = tree(tavern).filterIsInstance<TextView>()
-            .first { it.text.toString() == activity.getString(textRes) && it.alpha == 1f }
-        tavernButton(R.string.rpg_recruit).performClick()
+        // Le compagnon se touche dans la grille : sa fiche s'ouvre, avec le bouton pour le recruter.
+        val firstAlly = setOf(activity.resources.getStringArray(R.array.rpg_allies)[0], activity.resources.getStringArray(R.array.rpg_allies_new)[0])
+        tree(tavern).first { it.contentDescription in firstAlly && it.hasOnClickListeners() }.performClick()
+        val allyWindow = ShadowDialog.getLatestDialog()
+        assertTrue(allyWindow !== tavern && allyWindow.isShowing)
+        tree(allyWindow).filterIsInstance<TextView>()
+            .first { it.text.toString() == activity.getString(R.string.rpg_recruit) && it.alpha == 1f }.performClick()
         assertEquals(1, engine.state.allies[0])
-        // Les succès : le héros a un compagnon et un familier, le palier se prend et paie de l'or (plus de neutrinos).
-        val wallet = com.Atom2Universe.app.crypto.clicker.NeutrinoRepository(activity)
-        val balance = wallet.getBalance()
-        tab(tavern, R.string.rpg_feats_title).performClick()
-        val claimed = engine.state.feats.sum()
-        val gold = engine.state.gold
-        tavernButton(R.string.rpg_claim).performClick()
-        assertTrue(engine.state.feats.sum() > claimed)
-        assertTrue(engine.state.gold > gold)
-        assertEquals(balance, wallet.getBalance())
+        allyWindow.dismiss()
         tavern.dismiss()
         band.refresh()
         band.draw(Canvas(Bitmap.createBitmap(1200, 320, Bitmap.Config.ARGB_8888)))

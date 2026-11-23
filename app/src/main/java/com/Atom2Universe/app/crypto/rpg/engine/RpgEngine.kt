@@ -594,6 +594,8 @@ class RpgEngine(val state: RpgState) {
         // Tombé devant un monstre à aura : rien ne change, le même monstre revient sans elle.
         if (aura != 0) { aura = 0; heroHp = stats.hp; enter(Phase.WALK); return }
         if (foe.boss) bossDone()
+        // Battu par le vrai boss de l'étage (pas le chef des zombies) : son crâne reste rouge tant que l'étage n'est pas passé.
+        if (foe.boss && !s.zombie) s.bossLost = s.floor
         if (!foe.boss && s.floor > 1) s.floor--
         val graveyard = s.zombie
         s.pushing = false; s.farmWaves = 0; s.wave = 1
@@ -898,64 +900,6 @@ class RpgEngine(val state: RpgState) {
         pities[k] = 0
         refresh()
         return Forge.SUCCESS
-    }
-
-    // ── Succès ────────────────────────────────────────────────────────────────────────────────
-
-    /** Le chiffre que suit un succès. La rareté compte aussi ce que le héros possède déjà. */
-    fun featValue(feat: RpgFeat): Long {
-        val s = state
-        return when (feat) {
-            RpgFeat.FLOOR -> s.maxFloors.max().toLong()
-            RpgFeat.WORLDS -> RpgWorld.ALL.indices.count { s.unlocked(it) }.toLong()
-            RpgFeat.LEVEL -> s.level.toLong()
-            RpgFeat.KILLS -> s.kills
-            // Chaque étage franchi a demandé un boss : une partie d'avant le compteur n'y perd rien.
-            RpgFeat.BOSSES -> maxOf(s.bossKills, s.maxFloors.sumOf { it - 1 }.toLong())
-            RpgFeat.RARITY -> {
-                var best = s.bestRarity
-                for (who in 0..1) for (i in s.gear(who)) if (i != null && i.rarity.ordinal > best) best = i.rarity.ordinal
-                for (i in s.bag) if (i.rarity.ordinal > best) best = i.rarity.ordinal
-                best.toLong()
-            }
-            RpgFeat.FORGE -> maxOf(s.forges.max(), s.forgesHer.max()).toLong()
-            RpgFeat.ALLIES -> s.allies.count { it > 0 }.toLong()
-            RpgFeat.PETS -> s.pets.count { it > 0 }.toLong()
-        }
-    }
-
-    /** Vrai si un palier de [feat] est atteint et pas encore réclamé. */
-    fun canClaim(feat: RpgFeat): Boolean {
-        val goal = feat.goal(state.feats[feat.ordinal]) ?: return false
-        return featValue(feat) >= goal
-    }
-
-    /** Ce que rapporterait le palier [tier] de [feat] s'il était pris maintenant. */
-    fun featPrize(feat: RpgFeat, tier: Int): RpgPrize = RpgRules.featPrize(state, feat, tier, stats.gold)
-
-    /** Ce que rapporteraient ensemble tous les paliers de [feat] atteints et pas encore pris (vide s'il n'y en a pas). */
-    fun readyPrize(feat: RpgFeat): RpgPrize {
-        val sum = RpgPrize()
-        val value = featValue(feat)
-        var tier = state.feats[feat.ordinal]
-        while (true) {
-            val goal = feat.goal(tier) ?: break
-            if (value < goal) break
-            sum.add(featPrize(feat, tier++))
-        }
-        return sum
-    }
-
-    /** Réclame le palier atteint de [feat] et verse ce qu'il rapporte ; rend son rang (0 : le premier), ou -1 s'il n'y a rien à réclamer. */
-    fun claim(feat: RpgFeat): Int {
-        if (!canClaim(feat)) return -1
-        val tier = state.feats[feat.ordinal]
-        val prize = featPrize(feat, tier)
-        val s = state
-        s.feats[feat.ordinal] = tier + 1
-        s.gold += prize.gold; s.ore += prize.ore; s.food += prize.food; s.dust += prize.dust
-        for (i in prize.runes.indices) s.runes[i] += prize.runes[i]
-        return tier
     }
 
     // ── Compagnons et familiers ───────────────────────────────────────────────────────────────

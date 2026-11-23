@@ -93,7 +93,8 @@ internal class RpgChestView(context: Context, val scene: RpgChestScene, private 
  * contenait, puis l'emplacement visé (un seul bouton qui déroule : n'importe lequel, ou l'un des huit), le prix et
  * le bouton pour ouvrir. Rouvrir pendant l'animation la passe : on peut enchaîner les coffres aussi vite qu'on veut.
  */
-internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine, private val onChanged: () -> Unit) : RpgPage {
+internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine, private val onChanged: () -> Unit,
+                           private val onHelp: () -> Unit) : RpgPage {
     private val activity = ui.activity
     private val palette = ui.palette
     private val art = ui.art
@@ -125,7 +126,11 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
     override val view = ScrollView(activity).apply { addView(list); isVerticalScrollBarEnabled = false }
 
     init {
-        list.addView(purse)
+        // L'aide du jeu à gauche ; ce que le joueur possède, à droite.
+        val top = ui.row()
+        top.addView(ui.chip(activity.getString(R.string.rpg_help_symbol)) { onHelp() }.apply { contentDescription = activity.getString(R.string.rpg_help) })
+        top.addView(purse, LinearLayout.LayoutParams(0, wrap, 1f).apply { leftMargin = px(10f) })
+        list.addView(top)
         // La scène est rognée aux coins arrondis de son cadre.
         val frame = ui.column().apply {
             background = ui.surface(palette.raised, 12f); clipToOutline = true

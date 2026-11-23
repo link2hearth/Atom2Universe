@@ -13,12 +13,11 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
-import com.Atom2Universe.app.crypto.rpg.engine.RpgFeat
 import com.Atom2Universe.app.util.ImmersiveAlertDialogBuilder
 import com.Atom2Universe.app.util.ImmersiveDialog
 
 /**
- * Le panneau de l'Aventure : six onglets (héros et sac, taverne, mondes, bestiaire, boutique, succès) dans une seule fenêtre, pour passer
+ * Le panneau de l'Aventure : cinq onglets (héros et sac, taverne, mondes, bestiaire, boutique) dans une seule fenêtre, pour passer
  * de l'un à l'autre sans la refermer. La fenêtre prend la hauteur de ce qu'elle montre, pas plus, et se pose
  * sous la bande [band] (ou au-dessus) quand la place le permet : le combat reste visible. [onChanged] prévient
  * la bande quand quelque chose a changé ; [onArrange] lui demande de laisser le joueur ranger son équipe.
@@ -27,11 +26,9 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
                private val onArrange: (() -> Unit)? = null, private val onChanged: () -> Unit) {
     private val ui = RpgUi(activity)
     private val palette = ui.palette
-    private val pages = arrayOfNulls<RpgPage>(6)
+    private val pages = arrayOfNulls<RpgPage>(5)
     private val tabs = ArrayList<LinearLayout>()
     private val tabLabels = ArrayList<TextView?>()
-    /** La pastille de l'onglet des succès : visible quand un palier est à prendre. */
-    private val featDot = View(activity)
     private val content = FrameLayout(activity)
     private var current = HERO
     private var inner = 0
@@ -77,11 +74,11 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
             background = ui.surface(palette.surface, 20f, palette.outline)
             setPadding(ui.px(14f), ui.px(10f), ui.px(14f), ui.px(12f))
         }
-        // En-tête : les onglets, rien d'autre (l'aide est dans la page des succès). Pas de bouton pour fermer : un toucher hors de la fenêtre suffit.
+        // En-tête : les onglets, rien d'autre (l'aide est dans la page de la boutique). Pas de bouton pour fermer : un toucher hors de la fenêtre suffit.
         val header = ui.row()
         // Chaque onglet porte l'image de son bouton sur la bande ; son nom s'y ajoute quand la place le permet.
-        val titles = intArrayOf(R.string.rpg_sheet_title, R.string.rpg_tavern_title, R.string.rpg_worlds_title, R.string.rpg_beasts_title, R.string.rpg_shop_title, R.string.rpg_feats_title)
-        val icons = arrayOf("bag", "mug", "map", "skull", "chest", "trophy")
+        val titles = intArrayOf(R.string.rpg_sheet_title, R.string.rpg_tavern_title, R.string.rpg_worlds_title, R.string.rpg_beasts_title, R.string.rpg_shop_title)
+        val icons = arrayOf("bag", "mug", "map", "skull", "chest")
         for (i in titles.indices) {
             val tab = ui.row(Gravity.CENTER).apply {
                 minimumHeight = ui.px(RpgUi.CHIP)
@@ -97,10 +94,6 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
                 setPadding(ui.px(6f), 0, 0, 0)
             }
             label?.let { tab.addView(it) }
-            if (i == FEATS) {
-                featDot.background = ui.surface(palette.accent, 4f)
-                tab.addView(featDot, LinearLayout.LayoutParams(ui.px(8f), ui.px(8f)).apply { leftMargin = ui.px(5f) })
-            }
             tabs.add(tab); tabLabels.add(label)
             header.addView(tab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) leftMargin = ui.px(6f) })
         }
@@ -124,27 +117,23 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
             override fun run() {
                 if (!dialog.isShowing) return
                 pages[current]?.tick()
-                // Un palier de succès atteint pendant que la fenêtre est ouverte : sa pastille s'allume.
-                markFeats()
                 root.postDelayed(this, 500L)
             }
         }
         root.postDelayed(tick, 500L)
     }
 
-    private fun markFeats() { featDot.visibility = if (RpgFeat.ALL.any { engine.canClaim(it) }) View.VISIBLE else View.GONE }
-
     /**
-     * Une page a changé la partie : la pastille des succès suit, la bande est prévenue, et c'est tout de suite sur le
-     * disque (une forge réussie ne se perd pas, une forge ratée, un coffre ou un palier payés ne se reprennent pas).
+     * Une page a changé la partie : la bande est prévenue, et c'est tout de suite sur le disque (une forge réussie ne
+     * se perd pas, une forge ratée ou un coffre payés ne se reprennent pas).
      */
-    private val changed: () -> Unit = { markFeats(); RpgGame.save(activity); onChanged() }
+    private val changed: () -> Unit = { RpgGame.save(activity); onChanged() }
 
     private fun open(tab: Int) {
         current = tab
         for (i in tabs.indices) {
             val on = i == tab
-            // Six onglets : seul celui qui est ouvert écrit son nom, et il prend la place de deux.
+            // Cinq onglets : seul celui qui est ouvert écrit son nom, et il prend la place de deux.
             tabLabels[i]?.let { it.setTextColor(palette.text); it.visibility = if (on) View.VISIBLE else View.GONE }
             (tabs[i].layoutParams as? LinearLayout.LayoutParams)?.let { lp -> lp.weight = if (on && tabLabels[i] != null) 2.4f else 1f; tabs[i].layoutParams = lp }
             tabs[i].background = ui.surface(if (on) palette.cellHighlight else palette.raised, 18f, if (on) palette.accent else palette.outline, if (on) 2f else 1f)
@@ -153,13 +142,11 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         val page = pages[tab] ?: when (tab) {
             TAVERN -> RpgTeamPage(ui, engine, changed, onArrange?.let { go -> { dialog.dismiss(); go() } })
             WORLDS -> RpgWorldPage(ui, engine, changed) { dialog.dismiss() }
-            FEATS -> RpgFeatPage(ui, engine, changed) { showHelp() }
-            SHOP -> RpgShopPage(ui, engine, changed)
+            SHOP -> RpgShopPage(ui, engine, changed) { showHelp() }
             BEASTS -> RpgBeastPage(ui, engine)
             else -> RpgHeroPage(ui, engine, inner, changed)
         }.also { pages[tab] = it }
         page.refresh()
-        markFeats()
         content.removeAllViews()
         content.addView(page.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
@@ -178,7 +165,6 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         const val WORLDS = 2
         const val BEASTS = 3
         const val SHOP = 4
-        const val FEATS = 5
         /** La hauteur qu'il faut à côté de la bande pour s'y poser sans la couvrir (avant l'agrandissement de la tablette). */
         private const val MIN_ROOM = 440f
     }

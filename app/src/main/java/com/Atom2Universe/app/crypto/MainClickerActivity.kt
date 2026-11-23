@@ -639,7 +639,7 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         rpgBandView.onOpenBag = { openRpgPanel(com.Atom2Universe.app.crypto.rpg.ui.RpgPanel.HERO) }
         rpgBandView.onOpenMap = { openRpgPanel(com.Atom2Universe.app.crypto.rpg.ui.RpgPanel.WORLDS) }
         rpgBandView.onOpenTeam = { openRpgPanel(com.Atom2Universe.app.crypto.rpg.ui.RpgPanel.TAVERN) }
-        rpgBandView.onOpenFeats = { openRpgPanel(com.Atom2Universe.app.crypto.rpg.ui.RpgPanel.FEATS) }
+        rpgBandView.onOpenShop = { openRpgPanel(com.Atom2Universe.app.crypto.rpg.ui.RpgPanel.SHOP) }
         rpgBandView.alpha = MainClickerPreferences.getRpgOpacityPercent(this) / 100f
         applyRpgBandPlace()
         rpgToggle = findViewById(R.id.main_clicker_rpg_toggle)

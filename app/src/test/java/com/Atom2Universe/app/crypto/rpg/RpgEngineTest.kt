@@ -7,7 +7,6 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgCodec
 import com.Atom2Universe.app.crypto.rpg.engine.RpgElement
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEvents
-import com.Atom2Universe.app.crypto.rpg.engine.RpgFeat
 import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPet
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPower
@@ -620,56 +619,6 @@ class RpgEngineTest {
         assertEquals(listOf(weak), state.bag)
         assertTrue(engine.stats.power > before)
         assertEquals("plus rien de mieux dans le sac", 0, engine.equipBest())
-    }
-
-    @Test
-    fun `un succes se prend palier par palier et paie en ressources du jeu`() {
-        val engine = RpgEngine(RpgState())
-        val state = engine.state
-        assertTrue("rien à prendre au départ", RpgFeat.ALL.none { engine.canClaim(it) })
-        assertEquals(-1, engine.claim(RpgFeat.LEVEL))
-        play(engine, 900)
-        assertTrue(state.maxFloors[0] > 2)
-        assertTrue(state.bossKills >= state.maxFloors.sumOf { it - 1 })
-        // Les paliers se prennent dans l'ordre, un à la fois, jamais deux fois, et chacun paie ce qu'il annonce.
-        state.levels.fill(0); state.levels[1] = 24
-        assertEquals(25, state.level)
-        assertTrue(engine.canClaim(RpgFeat.LEVEL))
-        val both = engine.readyPrize(RpgFeat.LEVEL)
-        val gold = state.gold; val dust = state.dust; val ore = state.ore
-        assertEquals(0, engine.claim(RpgFeat.LEVEL))
-        assertEquals(1, engine.claim(RpgFeat.LEVEL))
-        assertEquals("le palier 50 n'est pas atteint", -1, engine.claim(RpgFeat.LEVEL))
-        assertEquals(2, state.feats[RpgFeat.LEVEL.ordinal])
-        assertTrue(both.gold > 0.0 && both.dust > 0)
-        assertEquals(gold + both.gold, state.gold, 1e-6)
-        assertEquals(dust + both.dust, state.dust)
-        assertEquals("le niveau ne donne pas de minerai", ore, state.ore)
-        // L'or promis suit la profondeur atteinte : plus bas, le même palier vaut davantage.
-        val here = engine.featPrize(RpgFeat.KILLS, 3).gold
-        val top = state.maxFloors[0]
-        state.maxFloors[0] = top + 100
-        assertTrue(engine.featPrize(RpgFeat.KILLS, 3).gold > 2.0 * here)
-        state.maxFloors[0] = top
-        // Une pierre runique à l'ouverture d'un monde ; les compteurs continuent après leur liste, pas les mondes.
-        assertEquals(1, engine.featPrize(RpgFeat.WORLDS, 0).runes[0])
-        assertEquals(2_000_000L, RpgFeat.KILLS.goal(RpgFeat.KILLS.goals.size))
-        assertEquals(RpgFeat.FLOOR.goals.last() + 100, RpgFeat.FLOOR.goal(RpgFeat.FLOOR.goals.size))
-        assertEquals(null, RpgFeat.WORLDS.goal(RpgFeat.WORLDS.goals.size))
-        // La rareté compte ce que le héros possède déjà, la forge l'emplacement le plus forgé.
-        state.bag.clear(); state.equipped.fill(null); state.bestRarity = 0; state.forges.fill(0)
-        val ring = RpgRules.rollItem(state, 9, true, 0.0, RpgSlot.RING, RpgRarity.EPIC)
-        state.bag.add(ring); state.forges[RpgSlot.RING.ordinal] = 6
-        assertEquals(RpgRarity.EPIC.ordinal.toLong(), engine.featValue(RpgFeat.RARITY))
-        assertEquals(6L, engine.featValue(RpgFeat.FORGE))
-        // Un succès terminé n'a plus rien à donner.
-        state.allies.fill(1)
-        repeat(RpgFeat.ALLIES.goals.size) { assertEquals(it, engine.claim(RpgFeat.ALLIES)) }
-        assertEquals(-1, engine.claim(RpgFeat.ALLIES))
-        // Tout cela survit à la sauvegarde.
-        val back = RpgCodec.read(RpgCodec.write(state))
-        assertEquals(state.feats.toList(), back.feats.toList())
-        assertEquals(state.bossKills, back.bossKills)
     }
 
     @Test
