@@ -45,8 +45,7 @@ FLOOR = {"jump": CH + ROOM}
 LAYERS = {
     "m_skin": CAP + "Character skin colors/Male Skin1.png",
     "f_skin": CAP + "Character skin colors/Female Skin1.png",
-    "m_hair": CAP + "Male Hair/Male Hair3.png",
-    "f_hair": "GandalfHardcore 58x Hair/30x Female Hair/Female Hair12.png",
+    # Les cheveux : une coupe par calque (m_hair0…, f_hair0…), ajoutés par hair_styles() plus bas.
     "m_boots": CAP + "Male Clothing/Boots.png",
     "f_boots": CAP + "Female Clothing/Boots.png",
     "m_pants": CAP + "Male Clothing/Pants.png",
@@ -102,6 +101,154 @@ for letter, (male, female) in HEADGEAR.items():
 SHIFTED = {("f_helm_" + k): ("m_helm_" + k) for k, (m, f) in HEADGEAR.items() if f is None}
 SHIFTED.update({("m_helm_" + k): ("f_helm_" + k) for k, (m, f) in HEADGEAR.items() if m is None})
 
+# L'écart entre la tête de la femme et celle de l'homme (dx, dy), image par image (rangée, image de la planche) : ce
+# dont on décale une coiffe ou des cheveux dessinés pour l'un pour les poser sur l'autre. Mesuré le 23/11/2026 de trois
+# façons qui s'accordent : le chapeau de paille et la casquette, que le pack dessine à l'identique sur les deux têtes
+# (zéro pixel d'écart une fois posés) ; le visage de l'un posé sur celui de l'autre ; le mouvement des cheveux du pack
+# calés sur chaque corps. Couchée (chute, images 7 à 9), seul le visage tient : (-1, -1). L'ancienne estimation par le
+# haut de la peau se trompait dès qu'un bras passe au-dessus de la tête (coup d'épée, saut) et au sol.
+HEAD_GAP = {}
+for _row, _gaps in ((0, [(0, 1)] * 5), (2, [(1, 1)] * 8), (5, [(0, 1), (1, 1), (1, 1), (1, 1), (1, 0), (1, 1)]),
+                    (6, [(0, 1), (1, 1), (1, 2), (2, 2), (2, 2), (2, 2), (2, 2), (-1, -1), (-1, -1), (-1, -1)]),
+                    (3, [(0, 1)] * 4), (4, [(-1, 2)] * 4)):
+    for _k, _gap in enumerate(_gaps):
+        HEAD_GAP[(_row, _k)] = _gap
+
+# ── Les cheveux ──────────────────────────────────────────────────────────────────────────────────────────────────
+# Le pack a 33 planches de cheveux « homme » et 35 « femme », mais ce sont 16 coupes, presque toutes dans les cinq
+# teintes ci-dessous (rampes de quatre tons, du plus sombre au plus clair). On garde une planche par coupe (la châtain,
+# sinon celle qui a le plus de tons) et le jeu la repeint dans la teinte choisie : pour une teinte du pack, exactement
+# comme la planche du pack (la couleur que prend chaque pixel, relevée pixel par pixel) ; pour les autres, ton par ton.
+# Chaque coupe se porte par les deux héros : sur l'autre corps que le sien, décalée image par image de HEAD_GAP.
+HAIR_DIRS = {"m": [CAP + "Male Hair/", "GandalfHardcore 58x Hair/28x Male Hair/"],
+             "f": [CAP + "Female Hair/", "GandalfHardcore 58x Hair/30x Female Hair/"]}
+# Rangées dans le dossier « homme » du pack, mais dessinées sur la tête de la femme : elles suivent ses mouvements,
+# pas ceux de l'homme (vu le 23/11/2026 : la couronne de Queen hair sautillait sur lui).
+FEMALE_HAIR = {"Fancy Hair", "Queen hair", "Shield Maiden hair"}
+# Les images que le pack a décalées par erreur : (nom, rangée, image) → décalage qui les remet sur la tête. Queen hair :
+# au repos, la tête monte d'un pixel à la 3e image ; sa couronne seulement à la 4e.
+RESYNC = {("Queen hair", 0, 2): (0, -1)}
+OUTLINE = (0x13, 0x13, 0x1c)
+# (clé, rampe) : les cinq teintes du pack, puis celles ajoutées, tirées des palettes Lospec du jeu (PxRamps : Apollo,
+# Resurrect 64), sauf le platine. L'ordre est celui des pastilles du choix ; le jeu n'en garde que le rang.
+HAIR_COLORS = [
+    ("noir", "0a0b08 171514 232220 383633"),
+    ("brun", "140b0f 2c221d 402d20 523f2d"),
+    ("chatain", "211209 593b1f 865828 b57736"),
+    ("roux", "2c0c0f 67191e 852820 993a20"),
+    ("blond", "634219 a67730 c29a44 e6c963"),
+    ("platine", "6e6650 a39c80 cfc8a8 f1eed8"),
+    ("blanc", "819796 a8b5b2 c7cfcc ebede9"),     # SILVER
+    ("gris", "202e37 394a50 577277 819796"),      # SLATE
+    ("rose", "753c54 cf657f ed8099 fdcbb0"),      # ROSE
+    ("rouge", "411d31 752438 a53030 cf573c"),     # RED
+    ("violet", "45293f 6b3e75 905ea9 a884f3"),    # ARCANE
+    ("bleu", "253a5e 3c5e8b 4f8fba 73bed3"),      # NAVY
+    ("turquoise", "0b5e65 0b8a8f 0eaf9b 30e1b9"), # TEAL
+    ("vert", "25562e 468232 75a743 a8ca58"),      # GREEN
+]
+PACK_COLORS = 5
+
+
+def rgb(hexa):
+    return int(hexa[0:2], 16), int(hexa[2:4], 16), int(hexa[4:6], 16)
+
+
+RAMPS = [[rgb(h) for h in ramp.split()] for _, ramp in HAIR_COLORS]
+# Les coupes uniques du pack (une seule planche, sans les cinq teintes) : le ton de chacune de leurs couleurs de
+# cheveux. Leurs autres couleurs (couronne, broche) restent telles quelles.
+SPECIAL = {
+    "Fancy Hair": {"3f0524": 0, "751e0e": 1, "963014": 2, "d2531a": 3},
+    "Queen hair": {"472819": 0, "4b2122": 0, "6a2f21": 1, "7e3c21": 2, "a44b31": 3},
+    "Shield Maiden hair": {"593b1f": 1, "865828": 2, "ac8638": 3},
+}
+
+
+def colors_of(img):
+    out = {}
+    for c in img.getdata():
+        if c[3] > 0:
+            out[c[:3]] = out.get(c[:3], 0) + 1
+    return out
+
+
+def load_hair(rel):
+    """Une planche de cheveux, ses images décalées par erreur remises sur la tête (RESYNC)."""
+    img = load(rel)
+    name = os.path.basename(rel)[:-4]
+    for (who, row, k), (dx, dy) in RESYNC.items():
+        if who == name:
+            src = cell(img, row, k)
+            f = Image.new("RGBA", (CW, CH), (0, 0, 0, 0))
+            f.alpha_composite(src.crop((max(0, -dx), max(0, -dy), CW, CH)), (max(0, dx), max(0, dy)))
+            img.paste(f, (k * CW, row * CH))
+    return img
+
+
+def hair_styles():
+    """Les 16 coupes du pack, celles calées sur lui puis celles calées sur elle, dans l'ordre des planches : pour
+    chacune, le corps où elle est dessinée (« m » ou « f »), la planche gardée, ses couleurs de cheveux, et leur
+    couleur dans chaque teinte de HAIR_COLORS."""
+    files = []
+    for g in "mf":
+        for d in HAIR_DIRS[g]:
+            names = sorted((n for n in os.listdir(os.path.join(PACK, d)) if n.endswith(".png")), key=lambda n: [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", n)])
+            files += [d + n for n in names]
+    groups = {}
+    for rel in files:
+        img = load_hair(rel)
+        mask = bytes(1 if a else 0 for a in img.getchannel("A").getdata())
+        groups.setdefault(mask, []).append((rel, img))
+    styles = []
+    for variants in groups.values():
+        name = os.path.basename(variants[0][0])[:-4]
+        native = "f" if "Female" in variants[0][0] or name in FEMALE_HAIR else "m"
+        if len(variants) == 1:
+            rel, img = variants[0]
+            tones = {rgb(h): t for h, t in SPECIAL[name].items()}
+            colors = sorted(tones, key=lambda c: (tones[c], sum(c)))
+            paints = [[ramp[tones[c]] for c in colors] for ramp in RAMPS]
+            styles.append((native, rel, img, colors, paints))
+            continue
+
+        # La teinte de chaque planche : la rampe dont elle a le plus de couleurs.
+        def family(img):
+            have = colors_of(img)
+            return max(range(PACK_COLORS), key=lambda f: sum(1 for c in RAMPS[f] if c in have))
+        by_family = {}
+        for rel, img in variants:
+            by_family.setdefault(family(img), (rel, img))
+        # La planche gardée : la châtain (ses quatre tons sont bien écartés), sinon celle qui a le plus de couleurs.
+        src_family = 2 if 2 in by_family else max(by_family, key=lambda f: len(colors_of(by_family[f][1])))
+        rel, img = by_family[src_family]
+        colors = sorted(colors_of(img), key=lambda c: sum(c))
+        src = list(img.getdata())
+        paints = []
+        for f, ramp in enumerate(RAMPS):
+            if f in by_family:
+                # Ce que devient chaque couleur dans la planche de cette teinte : relevé pixel par pixel.
+                votes = {}
+                for a, b in zip(src, by_family[f][1].getdata()):
+                    if a[3]:
+                        votes.setdefault(a[:3], {}).setdefault(b[:3], 0)
+                        votes[a[:3]][b[:3]] += 1
+                for c, v in votes.items():
+                    if len(v) > 1:
+                        print("  %s : %s va vers %d couleurs dans la teinte %s" % (name, c, len(v), HAIR_COLORS[f][0]))
+                paints.append([max(votes[c], key=votes[c].get) for c in colors])
+            else:
+                # Ton par ton : le rang de la couleur dans la rampe de la planche gardée ; les traits restent.
+                own = RAMPS[src_family]
+                paints.append([c if c not in own else ramp[own.index(c)] for c in colors])
+        styles.append((native, rel, img, colors, paints))
+    # Celles calées sur lui d'abord, puis sur elle (les trois du dossier « homme » après celles du dossier « femme »).
+    return [s for s in styles if s[0] == "m"] + [s for s in styles if "Female" in s[1]] + [s for s in styles if s[0] == "f" and "Female" not in s[1]]
+
+
+def hair_order(g):
+    """Les coupes dans l'ordre où [g] les voit : les siennes d'abord, puis celles de l'autre."""
+    return [s for s in HAIRS if s[0] == g] + [s for s in HAIRS if s[0] != g]
+
 # La coiffe de chaque casque du jeu, d'après son nom (répartie à la main, au mieux). Un nom absent : la règle de kinds().
 HELM_OF = {
     "Capuche du braconnier": "c", "Casque du bélier": "h", "Masque des haies": "t", "Crâne du chaman": "p",
@@ -139,27 +286,16 @@ def cell(img, row, col):
     return img.crop((col * CW, row * CH, col * CW + CW, row * CH + CH))
 
 
-def head(img, row, col):
-    """Le haut de la tête : le milieu de ses quatre premières lignes, et sa première ligne."""
-    c = cell(img, row, col)
-    b = c.getbbox()
-    if not b:
-        return 40.0, 0
-    xs = [x for x in range(CW) for y in range(b[1], b[1] + 4) if c.getpixel((x, y))[3] > 0]
-    return (sum(xs) / len(xs) if xs else 40.0), b[1]
-
-
 def frames_of(img, row, count):
     return [cell(img, row, k) for k in range(count)]
 
 
 def shifted(layer, row, count, to_female=True):
-    """Une coiffe de l'un posée sur la tête de l'autre : décalée, image par image, de l'écart entre leurs deux têtes."""
-    skin_m, skin_f = load(LAYERS["m_skin"]), load(LAYERS["f_skin"])
+    """Une coiffe ou des cheveux de l'un posés sur la tête de l'autre : décalés, image par image, de l'écart entre
+    leurs deux têtes (HEAD_GAP)."""
     out = []
     for k in range(count):
-        (mx, my), (fx, fy) = head(skin_m, row, k), head(skin_f, row, k)
-        dx, dy = round(fx - mx), fy - my
+        dx, dy = HEAD_GAP[(row, k)]
         if not to_female:
             dx, dy = -dx, -dy
         src = cell(layer, row, k)
@@ -290,13 +426,69 @@ def kinds():
     return "".join(helm(n) for n in names(1)), "".join(armor(n) for n in names(2))
 
 
+def hex6(c):
+    return "%02x%02x%02x" % c
+
+
+def hair_sheet(path, raw):
+    """Planches de contrôle, pour lui et pour elle : chaque coupe (rangées) dans chaque teinte, au repos ; puis chaque
+    coupe, en châtain, sur toutes les images de l'attente, de la course, du coup d'épée et du saut (pour voir si les
+    cheveux suivent la tête)."""
+    from PIL import ImageDraw
+    k, side = 3, 34
+
+    def paint(frame, colors, ramp):
+        to = dict(zip(colors, ramp))
+        h = frame.copy()
+        h.putdata([to.get(p[:3], p[:3]) + (p[3],) if p[3] else p for p in h.getdata()])
+        return h
+
+    for g in "mf":
+        styles = hair_order(g)
+        who = "lui" if g == "m" else "elle"
+        sheet = Image.new("RGBA", (len(RAMPS) * side * k, len(styles) * side * k), (70, 78, 90, 255))
+        for r, (_, _, _, colors, paints) in enumerate(styles):
+            for col, ramp in enumerate(paints):
+                c = raw[(g + "_skin", "idle")][0].copy()
+                c.alpha_composite(paint(raw[("%s_hair%d" % (g, r), "idle")][0], colors, ramp))
+                c = c.crop((23, 2, 23 + side, 2 + side)).resize((side * k, side * k), Image.NEAREST)
+                sheet.alpha_composite(c, (col * side * k, r * side * k))
+        d = ImageDraw.Draw(sheet)
+        for col, (key, _) in enumerate(HAIR_COLORS):
+            d.text((col * side * k + 3, 2), key, fill=(255, 255, 0, 255))
+        sheet.convert("RGB").save(os.path.join(path, "coiffures_%s.webp" % who), quality=95, method=3)
+        # La synchro : les images d'une rangée côte à côte, la tête en haut.
+        anims = ["idle", "run", "slash", "jump"]
+        count = sum(len(raw[(g + "_skin", a)]) for a in anims)
+        w, h = 40, 40
+        sync = Image.new("RGBA", (count * w * k, len(styles) * h * k), (70, 78, 90, 255))
+        for r, (_, _, _, colors, paints) in enumerate(styles):
+            x = 0
+            for a in anims:
+                for i, skin in enumerate(raw[(g + "_skin", a)]):
+                    c = skin.copy()
+                    c.alpha_composite(paint(raw[("%s_hair%d" % (g, r), a)][i], colors, paints[2]))
+                    top = ROOM if a == "jump" else 0
+                    c = c.crop((20, top, 20 + w, top + h)).resize((w * k, h * k), Image.NEAREST)
+                    sync.alpha_composite(c, (x * w * k, r * h * k))
+                    x += 1
+        sync.convert("RGB").save(os.path.join(path, "coiffures_%s_synchro.webp" % who), quality=95, method=3)
+
+
 def main():
+    global HAIRS
+    HAIRS = hair_styles()
     images = {name: load(rel) for name, rel in LAYERS.items()}
     # Toutes les images de tous les calques, animation par animation.
     raw = {}
     for name, img in images.items():
         for anim, row, count in ANIMS:
             raw[(name, anim)] = frames_of(img, row, count)
+    # Les cheveux : toutes les coupes pour chacun, les siennes telles quelles, celles de l'autre décalées sur sa tête.
+    for g in "mf":
+        for i, (native, rel, img, _, _) in enumerate(hair_order(g)):
+            for anim, row, count in ANIMS:
+                raw[("%s_hair%d" % (g, i), anim)] = frames_of(img, row, count) if native == g else shifted(img, row, count, to_female=g == "f")
     for name, src in SHIFTED.items():
         for anim, row, count in ANIMS:
             raw[(name, anim)] = shifted(images[src], row, count, to_female=name.startswith("f_"))
@@ -363,10 +555,27 @@ def main():
         f.write("    /** Les calques qui ont un autre seuil que [FLOOR]. */\n")
         f.write("    val FLOORS = mapOf(\n")
         f.write(",\n".join('        "%s" to %.3ff' % (n, TINT_FLOORS[n]) for n in sorted(TINT_FLOORS)))
+        f.write(",\n    )\n\n")
+        f.write("    /**\n     * Le nombre de coupes de cheveux de lui et d'elle : les calques m_hair0, m_hair1…, f_hair0… Chacun a toutes\n")
+        f.write("     * les coupes du pack, les siennes d'abord, puis celles de l'autre, posées sur sa tête.\n     */\n")
+        f.write("    val HAIR_STYLES = intArrayOf(%d, %d)\n\n" % (len(HAIRS), len(HAIRS)))
+        f.write("    /**\n     * Les teintes de cheveux, dans l'ordre des pastilles du choix, chacune en quatre tons du plus sombre au plus clair :\n")
+        f.write("     * %s.\n     */\n" % ", ".join(k for k, _ in HAIR_COLORS))
+        f.write("    val HAIR_RAMPS = arrayOf(\n")
+        f.write(",\n".join('        "%s"' % ramp for _, ramp in HAIR_COLORS))
+        f.write(",\n    )\n\n")
+        f.write("    /** Pour chaque coupe : ses couleurs dans le fichier (traits compris), que le jeu repeint ; les autres restent. */\n")
+        f.write("    val HAIR_TONES = mapOf(\n")
+        f.write(",\n".join('        "%s_hair%d" to "%s"' % (g, i, " ".join(hex6(c) for c in st[3])) for g in "mf" for i, st in enumerate(hair_order(g))))
+        f.write(",\n    )\n\n")
+        f.write("    /** Ce que devient chacune de ces couleurs dans chaque teinte de [HAIR_RAMPS] (une teinte par « | »). */\n")
+        f.write("    val HAIR_PAINTS = mapOf(\n")
+        f.write(",\n".join('        "%s_hair%d" to "%s"' % (g, i, "|".join(" ".join(hex6(c) for c in p) for p in st[4])) for g in "mf" for i, st in enumerate(hair_order(g))))
         f.write(",\n    )\n}\n")
-    print("personnages/gandalf_heros.txt : %d dessins, %d Ko ; casques %d, armures %d" % (len(parts), kb, len(helms), len(armors)))
+    print("personnages/gandalf_heros.txt : %d dessins, %d Ko ; casques %d, armures %d ; coupes %d + %d" % (len(parts), kb, len(helms), len(armors), len(HAIRS), len(HAIRS)))
     if CONTROLE:
         pxpack.sheet("Héros en pièces (GandalfHardcore)", drawings, os.path.join(CONTROLE, "gandalf_heros"), shown=10)
+        hair_sheet(CONTROLE, raw)
 
 
 main()

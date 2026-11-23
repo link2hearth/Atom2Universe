@@ -1376,8 +1376,11 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         return (((armor * 1000003L + (helmColor(state).toLong() and 0xFFFFFFFFL)) * 1000003L + weapon) * 1000003L + gloves) * 1000003L + boots
     }
 
-    /** Un calque du style « Nouveaux dessins » : son nom (`gh_<layer>_<animation>`), sa couleur (0 : celle du dessin), et si un gris reste gris (métal). */
-    private class Piece(val layer: String, val color: Int, val metal: Boolean)
+    /**
+     * Un calque du style « Nouveaux dessins » : son nom (`gh_<layer>_<animation>`), sa couleur (0 : celle du dessin),
+     * et si un gris reste gris (métal). Les cheveux ont leur teinte à part, [hair] (rang de [RpgPieceTables.HAIR_RAMPS]).
+     */
+    private class Piece(val layer: String, val color: Int, val metal: Boolean, val hair: Int = -1)
 
     /**
      * Ce que porte un héros dans le style « Nouveaux dessins », du fond vers l'avant : chaque pièce équipée choisit
@@ -1387,7 +1390,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
      * et la cape se détachent. Sans casque, ou casque caché ([RpgState.helmShown]), on voit ses cheveux. Elle, bottes
      * montrées, porte des cuissardes à la place de la jupe ; les trois tons de leur cuir prennent la couleur des bottes.
      */
-    private fun heroPieces(state: RpgState, who: Int): List<Piece> {
+    private fun heroPieces(state: RpgState, who: Int, bare: Boolean = false, style: Int = state.hair[who], tint: Int = state.hairColor[who]): List<Piece> {
         val g = if (who == 1) "f_" else "m_"
         fun item(slot: RpgSlot) = state.equippedIn(slot, who)
         val out = ArrayList<Piece>(11)
@@ -1413,10 +1416,11 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         else out += Piece(top, if (top == "m_mail" || top == "f_armor") blade(armor) else cloth, top == "m_mail" || top == "f_armor")
         item(RpgSlot.GLOVES)?.let { out += Piece(g + "gloves", blade(it), true) }
         // La coiffe du casque porté ([RpgPieceTables.HELMS] : casque, chapeau ou masque du pack, d'après son nom).
-        // Les cheveux disparaissent sous un vrai casque ; sous un chapeau ou un masque, ils restent.
-        val helm = item(RpgSlot.HELMET)?.takeIf { state.helmShown[who] }
+        // Les cheveux disparaissent sous un vrai casque ; sous un chapeau ou un masque, ils restent. Leur coupe et leur
+        // teinte sont celles choisies sur la fiche ([RpgState.hair]) ; [bare] : tête nue, pour ce choix.
+        val helm = item(RpgSlot.HELMET)?.takeIf { state.helmShown[who] && !bare }
         val k = helm?.let { RpgPieceTables.HELMS.getOrElse(designIndex(it)) { 'v' } }
-        if (k == null || k in RpgPieceTables.KEEP_HAIR) out += Piece(g + "hair", 0, false)
+        if (k == null || k in RpgPieceTables.KEEP_HAIR) out += Piece(g + "hair" + style.coerceIn(0, hairCount(who) - 1), 0, false, tint.coerceIn(0, hairColors - 1))
         if (helm != null && k != null) out += Piece(g + "helm_" + k, helmParts(helm)[0], true)
         out += Piece(g + "sword", item(RpgSlot.WEAPON)?.let { blade(it) } ?: 0, true)
         return out
@@ -1431,7 +1435,68 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
 
     /** La tenue d'un héros en pièces, en un seul nombre : quand il change, on rhabille le héros. */
     private fun piecesOutfit(state: RpgState, who: Int): Long =
-        heroPieces(state, who).fold(17L) { key, p -> (key * 1000003L + p.layer.hashCode()) * 1000003L + (p.color.toLong() and 0xFFFFFFFFL) }
+        heroPieces(state, who).fold(17L) { key, p -> ((key * 1000003L + p.layer.hashCode()) * 1000003L + (p.color.toLong() and 0xFFFFFFFFL)) * 31L + p.hair }
+
+    /** Le nombre de coupes de cheveux de lui (0) ou d'elle (1). */
+    fun hairCount(who: Int): Int = RpgPieceTables.HAIR_STYLES[who]
+
+    /** Le nombre de teintes de cheveux. */
+    val hairColors: Int get() = RpgPieceTables.HAIR_RAMPS.size
+
+    /** Les quatre tons de la teinte [tint], du plus sombre au plus clair. */
+    fun hairRamp(tint: Int): IntArray = hairRamps.getOrPut(tint) {
+        RpgPieceTables.HAIR_RAMPS[tint].split(' ').map { it.toInt(16) or (0xFF shl 24) }.toIntArray()
+    }
+    private val hairRamps = HashMap<Int, IntArray>()
+
+    /**
+     * Le repeint d'une coupe ([layer]) dans la teinte [tint] : chacune de ses couleurs de cheveux prend celle que
+     * l'outil a relevée pour cette teinte ([RpgPieceTables.HAIR_PAINTS]) ; les autres (couronne, broche) restent.
+     */
+    private fun hairPaint(layer: String, tint: Int): (Int) -> Int {
+        val from = RpgPieceTables.HAIR_TONES[layer]?.split(' ')?.map { it.toInt(16) or (0xFF shl 24) } ?: return { it }
+        val to = RpgPieceTables.HAIR_PAINTS.getValue(layer).split('|')[tint].split(' ').map { it.toInt(16) }
+        val map = HashMap<Int, Int>(from.size * 2)
+        for (i in from.indices) map[from[i]] = to[i]
+        return { c -> map[c or (0xFF shl 24)]?.let { (c and (0xFF shl 24)) or it } ?: c }
+    }
+
+    /** Le héros [who] tête nue, au repos, avec la coupe [style] dans la teinte [tint] : pour le choix de la coiffure. */
+    fun hairLook(state: RpgState, who: Int, style: Int, tint: Int): PxAnim =
+        piecesAnim(heroPieces(state, who, bare = true, style = style, tint = tint), "idle")
+
+    /**
+     * Le buste du héros [who], tête nue, coiffé de [style] dans la teinte [tint] : une case de la liste des
+     * coiffures. Toutes ses coupes sont cadrées pareil (la case qui les contient toutes), de face sur la même taille.
+     */
+    fun hairBust(state: RpgState, who: Int, style: Int, tint: Int): PxSprite {
+        val f = hairLook(state, who, style, tint).frames[0]
+        val box = bustBox(who)
+        val side = box[2]
+        return PxSprite(side, side, IntArray(side * side) {
+            val x = box[0] + it % side; val y = box[1] + it / side
+            if (x in 0 until f.w && y in 0 until f.h) f.px[y * f.w + x] else 0
+        })
+    }
+
+    private val bustBoxes = arrayOfNulls<IntArray>(2)
+
+    /** Le cadre des bustes de [who] : le carré qui contient toutes ses coupes au repos (gauche, haut, côté). */
+    private fun bustBox(who: Int): IntArray = bustBoxes[who] ?: run {
+        val pk = pieces ?: error("style actuel")
+        val g = if (who == 1) "f_" else "m_"
+        var x0 = Int.MAX_VALUE; var y0 = Int.MAX_VALUE; var x1 = -1; var y1 = -1
+        for (s in 0 until hairCount(who)) {
+            // Retournée comme le héros (le pack regarde à gauche).
+            val f = pk.anim("gh_${g}hair${s}_idle").flipped().frames[0]
+            for (y in 0 until f.h) for (x in 0 until f.w) if (f.px[y * f.w + x] != 0) {
+                x0 = minOf(x0, x); x1 = maxOf(x1, x); y0 = minOf(y0, y); y1 = maxOf(y1, y)
+            }
+        }
+        // Un carré, d'un pixel de marge, centré sur les cheveux ; la tête en haut.
+        val side = maxOf(x1 - x0, y1 - y0) + 3
+        intArrayOf((x0 + x1) / 2 - side / 2, y0 - 1, side).also { bustBoxes[who] = it }
+    }
 
     /**
      * Recolore un calque vers [target] : sa teinte et sa saturation, en gardant les ombres et les lumières du dessin
@@ -1489,7 +1554,7 @@ class RpgArt(source: String, packSource: String, retro: Boolean = false, zombieS
         for (part in parts) {
             val name = "gh_${part.layer}_$anim"
             if (!pk.has(name)) continue
-            val a = pk.fresh(name, if (part.color == 0) null else tintOf(part))
+            val a = pk.fresh(name, when { part.hair >= 0 -> hairPaint(part.layer, part.hair); part.color == 0 -> null; else -> tintOf(part) })
             val into = frames ?: Array(a.frames.size) { IntArray(a.w * a.h) }.also { frames = it; model = a }
             for (f in a.frames.indices) {
                 val src = a.frames[f].px; val dst = into[f]

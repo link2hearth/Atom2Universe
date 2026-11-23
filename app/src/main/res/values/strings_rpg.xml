@@ -11,6 +11,24 @@
     <string name="rpg_show_helmet">Show helmet</string>
     <string name="rpg_show_boots">Show boots</string>
     <string name="rpg_show_cape">Show cape</string>
+    <string name="rpg_hairdresser">Hairstyle</string>
+    <string name="rpg_hair_style">Hairstyle %d</string>
+    <string-array name="rpg_hair_colors">
+        <item>Black</item>
+        <item>Dark brown</item>
+        <item>Brown</item>
+        <item>Red</item>
+        <item>Blond</item>
+        <item>Platinum</item>
+        <item>White</item>
+        <item>Grey</item>
+        <item>Pink</item>
+        <item>Crimson</item>
+        <item>Purple</item>
+        <item>Blue</item>
+        <item>Turquoise</item>
+        <item>Green</item>
+    </string-array>
     <string name="rpg_band_bottom">Band at the bottom</string>
 
     <!-- Short numbers: 1.2K, 34M… -->

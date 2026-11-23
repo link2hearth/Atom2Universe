@@ -11,6 +11,24 @@
     <string name="rpg_show_helmet">Afficher le casque</string>
     <string name="rpg_show_boots">Afficher les bottes</string>
     <string name="rpg_show_cape">Afficher la cape</string>
+    <string name="rpg_hairdresser">Coiffure</string>
+    <string name="rpg_hair_style">Coiffure %d</string>
+    <string-array name="rpg_hair_colors">
+        <item>Noir</item>
+        <item>Brun</item>
+        <item>Châtain</item>
+        <item>Roux</item>
+        <item>Blond</item>
+        <item>Platine</item>
+        <item>Blanc</item>
+        <item>Gris</item>
+        <item>Rose</item>
+        <item>Rouge</item>
+        <item>Violet</item>
+        <item>Bleu</item>
+        <item>Turquoise</item>
+        <item>Vert</item>
+    </string-array>
     <string name="rpg_band_bottom">Bande en bas</string>
 
     <!-- Nombres courts : 1,2k, 34M… -->

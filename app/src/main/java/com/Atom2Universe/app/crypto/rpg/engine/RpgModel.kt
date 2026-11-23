@@ -493,6 +493,13 @@ class RpgState {
     var bootsShown = false
     /** Pour lui (0) et elle (1), style « Nouveaux dessins » : la cape que donne l'armure portée se voit, ou non. */
     val capeShown = booleanArrayOf(true, true)
+    /**
+     * Pour lui (0) et elle (1), style « Nouveaux dessins » : la coupe de cheveux (calque `m_hair<n>` / `f_hair<n>`)
+     * et sa teinte (rang dans RpgPieceTables.HAIR_RAMPS), choisies sur la fiche du héros. Au départ, celles qu'ils
+     * avaient avant le choix : lui roux, elle brune.
+     */
+    val hair = intArrayOf(0, 2)
+    val hairColor = intArrayOf(3, 1)
     /** La lanterne de la villageoise (style « Nouveaux dessins ») : allumée ou rangée. Un toucher sur elle, dans la bande, la bascule. */
     var lantern = true
     /** La robe du chat, troisième familier du style « Nouveaux dessins » (rang dans RpgArt.CAT_COATS) : on la choisit à la taverne. */

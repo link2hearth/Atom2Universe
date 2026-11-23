@@ -71,6 +71,32 @@ class RpgPiecesTest {
     }
 
     @Test
+    fun `chaque coupe de cheveux se porte dans chaque teinte`() {
+        val art = art()
+        val state = RpgState()
+        for (who in 0..1) {
+            assertTrue(art.hairCount(who) >= 7)
+            val side = art.hairBust(state, who, 0, 0).w
+            for (style in 0 until art.hairCount(who)) {
+                val shades = HashSet<Int>()
+                for (tint in 0 until art.hairColors) {
+                    state.hair[who] = style; state.hairColor[who] = tint
+                    val look = art.hero(state, who)
+                    assertTrue(look.matches(state))
+                    // Une autre teinte rhabille le héros.
+                    state.hairColor[who] = (tint + 1) % art.hairColors
+                    assertTrue(!look.matches(state))
+                    val bust = art.hairBust(state, who, style, tint)
+                    assertEquals("tous les bustes d'un héros ont le même cadre", side, bust.w)
+                    assertTrue(bust.px.count { it != 0 } > 60)
+                    shades += bust.px.toList().hashCode()
+                }
+                assertEquals("chaque teinte change la coupe $style de $who", art.hairColors, shades.size)
+            }
+        }
+    }
+
+    @Test
     fun `les six familiers du pack tiennent dans la bande`() {
         val art = art()
         for (p in RpgPet.ALL.indices) {

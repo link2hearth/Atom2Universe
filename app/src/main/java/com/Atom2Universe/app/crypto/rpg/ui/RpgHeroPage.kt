@@ -168,7 +168,11 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     private val columns = (inner / ui.px(58f)).coerceIn(4, 8)
     private val tileSize = inner / columns
-    private val portrait = RpgPixelView(activity, null)
+    /** Le héros montré. Style « Nouveaux dessins » : le toucher ouvre le coiffeur ([RpgHairPicker]). */
+    private val portrait = RpgPixelView(activity, null).apply {
+        contentDescription = activity.getString(R.string.rpg_hairdresser)
+        setOnClickListener { if (art.pieces != null) RpgHairPicker(ui, engine) { changed() }.show(engine.state.lead) }
+    }
     /** Sur le portrait, le symbole du héros montré : le toucher passe à l'autre, qui prend aussi la tête de la file. */
     private val symbols = arrayOf(activity.getString(R.string.rpg_symbol_him), activity.getString(R.string.rpg_symbol_her))
     private val switch = ui.chip(symbols[0]) {
