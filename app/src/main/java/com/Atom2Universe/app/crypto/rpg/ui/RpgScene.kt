@@ -729,8 +729,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // Le soin : une lueur verte autour de celle qui soigne ; la montée de niveau : une lueur dorée sur le héros.
         if (healGlow > 0f) carriedLight(spotX[healer], spotY[healer] - 14, (HEAL_LIGHT * healGlow / HEAL_GLOW).toInt(), HEAL_COLOR)
         if (levelGlow > 0f) carriedLight(heroX, ground - 20, (LEVEL_LIGHT * levelGlow).toInt(), LEVEL_COLOR)
-        // La bulle de la Barrière : un reflet bleu autour du héros.
-        if (phase == RpgEngine.Phase.FIGHT && engine.barrier > 0.0) carriedLight(heroX, ground - 19, BARRIER_LIGHT, BARRIER_COLOR)
         // Les effets qui brillent : coups d'épée, impacts, éclairs, explosions, du plus récent au plus ancien.
         for (b in bursts) {
             val a = b.anim ?: continue
@@ -1063,9 +1061,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val x = heroX
         val left = heroX - PAIR - 11; val wide = PAIR + 22
         if (phase != RpgEngine.Phase.DOWN) bar(s, left, ground + BAR, wide, (engine.heroHp / engine.stats.hp).toFloat(), PxPal.GREEN)
-        // Le bouclier du pouvoir Barrière : une bulle autour du héros de devant, et sa jauge sous la barre de vie.
+        // Le bouclier du pouvoir Barrière : sa jauge sous la barre de vie, sans bulle sur les héros.
         if (phase == RpgEngine.Phase.FIGHT && engine.barrier > 0.0) {
-            s.ring(x.toFloat(), ground - 19f, 24f, PxPal.CYAN, dotted = (time * 6f).toInt() and 1 == 0)
             val full = engine.stats.hp * engine.stats.power(RpgPower.BARRIER)
             if (full > 0.0) under(s, left, wide, (engine.barrier / full).toFloat(), PxPal.CYAN)
         }
@@ -1144,8 +1141,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /**
      * En haut à gauche, la ligne des ressources : l'or, le minerai de chaque monde ouvert, la poussière. Elle
      * s'allonge à chaque monde ouvert, et continue dessous si la place manque. En haut, au milieu de la bande :
-     * l'étage en grands chiffres et les vagues jusqu'au boss. En bas à gauche, sur le chemin : le
-     * niveau du héros et sa jauge d'expérience. Chaque compteur est cerné d'un large trait noir, sans plaque
+     * l'étage en grands chiffres et les vagues jusqu'au boss. Chaque compteur est cerné d'un large trait noir, sans plaque
      * derrière : le décor qui défile est tantôt clair, tantôt sombre.
      */
     private fun hud(s: PxScreen) {
@@ -1195,24 +1191,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             resource(s, art.sprite("dust"), 2, st.dust.toDouble(), edge)
             if (st.foodOpen) resource(s, art.food(), 3, st.food.toDouble(), edge)
         }
-        // En bas à gauche, sur le chemin : le niveau du héros, et l'expérience vers le prochain niveau du monde où
-        // il se bat. La jauge s'arrête avant la barre de vie du héros.
-        val level = label(4, st.level.toDouble(), if (levelGlow > 0f && (levelGlow * 12f).toInt() and 1 == 0) PxPal.YELLOW else PxPal.CREAM)
-        val badge = art.sprite("level")
-        val head = badge.w + 2 + level.wide
-        val room = heroX - PAIR - 11 - SPACE - LEFT
-        if (room < head) return
-        val y = h - 9
-        ink(s, badge, LEFT, y + (7 - badge.h) / 2)
-        s.blit(level.sprite!!, LEFT + badge.w + 2 - INK, y - INK)
-        val gauge = minOf(GAUGE, room - head - 4)
-        if (gauge < GAUGE_MIN) return
-        x = LEFT + head + 4
-        s.rect(x - 2, y - 1, gauge + 4, 9, PxPal.BLACK)
-        s.rect(x, y + 1, gauge, 5, PxPal.STEEL)
-        val done = (gauge * (st.xp / RpgRules.xpToNext(st.worldLevel))).toInt().coerceIn(0, gauge)
-        s.rect(x, y + 1, done, 5, PxPal.CYAN)
-        s.rect(x, y + 1, done, 1, PxPal.WHITE)
     }
 
     /**
@@ -1220,14 +1198,14 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
      * valeur ou sa couleur change (à chaque image, cela ferait vingt textes par compteur).
      */
     private class Label { var value = Double.NaN; var color = 0; var sprite: PxSprite? = null; var wide = 0 }
-    /** L'or, le minerai, la poussière, les vivres, le niveau. */
-    private val labels = Array(5) { Label() }
+    /** L'or, le minerai, la poussière, les vivres. */
+    private val labels = Array(4) { Label() }
 
     private fun label(k: Int, value: Double, color: Int): Label {
         val l = labels[k]
         if (l.sprite != null && l.value == value && l.color == color) return l
-        // Le niveau s'écrit en entier, les ressources en nombres courts.
-        val text = font.prepare(if (k == 4) value.toInt().toString() else format.short(value))
+        // Les ressources s'écrivent en nombres courts.
+        val text = font.prepare(format.short(value))
         l.value = value; l.color = color; l.wide = font.width(text)
         // Toujours sur le même brouillon : l'or change à chaque monstre battu.
         val t = draft
@@ -1380,9 +1358,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val LEFT = 4
         private const val TOP = 4
         private const val SPACE = 8
-        /** La jauge d'expérience, en bas à gauche : sa largeur quand elle a la place, et la plus petite qui vaille d'être montrée. */
-        private const val GAUGE = 72
-        private const val GAUGE_MIN = 14
         /** Le large trait noir autour des compteurs : tous les décalages à deux pixels au plus (dx, dy, dx, dy…). */
         private val HALO = ArrayList<Int>().also {
             for (dy in -2..2) for (dx in -2..2) if ((dx != 0 || dy != 0) && dx * dx + dy * dy <= 5) { it += dx; it += dy }
@@ -1415,13 +1390,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val CARRIED = 10
         /** La lueur d'un monstre à aura, au-delà de sa moitié de taille, en pixels de la bande. */
         private const val AURA_LIGHT = 26
-        /** Les lueurs du soin, de la montée de niveau, de la Barrière : portée et couleur. */
+        /** Les lueurs du soin et de la montée de niveau : portée et couleur. */
         private const val HEAL_LIGHT = 46
         private const val HEAL_COLOR = 0x9CFF8C
         private const val LEVEL_LIGHT = 56
         private const val LEVEL_COLOR = 0xFFE070
-        private const val BARRIER_LIGHT = 32
-        private const val BARRIER_COLOR = 0x80E0FF
         /** La lueur d'un effet qui brille, au-delà de sa taille, et celle d'un sort qui vole. */
         private const val BURST_LIGHT = 16
         private const val SHOT_LIGHT = 22
