@@ -33,7 +33,8 @@ enum class SfText {
     GOAL_SQUADS, GOAL_GOLD, GOAL_CARAVAN, HUD_SQUADS, HUD_GOLD, BOSS_9, BOSS_10, BOSS_11, BOSS_12,
     POP_SQUAD, POP_GOLD, WEAPON_WAVE, WEAPON_SPARK, WEAPON_PRISM, WEAPON_NOVA, WEAPON_BLADE,
     MENU_MODES, MODE_RUSH, MODE_CARAVAN, BRIEF_RUSH, BRIEF_CARAVAN, HELP_SQUAD, HELP_BEAM, SKY, SKY_CLASSIC, SKY_NEBULA,
-    HULL_7, HULL_8, HULL_9, HULL_10, HULL_11, HULL_12
+    HULL_7, HULL_8, HULL_9, HULL_10, HULL_11, HULL_12, SHIPS_STYLE, STYLE_CLASSIC, STYLE_VOID,
+    VHULL_1, VHULL_2, VHULL_3, VHULL_4, VHULL_5, VHULL_6, VHULL_7, VHULL_8, VHULL_9
 }
 
 /** La progression sauvegardée. */
@@ -51,8 +52,10 @@ class SfProgress {
     var crystals = 0
     var skin = 0
     var hull = 0
-    /** Coques possédées, un bit chacune. */
-    var ownedHulls = 1
+    /** Coques possédées, un bit chacune ; le Faucon et la première coque Void sont offerts. */
+    var ownedHulls = 1 or (1 shl SfArt.FIRST_VOID)
+    /** Les dessins des vaisseaux : 0 ceux du pack habituel, 1 la version Void (ennemis, boss et coques du hangar). */
+    var style = 0
     /** Cadence d'affichage en mission : 0 pour 60 images par seconde, 1 pour 120, 2 sans limite. */
     var fps = 0
     /** Le fond : 0 la nébuleuse calculée, 1 les nébuleuses peintes là où un décor en a une. */
@@ -86,7 +89,7 @@ class SfApp(private val art: SfArt, private val font: PxFont, private val host: 
     private var clock = 0f
     private var acc = 0f
     private var track = -2
-    init { art.painted = progress.sky == 1 }
+    init { art.painted = progress.sky == 1; art.void = progress.style == 1 }
     // Tout est tiré au hasard à chaque lancement : le ciel du titre comme celui des missions.
     private var back = SfBackdrop(SfScene.TITLE, W, Random.nextInt(), art)
     private var seed = Random.nextInt(1, 1 shl 20)
@@ -413,7 +416,7 @@ class SfApp(private val art: SfArt, private val font: PxFont, private val host: 
         back.draw(s)
         button(s, "◀", 12, 12) { go(Mode.TITLE) }
         s.text(font, t(SfText.OPTIONS), W / 2, 14, PxPal.WHITE, 1, 2, PxPal.BLACK)
-        panel(s, 24, 60, W - 48, 136)
+        panel(s, 24, 60, W - 48, 166)
         audioButtons(s, W - 40, 74)
         s.text(font, t(SfText.FPS), 40, 130, PxPal.PALE)
         dropdown(s, 2, "", listOf(t(SfText.FPS_60), t(SfText.FPS_120), t(SfText.FPS_MAX)), progress.fps.coerceIn(0, 2), W - 40, 124) { progress.fps = it; host.save(progress) }
@@ -421,6 +424,13 @@ class SfApp(private val art: SfArt, private val font: PxFont, private val host: 
         // Le fond derrière les options change aussitôt : on voit ce qu'on choisit.
         dropdown(s, 3, "", listOf(t(SfText.SKY_CLASSIC), t(SfText.SKY_NEBULA)), progress.sky.coerceIn(0, 1), W - 40, 154) {
             progress.sky = it; art.painted = it == 1; back = SfBackdrop(SfScene.TITLE, W, Random.nextInt(), art); host.save(progress)
+        }
+        s.text(font, t(SfText.SHIPS_STYLE), 40, 190, PxPal.PALE)
+        // Changer de style change aussi de coque : celle qu'on portait dans l'autre style reste au hangar.
+        dropdown(s, 4, "", listOf(t(SfText.STYLE_CLASSIC), t(SfText.STYLE_VOID)), progress.style.coerceIn(0, 1), W - 40, 184) {
+            progress.style = it; art.void = it == 1
+            if (SfArt.HULLS[progress.hull].void != art.void) progress.hull = if (art.void) SfArt.FIRST_VOID else 0
+            art.dress(progress.hull, progress.skin); host.save(progress)
         }
     }
 
@@ -442,7 +452,9 @@ class SfApp(private val art: SfArt, private val font: PxFont, private val host: 
         button(s, t(SfText.SHOP_COLORS), 12 + tabW + 6, 40, primary = shopTab == 1) { shopTab = 1; shopPick = -1 }
         val ships = shopTab == 0
         // Ce qui se mérite par un exploit n'apparaît même pas tant que l'exploit n'est pas fait.
-        val shown = (0 until if (ships) SfArt.HULLS.size else SfArt.SKINS.size).filter { unlocked(if (ships) SfArt.HULLS[it].lock else SfArt.SKINS[it].lock) }
+        val shown = (0 until if (ships) SfArt.HULLS.size else SfArt.SKINS.size).filter {
+            unlocked(if (ships) SfArt.HULLS[it].lock else SfArt.SKINS[it].lock) && (!ships || SfArt.HULLS[it].void == (progress.style == 1))
+        }
         val top = 66
         if (ships) { hullGrid(s, shown, top); return }
         val rowH = min(46, (h - top - 4) / shown.size)

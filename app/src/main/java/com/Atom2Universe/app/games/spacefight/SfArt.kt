@@ -18,7 +18,9 @@ import kotlin.random.Random
 
 /** Toutes les images du jeu, prêtes à l'emploi : celles de la planche et celles qui se calculent. */
 class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? = { null },
-            private val ships: PxPack? = null, private val shipZones: PxPack? = null) {
+            private val ships: PxPack? = null, private val shipZones: PxPack? = null,
+            /** Les dessins Void et leurs zones (`vaisseaux/void.txt`, `void_zones.txt`), lus au premier besoin. */
+            private val voids: (() -> Pair<PxPack, PxPack>?)? = null) {
     // ── Les vaisseaux du pack « Pixel Spaceships for SHMUP » (dylestorm) : vraies couleurs, teints zone par zone ──
     // Les zones viennent de tools/spacefight/convertir_shmup.py : 1 coque, 2 verrière, 3 feux, 4 structure, 5 liseré.
     private val packCache = HashMap<String, PxSprite>()
@@ -44,9 +46,82 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
         }
     }
 
+    // ── La version « Void » (packs Foozle, CC0), choisie dans les options : d'autres dessins pour les mêmes rôles ──
+    // Faits par tools/spacefight/convertir_void.py, mêmes zones que le pack habituel. Les chars, tourelles, mines et
+    // drones n'ont pas d'équivalent dans ces packs : ce sont ceux du pack habituel, teints au peuple.
+    private val voidPacks: Pair<PxPack, PxPack>? by lazy { voids?.invoke() }
+    private val voidCache = HashMap<String, PxSprite>()
+
+    /** Vrai : les ennemis, les boss et le hangar prennent les dessins Void. */
+    var void = false
+        set(v) { if (field != v) { field = v; voidCache.clear(); previews.clear() } }
+
+    /**
+     * Un dessin Void : les calques [layers] (même cadre) posés l'un sur l'autre, ceux de [zoned] teints zone par zone
+     * de [coat] et [trim] ([paint] : la coque prend franchement la couleur, même blanche), recadré, [flip] la pointe en bas.
+     */
+    private fun voidShip(layers: Array<String>, zoned: Set<String>, coat: Int, trim: Int = 0, flip: Boolean = false, paint: Boolean = false): PxSprite? {
+        val (pack, zones) = voidPacks ?: return null
+        val key = layers.joinToString("+") + "|$coat|$trim|$flip|$paint"
+        voidCache[key]?.let { return it }
+        var px: IntArray? = null; var w = 0; var h = 0
+        for (n in layers) {
+            if (!pack.has(n)) continue
+            var s = pack.anim(n).frames[0]
+            if (n in zoned && (coat != 0 || trim != 0)) s = tintZones(s, zones.takeIf { it.has(n + "_zones") }?.anim(n + "_zones")?.frames?.get(0), coat, trim, paint)
+            val out = px
+            if (out == null) { w = s.w; h = s.h; px = s.px.copyOf() }
+            else if (s.w == w && s.h == h) for (i in out.indices) if (s.px[i] != 0) out[i] = s.px[i]
+        }
+        var sp = crop(PxSprite(w, h, px ?: return null))
+        if (flip) { val f = sp; sp = PxSprite(f.w, f.h, IntArray(f.px.size) { i -> f.px[(f.h - 1 - i / f.w) * f.w + i % f.w] }) }
+        packSprites.add(sp)
+        voidCache[key] = sp
+        return sp
+    }
+
+    /** Le dessin sans ses bords vides. */
+    private fun crop(s: PxSprite): PxSprite {
+        var x0 = s.w; var y0 = s.h; var x1 = -1; var y1 = -1
+        for (y in 0 until s.h) for (x in 0 until s.w) if (s.px[y * s.w + x] != 0) {
+            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y
+        }
+        if (x1 < 0) return s
+        val w = x1 - x0 + 1; val h = y1 - y0 + 1
+        return PxSprite(w, h, IntArray(w * h) { i -> s.px[(y0 + i / w) * s.w + x0 + i % w] })
+    }
+
+    /** Un vaisseau Void du peuple [people] ([kind] : chasseur, croiseur…), ses réacteurs sous lui, la pointe en bas. */
+    private fun voidFoeShip(people: String, kind: String, coat: Int): PxSprite? =
+        voidShip(arrayOf("void_${people}_${kind}_engine", "void_${people}_$kind"), setOf("void_${people}_$kind"), coat, flip = true)
+
+    /** Le boss Void [index] : les six grands vaisseaux du plus petit au plus grand, puis les mêmes repeints ([VOID_BOSS_COATS]). */
+    private fun voidBoss(index: Int, coat: Int = -1): PxSprite? {
+        val i = index.mod(VOID_BOSSES.size * 2)
+        val (people, kind) = VOID_BOSSES[i % VOID_BOSSES.size]
+        return voidFoeShip(people, kind, if (coat >= 0) coat else if (i < VOID_BOSSES.size) 0 else VOID_BOSS_COATS[i - VOID_BOSSES.size])
+    }
+
+    /** Les ennemis Void : trois peuples dessinés, trois autres repeints ; null pour ce qui reste au pack habituel. */
+    private fun voidFoe(name: String, f: String): PxSprite? {
+        val people = VOID_PEOPLES[f] ?: return null
+        val coat = VOID_COATS[f] ?: 0
+        val role = ROLE_NAMES.indexOf(name)
+        if (role >= 0) return voidFoeShip(people, VOID_ROLES[role], coat)
+        return when {
+            name == "midboss" -> voidBoss(mission + 6, VOID_MARKS[f] ?: 0)
+            name.startsWith("boss") -> voidBoss((name.removePrefix("boss").toIntOrNull() ?: 1) - 1)
+            name == "spinner" -> voidFoeShip(people, VOID_ROLES[1], SPINNER_COAT)
+            name == "carrier" -> voidFoeShip(people, VOID_ROLES[3], CARRIER_COAT)
+            name == "shielder" -> voidFoeShip(people, VOID_ROLES[4], SHIELDER_COAT)
+            name == "freighter" -> voidBoss(mission + 3, FREIGHTER_COAT)
+            else -> null
+        }
+    }
+
     private fun zonesOf(name: String): PxSprite? = shipZones?.takeIf { it.has(name + "_zones") }?.anim(name + "_zones")?.frames?.get(0)
 
-    private fun tintZones(s: PxSprite, zones: PxSprite?, coat: Int, trim: Int): PxSprite {
+    private fun tintZones(s: PxSprite, zones: PxSprite?, coat: Int, trim: Int, paint: Boolean = false): PxSprite {
         if (zones == null) return s
         val px = s.px.copyOf()
         val t = FloatArray(3)
@@ -63,8 +138,10 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
             PxColor.hsv(target) { h -> t[0] = h[0]; t[1] = h[1]; t[2] = h[2] }
             val sk = (t[1] / max(.05f, ss / n)).coerceIn(.1f, 1.3f)
             val vk = (t[2] / max(.05f, vv / n)).coerceIn(.6f, 1.25f)
+            // [paint] : la couleur est posée telle quelle, seule la clarté du dessin reste (une coque blanche prend la livrée).
             for (i in px.indices) if (px[i] != 0 && zones.px[i] and 0xFFFFFF == zone) {
-                px[i] = PxColor.hsv(px[i]) { h -> h[0] = h[0] - base + t[0]; h[1] *= sk; h[2] *= vk }
+                px[i] = if (paint) PxColor.hsv(px[i]) { h -> h[0] = t[0]; h[1] = t[1] * .85f; h[2] = (h[2] * vk).coerceAtMost(1f) }
+                    else PxColor.hsv(px[i]) { h -> h[0] = h[0] - base + t[0]; h[1] *= sk; h[2] *= vk }
             }
         }
         return PxSprite(s.w, s.h, px)
@@ -153,7 +230,9 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
         val k = SKINS[si]
         val pack = HULLS[hull].pack
         // La livrée teint la coque et le liseré ; la première garde les couleurs du pack.
-        frames = if (k.rainbow) Array(RAINBOW.size) { c -> Array(5) { livery(pack, si, RAINBOW[c]) } } else arrayOf(Array(5) { livery(pack, si, k.accent) })
+        val old = HULLS[hull].sprites
+        fun level(n: Int, accent: String) = if (old != null) sheet.variant(old[n], k.hull, accent, k.glass) else livery(pack, si, accent)
+        frames = if (k.rainbow) Array(RAINBOW.size) { c -> Array(5) { level(it, RAINBOW[c]) } } else arrayOf(Array(5) { level(it, k.accent) })
         flame = arrayOf(flame(5, k.flame), flame(3, k.flame))
     }
 
@@ -161,6 +240,12 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
     private fun livery(pack: String, skin: Int, accent: String): PxSprite {
         val k = SKINS[skin]
         fun tone(ramp: String) = PxPal.of(PxPal.RAMPS.getValue(ramp)[2])
+        if (pack.startsWith(VOID_HULL)) {
+            // Une coque Void : le moteur, l'arme sous la coque, puis la coque ; la livrée teint la coque et le moteur.
+            val (engine, gun) = pack.removePrefix(VOID_HULL).split(':')
+            return voidShip(arrayOf("void_joueur_moteur_$engine", "void_joueur_arme_$gun", "void_joueur"), setOf("void_joueur_moteur_$engine", "void_joueur"),
+                if (skin == 0) 0 else tone(k.hull), if (skin == 0 && !k.rainbow) 0 else tone(accent), paint = true) ?: EMPTY
+        }
         return packShip(pack, if (skin == 0) 0 else tone(k.hull), if (skin == 0 && !k.rainbow) 0 else tone(accent)) ?: EMPTY
     }
 
@@ -169,7 +254,8 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
         val k = SKINS[skinIndex]
         val c = if (k.rainbow) (t * 8f).toInt().mod(RAINBOW.size) else 0
         return previews.getOrPut(hullIndex * 1000 + skinIndex * 10 + c) {
-            livery(HULLS[hullIndex].pack, skinIndex, if (k.rainbow) RAINBOW[c] else k.accent)
+            val accent = if (k.rainbow) RAINBOW[c] else k.accent
+            HULLS[hullIndex].sprites?.let { sheet.variant(it[4], k.hull, accent, k.glass) } ?: livery(HULLS[hullIndex].pack, skinIndex, accent)
         }
     }
 
@@ -179,6 +265,7 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
 
     fun foe(name: String, salt: Int): PxSprite? {
         val f = peopleOf(salt)
+        if (void) voidFoe(name, f)?.let { return it }
         packFoe(name, f, salt)?.let { return it }
         return sheet.find(name + f) ?: sheet.find(name)
     }
@@ -398,7 +485,12 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
     }
 
     /** Une forme de vaisseau : ses cinq images par niveau d'arme, ses nacelles, son prix, sa condition. */
-    class Hull(val name: SfText, val pack: String, val price: Int, val lock: Int = 0)
+    class Hull(val name: SfText, val pack: String, val price: Int, val lock: Int = 0,
+               /** Nos anciens dessins de la planche, un par niveau d'arme (la coque grandit avec l'arme) ; null : un dessin de pack. */
+               val sprites: Array<String>? = null) {
+        /** Une coque de la version Void (Void ou ancienne) : le hangar ne la montre que dans ce style. */
+        val void: Boolean get() = pack.startsWith(VOID_HULL) || sprites != null
+    }
 
     /** Une livrée : couleurs de coque, d'accent, de verrière et de flamme, son prix en cristaux, sa condition. */
     class Skin(val name: SfText, val hull: String, val accent: String, val glass: String, val flame: String, val price: Int,
@@ -436,8 +528,35 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
             Hull(SfText.HULL_1, "greyblue_01", 0), Hull(SfText.HULL_2, "greyblue_02", 2500), Hull(SfText.HULL_3, "greyblue_03", 4000),
             Hull(SfText.HULL_4, "greyblue_04", 6000), Hull(SfText.HULL_5, "greyblue_05", 8000), Hull(SfText.HULL_6, "greyblue_06", 11000),
             Hull(SfText.HULL_7, "metalic_01", 3000), Hull(SfText.HULL_8, "metalic_02", 5000), Hull(SfText.HULL_9, "metalic_03", 7000),
-            Hull(SfText.HULL_10, "metalic_04", 9000), Hull(SfText.HULL_11, "metalic_05", 12000), Hull(SfText.HULL_12, "metalic_06", 15000, LOCK_CLEAR)
+            Hull(SfText.HULL_10, "metalic_04", 9000), Hull(SfText.HULL_11, "metalic_05", 12000), Hull(SfText.HULL_12, "metalic_06", 15000, LOCK_CLEAR),
+            // La version Void : quatre coques Void bien distinctes (moteur et arme différents) mêlées à nos anciennes
+            // coques, qui grandissent avec l'arme (sa demande du 23/11 : « retrouver nos anciens designs, et mixer les deux »).
+            Hull(SfText.VHULL_1, "${VOID_HULL}base:canon", 0), Hull(SfText.VHULL_2, "", 2500, sprites = Array(5) { "player${it + 1}" }),
+            Hull(SfText.VHULL_3, "${VOID_HULL}pulse:zappeur", 4000),
+            Hull(SfText.VHULL_4, "", 5000, sprites = three("raptor")), Hull(SfText.VHULL_5, "${VOID_HULL}rafale:roquettes", 7000),
+            Hull(SfText.VHULL_6, "", 8000, sprites = three("lance")),
+            Hull(SfText.VHULL_7, "${VOID_HULL}turbo:gros", 11000), Hull(SfText.VHULL_8, "", 13000, sprites = three("bastion")),
+            Hull(SfText.VHULL_9, "", 16000, LOCK_CLEAR, sprites = three("saucer"))
         )
+        /** Les trois tailles d'une ancienne coque sur les cinq niveaux d'arme. */
+        private fun three(n: String) = arrayOf(n + "1", n + "1", n + "2", n + "2", n + "3")
+        /** Le rang de la première coque Void dans [HULLS] (offerte). */
+        const val FIRST_VOID = 12
+        private const val VOID_HULL = "void:"
+
+        /** Les peuples dans la version Void : trois peuples des packs, trois autres repeints ([VOID_COATS]). */
+        private val VOID_PEOPLES = mapOf("" to "klaed", "_steam" to "nautolan", "_flora" to "nairan", "_bio" to "nairan", "_hell" to "klaed", "_cyber" to "nautolan")
+        private val VOID_COATS = mapOf("_bio" to 0xFFB55088.toInt(), "_hell" to 0xFF5A6988.toInt(), "_cyber" to 0xFF0099DB.toInt())
+        /** La couleur du mi-boss de chaque peuple (un grand vaisseau d'une autre mission, à ses couleurs). */
+        private val VOID_MARKS = mapOf("" to 0xFFD04040.toInt(), "_steam" to 0xFFF69508.toInt(), "_flora" to 0xFF63C74D.toInt(),
+            "_bio" to 0xFFB55088.toInt(), "_hell" to 0xFF5A6988.toInt(), "_cyber" to 0xFF0099DB.toInt())
+        /** Le dessin de chaque rôle, dans l'ordre de [ROLE_NAMES] : chasseur, torpilleur (le plus large), éclaireur (le plus fin)… */
+        private val VOID_ROLES = arrayOf("chasseur", "torpilleur", "eclaireur", "fregate", "bombardier", "soutien")
+        /** Les grands vaisseaux, du plus petit au plus grand : les boss 1 à 6, puis 7 à 12 repeints. */
+        private val VOID_BOSSES = arrayOf("klaed" to "croiseur", "nairan" to "croiseur", "nautolan" to "croiseur",
+            "nairan" to "cuirasse", "nautolan" to "cuirasse", "klaed" to "cuirasse")
+        private val VOID_BOSS_COATS = intArrayOf(0xFFE8B030.toInt(), 0xFF20B0A0.toInt(), 0xFFB02040.toInt(), 0xFF80C8F0.toInt(),
+            0xFF8050D0.toInt(), 0xFF404858.toInt())
 
         /** La couleur des mines de chaque famille : 1 bleu, 2 rose, 3 vert, 4 orange, 5 rouge (les cinq tirs du pack). */
         private val MINE_COLOR = mapOf("red" to 5, "orange" to 4, "green" to 3, "purple" to 2, "darkgrey" to 5, "blue" to 1)

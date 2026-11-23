@@ -10,7 +10,8 @@ class SfPackTest {
     private val art = SpaceFightTest.art()
 
     @Test fun everyPeopleHasItsShips() {
-        for (f in SfArt.FACTIONS) {
+        for (style in listOf(false, true)) for (f in SfArt.FACTIONS) {
+            art.void = style
             art.faction = f
             for (name in listOf("grunt", "swoop", "diver", "gunner", "sniper", "sower", "tank", "turret", "spinner", "carrier", "shielder",
                 "freighter", "midboss") + (1..12).map { "boss$it" }) {
@@ -33,8 +34,9 @@ class SfPackTest {
     @Test fun everyHullDressesInEveryLivery() {
         for (h in SfArt.HULLS.indices) for (k in SfArt.SKINS.indices) {
             art.dress(h, k)
-            assertTrue(art.ship.all { it.w > 0 })
-            assertTrue("coque $h livrée $k", art.isPack(art.ship[0]))
+            assertTrue(art.ship.all { it.w > 1 })
+            // Nos anciennes coques sont des dessins de la planche ; toutes les autres, des dessins de pack.
+            if (SfArt.HULLS[h].sprites == null) assertTrue("coque $h livrée $k", art.isPack(art.ship[0]))
         }
     }
 }

@@ -897,9 +897,18 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
         val fy = y + (ship.h + 1) / 2 - 1
         s.blit(f, x - 5, fy); s.blit(f, x + 3, fy)
         s.blitC(ship, px, py)
-        // Le point vulnérable : tout le reste du vaisseau traverse les balles.
-        val core = if ((time * 8f).toInt() and 1 == 0) PxPal.WHITE else PxPal.PINK
-        s.rect(x - 1, y - 1, 3, 3, PxPal.RED); s.px(x, y, core)
+        // Le point vulnérable : tout le reste du vaisseau traverse les balles. Un rond rouge lumineux qui pulse
+        // doucement (une respiration par seconde et demie), cerné de noir pour se détacher de n'importe quelle coque ;
+        // au plus fort, quatre éclats autour de lui.
+        val beat = .5f + .5f * sin(time * 4.2f)
+        val step = (beat * 2.99f).toInt()
+        s.rect(x - 2, y - 3, 5, 1, PxPal.BLACK); s.rect(x - 2, y + 3, 5, 1, PxPal.BLACK)
+        s.rect(x - 3, y - 2, 1, 5, PxPal.BLACK); s.rect(x + 3, y - 2, 1, 5, PxPal.BLACK)
+        s.px(x - 2, y - 2, PxPal.BLACK); s.px(x + 2, y - 2, PxPal.BLACK); s.px(x - 2, y + 2, PxPal.BLACK); s.px(x + 2, y + 2, PxPal.BLACK)
+        s.rect(x - 1, y - 2, 3, 5, CORE[step]); s.rect(x - 2, y - 1, 5, 3, CORE[step])
+        s.rect(x - 1, y - 1, 3, 3, CORE[step + 1])
+        s.px(x, y, CORE[if (beat > .5f) 4 else 3])
+        if (beat > .75f) { val c = CORE[2]; s.px(x, y - 5, c); s.px(x, y + 5, c); s.px(x - 5, y, c); s.px(x + 5, y, c) }
     }
 
     /** Chaque lame : un croissant d'acier qui laisse une traînée derrière lui. */
@@ -1032,6 +1041,8 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
         const val RANK_S = 88f; const val RANK_A = 68f; const val RANK_B = 45f
         const val MAXB = 900; const val MAXS = 240; const val MAXP = 500
         const val HIT_R = 1.6f
+        /** Le rouge du point vulnérable, du plus sombre au cœur presque blanc. */
+        private val CORE = intArrayOf(0xFF8C1022.toInt(), 0xFFD01A30.toInt(), 0xFFFF3348.toInt(), 0xFFFF8A94.toInt(), 0xFFFFE0E3.toInt())
         const val GRAZE_R = 15f
         const val CHAIN_TIME = 2.6f
         const val MAX_BOMBS = 5

@@ -40,7 +40,8 @@ class SpaceFightActivity : ThemedActivity(), SfHost {
         val progress = load()
         audioChanged(progress)
         view = PxView(this, "SpaceFight", PxFit.column(SfApp.W, 480))
-        view.attach { _, height -> SfApp(SfArt(sheet, { name -> runCatching { assets.open("pixel/decors/nebuleuses/$name.bin").use { it.readBytes() } }.getOrNull() }, ships, zones), font, this, progress, height) }
+        view.attach { _, height -> SfApp(SfArt(sheet, { name -> runCatching { assets.open("pixel/decors/nebuleuses/$name.bin").use { it.readBytes() } }.getOrNull() }, ships, zones,
+            { runCatching { PxPack(text("pixel/vaisseaux/void.txt")) to PxPack(text("pixel/vaisseaux/void_zones.txt")) }.getOrNull() }), font, this, progress, height) }
         setContentView(view)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = view.send { it.onBack() }
@@ -82,7 +83,7 @@ class SpaceFightActivity : ThemedActivity(), SfHost {
             // Les deux clés lues par l'écran des statistiques et la synchronisation.
             .putInt("best_score", p.arcadeBest).putInt("best_wave", p.cleared)
             .putInt("crystals", p.crystals).putInt("skin", p.skin).putInt("owned", p.owned)
-            .putInt("hull", p.hull).putInt("owned_hulls", p.ownedHulls).putInt("fps", p.fps).putInt("sky", p.sky)
+            .putInt("hull", p.hull).putInt("owned_hulls", p.ownedHulls).putInt("fps", p.fps).putInt("sky", p.sky).putInt("style", p.style)
             .putInt("level", p.level).putBoolean("sound", p.sound).putBoolean("music", p.music).apply()
     }
 
@@ -96,7 +97,8 @@ class SpaceFightActivity : ThemedActivity(), SfHost {
         p.level = prefs.getInt("level", SfLevel.NORMAL.ordinal).coerceIn(0, SfLevel.entries.size - 1)
         p.crystals = prefs.getInt("crystals", 0); p.owned = prefs.getInt("owned", 1) or 1
         p.skin = prefs.getInt("skin", 0).coerceIn(0, SfArt.SKINS.size - 1)
-        p.hull = prefs.getInt("hull", 0).coerceIn(0, SfArt.HULLS.size - 1); p.ownedHulls = prefs.getInt("owned_hulls", 1) or 1
+        p.hull = prefs.getInt("hull", 0).coerceIn(0, SfArt.HULLS.size - 1); p.ownedHulls = prefs.getInt("owned_hulls", 1) or 1 or (1 shl SfArt.FIRST_VOID)
+        p.style = prefs.getInt("style", 0).coerceIn(0, 1)
         p.fps = prefs.getInt("fps", 0).coerceIn(0, 2); p.sky = prefs.getInt("sky", 0).coerceIn(0, 1)
         p.sound = prefs.getBoolean("sound", true); p.music = prefs.getBoolean("music", true)
         return p
