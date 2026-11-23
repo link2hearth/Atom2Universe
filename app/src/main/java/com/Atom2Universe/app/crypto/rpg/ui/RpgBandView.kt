@@ -39,7 +39,9 @@ object RpgGame {
         val f = file(context.applicationContext)
         val text = try { if (f.exists()) f.readText() else null } catch (_: java.io.IOException) { null }
         // Le moteur apprend de l'écran quels dessins a chaque monde : c'est ce que comptent les collections.
-        RpgEngine(RpgCodec.read(text)).also { e ->
+        // Une partie neuve tire son hasard de l'horloge : sinon chacune donnerait le même butin (les deux mêmes épées…).
+        val state = RpgCodec.read(text).also { if (text.isNullOrEmpty()) it.rng = (System.nanoTime() xor System.currentTimeMillis().shl(20)).let { s -> if (s == 0L) 1L else s } }
+        RpgEngine(state).also { e ->
             engine = e
             art(context.applicationContext).let { a -> if (e.catalog !== a.catalog) e.catalog = a.catalog }
         }

@@ -875,10 +875,11 @@ class RpgEngineTest {
         val state = RpgState()
         val engine = RpgEngine(state)
         state.autoDismantle = RpgRarity.LEGENDARY.ordinal
-        // Un joueur qui ne fait rien : on compte les pièces démontées d'office, par rareté.
+        // Un joueur qui ne fait rien : on compte les pièces démontées d'office, par rareté (45 minutes : il faut
+        // d'abord remplir le sac, plus lentement depuis la vie des monstres × 1,5).
         val scrapped = IntArray(RpgRarity.ALL.size)
         var t = 0f
-        while (t < 1800f) {
+        while (t < 2700f) {
             engine.step(.05f); t += .05f
             // Il équipe ce qui est meilleur (sinon tout le butin l'est), mais ne démonte rien lui-même.
             for (item in state.bag.toList()) if (engine.isBetter(item)) engine.equip(item)

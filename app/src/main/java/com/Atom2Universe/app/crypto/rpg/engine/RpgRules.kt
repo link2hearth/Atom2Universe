@@ -371,7 +371,8 @@ object RpgRules {
     const val HERO_ATK = 8.0
     /** Ce que vaut chacun des deux héros, en part d'un héros seul : la vie et l'attaque de chacun sont multipliées par cela. */
     const val DUO_SHARE = 0.6
-    const val FOE_HP = 28.0
+    /** La vie de base des monstres (boss, aura et mimic compris) : 28, puis × 1,5 le 23/11/2026 (sa demande). */
+    const val FOE_HP = 42.0
     const val FOE_ATK = 5.0
     const val DEF_SCALE = 25.0
 
