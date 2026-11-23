@@ -263,10 +263,11 @@ class RpgEngineTest {
     @Test
     fun `le debut de partie avance sans mur`() {
         val engine = RpgEngine(RpgState())
-        play(engine, 600)
-        assertTrue("étage ${engine.state.floor} après 10 min", engine.state.floor >= 6)
-        for (slot in listOf(RpgSlot.WEAPON, RpgSlot.ARMOR, RpgSlot.HELMET, RpgSlot.BOOTS)) assertNotNull("emplacement ${slot.name} vide après 10 min", engine.state.equippedIn(slot))
-        play(engine, 3000)
+        // Sans pièces offertes (23/11/2026), il faut un quart d'heure pour s'habiller au butin.
+        play(engine, 900)
+        assertTrue("étage ${engine.state.floor} après 15 min", engine.state.floor >= 6)
+        for (slot in listOf(RpgSlot.WEAPON, RpgSlot.ARMOR, RpgSlot.HELMET, RpgSlot.BOOTS)) assertNotNull("emplacement ${slot.name} vide après 15 min", engine.state.equippedIn(slot))
+        play(engine, 2700)
         assertTrue("étage ${engine.state.floor} après 1 h", engine.state.floor >= 18)
     }
 
@@ -813,7 +814,7 @@ class RpgEngineTest {
         }
         // La dorée laisse une pièce à coup sûr.
         val gold = RpgEngine(RpgState())
-        gold.state.kills = 100 // passé les pièces offertes du début
+        gold.state.kills = 100
         gold.aura = 4
         gold.step(2f)
         assertEquals(RpgEngine.Phase.WIN, fightOut(gold))

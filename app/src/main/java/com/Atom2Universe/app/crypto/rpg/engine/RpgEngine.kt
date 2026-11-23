@@ -484,14 +484,12 @@ class RpgEngine(val state: RpgState) {
         s.ore += share(stats.power(RpgPower.PROSPECT))
         if (addXp(RpgRules.xpFor(s.world, s.floor, foe) * rich * (1.0 + stats.power(RpgPower.SCHOLAR))) > 0) { heroHp = stats.hp; events.add(RpgEvents.LEVEL_UP, s.level.toDouble()) }
         addPetXp(s.world, if (foe.boss) RpgRules.PET_BOSS_KILLS else 1.0)
-        // Les premières pièces sont offertes, une pour chacun : les deux héros s'habillent dès la première minute.
-        val gift = when (s.kills) { 1L, 2L -> RpgSlot.WEAPON; 3L, 4L -> RpgSlot.ARMOR; 6L, 7L -> RpgSlot.HELMET; 10L, 11L -> RpgSlot.BOOTS; else -> null }
         // Les pièces du chef des zombies ne sont jamais Mythiques par le tirage habituel : il a le sien, plus bas.
         val chief = foe.boss && s.zombie
         fun bossPiece(): RpgItem = if (chief) RpgRules.rollItem(s, s.depth(), true, stats.find, rarity = RpgRules.chiefRarity(s, s.depth(), stats.find), catalog = catalog)
             else RpgRules.rollItem(s, s.depth(), true, stats.find, catalog = catalog)
-        if (gift != null) receive(RpgRules.rollItem(s, s.depth(), false, 0.0, gift, RpgRarity.COMMON, catalog = catalog))
-        else if (foe.boss) receive(bossPiece())
+        // Aucune pièce offerte au début (sa demande du 23/11/2026) : tout le butin vient du tirage.
+        if (foe.boss) receive(bossPiece())
         else if (s.random() < RpgRules.dropChance(stats.find) * (if (s.zombie) RpgRules.ZOMBIE_DROP else 1.0))
             receive(RpgRules.rollItem(s, s.depth(), false, stats.find, catalog = catalog))
         if (foe.boss) for (i in 0 until share(stats.power(RpgPower.GREED))) receive(bossPiece())
