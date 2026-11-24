@@ -14,10 +14,8 @@ import com.Atom2Universe.app.R
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgFoe
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
-import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
 import com.Atom2Universe.app.crypto.rpg.engine.RpgState
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
-import com.Atom2Universe.app.games.kit.KitDropdown
 import com.Atom2Universe.app.games.pixel.PxPal
 import com.Atom2Universe.app.games.pixel.PxScreen
 import java.util.Locale
@@ -160,29 +158,7 @@ internal class RpgWorldPage(private val ui: RpgUi, private val engine: RpgEngine
             maxLines = 1
             setPadding(px(10f), 0, px(10f), px(6f))
         })
-        if (open) tile.addView(decor(world), LinearLayout.LayoutParams(fill, wrap))
         return tile
-    }
-
-    private val skinNames = ui.res.getStringArray(R.array.rpg_skins)
-
-    /**
-     * Le décor que la bande montre dans ce monde : « Alterner » (le décor de base et les décors gagnés dont ce monde est
-     * le thème, à tour de rôle), « Classique » (celui de base), ou n'importe quel décor, gagné ou non (sa demande du 23/11).
-     */
-    private fun decor(world: Int): View {
-        val s = engine.state
-        val all = RpgSkins.KEYS.indices.toList()
-        val labels = listOf(activity.getString(R.string.rpg_skin_alternate), activity.getString(R.string.rpg_skin_classic)) +
-            all.map { skinNames.getOrElse(it) { RpgSkins.KEYS[it] } }
-        val values = listOf(RpgRules.SKIN_ALTERNATE, RpgRules.SKIN_CLASSIC) + all.map { RpgSkins.KEYS[it] }
-        val row = ui.row().apply { setPadding(px(10f), 0, px(10f), px(8f)) }
-        row.addView(ui.label(12f, palette.secondary).apply { text = activity.getString(R.string.rpg_skin_label); maxLines = 1; setPadding(0, 0, px(8f), 0) })
-        row.addView(KitDropdown.create(activity, palette, labels, { values.indexOf(s.skinPick[world]).coerceAtLeast(0) }) {
-            s.skinPick[world] = values[it]
-            onChanged()
-        })
-        return row
     }
 
     override fun refresh() {

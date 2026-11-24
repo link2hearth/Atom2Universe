@@ -136,8 +136,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private var healer = 0
     private var hasBetter = false
     private var newWorld = false
-    /** Un décor vient d'être gagné : la carte des mondes clignote jusqu'à ce qu'on l'ouvre (on l'y choisit). */
-    private var skinNews = false
     private var teamNews = false
     private var newsClock = 0f
 
@@ -346,7 +344,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             return 0
         }
         // Les quatre boutons, en colonne le long du bord droit : la zone de toucher déborde un peu de leur image, pour le doigt.
-        if (x >= w - BUTTONS && y < 1 + 4 * buttonStep()) return (1 + (y / buttonStep()).toInt().coerceIn(0, 3)).also { if (it == MAP) skinNews = false }
+        if (x >= w - BUTTONS && y < 1 + 4 * buttonStep()) return (1 + (y / buttonStep()).toInt().coerceIn(0, 3))
         // Le bouton invisible du coin haut gauche : la ligne des ressources passe de l'or seul au détail complet, et inversement.
         if (x < SWITCH_W && y < SWITCH_H) { goldOnly = !goldOnly; return 0 }
         // Le coffre qui passe au bas de la bande : le toucher lance le combat contre le mimic.
@@ -619,10 +617,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 flashColor = RpgArt.rarityColor(RpgRules.runeRarity(rank)); flashLife = 1.2f
                 fly(art.rune(rank), foeMid, foeTop, w - 10f, 9f, 1.1f, fine = true)
             }
-            RpgEvents.SKIN -> {
-                // Un décor gagné : un éclair turquoise, et la carte des mondes qui vole vers son bouton, où on le choisit.
-                flashColor = PxPal.CYAN; flashLife = 1.4f; skinNews = true
-                fly(art.sprite("map", 1), foeMid, foeTop, w - 10f, 1f + buttonStep() * 1.5f, 1.1f)
+            RpgEvents.GLOBE -> {
+                // Une boule à paysage : un éclair turquoise, des flocons, et elle vole vers le coffre de l'antre, où elle se secoue.
+                flashColor = PxPal.CYAN; flashLife = 1.6f
+                vfx.twinkle(foeMid, foeTop - 6f, PxRamps.ICE, 1.1f)
+                fly(art.globe().frames[0], foeMid, foeTop, w - 10f, 1f + buttonStep() * 3.5f, 1.3f, fine = true)
             }
             RpgEvents.MIMIC -> when (e.flag[i]) {
                 // Attrapé : une spirale violette s'ouvre là où il se montre, au fond de son caveau.
@@ -1265,9 +1264,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         else {
             button(0, art.sprite("bag", 2), 0)
             if (hasBetter && blink) s.blit(art.sprite("up"), w - 9, 12)
-            button(1, art.sprite("map", 1), if ((newWorld || skinNews) && blink) PxPal.YELLOW else 0)
+            button(1, art.sprite("map", 1), if (newWorld && blink) PxPal.YELLOW else 0)
             button(2, art.sprite("mug", 2), if (teamNews && blink) PxPal.YELLOW else 0)
-            button(3, art.sprite("chest", 2), 0)
+            // Le coffre clignote tant qu'une boule à paysage attend d'être secouée dans l'antre.
+            button(3, art.sprite("chest", 2), if (st.globes > 0 && blink) PxPal.YELLOW else 0)
         }
         val edge = w - BUTTONS - 3
         // En haut, au milieu de la bande (jamais sous la colonne des boutons) : l'œuf du monde, l'étage, puis les vagues

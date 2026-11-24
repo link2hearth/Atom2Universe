@@ -17,7 +17,8 @@ object RpgCodec {
         line("hordes", s.hordes.joinToString(",") { if (it) "1" else "0" })
         line("bossTurns", s.bossTurns.joinToString(",")); line("bossLosts", s.bossLosts.joinToString(","))
         line("ore", s.ore); line("food", s.food); line("runes", s.runes.joinToString(","))
-        line("skins", s.skins.joinToString(",")); line("skinPick", s.skinPick.joinToString(","))
+        line("skins", s.skins.joinToString(",")); line("skinNow", s.skinNow); line("skinTurns", s.skinTurns.joinToString(","))
+        line("skinKills", s.skinKills); line("globes", s.globes)
         line("forges", s.forges.joinToString(",")); line("pities", s.pities.joinToString(","))
         line("forgesHer", s.forgesHer.joinToString(",")); line("pitiesHer", s.pitiesHer.joinToString(","))
         line("allies", s.allies.joinToString(",")); line("pets", s.pets.joinToString(",")); line("petXps", s.petXps.joinToString(","))
@@ -82,7 +83,10 @@ object RpgCodec {
                 "runes" -> ints(v, s.runes, 0, Int.MAX_VALUE)
                 // Les décors gagnés se retrouvent par leur clé : un décor ajouté plus tard ne décale rien.
                 "skins" -> v.split(',').forEach { if (it in RpgSkins.KEYS) s.skins += it }
-                "skinPick" -> v.split(',').forEachIndexed { i, x -> if (i < s.skinPick.size) s.skinPick[i] = x }
+                "skinNow" -> s.skinNow = v
+                "skinTurns" -> { s.skinTurns.clear(); v.split(',').forEach { if (it == RpgRules.SKIN_WORLD || it in RpgSkins.KEYS) s.skinTurns += it } }
+                "skinKills" -> s.skinKills = v.toInt().coerceAtLeast(0)
+                "globes" -> s.globes = v.toInt().coerceAtLeast(0)
                 "forges" -> ints(v, s.forges, 0, Int.MAX_VALUE); "pities" -> ints(v, s.pities, 0, 100)
                 "forgesHer" -> ints(v, s.forgesHer, 0, Int.MAX_VALUE); "pitiesHer" -> ints(v, s.pitiesHer, 0, 100)
                 "allies" -> ints(v, s.allies, 0, Int.MAX_VALUE); "pets" -> ints(v, s.pets, 0, Int.MAX_VALUE)

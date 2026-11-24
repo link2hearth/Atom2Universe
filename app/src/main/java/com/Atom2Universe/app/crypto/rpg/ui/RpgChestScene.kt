@@ -128,21 +128,35 @@ internal class RpgChestScene(private val art: RpgArt) {
     private val vfx = PxVfx(4)
     private var revealFired = false
 
-    /** Vrai tant que le coffre n'a pas fini de montrer ce qu'il contient. */
-    val busy: Boolean get() = icon != null && time < shake() + OPEN + RISE
+    /** La boule à paysage secouée (null : c'est un coffre) et l'aperçu du décor qu'elle donne, deux fois plus fin. */
+    private var globe: PxAnim? = null
+    private var view: PxSprite? = null
+
+    /** Vrai tant que le coffre (ou la boule) n'a pas fini de montrer ce qu'il contient. */
+    val busy: Boolean get() = if (globe != null) time < G_END else icon != null && time < shake() + OPEN + RISE
     /** Vrai dès que le contenu est sorti du coffre : l'écran peut dire son nom. */
-    val revealed: Boolean get() = icon != null && time >= shake() + OPEN + RISE * .6f
+    val revealed: Boolean get() = if (globe != null) time >= G_BURST + G_UNFOLD * .6f else icon != null && time >= shake() + OPEN + RISE * .6f
 
     private fun shake(): Float = SHAKE + SHAKE_MORE * rarity
 
     /** Un coffre vient d'être acheté : il contient [icon], de rareté [rarity] (rang dans RpgRarity) ; [fine] : dessin fin. */
     fun show(icon: PxSprite, rarity: Int, fine: Boolean = false) {
         this.icon = icon; this.rarity = rarity.coerceIn(0, ramps.size - 1); time = 0f; fineIcon = fine
+        vfx.clear(); revealFired = false; globe = null; view = null
+    }
+
+    /**
+     * Une boule à paysage ([globe], dessinée fin) est secouée : elle tombe sur l'estrade, tremble de plus en plus fort
+     * sous sa neige, éclate dans un éclair, et le décor gagné ([view], son aperçu deux fois plus fin) se déplie dans
+     * un cadre doré, sous la neige qui continue de tomber.
+     */
+    fun showGlobe(globe: PxAnim, view: PxSprite) {
+        icon = null; this.globe = globe; this.view = view; time = 0f
         vfx.clear(); revealFired = false
     }
 
     /** Le joueur ne veut pas attendre : le contenu est tout de suite là. */
-    fun skip() { if (busy) time = shake() + OPEN + RISE }
+    fun skip() { if (busy) time = if (globe != null) G_END else shake() + OPEN + RISE }
 
     fun step(dt: Float) { time += dt; clock += dt; vfx.update(dt) }
 
@@ -179,6 +193,7 @@ internal class RpgChestScene(private val art: RpgArt) {
         RpgVault.draw(s, w, h, ground, clock, dragon != null, heaps = dragon == null)
         backed = false
         dragon?.let { lair(s, it, cx, ground) }
+        globe?.let { g -> view?.let { v -> drawGlobe(s, g, v, cx, ground); return } }
         val shown = icon
         val r = rarity
         val ramp = ramps[r]
@@ -254,6 +269,105 @@ internal class RpgChestScene(private val art: RpgArt) {
             if (r >= 5) rain(s, w, ground, ramp)
         }
         if (r >= 3 && u < FLASH) { if (r >= 4 && u < FLASH * .4f) s.rect(0, 0, w, h, PxPal.WHITE) else s.shade(0, 0, w, h, PxPal.WHITE, 2) }
+    }
+
+    /** La couche fine, à la taille de la scène, vidée. */
+    private fun fineLayer(w: Int, h: Int): PxScreen {
+        val k = RpgArt.ZOMBIE_FINE
+        val f = fine?.takeIf { it.w == w * k && it.h == h * k } ?: PxScreen(w * k, h * k, h * k).also { fine = it }
+        f.clear(0)
+        layered = true
+        return f
+    }
+
+    /** La boule à paysage, de sa chute à l'aperçu du décor gagné (voir [showGlobe]). Elle se peint sur la couche fine. */
+    private fun drawGlobe(s: PxScreen, g: PxAnim, v: PxSprite, cx: Int, ground: Int) {
+        val w = s.w; val h = s.h
+        val k = RpgArt.ZOMBIE_FINE
+        val t = time
+        val foot = ground - 2
+        // L'estrade, sans coffre.
+        s.rect(cx - 26, ground - 2, 52, 3, STAND_TOP); s.rect(cx - 26, ground - 2, 52, 1, STAND_EDGE)
+        s.rect(cx - 24, ground + 1, 48, 3, STAND_SIDE)
+        val f = fineLayer(w, h)
+        val mid = (foot - g.restH / (2 * k)).toFloat()
+        if (t < G_BURST) {
+            // La salle s'assombrit peu à peu : la boule y brille seule.
+            val k2 = ((t - G_DROP) / G_SHAKE).coerceIn(0f, 1f)
+            if (k2 > .2f) s.shade(0, 0, w, h, VEIL, if (k2 < .6f) 1 else 2)
+            // Elle tombe et rebondit sur l'estrade, puis tremble, de plus en plus fort.
+            val drop = (t / G_DROP).coerceIn(0f, 1f)
+            val fall = if (drop < 1f) (1f - drop) * (1f - drop) * -70f else 0f
+            val bounce = if (t in G_DROP..G_DROP + .18f) -sin((t - G_DROP) / .18f * 3.1416f) * 4f else 0f
+            val amp = if (t < G_DROP + .15f) 0f else 1f + 6f * k2 * k2
+            val dx = (sin(t * (24f + 30f * k2)) * amp).roundToInt()
+            // La neige tourbillonne plus vite à mesure qu'on la secoue.
+            val fps = 8f + 34f * k2
+            val frame = g.frames[((clock * fps).toInt()) % g.frames.size]
+            val glow = if (k2 > .7f && (t * 18f).toInt() % 3 == 0) PxPal.WHITE else 0
+            g.put(f, frame, cx * k + dx, (foot * k + fall + bounce).roundToInt(), glow)
+            // Des éclats glacés tournent autour d'elle, toujours plus nombreux.
+            val n = (k2 * 18f).toInt()
+            for (i in 0 until n) {
+                val a = clock * (2.2f + rnd(i, 21)) + i * 2.4f
+                val r = 16f + rnd(i, 22) * 8f + (1f - k2) * 6f
+                s.px((cx + cos(a) * r).roundToInt(), (mid + sin(a) * r * .8f).roundToInt(), ICE[2 + i % 4])
+            }
+            return
+        }
+        // L'éclat : un éclair blanc, la boule vole en flocons, puis le décor se déplie depuis son centre.
+        if (!revealFired) {
+            revealFired = true
+            vfx.twinkle(cx.toFloat(), mid, ICE, 1.6f)
+            vfx.impact(cx.toFloat(), mid, ICE, 2.4f, dir = 0)
+            vfx.bubbles(cx.toFloat(), mid, ICE, PxVfx.STAR, 1.2f, 14)
+        }
+        val u = t - G_BURST
+        val open = (u / G_UNFOLD).coerceIn(0f, 1f).let { 1f - (1f - it) * (1f - it) * (1f - it) }
+        s.shade(0, 0, w, h, VEIL, 2)
+        // Des rayons pâles tournent derrière le cadre.
+        if (open >= 1f) for (i in 0 until 10) {
+            val a = i * .6283f + clock * .3f
+            val c = cos(a); val si = sin(a)
+            s.line(cx, mid.roundToInt(), (cx + c * w).roundToInt(), (mid + si * w).roundToInt(), if (i and 1 == 0) ICE[2] else ICE[1])
+        }
+        vfx.draw(s)
+        // Le cadre : il grandit depuis le milieu de la boule jusqu'à la taille de l'aperçu (ou de la scène, si elle est plus petite).
+        val fw = minOf(v.w, f.w - 8); val fh = minOf(v.h, f.h - 8)
+        val ww = (fw * open).roundToInt(); val hh = (fh * (.15f + .85f * open)).roundToInt()
+        val fcx = cx * k; val fcy = (f.h - 8) / 2 + 4
+        if (ww > 2) {
+            val x0 = fcx - ww / 2; val y0 = fcy - hh / 2
+            f.rect(x0 - 3, y0 - 3, ww + 6, hh + 6, FRAME_DARK)
+            f.rect(x0 - 2, y0 - 2, ww + 4, hh + 4, FRAME_GOLD)
+            f.rect(x0 - 1, y0 - 1, ww + 2, hh + 2, FRAME_DARK)
+            // L'aperçu, rogné au cadre : on en voit le milieu tant qu'il se déplie.
+            val sx = (v.w - ww) / 2; val sy = (v.h - hh) / 2
+            for (y in 0 until hh) {
+                val fy = y0 + y
+                if (fy !in 0 until f.h) continue
+                val row = (sy + y) * v.w + sx
+                for (x in 0 until ww) { val fx = x0 + x; if (fx in 0 until f.w) f.buf[fy * f.w + fx] = v.px[row + x] }
+            }
+            // Un éclat de lumière glisse sur le cadre doré.
+            val glint = ((clock * 60f).toInt() % (2 * (ww + hh))).let { if (it < ww) it else -1 }
+            if (glint >= 0) f.rect(x0 + glint, y0 - 2, 3, 1, PxPal.WHITE)
+        }
+        if (u < G_FLASH) f.rect(0, 0, f.w, f.h, PxPal.WHITE)
+        // La neige tombe sur tout, cadre compris.
+        snow(f, open)
+    }
+
+    /** Des flocons qui tombent lentement en se balançant, sur la couche fine ; [amount] de 0 à 1. */
+    private fun snow(f: PxScreen, amount: Float) {
+        val n = (FLAKES * amount).toInt()
+        for (i in 0 until n) {
+            val a = (clock * (.12f + rnd(i, 31) * .1f) + rnd(i, 32)) % 1f
+            val x = (rnd(i, 33) * f.w + sin(clock * 1.3f + i) * 6f).roundToInt()
+            val y = (a * f.h).roundToInt()
+            val big = i % 3 == 0
+            f.rect(x, y, if (big) 2 else 1, if (big) 2 else 1, if (i % 4 == 0) ICE[4] else PxPal.WHITE)
+        }
     }
 
     /**
@@ -407,6 +521,20 @@ internal class RpgChestScene(private val art: RpgArt) {
         private const val OPEN = .16f
         private const val RISE = .5f
         private const val FLASH = .12f
+        /**
+         * La boule à paysage : elle tombe en [G_DROP], tremble [G_SHAKE], éclate (éclair de [G_FLASH]) et le décor se
+         * déplie en [G_UNFOLD] ; [FLAKES] flocons tombent ensuite.
+         */
+        private const val G_DROP = .35f
+        private const val G_SHAKE = 1.6f
+        private const val G_BURST = G_DROP + G_SHAKE
+        private const val G_UNFOLD = .55f
+        private const val G_END = G_BURST + G_UNFOLD
+        private const val G_FLASH = .1f
+        private const val FLAKES = 60
+        private val ICE = com.Atom2Universe.app.games.pixel.PxRamps.ICE
+        private const val FRAME_GOLD = 0xFFE8B04A.toInt()
+        private const val FRAME_DARK = 0xFF3A2410.toInt()
         /** Où flotte la pièce sortie du coffre (son milieu), et le rayon du disque sombre derrière elle. */
         private const val FLOAT_Y = 27f
         private const val HALO = 17f

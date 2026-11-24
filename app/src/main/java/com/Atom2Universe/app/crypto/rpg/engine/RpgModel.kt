@@ -357,13 +357,18 @@ class RpgState {
      * un boss, le mimic, le chef des zombies ou un coffre de la boutique en laisse parfois une.
      */
     val runes = IntArray(RpgRules.RUNE_LEVELS.size)
-    /** Les décors à débloquer déjà gagnés : leurs clés ([RpgSkins.KEYS]). */
+    /** Les décors déjà gagnés (chacun sort d'une boule à paysage, dans l'antre) : leurs clés ([RpgSkins.KEYS]). */
     val skins = LinkedHashSet<String>()
+    /** Le décor que montre la bande : [RpgRules.SKIN_WORLD] (celui du monde où se bat le héros) ou la clé d'un décor gagné. */
+    var skinNow = RpgRules.SKIN_WORLD
     /**
-     * Par monde, le décor que montre la bande : [RpgRules.SKIN_ALTERNATE] (à tour de rôle, celui de base et les décors
-     * gagnés dont ce monde est le thème), [RpgRules.SKIN_CLASSIC] (celui de base) ou la clé d'un décor gagné.
+     * Les décors du roulement ([RpgRules.SKIN_WORLD] compris s'il y est) : la bande passe de l'un au suivant tous les
+     * [RpgRules.SKIN_TURN] monstres battus ([skinKills] les compte depuis le dernier changement).
      */
-    val skinPick = Array(RpgWorld.ALL.size) { RpgRules.SKIN_ALTERNATE }
+    val skinTurns = linkedSetOf(RpgRules.SKIN_WORLD)
+    var skinKills = 0
+    /** Les boules à paysage pas encore secouées : chacune donne, dans l'antre, un décor pas encore gagné. */
+    var globes = 0
     /** Niveau de forge de chaque emplacement, et sa garantie : points de pourcentage gagnés par les échecs passés. */
     val forges = IntArray(RpgSlot.ALL.size)
     val pities = IntArray(RpgSlot.ALL.size)

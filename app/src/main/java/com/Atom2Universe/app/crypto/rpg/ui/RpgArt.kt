@@ -184,9 +184,34 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         val text = skinSource?.invoke(key) ?: return null
         val made = PxPack(text)
         skinPacks[key] = made
-        while (skinPacks.size > 4) skinPacks.remove(skinPacks.keys.first())
+        if (!loose) while (skinPacks.size > 4) skinPacks.remove(skinPacks.keys.first())
         return made
     }
+
+    /** Pendant [loosely] : les décors lus en plus ne chassent pas ceux de la bande, et sont oubliés juste après. */
+    private var loose = false
+
+    /**
+     * Dessine en passant (les aperçus des décors) : les fichiers lus pendant [block] ne restent pas en mémoire et ne
+     * chassent pas ceux que la bande montre.
+     */
+    fun <T> loosely(block: () -> T): T {
+        val before = HashSet(skinPacks.keys)
+        loose = true
+        try { return block() } finally {
+            loose = false
+            skinPacks.keys.retainAll(before)
+        }
+    }
+
+    /** Le décor [key] (une clé de [RpgSkins.KEYS]) ; null sans fichiers de décors (bancs d'essai) ou s'il n'existe pas. */
+    fun skinLookOf(key: String): WorldLook? {
+        if (skinSource == null) return null
+        return skinLooks[key] ?: RpgSkinTables.look(key)?.also { skinLooks[key] = it }
+    }
+
+    /** La boule à paysage (`objets/boules`), avec sa neige qui tombe : dessinée deux fois plus fin que la bande. */
+    fun globe(): PxAnim = pack.anim("globe")
 
     private val skinLooks = HashMap<String, WorldLook>()
 
@@ -2303,7 +2328,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             arrayOf(GhCast("damnee"), GhCast("imp", lift = 10), GhCast("burning"), GhCast("demoneye", lift = 10),
                 GhCast("demon", fps = 8f, fine = 2), GhCast("dragon", fps = 8f, fine = 2, big = 3), GhCast("twisted"),
                 GhCast("succubus", alts = arrayOf("succubus_fly"))))
-        val PACKS = listOf("personnages/aventure_heros_et_monstres", "decors/aventure_mondes", "objets/equipement", "personnages/academie", "personnages/aventure_chevalier_zones", "personnages/heroine", "personnages/heroine_zones", "decors/village", "effets/auras", "personnages/mimic", "objets/runes", "objets/elements",
+        val PACKS = listOf("personnages/aventure_heros_et_monstres", "decors/aventure_mondes", "objets/equipement", "personnages/academie", "personnages/aventure_chevalier_zones", "personnages/heroine", "personnages/heroine_zones", "decors/village", "effets/auras", "personnages/mimic", "objets/runes", "objets/boules", "objets/elements",
             "personnages/chevalier", "personnages/chevalier_zones", "personnages/monstres_animes", "personnages/guerriere", "personnages/guerriere_zones")
 
         /** La guerrière, premier boss de la Prairie : ses dessins sont `warrior_*` ([warrior]). */

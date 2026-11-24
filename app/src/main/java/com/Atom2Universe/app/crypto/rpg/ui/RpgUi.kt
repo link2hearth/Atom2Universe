@@ -176,6 +176,8 @@ internal class RpgUi(val activity: Activity) {
         resource(art.sprite("dust"), format.short(s.dust)); if (s.foodOpen) resource(art.food(), format.short(s.food))
         // Les pierres runiques : seulement celles qu'on a.
         for (rank in s.runes.indices) if (s.runes[rank] > 0) resource(art.rune(rank), s.runes[rank].toString())
+        // Les boules à paysage, s'il y en a.
+        if (s.globes > 0) resource(art.globe().frames[0], s.globes.toString())
     }
 
     /** Un prix : l'image de la ressource puis le montant, en rouge s'il en manque. */
@@ -186,7 +188,7 @@ internal class RpgUi(val activity: Activity) {
 
     /** Ce qui change le détail des ressources : si c'est pareil qu'avant, inutile de le redessiner. */
     fun resourceKey(s: com.Atom2Universe.app.crypto.rpg.engine.RpgState): String =
-        "${s.gold.toLong()}|${s.dust}|${s.ore}|${s.food}|${s.foodOpen}|${s.runes.joinToString(",")}"
+        "${s.gold.toLong()}|${s.dust}|${s.ore}|${s.food}|${s.foodOpen}|${s.runes.joinToString(",")}|${s.globes}"
 
     companion object {
         /** Côté d'une pastille et hauteur d'un onglet, avant l'agrandissement de la tablette. */

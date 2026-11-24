@@ -57,8 +57,8 @@ class RpgEvents(private val capacity: Int = 64) {
         const val RUNE = 20
         /** Un pouvoir vient d'agir : drapeau = son rang dans [RpgPower], valeur = dégâts ou soin (0 pour une esquive). */
         const val POWER = 21
-        /** Un décor à débloquer vient d'être gagné : drapeau = son rang dans [RpgSkins.KEYS]. */
-        const val SKIN = 22
+        /** Une boule à paysage est tombée. */
+        const val GLOBE = 22
 
         const val CRIT = 1
         const val TAP = 2
@@ -500,22 +500,65 @@ class RpgEngine(val state: RpgState) {
         }
         else if (foe.boss && s.random() < RpgRules.RUNE_BOSS) gainRune(rich = false)
         if (foe.boss && s.pets[s.world] == 0 && (s.floor >= RpgRules.PET_FLOOR || s.random() < RpgRules.PET_CHANCE)) findPet(s.world)
-        rollSkin(foe.boss)
+        rollGlobe(foe.boss)
+        turnSkin()
         enter(Phase.WIN)
     }
 
-    /** Parfois, un décor à débloquer : seulement parmi ceux qui se gagnent dans ce monde et pas encore gagnés. */
-    private fun rollSkin(boss: Boolean) {
+    /** Très rarement, une boule à paysage, tant qu'il reste des décors à gagner pour elle ([RpgRules.GLOBE_CHANCE]). */
+    private fun rollGlobe(boss: Boolean) {
         val s = state
-        var left = 0
-        for (i in RpgSkins.KEYS.indices) if (RpgRules.skinSource(i) == s.world && RpgSkins.KEYS[i] !in s.skins) left++
-        if (left == 0 || s.random() >= if (boss) RpgRules.SKIN_BOSS else RpgRules.SKIN_CHANCE) return
-        var k = s.randomInt(left)
-        for (i in RpgSkins.KEYS.indices) if (RpgRules.skinSource(i) == s.world && RpgSkins.KEYS[i] !in s.skins && k-- == 0) {
-            s.skins += RpgSkins.KEYS[i]
-            events.add(RpgEvents.SKIN, 0.0, i)
-            return
-        }
+        if (s.globes >= RpgRules.skinsLeft(s) || s.random() >= if (boss) RpgRules.GLOBE_BOSS else RpgRules.GLOBE_CHANCE) return
+        s.globes++
+        events.add(RpgEvents.GLOBE, 0.0, 0)
+    }
+
+    /** Le roulement des décors : tous les [RpgRules.SKIN_TURN] monstres, la bande passe au suivant ([nextSkin]). */
+    private fun turnSkin() {
+        val s = state
+        if (++s.skinKills < RpgRules.SKIN_TURN) return
+        s.skinKills = 0
+        nextSkin()?.let { s.skinNow = it }
+    }
+
+    /** Le décor du roulement qui suit celui de la bande (dans l'ordre de la liste des décors), ou null s'il n'y en a pas d'autre. */
+    fun nextSkin(): String? {
+        val s = state
+        val order = listOf(RpgRules.SKIN_WORLD) + RpgSkins.KEYS
+        val turns = order.filter { it in s.skinTurns && (it == RpgRules.SKIN_WORLD || it in s.skins) }
+        if (turns.isEmpty() || turns.size == 1 && turns[0] == s.skinNow) return null
+        val at = order.indexOf(s.skinNow)
+        return turns.firstOrNull { order.indexOf(it) > at } ?: turns.first()
+    }
+
+    /** Montre tout de suite le décor [key] (gagné, ou [RpgRules.SKIN_WORLD]) ; le roulement repart de lui. */
+    fun showSkin(key: String): Boolean {
+        val s = state
+        if (key != RpgRules.SKIN_WORLD && key !in s.skins) return false
+        s.skinNow = key; s.skinKills = 0
+        return true
+    }
+
+    /** Met le décor [key] dans le roulement, ou l'en retire. */
+    fun setSkinTurn(key: String, on: Boolean) {
+        val s = state
+        if (key != RpgRules.SKIN_WORLD && key !in s.skins) return
+        if (on) s.skinTurns += key else s.skinTurns -= key
+    }
+
+    /**
+     * Secoue une boule à paysage : elle donne un décor pas encore gagné, au hasard, qui entre aussitôt dans le
+     * roulement. Rend son rang dans [RpgSkins.KEYS], ou -1 s'il n'y a pas de boule (ou plus rien à gagner).
+     */
+    fun shakeGlobe(): Int {
+        val s = state
+        val left = RpgSkins.KEYS.indices.filter { RpgSkins.KEYS[it] !in s.skins }
+        if (s.globes <= 0 || left.isEmpty()) return -1
+        s.globes--
+        val won = left[s.randomInt(left.size)]
+        s.skins += RpgSkins.KEYS[won]
+        s.skinTurns += RpgSkins.KEYS[won]
+        return won
     }
 
     private fun findPet(pet: Int) {
@@ -1101,6 +1144,10 @@ class RpgEngine(val state: RpgState) {
         // Le familier du monde : donné à coup sûr à partir d'un certain étage, sinon une chance par boss battu.
         if (bosses > 0 && s.pets[s.world] == 0 && (s.floor > RpgRules.PET_FLOOR || s.random() < 1.0 - Math.pow(1.0 - RpgRules.PET_CHANCE, bosses.toDouble())))
             findPet(s.world)
+        // Les boules à paysage : autant qu'en laisseraient ces monstres (la part qui reste se joue aux dés).
+        val globes = (kills - bosses) * RpgRules.GLOBE_CHANCE + bosses * RpgRules.GLOBE_BOSS
+        val found = globes.toInt() + if (s.random() < globes % 1.0) 1 else 0
+        s.globes = minOf(s.globes + found, maxOf(s.globes, RpgRules.skinsLeft(s)))
         // Les pierres runiques des boss battus (les zombies, qui en laissent toujours, ne viennent pas pendant l'absence).
         for (i in 0 until bosses) if (s.random() < RpgRules.RUNE_BOSS) s.runes[RpgRules.rollRune(s, rich = false)]++
         // Le butin : les premières pièces sont vraiment tirées, le reste est compté comme démonté.

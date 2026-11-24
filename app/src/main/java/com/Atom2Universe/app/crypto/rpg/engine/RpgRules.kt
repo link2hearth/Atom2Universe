@@ -197,33 +197,24 @@ object RpgRules {
     private val RUNE_RICH = doubleArrayOf(30.0, 38.0, 24.0, 8.0)
 
     /**
-     * Les décors à débloquer ([RpgSkins]) : chacun a un monde pour thème et se gagne en farmant le monde suivant (ceux
-     * des Enfers, aux Enfers). Un monstre en laisse un [SKIN_CHANCE] fois sur cent, un boss [SKIN_BOSS] fois sur cent,
-     * tant qu'il en reste à gagner dans ce monde. Dans un monde réglé sur « à tour de rôle », la bande passe d'un décor
-     * au suivant tous les [SKIN_TURN] monstres battus (le décor de base compris).
+     * Les décors ([RpgSkins]) se gagnent un par un en secouant une boule à paysage dans l'antre ; la boule, très rare,
+     * peut tomber de n'importe quel monstre : [GLOBE_CHANCE] pour un monstre ordinaire, [GLOBE_BOSS] pour un boss (avec
+     * l'absence, environ 12 000 monstres par jour, dont un dixième de boss : à peu près trois boules par jour, un bon
+     * mois pour tout gagner). Elle ne tombe plus quand les boules gardées suffisent pour tous les décors qui restent.
+     * Dans le roulement, la bande passe d'un décor au suivant tous les [SKIN_TURN] monstres battus.
      */
-    const val SKIN_CHANCE = 0.002
-    const val SKIN_BOSS = 0.05
-    const val SKIN_TURN = 40L
-    const val SKIN_ALTERNATE = "*"
-    const val SKIN_CLASSIC = "-"
+    const val GLOBE_CHANCE = 1.0 / 8000.0
+    const val GLOBE_BOSS = 1.0 / 800.0
+    const val SKIN_TURN = 40
+    /** Dans [RpgState.skinNow] et le roulement : le décor du monde où se bat le héros. */
+    const val SKIN_WORLD = "-"
 
-    /** Le monde où se gagne le décor [skin] (rang dans [RpgSkins.KEYS]). */
-    fun skinSource(skin: Int): Int = min(RpgSkins.HOME[skin] + 1, RpgWorld.ALL.size - 1)
+    /** Combien de décors restent à gagner. */
+    fun skinsLeft(s: RpgState): Int = RpgSkins.KEYS.count { it !in s.skins }
 
-    /** La clé du décor que montre la bande dans le monde [world], ou null pour le décor de base. Rien n'est fabriqué : appelé à chaque image. */
-    fun skinShown(s: RpgState, world: Int): String? {
-        val pick = s.skinPick[world]
-        if (pick == SKIN_CLASSIC) return null
-        if (pick != SKIN_ALTERNATE) return if (pick in RpgSkins.KEYS) pick else null
-        var pool = 0
-        for (i in RpgSkins.KEYS.indices) if (RpgSkins.HOME[i] == world && RpgSkins.KEYS[i] in s.skins) pool++
-        if (pool == 0) return null
-        var turn = ((s.kills / SKIN_TURN) % (pool + 1)).toInt()
-        if (turn == 0) return null
-        for (i in RpgSkins.KEYS.indices) if (RpgSkins.HOME[i] == world && RpgSkins.KEYS[i] in s.skins && --turn == 0) return RpgSkins.KEYS[i]
-        return null
-    }
+    /** La clé du décor que montre la bande, ou null pour celui du monde. Rien n'est fabriqué : appelé à chaque image. */
+    @Suppress("UNUSED_PARAMETER")
+    fun skinShown(s: RpgState, world: Int): String? = s.skinNow.takeIf { it != SKIN_WORLD && it in s.skins }
 
     /** La rareté dont une pierre prend la couleur (cadre, éclat) : Peu commune pour la première, Légendaire pour la dernière. */
     fun runeRarity(rune: Int): Int = rune + 1

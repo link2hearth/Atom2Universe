@@ -16,6 +16,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgChest
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
+import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
 import com.Atom2Universe.app.games.kit.KitDropdown
 import com.Atom2Universe.app.games.pixel.PxScreen
 
@@ -111,6 +112,9 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
     /** Le dernier coffre ouvert, et vrai tant que son contenu n'est pas encore sorti. */
     private var chest: RpgChest? = null
     private var hidden = false
+    /** Le dernier décor sorti d'une boule à paysage (rang dans [RpgSkins.KEYS]), ou -1. */
+    private var won = -1
+    private val skinNames = ui.res.getStringArray(R.array.rpg_skins)
 
     private fun px(v: Float) = ui.px(v)
     private val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -122,6 +126,9 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
     private val found = ui.row().apply { minimumHeight = px(30f) }
     private val cost = ui.row()
     private val openButton = ui.button(activity.getString(R.string.rpg_shop_open), main = true) { open() }
+    /** Les boules à paysage : leur image, combien il y en a, le bouton qui en secoue une. Cachée sans boule. */
+    private val globeBar = ui.row(Gravity.CENTER_VERTICAL or Gravity.END)
+    private val globeCount = ui.label(14f, palette.text, bold = true)
     private val list = ui.column()
     override val view = ScrollView(activity).apply { addView(list); isVerticalScrollBarEnabled = false }
 
@@ -147,13 +154,37 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         bar.addView(cost)
         ui.add(bar, openButton, 10f)
         list.addView(bar, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(4f) })
+        // Sous les coffres, les boules à paysage : une secousse, un décor pas encore gagné.
+        globeBar.addView(RpgPixelView(activity, art.globe().frames[0]), LinearLayout.LayoutParams(px(26f), px(28f)))
+        globeBar.addView(globeCount.apply { setPadding(px(3f), 0, 0, 0) })
+        ui.add(globeBar, ui.button(activity.getString(R.string.rpg_globe_shake), main = true) { shakeGlobe() }, 10f)
+        list.addView(globeBar, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
+        globes()
+    }
+
+    /** La rangée des boules : visible seulement s'il y en a. */
+    private fun globes() {
+        val n = engine.state.globes
+        globeBar.visibility = if (n > 0) View.VISIBLE else View.GONE
+        globeCount.text = activity.getString(R.string.rpg_rune_count, n)
+    }
+
+    /** Secoue une boule : la scène la montre, et le décor gagné se nomme quand il s'est déplié. */
+    private fun shakeGlobe() {
+        val skin = engine.shakeGlobe()
+        if (skin < 0) return
+        chest = null; won = skin; hidden = true
+        scene.scene.showGlobe(art.globe(), RpgSkinThumbs.of(activity).sprite(RpgSkins.KEYS[skin]))
+        scene.arm()
+        result(); globes()
+        onChanged()
     }
 
     private fun itemName(item: RpgItem): String = names[item.slot.ordinal].getOrElse(art.designIndex(item)) { slots[item.slot.ordinal] }
 
     private fun open() {
         val got = engine.openChest(target) ?: return
-        chest = got; hidden = true
+        chest = got; hidden = true; won = -1
         // Une pièce ou une pierre runique garde ses pixels fins : elle se pose sur la couche fine de la scène.
         when (got.lot) {
             RpgChest.ITEM -> scene.scene.show(art.icon(got.item!!), got.rarity, fine = true)
@@ -170,6 +201,17 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
     /** Ce que le dernier coffre contenait : rien tant qu'il n'est pas sorti du coffre. */
     private fun result() {
         found.removeAllViews()
+        if (won >= 0 && !hidden) {
+            // Le décor gagné : son nom, et de quoi le montrer tout de suite sur la bande.
+            val key = RpgSkins.KEYS[won]
+            found.addView(ui.label(15f, palette.text, bold = true).apply {
+                text = skinNames.getOrElse(won) { key }; maxLines = 1; setPadding(0, 0, px(8f), 0)
+            }, LinearLayout.LayoutParams(0, wrap, 1f))
+            if (engine.state.skinNow != key) ui.add(found, ui.button(activity.getString(R.string.rpg_skin_show), size = 13f, pad = 13f) {
+                if (engine.showSkin(key)) { result(); onChanged() }
+            })
+            return
+        }
         val got = chest?.takeUnless { hidden } ?: return
         val item = got.item
         if (item == null) {
@@ -206,5 +248,6 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         purseKey = key
         ui.fillResources(purse, engine.state)
         price()
+        globes()
     }
 }
