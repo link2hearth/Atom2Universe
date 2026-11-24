@@ -88,8 +88,8 @@ object RpgRules {
      * la poussière, des vivres et une pièce tirée comme celle d'un boss.
      */
     const val MIMIC_FIRST = 60f
-    const val MIMIC_MIN = 150f
-    const val MIMIC_MAX = 270f
+    const val MIMIC_MIN = 240f
+    const val MIMIC_MAX = 480f
     const val MIMIC_CROSS = 11f
     const val MIMIC_HP = 1.3
     const val MIMIC_GOLD = 6.0
@@ -201,11 +201,12 @@ object RpgRules {
      * peut tomber de n'importe quel monstre : [GLOBE_CHANCE] pour un monstre ordinaire, [GLOBE_BOSS] pour un boss (avec
      * l'absence, environ 12 000 monstres par jour, dont un dixième de boss : à peu près trois boules par jour, un bon
      * mois pour tout gagner). Elle ne tombe plus quand les boules gardées suffisent pour tous les décors qui restent.
-     * Dans le roulement, la bande passe d'un décor au suivant tous les [SKIN_TURN] monstres battus.
+     * Dans le roulement, la bande garde un décor au moins [SKIN_TURN] secondes (20 minutes), puis passe au suivant
+     * au monstre battu d'après.
      */
     const val GLOBE_CHANCE = 1.0 / 8000.0
     const val GLOBE_BOSS = 1.0 / 800.0
-    const val SKIN_TURN = 40
+    const val SKIN_TURN = 20.0 * 60.0
     /** Dans [RpgState.skinNow] et le roulement : le décor du monde où se bat le héros. */
     const val SKIN_WORLD = "-"
 

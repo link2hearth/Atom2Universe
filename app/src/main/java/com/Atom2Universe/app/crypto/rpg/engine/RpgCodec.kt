@@ -18,7 +18,7 @@ object RpgCodec {
         line("bossTurns", s.bossTurns.joinToString(",")); line("bossLosts", s.bossLosts.joinToString(","))
         line("ore", s.ore); line("food", s.food); line("runes", s.runes.joinToString(","))
         line("skins", s.skins.joinToString(",")); line("skinNow", s.skinNow); line("skinTurns", s.skinTurns.joinToString(","))
-        line("skinKills", s.skinKills); line("globes", s.globes)
+        line("skinTime", s.skinTime); line("globes", s.globes)
         line("forges", s.forges.joinToString(",")); line("pities", s.pities.joinToString(","))
         line("forgesHer", s.forgesHer.joinToString(",")); line("pitiesHer", s.pitiesHer.joinToString(","))
         line("allies", s.allies.joinToString(",")); line("pets", s.pets.joinToString(",")); line("petXps", s.petXps.joinToString(","))
@@ -85,7 +85,7 @@ object RpgCodec {
                 "skins" -> v.split(',').forEach { if (it in RpgSkins.KEYS) s.skins += it }
                 "skinNow" -> s.skinNow = v
                 "skinTurns" -> { s.skinTurns.clear(); v.split(',').forEach { if (it == RpgRules.SKIN_WORLD || it in RpgSkins.KEYS) s.skinTurns += it } }
-                "skinKills" -> s.skinKills = v.toInt().coerceAtLeast(0)
+                "skinTime" -> s.skinTime = v.toDouble().coerceAtLeast(0.0)
                 "globes" -> s.globes = v.toInt().coerceAtLeast(0)
                 "forges" -> ints(v, s.forges, 0, Int.MAX_VALUE); "pities" -> ints(v, s.pities, 0, 100)
                 "forgesHer" -> ints(v, s.forgesHer, 0, Int.MAX_VALUE); "pitiesHer" -> ints(v, s.pitiesHer, 0, 100)

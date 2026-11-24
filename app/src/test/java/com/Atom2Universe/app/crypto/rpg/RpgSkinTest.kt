@@ -87,12 +87,12 @@ class RpgSkinTest {
         engine.setSkinTurn(keys[0], true)
         assertEquals(keys[0], engine.nextSkin())
         // La sauvegarde garde tout, par les clés.
-        s.skinKills = 17
+        s.skinTime = 417.5
         val back = RpgCodec.read(RpgCodec.write(s))
         assertEquals(s.skins, back.skins)
         assertEquals(s.skinNow, back.skinNow)
         assertEquals(s.skinTurns, back.skinTurns)
-        assertEquals(17, back.skinKills)
+        assertEquals(417.5, back.skinTime, 1e-9)
         // Une clé inconnue (décor retiré) est oubliée sans rien casser.
         val odd = RpgCodec.read(RpgCodec.write(s).replace("skins=", "skins=disparu,"))
         assertEquals(s.skins, odd.skins)

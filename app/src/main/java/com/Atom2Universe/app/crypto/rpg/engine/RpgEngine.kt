@@ -164,6 +164,7 @@ class RpgEngine(val state: RpgState) {
     fun step(dt: Float) {
         phaseTime += dt; sinceStrike[0] += dt; sinceStrike[1] += dt; sinceFoeStrike += dt
         for (i in sinceAlly.indices) sinceAlly[i] += dt
+        state.skinTime += dt
         if (tapCooldown > 0f) tapCooldown -= dt
         roam(dt)
         when (phase) {
@@ -513,11 +514,11 @@ class RpgEngine(val state: RpgState) {
         events.add(RpgEvents.GLOBE, 0.0, 0)
     }
 
-    /** Le roulement des décors : tous les [RpgRules.SKIN_TURN] monstres, la bande passe au suivant ([nextSkin]). */
+    /** Le roulement des décors : après [RpgRules.SKIN_TURN] secondes, au monstre battu, la bande passe au suivant ([nextSkin]). */
     private fun turnSkin() {
         val s = state
-        if (++s.skinKills < RpgRules.SKIN_TURN) return
-        s.skinKills = 0
+        if (s.skinTime < RpgRules.SKIN_TURN) return
+        s.skinTime = 0.0
         nextSkin()?.let { s.skinNow = it }
     }
 
@@ -535,7 +536,7 @@ class RpgEngine(val state: RpgState) {
     fun showSkin(key: String): Boolean {
         val s = state
         if (key != RpgRules.SKIN_WORLD && key !in s.skins) return false
-        s.skinNow = key; s.skinKills = 0
+        s.skinNow = key; s.skinTime = 0.0
         return true
     }
 
