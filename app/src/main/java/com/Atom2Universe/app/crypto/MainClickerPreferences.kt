@@ -87,7 +87,6 @@ object MainClickerPreferences {
     private const val KEY_RPG_OPACITY_PERCENT = "rpg_opacity_percent"
     private const val KEY_RPG_HEIGHT_DP = "rpg_height_dp"
     private const val KEY_RPG_AT_BOTTOM = "rpg_at_bottom"
-    private const val KEY_RPG_NEW_LOOK = "rpg_new_look"
     private const val KEY_RPG_GOLD_ONLY = "rpg_gold_only"
     private const val KEY_BANNER_TOGGLE_RPG_VISIBLE = "banner_toggle_rpg_visible"
 
@@ -698,14 +697,6 @@ object MainClickerPreferences {
         prefs(context).edit { putBoolean(KEY_RPG_AT_BOTTOM, bottom) }
     }
 
-
-    /** Le style de l'Aventure : les dessins actuels, ou les nouveaux (pack GandalfHardcore, pour l'instant les héros). */
-    fun isRpgNewLook(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_RPG_NEW_LOOK, false)
-
-    fun setRpgNewLook(context: Context, newLook: Boolean) {
-        prefs(context).edit { putBoolean(KEY_RPG_NEW_LOOK, newLook) }
-    }
 
     /** La ligne des ressources de la bande Aventure : seulement l'or (le détail complet est en haut du panneau). */
     fun isRpgGoldOnly(context: Context): Boolean =

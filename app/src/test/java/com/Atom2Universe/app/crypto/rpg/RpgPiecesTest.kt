@@ -201,18 +201,34 @@ class RpgPiecesTest {
         val zombies = (0..3).map { art.foe(2, RpgFoe.COMMON[4], 1, pick = it).anim.frames[0].px.contentHashCode() }.toSet()
         assertEquals(4, zombies.size)
         // La guerrière passe sur la couche fine, une fois et demie plus grande qu'avant.
-        val old = RpgArt(read(RpgArt.SHEETS), read(RpgArt.PACKS))
         val big = art.foe(0, RpgFoe.KING, 1)
         assertEquals(2, big.fine)
-        assertEquals(old.foe(0, RpgFoe.KING, 1).restH * 3 / 2, big.restH)
-        // Dans le style actuel, les deux nouveaux ordinaires sont les deux premiers, plus sombres ; tous les mondes en ont.
-        for (w in RpgWorld.ALL.indices) for (foe in RpgFoe.COMMON) assertTrue(old.foe(w, foe, 1).anim.frames.isNotEmpty())
+        assertEquals(art.foe(0, RpgFoe.KING, 1, small = true).restH * 3 / 2, big.restH)
         // Le bestiaire : huit noms par monde.
         assertEquals(6, art.ghBeast(RpgRules.EXTRA))
         assertEquals(7, art.ghBeast(RpgRules.EXTRA + 1))
         assertEquals(4, art.ghBeast(4))
         assertEquals(8, art.ghBeast(RpgRules.WORLD_BEASTS))
         assertEquals(5 * 8 + 7, art.ghBeast(RpgRules.EXTRA + 11))
-        assertEquals(-1, old.ghBeast(0))
+    }
+
+    @Test
+    fun `les habits d avant des heros`() {
+        val art = art()
+        val s = RpgState()
+        // Lui : le chevalier à cape ou celui du pack FreeKnight ; elle : la bretteuse. Chacun le sien, sans toucher l'autre.
+        for ((who, skin) in listOf(0 to RpgArt.SKIN_KNIGHT, 0 to RpgArt.SKIN_FREE_KNIGHT, 1 to RpgArt.SKIN_KNIGHT)) {
+            val other = 1 - who
+            val before = art.hero(s, other).idle.frames[0].px.contentHashCode()
+            s.heroSkin[who] = skin
+            val look = art.hero(s, who)
+            assertTrue(look.idle.frames.isNotEmpty() && look.run.frames.isNotEmpty() && look.slash.frames.isNotEmpty() && look.hurt.frames.isNotEmpty())
+            assertTrue(look.matches(s))
+            assertEquals(before, art.hero(s, other).idle.frames[0].px.contentHashCode())
+            s.heroSkin[who] = 0
+        }
+        // Elle n'a pas de second habit d'avant : la valeur de lui revient au sien.
+        s.heroSkin[1] = RpgArt.SKIN_FREE_KNIGHT
+        assertTrue(art.hero(s, 1).idle.frames.isNotEmpty())
     }
 }

@@ -37,7 +37,8 @@ internal class RpgCoatPicker(private val ui: RpgUi, private val engine: RpgEngin
             setPadding(ui.px(14f), ui.px(14f), ui.px(14f), ui.px(12f))
         }
         val stage = RpgHairPicker.Stage(activity).apply { background = ui.surface(palette.raised, 16f, palette.outline) }
-        root.addView(stage, LinearLayout.LayoutParams(inner, (inner * .55f).toInt()))
+        root.addView(ui.eyeStage(stage, { s.petHidden[pet] }) { s.petHidden[pet] = !s.petHidden[pet]; onChanged() },
+            LinearLayout.LayoutParams(inner, (inner * .55f).toInt()))
         val colors = ui.flow().apply { justifyContent = com.google.android.flexbox.JustifyContent.CENTER }
         root.addView(colors, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.px(10f) })
 
@@ -67,7 +68,8 @@ internal class RpgCoatPicker(private val ui: RpgUi, private val engine: RpgEngin
         }
         // Les tenues de la sorcière se montrent en petit, un peu plus grandes que des billes.
         val side = ui.px(if (art.coatRamp(pet, 0) == null) 72f else 46f)
-        for (i in 0 until count) {
+        // Une seule robe : pas de choix à montrer, seulement l'animal et son œil.
+        for (i in 0 until if (count > 1) count else 0) {
             val swatch = FrameLayout(activity).apply {
                 contentDescription = names.getOrNull(i)
                 addView(RpgPixelView(activity, art.coatRamp(pet, i)?.let { RpgHairPicker.ball(it) } ?: art.coatLook(pet, i).frames[0]), FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {

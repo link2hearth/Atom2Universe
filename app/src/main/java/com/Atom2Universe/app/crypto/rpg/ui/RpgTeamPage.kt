@@ -99,7 +99,7 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
             activity.getString(R.string.rpg_bag_count, s.allies.count { it > 0 }, RpgAlly.ALL.size)))
         art.syncAllyLooks(s.allyLook)
         val allies = ui.flow()
-        val allyNames = res.getStringArray(if (art.lady) R.array.rpg_allies_new else R.array.rpg_allies)
+        val allyNames = res.getStringArray(R.array.rpg_allies)
         for (ally in RpgAlly.ALL) {
             val open = s.unlocked(ally.world)
             val cell = cell(allies, allyNames[ally.ordinal], s.allies[ally.ordinal] == 0,
@@ -110,7 +110,7 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
 
         // Les familiers : le dessin, son niveau en haut, son bonus en bas (« +30,5 % » puis la qualité). Pas encore
         // trouvé : un cadenas.
-        val petNames = res.getStringArray(if (art.lady) R.array.rpg_pets_new else R.array.rpg_pets)
+        val petNames = res.getStringArray(R.array.rpg_pets)
         art.syncCoats(s.petCoat)
         section(activity.getString(R.string.rpg_join2, activity.getString(R.string.rpg_familiars),
             activity.getString(R.string.rpg_bag_count, s.pets.count { it > 0 }, RpgPet.ALL.size)))
@@ -118,10 +118,9 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
         for (pet in RpgPet.ALL) {
             val level = s.pets[pet.ordinal]
             if (level == 0) { picture(cell(pets, petNames[pet.ordinal], true, null), art.sprite("lock", 2), 22f); continue }
-            // Un toucher ouvre le choix de sa robe ([RpgCoatPicker]), quand il en a plusieurs.
-            val cell = cell(pets, petNames[pet.ordinal], false,
-                if (art.coatCount(pet.ordinal) > 1) { { RpgCoatPicker(ui, engine) { changed() }.show(pet.ordinal) } } else null)
-            picture(cell, (if (art.lady) art.petIdle(pet.ordinal) else art.pet(pet.ordinal)).frames[0], 14f, top = 16f, bottom = 26f)
+            // Un toucher ouvre sa bulle ([RpgCoatPicker]) : le choix de sa robe quand il en a plusieurs, et l'œil qui le cache de la bande.
+            val cell = cell(pets, petNames[pet.ordinal], false) { RpgCoatPicker(ui, engine) { changed() }.show(pet.ordinal) }
+            picture(cell, art.petIdle(pet.ordinal).frames[0], 14f, top = 16f, bottom = 26f)
             val value = String.format(Locale.getDefault(), "%.1f", RpgRules.petBonus(pet, level))
             cell.addView(small(activity.getString(R.string.rpg_item_level, level), 10f, palette.secondary, false),
                 FrameLayout.LayoutParams(fill, wrap, Gravity.TOP).apply { topMargin = px(3f); leftMargin = px(4f); rightMargin = px(4f) })

@@ -151,7 +151,7 @@ class RpgBandTest {
         val tavern = ShadowDialog.getLatestDialog()
         assertTrue(tavern !== map && tavern.isShowing)
         // Le compagnon se touche dans la grille : sa fiche s'ouvre, avec le bouton pour le recruter.
-        val firstAlly = setOf(activity.resources.getStringArray(R.array.rpg_allies)[0], activity.resources.getStringArray(R.array.rpg_allies_new)[0])
+        val firstAlly = setOf(activity.resources.getStringArray(R.array.rpg_allies)[0])
         tree(tavern).first { it.contentDescription in firstAlly && it.hasOnClickListeners() }.performClick()
         val allyWindow = ShadowDialog.getLatestDialog()
         assertTrue(allyWindow !== tavern && allyWindow.isShowing)

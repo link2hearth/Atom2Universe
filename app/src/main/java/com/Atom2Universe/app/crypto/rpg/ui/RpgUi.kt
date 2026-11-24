@@ -13,9 +13,11 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.Atom2Universe.app.AppearanceStyle
+import com.Atom2Universe.app.R
 import com.Atom2Universe.app.games.kit.KitPalette
 import com.Atom2Universe.app.games.pixel.PxSprite
 
@@ -104,6 +106,29 @@ internal class RpgUi(val activity: Activity) {
     val big = if (wide) 1.25f else 1f
 
     fun px(v: Float) = (v * dp * big).toInt()
+
+    /**
+     * La bulle du haut d'une fiche de l'équipe ([stage]) avec, dans son coin haut droit, l'œil qui montre ou cache ce
+     * personnage dans la bande ([hidden], [flip]) : ouvert, il se voit ; fermé, il ne se voit plus et la bulle pâlit.
+     */
+    fun eyeStage(stage: View, hidden: () -> Boolean, flip: () -> Unit): FrameLayout {
+        val box = FrameLayout(activity)
+        box.addView(stage, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        val eye = RpgPixelView(activity, null)
+        fun paint() {
+            val shut = hidden()
+            eye.sprite = art.sprite(if (shut) "eye_shut" else "eye", 2)
+            eye.contentDescription = activity.getString(if (shut) R.string.rpg_crew_show else R.string.rpg_crew_hide)
+            stage.alpha = if (shut) .4f else 1f
+        }
+        eye.setPadding(px(6f), px(6f), px(6f), px(6f))
+        eye.setOnClickListener { flip(); paint() }
+        box.addView(eye, FrameLayout.LayoutParams(px(44f), px(36f), android.view.Gravity.TOP or android.view.Gravity.END).apply {
+            val m = px(4f); setMargins(m, m, m, m)
+        })
+        paint()
+        return box
+    }
 
     /** Agrandissement entier d'un paysage en pixels dessiné dans une page (trois points d'écran par pixel sur la tablette). */
     val pixel = Math.round(dp * big * 1.2f).coerceAtLeast(2)

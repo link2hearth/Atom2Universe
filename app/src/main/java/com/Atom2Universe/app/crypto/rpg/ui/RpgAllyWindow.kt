@@ -43,9 +43,10 @@ internal class RpgAllyWindow(private val ui: RpgUi, private val engine: RpgEngin
             setPadding(ui.px(14f), ui.px(14f), ui.px(14f), ui.px(12f))
         }
         val stage = RpgHairPicker.Stage(activity).apply { background = ui.surface(palette.raised, 16f, palette.outline) }
-        root.addView(stage, LinearLayout.LayoutParams(inner, (inner * .55f).toInt()))
+        root.addView(ui.eyeStage(stage, { s.allyHidden[index] }) { s.allyHidden[index] = !s.allyHidden[index]; onChanged() },
+            LinearLayout.LayoutParams(inner, (inner * .55f).toInt()))
 
-        val names = ui.res.getStringArray(if (art.lady) R.array.rpg_allies_new else R.array.rpg_allies)
+        val names = ui.res.getStringArray(R.array.rpg_allies)
         val title = ui.row(Gravity.BOTTOM)
         val name = ui.label(17f, palette.text, bold = true).apply { text = names[index] }
         val rank = ui.label(14f, palette.secondary).apply { setPadding(ui.px(10f), 0, 0, 0) }
@@ -68,7 +69,7 @@ internal class RpgAllyWindow(private val ui: RpgUi, private val engine: RpgEngin
             table.addView(r, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = ui.px(3f) })
         }
 
-        val roles = ui.res.getStringArray(if (art.lady) R.array.rpg_ally_roles_new else R.array.rpg_ally_roles)
+        val roles = ui.res.getStringArray(R.array.rpg_ally_roles)
         /** L'instant du recrutement : « Entraîner » vient à la place de « Recruter », un double toucher ne paie pas les deux. */
         var recruitedAt = 0L
         fun fillStats() {

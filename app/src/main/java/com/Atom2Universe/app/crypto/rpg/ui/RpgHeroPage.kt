@@ -168,10 +168,10 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     private val columns = (inner / ui.px(58f)).coerceIn(4, 8)
     private val tileSize = inner / columns
-    /** Le héros montré. Style « Nouveaux dessins » : le toucher ouvre le coiffeur ([RpgHairPicker]). */
+    /** Le héros montré : le toucher ouvre le coiffeur ([RpgHairPicker]), où il choisit aussi son habit. */
     private val portrait = RpgPixelView(activity, null).apply {
         contentDescription = activity.getString(R.string.rpg_hairdresser)
-        setOnClickListener { if (art.pieces != null) RpgHairPicker(ui, engine) { changed() }.show(engine.state.lead) }
+        setOnClickListener { RpgHairPicker(ui, engine) { changed() }.show(engine.state.lead) }
     }
     /** Sur le portrait, le symbole du héros montré : le toucher passe à l'autre, qui prend aussi la tête de la file. */
     private val symbols = arrayOf(activity.getString(R.string.rpg_symbol_him), activity.getString(R.string.rpg_symbol_her))
@@ -179,12 +179,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         engine.lead(1 - engine.state.lead)
         selected = null; leaveSelection(); changed()
     }.apply { contentDescription = activity.getString(R.string.rpg_switch_hero) }
-    /** En face, pour lui seulement : passer d'un habit à l'autre (le chevalier à cape, celui du pack FreeKnight). */
-    private val skin = ui.chip(activity.getString(R.string.rpg_symbol_look)) {
-        engine.state.heroSkin = 1 - engine.state.heroSkin
-        changed()
-    }.apply { contentDescription = activity.getString(R.string.rpg_switch_look) }
-    /** Style « Nouveaux dessins » : montrer ou cacher le casque porté. L'icône du casque, pâle quand il est caché. */
+    /** Montrer ou cacher le casque porté. L'icône du casque, pâle quand il est caché. */
     private val helmToggle = RpgPixelView(activity, null).apply {
         contentDescription = activity.getString(R.string.rpg_show_helmet)
         setOnClickListener {
@@ -277,7 +272,6 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         val frame = FrameLayout(activity)
         frame.addView(portrait, FrameLayout.LayoutParams(px(96f), px(128f)))
         frame.addView(switch, FrameLayout.LayoutParams(wrap, wrap, Gravity.TOP or Gravity.START))
-        frame.addView(skin, FrameLayout.LayoutParams(wrap, wrap, Gravity.TOP or Gravity.END))
         frame.addView(helmToggle, FrameLayout.LayoutParams(px(26f), px(26f), Gravity.TOP or Gravity.END))
         frame.addView(bootsToggle, FrameLayout.LayoutParams(px(26f), px(26f), Gravity.BOTTOM or Gravity.END))
         frame.addView(capeToggle, FrameLayout.LayoutParams(px(26f), px(26f), Gravity.BOTTOM or Gravity.START))
@@ -422,15 +416,15 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             val look = art.hero(s, s.lead); shownLook = look; shownWho = s.lead; portrait.sprite = HeroPainter.portrait(look)
         }
         switch.text = symbols[s.lead]
-        val newLook = art.pieces != null
-        skin.visibility = if (s.lead == 0 && !newLook) View.VISIBLE else View.GONE
+        // En pièces de personnage (pas dans un habit d'avant) : casque, bottes et cape se cachent.
+        val newLook = s.heroSkin[s.lead] == 0
         val helm = s.equippedIn(RpgSlot.HELMET, s.lead)
         helmToggle.visibility = if (newLook && helm != null) View.VISIBLE else View.GONE
         if (newLook && helm != null) { helmToggle.sprite = art.icon(helm); helmToggle.alpha = if (s.helmShown[s.lead]) 1f else .35f }
         val boots = if (newLook && s.lead == 1) s.equippedIn(RpgSlot.BOOTS, 1) else null
         bootsToggle.visibility = if (boots != null) View.VISIBLE else View.GONE
         if (boots != null) { bootsToggle.sprite = art.icon(boots); bootsToggle.alpha = if (s.bootsShown) 1f else .35f }
-        val cape = art.capeIcon(s, s.lead)
+        val cape = if (newLook) art.capeIcon(s, s.lead) else null
         capeToggle.visibility = if (cape != null) View.VISIBLE else View.GONE
         if (cape != null) { capeToggle.sprite = cape; capeToggle.alpha = if (s.capeShown[s.lead]) 1f else .35f }
         headline.text = activity.getString(R.string.rpg_join3, activity.getString(R.string.rpg_hero_level, s.level), worldNames[s.world], activity.getString(R.string.rpg_floor, s.floor))

@@ -25,9 +25,11 @@ object RpgCodec {
         line("auto", s.autoDismantle)
         line("bossKills", s.bossKills); line("bestRarity", s.bestRarity)
         line("kills", s.kills); line("nextId", s.nextId); line("bagSeen", s.bagSeen); line("rng", s.rng); line("lastSeen", s.lastSeen)
-        line("lead", s.lead); line("heroSkin", s.heroSkin); line("helmShown", s.helmShown.joinToString(",") { if (it) "1" else "0" }); line("bootsShown", if (s.bootsShown) 1 else 0); line("capeShown", s.capeShown.joinToString(",") { if (it) "1" else "0" }); line("lantern", if (s.lantern) 1 else 0)
+        line("lead", s.lead); line("heroSkin", s.heroSkin.joinToString(",")); line("helmShown", s.helmShown.joinToString(",") { if (it) "1" else "0" }); line("bootsShown", if (s.bootsShown) 1 else 0); line("capeShown", s.capeShown.joinToString(",") { if (it) "1" else "0" }); line("lantern", if (s.lantern) 1 else 0)
         line("petCoat", s.petCoat.joinToString(",")); line("allyLook", s.allyLook.joinToString(","))
         line("allyActShown", s.allyActShown.joinToString(",") { if (it) "1" else "0" })
+        line("allyHidden", s.allyHidden.joinToString(",") { if (it) "1" else "0" })
+        line("petHidden", s.petHidden.joinToString(",") { if (it) "1" else "0" })
         line("hair", s.hair.joinToString(",")); line("hairColor", s.hairColor.joinToString(","))
         line("slain", s.slain.joinToString(",")); line("auraSlain", s.auraSlain.joinToString(","))
         line("found", s.found.joinToString(",") { w -> w.joinToString(",") { it.joinToString(",") } })
@@ -97,7 +99,7 @@ object RpgCodec {
                 "kills" -> s.kills = v.toLong(); "nextId" -> s.nextId = v.toLong(); "bagSeen" -> s.bagSeen = v.toLong()
                 "rng" -> s.rng = v.toLong().let { if (it == 0L) 1L else it }; "lastSeen" -> s.lastSeen = v.toLong()
                 "lead" -> s.lead = v.toInt().coerceIn(0, 1)
-                "heroSkin" -> s.heroSkin = v.toInt().coerceIn(0, 1)
+                "heroSkin" -> ints(v, s.heroSkin, 0, 2)
                 "helmShown" -> v.split(',').forEachIndexed { i, x -> if (i < s.helmShown.size) s.helmShown[i] = x != "0" }
                 "bootsShown" -> s.bootsShown = v != "0"
                 "capeShown" -> v.split(',').forEachIndexed { i, x -> if (i < s.capeShown.size) s.capeShown[i] = x != "0" }
@@ -105,6 +107,8 @@ object RpgCodec {
                 "petCoat" -> ints(v, s.petCoat, 0, Int.MAX_VALUE)
                 "allyLook" -> ints(v, s.allyLook, 0, Int.MAX_VALUE)
                 "allyActShown" -> v.split(',').forEachIndexed { i, x -> if (i < s.allyActShown.size) s.allyActShown[i] = x != "0" }
+                "allyHidden" -> v.split(',').forEachIndexed { i, x -> if (i < s.allyHidden.size) s.allyHidden[i] = x == "1" }
+                "petHidden" -> v.split(',').forEachIndexed { i, x -> if (i < s.petHidden.size) s.petHidden[i] = x == "1" }
                 "hair" -> ints(v, s.hair, 0, 99); "hairColor" -> ints(v, s.hairColor, 0, 99)
                 "heroShift" -> s.heroShift = v.toInt()
                 "heroAfter" -> s.heroAfter = v.toInt().coerceIn(0, s.spotOrder.size)

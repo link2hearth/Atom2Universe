@@ -26,7 +26,7 @@ class RpgSkinTest {
 
     private fun skinText(key: String) = File("src/main/assets/pixel/${RpgArt.SKINS_DIR}/$key.txt").readText()
 
-    private fun art() = RpgArt(read(RpgArt.SHEETS), read(RpgArt.PACKS), skinSource = { skinText(it) })
+    private fun art() = RpgArt(read(RpgArt.SHEETS), read(RpgArt.PACKS), piecesSource = read(RpgArt.NEW_PACKS), skinSource = { skinText(it) })
 
     @Test
     fun `chaque decor trouve tous ses dessins et a son nom`() {

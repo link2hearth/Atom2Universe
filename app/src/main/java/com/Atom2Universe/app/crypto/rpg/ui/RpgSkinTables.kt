@@ -169,7 +169,7 @@ internal object RpgSkinTables {
         "sk_antre_sorciere_8" to RpgArt.Companion.Glow(12, 10, 26, 0xFFC878),
         "sk_antre_sorciere_11" to RpgArt.Companion.Glow(12, 4, 18, 0xFFDCA0))
 
-    private fun prairieEte() = RpgArt.WorldLook(emptyArray(),
+    private fun prairieEte() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_prairie_ete_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_prairie_ete_1", 0.03f, 1.2f, true, flip = true, rest = 4),
             RpgArt.Layer("sk_prairie_ete_2", 0.03f, 0f, true, flip = true),
@@ -243,7 +243,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(47, intArrayOf(32), intArrayOf(0)),
                 RpgArt.Group(41, intArrayOf(33), intArrayOf(0))))))
 
-    private fun jour() = RpgArt.WorldLook(emptyArray(),
+    private fun jour() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_jour_0", 0f, 0f, true),
             RpgArt.Layer("sk_jour_1", 0.03f, 1f, true, flip = true),
             RpgArt.Layer("sk_jour_2", 0.12f, 0f, true, flip = true),
@@ -293,7 +293,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(46, intArrayOf(20), intArrayOf(0)),
                 RpgArt.Group(47, intArrayOf(21), intArrayOf(0))))))
 
-    private fun fete() = RpgArt.WorldLook(emptyArray(),
+    private fun fete() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_fete_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_fete_1", 0.03f, 1.2f, true, flip = true, rest = 4),
             RpgArt.Layer("sk_fete_2", 0.03f, 0f, true, flip = true),
@@ -347,7 +347,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(66, intArrayOf(8, 9), intArrayOf(0, 26)),
                 RpgArt.Group(58, intArrayOf(10), intArrayOf(0))))))
 
-    private fun cabaret() = RpgArt.WorldLook(emptyArray(),
+    private fun cabaret() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_cabaret_0", 1f, 0f, false),
             RpgArt.Layer("sk_cabaret_22", 1f, 0f, false)),
         arrayOf(
@@ -382,7 +382,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(104, intArrayOf(7, 10, 8, 9, 10), intArrayOf(0, 52, 58, 70, 90)),
                 RpgArt.Group(46, intArrayOf(20), intArrayOf(0))))))
 
-    private fun plage() = RpgArt.WorldLook(emptyArray(),
+    private fun plage() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_plage_0", 0.03f, 0f, true),
             RpgArt.Layer("sk_plage_1", 0.05f, 1f, true, flip = true),
             RpgArt.Layer("sk_plage_29", 1f, 0f, false)),
@@ -445,7 +445,7 @@ internal object RpgSkinTables {
             RpgArt.Plane(1f, 1, arrayOf(
                 RpgArt.Group(26, intArrayOf(29), intArrayOf(0))))))
 
-    private fun thermes() = RpgArt.WorldLook(emptyArray(),
+    private fun thermes() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_thermes_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_thermes_1", 0.03f, 1.2f, true, flip = true, rest = 4),
             RpgArt.Layer("sk_thermes_2", 0.03f, 0f, true, flip = true),
@@ -498,7 +498,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(103, intArrayOf(7, 8), intArrayOf(0, 65)),
                 RpgArt.Group(62, intArrayOf(9), intArrayOf(0))))))
 
-    private fun hiver() = RpgArt.WorldLook(emptyArray(),
+    private fun hiver() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_hiver_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_hiver_1", 0.03f, 1.2f, true, flip = true, rest = 4),
             RpgArt.Layer("sk_hiver_2", 0.03f, 0f, true, flip = true),
@@ -567,7 +567,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(52, intArrayOf(27), intArrayOf(0)),
                 RpgArt.Group(26, intArrayOf(28), intArrayOf(0))))))
 
-    private fun courSuccubes() = RpgArt.WorldLook(emptyArray(),
+    private fun courSuccubes() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_cour_succubes_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_cour_succubes_1", 0.03f, 1.2f, true, flip = true, rest = 4),
             RpgArt.Layer("sk_cour_succubes_4", 0.05f, 0f, true, flip = true),
@@ -620,7 +620,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(26, intArrayOf(20), intArrayOf(0)),
                 RpgArt.Group(16, intArrayOf(21), intArrayOf(0))))))
 
-    private fun prairieB() = RpgArt.WorldLook(emptyArray(),
+    private fun prairieB() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_prairie_b_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_prairie_b_1", 0.03f, 1.2f, true, flip = true, rest = 4),
             RpgArt.Layer("sk_prairie_b_2", 0.0533333f, 0f, true, flip = true),
@@ -677,7 +677,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(40, intArrayOf(22), intArrayOf(0)),
                 RpgArt.Group(48, intArrayOf(23), intArrayOf(0))))))
 
-    private fun ferme() = RpgArt.WorldLook(emptyArray(),
+    private fun ferme() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_ferme_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_ferme_1", 0.03f, 1.2f, true, flip = true, rest = 4),
             RpgArt.Layer("sk_ferme_2", 0.0533333f, 0f, true, flip = true),
@@ -735,7 +735,7 @@ internal object RpgSkinTables {
             RpgArt.Plane(1f, 1, arrayOf(
                 RpgArt.Group(43, intArrayOf(25), intArrayOf(0))))))
 
-    private fun foretSombre() = RpgArt.WorldLook(emptyArray(),
+    private fun foretSombre() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_foret_sombre_0", 0.05f, 0f, true),
             RpgArt.Layer("sk_foret_sombre_21", 1f, 0f, false)),
         arrayOf(
@@ -786,7 +786,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(43, intArrayOf(22), intArrayOf(0)),
                 RpgArt.Group(23, intArrayOf(23), intArrayOf(0))))))
 
-    private fun foretBrume() = RpgArt.WorldLook(emptyArray(),
+    private fun foretBrume() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_foret_brume_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_foret_brume_1", 0.0866667f, 0f, true, flip = true),
             RpgArt.Layer("sk_foret_brume_2", 0.153333f, 0f, true, flip = true),
@@ -833,7 +833,7 @@ internal object RpgSkinTables {
             RpgArt.Plane(1f, 1, arrayOf(
                 RpgArt.Group(43, intArrayOf(17), intArrayOf(0))))))
 
-    private fun sousBois() = RpgArt.WorldLook(emptyArray(),
+    private fun sousBois() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_sous_bois_0", 0.02f, 0f, true, flip = true, rest = 2),
             RpgArt.Layer("sk_sous_bois_1", 0.12f, 0f, true, flip = true),
             RpgArt.Layer("sk_sous_bois_2", 0.22f, 0f, true, flip = true),
@@ -876,7 +876,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(40, intArrayOf(14), intArrayOf(0)),
                 RpgArt.Group(48, intArrayOf(15), intArrayOf(0))))))
 
-    private fun vieuxChateau() = RpgArt.WorldLook(emptyArray(),
+    private fun vieuxChateau() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_vieux_chateau_0", 0.05f, 0f, true),
             RpgArt.Layer("sk_vieux_chateau_10", 1f, 0f, false)),
         arrayOf(
@@ -898,7 +898,7 @@ internal object RpgSkinTables {
             RpgArt.Plane(0.35f, 2, arrayOf(
                 RpgArt.Group(45, intArrayOf(2, 5, 3), intArrayOf(0, 15, 30))))))
 
-    private fun chateauGothique() = RpgArt.WorldLook(emptyArray(),
+    private fun chateauGothique() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_chateau_gothique_0", 0.05f, 0f, true),
             RpgArt.Layer("sk_chateau_gothique_7", 1f, 0f, false)),
         arrayOf(
@@ -919,7 +919,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(27, intArrayOf(1), intArrayOf(0)),
                 RpgArt.Group(37, intArrayOf(0), intArrayOf(0))))))
 
-    private fun foretHantee() = RpgArt.WorldLook(emptyArray(),
+    private fun foretHantee() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_foret_hantee_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_foret_hantee_1", 0.03f, 1.2f, true, flip = true, rest = 4),
             RpgArt.Layer("sk_foret_hantee_4", 0.22f, 0f, true, flip = true),
@@ -977,7 +977,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(43, intArrayOf(25), intArrayOf(0)),
                 RpgArt.Group(33, intArrayOf(26), intArrayOf(0))))))
 
-    private fun fondsMarins() = RpgArt.WorldLook(emptyArray(),
+    private fun fondsMarins() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_fonds_marins_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_fonds_marins_1", 0.0866667f, 0f, true, flip = true),
             RpgArt.Layer("sk_fonds_marins_2", 0.153333f, 0f, true, flip = true),
@@ -1031,7 +1031,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(46, intArrayOf(21), intArrayOf(0)),
                 RpgArt.Group(23, intArrayOf(22), intArrayOf(0))))))
 
-    private fun villeBrume() = RpgArt.WorldLook(emptyArray(),
+    private fun villeBrume() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_ville_brume_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_ville_brume_1", 0.03f, 1.2f, true, flip = true, rest = 4),
             RpgArt.Layer("sk_ville_brume_2", 0.22f, 0f, true),
@@ -1055,7 +1055,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(94, intArrayOf(3), intArrayOf(0)),
                 RpgArt.Group(51, intArrayOf(4), intArrayOf(0))))))
 
-    private fun villeModerne() = RpgArt.WorldLook(emptyArray(),
+    private fun villeModerne() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_ville_moderne_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_ville_moderne_1", 0.12f, 0f, true),
             RpgArt.Layer("sk_ville_moderne_2", 0.22f, 0f, true),
@@ -1090,7 +1090,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(151, intArrayOf(2, 3, 4, 5, 6, 7, 8, 9, 10, 11), intArrayOf(0, 12, 49, 61, 76, 87, 103, 119, 130, 144)),
                 RpgArt.Group(61, intArrayOf(1), intArrayOf(0))))))
 
-    private fun dunes() = RpgArt.WorldLook(emptyArray(),
+    private fun dunes() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_dunes_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_dunes_1", 0.03f, 1.2f, true, flip = true, rest = 4),
             RpgArt.Layer("sk_dunes_2", 0.0866667f, 0f, true, flip = true),
@@ -1144,7 +1144,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(26, intArrayOf(21), intArrayOf(0)),
                 RpgArt.Group(51, intArrayOf(22), intArrayOf(0))))))
 
-    private fun campement() = RpgArt.WorldLook(emptyArray(),
+    private fun campement() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_campement_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_campement_1", 0.03f, 1.2f, true, flip = true, rest = 4),
             RpgArt.Layer("sk_campement_2", 0.0866667f, 0f, true, flip = true),
@@ -1186,7 +1186,7 @@ internal object RpgSkinTables {
             RpgArt.Plane(1f, 1, arrayOf(
                 RpgArt.Group(26, intArrayOf(15), intArrayOf(0))))))
 
-    private fun colRocheux() = RpgArt.WorldLook(emptyArray(),
+    private fun colRocheux() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_col_rocheux_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_col_rocheux_1", 0.12f, 0f, true, flip = true),
             RpgArt.Layer("sk_col_rocheux_2", 0.22f, 0f, true, flip = true),
@@ -1226,7 +1226,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(21, intArrayOf(13), intArrayOf(0)),
                 RpgArt.Group(29, intArrayOf(14), intArrayOf(0))))))
 
-    private fun epaves() = RpgArt.WorldLook(emptyArray(),
+    private fun epaves() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_epaves_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_epaves_1", 0.03f, 1.2f, true, flip = true, rest = 4),
             RpgArt.Layer("sk_epaves_3", 0.12f, 0f, true, flip = true),
@@ -1253,7 +1253,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(69, intArrayOf(3), intArrayOf(0)),
                 RpgArt.Group(73, intArrayOf(4), intArrayOf(0))))))
 
-    private fun campMilitaire() = RpgArt.WorldLook(emptyArray(),
+    private fun campMilitaire() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_camp_militaire_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_camp_militaire_1", 0.03f, 1.2f, true, flip = true, rest = 4),
             RpgArt.Layer("sk_camp_militaire_2", 0.06f, 0f, true, flip = true),
@@ -1303,7 +1303,7 @@ internal object RpgSkinTables {
             RpgArt.Plane(1f, 1, arrayOf(
                 RpgArt.Group(43, intArrayOf(18), intArrayOf(0))))))
 
-    private fun montagneCouchant() = RpgArt.WorldLook(emptyArray(),
+    private fun montagneCouchant() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_montagne_couchant_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_montagne_couchant_1", 0.06f, 0f, true, flip = true),
             RpgArt.Layer("sk_montagne_couchant_2", 0.1f, 0f, true, flip = true),
@@ -1342,7 +1342,7 @@ internal object RpgSkinTables {
             RpgArt.Plane(1f, 1, arrayOf(
                 RpgArt.Group(43, intArrayOf(12), intArrayOf(0))))))
 
-    private fun montagnesViolettes() = RpgArt.WorldLook(emptyArray(),
+    private fun montagnesViolettes() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_montagnes_violettes_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_montagnes_violettes_1", 0.06f, 0f, true, flip = true),
             RpgArt.Layer("sk_montagnes_violettes_2", 0.1f, 0f, true, flip = true),
@@ -1386,7 +1386,7 @@ internal object RpgSkinTables {
             RpgArt.Plane(1f, 1, arrayOf(
                 RpgArt.Group(46, intArrayOf(14), intArrayOf(0))))))
 
-    private fun noel() = RpgArt.WorldLook(emptyArray(),
+    private fun noel() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_noel_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_noel_1", 0.06f, 0f, true, flip = true),
             RpgArt.Layer("sk_noel_2", 0.1f, 0f, true, flip = true),
@@ -1440,7 +1440,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(32, intArrayOf(19), intArrayOf(0)),
                 RpgArt.Group(26, intArrayOf(20), intArrayOf(0))))))
 
-    private fun chaudron() = RpgArt.WorldLook(emptyArray(),
+    private fun chaudron() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_chaudron_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_chaudron_1", 0.03f, 1.2f, true, flip = true, rest = 4),
             RpgArt.Layer("sk_chaudron_3", 0.0866667f, 0f, true, flip = true),
@@ -1491,7 +1491,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(17, intArrayOf(19), intArrayOf(0)),
                 RpgArt.Group(16, intArrayOf(20), intArrayOf(0))))))
 
-    private fun troneLilith() = RpgArt.WorldLook(emptyArray(),
+    private fun troneLilith() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_trone_lilith_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_trone_lilith_1", 0.03f, 1.2f, true, flip = true, rest = 4),
             RpgArt.Layer("sk_trone_lilith_4", 0.0866667f, 0f, true, flip = true),
@@ -1537,7 +1537,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(26, intArrayOf(16), intArrayOf(0)),
                 RpgArt.Group(25, intArrayOf(17), intArrayOf(0))))))
 
-    private fun villeNeon() = RpgArt.WorldLook(emptyArray(),
+    private fun villeNeon() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_ville_neon_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_ville_neon_1", 0.12f, 0f, true),
             RpgArt.Layer("sk_ville_neon_2", 0.22f, 0f, true),
@@ -1552,7 +1552,7 @@ internal object RpgSkinTables {
             RpgArt.Plane(0.35f, 2, arrayOf(
                 RpgArt.Group(60, intArrayOf(0), intArrayOf(0))))))
 
-    private fun bureaux() = RpgArt.WorldLook(emptyArray(),
+    private fun bureaux() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_bureaux_0", 0.02f, 0f, true),
             RpgArt.Layer("sk_bureaux_1", 0.12f, 0f, true),
             RpgArt.Layer("sk_bureaux_2", 0.22f, 0f, true),
@@ -1596,7 +1596,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(88, intArrayOf(19, 21, 20, 22, 23), intArrayOf(0, 19, 20, 52, 71)),
                 RpgArt.Group(70, intArrayOf(24, 25, 26), intArrayOf(0, 28, 55))))))
 
-    private fun studio() = RpgArt.WorldLook(emptyArray(),
+    private fun studio() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_studio_0", 1f, 0f, false),
             RpgArt.Layer("sk_studio_1", 1f, 0f, false)),
         arrayOf(
@@ -1635,7 +1635,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(98, intArrayOf(17, 18, 19), intArrayOf(0, 18, 44)),
                 RpgArt.Group(138, intArrayOf(20, 21, 22, 23), intArrayOf(0, 18, 90, 112))))))
 
-    private fun foretCritters() = RpgArt.WorldLook(emptyArray(),
+    private fun foretCritters() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_foret_critters_0", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_foret_critters_1", 0.05f, 0f, true),
             RpgArt.Layer("sk_foret_critters_2", 0.1f, 0f, true, flip = true),
@@ -1702,7 +1702,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(23, intArrayOf(28), intArrayOf(0)),
                 RpgArt.Group(43, intArrayOf(29), intArrayOf(0))))))
 
-    private fun campHorde() = RpgArt.WorldLook(emptyArray(),
+    private fun campHorde() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_camp_horde_0", 0f, 0f, true, rest = 1),
             RpgArt.Layer("sk_camp_horde_1", 0.02f, 0f, true),
             RpgArt.Layer("sk_camp_horde_2", 0.05f, 0f, true, flip = true),
@@ -1732,7 +1732,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(30, intArrayOf(6), intArrayOf(0)),
                 RpgArt.Group(22, intArrayOf(7), intArrayOf(0))))))
 
-    private fun villeNuit() = RpgArt.WorldLook(emptyArray(),
+    private fun villeNuit() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_ville_nuit_0", 0f, 0f, true),
             RpgArt.Layer("sk_ville_nuit_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_ville_nuit_2", 0.065f, 0f, true, flip = true),
@@ -1745,7 +1745,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "ville_nuit", sky = 0xFF1F52B7.toInt(),
         planes = arrayOf())
 
-    private fun villeRose() = RpgArt.WorldLook(emptyArray(),
+    private fun villeRose() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_ville_rose_0", 0f, 0f, true),
             RpgArt.Layer("sk_ville_rose_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_ville_rose_2", 0.056f, 0f, true, flip = true),
@@ -1759,7 +1759,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "ville_rose", sky = 0xFFCD90B9.toInt(),
         planes = arrayOf())
 
-    private fun villeBleue() = RpgArt.WorldLook(emptyArray(),
+    private fun villeBleue() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_ville_bleue_0", 0f, 0f, true),
             RpgArt.Layer("sk_ville_bleue_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_ville_bleue_2", 0.065f, 0f, true, flip = true),
@@ -1772,7 +1772,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "ville_bleue", sky = 0xFFA0DAE8.toInt(),
         planes = arrayOf())
 
-    private fun villeRouge() = RpgArt.WorldLook(emptyArray(),
+    private fun villeRouge() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_ville_rouge_0", 0f, 0f, true),
             RpgArt.Layer("sk_ville_rouge_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_ville_rouge_2", 0.056f, 0f, true, flip = true),
@@ -1786,7 +1786,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "ville_rouge", sky = 0xFFF8BDA9.toInt(),
         planes = arrayOf())
 
-    private fun villeJour() = RpgArt.WorldLook(emptyArray(),
+    private fun villeJour() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_ville_jour_0", 0f, 0f, true),
             RpgArt.Layer("sk_ville_jour_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_ville_jour_2", 0.065f, 0f, true, flip = true),
@@ -1799,7 +1799,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "ville_jour", sky = 0xFF136EB2.toInt(),
         planes = arrayOf())
 
-    private fun villeViolette() = RpgArt.WorldLook(emptyArray(),
+    private fun villeViolette() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_ville_violette_0", 0f, 0f, true),
             RpgArt.Layer("sk_ville_violette_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_ville_violette_2", 0.056f, 0f, true, flip = true),
@@ -1813,7 +1813,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "ville_violette", sky = 0xFFFFB9FF.toInt(),
         planes = arrayOf())
 
-    private fun villeNuages() = RpgArt.WorldLook(emptyArray(),
+    private fun villeNuages() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_ville_nuages_0", 0f, 0f, true),
             RpgArt.Layer("sk_ville_nuages_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_ville_nuages_2", 0.065f, 0f, true, flip = true),
@@ -1826,7 +1826,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "ville_nuages", sky = 0xFFFFFFFF.toInt(),
         planes = arrayOf())
 
-    private fun villeTurquoise() = RpgArt.WorldLook(emptyArray(),
+    private fun villeTurquoise() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_ville_turquoise_0", 0f, 0f, true),
             RpgArt.Layer("sk_ville_turquoise_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_ville_turquoise_2", 0.065f, 0f, true, flip = true),
@@ -1839,7 +1839,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "ville_turquoise", sky = 0xFF4888B7.toInt(),
         planes = arrayOf())
 
-    private fun grandChene() = RpgArt.WorldLook(emptyArray(),
+    private fun grandChene() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_grand_chene_0", 0f, 0f, true),
             RpgArt.Layer("sk_grand_chene_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_grand_chene_2", 0.065f, 0f, true, flip = true),
@@ -1852,7 +1852,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "grand_chene", sky = 0xFF08A6D5.toInt(),
         planes = arrayOf())
 
-    private fun collines() = RpgArt.WorldLook(emptyArray(),
+    private fun collines() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_collines_0", 0f, 0f, true),
             RpgArt.Layer("sk_collines_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_collines_2", 0.11f, 0f, true, flip = true),
@@ -1863,7 +1863,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "collines", sky = 0xFF65BAE3.toInt(),
         planes = arrayOf())
 
-    private fun picEnneige() = RpgArt.WorldLook(emptyArray(),
+    private fun picEnneige() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_pic_enneige_0", 0f, 0f, true),
             RpgArt.Layer("sk_pic_enneige_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_pic_enneige_2", 0.11f, 0f, true, flip = true),
@@ -1874,7 +1874,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "pic_enneige", sky = 0xFF76B9E3.toInt(),
         planes = arrayOf())
 
-    private fun bosquets() = RpgArt.WorldLook(emptyArray(),
+    private fun bosquets() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_bosquets_0", 0f, 0f, true),
             RpgArt.Layer("sk_bosquets_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_bosquets_2", 0.11f, 0f, true, flip = true),
@@ -1885,7 +1885,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "bosquets", sky = 0xFF90B7C6.toInt(),
         planes = arrayOf())
 
-    private fun grandsNuages() = RpgArt.WorldLook(emptyArray(),
+    private fun grandsNuages() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_grands_nuages_0", 0f, 0f, true),
             RpgArt.Layer("sk_grands_nuages_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_grands_nuages_2", 0.08f, 0f, true, flip = true),
@@ -1897,7 +1897,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "grands_nuages", sky = 0xFF026493.toInt(),
         planes = arrayOf())
 
-    private fun montagneNuit() = RpgArt.WorldLook(emptyArray(),
+    private fun montagneNuit() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_montagne_nuit_0", 0f, 0f, true),
             RpgArt.Layer("sk_montagne_nuit_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_montagne_nuit_2", 0.2f, 0f, true, flip = true),
@@ -1907,7 +1907,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "montagne_nuit", sky = 0xFF00354E.toInt(),
         planes = arrayOf())
 
-    private fun rochersDresses() = RpgArt.WorldLook(emptyArray(),
+    private fun rochersDresses() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_rochers_dresses_0", 0f, 0f, true),
             RpgArt.Layer("sk_rochers_dresses_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_rochers_dresses_2", 1f, 0f, false)),
@@ -1916,7 +1916,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "rochers_dresses", sky = 0xFF71BAE7.toInt(),
         planes = arrayOf())
 
-    private fun falaises() = RpgArt.WorldLook(emptyArray(),
+    private fun falaises() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_falaises_0", 0f, 0f, true),
             RpgArt.Layer("sk_falaises_1", 1f, 0f, false)),
         arrayOf(
@@ -1924,7 +1924,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "falaises", sky = 0xFFD8EFF5.toInt(),
         planes = arrayOf())
 
-    private fun collineFleurie() = RpgArt.WorldLook(emptyArray(),
+    private fun collineFleurie() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_colline_fleurie_0", 0f, 0f, true),
             RpgArt.Layer("sk_colline_fleurie_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_colline_fleurie_2", 0.11f, 0f, true, flip = true),
@@ -1935,7 +1935,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "colline_fleurie", sky = 0xFFC1C4C9.toInt(),
         planes = arrayOf())
 
-    private fun prairieCiel() = RpgArt.WorldLook(emptyArray(),
+    private fun prairieCiel() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_prairie_ciel_0", 0f, 0f, true),
             RpgArt.Layer("sk_prairie_ciel_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_prairie_ciel_2", 0.11f, 0f, true, flip = true),
@@ -1946,7 +1946,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "prairie_ciel", sky = 0xFF3E97B3.toInt(),
         planes = arrayOf())
 
-    private fun orageLointain() = RpgArt.WorldLook(emptyArray(),
+    private fun orageLointain() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_orage_lointain_0", 0f, 0f, true),
             RpgArt.Layer("sk_orage_lointain_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_orage_lointain_2", 0.11f, 0f, true, flip = true),
@@ -1957,7 +1957,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "orage_lointain", sky = 0xFFE3A564.toInt(),
         planes = arrayOf())
 
-    private fun sapinsBleus() = RpgArt.WorldLook(emptyArray(),
+    private fun sapinsBleus() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_sapins_bleus_0", 0f, 0f, true),
             RpgArt.Layer("sk_sapins_bleus_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_sapins_bleus_2", 0.2f, 0f, true, flip = true),
@@ -1967,7 +1967,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "sapins_bleus", sky = 0xFF4A8DDB.toInt(),
         planes = arrayOf())
 
-    private fun montagneVerte() = RpgArt.WorldLook(emptyArray(),
+    private fun montagneVerte() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_montagne_verte_0", 0f, 0f, true),
             RpgArt.Layer("sk_montagne_verte_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_montagne_verte_2", 0.11f, 0f, true, flip = true),
@@ -1978,7 +1978,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "montagne_verte", sky = 0xFF6CC2D9.toInt(),
         planes = arrayOf())
 
-    private fun alleeBouleaux() = RpgArt.WorldLook(emptyArray(),
+    private fun alleeBouleaux() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_allee_bouleaux_0", 0f, 0f, true),
             RpgArt.Layer("sk_allee_bouleaux_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_allee_bouleaux_2", 0.08f, 0f, true, flip = true),
@@ -1990,7 +1990,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "allee_bouleaux", sky = 0xFF4573C9.toInt(),
         planes = arrayOf())
 
-    private fun plaine() = RpgArt.WorldLook(emptyArray(),
+    private fun plaine() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_plaine_0", 0f, 0f, true),
             RpgArt.Layer("sk_plaine_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_plaine_2", 0.11f, 0f, true, flip = true),
@@ -2001,7 +2001,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "plaine", sky = 0xFFBCD2F4.toInt(),
         planes = arrayOf())
 
-    private fun cumulus() = RpgArt.WorldLook(emptyArray(),
+    private fun cumulus() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_cumulus_0", 0f, 0f, true),
             RpgArt.Layer("sk_cumulus_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_cumulus_2", 0.11f, 0f, true, flip = true),
@@ -2012,7 +2012,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "cumulus", sky = 0xFF376E95.toInt(),
         planes = arrayOf())
 
-    private fun lacMontagne() = RpgArt.WorldLook(emptyArray(),
+    private fun lacMontagne() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_lac_montagne_0", 0f, 0f, true),
             RpgArt.Layer("sk_lac_montagne_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_lac_montagne_2", 0.056f, 0f, true, flip = true),
@@ -2026,7 +2026,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "lac_montagne", sky = 0xFF3EDEEC.toInt(),
         planes = arrayOf())
 
-    private fun dunesRoses() = RpgArt.WorldLook(emptyArray(),
+    private fun dunesRoses() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_dunes_roses_0", 0f, 0f, true),
             RpgArt.Layer("sk_dunes_roses_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_dunes_roses_2", 0.0457143f, 0f, true, flip = true),
@@ -2042,7 +2042,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "dunes_roses", sky = 0xFF53BCC6.toInt(),
         planes = arrayOf())
 
-    private fun foretLune() = RpgArt.WorldLook(emptyArray(),
+    private fun foretLune() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_foret_lune_0", 0f, 0f, true),
             RpgArt.Layer("sk_foret_lune_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_foret_lune_2", 0.05f, 0f, true, flip = true),
@@ -2057,7 +2057,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "foret_lune", sky = 0xFF12273B.toInt(),
         planes = arrayOf())
 
-    private fun cascades() = RpgArt.WorldLook(emptyArray(),
+    private fun cascades() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_cascades_0", 0f, 0f, true),
             RpgArt.Layer("sk_cascades_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_cascades_2", 0.08f, 0f, true, flip = true),
@@ -2069,7 +2069,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "cascades", sky = 0xFF9186A1.toInt(),
         planes = arrayOf())
 
-    private fun grotteBleue() = RpgArt.WorldLook(emptyArray(),
+    private fun grotteBleue() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_grotte_bleue_0", 0f, 0f, true),
             RpgArt.Layer("sk_grotte_bleue_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_grotte_bleue_2", 0.11f, 0f, true, flip = true),
@@ -2080,7 +2080,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "grotte_bleue", sky = 0xFF2B3A5F.toInt(),
         planes = arrayOf())
 
-    private fun grotteGrise() = RpgArt.WorldLook(emptyArray(),
+    private fun grotteGrise() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_grotte_grise_0", 0f, 0f, true),
             RpgArt.Layer("sk_grotte_grise_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_grotte_grise_2", 0.11f, 0f, true, flip = true),
@@ -2091,7 +2091,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "grotte_grise", sky = 0xFF263238.toInt(),
         planes = arrayOf())
 
-    private fun grotteViolette() = RpgArt.WorldLook(emptyArray(),
+    private fun grotteViolette() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_grotte_violette_0", 0f, 0f, true),
             RpgArt.Layer("sk_grotte_violette_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_grotte_violette_2", 0.11f, 0f, true, flip = true),
@@ -2102,7 +2102,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "grotte_violette", sky = 0xFF37375C.toInt(),
         planes = arrayOf())
 
-    private fun grotteRouge() = RpgArt.WorldLook(emptyArray(),
+    private fun grotteRouge() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_grotte_rouge_0", 0f, 0f, true),
             RpgArt.Layer("sk_grotte_rouge_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_grotte_rouge_2", 0.11f, 0f, true, flip = true),
@@ -2113,7 +2113,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "grotte_rouge", sky = 0xFF110000.toInt(),
         planes = arrayOf())
 
-    private fun apresMidi() = RpgArt.WorldLook(emptyArray(),
+    private fun apresMidi() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_apres_midi_0", 0f, 0f, true),
             RpgArt.Layer("sk_apres_midi_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_apres_midi_2", 0.2f, 0f, true, flip = true),
@@ -2123,7 +2123,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "apres_midi", sky = 0xFF637CD8.toInt(),
         planes = arrayOf())
 
-    private fun falaiseMer() = RpgArt.WorldLook(emptyArray(),
+    private fun falaiseMer() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_falaise_mer_0", 0f, 0f, true),
             RpgArt.Layer("sk_falaise_mer_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_falaise_mer_2", 0.2f, 0f, true, flip = true),
@@ -2133,7 +2133,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "falaise_mer", sky = 0xFF4D9BE6.toInt(),
         planes = arrayOf())
 
-    private fun montVert() = RpgArt.WorldLook(emptyArray(),
+    private fun montVert() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_mont_vert_0", 0f, 0f, true),
             RpgArt.Layer("sk_mont_vert_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_mont_vert_2", 0.11f, 0f, true, flip = true),
@@ -2144,7 +2144,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "mont_vert", sky = 0xFF0099DB.toInt(),
         planes = arrayOf())
 
-    private fun luneRousse() = RpgArt.WorldLook(emptyArray(),
+    private fun luneRousse() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_lune_rousse_0", 0f, 0f, true),
             RpgArt.Layer("sk_lune_rousse_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_lune_rousse_2", 0.065f, 0f, true, flip = true),
@@ -2157,7 +2157,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "lune_rousse", sky = 0xFF3E2E53.toInt(),
         planes = arrayOf())
 
-    private fun canyon() = RpgArt.WorldLook(emptyArray(),
+    private fun canyon() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_canyon_0", 0f, 0f, true),
             RpgArt.Layer("sk_canyon_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_canyon_2", 0.08f, 0f, true, flip = true),
@@ -2169,7 +2169,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "canyon", sky = 0xFFFB6E67.toInt(),
         planes = arrayOf())
 
-    private fun deuxLunes() = RpgArt.WorldLook(emptyArray(),
+    private fun deuxLunes() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_deux_lunes_0", 0f, 0f, true),
             RpgArt.Layer("sk_deux_lunes_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_deux_lunes_2", 0.08f, 0f, true, flip = true),
@@ -2181,7 +2181,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "deux_lunes", sky = 0xFFAB6A8C.toInt(),
         planes = arrayOf())
 
-    private fun aubeRouge() = RpgArt.WorldLook(emptyArray(),
+    private fun aubeRouge() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_aube_rouge_0", 0f, 0f, true),
             RpgArt.Layer("sk_aube_rouge_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_aube_rouge_2", 0.05f, 0f, true, flip = true),
@@ -2196,7 +2196,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "aube_rouge", sky = 0xFFFFFFFF.toInt(),
         planes = arrayOf())
 
-    private fun foretProfonde() = RpgArt.WorldLook(emptyArray(),
+    private fun foretProfonde() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_foret_profonde_0", 0f, 0f, true),
             RpgArt.Layer("sk_foret_profonde_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_foret_profonde_2", 0.0425f, 0f, true, flip = true),
@@ -2213,7 +2213,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "foret_profonde", sky = 0xFF54697F.toInt(),
         planes = arrayOf())
 
-    private fun montagnesGrises() = RpgArt.WorldLook(emptyArray(),
+    private fun montagnesGrises() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_montagnes_grises_0", 0f, 0f, true),
             RpgArt.Layer("sk_montagnes_grises_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_montagnes_grises_2", 0.2f, 0f, true, flip = true),
@@ -2223,7 +2223,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "montagnes_grises", sky = 0xFF68B5DF.toInt(),
         planes = arrayOf())
 
-    private fun rueHalloween() = RpgArt.WorldLook(emptyArray(),
+    private fun rueHalloween() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_rue_halloween_0", 0f, 0f, true),
             RpgArt.Layer("sk_rue_halloween_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_rue_halloween_2", 0.03f, 0f, true, flip = true),
@@ -2265,7 +2265,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(16, intArrayOf(12), intArrayOf(0)),
                 RpgArt.Group(26, intArrayOf(13), intArrayOf(0))))))
 
-    private fun ecoleAbandonnee() = RpgArt.WorldLook(emptyArray(),
+    private fun ecoleAbandonnee() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_ecole_abandonnee_0", 0f, 0f, true),
             RpgArt.Layer("sk_ecole_abandonnee_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_ecole_abandonnee_2", 0.05f, 0f, true, flip = true),
@@ -2293,7 +2293,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(11, intArrayOf(6), intArrayOf(0)),
                 RpgArt.Group(12, intArrayOf(7), intArrayOf(0))))))
 
-    private fun tetesDePierre() = RpgArt.WorldLook(emptyArray(),
+    private fun tetesDePierre() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_tetes_de_pierre_0", 0f, 0f, true),
             RpgArt.Layer("sk_tetes_de_pierre_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_tetes_de_pierre_2", 0.03f, 0f, true, flip = true),
@@ -2322,7 +2322,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(14, intArrayOf(6), intArrayOf(0)),
                 RpgArt.Group(9, intArrayOf(7), intArrayOf(0))))))
 
-    private fun boisVivant() = RpgArt.WorldLook(emptyArray(),
+    private fun boisVivant() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_bois_vivant_0", 0f, 0f, true),
             RpgArt.Layer("sk_bois_vivant_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_bois_vivant_2", 0.05f, 0f, true, flip = true),
@@ -2358,7 +2358,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(33, intArrayOf(10), intArrayOf(0)),
                 RpgArt.Group(29, intArrayOf(11), intArrayOf(0))))))
 
-    private fun foretAutomne() = RpgArt.WorldLook(emptyArray(),
+    private fun foretAutomne() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_foret_automne_0", 0f, 0f, true),
             RpgArt.Layer("sk_foret_automne_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_foret_automne_2", 0.09f, 0f, true, flip = true),
@@ -2383,7 +2383,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(22, intArrayOf(5), intArrayOf(0)),
                 RpgArt.Group(19, intArrayOf(6), intArrayOf(0))))))
 
-    private fun cimetiereAutomne() = RpgArt.WorldLook(emptyArray(),
+    private fun cimetiereAutomne() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_cimetiere_automne_0", 0f, 0f, true),
             RpgArt.Layer("sk_cimetiere_automne_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_cimetiere_automne_2", 0.08f, 0f, true, flip = true),
@@ -2418,7 +2418,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(13, intArrayOf(10), intArrayOf(0)),
                 RpgArt.Group(11, intArrayOf(11), intArrayOf(0))))))
 
-    private fun piedDuChateau() = RpgArt.WorldLook(emptyArray(),
+    private fun piedDuChateau() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_pied_du_chateau_0", 0f, 0f, true),
             RpgArt.Layer("sk_pied_du_chateau_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_pied_du_chateau_2", 0.05f, 0f, true, flip = true),
@@ -2454,7 +2454,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(15, intArrayOf(10), intArrayOf(0)),
                 RpgArt.Group(15, intArrayOf(11), intArrayOf(0))))))
 
-    private fun salleDuTrone() = RpgArt.WorldLook(emptyArray(),
+    private fun salleDuTrone() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_salle_du_trone_0", 0.6f, 0f, true),
             RpgArt.Layer("sk_salle_du_trone_13", 1f, 0f, false)),
         arrayOf(
@@ -2486,7 +2486,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(10, intArrayOf(10), intArrayOf(0)),
                 RpgArt.Group(18, intArrayOf(11), intArrayOf(0))))))
 
-    private fun cachot() = RpgArt.WorldLook(emptyArray(),
+    private fun cachot() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_cachot_0", 0.6f, 0f, true),
             RpgArt.Layer("sk_cachot_13", 1f, 0f, false)),
         arrayOf(
@@ -2518,7 +2518,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(17, intArrayOf(10), intArrayOf(0)),
                 RpgArt.Group(15, intArrayOf(11), intArrayOf(0))))))
 
-    private fun cuisines() = RpgArt.WorldLook(emptyArray(),
+    private fun cuisines() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_cuisines_0", 0.6f, 0f, true),
             RpgArt.Layer("sk_cuisines_11", 1f, 0f, false)),
         arrayOf(
@@ -2546,7 +2546,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(16, intArrayOf(8), intArrayOf(0)),
                 RpgArt.Group(17, intArrayOf(9), intArrayOf(0))))))
 
-    private fun egouts() = RpgArt.WorldLook(emptyArray(),
+    private fun egouts() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_egouts_0", 1f, 0f, true),
             RpgArt.Layer("sk_egouts_17", 1f, 0f, false)),
         arrayOf(
@@ -2584,7 +2584,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(21, intArrayOf(14), intArrayOf(0)),
                 RpgArt.Group(6, intArrayOf(15), intArrayOf(0))))))
 
-    private fun bordDeMer() = RpgArt.WorldLook(emptyArray(),
+    private fun bordDeMer() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_bord_de_mer_0", 0f, 0f, true),
             RpgArt.Layer("sk_bord_de_mer_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_bord_de_mer_2", 0.04f, 0f, true, flip = true),
@@ -2611,7 +2611,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(12, intArrayOf(6), intArrayOf(0)),
                 RpgArt.Group(14, intArrayOf(7), intArrayOf(0))))))
 
-    private fun champDeMais() = RpgArt.WorldLook(emptyArray(),
+    private fun champDeMais() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_champ_de_mais_0", 0f, 0f, true),
             RpgArt.Layer("sk_champ_de_mais_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_champ_de_mais_2", 0.05f, 0f, true, flip = true),
@@ -2646,7 +2646,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(18, intArrayOf(10), intArrayOf(0)),
                 RpgArt.Group(25, intArrayOf(11), intArrayOf(0))))))
 
-    private fun villageJaponais() = RpgArt.WorldLook(emptyArray(),
+    private fun villageJaponais() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_village_japonais_0", 0f, 0f, true),
             RpgArt.Layer("sk_village_japonais_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_village_japonais_2", 0.12f, 0f, true, flip = true),
@@ -2664,7 +2664,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(15, intArrayOf(2), intArrayOf(0)),
                 RpgArt.Group(17, intArrayOf(3), intArrayOf(0))))))
 
-    private fun bourgJour() = RpgArt.WorldLook(emptyArray(),
+    private fun bourgJour() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_bourg_jour_0", 0f, 0f, true),
             RpgArt.Layer("sk_bourg_jour_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_bourg_jour_2", 0.05f, 0f, true, flip = true),
@@ -2692,7 +2692,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(17, intArrayOf(6), intArrayOf(0)),
                 RpgArt.Group(12, intArrayOf(7), intArrayOf(0))))))
 
-    private fun bourgNuit() = RpgArt.WorldLook(emptyArray(),
+    private fun bourgNuit() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_bourg_nuit_0", 0f, 0f, true),
             RpgArt.Layer("sk_bourg_nuit_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_bourg_nuit_2", 0.08f, 0f, true, flip = true),
@@ -2719,7 +2719,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(17, intArrayOf(6), intArrayOf(0)),
                 RpgArt.Group(12, intArrayOf(7), intArrayOf(0))))))
 
-    private fun bourgNeige() = RpgArt.WorldLook(emptyArray(),
+    private fun bourgNeige() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_bourg_neige_0", 0f, 0f, true),
             RpgArt.Layer("sk_bourg_neige_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_bourg_neige_2", 0.08f, 0f, true, flip = true),
@@ -2746,7 +2746,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(17, intArrayOf(6), intArrayOf(0)),
                 RpgArt.Group(12, intArrayOf(7), intArrayOf(0))))))
 
-    private fun rueDeLaVille() = RpgArt.WorldLook(emptyArray(),
+    private fun rueDeLaVille() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_rue_de_la_ville_0", 0f, 0f, true),
             RpgArt.Layer("sk_rue_de_la_ville_1", 0.02f, 0f, true, flip = true),
             RpgArt.Layer("sk_rue_de_la_ville_2", 0.05f, 0f, true, flip = true),
@@ -2772,7 +2772,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(12, intArrayOf(5), intArrayOf(0)),
                 RpgArt.Group(18, intArrayOf(6), intArrayOf(0))))))
 
-    private fun villeMorte() = RpgArt.WorldLook(emptyArray(),
+    private fun villeMorte() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_ville_morte_0", 0f, 0f, true),
             RpgArt.Layer("sk_ville_morte_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_ville_morte_2", 0.03f, 0f, true, flip = true),
@@ -2798,7 +2798,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(11, intArrayOf(5), intArrayOf(0)),
                 RpgArt.Group(11, intArrayOf(6), intArrayOf(0))))))
 
-    private fun villeCyber() = RpgArt.WorldLook(emptyArray(),
+    private fun villeCyber() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_ville_cyber_0", 0f, 0f, true),
             RpgArt.Layer("sk_ville_cyber_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_ville_cyber_2", 0.05f, 0f, true, flip = true),
@@ -2819,7 +2819,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(17, intArrayOf(3), intArrayOf(0)),
                 RpgArt.Group(12, intArrayOf(4), intArrayOf(0))))))
 
-    private fun gareFrontiere() = RpgArt.WorldLook(emptyArray(),
+    private fun gareFrontiere() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_gare_frontiere_0", 0f, 0f, true),
             RpgArt.Layer("sk_gare_frontiere_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_gare_frontiere_2", 0.05f, 0f, true, flip = true),
@@ -2843,7 +2843,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(21, intArrayOf(4), intArrayOf(0)),
                 RpgArt.Group(16, intArrayOf(5), intArrayOf(0))))))
 
-    private fun oasis() = RpgArt.WorldLook(emptyArray(),
+    private fun oasis() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_oasis_0", 0f, 0f, true),
             RpgArt.Layer("sk_oasis_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_oasis_2", 0.0233333f, 0f, true, flip = true),
@@ -2872,7 +2872,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(30, intArrayOf(6), intArrayOf(0)),
                 RpgArt.Group(31, intArrayOf(7), intArrayOf(0))))))
 
-    private fun villageGele() = RpgArt.WorldLook(emptyArray(),
+    private fun villageGele() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_village_gele_0", 0f, 0f, true),
             RpgArt.Layer("sk_village_gele_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_village_gele_2", 0.12f, 0f, true, flip = true),
@@ -2890,7 +2890,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(13, intArrayOf(2), intArrayOf(0)),
                 RpgArt.Group(13, intArrayOf(3), intArrayOf(0))))))
 
-    private fun villeFantome() = RpgArt.WorldLook(emptyArray(),
+    private fun villeFantome() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_ville_fantome_0", 0f, 0f, true),
             RpgArt.Layer("sk_ville_fantome_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_ville_fantome_2", 0.05f, 0f, true, flip = true),
@@ -2924,7 +2924,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(29, intArrayOf(9), intArrayOf(0)),
                 RpgArt.Group(21, intArrayOf(10), intArrayOf(0))))))
 
-    private fun villageForet() = RpgArt.WorldLook(emptyArray(),
+    private fun villageForet() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_village_foret_0", 0f, 0f, true),
             RpgArt.Layer("sk_village_foret_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_village_foret_2", 0.05f, 0f, true, flip = true),
@@ -2949,7 +2949,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(26, intArrayOf(5), intArrayOf(0)),
                 RpgArt.Group(23, intArrayOf(6), intArrayOf(0))))))
 
-    private fun quartierDesMages() = RpgArt.WorldLook(emptyArray(),
+    private fun quartierDesMages() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_quartier_des_mages_0", 0f, 0f, true),
             RpgArt.Layer("sk_quartier_des_mages_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_quartier_des_mages_2", 0.03f, 0f, true, flip = true),
@@ -2977,7 +2977,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(14, intArrayOf(6), intArrayOf(0)),
                 RpgArt.Group(9, intArrayOf(7), intArrayOf(0))))))
 
-    private fun arbresGeants() = RpgArt.WorldLook(emptyArray(),
+    private fun arbresGeants() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_arbres_geants_0", 0f, 0f, true),
             RpgArt.Layer("sk_arbres_geants_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_arbres_geants_2", 0.03f, 0f, true, flip = true),
@@ -3001,7 +3001,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(23, intArrayOf(4), intArrayOf(0)),
                 RpgArt.Group(25, intArrayOf(5), intArrayOf(0))))))
 
-    private fun foretNoire() = RpgArt.WorldLook(emptyArray(),
+    private fun foretNoire() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_foret_noire_0", 0f, 0f, true),
             RpgArt.Layer("sk_foret_noire_1", 0.01f, 0f, true, flip = true),
             RpgArt.Layer("sk_foret_noire_2", 0.05f, 0f, true, flip = true),
@@ -3027,7 +3027,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(26, intArrayOf(5), intArrayOf(0)),
                 RpgArt.Group(10, intArrayOf(6), intArrayOf(0))))))
 
-    private fun antreSorciere() = RpgArt.WorldLook(emptyArray(),
+    private fun antreSorciere() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_antre_sorciere_0", 0.6f, 0f, true),
             RpgArt.Layer("sk_antre_sorciere_13", 1f, 0f, false)),
         arrayOf(
@@ -3059,7 +3059,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(12, intArrayOf(10), intArrayOf(0)),
                 RpgArt.Group(14, intArrayOf(11), intArrayOf(0))))))
 
-    private fun caveau() = RpgArt.WorldLook(emptyArray(),
+    private fun caveau() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_caveau_0", 1f, 0f, true),
             RpgArt.Layer("sk_caveau_1", 1f, 0f, true),
             RpgArt.Layer("sk_caveau_2", 1f, 0f, true),

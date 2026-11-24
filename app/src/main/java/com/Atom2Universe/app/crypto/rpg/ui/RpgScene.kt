@@ -180,7 +180,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private val petX = IntArray(RpgPet.ALL.size)
 
     /** La file au sol, du plus proche du héros au plus éloigné : qui (voir [FILE]) et sa largeur. */
-    private val fileWho = IntArray(maxOf(FILE.size, FILE_NEW.size))
+    private val fileWho = IntArray(FILE.size)
     private val fileWide = IntArray(fileWho.size)
 
     /**
@@ -195,12 +195,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         heroX = heroHome() + st.heroShift
         // Déplacés par le joueur, les héros restent entre le bord gauche et la place du monstre.
         if (st.heroShift != 0) heroX = heroX.coerceIn(minOf(HERO_MIN, heroHome()), maxOf(w - FOE_MIN, heroHome()))
-        val file = if (art.lady) FILE_NEW else FILE
-        val perch = if (art.lady) PERCH_NEW else PERCH
+        val file = FILE
+        val perch = PERCH
         var n = 0; var need = 0
         for (who in file) {
             // Un compagnon prend la place de sa plus large allure : le loup-garou s'allonge quand il court.
-            val wide = if (who >= 0) { if (st.allies[who] <= 0) continue; art.ally(who).let { maxOf(it.idle.restW, it.run.restW) * art.allyFine(who) / RpgArt.TEAM_FINE } }
+            val wide = if (who >= 0) { if (!seenAlly(who)) continue; art.ally(who).let { maxOf(it.idle.restW, it.run.restW) * art.allyFine(who) / RpgArt.TEAM_FINE } }
                 else {
                     val pet = -who - 1
                     // Celui qui porte un volant au-dessus de lui lui laisse aussi sa largeur ; s'il n'est pas encore
@@ -225,7 +225,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             edge -= (fileWide[i] + GAP) * k
         }
         for (p in perch.indices) if (perch[p] >= 0) petX[perch[p]] = petX[p]
-        if (!art.lady) petX[RpgPet.PENGUIN.ordinal] = heroX - PAIR / 2
         // Les pieds de chacun : sa place dans la file, ou celle où le joueur l'a posé (gardée dans la zone de l'équipe).
         for (i in spotX.indices) {
             if (st.spotSet[i]) {
@@ -239,10 +238,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** Le chat : il vit sa vie dans son coin ([RpgCat]) ; son « pied » est le milieu du bord de devant de ce coin. */
     private val cat = RpgCat(art)
 
-    private fun isCat(pet: Int): Boolean = pet == RpgArt.CAT && art.lady
+    private fun isCat(pet: Int): Boolean = pet == RpgArt.CAT
 
-    /** Le familier [pet] est là : trouvé, il suit les héros. */
-    private fun hasPet(pet: Int): Boolean = engine.state.pets[pet] > 0
+    /** Le familier [pet] est là : trouvé, il suit les héros (sauf caché de la bande à la taverne : il compte, sans se voir). */
+    private fun hasPet(pet: Int): Boolean = engine.state.pets[pet] > 0 && !engine.state.petHidden[pet]
+
+    /** Le compagnon [ally] se voit dans la bande : recruté, et pas caché à la taverne (caché, ses coups portent quand même). */
+    private fun seenAlly(ally: Int): Boolean = engine.state.allies[ally] > 0 && !engine.state.allyHidden[ally]
 
     // ── Réarranger l'équipe ───────────────────────────────────────────────────────────────────
 
@@ -267,7 +269,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** Le bord droit de la zone de l'équipe : juste derrière le second héros. */
     private fun zoneRight(): Int = (heroX - PAIR - ZONE_GAP).coerceAtLeast(ZONE_LEFT)
 
-    private fun present(i: Int): Boolean = if (i < ALLIES) engine.state.allies[i] > 0 else hasPet(i - ALLIES)
+    private fun present(i: Int): Boolean = if (i < ALLIES) seenAlly(i) else hasPet(i - ALLIES)
 
     /** Sa taille au repos, en pixels de la bande (un familier de la couche fine en a deux fois moins que son dessin ; le chat, son coin). */
     private fun restW(i: Int): Int = if (i < ALLIES) art.ally(i).idle.restW * art.allyFine(i) / RpgArt.TEAM_FINE else if (isCat(i - ALLIES)) RpgCat.ZONE_W else art.petW(i - ALLIES)
@@ -356,8 +358,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (engine.chest >= 0f && y >= h - CHEST_TALL && x >= chestX() - CHEST_REACH && x <= chestX() + CHEST_REACH && engine.catchChest()) return 0
         // Un compagnon touché (celui du dessus s'ils se chevauchent ; le toucher compte aussi comme un coup de main) :
         // la villageoise allume ou range sa lanterne, les autres jouent ou non leur geste d'attaque.
-        if (art.lady) for (i in engine.state.spotOrder.reversed()) {
-            if (i >= ALLIES || engine.state.allies[i] <= 0) continue
+        for (i in engine.state.spotOrder.reversed()) {
+            if (i >= ALLIES || !seenAlly(i)) continue
             val rw = restW(i); val rh = restH(i); val lx = spotX[i]; val ly = spotY[i]
             if (x < lx - rw / 2f - REACH || x > lx + rw / 2f + REACH || y < ly - rh - REACH || y > ly + REACH) continue
             if (i == RpgArt.LADY) {
@@ -374,7 +376,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     }
 
     /** Vrai si la villageoise est là, lanterne allumée. */
-    private fun ladyLit(): Boolean = art.lady && engine.state.lantern && engine.state.allies[RpgArt.LADY] > 0
+    private fun ladyLit(): Boolean = engine.state.lantern && seenAlly(RpgArt.LADY)
 
     /** Un coup de main au combat (un toucher n'importe où sur la page). */
     fun helpTap() {
@@ -413,7 +415,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // Les compagnons, dans les apparences choisies à la taverne.
         art.syncAllyLooks(engine.state.allyLook)
         // Le chat vit sa vie, dans la robe choisie à la taverne, sans suivre la marche de l'équipe.
-        if (hasPet(RpgArt.CAT) && art.lady) {
+        if (hasPet(RpgArt.CAT)) {
             cat.step(dt, arriving, !arriving && !engine.mimic && engine.foe.boss)
         }
         foeHurt += dt
@@ -544,29 +546,32 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 // La balle ou le sort part du compagnon, où qu'il soit posé ; les autres frappent au contact.
                 // Style « Nouveaux dessins » : chacun envoie ce que dit son dessin (éclat de lumière, sort, flèche) ou frappe au contact.
                 // Son geste caché d'un toucher ([RpgState.allyActShown]) : ni tir ni sort, seulement ses dégâts.
-                val shown = !art.lady || engine.state.allyActShown[ally]
+                // Caché de la bande à la taverne : rien ne part de lui, seuls ses dégâts s'affichent.
+                val seen = seenAlly(ally)
+                val shown = seen && engine.state.allyActShown[ally]
                 val tx = hitX(); val ty = hitY()
                 // Les cultistes (apparences du magicien) ne lancent rien : leur malédiction naît sur le monstre.
                 val look = art.allyLookKey(ally)
                 val cult = look.startsWith("cult")
-                if (art.lady) { if (shown && !cult) art.allyShot(ally)?.let { fly(it, x + 8f, feet - 23f, tx, ty, .1f, 0f) } }
-                else if (ally == RpgAlly.ARCHER.ordinal) fly(art.anim("fx_orb").frames[0], x + 8f, feet - 23f, tx, ty, .1f, 0f)
-                else if (ally == RpgAlly.MAGE.ordinal) fly(art.anim("fx_fireball").frames[0], x, feet - 19f, tx, ty, .22f, 0f)
+                if (shown && !cult) art.allyShot(ally)?.let { fly(it, x + 8f, feet - 23f, tx, ty, .1f, 0f) }
                 // Les cowboys (apparences de l'archer) : la balle fait jaillir une petite étincelle ; le vieux, qui
                 // frappe de sa canne, soulève un peu de poussière.
                 if (shown && look.startsWith("cowboy")) {
                     if (look == "cowboy4") vfx.puff(tx, ty, PxRamps.TAN, .6f, delay = .1f) else vfx.impact(tx, ty, PxVfx.GOLD, .5f, delay = .1f)
                 }
                 // Le sort éclate là où il touche le monstre, selon l'apparence du magicien.
-                if (shown && art.allySpell(ally)) spell(look, tx, ty, if (art.lady) .1f else .22f)
+                if (shown && art.allySpell(ally)) spell(look, tx, ty, .1f)
                 text(format.short(e.value[i]), foeMid + 6f + slot * 5, foeTop - 6f - slot * 6, if (ally == RpgAlly.MAGE.ordinal) PxPal.PINK else PxPal.LIME)
             }
             RpgEvents.ALLY_HEAL -> {
                 // Dessiné en code, autour de celle qui soigne puis des deux héros : une ellipse au sol, des lueurs qui
                 // montent en spirale, des traits de lumière, de petites croix. Sa lueur verte éclaire autour d'elle.
-                healGlow = HEAL_GLOW; healer = e.flag[i]
-                val body = art.ally(healer).idle
-                vfx.heal(spotX[healer].toFloat(), spotY[healer].toFloat(), PxRamps.JADE, body.restW + 6f, body.restH.toFloat())
+                // Cachée de la bande, celle qui soigne ne luit pas : seuls les héros reçoivent le soin.
+                if (seenAlly(e.flag[i])) {
+                    healGlow = HEAL_GLOW; healer = e.flag[i]
+                    val body = art.ally(healer).idle
+                    vfx.heal(spotX[healer].toFloat(), spotY[healer].toFloat(), PxRamps.JADE, body.restW + 6f, body.restH.toFloat())
+                }
                 vfx.heal(heroX - PAIR / 2f, ground.toFloat(), PxRamps.JADE, PAIR + 22f, HEAL_HIGH, delay = HEAL_DELAY)
                 text("+" + format.short(e.value[i]), heroX.toFloat(), ground - 58f, PxPal.LIME)
             }
@@ -820,8 +825,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val flicker = (time * 6f).toInt() and 1
         // La lanterne de la villageoise, allumée : sa flamme, un peu devant elle.
         if (ladyLit()) carriedLight(spotX[RpgArt.LADY] + LADY_LAMP_X, spotY[RpgArt.LADY] - LADY_LAMP_UP, LADY_LIGHT + flicker, PxLight.LANTERN)
-        // Le porte-lanterne (anciens dessins) : sa lanterne est à mi-hauteur, devant lui.
-        if (!art.lady && engine.state.allies[LANTERN] > 0) carriedLight(spotX[LANTERN] + 6, spotY[LANTERN] - 21, 26 + flicker, PxLight.LANTERN)
         val phase = engine.phase
         // Un monstre à aura luit de sa couleur, autour de lui.
         val aura = engine.aura
@@ -971,10 +974,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         for (f in fx) if (f.life > 0f && f.fine) fineFx = true
         // Les compagnons et familiers trop grands pour la bande (un cowboy, la sorcière, un fantôme) ont la leur.
         var fineCrew = false
-        if (art.lady) {
-            for (p in engine.state.pets.indices) if (engine.state.pets[p] > 0 && art.petFine(p) > 1) fineCrew = true
-            for (a in engine.state.allies.indices) if (engine.state.allies[a] > 0 && art.allyFine(a) < RpgArt.TEAM_FINE) fineCrew = true
-        }
+        for (p in engine.state.pets.indices) if (hasPet(p) && art.petFine(p) > 1) fineCrew = true
+        for (a in engine.state.allies.indices) if (seenAlly(a) && art.allyFine(a) < RpgArt.TEAM_FINE) fineCrew = true
         crewed = fineCrew
         if (fineCrew) layer(crew, w * RpgArt.TEAM_FINE, h * RpgArt.TEAM_FINE).also { crew = it }.clear(0)
         layered = fineFoe || fineFx || fineCrew
@@ -1046,6 +1047,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         carry(s)
         // Ceux que le joueur a posés par-dessus les héros se dessinent après eux.
         val after = engine.state.heroAfter.coerceIn(0, engine.state.spotOrder.size)
+        crewBelow = false
         team(s, phase, 0, after)
         hero(s, phase)
         team(s, phase, after, engine.state.spotOrder.size)
@@ -1101,7 +1103,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 val anim: PxAnim; val sp: PxSprite
                 // Tenu au doigt, il ne joue pas son coup : il sauterait de côté sous le doigt. Son geste caché d'un
                 // toucher ([RpgState.allyActShown]) : il reste au repos, ses coups portent quand même.
-                if (phase == RpgEngine.Phase.FIGHT && since < ACT_TIME && i != held && (!art.lady || st.allyActShown[i])) {
+                if (phase == RpgEngine.Phase.FIGHT && since < ACT_TIME && i != held && st.allyActShown[i]) {
                     anim = look.act; sp = anim.once(since / ACT_TIME)
                     if (art.allyMelee(i)) x += 4
                 } else if (walking) { anim = look.run; sp = anim.at(time + i * .13f, 12f) }
@@ -1115,11 +1117,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                     carry(c, k)
                     big.put(c, big.frames[anim.frames.indexOf(sp)], x * k, y * k)
                     douse(c)
-                } else anim.put(s, sp, x, y)
+                    crewBelow = true
+                } else covering(s) { anim.put(s, sp, x, y) }
             } else if (isCat(i - ALLIES)) {
                 // Le chat dans son coin ; pendant qu'on range l'équipe, le coin se voit.
                 if (arranging) catZone(s, x, y)
-                cat.draw(s, x, y, y - RpgCat.BELOW >= ground + 1 - SHADOW_UP, time)
+                covering(s) { cat.draw(s, x, y, y - RpgCat.BELOW >= ground + 1 - SHADOW_UP, time) }
             } else {
                 val p = i - ALLIES
                 val flying = art.petLift(p) > 0
@@ -1137,9 +1140,41 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                     carry(f, k)
                     a.put(f, a.at(time + p * .37f, fps), x * k, (y - up) * k)
                     douse(f)
-                } else anim.put(s, anim.at(time + p * .37f, fps), x, y - up)
+                    crewBelow = true
+                } else covering(s) { anim.put(s, anim.at(time + p * .37f, fps), x, y - up) }
             }
             if (i == held) corners(s, x - restW(i) / 2 - 2, y - restH(i) - 2, restW(i) + 4, restH(i) + 5)
+        }
+    }
+
+    /**
+     * Vrai dès qu'un grand de l'équipe est posé sur [crew] dans cette image : cette couche passe par-dessus la bande,
+     * il faut alors y percer la place de ce qui se dessine après lui sur la bande ([covering]).
+     */
+    private var crewBelow = false
+    private var snap = IntArray(0)
+
+    /**
+     * Dessine [draw] sur la bande [s] ; si un grand de l'équipe se tient déjà sur [crew] (il vient avant dans l'ordre
+     * choisi), les pixels que [draw] a changés sont percés dans [crew] : celui qui vient après passe devant lui, comme
+     * sur la bande.
+     */
+    private inline fun covering(s: PxScreen, draw: () -> Unit) {
+        val c = crew
+        if (!crewed || !crewBelow || c == null) { draw(); return }
+        val n = s.w * s.h
+        if (snap.size < n) snap = IntArray(n)
+        System.arraycopy(s.buf, 0, snap, 0, n)
+        draw()
+        val k = c.w / s.w
+        val buf = s.buf
+        for (i in 0 until n) {
+            if (buf[i] == snap[i]) continue
+            val x = i % s.w * k; val y = i / s.w * k
+            for (dy in 0 until k) {
+                if (y + dy >= c.h) break
+                java.util.Arrays.fill(c.buf, (y + dy) * c.w + x, (y + dy) * c.w + x + k, 0)
+            }
         }
     }
 
@@ -1172,8 +1207,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** Les deux héros, celui de derrière d'abord, puis ce qu'ils partagent : la barre de vie, le bouclier, le niveau. */
     private fun hero(s: PxScreen, phase: RpgEngine.Phase) {
         val lead = engine.state.lead
-        fighter(s, phase, 1 - lead)
-        fighter(s, phase, lead)
+        covering(s) {
+            fighter(s, phase, 1 - lead)
+            fighter(s, phase, lead)
+        }
         if (held == HEROES) corners(s, heroX - PAIR - 13, ground - 44, PAIR + 28, 48)
         val x = heroX
         val left = heroX - PAIR - 11; val wide = PAIR + 22
@@ -1467,19 +1504,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
          * La file au sol, du plus proche du héros au plus éloigné. Un nombre positif est un compagnon (son rang dans
          * RpgAlly), un nombre négatif un familier qui trotte (moins son rang dans RpgPet, moins un).
          */
+        // (RpgArt.NEW_PETS) Au sol le chien, le renard, les fantômes, et le coin du chat là où se tenait la dame
+        // vampire ; le feu follet plane au-dessus du renard, la sorcière volante au-dessus du chien ([PERCH]).
         private val FILE = intArrayOf(-RpgPet.SLIMELET.ordinal - 1, RpgAlly.THIEF.ordinal,
-            -RpgPet.FOX.ordinal - 1, RpgAlly.ARCHER.ordinal, -RpgPet.SCARAB.ordinal - 1, RpgAlly.MAGE.ordinal,
-            RpgAlly.PRIEST.ordinal, RpgAlly.BERSERKER.ordinal)
-        /** Quel familier volant plane au-dessus de chaque familier (rang dans RpgPet), ou -1 : le corbeau sur le loup, le diablotin sur le lézard. */
-        private val PERCH = intArrayOf(-1, RpgPet.BAT.ordinal, -1, RpgPet.DRAGONET.ordinal, -1, -1)
-        /**
-         * Style « Nouveaux dessins » (RpgArt.NEW_PETS) : au sol le chien, le renard, les fantômes, et le coin du chat là
-         * où se tenait la dame vampire ; le feu follet plane au-dessus du renard, la sorcière volante au-dessus du chien.
-         */
-        private val FILE_NEW = intArrayOf(-RpgPet.SLIMELET.ordinal - 1, RpgAlly.THIEF.ordinal,
             -RpgPet.FOX.ordinal - 1, RpgAlly.ARCHER.ordinal, -RpgPet.DRAGONET.ordinal - 1, RpgAlly.MAGE.ordinal,
             RpgAlly.PRIEST.ordinal, -RpgPet.BAT.ordinal - 1, RpgAlly.BERSERKER.ordinal)
-        private val PERCH_NEW = intArrayOf(RpgPet.PENGUIN.ordinal, RpgPet.SCARAB.ordinal, -1, -1, -1, -1)
+        /** Quel familier volant plane au-dessus de chaque familier (rang dans RpgPet), ou -1. */
+        private val PERCH = intArrayOf(RpgPet.PENGUIN.ordinal, RpgPet.SCARAB.ordinal, -1, -1, -1, -1)
         /** La marche : le décor garde sa vitesse sur ce début de la durée, puis ralentit jusqu'à l'arrêt, en même temps que le monstre arrive. */
         private const val WALK_CRUISE = .35f
         /** Durée du coup d'épée du héros et de l'action d'un compagnon, en secondes. */
@@ -1559,8 +1590,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         /** Le soin sur les deux héros : sa hauteur, et son retard sur celui de la soigneuse. */
         private const val HEAL_HIGH = 40f
         private const val HEAL_DELAY = .15f
-        /** Le compagnon qui porte une lanterne (dessin `lantern`, le deuxième de RpgArt.ALLIES). */
-        private val LANTERN = RpgAlly.MAGE.ordinal
         private const val RUN_FPS = 14f
         private const val IDLE_TURN = 2.5f
     }

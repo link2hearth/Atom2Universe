@@ -59,7 +59,7 @@ object RpgGame {
         val app = context.applicationContext
         RpgArt(read(RpgArt.SHEETS), read(RpgArt.PACKS), {
             app.assets.open("${PxLibrary.ROOT}/${RpgArt.ZOMBIE_PACK}.txt").bufferedReader().use { it.readText() }
-        }, if (MainClickerPreferences.isRpgNewLook(context)) read(RpgArt.NEW_PACKS) else null, { key ->
+        }, read(RpgArt.NEW_PACKS), { key ->
             // Un décor à débloquer : son fichier n'est lu que quand la bande le montre.
             runCatching { app.assets.open("${PxLibrary.ROOT}/${RpgArt.SKINS_DIR}/$key.txt").bufferedReader().use { it.readText() } }.getOrNull()
         }, {

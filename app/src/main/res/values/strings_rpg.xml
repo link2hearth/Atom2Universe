@@ -6,11 +6,13 @@
     <string name="crypto_banner_toggle_rpg_label">Show Adventure toggle</string>
     <string name="rpg_band_opacity">Band opacity</string>
     <string name="rpg_band_height">Band height</string>
-    <string name="rpg_band_new_look">New sprites</string>
     <string name="rpg_show_helmet">Show helmet</string>
     <string name="rpg_show_boots">Show boots</string>
     <string name="rpg_show_cape">Show cape</string>
     <string name="rpg_hairdresser">Hairstyle</string>
+    <string name="rpg_skin_knight">Caped knight</string>
+    <string name="rpg_skin_free_knight">Wandering knight</string>
+    <string name="rpg_skin_swordswoman">Swordswoman</string>
     <string name="rpg_hair_style">Hairstyle %d</string>
     <string-array name="rpg_hair_colors">
         <item>Black</item>
@@ -90,23 +92,16 @@
     <string name="rpg_ally_gold">Gold</string>
     <string name="rpg_ally_percent">+%1$s %%</string>
     <string name="rpg_ally_next">→ %1$s</string>
+    <string name="rpg_crew_hide">Hide on the band</string>
+    <string name="rpg_crew_show">Show on the band</string>
     <string name="rpg_arrange">Rearrange</string>
     <string-array name="rpg_allies">
-        <item>Dancer</item><item>Lantern bearer</item><item>Rifleman</item><item>Rabbit</item><item>Werewolf</item>
-    </string-array>
-    <string-array name="rpg_allies_new">
         <item>Villager</item><item>Warrior</item><item>Maid-at-arms</item><item>Wizard</item><item>Archer</item>
     </string-array>
-    <string-array name="rpg_ally_roles_new">
+    <string-array name="rpg_ally_roles">
         <item>Heals the heroes</item><item>Mighty sword blows</item><item>Fast sword strikes</item><item>Quick spells, more gold</item><item>Powerful arrows</item>
     </string-array>
-    <string-array name="rpg_ally_roles">
-        <item>Heals the heroes</item><item>Powerful spells</item><item>Fast shots</item><item>Quick strikes, more gold</item><item>Mighty claw swipes</item>
-    </string-array>
     <string-array name="rpg_pets">
-        <item>Mushroom</item><item>Wolf</item><item>Crow</item><item>Lizard</item><item>White bird</item><item>Imp</item>
-    </string-array>
-    <string-array name="rpg_pets_new">
         <item>Dog</item><item>Fox</item><item>Cat</item><item>Wisp</item><item>Flying witch</item><item>Ghost</item>
     </string-array>
     <string-array name="rpg_cat_coats">
@@ -149,11 +144,9 @@
     <string name="rpg_symbol_him">♂︎</string>
     <string name="rpg_symbol_her">♀︎</string>
     <string name="rpg_switch_hero">Switch hero</string>
-    <string name="rpg_symbol_look">⇄</string>
     <string name="rpg_symbol_favorite">★</string>
     <string name="rpg_symbol_not_favorite">☆</string>
     <string name="rpg_favorite">Favorite</string>
-    <string name="rpg_switch_look">Change look</string>
     <string name="rpg_help_symbol">\?</string>
     <string name="rpg_delta_up">▲ %1$s</string>
     <string name="rpg_delta_down">▼ %1$s</string>

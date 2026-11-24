@@ -460,9 +460,12 @@ class RpgState {
     val equipped = arrayOfNulls<RpgItem>(RpgSlot.ALL.size)
     val equippedHer = arrayOfNulls<RpgItem>(RpgSlot.ALL.size)
     var lead = 0
-    /** L'habit de lui : 0 le chevalier à cape, 1 le chevalier du pack FreeKnight. On en change sur sa fiche. */
-    var heroSkin = 0
-    /** Pour lui (0) et elle (1) : le casque porté se voit sur la tête (style « Nouveaux dessins »), sinon ses cheveux. */
+    /**
+     * L'habit de lui (0) et d'elle (1) : 0 en pièces de personnage ; 1 le dessin d'avant (le chevalier à cape, la
+     * bretteuse) ; 2, lui seulement, le chevalier du pack FreeKnight. On le choisit chez le coiffeur.
+     */
+    val heroSkin = IntArray(2)
+    /** Pour lui (0) et elle (1) : le casque porté se voit sur la tête, sinon ses cheveux. */
     val helmShown = booleanArrayOf(true, true)
     /** Pour elle (style « Nouveaux dessins ») : ses bottes portées se voient en cuissardes, comme un pantalon ; sinon sa robe. */
     var bootsShown = false
@@ -492,6 +495,12 @@ class RpgState {
      * Seulement le dessin : ses coups portent toujours.
      */
     val allyActShown = BooleanArray(RpgAlly.ALL.size) { true }
+    /**
+     * Les compagnons et les familiers cachés de la bande (rang dans RpgAlly, RpgPet), d'un toucher sur l'œil de leur
+     * bulle à la taverne : seulement le dessin, leurs coups, leurs soins et leurs bonus comptent toujours.
+     */
+    val allyHidden = BooleanArray(RpgAlly.ALL.size)
+    val petHidden = BooleanArray(RpgPet.ALL.size)
     val bag = ArrayList<RpgItem>()
     /** Rareté jusqu'à laquelle le butin est démonté tout seul ; -1 : jamais. */
     var autoDismantle = -1
