@@ -3276,7 +3276,23 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         )
         popup.isOutsideTouchable = true
         popup.elevation = 16f
-        popup.showAsDropDown(anchor, 0, 4)
+        // La bulle se pose sous la bande quand celle-ci est en haut, pour voir la bande pendant les réglages ; elle la
+        // suit quand sa taille ou sa place change.
+        fun spot(): IntArray {
+            val a = IntArray(2).also { anchor.getLocationOnScreen(it) }
+            var y = a[1] + anchor.height + 4
+            if (rpgBandView.visibility == View.VISIBLE && !MainClickerPreferences.isRpgAtBottom(this)) {
+                val b = IntArray(2).also { rpgBandView.getLocationOnScreen(it) }
+                y = maxOf(y, b[1] + rpgBandView.height + (8 * resources.displayMetrics.density).roundToInt())
+            }
+            return intArrayOf(a[0], y)
+        }
+        val follow = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            if (popup.isShowing) spot().let { popup.update(it[0], it[1], -1, -1) }
+        }
+        rpgBandView.addOnLayoutChangeListener(follow)
+        popup.setOnDismissListener { rpgBandView.removeOnLayoutChangeListener(follow) }
+        spot().let { popup.showAtLocation(anchor, android.view.Gravity.NO_GRAVITY, it[0], it[1]) }
     }
 
     private fun showClickerPopup(anchor: View) {
