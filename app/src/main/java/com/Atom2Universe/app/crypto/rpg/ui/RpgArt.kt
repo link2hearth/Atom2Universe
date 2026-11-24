@@ -841,6 +841,16 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             val idle = get(key + "_idle")
             return@let PetLook(idle, if (p.has(key + "_run")) get(key + "_run") else idle)
         }
+        if (pet == DOG && coat >= DOG_COATS.size) {
+            // Les races du chien : [coat] = robe + 12 × race (la race 0 est le chien d'origine, plus bas).
+            val c = coat.coerceIn(0, coatCount(DOG) - 1)
+            val b = c / DOG_COATS.size - 1
+            val k = c % DOG_COATS.size
+            val key = "dg_" + DOG_BREEDS[b].key
+            val paint = BREED_RECOLOR[b][k]
+            fun get(act: String) = if (paint == null) p.anim("${key}_$act") else p.anim("${key}_$act", "coat$k", paint)
+            return@let PetLook(get("idle"), get("walk"))
+        }
         val c = NEW_PETS[pet]
         val paint = PET_COATS[pet]?.let { it.recolor[coat.coerceIn(0, it.size - 1)] }
         fun get(act: String) = if (paint == null) p.anim("gc_${c.key}_$act") else p.anim("gc_${c.key}_$act", "coat$coat", paint)
@@ -868,9 +878,20 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         !lady -> 0
         pet == CAT -> CAT_COATS.size
         pet == GHOST -> GHOST_LOOKS * GHOST_TINTS.size
+        pet == DOG -> DOG_COATS.size * dogBreeds
         pet in PET_LOOKS -> PET_LOOKS.getValue(pet).size
         else -> PET_COATS.getOrNull(pet)?.size ?: 0
     }
+
+    /** Combien de races de chien, le chien d'origine compris (`rpg_dog_breeds`) ; sa robe vaut couleur + [dogColors] × race. */
+    val dogBreeds get() = 1 + DOG_BREEDS.size
+
+    /** Combien de couleurs pour chaque race (`rpg_dog_coats`). */
+    val dogColors get() = DOG_COATS.size
+
+    /** La bille de la couleur [color] du chien de la race [breed] : la robe naturelle d'une race montre ses propres tons. */
+    fun dogRamp(breed: Int, color: Int): IntArray =
+        if (breed > 0 && color == 0) breedBall(breed - 1) else DOG_COATS.ramp(color)
 
     /** Combien de teintes pour le corps des fantômes (`rpg_ghost_tints`). */
     val ghostTints get() = GHOST_TINTS.size
@@ -885,6 +906,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
     fun coatRamp(pet: Int, coat: Int): IntArray? = when (pet) {
         CAT -> CAT_COATS[coat].let { intArrayOf(it.shade or OPAQUE, it.main or OPAQUE, it.main or OPAQUE, it.light or OPAQUE) }
         WITCH, GHOST -> null
+        DOG -> dogRamp(coat / DOG_COATS.size, coat % DOG_COATS.size)
         else -> PET_COATS[pet]?.ramp(coat)
     }
 
@@ -899,6 +921,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         !lady -> 0f
         // La sorcière volante n'a que deux images : elle flotte lentement.
         pet == WITCH && WITCH_LOOKS[coats[pet]] == "witch" -> 3f
+        // Les races du chien : dix images de repos, huit de marche (pas de course).
+        pet == DOG && coats[pet] >= DOG_COATS.size -> if (walking) 11f else 8f
         else -> NEW_PETS[pet].let { if (walking) it.runFps else it.idleFps }
     }
 
@@ -2082,7 +2106,9 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         const val CAT_PACK = "personnages/chat"
         /** Les autres apparences des compagnons, magicien et archer (`tools/pixel/convertir_apparences.py`). */
         const val LOOKS_PACK = "personnages/apparences"
-        val NEW_PACKS = listOf(PIECES_PACK, ENEMIES_PACK, COMPANIONS_PACK, CAT_PACK, LOOKS_PACK)
+        /** Les races du chien (Pet Dogs Pack : `tools/rpg/convertir_chiens.py`, [DOG_BREEDS]). */
+        const val DOGS_PACK = "personnages/chiens"
+        val NEW_PACKS = listOf(PIECES_PACK, ENEMIES_PACK, COMPANIONS_PACK, CAT_PACK, LOOKS_PACK, DOGS_PACK)
         /** Le compagnon que la villageoise remplace dans ce style : le premier. */
         const val LADY = 0
         /** Dans l'ordre de RpgAlly : la villageoise (elle soigne), le guerrier, la servante d'armes, le magicien, l'archer. */
@@ -2154,11 +2180,42 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         private fun ghostTint(color: Int, t: Int): Int {
             val g = GHOST_TINTS[t]
             if (g[0] < 0f) return color
-            val hsl = FloatArray(3)
-            androidx.core.graphics.ColorUtils.colorToHSL(color, hsl)
+            val hsl = toHsl(color)
             if (hsl[0] < 165f || hsl[0] > 215f || hsl[1] < .12f || hsl[2] < .45f) return color
             hsl[0] = g[0]; hsl[1] = minOf(1f, hsl[1] * g[1])
-            return (color and OPAQUE) or (androidx.core.graphics.ColorUtils.HSLToColor(hsl) and 0xFFFFFF)
+            return (color and OPAQUE) or fromHsl(hsl)
+        }
+
+        /**
+         * Teinte (degrés), saturation et clarté de [color] : les mêmes calculs que ColorUtils d'AndroidX, mais sans
+         * android.graphics.Color, pour que les tests sur PC repeignent aussi les fantômes.
+         */
+        private fun toHsl(color: Int): FloatArray {
+            val r = (color shr 16 and 255) / 255f; val g = (color shr 8 and 255) / 255f; val b = (color and 255) / 255f
+            val max = maxOf(r, g, b); val min = minOf(r, g, b); val delta = max - min
+            val l = (max + min) / 2f
+            var h: Float; val s: Float
+            if (max == min) { h = 0f; s = 0f } else {
+                h = when (max) { r -> ((g - b) / delta) % 6f; g -> (b - r) / delta + 2f; else -> (r - g) / delta + 4f }
+                s = delta / (1f - Math.abs(2f * l - 1f))
+            }
+            h = (h * 60f) % 360f
+            if (h < 0f) h += 360f
+            return floatArrayOf(h, s.coerceIn(0f, 1f), l.coerceIn(0f, 1f))
+        }
+
+        /** L'inverse de [toHsl] : la couleur, sans son opacité. */
+        private fun fromHsl(hsl: FloatArray): Int {
+            val (h, s, l) = hsl
+            val c = (1f - Math.abs(2f * l - 1f)) * s
+            val m = l - .5f * c
+            val x = c * (1f - Math.abs((h / 60f % 2f) - 1f))
+            val (r, g, b) = when ((h / 60f).toInt()) {
+                0 -> Triple(c, x, 0f); 1 -> Triple(x, c, 0f); 2 -> Triple(0f, c, x)
+                3 -> Triple(0f, x, c); 4 -> Triple(x, 0f, c); else -> Triple(c, 0f, x)
+            }
+            fun ch(v: Float) = Math.round(255f * (v + m)).coerceIn(0, 255)
+            return ch(r) shl 16 or (ch(g) shl 8) or ch(b)
         }
 
         /**
@@ -2188,7 +2245,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             DOG_KEYS,
             intArrayOf(0x898996, 0x767794, 0x585867, 0x616280, 0x43434f, 0x2a2c39, 0x767794, 0x585867, 0x2a2c39, 0x0f0c0b),
             intArrayOf(0xd9c69a, 0xd4c4a9, 0xb09b82, 0x8c7762, 0x7a6651, 0x4d3d2f, 0x645759, 0x514347, 0x2f2e30, 0x2b2520),
-            intArrayOf(0xd9c69a, 0xd4c4a9, 0xb09b82, 0x8c7762, 0x7a6651, 0x4d3d2f, 0xd4c4a9, 0xb09b82, 0x2f2e30, 0x2b2520),
+            // Sable : un pelage blond chaud, à lui (il ne différait de la crème que par les oreilles).
+            intArrayOf(0xf0dca0, 0xe2c27e, 0xd0a862, 0xb88c4a, 0x9a7038, 0x6a4a24, 0xe2c27e, 0xc4a06a, 0x2f2e30, 0x2b2520),
             intArrayOf(0x78686b, 0x645759, 0x514347, 0x2f2e30, 0x2f2e30, 0x232220, 0x645759, 0x514347, 0x2f2e30, 0x0f0c0b),
             intArrayOf(0xf0b070, 0xd98a45, 0xc47538, 0xb0602c, 0x8f4422, 0x5f2a18, 0xa0522a, 0x7d3a1e, 0x4a2214, 0x2b2520),
             intArrayOf(0xb08a70, 0x8e6550, 0x7c5543, 0x6a4535, 0x553328, 0x3a2018, 0x4a3028, 0x3a2420, 0x241612, 0x1c1412),
@@ -2198,6 +2256,58 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             intArrayOf(0xd4f2e2, 0xb2e5cc, 0x99d8bb, 0x7fc9a9, 0x5a9f84, 0x3d705c, 0x5a9f84, 0x4a8670, 0x2f5a4a, 0x2b2520),
             intArrayOf(0xe2d8f6, 0xc8b8ea, 0xb6a3dd, 0xa58fcf, 0x7f6aab, 0x5a4a80, 0x7f6aab, 0x6a5794, 0x453a63, 0x2b2520)),
             intArrayOf(5, 3, 2, 1))
+
+        /**
+         * Une race du chien (Pet Dogs Pack, CC0 : `tools/rpg/convertir_chiens.py`, dessins `dg_<key>_idle` et
+         * `dg_<key>_walk`) : [fur], les couleurs de son pelage que les robes repeignent (taches blanches, truffe et
+         * yeux ne changent jamais).
+         */
+        private class DogBreed(val key: String, val fur: IntArray)
+
+        /** Les races, après le chien d'origine (noms : `rpg_dog_breeds`). */
+        private val DOG_BREEDS = arrayOf(
+            DogBreed("golden", intArrayOf(0xb27231, 0xa46627, 0x945d25, 0x845321, 0x704518)),
+            DogBreed("akita", intArrayOf(0xce9254, 0x986838)),
+            DogBreed("dane", intArrayOf(0xb7bdc0, 0xa9adae, 0x6b7476, 0x626b6b, 0x494f4f)),
+            DogBreed("schnauzer", intArrayOf(0x7c8094, 0x676a7c, 0x53576a, 0x515362)),
+            DogBreed("bernard", intArrayOf(0xcd6a41, 0xb6603c, 0x9f5434, 0x904728, 0x7a3e25)),
+            DogBreed("husky", intArrayOf(0x6d7474, 0x4a5454, 0x2a2b2b, 0x191a1a)))
+
+        private fun luma(c: Int): Float = .299f * (c shr 16 and 255) + .587f * (c shr 8 and 255) + .114f * (c and 255)
+
+        private fun mix(a: Int, b: Int, t: Float): Int {
+            fun ch(s: Int) = ((a shr s and 255) * (1 - t) + (b shr s and 255) * t).toInt().coerceIn(0, 255) shl s
+            return ch(16) or ch(8) or ch(0)
+        }
+
+        /**
+         * Ce que la robe [k] des [DOG_COATS] fait du pelage de la race [b] (rang dans [DOG_BREEDS]) ; null : sa robe
+         * à elle (0). Chaque ton du pelage prend la place de la robe qui a la même clarté relative, du deuxième au
+         * cinquième ton de son pelage : les reliefs de la race restent.
+         */
+        private val BREED_RECOLOR: Array<Array<((Int) -> Int)?>> = Array(DOG_BREEDS.size) { b ->
+            val fur = DOG_BREEDS[b].fur
+            val lum = FloatArray(fur.size) { luma(fur[it]) }
+            val hi = lum.max(); val lo = lum.min()
+            Array(DOG_COATS.size) { k ->
+                if (k == 0) null else {
+                    val ramp = DOG_COATS.coat(k)
+                    val to = IntArray(fur.size) { i ->
+                        val pos = if (hi - lo < 1f) 2.5f else 1f + 3f * (hi - lum[i]) / (hi - lo)
+                        val a = pos.toInt().coerceIn(0, 4)
+                        mix(ramp[a], ramp[a + 1], pos - a) or OPAQUE
+                    }
+                    val fn: (Int) -> Int = { color -> fur.indexOf(color and 0xFFFFFF).let { if (it < 0) color else to[it] } }
+                    fn
+                }
+            }
+        }
+
+        /** La bille de la robe naturelle de la race [b] : quatre tons de son pelage, du sombre au clair. */
+        private fun breedBall(b: Int): IntArray {
+            val fur = DOG_BREEDS[b].fur.sortedBy { luma(it) }
+            return IntArray(4) { fur[Math.round(it * (fur.size - 1) / 3f)] or OPAQUE }
+        }
 
         /**
          * Le renard (noms : `rpg_fox_coats`). Places : l'orangé de son pelage du plus clair au plus sombre (quatre),

@@ -112,8 +112,11 @@
         <item>Gris</item><item>Roux</item><item>Blanc</item><item>Noir</item><item>Crème</item><item>Chocolat</item>
         <item>Bleu</item><item>Doré</item><item>Rose</item><item>Menthe</item><item>Lilas</item>
     </string-array>
+    <string-array name="rpg_dog_breeds">
+        <item>Corniaud</item><item>Golden retriever</item><item>Akita</item><item>Dogue allemand</item><item>Schnauzer</item><item>Saint-bernard</item><item>Husky</item>
+    </string-array>
     <string-array name="rpg_dog_coats">
-        <item>Fauve</item><item>Gris bleu</item><item>Crème</item><item>Sable</item><item>Noir</item><item>Roux</item>
+        <item>Naturel</item><item>Gris bleu</item><item>Crème</item><item>Sable</item><item>Noir</item><item>Roux</item>
         <item>Chocolat</item><item>Blanc</item><item>Doré</item><item>Rose</item><item>Menthe</item><item>Lilas</item>
     </string-array>
     <string-array name="rpg_fox_coats">

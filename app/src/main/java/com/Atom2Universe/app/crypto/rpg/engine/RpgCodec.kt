@@ -32,7 +32,7 @@ object RpgCodec {
         line("slain", s.slain.joinToString(",")); line("auraSlain", s.auraSlain.joinToString(","))
         line("found", s.found.joinToString(",") { w -> w.joinToString(",") { it.joinToString(",") } })
         line("spots", s.spotSet.indices.joinToString(",") { if (s.spotSet[it]) "${s.spotBack[it]}:${s.spotUp[it]}" else "" })
-        line("spotOrder", s.spotOrder.joinToString(",")); line("heroShift", s.heroShift)
+        line("spotOrder", s.spotOrder.joinToString(",")); line("heroShift", s.heroShift); line("heroAfter", s.heroAfter)
         line("chestEpic", s.chestEpic.joinToString(",")); line("chestLegend", s.chestLegend.joinToString(",")); line("chests", s.chests)
         line("chestIn", s.chestIn)
         for (item in s.equipped) if (item != null) line("E", item(item))
@@ -107,6 +107,7 @@ object RpgCodec {
                 "allyActShown" -> v.split(',').forEachIndexed { i, x -> if (i < s.allyActShown.size) s.allyActShown[i] = x != "0" }
                 "hair" -> ints(v, s.hair, 0, 99); "hairColor" -> ints(v, s.hairColor, 0, 99)
                 "heroShift" -> s.heroShift = v.toInt()
+                "heroAfter" -> s.heroAfter = v.toInt().coerceIn(0, s.spotOrder.size)
                 "chestEpic" -> ints(v, s.chestEpic, 0, RpgRules.CHEST_EPIC); "chestLegend" -> ints(v, s.chestLegend, 0, RpgRules.CHEST_LEGEND)
                 "chests" -> s.chests = v.toLong().coerceAtLeast(0L)
                 "chestIn" -> s.chestIn = v.toFloat().coerceIn(0f, RpgRules.MIMIC_MAX)

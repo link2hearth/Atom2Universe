@@ -41,7 +41,20 @@ internal class RpgCoatPicker(private val ui: RpgUi, private val engine: RpgEngin
         val colors = ui.flow().apply { justifyContent = com.google.android.flexbox.JustifyContent.CENTER }
         root.addView(colors, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.px(10f) })
 
-        if (pet == RpgArt.GHOST) { ghosts(stage, colors); show(root, width); return }
+        if (pet == RpgArt.GHOST) {
+            // Les fantômes : robe = dessin + 8 × teinte.
+            val n = RpgArt.GHOST_LOOKS
+            twoRows(stage, colors, pet, n, art.ghostTints, R.array.rpg_ghost_looks, R.array.rpg_ghost_tints,
+                { look, tint -> look + n * tint }, { it % n }, { it / n }) { _, t -> art.ghostTintRamp(t) }
+            show(root, width); return
+        }
+        if (pet == RpgArt.DOG) {
+            // Le chien : robe = couleur + 12 × race ; la bille d'une couleur suit la race portée.
+            val n = art.dogColors
+            twoRows(stage, colors, pet, art.dogBreeds, n, R.array.rpg_dog_breeds, R.array.rpg_dog_coats,
+                { breed, color -> color + n * breed }, { it / n }, { it % n }) { breed, c -> art.dogRamp(breed, c) }
+            show(root, width); return
+        }
 
         val swatches = ArrayList<FrameLayout>()
         fun paint() {
@@ -77,17 +90,18 @@ internal class RpgCoatPicker(private val ui: RpgUi, private val engine: RpgEngin
     }
 
     /**
-     * Les fantômes : leurs huit dessins (dans la teinte choisie), puis les teintes de leur corps en billes. Leur robe
-     * vaut dessin + [RpgArt.GHOST_LOOKS] × teinte.
+     * Les familiers qui ont plusieurs dessins et des couleurs (les fantômes, les races du chien) : leurs [n] dessins
+     * (dans la couleur choisie), puis leurs [tintCount] couleurs en billes ([ramp] : celle de la couleur pour un
+     * dessin). [coatOf] fait la robe d'un dessin et d'une couleur ; [lookOf] et [tintOf] la défont.
      */
-    private fun ghosts(stage: RpgHairPicker.Stage, looksRow: com.google.android.flexbox.FlexboxLayout) {
+    private fun twoRows(stage: RpgHairPicker.Stage, looksRow: com.google.android.flexbox.FlexboxLayout, pet: Int, n: Int,
+                        tintCount: Int, lookNamesId: Int, tintNamesId: Int, coatOf: (Int, Int) -> Int, lookOf: (Int) -> Int,
+                        tintOf: (Int) -> Int, ramp: (Int, Int) -> IntArray) {
         val s = engine.state
-        val pet = RpgArt.GHOST
-        val n = RpgArt.GHOST_LOOKS
         val count = art.coatCount(pet)
         fun worn(): Int = s.petCoat[pet].coerceIn(0, count - 1)
-        val lookNames = ui.res.getStringArray(R.array.rpg_ghost_looks)
-        val tintNames = ui.res.getStringArray(R.array.rpg_ghost_tints)
+        val lookNames = ui.res.getStringArray(lookNamesId)
+        val tintNames = ui.res.getStringArray(tintNamesId)
         val tintsRow = ui.flow().apply { justifyContent = com.google.android.flexbox.JustifyContent.CENTER }
         (looksRow.parent as LinearLayout).addView(tintsRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.px(8f) })
@@ -95,6 +109,7 @@ internal class RpgCoatPicker(private val ui: RpgUi, private val engine: RpgEngin
         val looks = ArrayList<FrameLayout>()
         val lookViews = ArrayList<RpgPixelView>()
         val tints = ArrayList<FrameLayout>()
+        val tintViews = ArrayList<RpgPixelView>()
         fun choose(coat: Int) {
             if (coat == worn()) return
             s.petCoat[pet] = coat
@@ -102,16 +117,17 @@ internal class RpgCoatPicker(private val ui: RpgUi, private val engine: RpgEngin
             onChanged()
         }
         fun paint() {
-            val look = worn() % n
-            val tint = worn() / n
+            val look = lookOf(worn())
+            val tint = tintOf(worn())
             for (i in looks.indices) {
                 looks[i].background = if (i == look) ui.surface(palette.cellHighlight, 40f, palette.accent, 2.5f) else null
                 looks[i].isSelected = i == look
-                lookViews[i].sprite = art.coatLook(pet, i + n * tint).frames[0]
+                lookViews[i].sprite = art.coatLook(pet, coatOf(i, tint)).frames[0]
             }
             for (i in tints.indices) {
                 tints[i].background = if (i == tint) ui.surface(palette.cellHighlight, 40f, palette.accent, 2.5f) else null
                 tints[i].isSelected = i == tint
+                tintViews[i].sprite = RpgHairPicker.ball(ramp(look, i))
             }
             stage.anim = art.coatLook(pet, worn())
         }
@@ -124,19 +140,18 @@ internal class RpgCoatPicker(private val ui: RpgUi, private val engine: RpgEngin
         }
         val big = ui.px(72f)
         for (i in 0 until n) {
-            val view = RpgPixelView(activity, art.coatLook(pet, i).frames[0])
-            val cell = cell(view, lookNames.getOrNull(i)) { choose(i + n * (worn() / n)) }
+            val view = RpgPixelView(activity, art.coatLook(pet, coatOf(i, 0)).frames[0])
+            val cell = cell(view, lookNames.getOrNull(i)) { choose(coatOf(i, tintOf(worn()))) }
             looks += cell; lookViews += view
             looksRow.addView(cell, com.google.android.flexbox.FlexboxLayout.LayoutParams(big, big).apply {
                 val m = ui.px(2f); setMargins(m, m, m, m)
             })
         }
         val small = ui.px(46f)
-        for (t in 0 until art.ghostTints) {
-            val cell = cell(RpgPixelView(activity, RpgHairPicker.ball(art.ghostTintRamp(t))), tintNames.getOrNull(t)) {
-                choose(worn() % n + n * t)
-            }
-            tints += cell
+        for (t in 0 until tintCount) {
+            val view = RpgPixelView(activity, RpgHairPicker.ball(ramp(0, t)))
+            val cell = cell(view, tintNames.getOrNull(t)) { choose(coatOf(lookOf(worn()), t)) }
+            tints += cell; tintViews += view
             tintsRow.addView(cell, com.google.android.flexbox.FlexboxLayout.LayoutParams(small, small).apply {
                 val m = ui.px(2f); setMargins(m, m, m, m)
             })

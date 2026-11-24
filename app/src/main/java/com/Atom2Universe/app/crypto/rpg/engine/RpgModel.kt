@@ -447,6 +447,11 @@ class RpgState {
     val spotOrder = IntArray(spotBack.size) { it }
     /** De combien de pixels le joueur a déplacé les deux héros sur la bande (négatif : vers la gauche) ; 0 : à leur place. */
     var heroShift = 0
+    /**
+     * Où passent les deux héros dans [spotOrder] : les [heroAfter] premiers se dessinent avant eux (derrière), les
+     * autres après (par-dessus). Toute l'équipe derrière eux tant qu'on n'a déplacé personne par-dessus.
+     */
+    var heroAfter = spotBack.size
 
     /**
      * Les héros sont deux, lui (0) et elle (1), chacun avec son équipement ; ils se battent côte à côte et

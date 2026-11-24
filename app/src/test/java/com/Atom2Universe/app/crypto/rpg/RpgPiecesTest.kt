@@ -134,11 +134,16 @@ class RpgPiecesTest {
                 assertTrue("$pet robe $coat", art.coatLook(pet, coat).frames.isNotEmpty())
                 val main = base[pet]?.let { it or (0xFF shl 24) } ?: continue
                 if (coat > 0) assertTrue("$pet robe $coat", run.frames.all { f -> f.px.none { it == main } })
+                // Le golden retriever (race 1) : son roux disparaît dans les autres couleurs.
+                if (pet == RpgArt.DOG && coat / art.dogColors == 1 && coat % art.dogColors > 0)
+                    assertTrue("chien robe $coat", run.frames.all { f -> f.px.none { it == (0x945d25 or (0xFF shl 24)) } })
             }
         }
         // Les huit fantômes au choix (rpg_ghost_looks).
-        assertEquals(8, art.coatCount(RpgArt.GHOST))
+        assertEquals(8 * art.ghostTints, art.coatCount(RpgArt.GHOST))
         assertEquals(3, art.coatCount(RpgArt.WITCH))
+        // Le chien : 7 races (l'origine et les 6 du Pet Dogs Pack) × 12 couleurs.
+        assertEquals(7 * 12, art.coatCount(RpgArt.DOG))
     }
 
     @Test

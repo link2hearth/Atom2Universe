@@ -113,8 +113,11 @@
         <item>Grey</item><item>Ginger</item><item>White</item><item>Black</item><item>Cream</item><item>Chocolate</item>
         <item>Blue</item><item>Golden</item><item>Pink</item><item>Mint</item><item>Lilac</item>
     </string-array>
+    <string-array name="rpg_dog_breeds">
+        <item>Mutt</item><item>Golden Retriever</item><item>Akita</item><item>Great Dane</item><item>Schnauzer</item><item>Saint Bernard</item><item>Husky</item>
+    </string-array>
     <string-array name="rpg_dog_coats">
-        <item>Fawn</item><item>Blue grey</item><item>Cream</item><item>Sand</item><item>Black</item><item>Red</item>
+        <item>Natural</item><item>Blue grey</item><item>Cream</item><item>Sand</item><item>Black</item><item>Red</item>
         <item>Chocolate</item><item>White</item><item>Golden</item><item>Pink</item><item>Mint</item><item>Lilac</item>
     </string-array>
     <string-array name="rpg_fox_coats">

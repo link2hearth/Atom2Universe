@@ -277,22 +277,27 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     fun grab(x: Float, y: Float): Boolean {
         val st = engine.state
         held = -1
+        val heroesHit = x >= heroX - PAIR - 14 && x <= heroX + 16 && y >= ground - 46 && y <= ground + 10
+        // Du dessus vers le dessous, dans l'ordre du dessin : les héros passent à leur rang ([RpgState.heroAfter]).
         for (k in st.spotOrder.indices.reversed()) {
+            if (k < st.heroAfter && heroesHit) break
             val i = st.spotOrder[k]
             if (!present(i)) continue
             val rw = restW(i); val rh = restH(i)
             // Une marge autour du dessin, pour le doigt.
             if (x < spotX[i] - rw / 2f - REACH || x > spotX[i] + rw / 2f + REACH || y < spotY[i] - rh - REACH || y > spotY[i] + REACH) continue
             held = i; holdX = spotX[i] - x; holdY = spotY[i] - y
-            // Le dernier touché se dessine en dernier.
+            // Le dernier touché se dessine en dernier, par-dessus les héros aussi.
             for (j in k until st.spotOrder.size - 1) st.spotOrder[j] = st.spotOrder[j + 1]
             st.spotOrder[st.spotOrder.size - 1] = i
+            if (k < st.heroAfter) st.heroAfter--
             drag(x, y)
             return true
         }
-        // Personne de l'équipe sous le doigt : les deux héros se tirent ensemble, de gauche à droite, et la zone suit.
-        if (x >= heroX - PAIR - 14 && x <= heroX + 16 && y >= ground - 46 && y <= ground + 10) {
+        // Les deux héros se tirent ensemble, de gauche à droite, et la zone suit ; touchés, ils repassent devant tout le monde.
+        if (heroesHit) {
             held = HEROES; holdX = heroX - x
+            st.heroAfter = st.spotOrder.size
             return true
         }
         return false
@@ -1039,8 +1044,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         }
         // L'équipe et les héros prennent la même lumière ; leurs barres et leurs repères, dessinés sans dessin du pack, non.
         carry(s)
-        team(s, phase)
+        // Ceux que le joueur a posés par-dessus les héros se dessinent après eux.
+        val after = engine.state.heroAfter.coerceIn(0, engine.state.spotOrder.size)
+        team(s, phase, 0, after)
         hero(s, phase)
+        team(s, phase, after, engine.state.spotOrder.size)
         douse(s)
         // Effets : animations jouées une fois, nombres qui sautent, butin qui vole vers le sac.
         for (f in bursts) {
@@ -1075,12 +1083,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     }
 
     /** Toute l'équipe derrière le héros : les compagnons recrutés, puis les familiers trouvés. */
-    private fun team(s: PxScreen, phase: RpgEngine.Phase) {
+    private fun team(s: PxScreen, phase: RpgEngine.Phase, from: Int, end: Int) {
         val st = engine.state
         val walking = phase == RpgEngine.Phase.WALK
-        if (arranging) zone(s)
-        // Dans l'ordre choisi : le dernier déplacé se dessine en dernier, par-dessus.
-        for (i in st.spotOrder) {
+        if (arranging && from == 0) zone(s)
+        // Dans l'ordre choisi (les rangs [from] à [end] exclu de [RpgState.spotOrder]) : le dernier déplacé se dessine en dernier, par-dessus.
+        for (k in from until end) {
+            val i = st.spotOrder[k]
             if (!present(i)) continue
             var x = spotX[i]
             val y = spotY[i]
