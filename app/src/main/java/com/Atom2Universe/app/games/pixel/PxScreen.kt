@@ -130,6 +130,10 @@ class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
     /** Éteint les lumières. */
     fun clearLamps() { lamps = 0 }
 
+    /**
+     * Pose [s] en ([x], [y]). [flash] : 0, ses couleurs ; une couleur opaque, le dessin entier de cette couleur ; une
+     * teinte faite par [tint], le dessin garde ses détails (sa clarté) dans cette teinte.
+     */
     fun blit(s: PxSprite, x: Int, y: Int, flash: Int = 0, flipX: Boolean = false) {
         val x0 = max(0, x); val x1 = min(w, x + s.w); val y0 = max(0, y); val y1 = min(h, y + s.h)
         if (x0 >= x1 || y0 >= y1) return
@@ -197,12 +201,19 @@ class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
             }
             return
         }
+        val tinted = flash ushr 24 == TINT
+        val tr = flash shr 16 and 255; val tg = flash shr 8 and 255; val tb = flash and 255
         for (yy in y0 until y1) {
             val row = (yy - y) * s.w; val out = yy * w
             for (xx in x0 until x1) {
                 val k = row + if (flipX) s.w - 1 - (xx - x) else xx - x
                 val c = if (src != null) src[k] else pal!![codes!![k].toInt() and 255]
-                if (c != 0) buf[out + xx] = if (flash != 0) flash else c
+                if (c == 0) continue
+                buf[out + xx] = if (tinted) {
+                    // La clarté du pixel, posée dans la teinte : un quart de la teinte pour le plus sombre, toute la teinte pour le plus clair.
+                    val l = 64 + ((c shr 16 and 255) * 77 + (c shr 8 and 255) * 150 + (c and 255) * 29 shr 8) * 3 / 4
+                    (c and (0xFF shl 24)) or (tr * l / 255 shl 16) or (tg * l / 255 shl 8) or (tb * l / 255)
+                } else if (flash != 0) flash else c
             }
         }
     }
@@ -336,6 +347,10 @@ class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
 
     companion object {
         const val MAX_H = 800
+        /** La marque d'une teinte dans l'octet du haut de [blit] (flash) : une couleur opaque y met 255. */
+        private const val TINT = 1
+        /** Une teinte pour [blit] : le dessin garde ses détails, passés dans la couleur [rgb] (ses plus clairs). */
+        fun tint(rgb: Int): Int = (rgb and 0xFFFFFF) or (TINT shl 24)
         /** Le plus de lumières à la fois ([lamp]). */
         const val LAMPS = 16
         /** La pleine lumière, pour [light] et [lightAfter]. */
