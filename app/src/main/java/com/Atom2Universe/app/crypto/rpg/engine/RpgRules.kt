@@ -13,14 +13,16 @@ object RpgRules {
     /** Ce que le boss, dernière vague, a de vie et d'attaque en plus du premier monstre de l'étage. */
     private const val WAVE_RISE = 0.18
     /**
-     * Chance qu'un nouvel étage commence par un étage bonus de zombies, qui ne compte pas : son chef battu, le héros
-     * joue l'étage pour de bon, sans que le compteur monte. Même chance pour le tour fait sur l'étage après une défaite :
-     * bloqué devant un boss, le héros en trouve encore. Ses monstres lâchent [ZOMBIE_DROP] fois plus souvent une
+     * L'étage bonus ([BONUS_ANY_FIGHT]) ne compte pas : son chef battu, le héros joue l'étage pour de bon, sans que le
+     * compteur monte. Ses monstres lâchent [ZOMBIE_DROP] fois plus souvent une
      * pièce, son chef une de plus ; il a [ZOMBIE_BOSS_HP] fois la vie du boss de l'étage. Ses pièces ne sont jamais
      * Mythiques par le tirage habituel ([chiefRarity]) : à la place, une sur [ZOMBIE_MYTHIC] chefs en laisse une, là où
      * la Mythique est ouverte ([maxRarity]).
+     *
+     * Chance qu'un monstre ordinaire battu ouvre aussitôt un étage bonus (sa demande du 24/11/2026 : « après tous les
+     * combats, en super rare ») : 0,1 % pour chacun des trois étages bonus, soit 0,3 % en tout.
      */
-    const val ZOMBIE_CHANCE = 0.10
+    const val BONUS_ANY_FIGHT = 0.003
     const val ZOMBIE_DROP = 2.0
     const val ZOMBIE_BOSS_HP = 0.95
     const val ZOMBIE_MYTHIC = 0.01

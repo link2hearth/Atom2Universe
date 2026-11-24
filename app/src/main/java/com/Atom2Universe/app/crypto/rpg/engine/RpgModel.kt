@@ -397,8 +397,8 @@ class RpgState {
     var bossLost: Int get() = bossLosts[world]; set(v) { bossLosts[world] = v }
     /**
      * L'étage en cours commence par un étage bonus de zombies : un cimetière, neuf zombies puis leur chef, un meilleur
-     * butin. Il se tire au sort à chaque nouvel étage et à chaque tour fait sur l'étage après une défaite
-     * ([RpgRules.ZOMBIE_CHANCE]), ne compte pas (son chef battu, le même étage se joue pour de bon) et se dissipe à la
+     * butin. Il se tire au sort, très rarement, après un monstre ordinaire battu
+     * ([RpgRules.BONUS_ANY_FIGHT]), ne compte pas (son chef battu, le même étage se joue pour de bon) et se dissipe à la
      * première défaite.
      */
     val zombies = BooleanArray(RpgWorld.ALL.size)

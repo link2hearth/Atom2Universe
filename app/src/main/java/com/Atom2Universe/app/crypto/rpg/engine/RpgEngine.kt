@@ -596,11 +596,8 @@ class RpgEngine(val state: RpgState) {
         if (foe.boss) {
             bossDone()
             s.floor++; s.wave = 1
-            // Le nouvel étage commence parfois par un étage bonus de zombies.
-            val before = s.zombie
-            rollBonus()
-            // Un cimetière change l'élément des monstres : la note de l'équipe est à refaire.
-            if (s.zombie != before) refresh()
+            // Plus de tirage d'étage bonus après un boss (sa demande du 24/11/2026) : ils viennent après n'importe
+            // quel combat, très rarement ([RpgRules.BONUS_ANY_FIGHT]).
             val record = s.floor > s.maxFloor
             if (record) {
                 s.maxFloor = s.floor
@@ -609,27 +606,33 @@ class RpgEngine(val state: RpgState) {
             events.add(RpgEvents.FLOOR_UP, s.floor.toDouble(), if (record) 1 else 0)
             return
         }
+        // Très rarement, un monstre ordinaire battu ouvre un étage bonus : il commence à sa première vague.
+        if (!s.zombie && s.random() < RpgRules.BONUS_ANY_FIGHT) {
+            s.zombie = true
+            bonusKind()
+            s.wave = 1
+            refresh()
+            return
+        }
         if (!s.pushing && ++s.farmWaves >= RpgRules.FARM_BEFORE_RETRY) { s.pushing = true; s.farmWaves = 0 }
         s.wave++
         if (s.wave >= RpgRules.WAVES && !s.pushing) s.wave = 1
     }
 
     /**
-     * L'étage bonus, tiré au sort ([RpgRules.ZOMBIE_CHANCE]) : un seul tirage pour tous, puis le cimetière des
-     * zombies, la forêt des critters ou le camp de la horde, à parts égales ([RpgRules.CRITTER_SHARE], [RpgRules.HORDE_SHARE]).
+     * Lequel des trois étages bonus, à parts égales : cimetière, forêt des critters ou camp de la horde
+     * ([RpgRules.CRITTER_SHARE], [RpgRules.HORDE_SHARE]).
      */
-    private fun rollBonus() {
+    private fun bonusKind() {
         val s = state
-        s.zombie = s.random() < RpgRules.ZOMBIE_CHANCE
-        val kind = if (s.zombie) s.random() else 1.0
+        val kind = s.random()
         s.critter = kind < RpgRules.CRITTER_SHARE
         s.horde = !s.critter && kind < RpgRules.CRITTER_SHARE + RpgRules.HORDE_SHARE
     }
 
     /**
      * Aucune punition : battu par un boss, le héros reste à l'étage ; par un monstre ordinaire, il redescend d'un étage.
-     * Le tour qu'il fait alors sur l'étage avant de retenter le boss est parfois un étage bonus de zombies : bloqué
-     * devant un boss, il en trouve encore, et c'est là qu'il farme les Mythiques.
+     * Un étage bonus en cours est perdu, et la défaite n'en tire pas d'autre (sa demande du 24/11/2026).
      */
     private fun revive() {
         val s = state
@@ -643,9 +646,9 @@ class RpgEngine(val state: RpgState) {
         if (!foe.boss && s.floor > 1) s.floor--
         val graveyard = s.zombie
         s.pushing = false; s.farmWaves = 0; s.wave = 1
-        // Ses zombies prennent la place des vagues ordinaires du tour, leur chef celle du boss.
-        rollBonus()
-        if (graveyard || s.zombie) refresh()
+        s.zombie = false; s.critter = false; s.horde = false
+        // Quitter un étage bonus change l'élément des monstres : la note de l'équipe est à refaire.
+        if (graveyard) refresh()
         heroHp = stats.hp
         enter(Phase.WALK)
     }
