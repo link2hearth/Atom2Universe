@@ -1210,7 +1210,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // Son dessin commence à la place de combat, sans le vide que laisse parfois sa marge.
         var left = fightX().toFloat() - fl.pad
         var visible = true
-        var flash = 0
         when (phase) {
             RpgEngine.Phase.WALK -> {
                 val k = (engine.phaseTime / engine.walkTime()).coerceIn(0f, 1f)
@@ -1219,15 +1218,14 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             RpgEngine.Phase.FIGHT, RpgEngine.Phase.DOWN -> {
                 // Un zombie a son propre coup, dessiné : pas de bond en plus.
                 if (engine.sinceFoeStrike < .12f && acts == null) left -= 4f
-                // Seuls les coups d'épée du héros de devant le teintent de sang et le font reculer.
-                if (engine.sinceStrike[engine.state.lead] < .07f) { flash = BLOOD; left += 2f }
+                // Seuls les coups d'épée du héros de devant le font reculer (il garde ses couleurs : l'effet du coup suffit).
+                if (engine.sinceStrike[engine.state.lead] < .07f) left += 2f
             }
-            // Vaincu : il se teinte de sang un instant, puis le nuage de l'effet prend sa place. Un zombie joue sa mort ;
+            // Vaincu : il reste un instant, puis le nuage de l'effet prend sa place. Un zombie joue sa mort ;
             // ce qu'il en reste à terre clignote avant de disparaître.
             RpgEngine.Phase.WIN -> if (engine.mimic) {} else if (acts != null) {
-                if (engine.phaseTime < .08f) flash = BLOOD
-                else if (engine.winTime() > .6f && engine.phaseTime > engine.winTime() - .2f && (time * 30f).toInt() and 1 == 0) visible = false
-            } else if (engine.phaseTime < RpgEngine.WIN_TIME * .3f) flash = BLOOD else visible = false
+                if (engine.winTime() > .6f && engine.phaseTime > engine.winTime() - .2f && (time * 30f).toInt() and 1 == 0) visible = false
+            } else if (engine.phaseTime >= RpgEngine.WIN_TIME * .3f) visible = false
         }
         // Un monstre qui vole ondule.
         val flying = fl.lift >= FLY
@@ -1247,7 +1245,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             val cx = (x + fl.restW / 2) * k
             val kind = engine.aura
             carry(on, k)
-            pose.put(on, sp, cx, foot * k, flash)
+            pose.put(on, sp, cx, foot * k)
             douse(on)
             if (kind != 0) art.auraSparkle(kind, anim.restW, anim.restH).let {
                 it.put(on, it.at(time, RpgArt.AURA_FPS[RpgArt.AURA_SPARKLE]), cx, foot * k - anim.restH / 2 + it.h / 2)
@@ -1444,7 +1442,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val hit = engine.foeTarget == who
         var x = standX(who)
         var flash = 0
-        if (phase == RpgEngine.Phase.FIGHT && hit && engine.sinceFoeStrike < .1f) { flash = BLOOD; x -= 2 }
+        if (phase == RpgEngine.Phase.FIGHT && hit && engine.sinceFoeStrike < .1f) x -= 2
         if (levelGlow > .7f && (levelGlow * 20).toInt() and 1 == 0) flash = PxPal.YELLOW
         val before = lastStrike[who]
         lastStrike[who] = strike
@@ -1827,7 +1825,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
          * La teinte d'un personnage touché (héros comme monstre) : un rouge sang sombre, pourpre, qui ne brille pas ; il
          * garde ses détails (ses plus clairs prennent cette couleur, ses ombres un quart).
          */
-        private val BLOOD = PxScreen.tint(0x8A1830)
         /** Un zombie : la durée de son coup (au plus), la cadence de sa course, et tous les combien de secondes son repos peut changer. */
         private const val ATTACK_TIME = .85f
         /**

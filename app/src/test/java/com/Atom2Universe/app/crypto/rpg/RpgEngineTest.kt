@@ -400,6 +400,7 @@ class RpgEngineTest {
 
         val prairieFloor = s.floor
         assertTrue(engine.travel(1))
+        val prairieWave = s.waves[0]
         assertEquals(1, s.floor)
         assertEquals("la Forêt 1 est la Prairie 101", 1 + RpgWorld.GATE, s.depth())
         arm(engine, RpgWorld.GATE + 10)
@@ -410,6 +411,7 @@ class RpgEngineTest {
 
         assertTrue(engine.travel(0))
         assertEquals("la Prairie a gardé son étage", prairieFloor, s.floor)
+        assertEquals("et sa vague", prairieWave, s.wave)
     }
 
     @Test

@@ -860,7 +860,35 @@ class RpgEngine(val state: RpgState) {
         gear[item.slot.ordinal] = item
         if (old != null) s.bag[index] = old else s.bag.removeAt(index)
         refresh()
+        sweep()
         return true
+    }
+
+    /** Choisit le démontage automatique ([RpgState.autoDismantle]) et l'applique tout de suite au sac. */
+    fun setAutoDismantle(level: Int) {
+        state.autoDismantle = level
+        sweep()
+    }
+
+    /**
+     * Applique le démontage automatique au sac : la pièce qu'on vient d'ôter, celle gardée parce qu'elle était
+     * meilleure et qui ne l'est plus, celle d'avant le réglage. Jamais une favorite ni une pièce meilleure que la portée.
+     */
+    private fun sweep(): Int {
+        val level = state.autoDismantle
+        if (level < 0) return 0
+        var count = 0
+        val each = state.bag.iterator()
+        while (each.hasNext()) {
+            val item = each.next()
+            if (item.favorite || item.rarity.ordinal > level || isBetter(item)) continue
+            each.remove()
+            scores.remove(item)
+            state.ore += RpgRules.dismantleOre(item)
+            state.dust += RpgRules.dismantleDust(item)
+            count++
+        }
+        return count
     }
 
     /** Équipe d'un coup le héros [who] de tout ce que le sac a de meilleur pour lui ; rend le nombre de pièces changées. */
@@ -903,14 +931,16 @@ class RpgEngine(val state: RpgState) {
         return count
     }
 
-    /** Part se battre dans un autre monde déjà ouvert ; il y reprend à l'étage où il l'avait laissé. */
+    /**
+     * Part se battre dans un autre monde déjà ouvert ; il y reprend là où il l'avait laissé : même étage, même vague,
+     * et s'il tournait sur les vagues ordinaires avant de retenter le boss, il y tourne encore. Chaque monde garde les siens.
+     */
     fun travel(world: Int): Boolean {
         val s = state
         if (world == s.world || world !in RpgWorld.ALL.indices || !s.unlocked(world)) return false
         // Le monstre vient de tomber (son butin est déjà donné) : sa vague, ou l'étage pour un boss, est acquise avant de partir.
         if (phase == Phase.WIN && !mimic) advance()
         s.world = world
-        s.wave = 1; s.pushing = true; s.farmWaves = 0
         heroHp = stats.hp
         events.clear()
         aura = 0

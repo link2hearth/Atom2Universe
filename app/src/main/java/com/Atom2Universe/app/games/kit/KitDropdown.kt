@@ -22,9 +22,12 @@ object KitDropdown {
      * [selected] dit le choix en cours (pour le mettre en valeur dans la liste) ; [onPick] reçoit
      * un autre choix. Pour remettre le bouton sur le choix en cours : `setSelection(i, false)`.
      * [icon] : une petite image devant chaque choix (la robe d'un chat), ou rien.
+     * [size] : la taille du texte du bouton (en sp ; la liste déroulée prend un point de plus).
+     * [arrow] : le bouton porte une flèche vers le bas au bout de son texte, et son texte passe en gras.
      */
     fun create(activity: Activity, palette: KitPalette, labels: List<String>, selected: () -> Int,
-               icon: ((Int) -> android.graphics.drawable.Drawable?)? = null, onPick: (Int) -> Unit): Spinner {
+               icon: ((Int) -> android.graphics.drawable.Drawable?)? = null, size: Float = 14f, arrow: Boolean = false,
+               onPick: (Int) -> Unit): Spinner {
         val dp = activity.resources.displayMetrics.density
         val spinner = ImmersiveSpinner(activity)
         fun shape(color: Int) = GradientDrawable().apply {
@@ -35,6 +38,7 @@ object KitDropdown {
         spinner.background = shape(palette.raised)
         spinner.setPopupBackgroundDrawable(shape(palette.surface))
         spinner.setPadding(0, 0, 0, 0)
+        val pointer = if (!arrow) null else Arrow(palette.secondary).apply { val a = (size * .8f * dp).toInt(); setBounds(0, 0, a, a) }
         spinner.adapter = object : ArrayAdapter<String>(activity, 0, labels) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
                 label(position, convertView, dropDown = false)
@@ -43,16 +47,18 @@ object KitDropdown {
             private fun label(position: Int, convertView: View?, dropDown: Boolean): View =
                 ((convertView as? TextView) ?: TextView(context)).apply {
                     text = getItem(position)
-                    textSize = if (dropDown) 15f else 14f
+                    textSize = if (dropDown) size + 1f else size
+                    typeface = if (arrow && !dropDown) android.graphics.Typeface.DEFAULT_BOLD else android.graphics.Typeface.DEFAULT
                     maxLines = 1
                     gravity = Gravity.CENTER_VERTICAL
                     setTextColor(if (dropDown && position == selected()) palette.ink else palette.text)
                     val h = ((if (dropDown) 20 else 14) * dp).toInt()
                     // Avec une image, la ligne est déjà haute : moins de marge.
-                    val v = (when { dropDown && icon != null -> 6; dropDown -> 12; icon != null -> 3; else -> 6 } * dp).toInt()
-                    setPadding(h, v, h, v)
-                    if (icon != null) {
-                        setCompoundDrawablesRelative(icon(position), null, null, null)
+                    val v = (when { dropDown && icon != null -> 6; dropDown -> 12; icon != null -> 3; arrow -> 9; else -> 6 } * dp).toInt()
+                    setPadding(h, v, if (pointer != null && !dropDown) (10 * dp).toInt() else h, v)
+                    val end = if (dropDown) null else pointer
+                    if (icon != null || end != null) {
+                        setCompoundDrawablesRelative(icon?.invoke(position), null, end, null)
                         compoundDrawablePadding = (8 * dp).toInt()
                     }
                 }
@@ -65,5 +71,24 @@ object KitDropdown {
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
         return spinner
+    }
+
+    /** La petite flèche vers le bas d'un bouton qui déroule une liste. */
+    private class Arrow(color: Int) : android.graphics.drawable.Drawable() {
+        private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+        private val path = android.graphics.Path()
+        override fun draw(canvas: android.graphics.Canvas) {
+            val b = bounds; val w = b.width().toFloat(); val h = b.height().toFloat()
+            path.reset()
+            path.moveTo(b.left + w * .1f, b.top + h * .3f)
+            path.lineTo(b.left + w * .9f, b.top + h * .3f)
+            path.lineTo(b.left + w * .5f, b.top + h * .78f)
+            path.close()
+            canvas.drawPath(path, paint)
+        }
+        override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+        override fun setColorFilter(filter: android.graphics.ColorFilter?) { paint.colorFilter = filter }
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
     }
 }

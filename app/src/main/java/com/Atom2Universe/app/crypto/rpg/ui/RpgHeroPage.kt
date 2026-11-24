@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
@@ -12,7 +13,6 @@ import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.PopupWindow
@@ -38,6 +38,7 @@ internal class RpgTile(context: Context, private val ui: RpgUi) : View(context) 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pixel = Paint().apply { isFilterBitmap = false }
     private val box = RectF()
+    private val ringBox = RectF()
     private val src = Rect()
     private val dst = Rect()
     private val tick = Path()
@@ -51,7 +52,7 @@ internal class RpgTile(context: Context, private val ui: RpgUi) : View(context) 
     private var favorite = false
 
     /**
-     * [chosen] : la case ouverte (cadre d'accent) ; [picked] : cochée pendant une sélection de plusieurs pièces ;
+     * [chosen] : la case ouverte (liseré blanc) ; [picked] : cochée pendant une sélection de plusieurs pièces (liseré et coche) ;
      * [forge] : le niveau de forge de l'emplacement, pour une case de l'équipement ; [favorite] : l'étoile du coin.
      */
     fun bind(item: RpgItem?, better: Boolean, chosen: Boolean, picked: Boolean = false, forge: Int = 0, favorite: Boolean = false) {
@@ -62,18 +63,27 @@ internal class RpgTile(context: Context, private val ui: RpgUi) : View(context) 
     }
 
     override fun onDraw(canvas: Canvas) {
-        val inset = 2.5f * dp
+        // La case est un peu en retrait de sa place (la grille reste alignée) : le liseré blanc de la sélection se
+        // dessine dans ce retrait, autour du cadre de rareté, qui garde sa couleur.
+        val inset = 3.5f * dp
         box.set(inset, inset, width - inset, height - inset)
         val radius = AppearanceStyle.corner(context, 10f)
         val lit = chosen || picked
         paint.style = Paint.Style.FILL
-        paint.color = if (lit) palette.cellHighlight else palette.raised
+        paint.color = palette.raised
         canvas.drawRoundRect(box, radius, radius, paint)
         val it = item
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = (if (lit) 3f else 2f) * dp
-        paint.color = if (lit) palette.accent else if (it == null) palette.outline else RpgArt.rarityColor(it.rarity.ordinal)
+        paint.strokeWidth = 2f * dp
+        paint.color = if (it == null) palette.outline else RpgArt.rarityColor(it.rarity.ordinal)
         canvas.drawRoundRect(box, radius, radius, paint)
+        if (lit) {
+            val ring = 2.25f * dp
+            ringBox.set(box.left - ring, box.top - ring, box.right + ring, box.bottom + ring)
+            paint.strokeWidth = 1.5f * dp
+            paint.color = Color.WHITE
+            canvas.drawRoundRect(ringBox, radius + ring, radius + ring, paint)
+        }
         if (it == null) return
         bitmap?.let { b ->
             // L'icône remplit sa case : les grandes icônes du pack d'objets s'agrandissent par demi-crans.
@@ -143,8 +153,8 @@ internal class RpgTile(context: Context, private val ui: RpgUi) : View(context) 
  * cases sont recyclées, il peut contenir des centaines de pièces).
  *
  * Toucher un emplacement ne garde dans le sac que les pièces qui y vont et ouvre la pièce portée (forge,
- * refonte). Toucher une pièce du sac l'ouvre sous sa rangée : la pièce du sac et celle du héros côte à côte,
- * puis ce que l'échange changerait. « Démonter… » (ou un appui long) passe en sélection : on coche des pièces
+ * refonte). Toucher une pièce du sac ouvre sa fiche au-dessus des emplacements : celle du héros et la pièce du sac côte à côte.
+ * « Démonter… » (ou un appui long) passe en sélection : on coche des pièces
  * et la barre du bas les démonte d'un coup.
  */
 internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine, inner: Int, private val onChanged: () -> Unit) : RpgPage {
@@ -216,6 +226,10 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private val list = RecyclerView(activity)
     private val pickedCount = ui.label(14f, palette.text, bold = true)
     private val selectionBar = ui.row()
+    /** Les actions du sac, sous la liste ; la barre de la sélection les remplace pendant une sélection. */
+    private val bagBar = ui.column()
+    /** La place de la fiche ouverte, dans l'en-tête entre le héros et ses emplacements. */
+    private val cardBox = ui.column()
     override val view: LinearLayout = ui.column()
 
     /** L'emplacement touché : le sac ne montre que ses pièces. */
@@ -225,11 +239,11 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     /** Sélection de plusieurs pièces en cours, et les pièces cochées. */
     private var picking = false
     private val picked = LinkedHashSet<RpgItem>()
-    /** Les pièces du sac affichées, dans l'ordre ; [entries] y glisse la fiche de la pièce ouverte, sous sa rangée. */
+    /** Les pièces du sac affichées, dans l'ordre. */
     private var shownItems: List<RpgItem> = emptyList()
-    private var entries: List<Any> = emptyList()
-    private var cardAt = -1
     private var card: View? = null
+    /** La pièce dont la fiche est ouverte : quand elle change, la page monte la fiche en haut ou revient tout en haut. */
+    private var cardItem: RpgItem? = null
     private var shownLook: RpgArt.HeroLook? = null
     private var shownWho = -1
     private var pendingPulse = 0f
@@ -241,28 +255,20 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     private class Holder(view: View) : RecyclerView.ViewHolder(view)
 
-    /** La liste : l'en-tête (héros, emplacements, outils du sac), puis les cases, et la fiche ouverte sur toute la largeur. */
+    /** La liste : l'en-tête (héros, fiche ouverte, emplacements, outils du sac), puis les cases. */
     private val adapter = object : RecyclerView.Adapter<Holder>() {
         // Des identifiants stables : un butin qui tombe refait le sac sans arracher l'en-tête (ses listes déroulantes
         // ouvertes restent ouvertes, un toucher en cours n'est pas perdu).
         init { setHasStableIds(true) }
-        override fun getItemId(position: Int): Long =
-            if (position == 0) HEADER_ID else (entries[position - 1] as? RpgItem)?.id ?: CARD_ID
-        override fun getItemCount() = 1 + entries.size
-        override fun getItemViewType(position: Int) = if (position == 0) HEADER else if (entries[position - 1] === CARD_ROW) CARD else TILE
+        override fun getItemId(position: Int): Long = if (position == 0) HEADER_ID else shownItems[position - 1].id
+        override fun getItemCount() = 1 + shownItems.size
+        override fun getItemViewType(position: Int) = if (position == 0) HEADER else TILE
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder = when (viewType) {
             HEADER -> Holder(header.also { (it.parent as? ViewGroup)?.removeView(it) })
-            TILE -> Holder(RpgTile(activity, ui).apply { layoutParams = RecyclerView.LayoutParams(fill, tileSize) })
-            else -> Holder(FrameLayout(activity).apply { layoutParams = RecyclerView.LayoutParams(fill, wrap) })
+            else -> Holder(RpgTile(activity, ui).apply { layoutParams = RecyclerView.LayoutParams(fill, tileSize) })
         }
         override fun onBindViewHolder(holder: Holder, position: Int) {
-            when (holder.itemViewType) {
-                TILE -> bindTile(holder.itemView as RpgTile, entries[position - 1] as RpgItem)
-                CARD -> (holder.itemView as FrameLayout).let { frame ->
-                    frame.removeAllViews()
-                    selected?.let { frame.addView(card(it, inBag = true), FrameLayout.LayoutParams(fill, wrap).apply { topMargin = px(4f); bottomMargin = px(6f) }) }
-                }
-            }
+            if (holder.itemViewType == TILE) bindTile(holder.itemView as RpgTile, shownItems[position - 1])
         }
     }
 
@@ -281,27 +287,25 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         top.addView(side, LinearLayout.LayoutParams(0, wrap, 1f))
         header.addView(top)
         header.addView(resources, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(4f) })
+        // La fiche ouverte (pièce du sac ou pièce portée) se pose ici, entre le héros et ses emplacements.
+        header.addView(cardBox, LinearLayout.LayoutParams(fill, wrap))
         header.addView(slotsBox, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(8f) })
 
-        // Le sac : son contenu et le tri, puis ses actions (démonter en masse, équiper le mieux) et le démontage automatique.
-        val sort = KitDropdown.create(activity, palette, res.getStringArray(R.array.rpg_sorts).toList(), { prefs.getInt(KEY_SORT, 0) }) {
+        // Le sac : son contenu et le tri. Ses actions (démonter en masse, équiper le mieux, démontage automatique)
+        // sont en bas de la page, sous la liste.
+        val sort = KitDropdown.create(activity, palette, res.getStringArray(R.array.rpg_sorts).toList(), { prefs.getInt(KEY_SORT, 0) },
+            size = DROP_TEXT * ui.big, arrow = true) {
             prefs.edit().putInt(KEY_SORT, it).apply(); refresh()
         }.apply { contentDescription = activity.getString(R.string.rpg_sort_desc) }
-        val auto = KitDropdown.create(activity, palette, res.getStringArray(R.array.rpg_auto_dismantle).toList(), { engine.state.autoDismantle + 1 }) {
-            engine.state.autoDismantle = it - 1
+        val auto = KitDropdown.create(activity, palette, res.getStringArray(R.array.rpg_auto_dismantle).toList(), { engine.state.autoDismantle + 1 },
+            size = DROP_TEXT * ui.big, arrow = true) {
+            engine.setAutoDismantle(it - 1); changed()
         }.apply { contentDescription = activity.getString(R.string.rpg_auto_desc) }
         val tools = ui.row().apply { setPadding(0, px(10f), 0, px(6f)) }
         tools.addView(RpgPixelView(activity, art.ui("bag")), LinearLayout.LayoutParams(px(22f), px(22f)))
         tools.addView(bagCount.apply { setPadding(px(6f), 0, px(8f), 0) }, LinearLayout.LayoutParams(0, wrap, 1f))
         tools.addView(sort)
         header.addView(tools)
-        val actions = ui.row().apply { setPadding(0, 0, 0, px(6f)) }
-        actions.addView(ui.button(activity.getString(R.string.rpg_dismantle_many)) { picking = true; selected = null; refresh() })
-        ui.add(actions, best)
-        actions.addView(View(activity), LinearLayout.LayoutParams(0, 0, 1f))
-        header.addView(actions)
-        if (ui.wide) actions.addView(auto)
-        else header.addView(ui.row(Gravity.END).apply { setPadding(0, 0, 0, px(6f)); addView(auto) })
         header.layoutParams = RecyclerView.LayoutParams(fill, wrap)
 
         list.layoutManager = GridLayoutManager(activity, columns).apply {
@@ -313,7 +317,19 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         list.itemAnimator = null
         list.isVerticalScrollBarEnabled = false
         list.recycledViewPool.setMaxRecycledViews(TILE, columns * 6)
+        // Une marge du bas (vide) laisse monter la fiche ouverte tout en haut même quand le sac est presque vide.
+        list.clipToPadding = false
         view.addView(list, LinearLayout.LayoutParams(fill, 0, 1f))
+
+        // Les actions du sac, en bas de la page sous la liste : sur une rangée si la place le permet, sinon sur deux.
+        val actions = ui.row()
+        actions.addView(ui.button(activity.getString(R.string.rpg_dismantle_many)) { picking = true; selected = null; refresh() })
+        ui.add(actions, best)
+        actions.addView(View(activity), LinearLayout.LayoutParams(0, 0, 1f))
+        bagBar.addView(actions)
+        if (ui.wide) actions.addView(auto)
+        else bagBar.addView(ui.row(Gravity.END).apply { setPadding(0, px(6f), 0, 0); addView(auto) })
+        view.addView(bagBar, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(8f) })
 
         // La barre de la sélection, sous le sac : elle n'apparaît que pendant une sélection.
         selectionBar.background = ui.surface(palette.raised, 16f, palette.accent, 2f)
@@ -323,7 +339,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         // une pièce meilleure que celle portée. Le bouton revient ensuite sur son nom, prêt pour une autre rareté.
         val tickLabels = listOf(activity.getString(R.string.rpg_tick), activity.getString(R.string.rpg_select_all)) + rarities
         lateinit var tick: android.widget.Spinner
-        tick = KitDropdown.create(activity, palette, tickLabels, { 0 }) { choice ->
+        tick = KitDropdown.create(activity, palette, tickLabels, { 0 }, size = DROP_TEXT * ui.big, arrow = true) { choice ->
             for (item in shownItems) if ((choice == 1 || item.rarity.ordinal == choice - 2) && !item.favorite && !engine.isBetter(item)) picked.add(item)
             tick.setSelection(0, false)
             refresh()
@@ -446,10 +462,12 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
         ui.fillResources(resources, s); resKey = ui.resourceKey(s)
 
-        card = null; pendingPulse = 0f; pendingShake = false
+        card = null
         buildSlots()
         buildBag()
+        buildCard()
         selectionBar.visibility = if (picking) View.VISIBLE else View.GONE
+        bagBar.visibility = if (picking) View.GONE else View.VISIBLE
         pickedCount.text = res.getQuantityString(R.plurals.rpg_pieces, picked.size, picked.size)
         // Le sac est sous ses yeux : tout ce qu'il contient est vu, la flèche de la bande s'éteint.
         if (s.bagSeen < s.nextId - 1) { s.bagSeen = s.nextId - 1; onChanged() }
@@ -478,10 +496,59 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             cell.addView(ui.label(11f, if (on) palette.ink else palette.tertiary, on).apply { text = slots[slot.ordinal]; gravity = Gravity.CENTER; maxLines = 1 })
             line.addView(cell, LinearLayout.LayoutParams(tileSize, wrap))
         }
-        // La pièce portée à l'emplacement touché, tant qu'aucune pièce du sac n'est ouverte.
+    }
+
+    /**
+     * La fiche ouverte : la pièce du sac touchée, sinon la pièce portée à l'emplacement touché. Elle se pose entre le
+     * héros et ses emplacements ; à l'ouverture la page monte pour la mettre tout en haut (le héros et ses stats restent
+     * au-dessus, en remontant) ; à la fermeture la page revient tout en haut.
+     */
+    private fun buildCard() {
+        val s = engine.state
         val worn = focus?.let { s.equippedIn(it, s.lead) }
-        if (worn != null && selected == null && !picking)
-            slotsBox.addView(card(worn, inBag = false), LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
+        val item = selected ?: worn?.takeIf { !picking }
+        cardBox.removeAllViews()
+        if (item != null) cardBox.addView(card(item, inBag = item === selected), LinearLayout.LayoutParams(fill, wrap))
+        cardBox.visibility = if (item != null) View.VISIBLE else View.GONE
+        pendingPulse = 0f; pendingShake = false
+        if (item === cardItem) return
+        // Seule la première ouverture fait défiler : passer d'une pièce à l'autre laisse la page où elle est.
+        val opening = cardItem == null
+        cardItem = item
+        if (item == null) {
+            list.setPadding(0, 0, 0, 0)
+            (list.layoutManager as GridLayoutManager).scrollToPositionWithOffset(0, 0)
+        } else list.post { liftCard(scroll = opening) }
+    }
+
+    /**
+     * Laisse sous le sac assez de vide pour que la fiche ouverte puisse monter tout en haut de la page ; à la première
+     * ouverture ([scroll]), la page monte pour que le bord de la fiche soit à ras du haut de la fenêtre.
+     */
+    private fun liftCard(scroll: Boolean) {
+        val w = list.width - list.paddingLeft - list.paddingRight
+        if (w <= 0 || cardItem == null) return
+        // L'en-tête a pu sortir de l'écran (une pièce touchée loin dans le sac) : on le mesure ici pour connaître la
+        // place de la fiche, la liste le remettra en page elle-même.
+        header.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        header.layout(header.left, header.top, header.left + w, header.top + header.measuredHeight)
+        val offset = cardBox.top
+        // Le vide sous le sac : de quoi monter la fiche tout en haut quel que soit le nombre de pièces (sous la fiche il
+        // y a au moins la fiche elle-même : le vide ne dépasse jamais ce qui manque à la page).
+        list.setPadding(0, 0, 0, maxOf(0, list.height - cardBox.measuredHeight))
+        if (!scroll) return
+        (list.layoutManager as GridLayoutManager).scrollToPositionWithOffset(0, -offset)
+        // Une fois la page refaite, on vérifie où est vraiment le bord de la fiche et on corrige l'écart.
+        list.post { settleCard(3) }
+    }
+
+    /** Fait coïncider le bord haut de la fiche avec le haut de la page, en quelques essais si la page bouge encore. */
+    private fun settleCard(tries: Int) {
+        if (cardItem == null || header.parent !== list) return
+        val gap = header.top + cardBox.top - list.paddingTop
+        if (gap == 0) return
+        list.scrollBy(0, gap)
+        if (tries > 1) list.post { settleCard(tries - 1) }
     }
 
     @SuppressLint("NotifyDataSetChanged")
@@ -492,25 +559,15 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         shownItems = when {
             // Un emplacement touché : ses pièces, la plus utile d'abord.
             slot != null -> s.bag.filter { it.slot == slot }.sortedByDescending { engine.powerWith(it) }
-            prefs.getInt(KEY_SORT, 0) == 1 -> s.bag.sortedWith(compareBy<RpgItem> { it.slot.ordinal }.thenByDescending { it.base() / it.slot.base })
-            prefs.getInt(KEY_SORT, 0) == 2 -> s.bag.sortedWith(compareByDescending<RpgItem> { it.level }.thenByDescending { it.rarity.ordinal })
+            // Les dernières tombées d'abord.
+            prefs.getInt(KEY_SORT, 0) == 1 -> s.bag.sortedByDescending { it.id }
+            // Le score : la puissance de l'équipe si le héros montré la portait, la note qui choisit « Équiper le mieux ».
+            prefs.getInt(KEY_SORT, 0) == 2 -> s.bag.map { it to engine.powerWith(it) }.sortedByDescending { it.second }.map { it.first }
             else -> s.bag.sortedWith(compareByDescending<RpgItem> { it.rarity.ordinal }.thenByDescending { it.level })
         }
         // Le sac entier : ses pièces sur ses places ; un emplacement touché : le nombre de ses pièces.
         bagCount.text = if (slot == null) activity.getString(R.string.rpg_bag_count, s.bag.size, s.bagRoom)
             else activity.getString(R.string.rpg_join2, slots[slot.ordinal], res.getQuantityString(R.plurals.rpg_pieces, shownItems.size, shownItems.size))
-        // La pièce ouverte se déplie sous sa rangée : sa fiche se glisse juste après la dernière case de la rangée.
-        val out = ArrayList<Any>(shownItems.size + 1)
-        out.addAll(shownItems)
-        val open = selected
-        val at = if (open == null) -1 else shownItems.indexOfFirst { it === open }
-        cardAt = -1
-        if (at >= 0) {
-            val index = minOf((at / columns + 1) * columns, shownItems.size)
-            out.add(index, CARD_ROW)
-            cardAt = index + 1
-        }
-        entries = out
         adapter.notifyDataSetChanged()
     }
 
@@ -519,18 +576,12 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         tile.contentDescription = itemName(item)
         tile.setOnClickListener {
             if (picking) toggle(item) else selected = if (selected === item) null else item
-            refresh(); reveal()
+            refresh()
         }
         tile.setOnLongClickListener { selected = null; picking = true; toggle(item); refresh(); true }
     }
 
     private fun toggle(item: RpgItem) { if (!item.favorite && !picked.remove(item)) picked.add(item) }
-
-    /** Fait défiler juste assez pour que la fiche de la pièce ouverte se voie. */
-    private fun reveal() {
-        val position = cardAt
-        if (position >= 0) list.post { if (position < adapter.itemCount) list.smoothScrollToPosition(position) }
-    }
 
     /** L'image d'une pièce, son nom à la couleur de sa rareté (avec la forge de l'emplacement si [forged]), puis [subtitle]. */
     private fun title(item: RpgItem, subtitle: String, size: Float, forged: Boolean = false, star: Boolean = false): LinearLayout {
@@ -541,7 +592,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         words.addView(ui.label(if (size >= 40f) 16f else 14f, rarityInk(item), bold = true).apply {
             text = if (forge > 0) activity.getString(R.string.rpg_item_title, itemName(item), forge) else itemName(item)
         })
-        words.addView(ui.label(12f, palette.secondary).apply { text = subtitle })
+        if (subtitle.isNotEmpty()) words.addView(ui.label(12f, palette.secondary).apply { text = subtitle })
         row.addView(words, LinearLayout.LayoutParams(0, wrap, 1f))
         row.addView(RpgPixelView(activity, art.zoneIcon(item.world)).apply { contentDescription = worldNames.getOrNull(item.world) },
             LinearLayout.LayoutParams(px(26f), px(26f)).apply { leftMargin = px(6f); rightMargin = px(2f) })
@@ -699,41 +750,13 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         background = ui.surface(palette.surface, 12f, RpgArt.rarityColor(item.rarity.ordinal))
         setPadding(px(10f), px(8f), px(10f), px(8f))
         addView(ui.label(12f, palette.tertiary, bold = true).apply { setText(heading); setPadding(0, 0, 0, px(4f)) })
-        addView(title(item, activity.getString(R.string.rpg_join2, rarities[item.rarity.ordinal], activity.getString(R.string.rpg_item_level, item.floor)), 34f, star = star))
+        addView(title(item, activity.getString(R.string.rpg_item_level, item.floor), 34f, star = star))
         addView(describe(item, against, reroll = false), LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(4f) })
     }
 
-    /** Ce que l'échange changerait aux chiffres du héros : avant → après, en vert ce qui monte, en rouge ce qui baisse. */
-    private fun changes(item: RpgItem): View? {
-        val before = figures(engine.stats, engine.duo[engine.state.lead])
-        val after = figures(engine.statsWith(item), engine.heroWith(item))
-        val cells = ArrayList<View>()
-        for (i in before.indices) {
-            val a = figureText(i, before[i]); val b = figureText(i, after[i])
-            if (a == b) continue
-            val up = after[i] > before[i]
-            val cell = ui.row().apply { setPadding(0, px(2f), px(8f), 0) }
-            cell.addView(ui.label(13f, if (i == 0) palette.text else palette.secondary, i == 0).apply { text = figureName(i); setPadding(0, 0, px(8f), 0) })
-            cell.addView(ui.label(13f, if (up) palette.success else palette.error, bold = true).apply {
-                text = activity.getString(if (up) R.string.rpg_change_up else R.string.rpg_change_down, a, b)
-            })
-            cells.add(cell)
-        }
-        if (cells.isEmpty()) return null
-        val box = ui.column().apply { setPadding(0, px(8f), 0, 0) }
-        box.addView(ui.label(12f, palette.tertiary, bold = true).apply { setText(R.string.rpg_if_equipped) })
-        for (chunk in cells.chunked(if (ui.wide) 2 else 1)) {
-            val line = ui.row(Gravity.TOP)
-            for (cell in chunk) line.addView(cell, LinearLayout.LayoutParams(0, wrap, 1f))
-            if (chunk.size == 1 && ui.wide) line.addView(View(activity), LinearLayout.LayoutParams(0, 0, 1f))
-            box.addView(line)
-        }
-        return box
-    }
-
     /**
-     * La fiche d'une pièce. Du sac : elle et celle du héros dans deux cadres côte à côte, puis ce que l'échange
-     * changerait. Portée : ses bonus avec leur refonte, puis la forge de son emplacement. Enfin les actions.
+     * La fiche d'une pièce. Du sac : celle du héros à gauche et elle à droite, dans deux cadres côte à côte.
+     * Portée : ses bonus avec leur refonte, puis la forge de son emplacement. Enfin les actions.
      */
     private fun card(item: RpgItem, inBag: Boolean): View {
         val s = engine.state
@@ -749,15 +772,15 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
         if (worn != null) {
             val both = ui.row(Gravity.TOP).apply { isBaselineAligned = false }
-            both.addView(side(item, worn, R.string.rpg_in_bag, star = true), LinearLayout.LayoutParams(0, fill, 1f))
-            both.addView(side(worn, null, R.string.rpg_worn), LinearLayout.LayoutParams(0, fill, 1f).apply { leftMargin = px(8f) })
+            // À gauche ce que porte le héros, à droite la pièce du sac.
+            both.addView(side(worn, null, R.string.rpg_worn), LinearLayout.LayoutParams(0, fill, 1f))
+            both.addView(side(item, worn, R.string.rpg_in_bag, star = true), LinearLayout.LayoutParams(0, fill, 1f).apply { leftMargin = px(8f) })
             box.addView(both)
         } else {
-            box.addView(title(item, activity.getString(R.string.rpg_join3, rarities[item.rarity.ordinal],
-                activity.getString(R.string.rpg_item_level, item.floor), if (art.isBook(item)) bookWord else slots[item.slot.ordinal]), 40f, forged = true, star = true))
+            // En haut, l'image et le nom seuls : le niveau descend en bas à gauche, sur la ligne des runes.
+            box.addView(title(item, "", 40f, forged = true, star = true))
             box.addView(describe(item, null, reroll = !inBag), LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
         }
-        if (inBag) changes(item)?.let { box.addView(it) }
 
         // La forge de l'emplacement, sur la pièce portée : ce que coûte le niveau suivant, sa chance de réussir, et
         // son bouton au bout de la même ligne (sur un téléphone la ligne serait trop longue : le bouton y rejoint
@@ -787,7 +810,16 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             if (ui.wide) ui.add(cost, upgrade, 12f)
             box.addView(cost)
         }
-        runes(item)?.let { box.addView(it, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) }) }
+        val runeRow = runes(item)
+        if (worn == null) {
+            // La fiche d'une seule pièce : son niveau en bas à gauche, les pierres runiques au bout de la même ligne.
+            val line = ui.row(Gravity.BOTTOM).apply { setPadding(0, px(6f), 0, 0) }
+            line.addView(ui.label(13f, palette.secondary, bold = true).apply {
+                text = activity.getString(R.string.rpg_item_level, item.floor); maxLines = 1; setPadding(0, 0, 0, px(4f))
+            })
+            if (runeRow != null) line.addView(runeRow, LinearLayout.LayoutParams(0, wrap, 1f))
+            box.addView(line, LinearLayout.LayoutParams(fill, wrap))
+        } else runeRow?.let { box.addView(it, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) }) }
 
         // Les autres actions : sur une rangée si la place le permet, sinon sur deux.
         var actions = ui.row(Gravity.CENTER_VERTICAL or Gravity.END).apply { setPadding(0, px(6f), 0, 0) }
@@ -822,12 +854,10 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         const val KEY_SORT = "sort"
         const val HEADER = 0
         const val TILE = 1
-        const val CARD = 2
-        /** Les identifiants de l'en-tête et de la fiche : ceux des pièces commencent à 1. */
+        /** L'identifiant de l'en-tête : ceux des pièces commencent à 1. */
         const val HEADER_ID = -1L
-        const val CARD_ID = -2L
-        /** La place de la fiche de la pièce ouverte, dans la liste du sac. */
-        val CARD_ROW = Any()
+        /** La taille du texte des listes déroulantes de la page (tri, démontage automatique, cocher). */
+        const val DROP_TEXT = 15f
         /** La hauteur de la case du héros, et le côté des boutons posés à sa gauche (en dp, avant l'agrandissement de la tablette). */
         const val PORTRAIT = 150f
         const val TOOL = 34f
