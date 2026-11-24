@@ -84,11 +84,14 @@ internal object RpgVault {
 }
 
 /**
- * L'ouverture d'un coffre de la boutique, en pixels : le coffre attend sur son estrade, tremble, s'ouvre, et ce
- * qu'il contenait monte dans un faisceau de lumière. Plus c'est rare, plus il y en a : le coffre tremble plus
- * longtemps et laisse filtrer la couleur de la rareté ; à l'ouverture viennent les étincelles, puis l'onde, les
- * rayons (pour une épique seulement), la salle qui s'assombrit, les flammes du pack, et pour finir une pluie d'éclats.
- * À l'ouverture part aussi l'effet propre à la rareté ([reveal]).
+ * L'ouverture d'un coffre de la boutique, en pixels : le coffre attend sur son estrade, tremble et s'ouvre, puis une
+ * roulette en boucle en sort (24/11, sa demande) : des cartes, chacune avec son icône et la couleur de sa rareté,
+ * jaillissent du coffre, montent vers le joueur où elles passent en grand, repartent au fond et retombent dans le
+ * coffre. La boucle est vue de face, en profondeur (24/11 : sans biais) ; elle tourne très vite, ralentit et s'arrête sur le lot
+ * gagné. Les cartes orange et rouges y sont rares, et en voir une ne promet rien : elles n'y sont que pour faire
+ * espérer (souvent juste à côté du lot, [build]).
+ * Puis le lot se montre comme avant : le faisceau, les étincelles, l'onde, les rayons (pour une épique seulement), la
+ * salle qui s'assombrit, les flammes du pack, la pluie d'éclats, et l'effet propre à la rareté ([reveal]).
  * Rien d'Android ici : le banc d'essai s'en sert aussi.
  */
 internal class RpgChestScene(private val art: RpgArt) {
@@ -100,9 +103,13 @@ internal class RpgChestScene(private val art: RpgArt) {
 
     private var icon: PxSprite? = null
     private var rarity = 0
-    /** Le contenu est dessiné [RpgArt.ZOMBIE_FINE] fois plus fin que la scène (une pierre runique) : il se pose sur [fine]. */
-    private var fineIcon = false
-    /** La couche fine, posée par-dessus la scène quand [layered] ; elle ne porte que le contenu du coffre. */
+    /** Les leurres de la roulette (des dessins de pièces), et la bande de cartes : le dessin (-1 : le lot) et la rareté de chacune. */
+    private var decoys: List<PxSprite> = emptyList()
+    private var strip = IntArray(0)
+    private var stripRarity = IntArray(0)
+    /** La carte du lot, dans la bande : la roulette s'arrête quand elle passe devant. */
+    private var win = 0
+    /** La couche fine, posée par-dessus la scène quand [layered] ; elle porte la roulette et le contenu du coffre. */
     var fine: PxScreen? = null
         private set
     var layered = false
@@ -133,16 +140,40 @@ internal class RpgChestScene(private val art: RpgArt) {
     private var view: PxSprite? = null
 
     /** Vrai tant que le coffre (ou la boule) n'a pas fini de montrer ce qu'il contient. */
-    val busy: Boolean get() = if (globe != null) time < G_END else icon != null && time < shake() + OPEN + RISE
-    /** Vrai dès que le contenu est sorti du coffre : l'écran peut dire son nom. */
-    val revealed: Boolean get() = if (globe != null) time >= G_BURST + G_UNFOLD * .6f else icon != null && time >= shake() + OPEN + RISE * .6f
+    val busy: Boolean get() = if (globe != null) time < G_END else icon != null && time < SHOW_AT + RISE
+    /** Vrai dès que la roulette s'est arrêtée sur le lot : l'écran peut dire son nom. */
+    val revealed: Boolean get() = if (globe != null) time >= G_BURST + G_UNFOLD * .6f else icon != null && time >= SHOW_AT + .1f
 
-    private fun shake(): Float = SHAKE + SHAKE_MORE * rarity
-
-    /** Un coffre vient d'être acheté : il contient [icon], de rareté [rarity] (rang dans RpgRarity) ; [fine] : dessin fin. */
-    fun show(icon: PxSprite, rarity: Int, fine: Boolean = false) {
-        this.icon = icon; this.rarity = rarity.coerceIn(0, ramps.size - 1); time = 0f; fineIcon = fine
+    /**
+     * Un coffre vient d'être acheté : il contient [icon], de rareté [rarity] (rang dans RpgRarity). [decoys] : des
+     * dessins de pièces pour les autres cartes de la roulette (sans eux, le lot y revient partout).
+     */
+    fun show(icon: PxSprite, rarity: Int, decoys: List<PxSprite> = emptyList()) {
+        this.icon = icon; this.rarity = rarity.coerceIn(0, ramps.size - 1); time = 0f
+        this.decoys = decoys
+        build(kotlin.random.Random(System.nanoTime()))
         vfx.clear(); revealFired = false; globe = null; view = null
+    }
+
+    /**
+     * La bande de la roulette : des leurres au hasard, de plus en plus rares (orange et rouge presque jamais), puis le
+     * lot. Une fois sur trois, quand le lot n'est pas déjà orange ou rouge, une de ces cartes-là se glisse juste à côté
+     * de lui : elle passe tout près de la fenêtre et s'arrête à un cran, pour faire espérer.
+     */
+    private fun build(rnd: kotlin.random.Random) {
+        win = WIN_MIN + rnd.nextInt(WIN_SPREAD)
+        val n = win + 4
+        strip = IntArray(n) { if (decoys.isEmpty()) -1 else rnd.nextInt(decoys.size) }
+        strip[win] = -1
+        val total = WEIGHTS.sum()
+        stripRarity = IntArray(n) {
+            var x = rnd.nextFloat() * total
+            var r = 0
+            while (r < WEIGHTS.size - 1 && x >= WEIGHTS[r]) { x -= WEIGHTS[r]; r++ }
+            r
+        }
+        stripRarity[win] = rarity
+        if (rarity < 4 && rnd.nextFloat() < TEASE) stripRarity[win + if (rnd.nextBoolean()) 1 else -1] = if (rnd.nextFloat() < .25f) 5 else 4
     }
 
     /**
@@ -156,7 +187,11 @@ internal class RpgChestScene(private val art: RpgArt) {
     }
 
     /** Le joueur ne veut pas attendre : le contenu est tout de suite là. */
-    fun skip() { if (busy) time = if (globe != null) G_END else shake() + OPEN + RISE }
+    fun skip() {
+        if (!busy) return
+        // Un toucher pendant que la roulette tourne l'arrête sur le lot ; un second passe le reste.
+        time = if (globe != null) G_END else if (time < LOCK_AT) LOCK_AT else SHOW_AT + RISE
+    }
 
     fun step(dt: Float) { time += dt; clock += dt; vfx.update(dt) }
 
@@ -197,9 +232,9 @@ internal class RpgChestScene(private val art: RpgArt) {
         val shown = icon
         val r = rarity
         val ramp = ramps[r]
-        val u = time - shake()
-        // Une belle pièce : la salle s'assombrit pour la laisser briller.
-        if (shown != null && r >= 3) s.shade(0, 0, w, h, VEIL, if (u < 0f) 1 else 2)
+        val out = time - SHOW_AT
+        // La roulette tourne dans la pénombre ; une belle pièce, une fois sortie, l'assombrit encore pour briller.
+        if (shown != null && time >= SHAKE) { if (out < 0f) s.shade(0, 0, w, h, VEIL, 1) else if (r >= 3) s.shade(0, 0, w, h, VEIL, 2) }
         // L'estrade.
         s.rect(cx - 26, ground - 2, 52, 3, STAND_TOP); s.rect(cx - 26, ground - 2, 52, 1, STAND_EDGE)
         s.rect(cx - 24, ground + 1, 48, 3, STAND_SIDE)
@@ -211,64 +246,169 @@ internal class RpgChestScene(private val art: RpgArt) {
             return
         }
         val mouth = foot - 11
-        if (u < 0f) {
-            // Il tremble, de plus en plus fort, et la couleur de ce qu'il cache filtre sous le couvercle.
-            val k = time / shake()
-            val amp = if (k < .25f) 0 else if (r >= 3 && k > .6f) 2 else 1
+        val k = RpgArt.ZOMBIE_FINE
+        if (time < SHAKE) {
+            // Il tremble un instant, sans rien laisser filtrer : c'est la roulette qui fera durer le suspense.
             val beat = (time * 28f).toInt()
-            val dx = if (amp == 0) 0 else if (beat and 1 == 0) -amp else amp
-            val dy = if (amp > 0 && beat % 5 == 0) -1 else 0
-            if (r >= 4 && k > .4f) flame(s, 0, cx + dx, foot + 3)
-            chest(s, cx + dx, foot + dy, 0f, 0)
-            if (r >= 1 && k > .3f && beat % 3 != 0) {
-                s.rect(cx + dx - 11, mouth + dy, 22, 1, ramp[2])
-                if (r >= 2) s.shade(cx + dx - 13, mouth + dy - 1, 26, 3, ramp[3], 1)
-            }
-            if (r >= 3) for (i in 0 until 4 + 4 * (r - 3)) {
-                // Des éclats s'échappent déjà.
-                val a = ((time * 1.8f + rnd(i, 7)) % 1f)
-                s.px(cx + ((rnd(i, 8) - .5f) * 30f).roundToInt(), mouth - (a * (14f + 10f * rnd(i, 9))).roundToInt(), ramp[2 + i % 2])
-            }
+            val dx = if (time < SHAKE * .3f) 0 else if (beat and 1 == 0) -1 else 1
+            chest(s, cx + dx, foot, 0f, 0)
             return
         }
-        // Ouvert. L'éclair de l'ouverture, puis tout ce qui en sort.
-        val open = (u / OPEN).coerceIn(0f, 1f)
-        val out = u - OPEN
-        val jolt = if (r >= 4 && u < .3f) (if ((u * 40f).toInt() and 1 == 0) -1 else 1) else 0
-        val top = FLOAT_Y.coerceAtMost(mouth - 20f)
-        val rise = (out / RISE).coerceIn(0f, 1f).let { 1f - (1f - it) * (1f - it) * (1f - it) }
-        val bob = if (out > RISE) sin(clock * 2.6f) * 1.5f else 0f
-        val ix = cx.toFloat() + jolt
-        val iy = mouth + (top - mouth) * rise + bob
-        if (out >= 0f) {
-            beam(s, cx + jolt, mouth, r, ramp, out)
-            if (r == 3) rays(s, ix, iy, r, ramp, rise)
+        val f = fineLayer(w, h)
+        val cxF = (cx * k).toFloat()
+        val mouthF = (mouth * k).toFloat()
+        if (time < SPIN_AT) {
+            // Le couvercle saute.
+            chest(s, cx, foot, ((time - SHAKE) / OPEN).coerceIn(0f, 1f), INSIDE_GLOW)
+            return
         }
+        if (out < 0f) {
+            // La roulette : le dedans du coffre prend la couleur de la carte qui passe devant.
+            val p = reelAt(time)
+            val front = stripRarity[p.roundToInt().coerceIn(0, stripRarity.size - 1)]
+            chest(s, cx, foot, 1f, ramps[front][if (front == 0) 1 else 3])
+            s.shade(cx - 13, mouth - 3, 26, 4, ramps[front][2], 1)
+            reel(f, p, ((time - LOCK_AT) / LOCK).coerceIn(0f, 1f).let { 1f - (1f - it) * (1f - it) }, cxF, mouthF)
+            return
+        }
+        // Le lot, arrêté devant, au milieu : tout ce qui sort du coffre pour lui.
+        val jolt = if (r >= 4 && out < .3f) (if ((out * 40f).toInt() and 1 == 0) -1 else 1) else 0
+        val bob = sin(clock * 2.6f) * 1.5f * (out / RISE).coerceIn(0f, 1f)
+        val ix = cx.toFloat() + jolt
+        val iy = (mouth * k - REEL_R) / k + bob
+        beam(s, cx + jolt, mouth, r, ramp, out)
+        if (r == 3) rays(s, ix, iy, r, ramp, 1f)
         if (r >= 4) flame(s, 0, cx + jolt, foot + 3)
         if (r >= 5) { flame(s, 1, cx - 44, foot + 2); flame(s, 2, cx + 44, foot + 2) }
-        chest(s, cx + jolt, foot, open, ramp[if (r == 0) 1 else 3])
-        if (!revealFired) { revealFired = true; reveal(cx.toFloat(), mouth.toFloat(), top) }
+        chest(s, cx + jolt, foot, 1f, ramp[if (r == 0) 1 else 3])
+        if (!revealFired) { revealFired = true; reveal(ix, mouth.toFloat(), iy) }
         vfx.draw(s)
-        if (out >= 0f) {
-            sparks(s, cx + jolt, mouth, r, ramp, out)
-            rings(s, ix, iy, r, ramp, out)
-            // Un disque sombre derrière la pièce, cerclé de sa couleur : elle se lit sur n'importe quel mur.
-            if (rise > .5f) {
-                s.disc(ix, iy, HALO, HALO_COLOR)
-                s.ring(ix, iy, HALO + 1f, ramp[1]); s.ring(ix, iy, HALO + 2f, ramp[2], dotted = r < 2)
+        sparks(s, cx + jolt, mouth, r, ramp, out)
+        rings(s, ix, iy, r, ramp, out + RISE * .5f)
+        // Un disque sombre derrière la carte, cerclé de sa couleur : elle se lit sur n'importe quel mur.
+        s.disc(ix, iy, HALO, HALO_COLOR)
+        s.ring(ix, iy, HALO + 1f, ramp[1]); s.ring(ix, iy, HALO + 2f, ramp[2], dotted = r < 2)
+        // Elle s'éclaire de blanc un instant, d'autant plus qu'elle est rare.
+        val glare = if (r >= 1 && out < RISE * .5f) (1f - out / (RISE * .5f)) * (.3f + .14f * r) else 0f
+        card(f, shown, r, ix * k, iy * k, 1f, 1f + glare, f.h.toFloat())
+        if (r >= 3) art.glow(RpgArt.AURA_SPARKLE, r, 52, 52).let { it.put(s, it.at(clock, 10f), ix.roundToInt(), iy.roundToInt() + 26) }
+        if (r >= 5) rain(s, w, ground, ramp)
+        if (r >= 3 && out < FLASH) { if (r >= 4 && out < FLASH * .4f) s.rect(0, 0, w, h, PxPal.WHITE) else s.shade(0, 0, w, h, PxPal.WHITE, 2) }
+    }
+
+    /** Où en est la bande à l'instant [t] : le rang (non entier) de la carte qui passe devant. Vite au départ, puis de plus en plus lent. */
+    private fun reelAt(t: Float): Float {
+        val x = ((t - SPIN_AT) / SPIN).coerceIn(0f, 1f)
+        val e = 1f - (1f - x).let { it * it * it * it }
+        return REEL_START + (win - REEL_START) * e
+    }
+
+    /**
+     * La roulette sur la couche fine [f] : une boucle verticale qui sort de la gueule du coffre ([mouthF]), passe
+     * devant (en grand), monte, repart au fond et retombe dedans. Vue de face ([YAW] à 0, sa demande), en perspective. [p] : la carte qui est devant ; [lock] de 0 à 1 : le lot arrêté glisse au milieu, les
+     * autres cartes rentrent dans le coffre.
+     */
+    private fun reel(f: PxScreen, p: Float, lock: Float, cxF: Float, mouthF: Float) {
+        val step = 6.2831855f / CARDS
+        val sinY = sin(YAW); val cosY = cos(YAW)
+        val front = DEPTH / (DEPTH - REEL_R * cosY)
+        val cy = mouthF - REEL_R
+        val first = maxOf(0, kotlin.math.ceil(p - (1.5f * 3.1416f + step * .6f) / step).toInt())
+        val last = minOf(strip.size - 1, kotlin.math.floor(p + (.5f * 3.1416f + step * .6f) / step).toInt())
+        val n = (last - first + 1).coerceAtLeast(0)
+        if (n == 0) return
+        val xs = FloatArray(n); val ys = FloatArray(n); val qs = FloatArray(n); val ls = FloatArray(n); val zs = FloatArray(n)
+        val order = arrayOfNulls<Int>(n)
+        for (j in 0 until n) {
+            val i = first + j
+            val a = (p - i) * step
+            val z = REEL_R * cos(a); val y = REEL_R * sin(a)
+            val zz = z * cosY
+            val sc = DEPTH / (DEPTH - zz)
+            var x = cxF + z * sinY * sc
+            var yy = cy - y * sc
+            var q = sc / front
+            if (lock > 0f) {
+                if (i == win) x += (cxF - x) * lock
+                else { x += (cxF - x) * lock; yy += (mouthF + 12f - yy) * lock; q *= 1f - .5f * lock }
             }
-            val glare = if (r >= 2 && out < RISE * .5f) PxPal.WHITE else 0
-            if (fineIcon) {
-                val k = RpgArt.ZOMBIE_FINE
-                val f = fine?.takeIf { it.w == w * k && it.h == h * k } ?: PxScreen(w * k, h * k, h * k).also { fine = it }
-                f.clear(0)
-                f.blitC(shown, ix * k, iy * k, glare)
-                layered = true
-            } else s.blitC(shown, ix, iy, glare)
-            if (r >= 3 && rise >= 1f) art.glow(RpgArt.AURA_SPARKLE, r, 46, 46).let { it.put(s, it.at(clock, 10f), ix.roundToInt(), iy.roundToInt() + 23) }
-            if (r >= 5) rain(s, w, ground, ramp)
+            xs[j] = x; ys[j] = yy; qs[j] = q; zs[j] = zz
+            // Au fond, les cartes s'assombrissent.
+            ls[j] = .38f + .62f * ((zz / (REEL_R * cosY) + 1f) * .5f)
+            order[j] = j
         }
-        if (r >= 3 && u < FLASH) { if (r >= 4 && u < FLASH * .4f) s.rect(0, 0, w, h, PxPal.WHITE) else s.shade(0, 0, w, h, PxPal.WHITE, 2) }
+        order.sortBy { zs[it!!] }
+        for (o in order) {
+            val j = o!!
+            val i = first + j
+            val sp = if (strip[i] < 0) icon ?: continue else decoys[strip[i]]
+            // Le lot s'éclaire un instant quand il se fixe.
+            val tick = if (i == win && lock > 0f) (1f - lock) * .6f else 0f
+            card(f, sp, stripRarity[i], xs[j], ys[j], qs[j], ls[j] + tick, mouthF + 1f)
+        }
+        // Deux flèches dorées encadrent la place de devant, où la roulette s'arrête.
+        if (lock < 1f) {
+            val fx = cxF + REEL_R * sinY * front
+            val half = CARD / 2f + 5f
+            val c = if (lock > 0f && (lock * 10f).toInt() and 1 == 0) PxPal.WHITE else FRAME_GOLD
+            for (side in intArrayOf(-1, 1)) for (d in 0 until 5) {
+                val x = (fx + side * (half + d)).roundToInt()
+                f.rect(x, (cy - d).roundToInt(), 1, d * 2 + 1, c)
+            }
+        }
+    }
+
+    /**
+     * Une carte de la roulette, au milieu en ([x], [y]) sur la couche fine : une plaque à la couleur de la rareté [r],
+     * l'icône [sp] dessus. [q] : sa taille (1 : devant) ; [light] : sous 1, plus sombre, au-dessus, vers le blanc ;
+     * rien n'est dessiné sous la ligne [clip] (la gueule du coffre).
+     */
+    private fun card(f: PxScreen, sp: PxSprite, r: Int, x: Float, y: Float, q: Float, light: Float, clip: Float) {
+        val ramp = ramps[r]
+        val side = (CARD * q).roundToInt()
+        if (side < 4) return
+        val x0 = (x - side / 2f).roundToInt(); val y0 = (y - side / 2f).roundToInt()
+        val maxY = minOf(f.h - 1, clip.toInt())
+        val corner = maxOf(1, side / 9)
+        val border = maxOf(1, side / 16)
+        val edge = tone(ramp[2], light); val inner = tone(ramp[0], light * .55f); val shine = tone(ramp[3], light)
+        for (dy in 0 until side) {
+            val py = y0 + dy
+            if (py < 0 || py > maxY) continue
+            val cutY = if (dy < corner) corner - dy else if (dy >= side - corner) dy - (side - corner - 1) else 0
+            for (dx in cutY until side - cutY) {
+                val px = x0 + dx
+                if (px !in 0 until f.w) continue
+                val rim = dx < border || dx >= side - border || dy < border || dy >= side - border
+                f.buf[py * f.w + px] = if (rim) edge else if (dy < border * 2) shine else inner
+            }
+        }
+        // L'icône : un nombre entier de pixels par point quand la carte est devant, pour rester nette.
+        val m = maxOf(sp.w, sp.h)
+        val unit = maxOf(1, (ICON / m.toFloat()).toInt()) * q
+        val iw = (sp.w * unit).roundToInt(); val ih = (sp.h * unit).roundToInt()
+        val ix0 = (x - iw / 2f).roundToInt(); val iy0 = (y - ih / 2f).roundToInt()
+        val px = sp.px
+        for (dy in 0 until ih) {
+            val py = iy0 + dy
+            if (py < 0 || py > maxY) continue
+            val row = minOf(sp.h - 1, (dy / unit).toInt()) * sp.w
+            for (dx in 0 until iw) {
+                val c = px[row + minOf(sp.w - 1, (dx / unit).toInt())]
+                if (c ushr 24 == 0) continue
+                val fx = ix0 + dx
+                if (fx in 0 until f.w) f.buf[py * f.w + fx] = tone(c, light)
+            }
+        }
+    }
+
+    /** Une couleur assombrie ([l] sous 1) ou éclaircie vers le blanc (au-dessus). */
+    private fun tone(c: Int, l: Float): Int {
+        if (l == 1f) return c or (0xFF shl 24)
+        var r = (c shr 16) and 0xFF; var g = (c shr 8) and 0xFF; var b = c and 0xFF
+        if (l < 1f) { r = (r * l).toInt(); g = (g * l).toInt(); b = (b * l).toInt() }
+        else { val t = (l - 1f).coerceAtMost(1f); r += ((255 - r) * t).toInt(); g += ((255 - g) * t).toInt(); b += ((255 - b) * t).toInt() }
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
     }
 
     /** La couche fine, à la taille de la scène, vidée. */
@@ -515,11 +655,39 @@ internal class RpgChestScene(private val art: RpgArt) {
         /** Les lignes du dessin du coffre qui font son couvercle ; la hauteur de son dedans, une fois dressé. */
         private const val LID = 9
         private const val LID_UP = 11
-        /** Le coffre tremble [SHAKE] secondes, [SHAKE_MORE] de plus par rareté ; il s'ouvre en [OPEN], le contenu monte en [RISE]. */
-        private const val SHAKE = .45f
-        private const val SHAKE_MORE = .16f
+        /**
+         * Le coffre tremble [SHAKE] secondes et s'ouvre en [OPEN] ; la roulette tourne [SPIN] secondes, le lot se fixe
+         * en [LOCK], puis tout ce qui sort pour lui dure [RISE].
+         */
+        private const val SHAKE = .3f
         private const val OPEN = .16f
+        private const val SPIN_AT = SHAKE + OPEN
+        private const val SPIN = 3.6f
+        private const val LOCK_AT = SPIN_AT + SPIN
+        private const val LOCK = .45f
+        private const val SHOW_AT = LOCK_AT + LOCK
         private const val RISE = .5f
+        /**
+         * La roulette, en pixels de la couche fine : [CARDS] cartes sur la boucle, de rayon [REEL_R], vue d'une distance
+         * [DEPTH] et tournée de [YAW] (en radians) ; la carte de devant fait [CARD] de côté, son icône au plus [ICON].
+         */
+        private const val CARDS = 12
+        private const val REEL_R = 50f
+        private const val DEPTH = 100f
+        private const val YAW = 0f
+        private const val CARD = 60f
+        private const val ICON = 48f
+        /**
+         * La bande part de [REEL_START] (les premières cartes sont encore dans le coffre) ; le lot est entre la
+         * [WIN_MIN]-ième et la [WIN_MIN] + [WIN_SPREAD]-ième carte. [WEIGHTS] : la part de chaque rareté parmi les
+         * leurres (orange et rouge presque jamais) ; [TEASE] : la chance qu'une orange ou une rouge frôle le lot.
+         */
+        private const val REEL_START = -4f
+        private const val WIN_MIN = 34
+        private const val WIN_SPREAD = 10
+        private val WEIGHTS = floatArrayOf(40f, 28f, 18f, 9f, 3f, 1f)
+        private const val TEASE = .35f
+        private const val INSIDE_GLOW = 0xFFE8D8B0.toInt()
         private const val FLASH = .12f
         /**
          * La boule à paysage : elle tombe en [G_DROP], tremble [G_SHAKE], éclate (éclair de [G_FLASH]) et le décor se
@@ -535,9 +703,8 @@ internal class RpgChestScene(private val art: RpgArt) {
         private val ICE = com.Atom2Universe.app.games.pixel.PxRamps.ICE
         private const val FRAME_GOLD = 0xFFE8B04A.toInt()
         private const val FRAME_DARK = 0xFF3A2410.toInt()
-        /** Où flotte la pièce sortie du coffre (son milieu), et le rayon du disque sombre derrière elle. */
-        private const val FLOAT_Y = 27f
-        private const val HALO = 17f
+        /** Le rayon du disque sombre derrière la carte du lot. */
+        private const val HALO = 22f
         private const val HALO_COLOR = 0xFF14101C.toInt()
         private const val VEIL = 0xFF100C18.toInt()
         /** Le rubis d'une pièce mythique, jusqu'au blanc rosé. */

@@ -17,8 +17,10 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
+import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
 import com.Atom2Universe.app.games.kit.KitDropdown
 import com.Atom2Universe.app.games.pixel.PxScreen
+import kotlin.random.Random
 
 /**
  * La scène des coffres, dans la page : [RpgChestScene] agrandie d'un facteur entier, qui s'anime tant qu'elle est à
@@ -122,7 +124,7 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     private val purse = ui.flow()
     private var purseKey = ""
-    private val scene = RpgChestView(activity, RpgChestScene(art)) { hidden = false; result() }
+    private val scene = RpgChestView(activity, RpgChestScene(art)) { unveil() }
     private val found = ui.row().apply { minimumHeight = px(30f) }
     private val cost = ui.row()
     private val openButton = ui.button(activity.getString(R.string.rpg_shop_open), main = true) { open() }
@@ -173,6 +175,7 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
     private fun shakeGlobe() {
         val skin = engine.shakeGlobe()
         if (skin < 0) return
+        if (hidden) chest?.let { engine.announce(it) }
         chest = null; won = skin; hidden = true
         scene.scene.showGlobe(art.globe(), RpgSkinThumbs.of(activity).sprite(RpgSkins.KEYS[skin]))
         scene.arm()
@@ -182,17 +185,28 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     private fun itemName(item: RpgItem): String = names[item.slot.ordinal].getOrElse(art.designIndex(item)) { slots[item.slot.ordinal] }
 
+    /** Le lot vient de se fixer : son nom s'écrit dessous, et la bande s'éclaire à sa couleur. */
+    private fun unveil() {
+        if (hidden) chest?.let { engine.announce(it) }
+        hidden = false; result()
+    }
+
     private fun open() {
+        // Un coffre rouvert pendant la roulette : le lot d'avant s'annonce quand même.
+        if (hidden) chest?.let { engine.announce(it) }
         val got = engine.openChest(target) ?: return
         chest = got; hidden = true; won = -1
-        // Une pièce ou une pierre runique garde ses pixels fins : elle se pose sur la couche fine de la scène.
-        when (got.lot) {
-            RpgChest.ITEM -> scene.scene.show(art.icon(got.item!!), got.rarity, fine = true)
-            RpgChest.RUNE -> scene.scene.show(art.rune(got.rune), got.rarity, fine = true)
-            RpgChest.ORE -> scene.scene.show(art.sprite("ore", 2), got.rarity)
-            RpgChest.DUST -> scene.scene.show(art.sprite("dust", 2), got.rarity)
-            else -> scene.scene.show(art.sprite("food", 2), got.rarity)
+        // La roulette mêle au lot des pièces du monde où l'on se bat, d'emplacements au hasard.
+        val world = got.item?.world ?: engine.state.world
+        val decoys = List(DECOYS) { art.designIcon(RpgSlot.ALL[Random.nextInt(RpgSlot.ALL.size)], world, Random.nextInt(1000)) }
+        val icon = when (got.lot) {
+            RpgChest.ITEM -> art.icon(got.item!!)
+            RpgChest.RUNE -> art.rune(got.rune)
+            RpgChest.ORE -> art.ore()
+            RpgChest.DUST -> art.sprite("dust")
+            else -> art.food()
         }
+        scene.scene.show(icon, got.rarity, decoys)
         scene.arm()
         result(); price()
         onChanged()
@@ -249,5 +263,10 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         ui.fillResources(purse, engine.state)
         price()
         globes()
+    }
+
+    private companion object {
+        /** Combien de dessins différents la roulette mêle au lot. */
+        const val DECOYS = 16
     }
 }

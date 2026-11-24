@@ -763,8 +763,15 @@ class RpgEngine(val state: RpgState) {
             scrap(worst)
             if (worst === item) kept = false
         }
-        if (kept) events.add(RpgEvents.LOOT, item.id.toDouble(), item.rarity.ordinal or if (better) RpgEvents.BETTER else 0)
+        // Une pièce achetée ne s'annonce sur la bande qu'une fois sortie de la roulette de l'antre ([announce]).
+        if (kept && !bought) events.add(RpgEvents.LOOT, item.id.toDouble(), item.rarity.ordinal or if (better) RpgEvents.BETTER else 0)
         return kept
+    }
+
+    /** La pièce d'un coffre vient de sortir de la roulette : la bande s'éclaire à sa couleur et le sac la reçoit. */
+    fun announce(chest: RpgChest) {
+        val item = chest.item ?: return
+        if (chest.kept) events.add(RpgEvents.LOOT, item.id.toDouble(), item.rarity.ordinal or if (chest.better) RpgEvents.BETTER else 0)
     }
 
     private fun scrap(item: RpgItem) {

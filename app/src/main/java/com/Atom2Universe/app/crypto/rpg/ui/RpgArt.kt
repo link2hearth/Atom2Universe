@@ -138,6 +138,10 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
      */
     fun icon(item: RpgItem): PxSprite = icon(designName(item))
 
+    /** Un des dessins de l'emplacement [slot] dans le monde [world], le [pick]-ième (en boucle) : les leurres de la roulette de l'antre. */
+    fun designIcon(slot: RpgSlot, world: Int, pick: Int): PxSprite =
+        icon(designs(slot)[zoneStart(slot, world) + Math.floorMod(pick, catalog.size(slot, world).coerceAtLeast(1))])
+
     /** Un dessin du pack tel quel (effets, décors). */
     fun anim(name: String): PxAnim = pack.anim(name)
 
