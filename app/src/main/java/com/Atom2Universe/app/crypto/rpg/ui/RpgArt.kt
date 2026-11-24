@@ -173,7 +173,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
     fun layer(look: WorldLook, name: String): PxAnim = look.skin?.let { skinPack(it)?.anim(name) } ?: pack.anim(name)
 
     /** Un élément du décor [look] (les décors à débloquer ne sont jamais repeints). */
-    fun prop(look: WorldLook, p: Prop, k: Int): PxAnim = look.skin?.let { skinPack(it)?.anim(p.names[k % p.names.size]) } ?: prop(p, k)
+    fun prop(look: WorldLook, p: Prop, k: Int): PxAnim =
+        look.skin?.let { s -> p.names[k % p.names.size].let { n -> skinPack(s)?.takeIf { it.has(n) }?.anim(n) } } ?: prop(p, k)
 
     /** Les fichiers des décors déjà lus : les quatre derniers montrés (celui de la bande, le précédent, le caveau du mimic, l'antre). */
     private val skinPacks = LinkedHashMap<String, PxPack>(4, .75f, true)
@@ -206,7 +207,30 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
     /** Le décor [key] (une clé de [RpgSkins.KEYS]) ; null sans fichiers de décors (bancs d'essai) ou s'il n'existe pas. */
     fun skinLookOf(key: String): WorldLook? {
         if (skinSource == null) return null
-        return skinLooks[key] ?: RpgSkinTables.look(key)?.also { skinLooks[key] = it }
+        return skinLooks[key] ?: skinTable(key)?.also { skinLooks[key] = it }
+    }
+
+    /**
+     * Le décor [key] tel que l'écrit l'outil des décors ([RpgSkinTables]), plus son feu de camp ([SKIN_FIRES]) : un
+     * groupe de plus au premier plan, qui passe tiré au sort comme les autres. L'ancien feu du campement s'en va.
+     */
+    private fun skinTable(key: String): WorldLook? {
+        val look = RpgSkinTables.look(key) ?: return null
+        val fire = SKIN_FIRES[key] ?: return look
+        val name = if (fire.isEmpty()) "camp_fire" else "camp_fire_$fire"
+        // Au même plan que les éléments du premier plan (pas sur la couche fine), devant les bandes, derrière le chemin.
+        val near = look.props.firstOrNull { !it.fine && it.speed >= 1f && it.fly == 0f }
+        val prop = Prop(arrayOf(name), 876, intArrayOf(), 1f, near?.before ?: (look.layers.size - 1), 24, fps = 10f,
+            lift = near?.lift ?: 14, light = 40, lightColor = FIRE_LIGHTS[fire] ?: 0)
+        val at = look.props.size
+        val dropped = look.props.indices.filter { look.props[it].names[0] in OLD_FIRES }.toSet()
+        val planes = look.planes.map { pl -> Plane(pl.speed, pl.keep, pl.groups.filter { g -> g.props.none { it in dropped } }.toTypedArray()) }.toMutableList()
+        val first = planes.indexOfFirst { it.speed >= 1f }
+        val group = Group(26, intArrayOf(at), intArrayOf(0))
+        if (first >= 0) planes[first] = Plane(planes[first].speed, planes[first].keep, planes[first].groups + group)
+        else planes += Plane(1f, 1, arrayOf(group))
+        return WorldLook(look.layers, look.props + prop, look.path, look.weather, look.cycle, look.skin, look.sky,
+            planes.toTypedArray(), look.dusk, look.mirror)
     }
 
     /** La boule à paysage (`objets/boules`), avec sa neige qui tombe : dessinée deux fois plus fin que la bande. */
@@ -218,7 +242,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
     fun skinLook(s: RpgState, world: Int): WorldLook? {
         if (skinSource == null) return null
         val key = RpgRules.skinShown(s, world) ?: return null
-        return skinLooks[key] ?: RpgSkinTables.look(key)?.also { skinLooks[key] = it }
+        return skinLooks[key] ?: skinTable(key)?.also { skinLooks[key] = it }
     }
 
     /** Le dragon endormi de l'antre, où s'ouvrent les coffres ([RpgSkins.LAIR]) ; null sans fichiers de décors (bancs d'essai). */
@@ -234,7 +258,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
     fun vaultLook(): WorldLook? {
         if (skinSource == null) return null
         val key = RpgSkins.VAULT
-        return skinLooks[key] ?: RpgSkinTables.look(key)?.also { skinLooks[key] = it }
+        return skinLooks[key] ?: skinTable(key)?.also { skinLooks[key] = it }
     }
 
     /** Les éléments déjà repeints : la bande les redemande à chaque image. */
@@ -360,14 +384,14 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
     fun hordeLook(): WorldLook? {
         if (skinSource == null) return null
         val key = RpgSkins.HORDE
-        return skinLooks[key] ?: RpgSkinTables.look(key)?.also { skinLooks[key] = it }
+        return skinLooks[key] ?: skinTable(key)?.also { skinLooks[key] = it }
     }
 
     /** La forêt mystérieuse des critters ([RpgSkins.CRITTERS]) ; null sans fichiers de décors (bancs d'essai) : le cimetière. */
     fun critterLook(): WorldLook? {
         if (skinSource == null) return null
         val key = RpgSkins.CRITTERS
-        return skinLooks[key] ?: RpgSkinTables.look(key)?.also { skinLooks[key] = it }
+        return skinLooks[key] ?: skinTable(key)?.also { skinLooks[key] = it }
     }
 
     /** Les effets des coffres déjà faits, par effet, rareté et taille : la scène des coffres en montre trois à la fois. */
@@ -2339,7 +2363,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             arrayOf(GhCast("damnee"), GhCast("imp", lift = 10), GhCast("burning"), GhCast("demoneye", lift = 10),
                 GhCast("demon", fps = 8f, fine = 2), GhCast("dragon", fps = 8f, fine = 2, big = 3), GhCast("twisted"),
                 GhCast("succubus", alts = arrayOf("succubus_fly"))))
-        val PACKS = listOf("personnages/aventure_heros_et_monstres", "decors/aventure_mondes", "objets/equipement", "personnages/academie", "personnages/aventure_chevalier_zones", "personnages/heroine", "personnages/heroine_zones", "decors/village", "effets/auras", "personnages/mimic", "objets/runes", "objets/boules", "objets/elements",
+        val PACKS = listOf("personnages/aventure_heros_et_monstres", "decors/aventure_mondes", "objets/equipement", "personnages/academie", "personnages/aventure_chevalier_zones", "personnages/heroine", "personnages/heroine_zones", "decors/village", "effets/auras", "personnages/mimic", "objets/runes", "objets/boules", "objets/feux", "objets/elements",
             "personnages/chevalier", "personnages/chevalier_zones", "personnages/guerriere", "personnages/guerriere_zones")
 
         /** Les habits d'avant des héros ([RpgState.heroSkin]) : le dessin du pack Legacy (chevalier à cape, bretteuse), puis pour lui celui du pack FreeKnight. */
@@ -2614,7 +2638,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                     Prop(arrayOf("prop_pine"), 1480, intArrayOf(1160, 400), .6f, 2, 150, lift = 8),
                     // Le feu de camp : sur le même plan que les arbres (même vitesse, il ne glisse donc pas par rapport à eux),
                     // dans une clairière entre deux troncs (arbres en 250, 580, 990, 1320 ; pins en 400, 1160), et dessiné après eux.
-                    Prop(arrayOf("prop_fire"), 1480, intArrayOf(850), .6f, 2, 150, fps = 9f, lift = 14, light = 48),
+                    // Ses flammes sont celles du pack de devkidd sur nos bûches (`objets/feux`, 24/11 : pilote de la Prairie).
+                    Prop(arrayOf("camp_fire"), 1480, intArrayOf(850), .6f, 2, 150, fps = 10f, lift = 14, light = 48),
                     // Les gros buissons ne sont plus sur le chemin : ils reculent dans le décor, au pied des arbres.
                     Prop(arrayOf("prop_bush", "prop_bushflower"), 740, intArrayOf(60, 420), .6f, 2, 150),
                     // Tout devant, au bas de l'image (plus rien n'est posé sur le chemin) : des touffes, des bouts de
@@ -2628,7 +2653,9 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                 // Le sous-bois, tout devant : fougères sombres, buissons, une vieille barrière.
                 arrayOf(front(arrayOf("prop_tuft"), 1100, intArrayOf(60, 410, 470, 800), TUFT, 3, shift(.08f, .8f, .55f), "f"),
                     front(arrayOf("prop_bush", "prop_bushflower"), 1700, intArrayOf(250, 1200), BUSH, 3, shift(.08f, .8f, .5f), "f"),
-                    front(arrayOf("prop_fence"), 2100, fences(900, 4, 1800, 2), FENCE, 3, shift(0f, .7f, .5f), "f", mirror = false)),
+                    front(arrayOf("prop_fence"), 2100, fences(900, 4, 1800, 2), FENCE, 3, shift(0f, .7f, .5f), "f", mirror = false),
+                    // Un feu de camp aux flammes vertes, de loin en loin (`objets/feux`).
+                    Prop(arrayOf("camp_fire_green"), 1900, intArrayOf(650), 1f, 4, 40, fps = 10f, lift = -9, light = 40, lightColor = rgb(120, 255, 150))),
                 dusk = .3f),
             WorldLook(
                 arrayOf(Layer("w2_back", .1f, flip = true), Layer("w2_arch", .22f, flip = true), Layer("w2_walls", .4f, flip = true), Layer("w2_floor", 1f, flip = true)),
@@ -2641,7 +2668,9 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                         light = 22, lightColor = rgb(120, 255, 150)),
                     // Des bougies de toutes les couleurs, posées au sol : elles éclairent autour d'elles.
                     Prop(arrayOf("prop_candle"), 880, intArrayOf(150, 330, 520, 640, 790), 1f, 4, 20, fps = 7f, lift = 10, glow = rgb(255, 170, 60),
-                        key = "wax", tints = arrayOf(null, WAX_BLUE, WAX_GREEN, WAX_VIOLET, WAX_CREAM), light = 26, lightColor = PxLight.CANDLE)),
+                        key = "wax", tints = arrayOf(null, WAX_BLUE, WAX_GREEN, WAX_VIOLET, WAX_CREAM), light = 26, lightColor = PxLight.CANDLE),
+                    // Un feu de camp aux flammes bleues, entre deux bougies (`objets/feux`).
+                    Prop(arrayOf("camp_fire_blue"), 2280, intArrayOf(1100), 1f, 4, 40, fps = 10f, lift = 8, light = 40, lightColor = rgb(110, 170, 255))),
                 dusk = .6f),
             WorldLook(
                 arrayOf(Layer("w3_back", 0f, flip = true), Layer("w3_clouds", .03f, 2f, flip = true), Layer("w3_far", .08f, flip = true), Layer("w3_canyon", .2f, flip = true), Layer("w3_front", .6f, flip = true)),
@@ -2661,7 +2690,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                 // Devant le chemin : des herbes calcinées, une barrière brûlée, de petits feux.
                 arrayOf(front(arrayOf("prop_tuft"), 1150, intArrayOf(50, 300, 700, 760), TUFT, 4, paint(.02f, .8f, .5f), "v"),
                     front(arrayOf("prop_fence"), 2100, fences(520, 3, 1600, 2), FENCE, 4, paint(.03f, .5f, .35f), "v", mirror = false),
-                    Prop(arrayOf("prop_fire"), 1700, intArrayOf(980, 1420), 1f, 4, 40, fps = 9f, lift = -9, light = 40)),
+                    Prop(arrayOf("camp_fire"), 1700, intArrayOf(980, 1420), 1f, 4, 40, fps = 10f, lift = -9, light = 40)),
                 path = intArrayOf(rgb(58, 34, 48), rgb(30, 18, 30), rgb(120, 60, 50)), weather = EMBERS, dusk = .3f),
         )
 
@@ -2682,6 +2711,43 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         /** Une lumière dans un dessin du décor : sa flamme en ([x], [y]) du dessin, jusqu'à [radius] pixels de la bande, de la couleur [color]. */
         class Glow(val x: Int, val y: Int, val radius: Int, val color: Int)
 
+        /**
+         * Le feu de camp de chaque décor à débloquer (24/11, sa demande : partout où il va) : la couleur de ses flammes
+         * (`objets/feux` : "" l'orange, puis blue, green, purple, white, yellow). Pas de feu dans les villes, les
+         * intérieurs, sous l'eau, ni là où le décor a déjà le sien (le chaudron, la forge du camp militaire).
+         */
+        private val SKIN_FIRES = mapOf(
+            // Orange : les prairies, les collines, les montagnes, les bords de mer, les camps.
+            "prairie_ete" to "", "prairie_b" to "", "fete" to "", "ferme" to "", "sous_bois" to "", "campement" to "",
+            "col_rocheux" to "", "montagne_couchant" to "", "noel" to "", "plage" to "", "grand_chene" to "", "collines" to "",
+            "bosquets" to "", "rochers_dresses" to "", "falaises" to "", "colline_fleurie" to "", "prairie_ciel" to "",
+            "montagne_verte" to "", "allee_bouleaux" to "", "plaine" to "", "lac_montagne" to "", "cascades" to "",
+            "apres_midi" to "", "falaise_mer" to "", "mont_vert" to "", "lune_rousse" to "", "aube_rouge" to "",
+            "montagnes_grises" to "", "foret_automne" to "", "pied_du_chateau" to "", "bord_de_mer" to "",
+            "champ_de_mais" to "", "village_japonais" to "", "village_foret" to "", "grotte_rouge" to "",
+            RpgSkins.HORDE to "",
+            // Jaune : le désert et le plein soleil.
+            "jour" to "yellow", "dunes" to "yellow", "dunes_roses" to "yellow", "canyon" to "yellow", "oasis" to "yellow",
+            "grands_nuages" to "yellow", "cumulus" to "yellow",
+            // Bleu : le froid, la nuit, les cryptes et les grottes.
+            "hiver" to "blue", "pic_enneige" to "blue", "montagne_nuit" to "blue", "sapins_bleus" to "blue",
+            "foret_lune" to "blue", "deux_lunes" to "blue", "orage_lointain" to "blue", "grotte_bleue" to "blue",
+            "grotte_grise" to "blue", "village_gele" to "blue", "cachot" to "blue",
+            // Vert : les bois sombres et hantés, les cimetières.
+            "foret_sombre" to "green", "foret_hantee" to "green", "foret_profonde" to "green", "bois_vivant" to "green",
+            "foret_noire" to "green", "arbres_geants" to "green", "cimetiere_automne" to "green", "tetes_de_pierre" to "green",
+            "ecole_abandonnee" to "green", RpgSkins.CRITTERS to "green",
+            // Violet : la magie et les démons.
+            "cour_succubes" to "purple", "trone_lilith" to "purple", "montagnes_violettes" to "purple",
+            "grotte_violette" to "purple", "antre_sorciere" to "purple", "quartier_des_mages" to "purple",
+            "rue_halloween" to "purple", "chateau_gothique" to "purple",
+            // Blanc : la brume et les fantômes.
+            "foret_brume" to "white", "ville_fantome" to "white")
+        /** La lumière de chaque couleur de feu (l'orange : celle d'une flamme). */
+        private val FIRE_LIGHTS = mapOf("blue" to rgb(110, 170, 255), "green" to rgb(120, 255, 150), "purple" to rgb(200, 120, 255),
+            "white" to rgb(220, 235, 255), "yellow" to rgb(255, 220, 110))
+        /** Les anciens feux de camp des décors, que le nouveau remplace. */
+        private val OLD_FIRES = setOf("sk_campement_8")
         private val SKULL_CANDLE = Glow(13, 4, 34, PxLight.FIRE)
         private val TORCH = Glow(4, 14, 34, PxLight.FIRE)
 

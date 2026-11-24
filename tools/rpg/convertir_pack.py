@@ -170,6 +170,10 @@ def sprite(name, rel, anchor=None, boxes={}):
     rest = boxes[anchor] if anchor else (full[0].getbbox() or box)
     boxes[name] = full[0].getbbox() or box
     frames = [f.crop(box) for f in full]
+    if name.startswith("sword_"):
+        # L'œil de la bretteuse, rouge comme sa tunique dans le pack, passe en bleu nuit (oeil_bretteuse.py).
+        import oeil_bretteuse
+        oeil_bretteuse.fix(frames, name)
     ax = (rest[0] + rest[2]) // 2 - box[0]
     ay = rest[3] - box[1]
     return encode(name, frames, ax, ay, rest[2] - rest[0], rest[3] - rest[1])
