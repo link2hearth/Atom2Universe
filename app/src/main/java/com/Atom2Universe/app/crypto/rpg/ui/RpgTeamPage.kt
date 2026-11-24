@@ -16,8 +16,9 @@ import java.util.Locale
 
 /**
  * La taverne : les compagnons qu'on recrute et qu'on entraîne, puis les familiers. Un de chaque par monde ; tous
- * ceux qu'on a suivent le héros. Chacun est une case carrée : un compagnon n'y montre que son dessin (sa fiche,
- * [RpgAllyWindow], s'ouvre d'un toucher), un familier son dessin, son niveau et son bonus (un toucher : sa robe).
+ * ceux qu'on a suivent le héros. Chacun est une case carrée : son dessin, son niveau et ce qu'il apporte (un
+ * compagnon recruté : ses dégâts par seconde ou ses soins, sa fiche [RpgAllyWindow] d'un toucher ; un familier : son
+ * bonus, sa robe d'un toucher).
  */
 internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine, private val onChanged: () -> Unit,
                            private val onArrange: (() -> Unit)? = null) : RpgPage {
@@ -80,6 +81,20 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
         this.text = text; maxLines = 1; gravity = Gravity.CENTER; ellipsize = android.text.TextUtils.TruncateAt.END
     }
 
+    /**
+     * La ligne du bas d'une case, sur une seule ligne : la valeur en gras ([value]), puis ce qu'elle mesure ([what])
+     * en plus discret.
+     */
+    private fun bottomLine(cell: FrameLayout, value: String, what: String) {
+        val text = android.text.SpannableStringBuilder().apply {
+            append(value, android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0)
+            append(" ")
+            append(what, android.text.style.ForegroundColorSpan(palette.secondary), 0)
+        }
+        cell.addView(small("", 10f, palette.text, false).apply { setText(text) },
+            FrameLayout.LayoutParams(fill, wrap, Gravity.BOTTOM).apply { bottomMargin = px(4f); leftMargin = px(4f); rightMargin = px(4f) })
+    }
+
     override fun refresh() {
         list.removeAllViews()
         val s = engine.state
@@ -94,7 +109,7 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
             top.addView(ui.button(activity.getString(R.string.rpg_arrange), false, true, 13f, 13f, arrange))
         list.addView(top)
 
-        // Les compagnons : le dessin seul. Pas encore recruté : pâle ; monde fermé : un cadenas, qui ne réagit pas.
+        // Les compagnons. Pas encore recruté : son dessin seul, pâle ; monde fermé : un cadenas, qui ne réagit pas.
         section(activity.getString(R.string.rpg_join2, activity.getString(R.string.rpg_companions),
             activity.getString(R.string.rpg_bag_count, s.allies.count { it > 0 }, RpgAlly.ALL.size)))
         art.syncAllyLooks(s.allyLook)
@@ -104,7 +119,16 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
             val open = s.unlocked(ally.world)
             val cell = cell(allies, allyNames[ally.ordinal], s.allies[ally.ordinal] == 0,
                 if (open) { { RpgAllyWindow(ui, engine) { changed() }.show(ally.ordinal) } } else null)
-            if (open) picture(cell, art.ally(ally.ordinal).idle.frames[0], 8f) else picture(cell, art.sprite("lock", 2), 22f)
+            val level = s.allies[ally.ordinal]
+            if (!open) { picture(cell, art.sprite("lock", 2), 22f); continue }
+            if (level == 0) { picture(cell, art.ally(ally.ordinal).idle.frames[0], 8f); continue }
+            // Recruté : comme un familier, son niveau en haut (sur le plafond de son monde), ce qu'il fait en bas
+            // (ses soins par coup pour la soigneuse, ses dégâts par seconde pour les autres).
+            picture(cell, art.ally(ally.ordinal).idle.frames[0], 12f, top = 16f, bottom = 16f)
+            cell.addView(small(activity.getString(R.string.rpg_ally_level, level, s.levels[ally.world]), 10f, palette.secondary, false),
+                FrameLayout.LayoutParams(fill, wrap, Gravity.TOP).apply { topMargin = px(3f); leftMargin = px(4f); rightMargin = px(4f) })
+            val value = if (ally.heals) engine.allyHeal(ally, level) else engine.allyHit(ally, level) / ally.interval
+            bottomLine(cell, ui.format.short(value), activity.getString(if (ally.heals) R.string.rpg_ally_heal else R.string.rpg_ally_dps))
         }
         list.addView(allies, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(3f) })
 
@@ -120,14 +144,11 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
             if (level == 0) { picture(cell(pets, petNames[pet.ordinal], true, null), art.sprite("lock", 2), 22f); continue }
             // Un toucher ouvre sa bulle ([RpgCoatPicker]) : le choix de sa robe quand il en a plusieurs, et l'œil qui le cache de la bande.
             val cell = cell(pets, petNames[pet.ordinal], false) { RpgCoatPicker(ui, engine) { changed() }.show(pet.ordinal) }
-            picture(cell, art.petIdle(pet.ordinal).frames[0], 14f, top = 16f, bottom = 26f)
+            picture(cell, art.petIdle(pet.ordinal).frames[0], 14f, top = 16f, bottom = 16f)
             val value = String.format(Locale.getDefault(), "%.1f", RpgRules.petBonus(pet, level))
             cell.addView(small(activity.getString(R.string.rpg_item_level, level), 10f, palette.secondary, false),
                 FrameLayout.LayoutParams(fill, wrap, Gravity.TOP).apply { topMargin = px(3f); leftMargin = px(4f); rightMargin = px(4f) })
-            val bonus = ui.column().apply { gravity = Gravity.CENTER_HORIZONTAL }
-            bonus.addView(small(activity.getString(R.string.rpg_ally_percent, value), 10f, palette.text, true), LinearLayout.LayoutParams(fill, wrap))
-            bonus.addView(small(stats[pet.stat.ordinal], 9f, palette.secondary, false), LinearLayout.LayoutParams(fill, wrap))
-            cell.addView(bonus, FrameLayout.LayoutParams(fill, wrap, Gravity.BOTTOM).apply { bottomMargin = px(3f); leftMargin = px(4f); rightMargin = px(4f) })
+            bottomLine(cell, activity.getString(R.string.rpg_ally_percent, value), stats[pet.stat.ordinal])
         }
         list.addView(pets, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(3f) })
     }
