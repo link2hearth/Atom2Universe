@@ -16,20 +16,28 @@ class RpgHud {
     val sprites = arrayOfNulls<PxSprite>(CAP)
     val xs = IntArray(CAP)
     val ys = IntArray(CAP)
-    /** Le facteur d'agrandissement de chaque dessin : un point du dessin fait [ks] pixels de l'écran de côté. */
-    val ks = IntArray(CAP)
+    /**
+     * Le facteur d'agrandissement de chaque dessin : un point du dessin fait [ks] pixels de l'écran de côté. Entier
+     * pour ce qui reste en place (net) ; un butin qui grandit ou rapetisse en vol passe par toutes les tailles.
+     */
+    val ks = FloatArray(CAP)
 
     fun clear() { count = 0 }
 
     /** Pose [sp] agrandi [k] fois, son coin haut gauche en ([x], [y]) pixels de l'écran. */
-    fun put(sp: PxSprite, x: Int, y: Int, k: Int) {
-        if (count >= CAP) return
+    fun put(sp: PxSprite, x: Int, y: Int, k: Float) {
+        if (count >= CAP || k <= 0f) return
         sprites[count] = sp; xs[count] = x; ys[count] = y; ks[count] = k
         count++
     }
 
+    fun put(sp: PxSprite, x: Int, y: Int, k: Int) = put(sp, x, y, k.toFloat())
+
     /** Pose [sp] agrandi [k] fois, centré sur ([cx], [cy]) pixels de l'écran. */
-    fun center(sp: PxSprite, cx: Int, cy: Int, k: Int) = put(sp, cx - sp.w * k / 2, cy - sp.h * k / 2, k)
+    fun center(sp: PxSprite, cx: Int, cy: Int, k: Float) =
+        put(sp, cx - Math.round(sp.w * k / 2f), cy - Math.round(sp.h * k / 2f), k)
+
+    fun center(sp: PxSprite, cx: Int, cy: Int, k: Int) = center(sp, cx, cy, k.toFloat())
 
     companion object {
         const val CAP = 48

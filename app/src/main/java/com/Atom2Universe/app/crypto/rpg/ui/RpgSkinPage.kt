@@ -158,7 +158,9 @@ internal class RpgSkinTile(context: Context, private val ui: RpgUi, val key: Str
  * un filtre (tous, gagnés, au roulement, ou un monde).
  */
 internal class RpgSkinPage(private val ui: RpgUi, private val engine: RpgEngine, private val onChanged: () -> Unit,
-                           private val openLair: () -> Unit) : RpgPage {
+                           private val openLair: () -> Unit,
+                           /** Faux sous les tuiles des mondes ([RpgMapPage]) : le décor du monde se coche sur sa tuile, pas ici. */
+                           private val worldTile: Boolean = true) : RpgPage {
     private val activity = ui.activity
     private val palette = ui.palette
     private val art = ui.art
@@ -193,7 +195,7 @@ internal class RpgSkinPage(private val ui: RpgUi, private val engine: RpgEngine,
     }
 
     /** La bande, le roulement : chaque tuile suit sans être refaite. */
-    private fun mark() {
+    fun mark() {
         val s = engine.state
         for (t in tiles) { t.current = t.key == s.skinNow; t.checked = t.key in s.skinTurns }
         allButton?.text = activity.getString(if (allChecked()) R.string.rpg_skin_none else R.string.rpg_skin_all)
@@ -277,7 +279,7 @@ internal class RpgSkinPage(private val ui: RpgUi, private val engine: RpgEngine,
             else -> true
         }
         // En tête, le décor du monde où l'on se bat (sauf si l'on ne regarde qu'un autre monde).
-        if (filter < 3 && shown(RpgRules.SKIN_WORLD)) grid(listOf(RpgRules.SKIN_WORLD to activity.getString(R.string.rpg_skin_world, worlds[s.world])))
+        if (worldTile && filter < 3 && shown(RpgRules.SKIN_WORLD)) grid(listOf(RpgRules.SKIN_WORLD to activity.getString(R.string.rpg_skin_world, worlds[s.world])))
         for (world in RpgWorld.ALL.indices) {
             if (filter >= 3 && world != filter - 3) continue
             val all = RpgSkins.KEYS.indices.filter { RpgSkins.HOME[it] == world }

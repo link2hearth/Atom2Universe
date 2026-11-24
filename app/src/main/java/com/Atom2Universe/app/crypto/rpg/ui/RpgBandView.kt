@@ -133,6 +133,8 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     /** La couche de l'équipe, entre la bande et celle du monstre ([RpgScene.crew]). */
     private val crewPresenter = PxPresenter()
     private val topPresenter = PxPresenter()
+    /** Le médaillon d'une belle pièce présentée, devant tout le combat ([RpgScene.over]). */
+    private val overPresenter = PxPresenter()
     /** Le lointain d'un décor à débloquer, deux fois plus fin, sous la bande ([RpgScene.back]). */
     private val backPresenter = PxPresenter()
     /** La partie montrée : celle de [RpgGame], reprise à chaque départ si elle a été remise à zéro entre-temps. */
@@ -165,6 +167,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     init {
         scene.goldOnly = MainClickerPreferences.isRpgGoldOnly(context)
+        scene.rarityNames = resources.getStringArray(R.array.rpg_rarities)
         val radius = 10f * resources.displayMetrics.density
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, radius)
@@ -210,6 +213,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         scene.report = report; scene.reportClock = clock
         scene.arranging = arranging
         scene.goldOnly = MainClickerPreferences.isRpgGoldOnly(context)
+        scene.rarityNames = resources.getStringArray(R.array.rpg_rarities)
         scene.hud.px = scale
         if (width > 0 && height > 0) { scene.resize((width + scale - 1) / scale, (height + scale - 1) / scale); scene.frame(0f) }
         invalidate()
@@ -250,6 +254,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             scene.fine?.let { finePresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
             scene.top?.let { topPresenter.draw(canvas, it, 0, 0, scale.toFloat()) }
         }
+        if (scene.overed) scene.over?.let { overPresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
         drawHud(canvas)
     }
 
@@ -261,7 +266,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             val sp = hud.sprites[i] ?: continue
             val bitmap = hudBitmaps.getOrPut(sp) { Bitmap.createBitmap(sp.px, sp.w, sp.h, Bitmap.Config.ARGB_8888) }
             hudUsed[sp] = true
-            val k = hud.ks[i].toFloat()
+            val k = hud.ks[i]
             hudRect.set(hud.xs[i].toFloat(), hud.ys[i].toFloat(), hud.xs[i] + sp.w * k, hud.ys[i] + sp.h * k)
             canvas.drawBitmap(bitmap, null, hudRect, hudPaint)
         }
@@ -307,7 +312,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     override fun onDetachedFromWindow() {
         stop()
-        presenter.release(); finePresenter.release(); crewPresenter.release(); topPresenter.release(); backPresenter.release()
+        presenter.release(); finePresenter.release(); crewPresenter.release(); topPresenter.release(); backPresenter.release(); overPresenter.release()
         super.onDetachedFromWindow()
     }
 

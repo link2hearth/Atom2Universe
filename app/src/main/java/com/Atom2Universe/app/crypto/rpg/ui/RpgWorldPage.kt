@@ -98,12 +98,49 @@ internal class RpgWorldView(context: Context, private val ui: RpgUi, private val
 }
 
 /**
+ * La case du roulement des décors, posée sur la tuile du monde où l'on se bat : cochée, le décor de ce monde passe
+ * dans la bande à son tour, comme les paysages cochés dessous. Même dessin que la case des paysages ([RpgSkinTile]).
+ */
+@SuppressLint("ViewConstructor")
+internal class RpgTurnCheck(context: Context, private val ui: RpgUi) : View(context) {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private val box = android.graphics.RectF()
+    var checked = false
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    override fun onDraw(canvas: Canvas) {
+        val m = ui.px(4f).toFloat()
+        box.set(m, m, width - m, height - m)
+        val r = ui.px(5f).toFloat()
+        val palette = ui.palette
+        fill.color = if (checked) palette.accent else 0x99000000.toInt()
+        canvas.drawRoundRect(box, r, r, fill)
+        line.color = if (checked) palette.accent else 0xFFFFFFFF.toInt()
+        line.strokeWidth = ui.px(1.5f).toFloat()
+        canvas.drawRoundRect(box, r, r, line)
+        if (!checked) return
+        line.color = palette.onAccent; line.strokeWidth = ui.px(2.5f).toFloat()
+        val s = box.width()
+        canvas.drawLine(box.left + s * .24f, box.top + s * .52f, box.left + s * .43f, box.top + s * .71f, line)
+        canvas.drawLine(box.left + s * .43f, box.top + s * .71f, box.left + s * .78f, box.top + s * .3f, line)
+    }
+}
+
+/**
  * La carte des mondes : une tuile par monde, son paysage au-dessus, son nom, l'étage atteint et son minerai
  * dessous. Toucher un monde ouvert y envoie le héros et referme le panneau ([close]) ; un monde fermé montre
  * ce qui l'ouvre (le boss de l'étage 100 du précédent).
  */
 internal class RpgWorldPage(private val ui: RpgUi, private val engine: RpgEngine, private val onChanged: () -> Unit,
-                            private val close: () -> Unit) : RpgPage {
+                            private val close: () -> Unit,
+                            /** Vrai sous l'onglet des mondes ([RpgMapPage]) : la tuile du monde en cours porte la case du roulement. */
+                            private val turns: Boolean = false) : RpgPage {
+    private var turnCheck: RpgTurnCheck? = null
+
+    /** La case du roulement suit la partie (« tout cocher » des paysages) sans refaire la page. */
+    fun mark() { turnCheck?.checked = RpgRules.SKIN_WORLD in engine.state.skinTurns }
+
     private val activity = ui.activity
     private val palette = ui.palette
     private val art = ui.art
@@ -131,7 +168,24 @@ internal class RpgWorldPage(private val ui: RpgUi, private val engine: RpgEngine
             clipToOutline = true
             foreground = ui.surface(0, 12f, if (here) palette.accent else palette.outline, if (here) 2f else 1f)
         }
-        tile.addView(RpgWorldView(activity, ui, backdrop).apply { bind(world, s) }, LinearLayout.LayoutParams(fill, wrap))
+        val picture = RpgWorldView(activity, ui, backdrop).apply { bind(world, s) }
+        if (here && turns) {
+            // Le monde où l'on se bat : sa case du roulement en haut à droite ; un toucher ailleurs montre son décor tout de suite.
+            val frame = android.widget.FrameLayout(activity)
+            frame.addView(picture, android.widget.FrameLayout.LayoutParams(fill, wrap))
+            val check = RpgTurnCheck(activity, ui).apply {
+                checked = RpgRules.SKIN_WORLD in s.skinTurns
+                contentDescription = activity.getString(R.string.rpg_skin_turns)
+                setOnClickListener {
+                    engine.setSkinTurn(RpgRules.SKIN_WORLD, RpgRules.SKIN_WORLD !in engine.state.skinTurns)
+                    onChanged()
+                }
+            }
+            turnCheck = check
+            frame.addView(check, android.widget.FrameLayout.LayoutParams(px(34f), px(34f), android.view.Gravity.TOP or android.view.Gravity.END))
+            tile.addView(frame, LinearLayout.LayoutParams(fill, wrap))
+            tile.setOnClickListener { if (engine.showSkin(RpgRules.SKIN_WORLD)) onChanged() }
+        } else tile.addView(picture, LinearLayout.LayoutParams(fill, wrap))
         val caption = ui.row().apply { setPadding(px(10f), px(5f), px(10f), px(2f)) }
         caption.addView(ui.label(14f, if (open) palette.text else palette.secondary, bold = true).apply { text = names[world]; maxLines = 1 })
         // L'œuf du monde : le même qu'en haut de la bande quand on y est, et que sur les pièces qu'on y trouve.
@@ -164,6 +218,7 @@ internal class RpgWorldPage(private val ui: RpgUi, private val engine: RpgEngine
 
     override fun refresh() {
         list.removeAllViews()
+        turnCheck = null
         // Deux tuiles par rangée quand la page est large, une seule sinon.
         val perRow = if (ui.wide) 2 else 1
         var line = ui.row()

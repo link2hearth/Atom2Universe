@@ -752,7 +752,7 @@ class RpgEngine(val state: RpgState) {
         val better = isBetter(item)
         if (item.rarity.ordinal > s.bestRarity) s.bestRarity = item.rarity.ordinal
         // Une pièce achetée n'est pas démontée d'office : le joueur vient de la payer, il la voit d'abord.
-        if (!bought && !better && item.rarity.ordinal <= s.autoDismantle) { scrap(item); return false }
+        if (!bought && !better && item.rarity.ordinal <= s.autoDismantle) { scrap(item, fresh = true); return false }
         s.bag.add(item)
         var kept = true
         while (s.bag.size > s.bagRoom) {
@@ -763,7 +763,7 @@ class RpgEngine(val state: RpgState) {
             if (worst == null) break
             s.bag.remove(worst)
             scores.remove(worst)
-            scrap(worst)
+            scrap(worst, fresh = worst === item && !bought)
             if (worst === item) kept = false
         }
         // Une pièce achetée ne s'annonce sur la bande qu'une fois sortie de la roulette de l'antre ([announce]).
@@ -777,11 +777,23 @@ class RpgEngine(val state: RpgState) {
         if (chest.kept) events.add(RpgEvents.LOOT, item.id.toDouble(), item.rarity.ordinal or if (chest.better) RpgEvents.BETTER else 0)
     }
 
-    private fun scrap(item: RpgItem) {
+    /**
+     * Démonte une pièce. [fresh] : c'est celle qui vient de tomber (démontage automatique, ou sac plein) : l'événement
+     * porte son numéro, et elle reste un moment dans [scrapped] pour que la bande la montre sortir du monstre avant
+     * qu'elle éclate en minerai.
+     */
+    private fun scrap(item: RpgItem, fresh: Boolean = false) {
         state.ore += RpgRules.dismantleOre(item)
         state.dust += RpgRules.dismantleDust(item)
-        events.add(RpgEvents.SCRAP, 0.0, item.rarity.ordinal)
+        if (fresh) { recentScraps[recentAt] = item; recentAt = (recentAt + 1) % recentScraps.size }
+        events.add(RpgEvents.SCRAP, if (fresh) item.id.toDouble() else 0.0, item.rarity.ordinal)
     }
+
+    private val recentScraps = arrayOfNulls<RpgItem>(16)
+    private var recentAt = 0
+
+    /** La pièce démontée dès sa chute qui porte le numéro [id], tant qu'elle est parmi les dernières. */
+    fun scrapped(id: Long): RpgItem? = recentScraps.firstOrNull { it?.id == id }
 
     // ── Actions du joueur ─────────────────────────────────────────────────────────────────────
 

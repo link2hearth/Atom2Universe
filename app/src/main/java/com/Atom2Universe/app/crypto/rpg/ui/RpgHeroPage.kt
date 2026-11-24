@@ -277,7 +277,18 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         frame.addView(capeToggle, FrameLayout.LayoutParams(px(26f), px(26f), Gravity.BOTTOM or Gravity.START))
         top.addView(frame, LinearLayout.LayoutParams(px(96f), px(128f)))
         val side = ui.column().apply { setPadding(px(12f), 0, 0, 0) }
-        side.addView(headline)
+        // Le niveau, et en face, à droite, le bouton des options de la bande.
+        val headRow = ui.row()
+        headRow.addView(headline, LinearLayout.LayoutParams(0, wrap, 1f))
+        headRow.addView(android.widget.ImageView(activity).apply {
+            setImageResource(R.drawable.ic_settings_24)
+            imageTintList = android.content.res.ColorStateList.valueOf(palette.text)
+            background = ui.surface(palette.raised, 10f, palette.outline)
+            val m = px(5f); setPadding(m, m, m, m)
+            contentDescription = activity.getString(R.string.rpg_options)
+            setOnClickListener { showOptions() }
+        }, LinearLayout.LayoutParams(px(32f), px(32f)).apply { leftMargin = px(6f) })
+        side.addView(headRow)
         side.addView(statsBox)
         top.addView(side, LinearLayout.LayoutParams(0, wrap, 1f))
         header.addView(top)
@@ -800,6 +811,20 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     }
 
     private fun changed() { refresh(); onChanged() }
+
+    /** Les options de la bande : une case par réglage (les chiffres des dégâts et des soins, ceux du butin). */
+    private fun showOptions() {
+        val s = engine.state
+        com.Atom2Universe.app.util.ImmersiveAlertDialogBuilder(activity)
+            .setTitle(R.string.rpg_options)
+            .setMultiChoiceItems(arrayOf(activity.getString(R.string.rpg_damage_numbers), activity.getString(R.string.rpg_loot_numbers)),
+                booleanArrayOf(s.damageText, s.lootText)) { _, which, on ->
+                if (which == 0) s.damageText = on else s.lootText = on
+                onChanged()
+            }
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
 
     private fun pulse(scale: Float) {
         val target = card ?: run { pendingPulse = scale; return }

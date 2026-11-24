@@ -21,6 +21,7 @@ import com.Atom2Universe.app.games.pixel.PxRamps
 import com.Atom2Universe.app.games.pixel.PxScreen
 import com.Atom2Universe.app.games.pixel.PxSprite
 import com.Atom2Universe.app.games.pixel.PxVfx
+import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
@@ -63,6 +64,14 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private set
     private val fines = arrayOfNulls<PxScreen>(8)
     var top: PxScreen? = null
+        private set
+    /**
+     * Par-dessus tout le combat (équipe, monstre, effets), sous l'interface, [OVER_FINE] fois plus fine que la bande :
+     * le médaillon d'une belle pièce présentée ([halo]). Seulement tant qu'il y en a une ([overed]).
+     */
+    var over: PxScreen? = null
+        private set
+    var overed = false
         private set
     /**
      * Entre la bande et la couche du monstre, [RpgArt.TEAM_FINE] fois plus fine que la bande : les compagnons et les
@@ -121,14 +130,14 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** Les effets dessinés en code : l'impact d'un coup, l'étoile d'un critique, l'éclat d'un sort. */
     private val vfx = PxVfx(14)
     private val vfxLight = IntArray(4)
-    private var flashColor = 0
-    private var flashLife = 0f
-    private var floorBanner = 0f
     private var levelGlow = 0f
     /** La lueur du soin : ce qu'il lui reste à vivre, et autour de quel compagnon. */
     private var healGlow = 0f
     private var healer = 0
     private var hasBetter = false
+    /** Une Mythique arrivée depuis la dernière visite du sac : le bouton du sac brûle d'un halo rouge (à la place de la flèche). */
+    private var newMythic = false
+    private var mythicSpark = 0f
     private var newWorld = false
     private var teamNews = false
     private var newsClock = 0f
@@ -330,6 +339,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val st = engine.state
         // Seules les pièces arrivées depuis la dernière visite du sac comptent : une pièce vue et laissée ne clignote plus.
         hasBetter = st.bag.any { it.id > st.bagSeen && engine.isBetter(it) }
+        newMythic = st.bag.any { it.id > st.bagSeen && it.rarity.ordinal >= MYTHIC }
         // Un monde ouvert où il n'a encore rien fait : la carte le signale.
         newWorld = st.maxFloors.indices.any { it != st.world && st.unlocked(it) && st.maxFloors[it] == 1 }
         teamNews = RpgAlly.ALL.any { engine.canRecruit(it) }
@@ -417,8 +427,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         for (f in fx) if (f.life > 0f) { f.life -= dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += f.gravity * dt }
         for (f in bursts) if (f.t < f.span) f.t += dt
         vfx.update(dt)
-        if (flashLife > 0f) flashLife -= dt
-        if (floorBanner > 0f) floorBanner -= dt
+        stepDrops(dt)
         if (levelGlow > 0f) levelGlow -= dt
         if (healGlow > 0f) healGlow -= dt
         draw()
@@ -427,6 +436,16 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     // ── Ce qui vient de se passer ─────────────────────────────────────────────────────────────
 
     private fun spawn(): Fx { var best = fx[0]; for (f in fx) { if (f.life <= 0f) return f; if (f.life < best.life) best = f }; return best }
+
+    /** Un chiffre de dégâts ou de soin (coups, brûlure, foudre, épines, coups reçus, soins) : seulement si le joueur les veut ([RpgState.damageText]). */
+    private fun hit(s: String, x: Float, y: Float, color: Int, scale: Int = 1, span: Float = .7f) {
+        if (engine.state.damageText) text(s, x, y, color, scale, span)
+    }
+
+    /** Un chiffre de butin (or d'un monstre, du mimic, lot d'un monstre à aura) : seulement si le joueur les veut ([RpgState.lootText]). */
+    private fun gain(s: String, x: Float, y: Float, color: Int, scale: Int = 1, span: Float = .7f) {
+        if (engine.state.lootText) text(s, x, y, color, scale, span)
+    }
 
     private fun text(s: String, x: Float, y: Float, color: Int, scale: Int = 1, span: Float = .7f) {
         val f = spawn()
@@ -440,6 +459,208 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         f.life = span; f.span = span; f.x = x; f.y = y; f.gravity = gravity
         f.vx = (toX - x) / span; f.vy = (toY - y) / span - f.gravity * span / 2f
         f.text = ""; f.sprite = if (ui) outlined(sprite) else sprite; f.fine = fine; f.ui = ui
+    }
+
+    // ── Le butin qui tombe ────────────────────────────────────────────────────────────────────
+
+    /**
+     * Une pièce qui vient de tomber (24/11/2026) : sur la couche de l'interface, à la finesse de l'écran. Elle sort du
+     * monstre toute petite, grandit jusqu'à sa taille en sautant, puis file dans le sac en rapetissant. Une pièce
+     * Épique, Légendaire ou Mythique se présente d'abord au milieu de la bande, plus grande, devant un médaillon de sa
+     * couleur, des rayons qui tournent, des ondes et des étincelles (couche fine), le nom de sa rareté dessous, pendant
+     * [hold] secondes ([SHOW_HOLD]). Les pièces tombées ensemble partent l'une après l'autre ; deux présentations ne se
+     * chevauchent pas. [t] : le temps depuis son départ (négatif tant qu'elle attend son tour).
+     */
+    private class Drop { var sprite: PxSprite? = null; var rarity = 0; var hold = 0f; var t = 0f; var x = 0f; var y = 0f; var scrap = false }
+    private val drops = Array(12) { Drop() }
+    /** Les noms des raretés, écrits sous une belle pièce (RpgBandView les donne, dans la langue de l'appli). */
+    var rarityNames: Array<String> = emptyArray()
+    /** Les quatre tons de chaque rareté (du plus sombre au plus clair), pour le médaillon et ses rayons. */
+    private val rarityRamps = Array(RpgArt.RARITY.size) { r -> PxPal.RAMPS.getValue(RpgArt.RARITY[r]).let { IntArray(4) { i -> PxPal.of(it[i]) } } }
+    private val rarityLabels = arrayOfNulls<PxSprite>(RpgArt.RARITY.size)
+
+    private fun total(d: Drop) = if (d.scrap) POP + SHATTER else if (d.hold > 0f) SHOW_POP + d.hold + TO_BAG else POP + HANG + TO_BAG
+
+    private fun drop(sp: PxSprite, rarity: Int, x: Float, y: Float, scrap: Boolean = false) {
+        val hold = if (scrap) 0f else SHOW_HOLD.getOrElse(rarity) { 0f }
+        var wait = 0f
+        for (o in drops) if (o.sprite != null) {
+            // Après la présentation en cours ; sinon, juste après celles qui attendent encore leur tour.
+            if (hold > 0f && o.hold > 0f) wait = maxOf(wait, total(o) - o.t)
+            if (o.t <= 0f) wait = maxOf(wait, -o.t + STAGGER)
+        }
+        val d = drops.firstOrNull { it.sprite == null } ?: drops.maxBy { it.t }
+        d.sprite = outlined(sp); d.rarity = rarity; d.hold = hold; d.x = x; d.y = y; d.t = -wait; d.scrap = scrap
+    }
+
+    private fun showX() = (w - BUTTONS) / 2f
+    private fun showY() = h * .44f
+    private fun bagX() = (w - 3 - COLUMN / 2).toFloat()
+    private fun bagY() = 9f
+    private fun ramp(r: Int) = PxVfx.tint(RpgArt.rarityColor(r))
+
+    /** Le halo rouge du sac ([newMythic]) : la silhouette du sac élargie de trois points, rouge vif au bord du sac, sombre au loin. */
+    private var redHaloOf: PxSprite? = null
+    private var redHaloSprite: PxSprite? = null
+    private fun redHalo(bag: PxSprite): PxSprite {
+        if (redHaloOf === bag) redHaloSprite?.let { return it }
+        val m = 3
+        val t = PxScreen(bag.w + 2 * m, bag.h + 2 * m, bag.h + 2 * m)
+        t.clear(0)
+        val tones = intArrayOf(0xFF5A0F1E.toInt(), 0xFFB0202E.toInt(), 0xFFFF4A3A.toInt())
+        for (ring in m downTo 1) for (dy in -ring..ring) for (dx in -ring..ring)
+            if (dx * dx + dy * dy <= ring * ring + 1) t.blit(bag, m + dx, m + dy, tones[m - ring])
+        return PxSprite(t.w, t.h, t.buf.copyOf(t.w * t.h)).also { redHaloOf = bag; redHaloSprite = it }
+    }
+
+    private fun stepDrops(dt: Float) {
+        // Les étincelles rouges du sac, de loin en loin.
+        if (newMythic) {
+            mythicSpark -= dt
+            if (mythicSpark <= 0f) {
+                mythicSpark = .35f + Random.nextFloat() * .3f
+                vfx.twinkle(bagX() + (Random.nextFloat() - .5f) * 12f, bagY() + (Random.nextFloat() - .5f) * 10f, RED_RAMP, .45f)
+            }
+        }
+        for (d in drops) {
+            if (d.sprite == null) continue
+            val before = d.t
+            d.t += dt
+            // Elle sort du monstre : une étincelle à sa couleur à partir de Rare.
+            if (before < 0f && d.t >= 0f && d.rarity >= 2) vfx.twinkle(d.x, d.y - 6f, ramp(d.rarity), .6f)
+            // Elle arrive au milieu de la bande : l'éclat de sa rareté.
+            if (d.hold > 0f && before < SHOW_POP && d.t >= SHOW_POP) reveal(d.rarity)
+            if (d.t >= total(d) && d.scrap) {
+                // Démontée dès sa chute : elle éclate en poussière, son minerai file au compteur.
+                val y = d.y - POP_RISE
+                vfx.puff(d.x, y, if (d.rarity >= 2) ramp(d.rarity) else PxRamps.STEEL, .7f)
+                fly(art.ore(), d.x, y, oreX.toFloat(), oreY.toFloat(), .55f, ui = true)
+                d.sprite = null
+            } else if (d.t >= total(d)) {
+                // Dans le sac : une petite étoile sur le bouton.
+                if (d.rarity >= 2) vfx.twinkle(bagX(), bagY(), ramp(d.rarity), if (d.hold > 0f) .9f else .5f)
+                d.sprite = null
+            }
+        }
+    }
+
+    /** L'éclat d'une belle pièce qui se pose au milieu de la bande : plus fort à chaque rareté. */
+    private fun reveal(r: Int) {
+        val x = showX(); val y = showY()
+        val ramp = ramp(r)
+        when (r) {
+            3 -> { vfx.sigil(x, y, PxRamps.ARCANE, .9f); vfx.twinkle(x, y - 10f, ramp, 1f, delay = .1f) }
+            4 -> { vfx.crit(x, y, ramp, 1.5f, dir = 0, rays = false); vfx.firework(x, y - 14f, ramp, .9f, delay = .15f) }
+            else -> {
+                vfx.blast(x, y, ramp, 1.9f); vfx.crit(x, y, ramp, 1.3f, dir = 0, delay = .06f, rays = false)
+                vfx.confetti(x, y - 16f, 1.1f, delay = .2f); vfx.spiral(x, y + 4f, ramp, 1.1f, arms = 4, flat = .5f)
+            }
+        }
+    }
+
+    private fun easeOut(u: Float) = 1f - (1f - u) * (1f - u)
+    /** Une montée qui dépasse un peu son but puis s'y pose : le petit saut de la pièce qui sort. */
+    private fun easeBack(u: Float): Float { val c = 1.7f; val v = u - 1f; return 1f + (c + 1f) * v * v * v + c * v * v }
+
+    private fun drawDrop(d: Drop) {
+        val sp = d.sprite ?: return
+        if (d.t < 0f) return
+        val p = hud.px
+        val side = maxOf(sp.w, sp.h).toFloat()
+        // Sa taille d'arrivée (en pixels de l'écran par point), et celle, entière et nette, de sa présentation.
+        val base = maxOf(1, Math.round(LOOT_ICON * p / side)).toFloat()
+        val shown = maxOf(1, Math.round(SHOW_ICON * p / side)).toFloat()
+        var x: Float; var y: Float; val k: Float
+        if (d.hold <= 0f) {
+            if (d.t < POP) {
+                val u = d.t / POP
+                x = d.x; y = d.y - POP_RISE * easeOut(u); k = base * (.12f + .88f * easeBack(u))
+            } else if (d.scrap || d.t < POP + HANG) {
+                // Elle tremble un instant avant d'éclater.
+                // (une pièce gardée flotte un instant ; une démontée tremble avant d'éclater)
+                x = d.x + if (d.scrap) sin(d.t * 70f) * .6f else 0f; y = d.y - POP_RISE + if (d.scrap) 0f else sin((d.t - POP) * 9f) * .8f; k = base
+            } else {
+                val u = ((d.t - POP - HANG) / TO_BAG).coerceIn(0f, 1f); val e = u * u
+                x = d.x + (bagX() - d.x) * e; y = d.y - POP_RISE + (bagY() - d.y + POP_RISE) * e - sin(u * PI) * 10f
+                k = base * (1f - .45f * e)
+            }
+        } else {
+            val sx = showX(); val sy = showY()
+            val held = d.t - SHOW_POP
+            if (d.t < SHOW_POP) {
+                val u = d.t / SHOW_POP; val e = easeOut(u)
+                x = d.x + (sx - d.x) * e; y = d.y + (sy - d.y) * e - sin(u * PI) * 14f
+                k = base * .12f + (shown - base * .12f) * easeBack(u)
+            } else if (held < d.hold) {
+                x = sx; y = sy + sin(held * 4f) * 1.2f; k = shown
+                halo(d, held)
+                rarityLabel(d.rarity)?.let { hud.center(it, (sx * p).roundToInt(), ((sy + SHOW_ICON / 2f + 6f) * p).roundToInt(), textK()) }
+            } else {
+                val u = ((held - d.hold) / TO_BAG).coerceIn(0f, 1f); val e = u * u
+                x = sx + (bagX() - sx) * e; y = sy + (bagY() - sy) * e - sin(u * PI) * 8f
+                k = shown + (base * .55f - shown) * e
+            }
+        }
+        hud.center(sp, (x * p).roundToInt(), (y * p).roundToInt(), k)
+    }
+
+    /** Le nom de la rareté [r], à sa couleur, cerné de noir. */
+    private fun rarityLabel(r: Int): PxSprite? {
+        rarityLabels[r]?.let { return it }
+        val name = rarityNames.getOrNull(r) ?: return null
+        val text = font.prepare(name)
+        val t = PxScreen(font.width(text) + 2, LABEL_H, LABEL_H)
+        t.clear(0)
+        for (dy in -1..1) for (dx in -1..1) if (dx != 0 || dy != 0) t.text(font, text, 1 + dx, 1 + dy, PxPal.BLACK)
+        t.text(font, text, 1, 1, rarityRamps[r][3])
+        return PxSprite(t.w, t.h, t.buf.copyOf(t.w * t.h)).also { rarityLabels[r] = it }
+    }
+
+    /**
+     * Derrière une belle pièce présentée ([held] secondes depuis qu'elle s'est posée), sur sa couche ([over]) : un médaillon
+     * sombre cerclé de sa couleur, des rayons longs et courts qui tournent, des ondes qui partent, des étincelles en
+     * orbite. Plus de rayons, d'ondes et d'étincelles à chaque rareté. Tout s'ouvre en un quart de seconde et se
+     * referme juste avant qu'elle parte.
+     */
+    private fun halo(d: Drop, held: Float) {
+        if (!overed) return
+        val f = over ?: return
+        val kf = f.w.toFloat() / w
+        val ramp = rarityRamps[d.rarity]
+        val r = d.rarity - 2
+        val open = minOf(held * 4f, (d.hold - held) * 6f, 1f).coerceAtLeast(0f)
+        if (open <= 0f) return
+        val ix = showX() * kf; val iy = showY() * kf
+        val rad = minOf(SHOW_ICON * .55f, h * .24f) * kf * open
+        // Les rayons, derrière tout.
+        val n = 6 + 4 * r
+        for (i in 0 until n) {
+            val a = i * 2f * PI / n + time * (.5f + .1f * r)
+            val reach = rad * (if (i and 1 == 0) 2.1f + .25f * r else 1.55f) + sin(time * 3f + i) * kf
+            val c = cos(a); val si = sin(a)
+            f.line((ix + c * rad).roundToInt(), (iy + si * rad).roundToInt(), (ix + c * reach).roundToInt(), (iy + si * reach).roundToInt(),
+                ramp[if (i and 1 == 0) 3 else 2])
+        }
+        // Les ondes.
+        for (j in 0 until r) {
+            var a = held - j * .35f
+            if (a < 0f) continue
+            a %= 1.05f
+            f.ring(ix, iy, rad + a * rad * 1.7f, ramp[if (a < .5f) 3 else 2], dotted = a > .55f)
+        }
+        // Le médaillon.
+        f.disc(ix, iy, rad, ramp[0])
+        f.ring(ix, iy, rad, ramp[2])
+        f.ring(ix, iy, rad - kf, ramp[1], dotted = true)
+        // Les étincelles en orbite, un peu aplaties.
+        val sparks = 4 + 3 * r
+        val dot = maxOf(1, kf.roundToInt())
+        for (i in 0 until sparks) {
+            val a = time * (1.1f + (i % 3) * .35f) * (if (i and 1 == 0) 1f else -1f) + i * 1.9f
+            val rr = rad * (1.25f + (i % 4) * .2f)
+            val sx = (ix + cos(a) * rr).roundToInt(); val sy = (iy + sin(a) * rr * .65f).roundToInt()
+            f.rect(sx, sy, dot, dot, if (i % 3 == 0) PxPal.WHITE else ramp[3])
+        }
     }
 
     /** Une animation d'effet jouée une fois : coup d'épée, impact, nuage d'un monstre vaincu, foudre. */
@@ -495,9 +716,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 val flag = e.flag[i] and RpgEvents.HER.inv()
                 val from = standX(who)
                 when (flag) {
-                    RpgEvents.CRIT -> { text(format.short(e.value[i]) + "!", foeMid + jitter, foeTop - 22f, PxPal.YELLOW, 2, .8f); foeHurt = 0f }
-                    RpgEvents.TAP -> text(format.short(e.value[i]), foeMid + jitter - 8f, foeTop - 12f, PxPal.CYAN)
-                    else -> text(format.short(e.value[i]), foeMid + jitter, foeTop - 16f, PxPal.WHITE)
+                    RpgEvents.CRIT -> { hit(format.short(e.value[i]) + "!", foeMid + jitter, foeTop - 22f, PxPal.YELLOW, 2, .8f); foeHurt = 0f }
+                    RpgEvents.TAP -> hit(format.short(e.value[i]), foeMid + jitter - 8f, foeTop - 12f, PxPal.CYAN)
+                    else -> hit(format.short(e.value[i]), foeMid + jitter, foeTop - 16f, PxPal.WHITE)
                 }
                 // Le coup d'épée laisse une traînée devant le héros (plus haute sur un coup critique), puis l'impact.
                 // Le second habit du héros a déjà sa traînée dans le dessin du coup.
@@ -514,9 +735,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                     else -> vfx.impact(hx, hy, ramp)
                 }
             }
-            RpgEvents.FOE_HIT -> text(format.short(e.value[i]), standX(e.flag[i]).toFloat(), ground - 56f, PxPal.FLAME)
+            RpgEvents.FOE_HIT -> hit(format.short(e.value[i]), standX(e.flag[i]).toFloat(), ground - 56f, PxPal.FLAME)
             RpgEvents.KILL -> {
-                text("+" + format.short(e.value[i]), foeMid, foeTop + 2f, PxPal.YELLOW, 1, 1f)
+                gain("+" + format.short(e.value[i]), foeMid, foeTop + 2f, PxPal.YELLOW, 1, 1f)
                 // Un zombie a sa propre mort, dessinée : pas de nuage par-dessus.
                 if (fl.acts == null) burst(art.anim(if (foeNow().boss) "fx_boom" else "fx_death"), foeMid.toInt(), foeHeart, .55f)
             }
@@ -524,15 +745,17 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 // Chaque pièce vole avec son dessin, même quand plusieurs tombent à la même image (mimic, Avidité).
                 val id = e.value[i].toLong()
                 val item = engine.state.bag.lastOrNull { it.id == id }
-                if (item != null) fly(art.icon(item), foeMid, foeTop, w - 10f, 9f, .9f, fine = true)
                 val rarity = e.flag[i] and RpgEvents.BETTER.inv()
-                if (rarity >= 2) { flashColor = RpgArt.rarityColor(rarity); flashLife = 1.2f }
+                if (item != null) drop(art.icon(item), rarity, foeMid, foeTop + 6f)
                 if (e.flag[i] and RpgEvents.BETTER != 0) hasBetter = true
+                if (rarity >= MYTHIC) newMythic = true
             }
-            RpgEvents.SCRAP -> fly(art.ore(), foeMid, foeTop, oreX.toFloat(), oreY.toFloat(), .6f, ui = true)
+            // Une pièce démontée dès sa chute sort du monstre puis éclate en minerai ; une vieille pièce du sac plein, son minerai seul.
+            RpgEvents.SCRAP -> engine.scrapped(e.value[i].toLong()).takeIf { e.value[i] > 0.0 }
+                ?.let { drop(art.icon(it), e.flag[i], foeMid, foeTop + 6f, scrap = true) }
+                ?: fly(art.ore(), foeMid, foeTop, oreX.toFloat(), oreY.toFloat(), .6f, ui = true)
             RpgEvents.LEVEL_UP -> { levelGlow = 1f; refreshBag() }
-            RpgEvents.FLOOR_UP -> floorBanner = 1.6f
-            RpgEvents.WORLD_OPEN -> { newWorld = true; flashColor = PxPal.YELLOW; flashLife = 2f }
+            RpgEvents.WORLD_OPEN -> newWorld = true
             RpgEvents.ALLY_HIT -> {
                 val ally = e.flag[i]
                 val slot = ally % 3
@@ -556,7 +779,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 }
                 // Le sort éclate là où il touche le monstre, selon l'apparence du magicien.
                 if (shown && art.allySpell(ally)) spell(look, tx, ty, .1f)
-                text(format.short(e.value[i]), foeMid + 6f + slot * 5, foeTop - 6f - slot * 6, if (ally == RpgAlly.MAGE.ordinal) PxPal.PINK else PxPal.LIME)
+                hit(format.short(e.value[i]), foeMid + 6f + slot * 5, foeTop - 6f - slot * 6, if (ally == RpgAlly.MAGE.ordinal) PxPal.PINK else PxPal.LIME)
             }
             RpgEvents.ALLY_HEAL -> {
                 // Dessiné en code, autour de celle qui soigne puis des deux héros : une ellipse au sol, des lueurs qui
@@ -568,10 +791,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                     vfx.heal(spotX[healer].toFloat(), spotY[healer].toFloat(), PxRamps.JADE, body.restW + 6f, body.restH.toFloat())
                 }
                 vfx.heal(heroX - PAIR / 2f, ground.toFloat(), PxRamps.JADE, PAIR + 22f, HEAL_HIGH, delay = HEAL_DELAY)
-                text("+" + format.short(e.value[i]), heroX.toFloat(), ground - 58f, PxPal.LIME)
+                hit("+" + format.short(e.value[i]), heroX.toFloat(), ground - 58f, PxPal.LIME)
             }
             RpgEvents.PET_FOUND -> {
-                flashColor = PxPal.LIME; flashLife = 2f; teamNews = true
+                teamNews = true
                 // Des cœurs montent du nouveau venu, déjà à sa place dans l'équipe.
                 val at = ALLIES + e.flag[i]
                 if (at < spotX.size) vfx.bubbles(spotX[at].toFloat(), spotY[at] - restH(at) * .6f, PxRamps.ROSE, PxVfx.HEART, 1.1f, 9)
@@ -579,39 +802,37 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             RpgEvents.STORM -> {
                 // La foudre du pouvoir Tempête : des éclairs autour du monstre.
                 burst(art.anim("fx_shock"), foeMid.toInt(), ground + 1 - fl.lift, .45f, foot = true)
-                text(format.short(e.value[i]), foeMid - 6f, foeTop - 24f, PxPal.YELLOW, 1, .8f)
+                hit(format.short(e.value[i]), foeMid - 6f, foeTop - 24f, PxPal.YELLOW, 1, .8f)
             }
-            RpgEvents.THORNS -> text(format.short(e.value[i]), foeMid - 10f, foeTop - 4f, PxPal.ORANGE)
+            RpgEvents.THORNS -> hit(format.short(e.value[i]), foeMid - 10f, foeTop - 4f, PxPal.ORANGE)
             // Les autres pouvoirs : la brûlure en petits chiffres de feu, l'esquive (un zéro au-dessus du héros),
             // et ce qui entame le monstre dès son arrivée (dégâts reportés, fauchage) en violet.
             RpgEvents.POWER -> when (e.flag[i]) {
                 RpgPower.BURN.ordinal -> {
-                    text(format.short(e.value[i]), foeMid + 9f, foeTop - 8f, PxPal.FLAME)
+                    hit(format.short(e.value[i]), foeMid + 9f, foeTop - 8f, PxPal.FLAME)
                     // Le monstre brûle : une langue de feu monte de lui à chaque brûlure, chaque fois d'un autre endroit.
                     vfx.wisp(hitX(), hitY(), PxVfx.HOT, .55f, life = .35f, speed = 2.2f)
                 }
-                RpgPower.DODGE.ordinal -> text("0", heroX.toFloat(), ground - 52f, PxPal.CYAN)
-                else -> text(format.short(e.value[i]), foeMid, foeTop - 22f, PxPal.VIOLET, 1, .9f)
+                RpgPower.DODGE.ordinal -> hit("0", heroX.toFloat(), ground - 52f, PxPal.CYAN)
+                else -> hit(format.short(e.value[i]), foeMid, foeTop - 22f, PxPal.VIOLET, 1, .9f)
             }
             RpgEvents.COLLECTED -> {
-                flashColor = PxPal.CYAN; flashLife = .8f
                 // Une collection complète : une gerbe de petites formes (ronds, triangles, carrés, losanges, étoiles) monte des héros.
                 vfx.bubbles(heroX - PAIR / 2f, ground - 22f, PxRamps.TEAL, PxVfx.MIXED, 1.1f, 12)
             }
             RpgEvents.AURA -> {
                 // Le butin d'un monstre à aura : il jaillit en gerbe vers les compteurs, à la couleur de sa flamme.
                 val kind = e.flag[i]
-                flashColor = AURA[kind * 3 + 1]; flashLife = if (kind == RpgAura.LOOT.ordinal) 1.2f else .5f
                 val sp = when (RpgAura.ALL[kind]) {
                     RpgAura.ORE -> art.ore(); RpgAura.DUST -> art.dust(); RpgAura.FOOD -> art.food(); else -> null
                 }
                 if (sp != null) {
-                    text("+" + e.value[i].toInt(), foeMid, foeTop - 12f, AURA[kind * 3 + 2], 2, 1.1f)
+                    gain("+" + e.value[i].toInt(), foeMid, foeTop - 12f, AURA[kind * 3 + 2], 2, 1.1f)
                     for (n in 0 until 6) fly(sp, foeMid + (n - 2.5f) * 5f, foeHeart.toFloat(), oreX.toFloat(), oreY.toFloat(), .5f + n * .09f, ui = true)
                 }
             }
             RpgEvents.REVIVED -> {
-                levelGlow = 1f; flashColor = PxPal.YELLOW; flashLife = .8f
+                levelGlow = 1f
                 // Le phénix : une spirale d'or qui ondule et tourne au sol autour des héros, puis des étoiles au-dessus d'eux.
                 vfx.spiral(heroX - PAIR / 2f, ground - 1f, PxVfx.GOLD, 1.4f, arms = 3, flat = .38f)
                 vfx.twinkle(heroX - PAIR / 2f, ground - 30f, PxVfx.GOLD, 1f, delay = .35f)
@@ -619,22 +840,19 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             RpgEvents.RUNE -> {
                 // Une pierre runique : un éclat à la couleur de sa rareté, et elle vole vers le sac, dessinée fin.
                 val rank = e.flag[i]
-                flashColor = RpgArt.rarityColor(RpgRules.runeRarity(rank)); flashLife = 1.2f
                 fly(art.rune(rank), foeMid, foeTop, w - 10f, 9f, 1.1f, fine = true)
             }
             RpgEvents.GLOBE -> {
                 // Une boule à paysage : un éclair turquoise, des flocons, et elle vole vers le coffre de l'antre, où elle se secoue.
-                flashColor = PxPal.CYAN; flashLife = 1.6f
                 vfx.twinkle(foeMid, foeTop - 6f, PxRamps.ICE, 1.1f)
                 fly(art.globe().frames[0], foeMid, foeTop, w - 10f, 1f + buttonStep() * 3.5f, 1.3f, fine = true)
             }
             RpgEvents.MIMIC -> when (e.flag[i]) {
                 // Attrapé : une spirale violette s'ouvre là où il se montre, au fond de son caveau.
-                0 -> { flashColor = PxPal.WHITE; flashLife = .5f; vfx.spiral(foeMid, foeHeart.toFloat(), PxRamps.ARCANE, 1.2f, arms = 2, turn = -1) }
+                0 -> { vfx.spiral(foeMid, foeHeart.toFloat(), PxRamps.ARCANE, 1.2f, arms = 2, turn = -1) }
                 // Battu : son or jaillit vers le compteur, son minerai aussi ; sa pièce suit.
                 1 -> {
-                    flashColor = PxPal.YELLOW; flashLife = 1.2f
-                    text("+" + format.short(e.value[i]), foeMid, foeTop - 4f, PxPal.YELLOW, 2, 1.2f)
+                    gain("+" + format.short(e.value[i]), foeMid, foeTop - 4f, PxPal.YELLOW, 2, 1.2f)
                     val coin = art.coin()
                     for (n in 0 until 8) fly(coin, foeMid + (n - 3.5f) * 4f, foeHeart.toFloat(), LEFT + 3f, TOP + 3f, .5f + n * .08f, ui = true)
                     for (n in 0 until 3) fly(art.ore(), foeMid + (n - 1) * 6f, foeHeart.toFloat(), oreX.toFloat(), oreY.toFloat(), .7f + n * .1f, ui = true)
@@ -967,6 +1185,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val fineFoe = fl.fine > 1
         var fineFx = false
         for (f in fx) if (f.life > 0f && f.fine) fineFx = true
+        // Une belle pièce présentée au milieu de la bande : son médaillon et ses rayons ont leur couche, devant tout.
+        overed = drops.any { it.sprite != null && it.hold > 0f && it.t >= SHOW_POP && it.t < SHOW_POP + it.hold }
+        if (overed) layer(over, w * OVER_FINE, h * OVER_FINE).also { over = it }.clear(0)
         // Les compagnons et familiers trop grands pour la bande (un cowboy, la sorcière, un fantôme) ont la leur.
         var fineCrew = false
         for (p in engine.state.pets.indices) if (hasPet(p) && art.petFine(p) > 1) fineCrew = true
@@ -1057,6 +1278,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         }
         vfx.draw(o)
         hud.clear()
+        for (d in drops) drawDrop(d)
         for (f in fx) if (f.life > 0f) {
             val sp = f.sprite
             // Les icônes de l'interface volent sur sa couche, à la taille de celles des compteurs.
@@ -1071,15 +1293,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // Le coffre qui passe au bas de la bande : sur la couche du dessus, par-dessus tout (familiers et monstres fins,
         // effets, boutons), pour qu'on le voie et qu'on le touche. Il prend la lumière de l'équipe, et la lanterne.
         if (engine.chest >= 0f) art.mimic("walk").let { carry(o); it.put(o, it.at(time, 10f), chestX(), h - 1); douse(o) }
-        if (flashLife > 0f && (flashLife * 8).toInt() and 1 == 0) { o.frame(0, 0, w, h, flashColor); o.frame(1, 1, w - 2, h - 2, flashColor) }
-        if (floorBanner > 0f) {
-            val label = engine.state.floor.toString()
-            val bw = font.width(label) * 2 + 22
-            val x = w / 2 - bw / 2; val y = h / 2 - 12
-            o.rect(x - 2, y - 2, bw + 4, 20, PxPal.BLACK); o.rect(x - 1, y - 1, bw + 2, 18, PxPal.NAVY)
-            o.blit(art.sprite("stairs", 2), x + 1, y + 1)
-            o.text(font, label, x + 18, y + 1, PxPal.YELLOW, 0, 2, PxPal.BLACK)
-        }
         report?.let { hud.clear(); summary(o, it) }
     }
 
@@ -1312,12 +1525,20 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // L'équipe se range : la colonne laisse la place à un seul bouton, la coche qui valide.
         if (arranging) art.sprite("check", 2).let { ink(s, it, mid - it.w / 2, 2 + (14 - it.h) / 2) }
         else {
-            button(0, "bag", false)
+            // Une nouvelle Mythique : derrière le sac, un halo rouge qui bat comme un cœur ; des étincelles rouges en
+            // jaillissent (couche des effets). Le clignotement de la meilleure pièce s'efface devant lui.
+            if (newMythic) {
+                val bag = icon("bag")
+                val k = RpgHud.fit(bag, BUTTON_ICON * p)
+                val beat = sin(time * 5f).let { it * it }
+                hud.center(redHalo(bag), mid * p, (2 + 7) * p, k * (1.08f + .12f * beat))
+            }
+            // Une meilleure pièce dans le sac : il clignote comme les autres boutons (une nouvelle Mythique a son halo rouge).
+            button(0, "bag", hasBetter && !newMythic)
             button(1, "map", newWorld)
             button(2, "mug", teamNews)
             // Le coffre clignote tant qu'une boule à paysage attend d'être secouée dans l'antre.
             button(3, "chest", st.globes > 0)
-            if (hasBetter && blink) hud.put(art.sprite("up"), (w - 9) * p, 12 * p, p)
         }
         val edge = w - BUTTONS - 3
         // Le milieu d'une ligne du haut, en pixels de l'écran.
@@ -1558,6 +1779,29 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val SKULL_ICON = 8
         private const val RES_ICON = 8
         private const val FLY_ICON = 6
+        /**
+         * Le butin ([Drop]) : sa taille en vol et en présentation (pixels de la bande), le temps de sa sortie, de son
+         * vol vers le sac, de son arrivée au milieu ; de combien il monte en sortant ; l'écart entre deux pièces
+         * tombées ensemble ; combien de temps une Épique, une Légendaire, une Mythique restent présentées (sa demande).
+         */
+        private const val PI = 3.1415927f
+        /** La finesse de la couche du médaillon ([over]) : trois points par pixel de la bande. */
+        private const val OVER_FINE = 3
+        /** Une pièce démontée dès sa chute reste ce temps en l'air, puis éclate en minerai. */
+        private const val SHATTER = .35f
+        /** Le rang de la Mythique parmi les raretés, et le rouge des étincelles du sac quand il en tient une nouvelle. */
+        private const val MYTHIC = 5
+        private val RED_RAMP = PxVfx.tint(0xFFFF3A30.toInt())
+        private const val LOOT_ICON = 30
+        private const val SHOW_ICON = 39
+        private const val POP = .4f
+        private const val TO_BAG = .65f
+        /** Le temps qu'une pièce ordinaire reste en l'air, à sa taille, avant de filer au sac. */
+        private const val HANG = .35f
+        private const val SHOW_POP = .4f
+        private const val POP_RISE = 10f
+        private const val STAGGER = .12f
+        private val SHOW_HOLD = floatArrayOf(0f, 0f, 0f, 1f, 1.5f, 2.5f)
         private const val ROW = 11
         /** La hauteur des chiffres de l'interface cernés de noir, en points de la police ; le rang de l'étage dans les compteurs. */
         private const val TEXT_H = 9
