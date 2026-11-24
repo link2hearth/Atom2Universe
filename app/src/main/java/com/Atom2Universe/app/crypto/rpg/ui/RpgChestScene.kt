@@ -90,6 +90,8 @@ internal object RpgVault {
  * coffre. La boucle est vue de face, en profondeur (24/11 : sans biais) ; elle tourne très vite, ralentit et s'arrête sur le lot
  * gagné. Les cartes orange et rouges y sont rares, et en voir une ne promet rien : elles n'y sont que pour faire
  * espérer (souvent juste à côté du lot, [build]).
+ * Pendant qu'elle tourne, des rayons blancs tournent derrière la carte de devant et montent en rareté jusqu'à celle du
+ * lot (24/11, sa demande : [hint]) : on sent venir une belle pièce avant l'arrêt, sans savoir laquelle.
  * Puis le lot se montre comme avant : le faisceau, les étincelles, l'onde, les rayons (pour une épique seulement), la
  * salle qui s'assombrit, les flammes du pack, la pluie d'éclats, et l'effet propre à la rareté ([reveal]).
  * Rien d'Android ici : le banc d'essai s'en sert aussi.
@@ -266,6 +268,7 @@ internal class RpgChestScene(private val art: RpgArt) {
             // La roulette : le dedans du coffre prend la couleur de la carte qui passe devant.
             val p = reelAt(time)
             val front = stripRarity[p.roundToInt().coerceIn(0, stripRarity.size - 1)]
+            hint(s, cx.toFloat(), (mouth * k - REEL_R) / k, ((time - SPIN_AT) / .3f).coerceIn(0f, 1f))
             chest(s, cx, foot, 1f, ramps[front][if (front == 0) 1 else 3])
             s.shade(cx - 13, mouth - 3, 26, 4, ramps[front][2], 1)
             reel(f, p, ((time - LOCK_AT) / LOCK).coerceIn(0f, 1f).let { 1f - (1f - it) * (1f - it) }, cxF, mouthF)
@@ -276,6 +279,8 @@ internal class RpgChestScene(private val art: RpgArt) {
         val bob = sin(clock * 2.6f) * 1.5f * (out / RISE).coerceIn(0f, 1f)
         val ix = cx.toFloat() + jolt
         val iy = (mouth * k - REEL_R) / k + bob
+        // Les rayons de la roulette rentrent dans la carte pendant que le lot se montre.
+        if (out < HINT_FADE) hint(s, ix, iy, 1f - out / HINT_FADE)
         beam(s, cx + jolt, mouth, r, ramp, out)
         if (r == 3) rays(s, ix, iy, r, ramp, 1f)
         if (r >= 4) flame(s, 0, cx + jolt, foot + 3)
@@ -290,7 +295,8 @@ internal class RpgChestScene(private val art: RpgArt) {
         s.ring(ix, iy, HALO + 1f, ramp[1]); s.ring(ix, iy, HALO + 2f, ramp[2], dotted = r < 2)
         // Elle s'éclaire de blanc un instant, d'autant plus qu'elle est rare.
         val glare = if (r >= 1 && out < RISE * .5f) (1f - out / (RISE * .5f)) * (.3f + .14f * r) else 0f
-        card(f, shown, r, ix * k, iy * k, 1f, 1f + glare, f.h.toFloat())
+        // Sans sa case : l'icône seule sur le disque (24/11, sa demande).
+        card(f, shown, r, ix * k, iy * k, 1f, 1f + glare, f.h.toFloat(), plate = false)
         if (r >= 3) art.glow(RpgArt.AURA_SPARKLE, r, 52, 52).let { it.put(s, it.at(clock, 10f), ix.roundToInt(), iy.roundToInt() + 26) }
         if (r >= 5) rain(s, w, ground, ramp)
         if (r >= 3 && out < FLASH) { if (r >= 4 && out < FLASH * .4f) s.rect(0, 0, w, h, PxPal.WHITE) else s.shade(0, 0, w, h, PxPal.WHITE, 2) }
@@ -361,9 +367,9 @@ internal class RpgChestScene(private val art: RpgArt) {
     /**
      * Une carte de la roulette, au milieu en ([x], [y]) sur la couche fine : une plaque à la couleur de la rareté [r],
      * l'icône [sp] dessus. [q] : sa taille (1 : devant) ; [light] : sous 1, plus sombre, au-dessus, vers le blanc ;
-     * rien n'est dessiné sous la ligne [clip] (la gueule du coffre).
+     * rien n'est dessiné sous la ligne [clip] (la gueule du coffre). [plate] faux : l'icône seule, sans la plaque.
      */
-    private fun card(f: PxScreen, sp: PxSprite, r: Int, x: Float, y: Float, q: Float, light: Float, clip: Float) {
+    private fun card(f: PxScreen, sp: PxSprite, r: Int, x: Float, y: Float, q: Float, light: Float, clip: Float, plate: Boolean = true) {
         val ramp = ramps[r]
         val side = (CARD * q).roundToInt()
         if (side < 4) return
@@ -372,7 +378,7 @@ internal class RpgChestScene(private val art: RpgArt) {
         val corner = maxOf(1, side / 9)
         val border = maxOf(1, side / 16)
         val edge = tone(ramp[2], light); val inner = tone(ramp[0], light * .55f); val shine = tone(ramp[3], light)
-        for (dy in 0 until side) {
+        if (plate) for (dy in 0 until side) {
             val py = y0 + dy
             if (py < 0 || py > maxY) continue
             val cutY = if (dy < corner) corner - dy else if (dy >= side - corner) dy - (side - corner - 1) else 0
@@ -568,6 +574,44 @@ internal class RpgChestScene(private val art: RpgArt) {
         for (i in 0 until sp.w) { val c = sp.px[line * sp.w + i]; if (c != 0) s.px(x + i, y, c) }
     }
 
+    /**
+     * La rareté que les rayons de la roulette annoncent à l'instant [t] : blanc longtemps, puis ils montent d'un cran à
+     * chaque seuil de [HINT] sans jamais dépasser le lot ; les derniers crans tombent quand la roulette s'arrête.
+     */
+    private fun hintLevel(t: Float): Int {
+        val x = (t - SPIN_AT) / SPIN
+        var l = 0
+        while (l < rarity && x >= HINT[l]) l++
+        return l
+    }
+
+    /**
+     * Les poussières discrètes qui tournent derrière la carte de devant ([ix], [iy]) pendant la roulette, à la
+     * couleur annoncée par [hintLevel] : elles font comprendre qu'on gagnera mieux que du blanc, pas exactement quoi.
+     * [grow] de 0 à 1 : jusqu'où elles vont.
+     */
+    private fun hint(s: PxScreen, ix: Float, iy: Float, grow: Float) {
+        if (grow <= 0f) return
+        val l = hintLevel(time)
+        // Des paillettes qui tournoient autour de la carte : [HINT_MOTES] blanches, puis à chaque cran autant de la
+        // rareté suivante s'ajoutent, une à une, et gardent leur couleur. Pas de traits ni de rebond (24/11, sa demande).
+        val start = HALO - 4f
+        for (g in 0..l) {
+            val c1 = if (g == 0) PxPal.WHITE else ramps[g][3]
+            val c2 = if (g == 0) HINT_GREY else ramps[g][2]
+            val since = if (g == 0) 9f else time - (SPIN_AT + HINT[g - 1] * SPIN)
+            for (j in 0 until HINT_MOTES) {
+                val i = g * HINT_MOTES + j
+                if (since < rnd(i, 44) * HINT_ARRIVE) continue
+                val life = (clock * (.3f + rnd(i, 41) * .2f) + rnd(i, 42)) % 1f
+                if (life > .85f) continue
+                val a = rnd(i, 43) * 6.2831855f + clock * .25f
+                val d = start + life * 22f * grow
+                s.px((ix + cos(a) * d).roundToInt(), (iy + sin(a) * d).roundToInt(), if (life < .5f) c1 else c2)
+            }
+        }
+    }
+
     /** Le faisceau qui monte du coffre : plus large avec la rareté ; il s'éteint vite pour une pièce ordinaire. */
     private fun beam(s: PxScreen, cx: Int, mouth: Int, r: Int, ramp: IntArray, out: Float) {
         if (r < 3 && out > 1.6f) return
@@ -687,6 +731,17 @@ internal class RpgChestScene(private val art: RpgArt) {
         private const val WIN_SPREAD = 10
         private val WEIGHTS = floatArrayOf(40f, 28f, 18f, 9f, 3f, 1f)
         private const val TEASE = .35f
+        /**
+         * Les rayons de la roulette : ils passent au vert, bleu, violet, orange puis rouge quand la roulette a fait
+         * cette part de son tour ([HINT], sans dépasser le lot) ; le vert tombe tard (blanc long), le violet et au-delà
+         * quand elle s'arrête presque. À chaque cran, [HINT_MOTES] paillettes de plus arrivent en [HINT_ARRIVE] s ;
+         * elles rentrent en [HINT_FADE] s.
+         */
+        private val HINT = floatArrayOf(.40f, .52f, .63f, .72f, .80f)
+        private const val HINT_MOTES = 12
+        private const val HINT_ARRIVE = .3f
+        private const val HINT_FADE = .35f
+        private const val HINT_GREY = 0xFFC8C8D8.toInt()
         private const val INSIDE_GLOW = 0xFFE8D8B0.toInt()
         private const val FLASH = .12f
         /**
