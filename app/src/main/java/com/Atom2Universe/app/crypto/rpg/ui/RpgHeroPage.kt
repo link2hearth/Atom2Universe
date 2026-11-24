@@ -187,7 +187,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private val symbols = arrayOf(activity.getString(R.string.rpg_symbol_him), activity.getString(R.string.rpg_symbol_her))
     private val switch = ui.chip(symbols[0]) {
         engine.lead(1 - engine.state.lead)
-        selected = null; leaveSelection(); changed()
+        selected = null; justWorn = null; leaveSelection(); changed()
     }.apply { contentDescription = activity.getString(R.string.rpg_switch_hero) }
     /** Montrer ou cacher le casque porté. L'icône du casque, pâle quand il est caché. */
     private val helmToggle = RpgPixelView(activity, null).apply {
@@ -220,7 +220,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private val slotsBox = ui.column()
     private val bagCount = ui.label(13f, palette.secondary).apply { maxLines = 1 }
     private val best = ui.button(activity.getString(R.string.rpg_equip_best), main = true) {
-        if (engine.equipBest() > 0) { selected = null; changed() }
+        if (engine.equipBest() > 0) { selected = null; justWorn = null; changed() }
     }
     private val header = ui.column()
     private val list = RecyclerView(activity)
@@ -234,6 +234,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     /** L'emplacement touché : le sac ne montre que ses pièces. */
     private var focus: RpgSlot? = null
+    /** La pièce qu'on vient d'équiper depuis la comparaison : sa fiche reste ouverte, sans comparaison, tant qu'on n'ouvre rien d'autre. */
+    private var justWorn: RpgItem? = null
     /** La pièce du sac ouverte. */
     private var selected: RpgItem? = null
     /** Sélection de plusieurs pièces en cours, et les pièces cochées. */
@@ -323,7 +325,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
         // Les actions du sac, en bas de la page sous la liste : sur une rangée si la place le permet, sinon sur deux.
         val actions = ui.row()
-        actions.addView(ui.button(activity.getString(R.string.rpg_dismantle_many)) { picking = true; selected = null; refresh() })
+        actions.addView(ui.button(activity.getString(R.string.rpg_dismantle_many)) { picking = true; selected = null; justWorn = null; refresh() })
         ui.add(actions, best)
         actions.addView(View(activity), LinearLayout.LayoutParams(0, 0, 1f))
         bagBar.addView(actions)
@@ -358,6 +360,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     override fun back(): Boolean {
         if (picking) { leaveSelection(); refresh(); return true }
         if (selected != null) { selected = null; refresh(); return true }
+        if (justWorn != null) { justWorn = null; refresh(); return true }
         if (focus != null) { focus = null; refresh(); return true }
         return false
     }
@@ -489,7 +492,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
                 contentDescription = slots[slot.ordinal]
                 setOnClickListener {
                     focus = if (on) null else slot
-                    selected = null
+                    selected = null; justWorn = null
                     refresh()
                 }
             }, LinearLayout.LayoutParams(tileSize, tileSize))
@@ -506,7 +509,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private fun buildCard() {
         val s = engine.state
         val worn = focus?.let { s.equippedIn(it, s.lead) }
-        val item = selected ?: worn?.takeIf { !picking }
+        if (justWorn?.let { s.equippedIn(it.slot, s.lead) === it } != true) justWorn = null
+        val item = selected ?: (justWorn ?: worn)?.takeIf { !picking }
         cardBox.removeAllViews()
         if (item != null) cardBox.addView(card(item, inBag = item === selected), LinearLayout.LayoutParams(fill, wrap))
         cardBox.visibility = if (item != null) View.VISIBLE else View.GONE
@@ -575,10 +579,11 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         tile.bind(item, engine.isBetter(item, engine.state.lead), item === selected, item in picked, favorite = item.favorite)
         tile.contentDescription = itemName(item)
         tile.setOnClickListener {
+            justWorn = null
             if (picking) toggle(item) else selected = if (selected === item) null else item
             refresh()
         }
-        tile.setOnLongClickListener { selected = null; picking = true; toggle(item); refresh(); true }
+        tile.setOnLongClickListener { selected = null; justWorn = null; picking = true; toggle(item); refresh(); true }
     }
 
     private fun toggle(item: RpgItem) { if (!item.favorite && !picked.remove(item)) picked.add(item) }
@@ -830,7 +835,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         }
         if (upgrade != null && !ui.wide) ui.add(actions, upgrade)
         if (inBag) ui.add(actions, ui.button(activity.getString(R.string.rpg_equip), main = true, pad = 14f) {
-            if (engine.equip(item)) { selected = null; changed() }
+            // La fiche reste ouverte : elle montre la pièce maintenant portée, sans comparaison.
+            if (engine.equip(item)) { selected = null; justWorn = item; changed() }
         })
         if (actions.childCount > 0) box.addView(actions)
         return box

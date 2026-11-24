@@ -94,7 +94,7 @@ internal class RpgChestView(context: Context, val scene: RpgChestScene, private 
 /**
  * La boutique : des coffres à acheter avec l'or. La scène en haut montre le coffre et l'ouvre ; dessous, ce qu'il
  * contenait, puis l'emplacement visé (un seul bouton qui déroule : n'importe lequel, ou l'un des huit), le prix et
- * le bouton pour ouvrir. Rouvrir pendant l'animation la passe : on peut enchaîner les coffres aussi vite qu'on veut.
+ * le bouton pour ouvrir. Pendant la roulette, ouvrir et secouer ne font rien (toucher la scène la passe).
  */
 internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine, private val onChanged: () -> Unit,
                            private val onHelp: () -> Unit) : RpgPage {
@@ -131,6 +131,7 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
     /** Les boules à paysage : leur image, combien il y en a, le bouton qui en secoue une. Cachée sans boule. */
     private val globeBar = ui.row(Gravity.CENTER_VERTICAL or Gravity.END)
     private val globeCount = ui.label(14f, palette.text, bold = true)
+    private val shakeButton = ui.button(activity.getString(R.string.rpg_globe_shake), main = true) { shakeGlobe() }
     private val list = ui.column()
     override val view = ScrollView(activity).apply { addView(list); isVerticalScrollBarEnabled = false }
 
@@ -159,7 +160,7 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         // Sous les coffres, les boules à paysage : une secousse, un décor pas encore gagné.
         globeBar.addView(RpgPixelView(activity, art.globe().frames[0]), LinearLayout.LayoutParams(px(26f), px(28f)))
         globeBar.addView(globeCount.apply { setPadding(px(3f), 0, 0, 0) })
-        ui.add(globeBar, ui.button(activity.getString(R.string.rpg_globe_shake), main = true) { shakeGlobe() }, 10f)
+        ui.add(globeBar, shakeButton, 10f)
         list.addView(globeBar, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
         globes()
     }
@@ -173,13 +174,13 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     /** Secoue une boule : la scène la montre, et le décor gagné se nomme quand il s'est déplié. */
     private fun shakeGlobe() {
+        if (hidden) return
         val skin = engine.shakeGlobe()
         if (skin < 0) return
-        if (hidden) chest?.let { engine.announce(it) }
         chest = null; won = skin; hidden = true
         scene.scene.showGlobe(art.globe(), RpgSkinThumbs.of(activity).sprite(RpgSkins.KEYS[skin]))
         scene.arm()
-        result(); globes()
+        result(); globes(); price()
         onChanged()
     }
 
@@ -188,12 +189,12 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
     /** Le lot vient de se fixer : son nom s'écrit dessous, et la bande s'éclaire à sa couleur. */
     private fun unveil() {
         if (hidden) chest?.let { engine.announce(it) }
-        hidden = false; result()
+        hidden = false; result(); price()
     }
 
     private fun open() {
-        // Un coffre rouvert pendant la roulette : le lot d'avant s'annonce quand même.
-        if (hidden) chest?.let { engine.announce(it) }
+        // Pendant la roulette, le bouton ne fait rien : le lot doit d'abord sortir.
+        if (hidden) return
         val got = engine.openChest(target) ?: return
         chest = got; hidden = true; won = -1
         // La roulette mêle au lot des pièces du monde où l'on se bat, d'emplacements au hasard.
@@ -248,7 +249,8 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         val enough = engine.canOpenChest(target)
         cost.removeAllViews()
         ui.price(cost, art.coin(), ui.format.short(engine.chestPrice(target)), enough)
-        openButton.alpha = if (enough) 1f else .4f
+        openButton.alpha = if (enough && !hidden) 1f else .4f
+        shakeButton.alpha = if (hidden) .4f else 1f
     }
 
     override fun refresh() {
