@@ -466,7 +466,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /**
      * Une pièce qui vient de tomber (24/11/2026) : sur la couche de l'interface, à la finesse de l'écran. Elle sort du
      * monstre toute petite, grandit jusqu'à sa taille en sautant, puis file dans le sac en rapetissant. Une pièce
-     * Épique, Légendaire ou Mythique se présente d'abord au milieu de la bande, plus grande, devant un médaillon de sa
+     * Épique, Légendaire ou Mythique se présente d'abord au-dessus du monstre, plus grande, devant un médaillon de sa
      * couleur, des rayons qui tournent, des ondes et des étincelles (couche fine), le nom de sa rareté dessous, pendant
      * [hold] secondes ([SHOW_HOLD]). Les pièces tombées ensemble partent l'une après l'autre ; deux présentations ne se
      * chevauchent pas. [t] : le temps depuis son départ (négatif tant qu'elle attend son tour).
@@ -493,7 +493,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         d.sprite = outlined(sp); d.rarity = rarity; d.hold = hold; d.x = x; d.y = y; d.t = -wait; d.scrap = scrap
     }
 
-    private fun showX() = (w - BUTTONS) / 2f
+    /** Une belle pièce se présente au-dessus du monstre qui l'a lâchée (sans déborder de la bande ni passer sous les boutons). */
+    private fun showX(d: Drop) = d.x.coerceIn(SHOW_ICON * .7f, w - BUTTONS - SHOW_ICON * .7f)
     private fun showY() = h * .44f
     private fun bagX() = (w - 3 - COLUMN / 2).toFloat()
     private fun bagY() = 9f
@@ -529,7 +530,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             // Elle sort du monstre : une étincelle à sa couleur à partir de Rare.
             if (before < 0f && d.t >= 0f && d.rarity >= 2) vfx.twinkle(d.x, d.y - 6f, ramp(d.rarity), .6f)
             // Elle arrive au milieu de la bande : l'éclat de sa rareté.
-            if (d.hold > 0f && before < SHOW_POP && d.t >= SHOW_POP) reveal(d.rarity)
+            if (d.hold > 0f && before < SHOW_POP && d.t >= SHOW_POP) reveal(d)
             if (d.t >= total(d) && d.scrap) {
                 // Démontée dès sa chute : elle éclate en poussière, son minerai file au compteur.
                 val y = d.y - POP_RISE
@@ -544,9 +545,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         }
     }
 
-    /** L'éclat d'une belle pièce qui se pose au milieu de la bande : plus fort à chaque rareté. */
-    private fun reveal(r: Int) {
-        val x = showX(); val y = showY()
+    /** L'éclat d'une belle pièce qui se pose au-dessus du monstre : plus fort à chaque rareté. */
+    private fun reveal(d: Drop) {
+        val r = d.rarity
+        val x = showX(d); val y = showY()
         val ramp = ramp(r)
         when (r) {
             3 -> { vfx.sigil(x, y, PxRamps.ARCANE, .9f); vfx.twinkle(x, y - 10f, ramp, 1f, delay = .1f) }
@@ -585,7 +587,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 k = base * (1f - .45f * e)
             }
         } else {
-            val sx = showX(); val sy = showY()
+            val sx = showX(d); val sy = showY()
             val held = d.t - SHOW_POP
             if (d.t < SHOW_POP) {
                 val u = d.t / SHOW_POP; val e = easeOut(u)
@@ -630,7 +632,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val r = d.rarity - 2
         val open = minOf(held * 4f, (d.hold - held) * 6f, 1f).coerceAtLeast(0f)
         if (open <= 0f) return
-        val ix = showX() * kf; val iy = showY() * kf
+        val ix = showX(d) * kf; val iy = showY() * kf
         val rad = minOf(SHOW_ICON * .55f, h * .24f) * kf * open
         // Les rayons, derrière tout.
         val n = 6 + 4 * r
@@ -745,8 +747,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 // Chaque pièce vole avec son dessin, même quand plusieurs tombent à la même image (mimic, Avidité).
                 val id = e.value[i].toLong()
                 val item = engine.state.bag.lastOrNull { it.id == id }
-                val rarity = e.flag[i] and RpgEvents.BETTER.inv()
-                if (item != null) drop(art.icon(item), rarity, foeMid, foeTop + 6f)
+                val rarity = e.flag[i] and (RpgEvents.BETTER or RpgEvents.CHEST).inv()
+                // Une pièce de l'antre a déjà eu sa roulette : elle va au sac sans tomber sur la bande.
+                if (item != null && (e.flag[i] and RpgEvents.CHEST) == 0) drop(art.icon(item), rarity, foeMid, foeTop + 6f)
                 if (e.flag[i] and RpgEvents.BETTER != 0) hasBetter = true
                 if (rarity >= MYTHIC) newMythic = true
             }
@@ -1431,11 +1434,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (phase == RpgEngine.Phase.FIGHT && engine.barrier > 0.0) {
             val full = engine.stats.hp * engine.stats.power(RpgPower.BARRIER)
             if (full > 0.0) under(s, left, wide, (engine.barrier / full).toFloat(), PxPal.CYAN)
-        }
-        if (levelGlow > 0f) {
-            val y = ground - 58 - ((1f - levelGlow) * 10f).roundToInt()
-            s.blit(art.sprite("level"), x - 12, y)
-            s.text(font, engine.state.level.toString(), x - 5, y - 1, PxPal.YELLOW, 0, 1, PxPal.BLACK)
         }
     }
 

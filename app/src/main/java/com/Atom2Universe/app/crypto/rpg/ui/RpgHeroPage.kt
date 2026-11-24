@@ -114,7 +114,7 @@ internal class RpgTile(context: Context, private val ui: RpgUi) : View(context) 
             paint.style = Paint.Style.FILL
         }
         paint.color = palette.secondary; paint.textAlign = Paint.Align.LEFT
-        canvas.drawText(it.level.toString(), 6f * dp, height - 6f * dp, paint)
+        canvas.drawText(it.floor.toString(), 6f * dp, height - 6f * dp, paint)
         // L'œuf du monde d'où elle vient, dans le coin en bas à droite (le même qu'en haut de la bande).
         ui.bitmap(ui.art.zoneIcon(it.world)).let { b ->
             val k = pixelScale(width * .3f / b.width, b.width)
@@ -205,7 +205,6 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             changed()
         }
     }
-    private val headline = ui.label(16f, palette.text, bold = true)
     private val statsBox = GridLayout(activity).apply { columnCount = if (ui.wide) 4 else 2 }
     private val resources = ui.flow()
     private val slotsBox = ui.column()
@@ -269,26 +268,15 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     init {
         val top = ui.row(Gravity.TOP).apply { setPadding(0, 0, 0, px(4f)) }
-        val frame = FrameLayout(activity)
-        frame.addView(portrait, FrameLayout.LayoutParams(px(96f), px(128f)))
-        frame.addView(switch, FrameLayout.LayoutParams(wrap, wrap, Gravity.TOP or Gravity.START))
-        frame.addView(helmToggle, FrameLayout.LayoutParams(px(26f), px(26f), Gravity.TOP or Gravity.END))
-        frame.addView(bootsToggle, FrameLayout.LayoutParams(px(26f), px(26f), Gravity.BOTTOM or Gravity.END))
-        frame.addView(capeToggle, FrameLayout.LayoutParams(px(26f), px(26f), Gravity.BOTTOM or Gravity.START))
-        top.addView(frame, LinearLayout.LayoutParams(px(96f), px(128f)))
-        val side = ui.column().apply { setPadding(px(12f), 0, 0, 0) }
-        // Le niveau, et en face, à droite, le bouton des options de la bande.
-        val headRow = ui.row()
-        headRow.addView(headline, LinearLayout.LayoutParams(0, wrap, 1f))
-        headRow.addView(android.widget.ImageView(activity).apply {
-            setImageResource(R.drawable.ic_settings_24)
-            imageTintList = android.content.res.ColorStateList.valueOf(palette.text)
-            background = ui.surface(palette.raised, 10f, palette.outline)
-            val m = px(5f); setPadding(m, m, m, m)
-            contentDescription = activity.getString(R.string.rpg_options)
-            setOnClickListener { showOptions() }
-        }, LinearLayout.LayoutParams(px(32f), px(32f)).apply { leftMargin = px(6f) })
-        side.addView(headRow)
+        // À gauche, une colonne de boutons (changer de héros, casque, cape, bottes) ; puis le héros sur toute la
+        // hauteur de sa case, recadré sur lui ([trim]) ; puis ses stats, centrées en face.
+        val toggles = ui.column().apply { gravity = Gravity.CENTER_HORIZONTAL }
+        toggles.addView(switch, LinearLayout.LayoutParams(px(TOOL), px(TOOL)))
+        for (toggle in arrayOf(helmToggle, capeToggle, bootsToggle))
+            toggles.addView(toggle, LinearLayout.LayoutParams(px(TOOL - 6f), px(TOOL - 6f)).apply { topMargin = px(6f) })
+        top.addView(toggles, LinearLayout.LayoutParams(wrap, wrap))
+        top.addView(portrait, LinearLayout.LayoutParams(px(PORTRAIT * .6f), px(PORTRAIT)).apply { leftMargin = px(6f) })
+        val side = ui.column().apply { setPadding(px(14f), 0, 0, 0); gravity = Gravity.CENTER_VERTICAL; minimumHeight = px(PORTRAIT) }
         side.addView(statsBox)
         top.addView(side, LinearLayout.LayoutParams(0, wrap, 1f))
         header.addView(top)
@@ -424,7 +412,14 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         // Une pièce cochée a pu quitter le sac (équipée, démontée pour faire de la place) : le compte reste juste.
         if (picked.isNotEmpty()) picked.retainAll(s.bag.toHashSet())
         if (shownWho != s.lead || shownLook?.matches(s) != true) {
-            val look = art.hero(s, s.lead); shownLook = look; shownWho = s.lead; portrait.sprite = HeroPainter.portrait(look)
+            val look = art.hero(s, s.lead); shownLook = look; shownWho = s.lead
+            val hero = trim(HeroPainter.portrait(look))
+            portrait.sprite = hero
+            // La case prend la largeur du héros mis à toute sa hauteur.
+            (portrait.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                val w = (lp.height.toFloat() * hero.w / hero.h).toInt() + px(2f)
+                if (lp.width != w) { lp.width = w; portrait.layoutParams = lp }
+            }
         }
         switch.text = symbols[s.lead]
         // En pièces de personnage (pas dans un habit d'avant) : casque, bottes et cape se cachent.
@@ -438,7 +433,6 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         val cape = if (newLook) art.capeIcon(s, s.lead) else null
         capeToggle.visibility = if (cape != null) View.VISIBLE else View.GONE
         if (cape != null) { capeToggle.sprite = cape; capeToggle.alpha = if (s.capeShown[s.lead]) 1f else .35f }
-        headline.text = activity.getString(R.string.rpg_join3, activity.getString(R.string.rpg_hero_level, s.level), worldNames[s.world], activity.getString(R.string.rpg_floor, s.floor))
 
         statsBox.removeAllViews()
         val now = figures(engine.stats, engine.duo[s.lead])
@@ -446,8 +440,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             // Vol de vie, trouvaille et or n'apparaissent qu'une fois gagnés.
             if (i >= 7 && now[i] <= 0.0) continue
             val strong = i == 0
-            statsBox.addView(ui.label(13f, if (strong) palette.text else palette.secondary, strong).apply { text = figureName(i); setPadding(0, px(1f), px(10f), px(1f)) })
-            statsBox.addView(ui.label(13f, palette.text, strong).apply { text = figureText(i, now[i]); setPadding(0, 0, px(22f), 0) })
+            statsBox.addView(ui.label(STAT_TEXT, if (strong) palette.text else palette.secondary, strong).apply { text = figureName(i); setPadding(0, px(2f), px(10f), px(2f)) })
+            statsBox.addView(ui.label(STAT_TEXT, palette.text, strong).apply { text = figureText(i, now[i]); setPadding(0, px(2f), px(20f), px(2f)) })
         }
 
         ui.fillResources(resources, s); resKey = ui.resourceKey(s)
@@ -632,7 +626,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         val head = ui.row()
         head.addView(RpgPixelView(activity, art.rune(rank)), LinearLayout.LayoutParams(px(20f), px(24f)))
         head.addView(ui.label(13f, palette.text, bold = true).apply {
-            text = activity.getString(R.string.rpg_rune_ask, item.level, to); setPadding(px(5f), 0, 0, 0)
+            text = activity.getString(R.string.rpg_rune_ask, item.floor, item.floor + to - item.level); setPadding(px(5f), 0, 0, 0)
         })
         box.addView(head)
         fun gain(name: String, before: String, after: String) {
@@ -705,7 +699,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         background = ui.surface(palette.surface, 12f, RpgArt.rarityColor(item.rarity.ordinal))
         setPadding(px(10f), px(8f), px(10f), px(8f))
         addView(ui.label(12f, palette.tertiary, bold = true).apply { setText(heading); setPadding(0, 0, 0, px(4f)) })
-        addView(title(item, activity.getString(R.string.rpg_join2, rarities[item.rarity.ordinal], activity.getString(R.string.rpg_item_level, item.level)), 34f, star = star))
+        addView(title(item, activity.getString(R.string.rpg_join2, rarities[item.rarity.ordinal], activity.getString(R.string.rpg_item_level, item.floor)), 34f, star = star))
         addView(describe(item, against, reroll = false), LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(4f) })
     }
 
@@ -760,7 +754,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             box.addView(both)
         } else {
             box.addView(title(item, activity.getString(R.string.rpg_join3, rarities[item.rarity.ordinal],
-                activity.getString(R.string.rpg_item_level, item.level), if (art.isBook(item)) bookWord else slots[item.slot.ordinal]), 40f, forged = true, star = true))
+                activity.getString(R.string.rpg_item_level, item.floor), if (art.isBook(item)) bookWord else slots[item.slot.ordinal]), 40f, forged = true, star = true))
             box.addView(describe(item, null, reroll = !inBag), LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
         }
         if (inBag) changes(item)?.let { box.addView(it) }
@@ -812,20 +806,6 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     private fun changed() { refresh(); onChanged() }
 
-    /** Les options de la bande : une case par réglage (les chiffres des dégâts et des soins, ceux du butin). */
-    private fun showOptions() {
-        val s = engine.state
-        com.Atom2Universe.app.util.ImmersiveAlertDialogBuilder(activity)
-            .setTitle(R.string.rpg_options)
-            .setMultiChoiceItems(arrayOf(activity.getString(R.string.rpg_damage_numbers), activity.getString(R.string.rpg_loot_numbers)),
-                booleanArrayOf(s.damageText, s.lootText)) { _, which, on ->
-                if (which == 0) s.damageText = on else s.lootText = on
-                onChanged()
-            }
-            .setPositiveButton(android.R.string.ok, null)
-            .show()
-    }
-
     private fun pulse(scale: Float) {
         val target = card ?: run { pendingPulse = scale; return }
         target.scaleX = scale; target.scaleY = scale
@@ -848,5 +828,22 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         const val CARD_ID = -2L
         /** La place de la fiche de la pièce ouverte, dans la liste du sac. */
         val CARD_ROW = Any()
+        /** La hauteur de la case du héros, et le côté des boutons posés à sa gauche (en dp, avant l'agrandissement de la tablette). */
+        const val PORTRAIT = 150f
+        const val TOOL = 34f
+        /** La taille du texte des stats, en face du héros. */
+        const val STAT_TEXT = 15f
+
+        /** Le dessin recadré sur ses pixels pleins : le héros remplit sa case au lieu de flotter dans du vide. */
+        fun trim(sprite: PxSprite): PxSprite {
+            val p = sprite.px; val w = sprite.w; val h = sprite.h
+            var x0 = w; var y0 = h; var x1 = -1; var y1 = -1
+            for (y in 0 until h) for (x in 0 until w) if (p[y * w + x] ushr 24 != 0) {
+                if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y
+            }
+            if (x1 < 0) return sprite
+            val cw = x1 - x0 + 1; val ch = y1 - y0 + 1
+            return PxSprite(cw, ch, IntArray(cw * ch) { p[(y0 + it / cw) * w + x0 + it % cw] })
+        }
     }
 }

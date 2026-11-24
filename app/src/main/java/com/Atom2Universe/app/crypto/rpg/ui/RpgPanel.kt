@@ -97,6 +97,15 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
             tabs.add(tab); tabLabels.add(label)
             header.addView(tab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) leftMargin = ui.px(6f) })
         }
+        // Tout à droite, les options de la bande.
+        header.addView(android.widget.ImageView(activity).apply {
+            setImageResource(R.drawable.ic_settings_24)
+            imageTintList = android.content.res.ColorStateList.valueOf(palette.text)
+            background = ui.surface(palette.raised, 18f, palette.outline)
+            val m = ui.px(8f); setPadding(m, m, m, m)
+            contentDescription = activity.getString(R.string.rpg_options)
+            setOnClickListener { showOptions() }
+        }, LinearLayout.LayoutParams(ui.px(RpgUi.CHIP), ui.px(RpgUi.CHIP)).apply { leftMargin = ui.px(6f) })
         root.addView(header)
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = ui.px(8f) })
 
@@ -149,6 +158,20 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         page.refresh()
         content.removeAllViews()
         content.addView(page.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+
+    /** Les options de la bande : une case par réglage (les chiffres des dégâts et des soins, ceux du butin). */
+    private fun showOptions() {
+        val s = engine.state
+        ImmersiveAlertDialogBuilder(activity)
+            .setTitle(R.string.rpg_options)
+            .setMultiChoiceItems(arrayOf(activity.getString(R.string.rpg_damage_numbers), activity.getString(R.string.rpg_loot_numbers)),
+                booleanArrayOf(s.damageText, s.lootText)) { _, which, on ->
+                if (which == 0) s.damageText = on else s.lootText = on
+                changed()
+            }
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 
     private fun showHelp() {

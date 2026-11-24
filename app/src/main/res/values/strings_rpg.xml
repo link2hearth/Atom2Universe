@@ -42,7 +42,6 @@
     <string name="rpg_clock_minutes">%1$d min</string>
 
     <string name="rpg_sheet_title">Hero</string>
-    <string name="rpg_hero_level">Level %1$d</string>
     <string name="rpg_floor">Floor %1$d</string>
     <string name="rpg_power">Power</string>
     <string name="rpg_bag_count">%1$d / %2$d</string>
@@ -150,7 +149,7 @@
     <string name="rpg_help_symbol">\?</string>
     <string name="rpg_delta_up">▲ %1$s</string>
     <string name="rpg_delta_down">▼ %1$s</string>
-    <string name="rpg_equip_best">Equip best</string>
+    <string name="rpg_equip_best">Auto</string>
     <string name="rpg_in_bag">In the bag</string>
     <string name="rpg_worn">On the hero</string>
     <string name="rpg_if_equipped">If you equip it</string>

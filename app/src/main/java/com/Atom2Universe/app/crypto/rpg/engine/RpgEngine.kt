@@ -65,6 +65,8 @@ class RpgEvents(private val capacity: Int = 64) {
         const val HER = 4
         /** Sur [LOOT] : la pièce est meilleure que celle portée. */
         const val BETTER = 8
+        /** Sur [LOOT] : la pièce sort d'un coffre de l'antre (déjà montrée par sa roulette : la bande ne la fait pas tomber). */
+        const val CHEST = 16
     }
 }
 
@@ -656,11 +658,23 @@ class RpgEngine(val state: RpgState) {
     // ── Butin ─────────────────────────────────────────────────────────────────────────────────
 
     /**
-     * Vrai si la pièce rendrait l'équipe plus forte, portée par le héros [who] à la place de la sienne (à forge
-     * égale : c'est celle de l'emplacement). [who] négatif : par l'un ou par l'autre.
+     * Vrai si la pièce rendrait l'équipe nettement plus forte, portée par le héros [who] à la place de la sienne (à
+     * forge égale : c'est celle de l'emplacement). [who] négatif : par l'un ou par l'autre. Jamais une favorite, ni à
+     * la place d'une favorite portée : le joueur l'a choisie, elle reste.
      */
     fun isBetter(item: RpgItem, who: Int = -1): Boolean =
-        if (item.favorite) false else if (who < 0) isBetter(item, 0) || isBetter(item, 1) else RpgRules.stats(state, probe, item, who).power > stats.power * BETTER
+        if (who < 0) isBetter(item, 0) || isBetter(item, 1) else gain(item, who) > 0.0
+
+    /**
+     * La note de l'équipe si le héros [who] portait [item], ou 0 si elle ne vaut pas l'échange. Pour valoir
+     * l'échange, la note doit monter d'au moins [BETTER] et la force au combat ne pas baisser de plus de
+     * [FIGHT_KEEP] : de l'or en plus ne rachète jamais une équipe qui frappe moins fort.
+     */
+    private fun gain(item: RpgItem, who: Int): Double {
+        if (item.favorite || state.gear(who)[item.slot.ordinal]?.favorite == true) return 0.0
+        val with = RpgRules.stats(state, probe, item, who)
+        return if (with.power >= stats.power * BETTER && with.fight >= stats.fight * FIGHT_KEEP) with.power else 0.0
+    }
 
     /** Puissance de l'équipe si le héros [who] portait [item]. */
     fun powerWith(item: RpgItem, who: Int = state.lead): Double = RpgRules.stats(state, probe, item, who).power
@@ -774,7 +788,7 @@ class RpgEngine(val state: RpgState) {
     /** La pièce d'un coffre vient de sortir de la roulette : la bande s'éclaire à sa couleur et le sac la reçoit. */
     fun announce(chest: RpgChest) {
         val item = chest.item ?: return
-        if (chest.kept) events.add(RpgEvents.LOOT, item.id.toDouble(), item.rarity.ordinal or if (chest.better) RpgEvents.BETTER else 0)
+        if (chest.kept) events.add(RpgEvents.LOOT, item.id.toDouble(), item.rarity.ordinal or RpgEvents.CHEST or if (chest.better) RpgEvents.BETTER else 0)
     }
 
     /**
@@ -855,8 +869,8 @@ class RpgEngine(val state: RpgState) {
         // Chaque échange rend l'équipe plus forte : la boucle s'arrête d'elle-même, la limite n'est qu'une sécurité.
         while (changed < 64) {
             var best: RpgItem? = null
-            var bestPower = stats.power * BETTER
-            for (item in state.bag) { if (item.favorite) continue; val p = powerWith(item, who); if (p > bestPower) { bestPower = p; best = item } }
+            var bestPower = 0.0
+            for (item in state.bag) { val p = gain(item, who); if (p > bestPower) { bestPower = p; best = item } }
             if (best == null || !equip(best, who)) break
             changed++
         }
@@ -1214,10 +1228,9 @@ class RpgEngine(val state: RpgState) {
         const val FURY_TIME = 10f
         const val BERSERK_BELOW = 0.5
         const val MAX_OFFLINE_ROLLS = 40
-        /**
-         * Une pièce est « meilleure » si elle fait monter la note de l'équipe d'au moins cela. Très peu : à deux
-         * héros, un petit gain sur l'un pèse moitié moins dans la note, et il doit rester visible.
-         */
-        const val BETTER = 1.0002
+        /** Une pièce est « meilleure » si elle fait monter la note de l'équipe d'au moins 1 %, sans affaiblir le combat. */
+        const val BETTER = 1.01
+        /** Ce que la force au combat peut perdre au plus quand une pièce est dite meilleure (0,5 %). */
+        const val FIGHT_KEEP = 0.995
     }
 }

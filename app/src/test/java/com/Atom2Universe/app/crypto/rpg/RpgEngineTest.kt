@@ -123,8 +123,8 @@ class RpgEngineTest {
         assertTrue(engine.equip(old))
         state.gold = 1e30; state.ore = 1_000_000; state.dust = 100_000
         repeat(5) { assertEquals(RpgEngine.Forge.SUCCESS, engine.upgrade(RpgSlot.WEAPON)) }
-        // Une épée à peine meilleure : la forge de l'ancienne ne la cache plus.
-        val better = RpgRules.rollItem(state, 12, false, 0.0, RpgSlot.WEAPON, RpgRarity.COMMON)
+        // Une épée nettement meilleure : la forge de l'ancienne ne la cache plus.
+        val better = RpgRules.rollItem(state, 40, false, 0.0, RpgSlot.WEAPON, RpgRarity.COMMON)
         val worse = RpgRules.rollItem(state, 8, false, 0.0, RpgSlot.WEAPON, RpgRarity.COMMON)
         state.bag.add(better); state.bag.add(worse)
         // Pour lui : elle n'a pas d'arme, n'importe quelle épée lui servirait.
@@ -137,14 +137,14 @@ class RpgEngineTest {
         assertEquals("la forge n'a pas bougé", 5, state.forges[RpgSlot.WEAPON.ordinal])
         assertTrue("le héros frappe plus fort, forge gardée", engine.stats.attack > before)
         assertEquals("rien d'autre de meilleur dans le sac", 0, engine.equipBest(0))
-        // La note ne regarde pas que le combat : une pièce un peu moins solide mais qui rapporte bien plus est meilleure.
-        val helm = RpgItem(900, RpgSlot.HELMET, RpgRarity.UNCOMMON, 13, 0, intArrayOf(RpgStat.ATTACK.ordinal), doubleArrayOf(1.8))
+        // La note ne regarde pas que le combat : à combat égal ou meilleur, une pièce qui rapporte bien plus est meilleure.
+        val helm = RpgItem(900, RpgSlot.HELMET, RpgRarity.UNCOMMON, 13, 0, intArrayOf(RpgStat.GOLD.ordinal), doubleArrayOf(1.8))
         val rich = RpgItem(901, RpgSlot.HELMET, RpgRarity.RARE, 13, 0, intArrayOf(RpgStat.FIND.ordinal, RpgStat.GOLD.ordinal), doubleArrayOf(4.8, 11.4))
         val poor = RpgItem(902, RpgSlot.HELMET, RpgRarity.UNCOMMON, 13, 0, intArrayOf(RpgStat.GOLD.ordinal), doubleArrayOf(5.0))
         state.equipped[RpgSlot.HELMET.ordinal] = helm; engine.refresh()
         assertTrue("l'or et la trouvaille comptent", engine.isBetter(rich, 0))
         assertTrue("au combat seul elle ne gagne presque rien", engine.statsWith(rich, 0).combat < engine.stats.combat * 1.01)
-        assertTrue("un petit bonus d'or ne vaut pas un bonus d'attaque", !engine.isBetter(poor, 0))
+        assertTrue("un tout petit gain d'or n'est pas une raison de changer", !engine.isBetter(poor, 0))
         // Un emplacement vide ne se forge pas ; démonter ne rend que le minerai de la rareté.
         assertEquals(RpgEngine.Forge.REFUSED, engine.upgrade(RpgSlot.RING))
         val ore = state.ore
@@ -401,8 +401,7 @@ class RpgEngineTest {
         val prairieFloor = s.floor
         assertTrue(engine.travel(1))
         assertEquals(1, s.floor)
-        assertEquals("la Forêt commence un peu en dessous de la fin de la Prairie", 1 + RpgWorld.STEP, s.depth())
-        assertTrue(RpgWorld.STEP < RpgWorld.GATE)
+        assertEquals("la Forêt 1 est la Prairie 101", 1 + RpgWorld.GATE, s.depth())
         arm(engine, RpgWorld.GATE + 10)
         s.autoDismantle = -1
         play(engine, 240, manage = false)
@@ -656,6 +655,32 @@ class RpgEngineTest {
         assertTrue(fav in s.bag)
         // La sauvegarde garde l'étoile.
         assertTrue(RpgCodec.read(RpgCodec.write(s)).bag.first { it.id == fav.id }.favorite)
+    }
+
+    @Test
+    fun `une favorite portee n'est jamais remplacee d'office`() {
+        val engine = RpgEngine(RpgState())
+        val s = engine.state
+        val worn = RpgRules.rollItem(s, 1, false, 0.0, RpgSlot.WEAPON, RpgRarity.COMMON)
+        s.bag.add(worn); assertTrue(engine.equip(worn, 0))
+        worn.favorite = true
+        val strong = RpgRules.rollItem(s, 60, false, 0.0, RpgSlot.WEAPON, RpgRarity.COMMON)
+        s.bag.add(strong)
+        assertTrue("pas à sa place à lui", !engine.isBetter(strong, 0))
+        assertEquals(0, engine.equipBest(0))
+        assertTrue(s.gear(0)[RpgSlot.WEAPON.ordinal] === worn)
+    }
+
+    @Test
+    fun `de l'or en plus ne rachete pas un combat plus faible`() {
+        val engine = RpgEngine(RpgState())
+        val s = engine.state
+        val worn = RpgItem(910, RpgSlot.AMULET, RpgRarity.RARE, 20, 0, intArrayOf(RpgStat.ATTACK.ordinal, RpgStat.SPEED.ordinal), doubleArrayOf(3.0, 3.5))
+        s.bag.add(worn); assertTrue(engine.equip(worn, 0))
+        val gold = RpgItem(911, RpgSlot.AMULET, RpgRarity.RARE, 20, 0, intArrayOf(RpgStat.GOLD.ordinal, RpgStat.FIND.ordinal), doubleArrayOf(30.0, 30.0))
+        s.bag.add(gold)
+        assertTrue("la note monte", engine.powerWith(gold, 0) > engine.stats.power)
+        assertTrue("mais l'équipe frappe moins fort : pas de flèche", !engine.isBetter(gold, 0))
     }
 
     /** Fait tourner le moteur jusqu'à la fin du combat en cours (victoire ou défaite). */

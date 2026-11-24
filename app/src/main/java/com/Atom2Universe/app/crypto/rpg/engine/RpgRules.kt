@@ -380,8 +380,7 @@ object RpgRules {
 
     /**
      * Ce que pèsent, dans la note d'ensemble du héros ([RpgStats.power]), les stats qui ne sont pas dans la force
-     * de combat : l'or et la trouvaille (exposant), le vol de vie (exposant), et chaque pouvoir porté selon sa
-     * force ([RpgPower.worth]) : le même pouvoir porté deux fois par un héros ne monte pas la note.
+     * de combat : l'or et la trouvaille (exposant) et le vol de vie (exposant). Les pouvoirs n'y comptent pas.
      * Depuis qu'ils sont deux, un bonus d'attaque ou de vie ne sert qu'à celui qui porte la pièce (la moitié de
      * l'équipe) alors que l'or et la trouvaille servent à tous : leur poids est divisé par deux pour qu'un bonus
      * moyen de chaque sorte pèse toujours à peu près pareil.
@@ -607,10 +606,9 @@ object RpgRules {
     private fun score(out: RpgStats): RpgStats {
         out.combat = sqrt(out.dps() * out.hp * (1.0 + out.defense / DEF_SCALE))
         // Les poids sont réglés pour qu'un bonus moyen de chaque sorte pèse à peu près pareil (environ 1 %).
-        var powers = 0.0
-        for (p in RpgPower.ALL) if (out.powers[p.ordinal] > 0.0) powers += p.worth * out.power(p)
-        out.power = out.combat * ((1.0 + out.gold) * (1.0 + out.find)).pow(SCORE_ECONOMY) *
-            (1.0 + out.lifesteal).pow(SCORE_LIFESTEAL) * (1.0 + powers)
+        // Les pouvoirs des pièces n'y entrent pas : ils ne se comparent pas à des stats (sa demande du 24/11/2026).
+        out.fight = out.combat * (1.0 + out.lifesteal).pow(SCORE_LIFESTEAL)
+        out.power = out.fight * ((1.0 + out.gold) * (1.0 + out.find)).pow(SCORE_ECONOMY)
         return out
     }
 

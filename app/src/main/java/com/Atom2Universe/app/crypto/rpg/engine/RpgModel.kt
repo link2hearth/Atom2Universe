@@ -122,7 +122,7 @@ enum class RpgPower(val value: Double, val family: RpgStat, val worth: Double, v
 /**
  * Les mondes où le héros peut partir. Chacun garde son étage, a ses monstres, son décor, son
  * compagnon et son familier. Le boss de l'étage [GATE] d'un monde ouvre le suivant, qui commence là où le
- * précédent en est à son étage [STEP] : ses premiers étages sont une promenade, puis le mur revient.
+ * précédent s'arrête : son étage 1 vaut l'étage [STEP] + 1 du précédent (la Forêt 1 est la Prairie 101).
  *
  * Chaque monde entraîne une stat du héros, [stat] : l'expérience qu'on y gagne fait monter le niveau de ce
  * monde, et chaque niveau donne [step]. Pour la vie, l'attaque et la défense ce sont des points ([flat]), ajoutés
@@ -148,7 +148,7 @@ enum class RpgWorld(val stat: RpgStat, val step: Double) {
         /** L'étage dont le boss ouvre le monde suivant. */
         const val GATE = 100
         /** Écart de difficulté entre deux mondes, en étages. */
-        const val STEP = 90
+        const val STEP = 100
     }
 }
 
@@ -279,7 +279,10 @@ class RpgItem(
     var rerolls: Int = 0,
     /** Le monde où elle est tombée : chaque monde a ses propres dessins de pièces, c'est lui qui dit lesquels. */
     val world: Int = 0,
-    /** Favorite : jamais démontée ni fondue, jamais proposée (ni flèche, ni « Équiper le mieux ») ; elle reste au sac. */
+    /**
+     * Favorite : jamais démontée ni fondue, jamais proposée (ni flèche, ni « Équiper le mieux ») ; portée, rien ne
+     * vient la remplacer d'office.
+     */
     var favorite: Boolean = false,
     /** Le second pouvoir d'une Mythique, ou -1. */
     var power2: Int = -1,
@@ -290,6 +293,8 @@ class RpgItem(
      */
     var element: Int = 0
 
+    /** Le numéro qu'elle montre : son étage dans son monde (une pièce de la Grotte 20 vaut une Prairie 220). */
+    val floor: Int get() = (level - world * RpgWorld.STEP).coerceAtLeast(1)
 
     /** Sa stat de base, dans un emplacement forgé au niveau [forge] ; [at] : à un autre niveau (ce que donnerait une rune). */
     fun base(forge: Int = 0, at: Int = level): Double = RpgRules.itemBase(slot, at) * rarity.mult * (1.0 + RpgRules.FORGE_STEP * forge)
@@ -323,10 +328,12 @@ class RpgStats {
     var gold = 0.0
     /**
      * La note d'ensemble : c'est elle qui dit si une pièce est « meilleure ». [combat] n'est que la force au
-     * combat (dégâts, vie, défense) ; [power] y ajoute l'or, la trouvaille, le vol de vie et les pouvoirs.
+     * combat (dégâts, vie, défense) ; [power] y ajoute l'or, la trouvaille et le vol de vie. Les pouvoirs des pièces n'y comptent pas.
      */
     var power = 0.0
     var combat = 0.0
+    /** La force au combat : [combat] et le vol de vie (sans l'or ni la trouvaille). */
+    var fight = 0.0
     /** Pour les stats des deux héros réunis ([RpgRules.combine]) : la somme de leurs dégâts par seconde ; négatif pour un héros seul. */
     var dpsSum = -1.0
     /** Chaque pouvoir porté, dans l'ordre de [RpgPower] : 0 aucun, 1 un héros l'a, 2 les deux (il ne compte qu'une fois par héros). */
