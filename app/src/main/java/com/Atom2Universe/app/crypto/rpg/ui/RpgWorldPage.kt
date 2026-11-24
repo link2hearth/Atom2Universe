@@ -113,8 +113,9 @@ internal class RpgWorldPage(private val ui: RpgUi, private val engine: RpgEngine
     /** Un bonus en pour cent : un chiffre après la virgule tant qu'il est petit. */
     private fun bonus(v: Double): String = String.format(Locale.getDefault(), if (v < 100.0) "%.1f" else "%.0f", v)
     private val backdrop = RpgBackdrop(art)
-    private val list = ui.column()
-    override val view = ScrollView(activity).apply { addView(list); isVerticalScrollBarEnabled = false }
+    /** Les tuiles des mondes ; la page des mondes ([RpgMapPage]) les pose en tête, au-dessus des paysages. */
+    val list = ui.column()
+    override val view by lazy { ScrollView(activity).apply { addView(list); isVerticalScrollBarEnabled = false } }
 
     private fun px(v: Float) = ui.px(v)
     private val wrap = ViewGroup.LayoutParams.WRAP_CONTENT

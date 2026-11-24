@@ -214,7 +214,6 @@
         <item>Damned woman</item><item>Imp</item><item>Burning damned</item><item>Demon eye</item><item>Demon</item><item>Dragon</item><item>Twisted damned</item><item>Winged succubus</item>
     </string-array>
 
-    <string name="rpg_skins_title">Landscapes</string>
     <string name="rpg_skins_won">Won</string>
     <string name="rpg_skin_turns">In rotation</string>
     <string name="rpg_skin_all">Tick all</string>

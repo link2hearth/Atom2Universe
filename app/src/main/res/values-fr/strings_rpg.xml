@@ -213,7 +213,6 @@
         <item>Damnée</item><item>Lutin</item><item>Damné en feu</item><item>Œil démoniaque</item><item>Démon</item><item>Dragon</item><item>Damné tordu</item><item>Succube ailée</item>
     </string-array>
 
-    <string name="rpg_skins_title">Paysages</string>
     <string name="rpg_skins_won">Gagnés</string>
     <string name="rpg_skin_turns">Au roulement</string>
     <string name="rpg_skin_all">Tout cocher</string>

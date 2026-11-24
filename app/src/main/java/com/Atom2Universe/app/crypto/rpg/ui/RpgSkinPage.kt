@@ -164,8 +164,9 @@ internal class RpgSkinPage(private val ui: RpgUi, private val engine: RpgEngine,
     private val art = ui.art
     private val names = ui.res.getStringArray(R.array.rpg_skins)
     private val worlds = ui.res.getStringArray(R.array.rpg_worlds)
-    private val list = ui.column()
-    override val view = ScrollView(activity).apply { addView(list); isVerticalScrollBarEnabled = false }
+    /** Les paysages ; la page des mondes ([RpgMapPage]) les pose sous les tuiles des mondes. */
+    val list = ui.column()
+    override val view by lazy { ScrollView(activity).apply { addView(list); isVerticalScrollBarEnabled = false } }
     private val tiles = ArrayList<RpgSkinTile>()
     /** Le filtre : 0 tous, 1 gagnés, 2 au roulement, 3 et plus un monde. */
     private var filter = 0
