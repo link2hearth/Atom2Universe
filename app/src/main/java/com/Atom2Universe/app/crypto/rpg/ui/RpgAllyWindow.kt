@@ -98,7 +98,7 @@ internal class RpgAllyWindow(private val ui: RpgUi, private val engine: RpgEngin
 
             actions.removeAllViews()
             if (!hired) {
-                ui.price(actions, art.sprite("coin"), format.short(RpgRules.recruitGold(ally)), s.gold >= RpgRules.recruitGold(ally))
+                ui.price(actions, art.coin(), format.short(RpgRules.recruitGold(ally)), s.gold >= RpgRules.recruitGold(ally))
                 ui.price(actions, art.food(), format.short(RpgRules.recruitFood(ally).toDouble()), s.food >= RpgRules.recruitFood(ally))
                 ui.add(actions, ui.button(activity.getString(R.string.rpg_recruit), true, engine.canRecruit(ally), 14f, 14f) {
                     if (engine.recruit(ally)) { recruitedAt = android.os.SystemClock.uptimeMillis(); fillStats(); onChanged() }

@@ -197,8 +197,8 @@ internal class RpgUi(val activity: Activity) {
             pair.addView(label(14f, palette.text, bold = true).apply { text = value; setPadding(px(4f), 0, px(12f), 0) })
             into.addView(pair)
         }
-        resource(art.sprite("coin"), format.short(s.gold)); resource(art.ore(), format.short(s.ore))
-        resource(art.sprite("dust"), format.short(s.dust)); if (s.foodOpen) resource(art.food(), format.short(s.food))
+        resource(art.coin(), format.short(s.gold)); resource(art.ore(), format.short(s.ore))
+        resource(art.dust(), format.short(s.dust)); if (s.foodOpen) resource(art.food(), format.short(s.food))
         // Les pierres runiques : seulement celles qu'on a.
         for (rank in s.runes.indices) if (s.runes[rank] > 0) resource(art.rune(rank), s.runes[rank].toString())
         // Les boules à paysage, s'il y en a.

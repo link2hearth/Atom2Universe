@@ -140,11 +140,14 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         private set
     private var scene = RpgScene(RpgGame.art(context), PxFont.load(context.assets), engine, RpgGame.format(context))
     private var scale = 4
-    /** L'œuf du monde en haut de la bande ([RpgScene.zoneIcon]), gardé en image tant qu'on reste dans ce monde. */
-    private var eggSprite: PxSprite? = null
-    private var eggBitmap: Bitmap? = null
-    private val eggRect = RectF()
-    private val eggPaint = Paint()
+    /**
+     * Les dessins de la couche de l'interface ([RpgScene.hud]) mis en images : gardés tant qu'ils servent, lâchés à
+     * l'image où ils ne servent plus (un compteur qui change en fait un nouveau).
+     */
+    private val hudBitmaps = java.util.IdentityHashMap<PxSprite, Bitmap>()
+    private val hudUsed = java.util.IdentityHashMap<PxSprite, Boolean>()
+    private val hudRect = RectF()
+    private val hudPaint = Paint().apply { isFilterBitmap = false }
     private var running = false
     private var lastFrame = 0L
     private var lastSave = 0L
@@ -207,6 +210,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         scene.report = report; scene.reportClock = clock
         scene.arranging = arranging
         scene.goldOnly = MainClickerPreferences.isRpgGoldOnly(context)
+        scene.hud.px = scale
         if (width > 0 && height > 0) { scene.resize((width + scale - 1) / scale, (height + scale - 1) / scale); scene.frame(0f) }
         invalidate()
     }
@@ -233,6 +237,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         if (w <= 0 || h <= 0) return
         scale = (h / GAME_HEIGHT).coerceAtLeast(1)
+        scene.hud.px = scale
         scene.resize((w + scale - 1) / scale, (h + scale - 1) / scale)
         scene.frame(0f)
     }
@@ -245,24 +250,22 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             scene.fine?.let { finePresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
             scene.top?.let { topPresenter.draw(canvas, it, 0, 0, scale.toFloat()) }
         }
-        scene.zoneIcon?.let { egg -> drawEgg(canvas, egg) }
+        drawHud(canvas)
     }
 
-    /**
-     * L'œuf du monde, à la finesse de l'écran, dans sa case de la bande (son trait noir y est déjà). Il garde ses
-     * points entiers quand il tient en taille réelle ou plus ; plus petit, il est réduit en douceur, sans perdre de ligne.
-     */
-    private fun drawEgg(canvas: Canvas, egg: PxSprite) {
-        val bitmap = eggBitmap?.takeIf { eggSprite === egg } ?: Bitmap.createBitmap(egg.px, egg.w, egg.h, Bitmap.Config.ARGB_8888)
-            .also { eggBitmap = it; eggSprite = egg }
-        val boxW = RpgScene.ZONE_W * scale.toFloat(); val boxH = RpgScene.ZONE_H * scale.toFloat()
-        val exact = minOf(boxW / egg.w, boxH / egg.h)
-        val k = if (exact >= 1f) kotlin.math.floor(exact) else exact
-        eggPaint.isFilterBitmap = k < 1f
-        val ew = egg.w * k; val eh = egg.h * k
-        val left = kotlin.math.round(scene.zoneX * scale + (boxW - ew) / 2f); val top = kotlin.math.round(scene.zoneY * scale + (boxH - eh) / 2f)
-        eggRect.set(left, top, left + ew, top + eh)
-        canvas.drawBitmap(bitmap, null, eggRect, eggPaint)
+    /** La couche de l'interface, par-dessus tout, à la finesse de l'écran : chaque dessin agrandi d'un facteur entier. */
+    private fun drawHud(canvas: Canvas) {
+        val hud = scene.hud
+        hudUsed.clear()
+        for (i in 0 until hud.count) {
+            val sp = hud.sprites[i] ?: continue
+            val bitmap = hudBitmaps.getOrPut(sp) { Bitmap.createBitmap(sp.px, sp.w, sp.h, Bitmap.Config.ARGB_8888) }
+            hudUsed[sp] = true
+            val k = hud.ks[i].toFloat()
+            hudRect.set(hud.xs[i].toFloat(), hud.ys[i].toFloat(), hud.xs[i] + sp.w * k, hud.ys[i] + sp.h * k)
+            canvas.drawBitmap(bitmap, null, hudRect, hudPaint)
+        }
+        if (hudBitmaps.size > hudUsed.size) hudBitmaps.keys.retainAll(hudUsed.keys)
     }
 
     @SuppressLint("ClickableViewAccessibility")

@@ -85,18 +85,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     var backed = false
         private set
     /**
-     * L'œuf du monde en cours, en haut de la bande à côté de l'étage, et le coin de sa case ([ZONE_W] × [ZONE_H] pixels
-     * de la bande) : la bande n'y pose que le trait noir, l'écran peint l'œuf par-dessus, à sa finesse. Rien quand le
-     * résumé d'une absence couvre la bande.
+     * La couche de l'interface (boutons, ressources, étage, œuf du monde, crâne du boss), à la finesse de l'écran :
+     * l'écran la pose par-dessus tout. Vide quand le résumé d'une absence couvre la bande.
      */
-    var zoneIcon: PxSprite? = null
-        private set
-    var zoneX = 0
-        private set
-    var zoneY = 0
-        private set
-    /** La silhouette noire de chaque œuf, à la taille de sa case : c'est elle qui reçoit le large trait des compteurs. */
-    private val zoneMasks = HashMap<PxSprite, PxSprite>()
+    val hud = RpgHud()
     private var ground = 72
     private var heroX = 60
     /** Les deux héros, lui (0) et elle (1). Celui que le joueur a choisi se tient en [heroX], l'autre [PAIR] pixels derrière. */
@@ -120,7 +112,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private class Fx { var life = 0f; var span = 1f; var x = 0f; var y = 0f; var vx = 0f; var vy = 0f
         var text = ""; var color = 0; var scale = 1; var sprite: PxSprite? = null; var gravity = 0f
         /** Un dessin plus fin que la bande (une pierre runique) : il vole sur la couche fine. */
-        var fine = false }
+        var fine = false
+        /** Une icône de l'interface (or, minerai, poussière, vivres) : elle vole sur la couche de l'interface ([hud]). */
+        var ui = false }
     private val fx = Array(28) { Fx() }
     private class Burst { var anim: PxAnim? = null; var t = 1f; var span = 1f; var x = 0; var y = 0; var foot = false }
     private val bursts = Array(10) { Burst() }
@@ -437,14 +431,15 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun text(s: String, x: Float, y: Float, color: Int, scale: Int = 1, span: Float = .7f) {
         val f = spawn()
         f.life = span; f.span = span; f.x = x; f.y = y; f.vx = 0f; f.vy = -22f; f.gravity = 0f
-        f.text = s; f.color = color; f.scale = scale; f.sprite = null; f.fine = false
+        f.text = s; f.color = color; f.scale = scale; f.sprite = null; f.fine = false; f.ui = false
     }
 
-    private fun fly(sprite: PxSprite, x: Float, y: Float, toX: Float, toY: Float, span: Float = .7f, gravity: Float = 260f, fine: Boolean = false) {
+    private fun fly(sprite: PxSprite, x: Float, y: Float, toX: Float, toY: Float, span: Float = .7f, gravity: Float = 260f,
+                    fine: Boolean = false, ui: Boolean = false) {
         val f = spawn()
         f.life = span; f.span = span; f.x = x; f.y = y; f.gravity = gravity
         f.vx = (toX - x) / span; f.vy = (toY - y) / span - f.gravity * span / 2f
-        f.text = ""; f.sprite = sprite; f.fine = fine
+        f.text = ""; f.sprite = if (ui) outlined(sprite) else sprite; f.fine = fine; f.ui = ui
     }
 
     /** Une animation d'effet jouée une fois : coup d'épée, impact, nuage d'un monstre vaincu, foudre. */
@@ -534,7 +529,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 if (rarity >= 2) { flashColor = RpgArt.rarityColor(rarity); flashLife = 1.2f }
                 if (e.flag[i] and RpgEvents.BETTER != 0) hasBetter = true
             }
-            RpgEvents.SCRAP -> fly(art.ore(), foeMid, foeTop, oreX.toFloat(), oreY.toFloat(), .6f)
+            RpgEvents.SCRAP -> fly(art.ore(), foeMid, foeTop, oreX.toFloat(), oreY.toFloat(), .6f, ui = true)
             RpgEvents.LEVEL_UP -> { levelGlow = 1f; refreshBag() }
             RpgEvents.FLOOR_UP -> floorBanner = 1.6f
             RpgEvents.WORLD_OPEN -> { newWorld = true; flashColor = PxPal.YELLOW; flashLife = 2f }
@@ -608,11 +603,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 val kind = e.flag[i]
                 flashColor = AURA[kind * 3 + 1]; flashLife = if (kind == RpgAura.LOOT.ordinal) 1.2f else .5f
                 val sp = when (RpgAura.ALL[kind]) {
-                    RpgAura.ORE -> art.ore(); RpgAura.DUST -> art.sprite("dust"); RpgAura.FOOD -> art.food(); else -> null
+                    RpgAura.ORE -> art.ore(); RpgAura.DUST -> art.dust(); RpgAura.FOOD -> art.food(); else -> null
                 }
                 if (sp != null) {
                     text("+" + e.value[i].toInt(), foeMid, foeTop - 12f, AURA[kind * 3 + 2], 2, 1.1f)
-                    for (n in 0 until 6) fly(sp, foeMid + (n - 2.5f) * 5f, foeHeart.toFloat(), oreX.toFloat(), oreY.toFloat(), .5f + n * .09f)
+                    for (n in 0 until 6) fly(sp, foeMid + (n - 2.5f) * 5f, foeHeart.toFloat(), oreX.toFloat(), oreY.toFloat(), .5f + n * .09f, ui = true)
                 }
             }
             RpgEvents.REVIVED -> {
@@ -640,9 +635,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 1 -> {
                     flashColor = PxPal.YELLOW; flashLife = 1.2f
                     text("+" + format.short(e.value[i]), foeMid, foeTop - 4f, PxPal.YELLOW, 2, 1.2f)
-                    val coin = art.sprite("coin")
-                    for (n in 0 until 8) fly(coin, foeMid + (n - 3.5f) * 4f, foeHeart.toFloat(), LEFT + 3f, TOP + 3f, .5f + n * .08f)
-                    for (n in 0 until 3) fly(art.ore(), foeMid + (n - 1) * 6f, foeHeart.toFloat(), oreX.toFloat(), oreY.toFloat(), .7f + n * .1f)
+                    val coin = art.coin()
+                    for (n in 0 until 8) fly(coin, foeMid + (n - 3.5f) * 4f, foeHeart.toFloat(), LEFT + 3f, TOP + 3f, .5f + n * .08f, ui = true)
+                    for (n in 0 until 3) fly(art.ore(), foeMid + (n - 1) * 6f, foeHeart.toFloat(), oreX.toFloat(), oreY.toFloat(), .7f + n * .1f, ui = true)
                 }
             }
         }
@@ -1061,15 +1056,18 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             if (f.foot) a.put(o, sp, f.x, f.y) else o.blit(sp, f.x - sp.w / 2, f.y - sp.h / 2)
         }
         vfx.draw(o)
+        hud.clear()
         for (f in fx) if (f.life > 0f) {
             val sp = f.sprite
+            // Les icônes de l'interface volent sur sa couche, à la taille de celles des compteurs.
+            if (sp != null && f.ui) hud.center(sp, (f.x * hud.px).roundToInt(), (f.y * hud.px).roundToInt(), RpgHud.fit(sp, FLY_ICON * hud.px))
             // Les dessins fins sont faits pour la couche des zombies : sur celle d'un boss plus fin encore, ils gardent leur taille.
-            if (sp != null && f.fine) fine?.let { zoomed(it, sp, f.x * it.w / w, f.y * it.w / w, it.w / w / RpgArt.ZOMBIE_FINE) }
+            else if (sp != null && f.fine) fine?.let { zoomed(it, sp, f.x * it.w / w, f.y * it.w / w, it.w / w / RpgArt.ZOMBIE_FINE) }
             else if (sp != null) o.blitC(sp, f.x, f.y)
             else if (f.life > f.span * .25f || (f.life * 30).toInt() and 1 == 0)
                 o.text(font, f.text, f.x.roundToInt(), f.y.roundToInt(), f.color, 1, f.scale, PxPal.BLACK)
         }
-        hud(o)
+        hudLayer(o)
         // Le coffre qui passe au bas de la bande : sur la couche du dessus, par-dessus tout (familiers et monstres fins,
         // effets, boutons), pour qu'on le voie et qu'on le touche. Il prend la lumière de l'équipe, et la lanterne.
         if (engine.chest >= 0f) art.mimic("walk").let { carry(o); it.put(o, it.at(time, 10f), chestX(), h - 1); douse(o) }
@@ -1082,7 +1080,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             o.blit(art.sprite("stairs", 2), x + 1, y + 1)
             o.text(font, label, x + 18, y + 1, PxPal.YELLOW, 0, 2, PxPal.BLACK)
         }
-        report?.let { summary(o, it); zoneIcon = null }
+        report?.let { hud.clear(); summary(o, it) }
     }
 
     /** Toute l'équipe derrière le héros : les compagnons recrutés, puis les familiers trouvés. */
@@ -1286,160 +1284,171 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private var oreX = 0
     private var oreY = 5
 
-    private val bigDigits = Array(10) { art.sprite("big$it") }
-
-    /** Où en est la ligne des ressources pendant qu'elle s'écrit : la prochaine place, et le bord à ne pas dépasser. */
+    /** Où en est la ligne des ressources pendant qu'elle s'écrit, en pixels de la bande : la prochaine place, et le bord à ne pas dépasser. */
     private var penX = 0
     private var penY = 0
     private var penEnd = 0
 
     /**
-     * En haut à gauche, la ligne des ressources : l'or, le minerai de chaque monde ouvert, la poussière. Elle
-     * s'allonge à chaque monde ouvert, et continue dessous si la place manque. En haut, au milieu de la bande :
-     * l'étage en grands chiffres et les vagues jusqu'au boss. Chaque compteur est cerné d'un large trait noir, sans plaque
-     * derrière : le décor qui défile est tantôt clair, tantôt sombre.
+     * L'interface de la bande, posée sur sa couche fine ([hud], à la finesse de l'écran) : en haut à gauche la ligne
+     * des ressources (l'or, le minerai, la poussière, les vivres), qui continue dessous si la place manque ; en haut au
+     * milieu (jamais sous la colonne des boutons) l'œuf du monde, l'étage, les vagues jusqu'au boss et son crâne ; le
+     * long du bord droit la colonne des boutons. Les icônes viennent des packs (`objets/interface_bande`), cernées d'un
+     * trait noir d'un de leurs points ; les chiffres sont ceux de la police de la bande, en points plus petits que ses
+     * pixels. La mise en page se compte en pixels de la bande ; seule la jauge des vagues est dessinée sur la bande.
      */
-    private fun hud(s: PxScreen) {
+    private fun hudLayer(s: PxScreen) {
         val st = engine.state
+        val p = hud.px
         val blink = (time * 3f).toInt() and 1 == 0
-        // La colonne : le sac, la carte des mondes, la chope de la taverne, le coffre de la boutique.
+        // La colonne : le sac, la carte des mondes, la chope de la taverne, le coffre de la boutique. Un bouton qui a
+        // du nouveau clignote en jaune.
         val step = buttonStep()
         val mid = w - 3 - COLUMN / 2
-        fun button(k: Int, sp: PxSprite, flash: Int) = s.blit(sp, mid - sp.w / 2, 2 + k * step + (14 - sp.h) / 2, flash)
+        fun button(k: Int, name: String, news: Boolean) {
+            val sp = icon(name, if (news && blink) PxPal.YELLOW else 0)
+            hud.center(sp, mid * p, (2 + k * step + 7) * p, RpgHud.fit(sp, BUTTON_ICON * p))
+        }
         // L'équipe se range : la colonne laisse la place à un seul bouton, la coche qui valide.
         if (arranging) art.sprite("check", 2).let { ink(s, it, mid - it.w / 2, 2 + (14 - it.h) / 2) }
         else {
-            button(0, art.sprite("bag", 2), 0)
-            if (hasBetter && blink) s.blit(art.sprite("up"), w - 9, 12)
-            button(1, art.sprite("map", 1), if (newWorld && blink) PxPal.YELLOW else 0)
-            button(2, art.sprite("mug", 2), if (teamNews && blink) PxPal.YELLOW else 0)
+            button(0, "bag", false)
+            button(1, "map", newWorld)
+            button(2, "mug", teamNews)
             // Le coffre clignote tant qu'une boule à paysage attend d'être secouée dans l'antre.
-            button(3, art.sprite("chest", 2), if (st.globes > 0 && blink) PxPal.YELLOW else 0)
+            button(3, "chest", st.globes > 0)
+            if (hasBetter && blink) hud.put(art.sprite("up"), (w - 9) * p, 12 * p, p)
         }
         val edge = w - BUTTONS - 3
-        // En haut, au milieu de la bande (jamais sous la colonne des boutons) : l'œuf du monde, l'étage, puis les vagues
-        // jusqu'au boss. L'œuf est un dessin du pack bien plus fin que la bande : ici ne se pose que son large trait
-        // noir, l'œuf lui-même est peint par-dessus à la finesse de l'écran ([zoneIcon], RpgBandView).
-        val skull = art.sprite("skull")
+        // Le milieu d'une ligne du haut, en pixels de l'écran.
+        val rowMid = (TOP * 2 + 7) * p / 2
+        val egg = outlined(art.zoneIcon(st.world))
+        val eggK = maxOf(1, minOf(ZONE_W * p / egg.w, ZONE_H * p / egg.h))
+        val floor = label(FLOOR, st.floor.toDouble())
+        val floorW = ceilDiv(floor.w * p, p)
+        // Le boss, au bout : toujours affiché, sans clignoter. Rouge sur l'étage dont le boss a battu le héros, grisé
+        // tant que le héros s'entraîne après une autre défaite.
+        val skull = icon("skull", if (st.bossLost == st.floor) PxPal.RED else if (st.pushing) 0 else PxPal.GREY)
+        val skullK = RpgHud.fit(skull, SKULL_ICON * p)
+        val skullW = ceilDiv(skull.w * skullK, p)
         // Les vagues ordinaires : une fine barre, deux pixels par vague, un cran noir toutes les cinq vagues.
         val gauge = (RpgRules.WAVES - 1) * 2 + (RpgRules.WAVES - 2) / 5
-        val climb = ZONE_W + 2 + bigWidth(st.floor) + 5 + gauge + 2 + skull.w
+        val climb = ZONE_W + 2 + floorW + 4 + gauge + 2 + skullW
         val climbAt = minOf((w - climb) / 2, edge - climb)
         var x = climbAt
-        val egg = art.zoneIcon(st.world)
-        ink(s, zoneMask(egg), x, TOP - 2)
-        zoneIcon = egg; zoneX = x; zoneY = TOP - 2
+        hud.center(egg, x * p + ZONE_W * p / 2, rowMid, eggK)
         x += ZONE_W + 2
-        big(s, st.floor, x, TOP - 1)
-        x += bigWidth(st.floor) + 5
+        hud.put(floor, x * p, rowMid - TEXT_H * p / 2, p)
+        x += floorW + 4
         s.rect(x - 2, TOP, gauge + 3, 7, PxPal.BLACK)
         for (i in 1 until RpgRules.WAVES) {
             s.rect(x, TOP + 2, 2, 3, if (i < st.wave) PxPal.YELLOW else if (i == st.wave) PxPal.WHITE else PxPal.GREY)
             x += 2
             if (i % 5 == 0 && i < RpgRules.WAVES - 1) x += 1
         }
-        // Le boss, au bout : toujours affiché, sans clignoter. Rouge sur l'étage dont le boss a battu le héros, grisé
-        // tant que le héros s'entraîne après une autre défaite.
-        val skullTint = if (st.bossLost == st.floor) PxPal.RED else if (st.pushing) 0 else PxPal.GREY
-        ink(s, skull, x + 2, TOP + (7 - skull.h) / 2, skullTint)
+        hud.center(skull, (x + 2) * p + skull.w * skullK / 2, rowMid, skullK)
         // À gauche : l'or, le minerai, la poussière, les vivres. La première ligne s'arrête avant l'étage.
         penX = LEFT; penY = TOP; penEnd = climbAt - SPACE
-        val coin = art.sprite("coin")
-        val coinAt = resource(s, coin, 0, st.gold, edge)
+        val coinAt = resource("coin", 0, st.gold, edge)
         // Or seul : le minerai qui vole va se ranger avec l'or (le détail complet est en haut du panneau).
-        if (goldOnly) { oreX = coinAt + coin.w / 2; oreY = TOP + 3 }
+        if (goldOnly) { oreX = coinAt; oreY = TOP + 3 }
         else {
-            val rock = art.ore()
-            val at = resource(s, rock, 1, st.ore.toDouble(), edge)
-            oreX = at + rock.w / 2; oreY = penY + 3
-            resource(s, art.sprite("dust"), 2, st.dust.toDouble(), edge)
-            if (st.foodOpen) resource(s, art.food(), 3, st.food.toDouble(), edge)
+            oreX = resource("ore", 1, st.ore.toDouble(), edge); oreY = penY + 3
+            resource("dust", 2, st.dust.toDouble(), edge)
+            if (st.foodOpen) resource("food", 3, st.food.toDouble(), edge)
         }
     }
 
-    /**
-     * Un compteur de la bande, dessiné une fois avec son trait noir puis posé d'un bloc : il n'est refait que si sa
-     * valeur ou sa couleur change (à chaque image, cela ferait vingt textes par compteur).
-     */
-    private class Label { var value = Double.NaN; var color = 0; var sprite: PxSprite? = null; var wide = 0 }
-    /** L'or, le minerai, la poussière, les vivres. */
-    private val labels = Array(4) { Label() }
+    private fun ceilDiv(a: Int, b: Int): Int = (a + b - 1) / b
 
-    private fun label(k: Int, value: Double, color: Int): Label {
-        val l = labels[k]
-        if (l.sprite != null && l.value == value && l.color == color) return l
-        // Les ressources s'écrivent en nombres courts.
-        val text = font.prepare(format.short(value))
-        l.value = value; l.color = color; l.wide = font.width(text)
-        // Toujours sur le même brouillon : l'or change à chaque monstre battu.
-        val t = draft
-        val tw = (l.wide + 2 * INK).coerceAtMost(t.w)
-        t.clear(0)
-        var i = 0
-        while (i < HALO.size) { t.text(font, text, INK + HALO[i], INK + HALO[i + 1], PxPal.BLACK); i += 2 }
-        t.text(font, text, INK, INK, color)
-        val px = IntArray(tw * LABEL_H)
-        for (y in 0 until LABEL_H) System.arraycopy(t.buf, y * t.w, px, y * tw, tw)
-        l.sprite = PxSprite(tw, LABEL_H, px)
-        return l
-    }
-
-    private val draft = PxScreen(96, LABEL_H, LABEL_H)
+    /** Les points de la police des compteurs, en pixels de l'écran : un peu plus petits que ceux de la bande. */
+    private fun textK(): Int = maxOf(1, hud.px * 2 / 3)
 
     /**
      * Écrit une ressource à la suite de la ligne : son icône, puis son compte. Si elle ne tient plus, elle passe
-     * à la ligne dessous, qui peut aller jusqu'à [edge]. Rend l'endroit où son icône est posée.
+     * à la ligne dessous, qui peut aller jusqu'à [edge]. Rend le milieu de son icône, en pixels de la bande.
      */
-    private fun resource(s: PxScreen, sp: PxSprite, k: Int, value: Double, edge: Int): Int {
-        val l = label(k, value, PxPal.WHITE)
-        val need = sp.w + 2 + l.wide
-        if (penX > LEFT && penX + need > penEnd) { penX = LEFT; penY += 13; penEnd = edge }
-        val at = penX
-        ink(s, sp, at, penY + (7 - sp.h) / 2)
-        s.blit(l.sprite!!, at + sp.w + 2 - INK, penY - INK)
+    private fun resource(name: String, k: Int, value: Double, edge: Int): Int {
+        val p = hud.px
+        val sp = icon(name)
+        val ik = RpgHud.fit(sp, RES_ICON * p)
+        val text = label(k, value)
+        val tk = textK()
+        val iconW = ceilDiv(sp.w * ik, p)
+        val need = iconW + 1 + ceilDiv(text.w * tk, p)
+        if (penX > LEFT && penX + need > penEnd) { penX = LEFT; penY += ROW; penEnd = edge }
+        val cy = (penY * 2 + 7) * p / 2
+        hud.center(sp, penX * p + sp.w * ik / 2, cy, ik)
+        hud.put(text, (penX + iconW + 1) * p, cy - TEXT_H * tk / 2, tk)
+        val at = penX + iconW / 2
         penX += need + SPACE
         return at
     }
 
-    /** Les icônes déjà cernées de noir : telles quelles, et grisées (le crâne du boss pendant l'entraînement). */
-    private val inked = java.util.IdentityHashMap<PxSprite, PxSprite>()
-    private val inkedGrey = java.util.IdentityHashMap<PxSprite, PxSprite>()
-    private val inkedRed = java.util.IdentityHashMap<PxSprite, PxSprite>()
+    /**
+     * Un compteur de l'interface, dans la police de la bande cernée d'un point noir : refait seulement quand sa valeur
+     * change (à chaque image, cela ferait un texte par compteur), puis posé d'un bloc, agrandi, sur la couche fine.
+     */
+    private class Label { var value = Double.NaN; var sprite: PxSprite? = null }
+    /** L'or, le minerai, la poussière, les vivres, puis l'étage ([FLOOR]). */
+    private val labels = Array(5) { Label() }
 
-    /** Une icône cernée d'un large trait noir : dessinée une fois avec son trait, puis posée d'un bloc. */
-    private fun ink(s: PxScreen, sp: PxSprite, x: Int, y: Int, flash: Int = 0) {
-        val map = if (flash == 0) inked else if (flash == PxPal.RED) inkedRed else inkedGrey
-        val done = map[sp] ?: run {
+    private fun label(k: Int, value: Double): PxSprite {
+        val l = labels[k]
+        l.sprite?.let { if (l.value == value) return it }
+        // Les ressources s'écrivent en nombres courts ; l'étage en entier.
+        val text = font.prepare(if (k == FLOOR) value.toLong().toString() else format.short(value))
+        l.value = value
+        // Toujours sur le même brouillon : l'or change à chaque monstre battu.
+        val t = draft
+        val tw = (font.width(text) + 2).coerceAtMost(t.w)
+        t.clear(0)
+        for (dy in -1..1) for (dx in -1..1) if (dx != 0 || dy != 0) t.text(font, text, 1 + dx, 1 + dy, PxPal.BLACK)
+        t.text(font, text, 1, 1, PxPal.WHITE)
+        val px = IntArray(tw * LABEL_H)
+        for (y in 0 until LABEL_H) System.arraycopy(t.buf, y * t.w, px, y * tw, tw)
+        return PxSprite(tw, LABEL_H, px).also { l.sprite = it }
+    }
+
+    private val draft = PxScreen(96, LABEL_H, LABEL_H)
+
+    /** Les icônes de l'interface, cernées de noir, et leurs versions teintées (clignotement, crâne rouge ou gris). */
+    private val icons = HashMap<String, PxSprite>()
+    private val outlines = java.util.IdentityHashMap<PxSprite, PxSprite>()
+
+    /** L'icône [name] de `objets/interface_bande`, cernée de noir, teinte en [tint] (0 : ses couleurs) sans perdre ses détails. */
+    private fun icon(name: String, tint: Int = 0): PxSprite = icons.getOrPut(if (tint == 0) name else "$name/$tint") {
+        val sp = outlined(art.ui(name))
+        if (tint == 0) sp else PxScreen(sp.w, sp.h, sp.h).let { t ->
+            t.clear(0)
+            t.blit(sp, 0, 0, PxScreen.tint(tint))
+            PxSprite(t.w, t.h, t.buf.copyOf(t.w * t.h))
+        }
+    }
+
+    /** [sp] cerné d'un trait noir d'un de ses points : il se lit sur tous les décors, clairs ou sombres. */
+    private fun outlined(sp: PxSprite): PxSprite = outlines.getOrPut(sp) {
+        val t = PxScreen(sp.w + 2, sp.h + 2, sp.h + 2)
+        t.clear(0)
+        for (dy in -1..1) for (dx in -1..1) if (dx != 0 || dy != 0) t.blit(sp, 1 + dx, 1 + dy, PxPal.BLACK)
+        t.blit(sp, 1, 1)
+        PxSprite(t.w, t.h, t.buf.copyOf(t.w * t.h))
+    }
+
+    /** Les icônes de la bande déjà cernées de noir (la coche du rangement) : dessinées une fois avec leur trait, puis posées d'un bloc. */
+    private val inked = java.util.IdentityHashMap<PxSprite, PxSprite>()
+
+    /** Une icône de la bande cernée d'un large trait noir. */
+    private fun ink(s: PxScreen, sp: PxSprite, x: Int, y: Int) {
+        val done = inked[sp] ?: run {
             val t = PxScreen(sp.w + 2 * INK, sp.h + 2 * INK, sp.h + 2 * INK)
             t.clear(0)
             var i = 0
             while (i < HALO.size) { t.blit(sp, INK + HALO[i], INK + HALO[i + 1], PxPal.BLACK); i += 2 }
-            t.blit(sp, INK, INK, flash)
-            PxSprite(t.w, t.h, t.buf.copyOf(t.w * t.h)).also { map[sp] = it }
+            t.blit(sp, INK, INK)
+            PxSprite(t.w, t.h, t.buf.copyOf(t.w * t.h)).also { inked[sp] = it }
         }
         s.blit(done, x - INK, y - INK)
-    }
-
-    /** La silhouette de [egg] posée dans la case de l'œuf ([ZONE_W] × [ZONE_H]), centrée, en noir : un pixel de la bande par point. */
-    private fun zoneMask(egg: PxSprite): PxSprite = zoneMasks.getOrPut(egg) {
-        val fit = minOf(ZONE_W.toFloat() / egg.w, ZONE_H.toFloat() / egg.h)
-        val ox = (ZONE_W - egg.w * fit) / 2f; val oy = (ZONE_H - egg.h * fit) / 2f
-        val px = IntArray(ZONE_W * ZONE_H)
-        for (y in 0 until ZONE_H) for (x in 0 until ZONE_W) {
-            val ax = ((x + .5f - ox) / fit).toInt(); val ay = ((y + .5f - oy) / fit).toInt()
-            if (ax in 0 until egg.w && ay in 0 until egg.h && egg.px[ay * egg.w + ax] ushr 24 != 0) px[y * ZONE_W + x] = PxPal.BLACK
-        }
-        PxSprite(ZONE_W, ZONE_H, px)
-    }
-
-    private fun bigWidth(value: Int): Int { var n = 1; var v = value; while (v >= 10) { v /= 10; n++ }; return n * 7 - 1 }
-
-    /** L'étage, en grands chiffres cernés de noir. */
-    private fun big(s: PxScreen, value: Int, x: Int, y: Int) {
-        var div = 1
-        while (value / div >= 10) div *= 10
-        var cx = x
-        while (div > 0) { ink(s, bigDigits[(value / div) % 10], cx, y); cx += 7; div /= 10 }
     }
 
     private fun summary(s: PxScreen, r: RpgReport) {
@@ -1450,9 +1459,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         s.frame(x, y, pw, ph, PxPal.STEEL)
         var cx = x + 8; var cy = y + 6
         fun cell(icon: String, text: String, color: Int = PxPal.WHITE) {
-            val sp = art.sprite(icon)
-            s.blit(sp, cx, cy)
-            s.text(font, text, cx + sp.w + 3, cy, color, 0, 1, PxPal.BLACK)
+            // L'or, les monstres battus (le crâne), le butin (le sac) : les icônes de l'interface, sur sa couche.
+            if (icon == "coin" || icon == "skull" || icon == "bag") {
+                val sp = icon(icon)
+                hud.center(sp, (cx + 3) * hud.px + hud.px / 2, (cy + 3) * hud.px + hud.px / 2, RpgHud.fit(sp, 8 * hud.px))
+            } else s.blit(art.sprite(icon), cx, cy)
+            s.text(font, text, cx + 10, cy, color, 0, 1, PxPal.BLACK)
             cx += pw / 2 - 4
             if (cx > x + pw - 30) { cx = x + 8; cy += 12 }
         }
@@ -1537,7 +1549,19 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         /** La case de l'œuf du monde, en haut de la bande : un peu plus haute que les grands chiffres de l'étage. */
         const val ZONE_W = 11
         const val ZONE_H = 12
-        private const val SPACE = 8
+        private const val SPACE = 6
+        /**
+         * La taille visée des icônes de l'interface, en pixels de la bande : les boutons, le crâne du boss, les
+         * ressources ([RpgHud.fit] prend le facteur entier le plus proche). [ROW] : d'une ligne de ressources à l'autre.
+         */
+        private const val BUTTON_ICON = 14
+        private const val SKULL_ICON = 8
+        private const val RES_ICON = 8
+        private const val FLY_ICON = 6
+        private const val ROW = 11
+        /** La hauteur des chiffres de l'interface cernés de noir, en points de la police ; le rang de l'étage dans les compteurs. */
+        private const val TEXT_H = 9
+        private const val FLOOR = 4
         /** Le large trait noir autour des compteurs : tous les décalages à deux pixels au plus (dx, dy, dx, dy…). */
         private val HALO = ArrayList<Int>().also {
             for (dy in -2..2) for (dx in -2..2) if ((dx != 0 || dy != 0) && dx * dx + dy * dy <= 5) { it += dx; it += dy }
@@ -1548,7 +1572,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private val AURA = RpgArt.AURA
         /** L'épaisseur du trait noir des compteurs, et la hauteur d'un compteur dessiné avec son trait. */
         private const val INK = 2
-        private const val LABEL_H = 16
+        private const val LABEL_H = 10
         /** Le coffre qui passe : jusqu'où le doigt le prend, de part et d'autre de son milieu et vers le haut. */
         private const val CHEST_REACH = 24
         private const val CHEST_TALL = 36

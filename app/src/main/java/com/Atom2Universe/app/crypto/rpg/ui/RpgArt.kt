@@ -128,6 +128,9 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
      */
     private fun icon(name: String): PxSprite = icons.getOrPut(name) { pack.fresh(name, null).frames[0] }
 
+    /** Une icône de l'interface de la bande (`objets/interface_bande`) : bag, map, mug, chest, skull, coin, ore, dust, food. */
+    fun ui(name: String): PxSprite = icon("ui_$name")
+
     /** Les images de tous les dessins de l'emplacement [slot] dans le monde [world], dans l'ordre de leurs numéros. */
     fun zone(slot: RpgSlot, world: Int): Array<PxSprite> = zoneStart(slot, world).let { from -> Array(catalog.size(slot, world)) { icon(designs(slot)[from + it]) } }
 
@@ -657,8 +660,11 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
     }
 
     /** Le minerai (il forge les emplacements) et les vivres (ils paient les compagnons). */
-    fun ore(): PxSprite = sprite("ore")
-    fun food(): PxSprite = sprite("food")
+    /** Les ressources : les mêmes icônes des packs sur la bande et dans les fiches (`objets/interface_bande`). */
+    fun coin(): PxSprite = ui("coin")
+    fun ore(): PxSprite = ui("ore")
+    fun dust(): PxSprite = ui("dust")
+    fun food(): PxSprite = ui("food")
 
     /**
      * Une pierre runique (0 : +5 niveaux … 3 : +50), toujours en taille réelle : sur la bande et dans la scène des
@@ -2379,7 +2385,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             arrayOf(GhCast("damnee"), GhCast("imp", lift = 10), GhCast("burning"), GhCast("demoneye", lift = 10),
                 GhCast("demon", fps = 8f, fine = 2), GhCast("dragon", fps = 8f, fine = 2, big = 3), GhCast("twisted"),
                 GhCast("succubus", alts = arrayOf("succubus_fly"))))
-        val PACKS = listOf("personnages/aventure_heros_et_monstres", "decors/aventure_mondes", "objets/equipement", "personnages/academie", "personnages/aventure_chevalier_zones", "personnages/heroine", "personnages/heroine_zones", "decors/village", "effets/auras", "personnages/mimic", "objets/runes", "objets/boules", "objets/feux", "objets/elements",
+        val PACKS = listOf("personnages/aventure_heros_et_monstres", "decors/aventure_mondes", "objets/equipement", "personnages/academie", "personnages/aventure_chevalier_zones", "personnages/heroine", "personnages/heroine_zones", "decors/village", "effets/auras", "personnages/mimic", "objets/runes", "objets/boules", "objets/feux", "objets/elements", "objets/interface_bande",
             "personnages/chevalier", "personnages/chevalier_zones", "personnages/guerriere", "personnages/guerriere_zones")
 
         /** Les habits d'avant des héros ([RpgState.heroSkin]) : le dessin du pack Legacy (chevalier à cape, bretteuse), puis pour lui celui du pack FreeKnight. */

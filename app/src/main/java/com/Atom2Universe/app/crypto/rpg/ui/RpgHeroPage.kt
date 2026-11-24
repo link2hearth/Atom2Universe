@@ -292,7 +292,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             engine.state.autoDismantle = it - 1
         }.apply { contentDescription = activity.getString(R.string.rpg_auto_desc) }
         val tools = ui.row().apply { setPadding(0, px(10f), 0, px(6f)) }
-        tools.addView(RpgPixelView(activity, art.sprite("bag")), LinearLayout.LayoutParams(px(22f), px(22f)))
+        tools.addView(RpgPixelView(activity, art.ui("bag")), LinearLayout.LayoutParams(px(22f), px(22f)))
         tools.addView(bagCount.apply { setPadding(px(6f), 0, px(8f), 0) }, LinearLayout.LayoutParams(0, wrap, 1f))
         tools.addView(sort)
         header.addView(tools)
@@ -570,7 +570,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         }
         val bubble = PopupWindow(box, wrap, wrap, true).apply { elevation = px(8f).toFloat() }
         box.addView(ui.label(13f, palette.text).apply { text = activity.getString(R.string.rpg_reroll_ask, stat) })
-        box.addView(RpgPixelView(activity, art.sprite("dust")), LinearLayout.LayoutParams(px(16f), px(16f)).apply { leftMargin = px(5f) })
+        box.addView(RpgPixelView(activity, art.dust()), LinearLayout.LayoutParams(px(16f), px(16f)).apply { leftMargin = px(5f) })
         box.addView(ui.label(13f, palette.text, bold = true).apply { text = activity.getString(R.string.rpg_reroll_price, dust); setPadding(px(2f), 0, 0, 0) })
         ui.add(box, ui.button(activity.getString(R.string.rpg_reroll_yes), true, true, 13f, 13f) { bubble.dismiss(); action() }, 10f)
         box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
@@ -675,7 +675,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
                 setOnClickListener { chip -> if (engine.canReroll(item, i)) confirmReroll(chip, statNames[item.bonusStats[i]], RpgRules.rerollDust(item).toString()) { if (engine.reroll(item, i)) { changed(); pulse(1.03f) } } }
             }
             chip.addView(ui.label(13f, palette.text, bold = true).apply { text = activity.getString(R.string.rpg_reroll_symbol) })
-            chip.addView(RpgPixelView(activity, art.sprite("dust")), LinearLayout.LayoutParams(px(16f), px(16f)).apply { leftMargin = px(4f) })
+            chip.addView(RpgPixelView(activity, art.dust()), LinearLayout.LayoutParams(px(16f), px(16f)).apply { leftMargin = px(4f) })
             chip.addView(ui.label(12f, palette.text).apply { text = RpgRules.rerollDust(item).toString(); setPadding(px(2f), 0, 0, 0) })
             row.addView(chip)
             box.addView(row, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(2f) })
@@ -775,7 +775,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
                     activity.getString(R.string.rpg_delta_up, if (gain < 1.0) decimal(gain, 2) else fine(gain)))
                 maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
             }, LinearLayout.LayoutParams(0, wrap, 1f))
-            ui.price(cost, art.sprite("coin"), format.short(RpgRules.forgeGold(forge)), s.gold >= RpgRules.forgeGold(forge))
+            ui.price(cost, art.coin(), format.short(RpgRules.forgeGold(forge)), s.gold >= RpgRules.forgeGold(forge))
             ui.price(cost, art.ore(), format.short(RpgRules.forgeOre(forge)), s.ore >= RpgRules.forgeOre(forge))
             val chance = RpgRules.forgeChance(forge, s.pitiesOf(s.lead)[item.slot.ordinal])
             if (chance < 100) cost.addView(ui.label(13f, palette.secondary, bold = true).apply { text = activity.getString(R.string.rpg_chance, chance); setPadding(px(12f), 0, 0, 0) })
