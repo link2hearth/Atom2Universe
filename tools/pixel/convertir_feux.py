@@ -29,6 +29,16 @@ FLAME = (4, 5)
 CANDIDATES = [(4, 5), (4, 1), (4, 2), (4, 4), (6, 5)]
 # Le bas de la flamme s'enfonce de tant de pixels derrière le haut des bûches.
 SINK = 4
+# Le dessous des bûches : sur combien de rangées du bas les trous entre elles se remplissent, et de quelle ombre.
+GAP_ROWS = 2
+GAP = (26, 16, 14, 255)
+# Sa retouche dans Paint (24/11) : les 8 images du feu rouge côte à côte, fond magenta. Il a coupé EDIT_CUT rangées
+# sous les bûches et rempli de brun les trous entre elles sur les EDIT_ROWS rangées d'au-dessus : celles-là sont
+# reprises telles quelles de sa première image, pour toutes les couleurs.
+EDIT = os.path.join(os.path.dirname(pxpack.LIBRARY), "..", "..", "..", "..", "..", "Documents NON commit du projet",
+                    "Atom2Universe", "idle_rpg", "feux", "a_editer", "feu_8_images.png")
+EDIT_ROWS = 2
+EDIT_CUT = 2
 
 
 def flame(root, group, variant, color=COLOR):
@@ -63,6 +73,38 @@ def logs():
     return out.crop(out.getbbox())
 
 
+def flatten(wood):
+    """Le dessous des bûches mis à plat (sans lui, le feu a l'air de flotter) : leur dernière rangée de pixels part, et
+    sur les GAP_ROWS rangées du bas, les trous entre les bûches se remplissent d'ombre, du premier pixel de bois au
+    dernier de la rangée."""
+    wood = wood.crop((0, 0, wood.width, wood.height - 1))
+    px = wood.load()
+    for y in range(wood.height - GAP_ROWS, wood.height):
+        xs = [x for x in range(wood.width) if px[x, y][3]]
+        if not xs:
+            continue
+        for x in range(xs[0], xs[-1] + 1):
+            if not px[x, y][3]:
+                px[x, y] = GAP
+    return wood
+
+
+def retouch(wood, fw):
+    """Les bûches telles qu'il les a retouchées ([EDIT]) ; [fw] : la largeur de la flamme (celle d'une image)."""
+    wood = wood.crop((0, 0, wood.width, wood.height - EDIT_CUT))
+    if not os.path.exists(EDIT):
+        return wood
+    edit = Image.open(EDIT).convert("RGB")
+    x0 = (max(fw, wood.width) - wood.width) // 2
+    px = wood.load()
+    for k in range(EDIT_ROWS):
+        y = wood.height - EDIT_ROWS + k
+        for x in range(wood.width):
+            c = edit.getpixel((x0 + x, edit.height - EDIT_ROWS + k))
+            px[x, y] = (0, 0, 0, 0) if c == (255, 0, 255) else c + (255,)
+    return wood
+
+
 def compose(frames, wood):
     """La flamme derrière les bûches, toutes les images dans la même boîte."""
     box = None
@@ -71,6 +113,7 @@ def compose(frames, wood):
         box = b if box is None else (min(box[0], b[0]), min(box[1], b[1]), max(box[2], b[2]), max(box[3], b[3]))
     frames = [f.crop(box) for f in frames]
     fw, fh = frames[0].size
+    wood = retouch(flatten(wood), fw)
     w = max(fw, wood.width)
     h = fh - SINK + wood.height
     out = []

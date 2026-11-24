@@ -988,7 +988,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             f.clear(0); t.clear(0)
             o = t
         }
-        var left = fightX().toFloat()
+        // Son dessin commence à la place de combat, sans le vide que laisse parfois sa marge.
+        var left = fightX().toFloat() - fl.pad
         var visible = true
         var flash = 0
         when (phase) {
@@ -1640,6 +1641,15 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         const val SOUL_DEPTH = 37
         /** Un feu fume à partir de cette portée de lumière (un feu de camp, une forge, pas une torche) ; sa volute fait sa portée sur ceci. */
         const val SMOKE_FIRE = 38
+        /**
+         * Les feux de camp du pack de devkidd (`objets/feux`) : leur nom commence ainsi. Leur fumée est [CAMP_SMOKE] fois
+         * plus grosse que celle d'un autre feu, et part à [CAMP_SMOKE_FROM] de la hauteur du dessin (0 : le haut).
+         */
+        const val CAMP_FIRE = "camp_fire"
+        const val CAMP_SMOKE = 2f
+        const val CAMP_SMOKE_FROM = .5f
+        /** Elle monte trois fois plus lentement que celle d'un autre feu (sa demande : plus grosse, elle filait trop vite). */
+        const val CAMP_SMOKE_SPEED = 1f / 3f
         const val SMOKE_REF = 44f
         /** Les ronds d'une goutte sur le chemin, sous l'averse : leur durée, leurs tons. */
         const val DROP_TIME = .55f
@@ -1778,7 +1788,11 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         } else return
         if (lx + r < 0 || lx - r > w * k) return
         // Sur la bande, la fumée prend le plan de son feu : la flamme l'éclaire la nuit, au lieu de la laisser au plan du ciel.
-        if (c == PxLight.FIRE && base >= SMOKE_FIRE) PxVfx.smoke(on, lx.toFloat(), top.toFloat(), time, seed, PxVfx.ASH, base / SMOKE_REF * k,
+        // Un feu de camp (`objets/feux`, de toutes les couleurs) fume deux fois plus gros, et sa fumée part du milieu de
+        // la flamme : le feu, dessiné juste après, la cache, et elle sort de derrière lui.
+        if (p.names[0].startsWith(CAMP_FIRE)) PxVfx.smoke(on, lx.toFloat(), (y + sp.h * CAMP_SMOKE_FROM).toFloat(), time, seed, PxVfx.ASH,
+            CAMP_SMOKE * base / SMOKE_REF * k, speed = CAMP_SMOKE_SPEED, depth = if (!back && marking) depth else null, plane = depthOf(speed))
+        else if (c == PxLight.FIRE && base >= SMOKE_FIRE) PxVfx.smoke(on, lx.toFloat(), top.toFloat(), time, seed, PxVfx.ASH, base / SMOKE_REF * k,
             depth = if (!back && marking) depth else null, plane = depthOf(speed))
         if (back) { far.add(lx, ly, r, c, 255); return }
         val d = depthOf(speed)

@@ -236,6 +236,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
     /** La boule à paysage (`objets/boules`), avec sa neige qui tombe : dessinée deux fois plus fin que la bande. */
     fun globe(): PxAnim = pack.anim("globe")
 
+
     private val skinLooks = HashMap<String, WorldLook>()
 
     /** Le décor que la bande montre dans le monde [world] (voir [RpgRules.skinShown]) ; null : celui de base ([WORLDS]). */
@@ -269,6 +270,21 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         /** Sa taille au repos, en pixels de la bande ([fine] > 1 : son dessin est [fine] fois plus fin qu'elle). */
         val restW: Int get() = anim.restW / fine
         val restH: Int get() = anim.restH / fine
+        /**
+         * Le vide à gauche de son dessin au repos, en pixels de la bande : posé à sa place de combat, son dessin
+         * commence là. La bande le rapproche d'autant du héros (les dessins de la horde ont de grandes marges).
+         */
+        val pad: Int by lazy {
+            val f = anim.frames[0]
+            val codes = f.codes
+            val px = if (codes == null) f.px else null
+            var minX = f.w
+            for (y in 0 until f.h) for (x in 0 until minX) {
+                val i = y * f.w + x
+                if (if (codes != null) codes[i].toInt() != 0 else (px!![i] ushr 24) != 0) { minX = x; break }
+            }
+            if (minX >= f.w) 0 else maxOf(0, (anim.restW / 2 - anim.ax + minX) / fine)
+        }
     }
 
     /**
@@ -2636,12 +2652,13 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                     Prop(arrayOf("house_cottage", "house_manor", "house_cabin"), 1500, intArrayOf(400, 1000, 1400), .35f, 2, 150, lift = 20),
                     Prop(arrayOf("w0_tree"), 740, intArrayOf(250, 580), .6f, 2, 150),
                     Prop(arrayOf("prop_pine"), 1480, intArrayOf(1160, 400), .6f, 2, 150, lift = 8),
-                    // Le feu de camp : sur le même plan que les arbres (même vitesse, il ne glisse donc pas par rapport à eux),
-                    // dans une clairière entre deux troncs (arbres en 250, 580, 990, 1320 ; pins en 400, 1160), et dessiné après eux.
-                    // Ses flammes sont celles du pack de devkidd sur nos bûches (`objets/feux`, 24/11 : pilote de la Prairie).
-                    Prop(arrayOf("camp_fire"), 1480, intArrayOf(850), .6f, 2, 150, fps = 10f, lift = 14, light = 48),
                     // Les gros buissons ne sont plus sur le chemin : ils reculent dans le décor, au pied des arbres.
                     Prop(arrayOf("prop_bush", "prop_bushflower"), 740, intArrayOf(60, 420), .6f, 2, 150),
+                    // Le feu de camp : sur le même plan que les arbres (même vitesse, il ne glisse donc pas par rapport à eux),
+                    // dans une clairière loin des buissons (arbres en 250, 580, 990, 1320 ; pins en 400, 1160 ; buissons en 60,
+                    // 420, 800, 1160), dessiné après eux et un peu plus haut : vu d'un peu au-dessus, sa tache de cendres se voit.
+                    // Ses flammes sont celles du pack de devkidd sur nos bûches (`objets/feux`).
+                    Prop(arrayOf("camp_fire"), 1480, intArrayOf(680), .6f, 2, 150, fps = 10f, lift = 18, light = 48),
                     // Tout devant, au bas de l'image (plus rien n'est posé sur le chemin) : des touffes, des bouts de
                     // barrière d'un, trois ou cinq pans, un buisson de loin en loin.
                     front(arrayOf("prop_tuft"), 1310, intArrayOf(40, 300, 372, 720, 1010, 1180), TUFT, 3),
