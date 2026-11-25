@@ -200,10 +200,13 @@ class RpgPiecesTest {
         // Les zombies alternent d'un combat à l'autre.
         val zombies = (0..3).map { art.foe(2, RpgFoe.COMMON[4], 1, pick = it).anim.frames[0].px.contentHashCode() }.toSet()
         assertEquals(4, zombies.size)
-        // La guerrière passe sur la couche fine, une fois et demie plus grande qu'avant.
-        val big = art.foe(0, RpgFoe.KING, 1)
-        assertEquals(2, big.fine)
-        assertEquals(art.foe(0, RpgFoe.KING, 1, small = true).restH * 3 / 2, big.restH)
+        // La guerrière (Forêt sombre, un combat sur deux avec l'araignée) passe sur la couche fine.
+        assertEquals(2, art.foe(1, RpgFoe.KING, 1, pick = 1).fine)
+        assertEquals(1, art.foe(1, RpgFoe.KING, 1, pick = 0).fine)
+        // La Prairie du pack Mattz : ordinaires aux trois quarts, boss à leur taille, chacun avec un second dessin.
+        assertEquals(4, art.foe(0, RpgFoe.COMMON[0], 1).fine)
+        val bosses = (0..1).map { art.foe(0, RpgFoe.KING, 1, pick = it).anim.frames[0].px.contentHashCode() }.toSet()
+        assertEquals(2, bosses.size)
         // Le bestiaire : huit noms par monde.
         assertEquals(6, art.ghBeast(RpgRules.EXTRA))
         assertEquals(7, art.ghBeast(RpgRules.EXTRA + 1))

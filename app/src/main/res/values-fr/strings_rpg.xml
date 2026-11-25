@@ -208,7 +208,7 @@
 
     <!-- Style « Nouveaux dessins » : les monstres des mondes déjà redessinés (huit par monde : quatre, deux boss, deux de plus). -->
     <string-array name="rpg_beasts_gh">
-        <item>Slime</item><item>Rat</item><item>Plante carnivore</item><item>Champignon</item><item>Guerrière</item><item>Crapaud mutant</item><item>Brigand</item><item>Gobelin</item>
+        <item>Gobelin</item><item>Satyre archer</item><item>Harpie</item><item>Homme-lézard</item><item>Minotaure</item><item>Cyclope</item><item>Centaure</item><item>Orc masqué</item>
         <item>Lamia</item><item>Chauve-souris</item><item>Orc</item><item>Citrouille</item><item>Araignée géante</item><item>Ogre</item><item>Médecin de peste</item><item>Moustique</item>
         <item>Squelette</item><item>Œil volant</item><item>Damné gonflé</item><item>Mouches</item><item>Crâne de feu</item><item>Nécromancien</item><item>Zombie</item><item>Tête volante</item>
         <item>Momie</item><item>Scarabée</item><item>Mimic</item><item>Mine démoniaque</item><item>Momie géante</item><item>Dragon bleu</item><item>Succube du désert</item><item>Crâne embrasé</item>

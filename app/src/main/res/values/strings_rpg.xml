@@ -209,7 +209,7 @@
 
     <!-- New sprites style: the monsters of each world already redrawn (eight per world: four, two bosses, two more). -->
     <string-array name="rpg_beasts_gh">
-        <item>Slime</item><item>Rat</item><item>Man-eating plant</item><item>Mushroom</item><item>Warrior</item><item>Mutant toad</item><item>Brigand</item><item>Goblin</item>
+        <item>Goblin</item><item>Satyr archer</item><item>Harpy</item><item>Lizardman</item><item>Minotaur</item><item>Cyclops</item><item>Centaur</item><item>Masked orc</item>
         <item>Lamia</item><item>Bat</item><item>Orc</item><item>Pumpkin</item><item>Giant spider</item><item>Ogre</item><item>Plague doctor</item><item>Mosquito</item>
         <item>Skeleton</item><item>Flying eye</item><item>Bloated damned</item><item>Plague flies</item><item>Fire skull</item><item>Necromancer</item><item>Zombie</item><item>Flying head</item>
         <item>Mummy</item><item>Scarab</item><item>Mimic</item><item>Demon mine</item><item>Giant mummy</item><item>Blue dragon</item><item>Desert succubus</item><item>Burning skull</item>

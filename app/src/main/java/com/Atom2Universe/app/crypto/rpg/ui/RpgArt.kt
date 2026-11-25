@@ -506,9 +506,10 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
      * l'a. Ses couleurs changent tous les dix étages ([tier]) quand le pack lui en donne ([RpgFoeTables.COLORS]). Il
      * regarde déjà à gauche. Décodé sans passer par le cache de la planche : seul [ghFoes] le garde.
      */
-    private fun ghFoe(world: Int, slot: Int, drawn: Int, c: GhCast, gh: PxPack, pick: Int): FoeLook {
-        val name = c.keyAt(pick)
-        val alt = if (name == c.key) 0 else c.alts.indexOf(name) + 1
+    private fun ghFoe(world: Int, slot: Int, drawn: Int, slotCast: GhCast, gh: PxPack, pick: Int): FoeLook {
+        val c = slotCast.castAt(pick)
+        val name = c.key
+        val alt = if (c === slotCast) 0 else slotCast.alts.indexOf(c) + 1
         // Le palier ramené à ceux que le dessin a vraiment : un boss d'une seule palette garde une seule entrée.
         val tier = RpgFoeTables.COLORS[name]?.let { drawn % it.size } ?: 0
         val key = ((world * 8 + slot) * 16 + tier) * 8 + alt
@@ -518,10 +519,10 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             val two = gh.has("ge_${name}_attack2")
             val attacks = if (two) arrayOf(get("attack"), get("attack2")) else arrayOf(get("attack"))
             val hits = FloatArray(attacks.size) {
-                ((if (it == 0) RpgFoeTables.HITS.getValue(name) else RpgFoeTables.HITS2.getValue(name)) + .5f) / attacks[it].frames.size
+                ((if (it == 0) HITS.getValue(name) else HITS2.getValue(name)) + .5f) / attacks[it].frames.size
             }
             val acts = Acts(null, get("walk"), null, attacks, hits, arrayOf(get("death")), c.fps,
-                if (name in RpgFoeTables.HURT) get("hurt") else null)
+                if (name in HURT) get("hurt") else null)
             FoeLook(get("idle"), c.lift, c.fps, c.fine, acts).also { ghFoes[key] = it }
         }
     }
@@ -571,7 +572,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         val tier = if (foe.boss) pick ushr 8 else (floor - 1) / 10
         val c = GH_FOES[world][slot]
         return when {
-            c.key == WARRIOR -> if (small) warrior(dress) else bigWarrior(dress)
+            c.key == WARRIOR || (!small && !rest && c.castAt(pick).key == WARRIOR) -> if (small) warrior(dress) else bigWarrior(dress)
             small || rest -> ghRest(world, slot, c, pieces, small)
             else -> ghFoe(world, slot, tier, c, pieces, pick)
         }
@@ -2059,7 +2060,13 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         const val LOOKS_PACK = "personnages/apparences"
         /** Les races du chien (Pet Dogs Pack : `tools/rpg/convertir_chiens.py`, [DOG_BREEDS]). */
         const val DOGS_PACK = "personnages/chiens"
-        val NEW_PACKS = listOf(PIECES_PACK, ENEMIES_PACK, COMPANIONS_PACK, CAT_PACK, LOOKS_PACK, DOGS_PACK)
+        /** Les ennemis du pack Mattz, la Prairie (`tools/pixel/convertir_mattz.py`), lus comme ceux de [ENEMIES_PACK]. */
+        const val MATTZ_PACK = "personnages/mattz_ennemis"
+        val NEW_PACKS = listOf(PIECES_PACK, ENEMIES_PACK, MATTZ_PACK, COMPANIONS_PACK, CAT_PACK, LOOKS_PACK, DOGS_PACK)
+        /** L'image où porte chaque coup et qui a « touché » : ennemis de GandalfHardcore et de Mattz ensemble. */
+        private val HITS = RpgFoeTables.HITS + RpgMattzTables.HITS
+        private val HITS2 = RpgFoeTables.HITS2 + RpgMattzTables.HITS2
+        private val HURT = RpgFoeTables.HURT + RpgMattzTables.HURT
         /** Le compagnon que la villageoise remplace dans ce style : le premier. */
         const val LADY = 0
         /** Dans l'ordre de RpgAlly : la villageoise (elle soigne), le guerrier, la servante d'armes, le magicien, l'archer. */
@@ -2358,9 +2365,9 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
          * succube debout ou en vol). [lift] : la hauteur où il vole, en pixels de la bande.
          */
         class GhCast(val key: String, val lift: Int = 0, val fps: Float = 10f, val fine: Int = 1, val big: Int = 1,
-                     val alts: Array<String> = emptyArray()) {
-            /** Le dessin du combat [pick] (un tirage par combat) : le sien ou l'un de ses [alts]. */
-            fun keyAt(pick: Int): String = if (alts.isEmpty()) key else Math.floorMod(pick, alts.size + 1).let { if (it == 0) key else alts[it - 1] }
+                     val alts: Array<GhCast> = emptyArray()) {
+            /** Le dessin du combat [pick] (un tirage par combat) : le sien ou l'un de ses [alts], chacun avec sa taille et son vol. */
+            fun castAt(pick: Int): GhCast = if (alts.isEmpty()) this else Math.floorMod(pick, alts.size + 1).let { if (it == 0) this else alts[it - 1] }
         }
 
         /**
@@ -2371,20 +2378,30 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
          * crâne de feu, nécromancien, momie géante, dragon bleu, cauchemar, démon, dragon) sont dans le même fichier.
          */
         private val GH_FOES: Array<Array<GhCast>> = arrayOf(
-            arrayOf(GhCast("slime"), GhCast("rat"), GhCast("plant"), GhCast("mushroom"), GhCast(WARRIOR),
-                GhCast("toad", fps = 6f, fine = 2, big = 3), GhCast("brigand"), GhCast("goblin")),
-            arrayOf(GhCast("lamia"), GhCast("bat", lift = 20), GhCast("orc"), GhCast("pumpkin"), GhCast("spider"),
-                GhCast("ogre", fps = 6f), GhCast("plague"), GhCast("mosquito", lift = 20)),
+            // La Prairie du pack Mattz (25/11) : les ordinaires aux trois quarts (couche quatre fois plus fine), à la
+            // taille des autres ; les boss un second dessin chacun d'un combat à l'autre. Le minotaure, le cyclope et le
+            // golem aussi aux trois quarts : à leur taille, leur tête sortait du haut de la bande.
+            arrayOf(GhCast("mz_goblin", fine = 4, big = 3), GhCast("mz_satyr", fine = 4, big = 3),
+                GhCast("mz_harpy", lift = 8, fine = 4, big = 3), GhCast("mz_lizard", fine = 4, big = 3),
+                GhCast("mz_minotaur", fine = 4, big = 3, alts = arrayOf(GhCast("mz_gryphon"))),
+                GhCast("mz_cyclops", fine = 4, big = 3, alts = arrayOf(GhCast("mz_golem", fine = 4, big = 3))),
+                GhCast("mz_centaur", fine = 4, big = 3), GhCast("mz_orc", fine = 4, big = 3)),
+            // La Forêt sombre accueille les monstres de l'ancienne Prairie : un dessin ou l'autre, d'un combat à l'autre.
+            arrayOf(GhCast("lamia", alts = arrayOf(GhCast("slime"))), GhCast("bat", lift = 20, alts = arrayOf(GhCast("rat"))),
+                GhCast("orc", alts = arrayOf(GhCast("plant"))), GhCast("pumpkin", alts = arrayOf(GhCast("mushroom"))),
+                GhCast("spider", alts = arrayOf(GhCast(WARRIOR))),
+                GhCast("ogre", fps = 6f, alts = arrayOf(GhCast("toad", fps = 6f, fine = 2, big = 3))),
+                GhCast("plague", alts = arrayOf(GhCast("brigand"))), GhCast("mosquito", lift = 20, alts = arrayOf(GhCast("goblin")))),
             arrayOf(GhCast("skeleton"), GhCast("eye", lift = 20), GhCast("bloated"), GhCast("flies", lift = 20),
                 GhCast("fireskull", fps = 8f, fine = 4, big = 3), GhCast("necro", fps = 8f),
-                GhCast("zombie1", alts = arrayOf("zombie2", "zombie3", "zombie4")), GhCast("head", lift = 20)),
+                GhCast("zombie1", alts = arrayOf(GhCast("zombie2"), GhCast("zombie3"), GhCast("zombie4"))), GhCast("head", lift = 20)),
             arrayOf(GhCast("mummy"), GhCast("scarab"), GhCast("mimic"), GhCast("mine", lift = 10), GhCast("bigmummy", fps = 6f),
                 GhCast("bluedragon", fps = 8f, fine = 2), GhCast("wingsuccubus"), GhCast("burnskull", lift = 10)),
             arrayOf(GhCast("knight"), GhCast("samurai"), GhCast("heavy"), GhCast("human"), GhCast("mounted", fine = 2),
-                GhCast("nightmare", fps = 6f, fine = 4, big = 3), GhCast("human_bare"), GhCast("pale", alts = arrayOf("pale_fly"))),
+                GhCast("nightmare", fps = 6f, fine = 4, big = 3), GhCast("human_bare"), GhCast("pale", alts = arrayOf(GhCast("pale_fly")))),
             arrayOf(GhCast("damnee"), GhCast("imp", lift = 10), GhCast("burning"), GhCast("demoneye", lift = 10),
                 GhCast("demon", fps = 8f, fine = 2), GhCast("dragon", fps = 8f, fine = 2, big = 3), GhCast("twisted"),
-                GhCast("succubus", alts = arrayOf("succubus_fly"))))
+                GhCast("succubus", alts = arrayOf(GhCast("succubus_fly")))))
         val PACKS = listOf("personnages/aventure_heros_et_monstres", "decors/aventure_mondes", "objets/equipement", "personnages/academie", "personnages/aventure_chevalier_zones", "personnages/heroine", "personnages/heroine_zones", "decors/village", "effets/auras", "personnages/mimic", "objets/runes", "objets/boules", "objets/feux", "objets/elements", "objets/interface_bande",
             "personnages/chevalier", "personnages/chevalier_zones", "personnages/guerriere", "personnages/guerriere_zones")
 
