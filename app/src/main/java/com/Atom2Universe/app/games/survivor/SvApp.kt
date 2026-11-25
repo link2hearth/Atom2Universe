@@ -16,6 +16,8 @@ import kotlin.random.Random
 interface SvHost : SvOut {
     /** Piste à jouer en boucle (-1 : silence). */
     fun music(track: Int)
+    /** L'intensité de la musique, de 0 (calme) à 3 (déluge). */
+    fun musicIntensity(level: Int) {}
     fun save(p: SvProgress)
     /** Une boucle est terminée ; rend les neutrinos gagnés. */
     fun loopReward(loop: Int, rank: Int, firstTime: Boolean): Int
@@ -92,10 +94,12 @@ class SvApp(private val art: SvArt, private val font: PxFont, private val host: 
                 if (wd.status == SvWorld.Status.CLEARED && wd.ended > 2.2f) finish(wd)
                 else if (wd.status == SvWorld.Status.DEAD && wd.ended > 1.5f) finish(wd)
                 music(if (wd.status != SvWorld.Status.PLAYING) -1 else if (wd.boss != null) TRACK_BOSS else wd.theme.track)
+                host.musicIntensity(wd.musicLevel)
             }
             Mode.RESULT -> wd?.step(dt)
             Mode.PAUSE -> Unit
-            else -> music(TRACK_HOME)
+            // L'accueil respire : une vingtaine de secondes posée, une vingtaine pleine.
+            else -> { music(TRACK_HOME); host.musicIntensity(if ((clock / 20f).toInt() % 2 == 0) 1 else 2) }
         }
     }
 

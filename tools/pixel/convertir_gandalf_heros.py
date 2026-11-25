@@ -53,6 +53,8 @@ LAYERS = {
     # Ses cuissardes (jusqu'en haut des cuisses, on dirait un pantalon) : à la place de la jupe et des bottes courtes
     # quand elle montre ses bottes. Les brunes : le même cuir que les bottes courtes, plus un reflet.
     "f_thigh": "GandalfHardcore 43x Female Clothing/Brown Thigh-High Boots.png",
+    # Sa jupe courte et bouffante (au-dessus des genoux) : la troisième tenue du bas, avec les bottes courtes dessous.
+    "f_short": "GandalfHardcore 43x Female Clothing/Short Skirt.png",
     "m_shirt": CAP + "Male Clothing/Shirt v2.png",
     "m_mail": "GandalfHardcore 7x Male Clothing/Chainmail.png",
     "f_corset": "GandalfHardcore 43x Female Clothing/Corset v2 Long Sleeves.png",

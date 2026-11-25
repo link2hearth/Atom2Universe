@@ -202,11 +202,16 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             changed()
         }
     }
-    /** Pour elle, en bas, près des pieds : ses bottes en cuissardes (pantalon) ou sa robe. L'icône des bottes, pâle pour la robe. */
+    /**
+     * Pour elle, en bas, près des pieds : son bas tourne entre jupe longue, cuissardes (ses bottes en pantalon, s'il y a
+     * des bottes) et jupe courte. L'icône montre ce qu'elle porte : la jupe, ou les bottes.
+     */
     private val bootsToggle = RpgPixelView(activity, null).apply {
         contentDescription = activity.getString(R.string.rpg_show_boots)
         setOnClickListener {
-            engine.state.bootsShown = !engine.state.bootsShown
+            val s = engine.state
+            s.legs = (s.legs + 1) % 3
+            if (s.legs == 1 && s.equippedIn(RpgSlot.BOOTS, 1) == null) s.legs = 2
             changed()
         }
     }
@@ -458,9 +463,12 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         val helm = s.equippedIn(RpgSlot.HELMET, s.lead)
         helmToggle.visibility = if (newLook && helm != null) View.VISIBLE else View.GONE
         if (newLook && helm != null) { helmToggle.sprite = art.icon(helm); helmToggle.alpha = if (s.helmShown[s.lead]) 1f else .35f }
-        val boots = if (newLook && s.lead == 1) s.equippedIn(RpgSlot.BOOTS, 1) else null
-        bootsToggle.visibility = if (boots != null) View.VISIBLE else View.GONE
-        if (boots != null) { bootsToggle.sprite = art.icon(boots); bootsToggle.alpha = if (s.bootsShown) 1f else .35f }
+        val her = newLook && s.lead == 1
+        bootsToggle.visibility = if (her) View.VISIBLE else View.GONE
+        if (her) {
+            val boots = s.equippedIn(RpgSlot.BOOTS, 1)
+            bootsToggle.sprite = if (boots != null && s.legs == 1) art.icon(boots) else art.skirtIcon(s)
+        }
         val cape = if (newLook) art.capeIcon(s, s.lead) else null
         capeToggle.visibility = if (cape != null) View.VISIBLE else View.GONE
         if (cape != null) { capeToggle.sprite = cape; capeToggle.alpha = if (s.capeShown[s.lead]) 1f else .35f }

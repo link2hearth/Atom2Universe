@@ -134,8 +134,11 @@ internal class RpgChestScene(private val art: RpgArt) {
     private var time = 0f
     private var clock = 0f
     /** L'effet propre à chaque rareté, dessiné en code, qui part quand le couvercle saute ([reveal]). */
-    private val vfx = PxVfx(4)
+    private val vfx = PxVfx(16)
     private var revealFired = false
+    /** Les feux d'artifice qui éclatent encore au-dessus d'une légendaire ou d'une mythique : quand part le prochain, combien sont partis. */
+    private var nextBoom = 0f
+    private var booms = 0
 
     /** La boule à paysage secouée (null : c'est un coffre) et l'aperçu du décor qu'elle donne, deux fois plus fin. */
     private var globe: PxAnim? = null
@@ -155,6 +158,7 @@ internal class RpgChestScene(private val art: RpgArt) {
         this.decoys = decoys
         build(kotlin.random.Random(System.nanoTime()))
         vfx.clear(); revealFired = false; globe = null; view = null
+        nextBoom = BOOM_FIRST; booms = 0
     }
 
     /**
@@ -195,22 +199,131 @@ internal class RpgChestScene(private val art: RpgArt) {
         time = if (globe != null) G_END else if (time < LOCK_AT) LOCK_AT else SHOW_AT + RISE
     }
 
-    fun step(dt: Float) { time += dt; clock += dt; vfx.update(dt) }
+    /** Les effets de PxVfx sont faits pour les combats, très brefs : ici ils passent au ralenti ([VFX_PACE]), pour qu'on les voie. */
+    fun step(dt: Float) { time += dt; clock += dt; vfx.update(dt * VFX_PACE) }
 
     /**
-     * Le couvercle saute : un effet différent pour chaque rareté. Commune, un nuage de poussière ; peu commune, des
-     * scintillements ; rare, des éclats de glace ; épique, un cercle magique autour de la pièce ; légendaire, une étoile
-     * d'or ; mythique, une explosion de rubis sous l'étoile. [mouth] : la gueule du coffre ; [top] : où la pièce flotte.
+     * Le couvercle saute : un bouquet d'effets qui grossit avec la rareté (25/11, sa demande : que la scène éclate de
+     * formes, de couleurs et de lumière). Commune, de la poussière ; peu commune, des scintillements et des bulles ;
+     * rare, un éclat de glace et des losanges ; épique, un cercle magique, des spirales et des étoiles ; légendaire,
+     * l'étoile d'or, une boule de feu, des confettis et des feux d'artifice ; mythique, tout cela en rubis, avec une nova
+     * et des cœurs. [mouth] : la gueule du coffre ; [top] : où la pièce flotte.
      */
-    private fun reveal(cx: Float, mouth: Float, top: Float) {
+    private fun reveal(cx: Float, mouth: Float, top: Float, foot: Float) {
         val at = mouth - 4f
+        val fx = FX[rarity]
         when (rarity) {
-            0 -> vfx.puff(cx, at, PxRamps.STEEL, 1.1f)
-            1 -> vfx.twinkle(cx, at - 8f, PxRamps.JADE, 1.1f)
-            2 -> vfx.impact(cx, at, PxRamps.ICE, 2.2f, dir = 0)
-            3 -> vfx.sigil(cx, top, PxRamps.ARCANE)
-            4 -> vfx.crit(cx, at, PxRamps.FIRE, 1.6f, dir = 0, rays = false)
-            else -> { vfx.blast(cx, at, RUBY, 2.2f); vfx.crit(cx, at, RUBY, 1.3f, dir = 0, delay = .06f, rays = false) }
+            0 -> { vfx.puff(cx, at, PxRamps.STEEL, 1.3f); vfx.twinkle(cx, top, PxRamps.STEEL, .9f, delay = .1f) }
+            1 -> {
+                vfx.twinkle(cx, top, fx, 1.4f); vfx.ripple(cx, foot, fx, 1.6f)
+                vfx.bubbles(cx, at, fx, PxVfx.CIRCLE, 1.1f, 9, delay = .08f)
+            }
+            2 -> {
+                vfx.impact(cx, at, fx, 2.4f, dir = 0); vfx.ripple(cx, foot, fx, 2f)
+                vfx.bubbles(cx, at, fx, PxVfx.DIAMOND, 1.2f, 12, delay = .05f); vfx.twinkle(cx, top, fx, 1.6f, delay = .2f)
+            }
+            3 -> {
+                vfx.sigil(cx, top, fx, 1.2f); vfx.spiral(cx, top, fx, 1.7f, arms = 4)
+                vfx.impact(cx, at, fx, 2.2f, dir = 0); vfx.bubbles(cx, at, fx, PxVfx.STAR, 1.3f, 14, delay = .1f)
+                vfx.twinkle(cx, top, PxRamps.ICE, 1.8f, delay = .35f)
+            }
+            4 -> {
+                vfx.crit(cx, top, fx, 1.9f, dir = 0, rays = false); vfx.blast(cx, at, PxVfx.HOT, 1.7f)
+                vfx.spiral(cx, top, PxVfx.HOT, 1.9f, arms = 5, turn = -1, delay = .1f)
+                vfx.confetti(cx, at, 1.1f, delay = .12f); vfx.bubbles(cx, at, fx, PxVfx.STAR, 1.4f, 16, delay = .15f)
+                vfx.firework(cx - 46f, top - 6f, fx, .85f, delay = .3f); vfx.firework(cx + 48f, top - 10f, PxVfx.HOT, .85f, delay = .55f)
+            }
+            else -> {
+                vfx.blast(cx, at, RUBY, 2.4f); vfx.crit(cx, top, RUBY, 1.7f, dir = 0, delay = .06f, rays = false)
+                vfx.nova(cx, top, PxVfx.NEON, 1.6f, delay = .12f); vfx.spiral(cx, top, RUBY, 2.2f, arms = 6, delay = .1f)
+                vfx.confetti(cx, at, 1.4f, delay = .1f); vfx.bubbles(cx, at, PxRamps.ROSE, PxVfx.HEART, 1.5f, 16, delay = .15f)
+                vfx.firework(cx - 50f, top - 8f, RUBY, .9f, delay = .25f); vfx.firework(cx + 50f, top - 12f, PxVfx.GOLD, .9f, delay = .45f)
+                vfx.firework(cx, top - 22f, PxVfx.NEON, .8f, delay = .7f); vfx.twinkle(cx, top, PxVfx.GOLD, 2f, delay = .4f)
+            }
+        }
+    }
+
+    /**
+     * Au-dessus d'une légendaire ou d'une mythique, des feux d'artifice continuent d'éclater çà et là pendant
+     * [BOOM_UNTIL] secondes, chacun d'une couleur, sans jamais toucher la pièce.
+     */
+    private fun fireworks(w: Int, ix: Float, out: Float) {
+        if (rarity < 4) return
+        while (out >= nextBoom && nextBoom < BOOM_UNTIL) {
+            val i = booms++
+            val side = if (i and 1 == 0) -1f else 1f
+            val x = ix + side * (34f + rnd(i, 61) * (w / 2f - 46f))
+            val y = 10f + rnd(i, 62) * 26f
+            val colors = if (rarity >= 5) BOOM_MYTHIC else BOOM_LEGEND
+            vfx.firework(x, y, colors[i % colors.size], .65f + rnd(i, 63) * .3f)
+            nextBoom += (if (rarity >= 5) .55f else .8f) + rnd(i, 64) * .35f
+        }
+    }
+
+    /**
+     * La salle s'éclaire de la couleur de ce qui sort du coffre : pendant la roulette, d'une lueur douce à la couleur de
+     * la carte qui passe devant ; au lot, d'un éclat qui retombe en une lumière qui respire, plus forte et plus large
+     * avec la rareté. Elle se pose sur la couche de dessous (le caveau et le dragon), ou sur la scène sans elle.
+     */
+    private fun roomLight(s: PxScreen, cx: Int, ground: Int) {
+        val k = RpgArt.ZOMBIE_FINE
+        val mouth = ground - 2 - 11
+        val iy = (mouth * k - REEL_R) / k
+        var color = 0; var strength = 0f; var rad = 0f; var y = iy
+        val g = globe
+        if (g != null) {
+            if (time < G_BURST) return
+            val u = time - G_BURST
+            color = ICE[4]; y = (ground - 2 - g.restH / (2 * k)).toFloat()
+            strength = .3f + .05f * sin(clock * 2f) + .9f * (1f - u / .6f).coerceAtLeast(0f); rad = 80f
+        } else {
+            if (icon == null || time < SPIN_AT) return
+            val out = time - SHOW_AT
+            if (out < 0f) {
+                val front = stripRarity[reelAt(time).roundToInt().coerceIn(0, stripRarity.size - 1)]
+                color = FX[front][4]; strength = .2f; rad = 48f
+            } else {
+                val r = rarity
+                color = FX[r][if (r == 0) 3 else 4]
+                val burst = (1f - out / LIGHT_BURST).coerceAtLeast(0f)
+                strength = .16f + .07f * r + .05f * (1 + r / 2) * sin(clock * 1.8f) + (.3f + .18f * r) * burst * burst
+                rad = 46f + 11f * r + 30f * burst
+            }
+        }
+        val under = back
+        if (backed && under != null) glow(under, cx * 2f, y * 2f, rad * 2f, color, strength)
+        else glow(s, cx.toFloat(), y, rad, color, strength)
+    }
+
+    /**
+     * Ajoute à [t] la lumière [color] autour de ([cx], [cy]) jusqu'à [rad] pixels : forte au milieu, nulle au bord,
+     * par crans tramés (pas de dégradé lisse sur des pixels). Les pixels vides ne sont pas touchés.
+     */
+    private fun glow(t: PxScreen, cx: Float, cy: Float, rad: Float, color: Int, strength: Float) {
+        if (strength <= 0f || rad < 2f) return
+        val cr = (color shr 16) and 0xFF; val cg = (color shr 8) and 0xFF; val cb = color and 0xFF
+        val x0 = maxOf(0, (cx - rad).toInt()); val x1 = minOf(t.w - 1, (cx + rad).toInt())
+        val y0 = maxOf(0, (cy - rad).toInt()); val y1 = minOf(t.h - 1, (cy + rad).toInt())
+        val inv = 1f / (rad * rad)
+        val buf = t.buf
+        for (y in y0..y1) {
+            val dy = y + .5f - cy; val dy2 = dy * dy; val row = y * t.w
+            for (x in x0..x1) {
+                val dx = x + .5f - cx
+                val q = (dx * dx + dy2) * inv
+                if (q >= 1f) continue
+                val at = row + x
+                val c = buf[at]
+                if (c ushr 24 == 0) continue
+                val f = (1f - q) * (1f - q) * strength
+                val lv = (f * GLOW_STEPS + BAYER[(y and 3) * 4 + (x and 3)]).toInt()
+                if (lv <= 0) continue
+                val a = minOf(lv, GLOW_STEPS + 2) * 256 / GLOW_STEPS
+                val r = minOf(255, ((c shr 16) and 0xFF) + (cr * a shr 8))
+                val gg = minOf(255, ((c shr 8) and 0xFF) + (cg * a shr 8))
+                val b = minOf(255, (c and 0xFF) + (cb * a shr 8))
+                buf[at] = (c and (0xFF shl 24)) or (r shl 16) or (gg shl 8) or b
+            }
         }
     }
 
@@ -230,6 +343,7 @@ internal class RpgChestScene(private val art: RpgArt) {
         RpgVault.draw(s, w, h, ground, clock, dragon != null, heaps = dragon == null)
         backed = false
         dragon?.let { lair(s, it, cx, ground) }
+        roomLight(s, cx, ground)
         globe?.let { g -> view?.let { v -> drawGlobe(s, g, v, cx, ground); return } }
         val shown = icon
         val r = rarity
@@ -250,7 +364,7 @@ internal class RpgChestScene(private val art: RpgArt) {
         val k = RpgArt.ZOMBIE_FINE
         if (time < SHAKE) {
             // Il tremble un instant, sans rien laisser filtrer : c'est la roulette qui fera durer le suspense.
-            val beat = (time * 28f).toInt()
+            val beat = (time * 18f).toInt()
             val dx = if (time < SHAKE * .3f) 0 else if (beat and 1 == 0) -1 else 1
             chest(s, cx + dx, foot, 0f, 0)
             return
@@ -274,31 +388,60 @@ internal class RpgChestScene(private val art: RpgArt) {
             return
         }
         // Le lot, arrêté devant, au milieu : tout ce qui sort du coffre pour lui.
-        val jolt = if (r >= 4 && out < .3f) (if ((out * 40f).toInt() and 1 == 0) -1 else 1) else 0
+        // Une légendaire ou une mythique secoue le coffre une demi-seconde : une secousse d'une douzaine d'allers-retours
+        // par seconde qui s'amortit (avant : 40 par seconde, un tremblement qui filait sur l'écran à 120 Hz).
+        val jolt = if (r >= 4 && out < JOLT) (sin(out * 75f) * 1.8f * (1f - out / JOLT)).roundToInt() else 0
         val bob = sin(clock * 2.6f) * 1.5f * (out / RISE).coerceIn(0f, 1f)
         val ix = cx.toFloat() + jolt
         val iy = (mouth * k - REEL_R) / k + bob
+        val fx = FX[r]
         // Les rayons de la roulette rentrent dans la carte pendant que le lot se montre.
         if (out < HINT_FADE) hint(s, ix, iy, 1f - out / HINT_FADE)
         beam(s, cx + jolt, mouth, r, ramp, out)
-        if (r == 3) rays(s, ix, iy, r, ramp, 1f)
-        if (r >= 4) flame(s, cx + jolt, foot + 3)
-        if (r >= 5) { flame(s, cx - 44, foot + 2, .37f); flame(s, cx + 44, foot + 2, .71f) }
+        if (r >= 3) rays(s, ix, iy, r, fx, out)
+        // Plus de flammes du pack autour du coffre (25/11, sa demande : deux taches sur les côtés) : une tornade de
+        // formes tourne autour de lui, celles de derrière avant lui, celles de devant après.
+        if (r >= 4) PxVfx.whirl(s, (cx + jolt).toFloat(), foot.toFloat(), 22f, 34f, clock, 0x51A7 + r, fx, WHIRL[r - 4], 9 + 3 * (r - 4), front = false, size = 1.6f, speed = .45f)
         chest(s, cx + jolt, foot, 1f, ramp[if (r == 0) 1 else 3])
-        if (!revealFired) { revealFired = true; reveal(ix, mouth.toFloat(), iy) }
-        vfx.draw(s)
+        if (r >= 4) PxVfx.whirl(s, (cx + jolt).toFloat(), foot.toFloat(), 22f, 34f, clock, 0x51A7 + r, fx, WHIRL[r - 4], 9 + 3 * (r - 4), front = true, size = 1.6f, speed = .45f)
+        if (!revealFired) { revealFired = true; reveal(ix, mouth.toFloat(), iy, foot.toFloat()) }
+        fireworks(w, ix, out)
         sparks(s, cx + jolt, mouth, r, ramp, out)
+        // Des formes qui montent sans fin de la gueule du coffre, de plus en plus nombreuses avec la rareté.
+        if (r >= 1) PxVfx.motes(s, cx.toFloat(), mouth.toFloat(), 26f, 50f + 8f * r, clock, 0x3C11 + r, fx, MOTE[r], 3 + 3 * r, size = 1.2f + .15f * r, rise = .55f)
         rings(s, ix, iy, r, ramp, out + RISE * .5f)
+        // Des formes en orbite autour de la carte : celles de derrière passent sous le disque.
+        val orbits = if (r >= 2) 4 + 2 * (r - 2) else 0
+        if (orbits > 0) PxVfx.orbit(s, ix, iy, HALO + 9f, 7f, clock, fx, ORBIT[r], orbits, front = false, size = 2.2f, speed = .35f, tilt = -.12f, bob = 1.5f)
+        if (r >= 5) PxVfx.orbit(s, ix, iy, HALO + 15f, 11f, -clock * .8f, PxRamps.ROSE, PxVfx.HEART, 5, front = false, size = 2.4f, speed = .35f, tilt = .1f)
         // Un disque sombre derrière la carte, cerclé de sa couleur : elle se lit sur n'importe quel mur.
         s.disc(ix, iy, HALO, HALO_COLOR)
         s.ring(ix, iy, HALO + 1f, ramp[1]); s.ring(ix, iy, HALO + 2f, ramp[2], dotted = r < 2)
+        if (orbits > 0) PxVfx.orbit(s, ix, iy, HALO + 9f, 7f, clock, fx, ORBIT[r], orbits, front = true, size = 2.2f, speed = .35f, tilt = -.12f, bob = 1.5f)
+        if (r >= 5) PxVfx.orbit(s, ix, iy, HALO + 15f, 11f, -clock * .8f, PxRamps.ROSE, PxVfx.HEART, 5, front = true, size = 2.4f, speed = .35f, tilt = .1f)
+        // Les effets du lot passent devant le disque (la carte, sur la couche fine, reste au-dessus de tout).
+        vfx.draw(s)
         // Elle s'éclaire de blanc un instant, d'autant plus qu'elle est rare.
-        val glare = if (r >= 1 && out < RISE * .5f) (1f - out / (RISE * .5f)) * (.3f + .14f * r) else 0f
+        val glare = if (r >= 1 && out < GLARE) (1f - out / GLARE) * (.3f + .14f * r) else 0f
         // Sans sa case : l'icône seule sur le disque (24/11, sa demande).
         card(f, shown, r, ix * k, iy * k, 1f, 1f + glare, f.h.toFloat(), plate = false)
-        if (r >= 3) PxVfx.glints(s, ix, iy, 60f, 60f, clock, 0x2B7E15 + r, ramp, 3 + r, size = 3.5f, rate = 1.3f)
+        if (r >= 2) PxVfx.glints(s, ix, iy, 70f + 10f * r, 56f, clock, 0x2B7E15 + r, fx, 2 + 2 * r, size = 3f + .3f * r, rate = .8f)
+        // Une pluie de pièces d'or pour une légendaire, et d'éclats de rubis en plus pour une mythique.
+        if (r >= 4) PxVfx.motes(s, w / 2f, ground.toFloat(), w.toFloat(), ground.toFloat(), clock, 0x7A3 + r, PxVfx.GOLD, PxVfx.COIN, 8 + 4 * (r - 4), size = 1.8f, rise = .35f, sway = 2f, fall = true)
         if (r >= 5) rain(s, w, ground, ramp)
-        if (r >= 3 && out < FLASH) { if (r >= 4 && out < FLASH * .4f) s.rect(0, 0, w, h, PxPal.WHITE) else s.shade(0, 0, w, h, PxPal.WHITE, 2) }
+        flash(s, r, out)
+    }
+
+    /**
+     * L'éclair blanc du lot, d'autant plus fort qu'il est rare : un instant de blanc plein pour une légendaire ou une
+     * mythique, puis un voile blanc tramé qui se retire en trois crans, sur [FLASH] secondes.
+     */
+    private fun flash(s: PxScreen, r: Int, out: Float) {
+        if (r < 3 || out >= FLASH) return
+        if (r >= 4 && out < FLASH_FULL) { s.rect(0, 0, s.w, s.h, PxPal.WHITE); return }
+        val left = 1f - out / FLASH
+        val level = if (r >= 4) (left * 3.6f).toInt() + 1 else (left * 2.4f).toInt() + 1
+        s.shade(0, 0, s.w, s.h, PxPal.WHITE, level.coerceIn(1, 3))
     }
 
     /** Où en est la bande à l'instant [t] : le rang (non entier) de la carte qui passe devant. Vite au départ, puis de plus en plus lent. */
@@ -622,16 +765,29 @@ internal class RpgChestScene(private val art: RpgArt) {
         if (r >= 4) s.rect(cx - 1, 0, 2, mouth, ramp[3])
     }
 
-    /** Des rayons qui tournent autour de la pièce (une épique : au-delà, l'étoile d'or les remplace). */
-    private fun rays(s: PxScreen, ix: Float, iy: Float, r: Int, ramp: IntArray, rise: Float) {
-        if (rise < 1f) return
-        val n = 6 + 2 * (r - 3)
-        val reach = 26f + 6f * (r - 3) + sin(clock * 3f) * 3f
-        for (i in 0 until n) {
-            val a = i * 6.2831855f / n + clock * .45f
-            val c = cos(a); val si = sin(a)
-            s.line((ix + c * (HALO + 4f)).roundToInt(), (iy + si * (HALO + 4f)).roundToInt(),
-                (ix + c * reach).roundToInt(), (iy + si * reach).roundToInt(), ramp[if (i and 1 == 0) 2 else 3])
+    /**
+     * Des rayons qui tournent lentement autour de la pièce, à partir d'une épique : de longs rayons dans un sens, de
+     * courts dans l'autre, qui jaillissent quand le lot sort ([out]) et respirent ensuite. Une légendaire et une
+     * mythique les ont doubles (plus épais). [ramp] : six tons.
+     */
+    private fun rays(s: PxScreen, ix: Float, iy: Float, r: Int, ramp: IntArray, out: Float) {
+        val grow = (out / .35f).coerceIn(0f, 1f).let { 1f - (1f - it) * (1f - it) }
+        if (grow <= 0f) return
+        val n = 8 + 4 * (r - 3)
+        val thick = r >= 4
+        for (layer in 0..1) {
+            val long = layer == 0
+            val reach = (if (long) 34f + 9f * (r - 3) else 27f + 4f * (r - 3)) * grow + sin(clock * 1.4f + layer) * 2.5f
+            val spin = if (long) clock * .22f else -clock * .3f + .26f
+            for (i in 0 until n) {
+                val a = i * 6.2831855f / n + spin
+                val c = cos(a); val si = sin(a)
+                val color = ramp[if (long) (if (i and 1 == 0) 3 else 4) else 5]
+                val x0 = (ix + c * (HALO + 3f)).roundToInt(); val y0 = (iy + si * (HALO + 3f)).roundToInt()
+                val x1 = (ix + c * reach).roundToInt(); val y1 = (iy + si * reach).roundToInt()
+                s.line(x0, y0, x1, y1, color)
+                if (thick && long) s.line(x0 + 1, y0, x1 + 1, y1, ramp[2])
+            }
         }
     }
 
@@ -676,12 +832,6 @@ internal class RpgChestScene(private val art: RpgArt) {
             val y = (a * ground).toInt()
             s.px(x, y, if (i % 3 == 0) PxPal.WHITE else ramp[2 + i % 2]); s.px(x, y - 1, ramp[1])
         }
-    }
-
-    /** La flamme du pack à la couleur de la rareté, les pieds en ([x], [foot]), décalée de [phase] secondes (deux flammes côte à côte ne vont pas du même pas). */
-    private fun flame(s: PxScreen, x: Int, foot: Int, phase: Float = 0f) {
-        val a = art.flame(rarity, closed.w, closed.h)
-        a.put(s, a.at(clock + phase, RpgArt.FLAME_FPS), x, foot)
     }
 
     companion object {
@@ -741,7 +891,23 @@ internal class RpgChestScene(private val art: RpgArt) {
         private const val HINT_FADE = .35f
         private const val HINT_GREY = 0xFFC8C8D8.toInt()
         private const val INSIDE_GLOW = 0xFFE8D8B0.toInt()
-        private const val FLASH = .12f
+        /**
+         * L'éclair du lot : [FLASH_FULL] s de blanc plein (légendaire, mythique), puis un voile qui se retire jusqu'à
+         * [FLASH] s ; la carte reste blanchie [GLARE] s ; une légendaire secoue le coffre [JOLT] s.
+         */
+        private const val FLASH = .4f
+        private const val FLASH_FULL = .05f
+        private const val GLARE = .45f
+        private const val JOLT = .5f
+        /** Les effets de PxVfx tournent à cette part de la vitesse des combats. */
+        private const val VFX_PACE = .6f
+        /** La salle s'éclaire d'un coup quand le lot sort, puis retombe en [LIGHT_BURST] s à sa lueur qui respire. */
+        private const val LIGHT_BURST = 1.1f
+        private const val GLOW_STEPS = 4
+        private val BAYER = intArrayOf(0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5).let { m -> FloatArray(16) { (m[it] + .5f) / 16f - .5f } }
+        /** Les feux d'artifice de plus d'une légendaire : le premier après [BOOM_FIRST] s, plus aucun après [BOOM_UNTIL] s. */
+        private const val BOOM_FIRST = 1.1f
+        private const val BOOM_UNTIL = 7f
         /**
          * La boule à paysage : elle tombe en [G_DROP], tremble [G_SHAKE], éclate (éclair de [G_FLASH]) et le décor se
          * déplie en [G_UNFOLD] ; [FLAKES] flocons tombent ensuite.
@@ -761,6 +927,15 @@ internal class RpgChestScene(private val art: RpgArt) {
         private const val HALO_COLOR = 0xFF14101C.toInt()
         /** Le rubis d'une pièce mythique, jusqu'au blanc rosé. */
         private val RUBY = intArrayOf(0x5a1f2e, 0x8a1f3a, 0xb0303a, 0xe8553a, 0xffa08a, 0xfff0e8).let { IntArray(it.size) { k -> it[k] or (0xFF shl 24) } }
+        /** Les six tons des effets de chaque rareté (blanc, vert, bleu, violet, orange, rouge). */
+        private val FX = arrayOf(PxRamps.STEEL, PxRamps.JADE, PxRamps.ICE, PxRamps.ARCANE, PxVfx.GOLD, RUBY)
+        /** Les formes qui montent du coffre, celles qui tournent autour de la carte, celles de la tornade (orange, rouge). */
+        private val MOTE = intArrayOf(PxVfx.GLINT, PxVfx.GLINT, PxVfx.SHARD, PxVfx.STAR, PxVfx.EMBER, PxVfx.STAR)
+        private val ORBIT = intArrayOf(PxVfx.GLINT, PxVfx.GLINT, PxVfx.SHARD, PxVfx.STAR, PxVfx.STAR, PxVfx.STAR)
+        private val WHIRL = intArrayOf(PxVfx.COIN, PxVfx.EMBER)
+        /** Les couleurs des feux d'artifice qui suivent une légendaire, puis une mythique. */
+        private val BOOM_LEGEND = arrayOf(PxVfx.GOLD, PxVfx.HOT, PxRamps.ICE, PxVfx.GOLD, PxRamps.JADE)
+        private val BOOM_MYTHIC = arrayOf(RUBY, PxVfx.GOLD, PxVfx.NEON, PxRamps.ROSE, PxRamps.ICE, PxVfx.VOID)
         private const val INSIDE = 0xFF2E1B2B.toInt()
         private const val LID_IN = 0xFF5F2525.toInt()
         private const val LID_RIM = 0xFF964234.toInt()

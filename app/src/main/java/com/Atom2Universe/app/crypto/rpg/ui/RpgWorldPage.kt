@@ -229,12 +229,16 @@ internal class RpgWorldPage(private val ui: RpgUi, private val engine: RpgEngine
         // Deux tuiles par rangée quand la page est large, une seule sinon.
         val perRow = if (ui.wide) 2 else 1
         var line = ui.row()
-        for (world in RpgWorld.ALL.indices) {
-            if (world % perRow == 0) {
+        // Seulement les mondes ouverts : ceux qui restent fermés sont cachés (sa demande, 25/11/2026).
+        val open = RpgWorld.ALL.indices.filter { engine.state.unlocked(it) }
+        for ((i, world) in open.withIndex()) {
+            if (i % perRow == 0) {
                 line = ui.row().apply { isBaselineAligned = false }
-                list.addView(line, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(if (world == 0) 0f else 6f) })
+                list.addView(line, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(if (i == 0) 0f else 6f) })
             }
-            line.addView(tile(world), LinearLayout.LayoutParams(0, wrap, 1f).apply { leftMargin = px(if (world % perRow == 0) 0f else 6f) })
+            line.addView(tile(world), LinearLayout.LayoutParams(0, wrap, 1f).apply { leftMargin = px(if (i % perRow == 0) 0f else 6f) })
         }
+        // Une rangée incomplète garde des tuiles de la même largeur.
+        if (open.size % perRow != 0) line.addView(View(activity), LinearLayout.LayoutParams(0, 0, 1f).apply { leftMargin = px(6f) })
     }
 }

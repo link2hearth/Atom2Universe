@@ -389,6 +389,24 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         engine.tap()
     }
 
+    /**
+     * Le moment où l'épée touche, en secondes depuis le début du coup [anim] : l'image où le dessin s'étend le plus loin
+     * vers le monstre (à droite), dans l'ordre où [fighter] montre les images sur [SLASH_TIME]. Compté une fois par dessin.
+     */
+    private fun contact(anim: PxAnim): Float = contacts.getOrPut(anim) {
+        val shown = anim.frames.size - 2
+        if (shown <= 0) return@getOrPut 0f
+        var best = 1; var reach = -1
+        for (j in 1..shown) {
+            val sp = anim.frames[j]
+            var right = -1
+            for (y in 0 until sp.h) for (x in sp.w - 1 downTo right + 1) if (sp.px[y * sp.w + x] ushr 24 != 0) { right = x; break }
+            if (right > reach) { reach = right; best = j }
+        }
+        (best - 1) * SLASH_TIME / shown
+    }
+    private val contacts = java.util.IdentityHashMap<PxAnim, Float>()
+
     /** Le rang du prochain coup au toucher dans les couleurs choisies ([RpgTapColors]). */
     private var tapTurn = 0
 
@@ -738,12 +756,16 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 else if (flag == RpgEvents.CRIT) burst(art.slashFx("fx_slash_up", engine.state, who), from + 38, ground - 20, .25f)
                 else if (flag != RpgEvents.TAP) burst(art.slashFx("fx_slash", engine.state, who), from + 51, ground - 20, .25f)
                 // L'impact, dessiné en code à la couleur de l'arme : une étoile d'or sur un coup critique, plus petit sur un toucher.
+                // Celui de devant : l'impact attend que l'épée arrive au bout de son geste ([contact]). Celui de derrière ne
+                // bouge pas : pas d'impact, il éclaterait sans geste (seul son chiffre s'écrit).
                 val ramp = engine.state.equippedIn(RpgSlot.WEAPON, who)?.let { PxVfx.tint(art.blade(it)) } ?: PxRamps.STEEL
                 val hx = hitX(); val hy = hitY()
-                when (flag) {
-                    RpgEvents.CRIT -> vfx.crit(hx, hy, ramp)
-                    RpgEvents.TAP -> vfx.impact(hx, hy, tapRamp ?: ramp, .7f)
-                    else -> vfx.impact(hx, hy, ramp)
+                val wait = if (flag == RpgEvents.TAP) 0f else contact(looks[who].slashOf(strikes[who] + 1))
+                when {
+                    flag == RpgEvents.TAP -> vfx.impact(hx, hy, tapRamp ?: ramp, .7f)
+                    who != engine.state.lead -> Unit
+                    flag == RpgEvents.CRIT -> vfx.crit(hx, hy, ramp, delay = wait)
+                    else -> vfx.impact(hx, hy, ramp, delay = wait)
                 }
             }
             RpgEvents.FOE_HIT -> hit(format.short(e.value[i]), standX(e.flag[i]).toFloat(), ground - 56f, PxPal.FLAME)

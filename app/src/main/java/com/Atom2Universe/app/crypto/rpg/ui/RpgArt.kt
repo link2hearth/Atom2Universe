@@ -1582,8 +1582,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
      * son calque (le casque et l'armure d'après le nom de leur dessin, [RpgPieceTables]) et prend la couleur de son
      * icône : le métal ([blade]) pour l'arme, le casque, le bouclier, les gants, les bottes et les armures de mailles,
      * l'étoffe ([dye]) pour la cape, les chemises, corsets et robes. Le bas reste un cuir sombre, pour que le haut
-     * et la cape se détachent. Sans casque, ou casque caché ([RpgState.helmShown]), on voit ses cheveux. Elle, bottes
-     * montrées, porte des cuissardes à la place de la jupe ; les trois tons de leur cuir prennent la couleur des bottes.
+     * et la cape se détachent. Sans casque, ou casque caché ([RpgState.helmShown]), on voit ses cheveux. Elle porte au
+     * choix ([RpgState.legs]) sa jupe longue, des cuissardes à la couleur des bottes ou sa jupe courte et bouffante.
      */
     private fun heroPieces(state: RpgState, who: Int, bare: Boolean = false, style: Int = state.hair[who], tint: Int = state.hairColor[who]): List<Piece> {
         val g = if (who == 1) "f_" else "m_"
@@ -1595,12 +1595,13 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         item(RpgSlot.SHIELD)?.let { out += Piece(g + "shield", blade(it), true) }
         out += Piece(g + "skin", 0, false)
         val boots = item(RpgSlot.BOOTS)
-        // Elle, bottes montrées ([RpgState.bootsShown]) : ses cuissardes à la couleur des bottes, comme un pantalon,
-        // à la place de la jupe ; sinon sa jupe, avec les bottes courtes dessous.
-        if (who == 1 && boots != null && state.bootsShown) out += Piece("f_thigh", blade(boots), true)
+        // Elle, en cuissardes ([RpgState.legs] 1) : à la couleur des bottes, comme un pantalon, à la place de la jupe ;
+        // sinon sa jupe longue ou courte (2), avec les bottes courtes dessous.
+        val legs = if (who == 1) state.legs else 0
+        if (who == 1 && boots != null && legs == 1) out += Piece("f_thigh", blade(boots), true)
         else {
             if (boots != null) out += Piece(g + "boots", blade(boots), true)
-            out += Piece(if (who == 1) "f_skirt" else "m_pants", legsColor(boots), false)
+            out += Piece(if (who == 0) "m_pants" else skirtLayer(legs), legsColor(boots), false)
         }
         val kind = armor?.let { RpgPieceTables.ARMORS.getOrElse(designIndex(it)) { 'a' } } ?: 'l'
         val top = when {
@@ -1619,6 +1620,27 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         if (helm != null && k != null) out += Piece(g + "helm_" + k, helmParts(helm)[0], true)
         out += Piece(g + "sword", item(RpgSlot.WEAPON)?.let { blade(it) } ?: 0, true)
         return out
+    }
+
+    /** Le calque de sa jupe : la courte et bouffante pour [RpgState.legs] 2, la longue sinon. */
+    private fun skirtLayer(legs: Int) = if (legs == 2) "f_short" else "f_skirt"
+
+    private val skirtIcons = HashMap<Long, PxSprite>()
+
+    /** Le bouton du bas d'elle (page Héros) : sa jupe ([RpgState.legs] 0 ou 2) à sa couleur, de profil, recadrée. */
+    fun skirtIcon(state: RpgState): PxSprite {
+        val boots = state.equippedIn(RpgSlot.BOOTS, 1)
+        val part = Piece(skirtLayer(state.legs), legsColor(boots), false)
+        return skirtIcons.getOrPut((part.color.toLong() and 0xFFFFFFFFL) * 3 + state.legs) {
+            val f = pieces.fresh("gh_${part.layer}_idle", tintOf(part)).frames[0]
+            var x0 = f.w; var y0 = f.h; var x1 = -1; var y1 = -1
+            for (y in 0 until f.h) for (x in 0 until f.w) if (f.px[y * f.w + x] != 0) {
+                x0 = minOf(x0, x); x1 = maxOf(x1, x); y0 = minOf(y0, y); y1 = maxOf(y1, y)
+            }
+            val w = x1 - x0 + 1; val h = y1 - y0 + 1
+            // Retournée comme le héros (le pack regarde à gauche).
+            PxSprite(w, h, IntArray(w * h) { f.px[(y0 + it / w) * f.w + x1 - it % w] })
+        }
     }
 
     /** Le cuir sombre du bas (pantalon, jupe), à peine teinté par les bottes. */

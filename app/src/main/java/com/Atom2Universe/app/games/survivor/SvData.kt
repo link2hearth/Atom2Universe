@@ -184,31 +184,31 @@ object SvThemes {
             SvSlot(shoot("spitter"), 115f, 1.3f), SvSlot(charge("salamander"), 150f, 1.3f), SvSlot(golem, 195f, .7f)), golem, magmamini, boss("infernal"))
         // Abysse.
         val piranha = rush("piranha"); val turtle = tank("turtle")
-        val abyss = SvTheme("abyss", SvText.THEME_4, rgb(0x1d4f6e, 0x174260, 0x2a6887, 0x6ff0d8), 3, emptyList(), SvElement.VOLT, 1, listOf(
+        val abyss = SvTheme("abyss", SvText.THEME_4, rgb(0x1d4f6e, 0x174260, 0x2a6887, 0x6ff0d8), 3, emptyList(), SvElement.VOLT, 7, listOf(
             SvSlot(walk("crab", 1.2f), 0f, 4f), SvSlot(piranha, 10f, 4f), SvSlot(weave("jellyfish", 2.2f), 45f, 2f), SvSlot(leap("shrimp"), 75f, 1.6f),
             SvSlot(bomb("puffer"), 105f, 1.4f), SvSlot(shoot("squid"), 135f, 1.3f), SvSlot(charge("eel"), 165f, 1.3f), SvSlot(turtle, 200f, .7f)),
             turtle, piranha, boss("angler"))
         // Forteresse.
         val pebble = rush("pebble", .8f); val knight = tank("knight")
-        val keep = SvTheme("keep", SvText.THEME_5, rgb(0x5c6170, 0x4a4f5e, 0x72788a, 0x8a5a34), 1, emptyList(), SvElement.SHOCK, 2, listOf(
+        val keep = SvTheme("keep", SvText.THEME_5, rgb(0x5c6170, 0x4a4f5e, 0x72788a, 0x8a5a34), 1, emptyList(), SvElement.SHOCK, 8, listOf(
             SvSlot(walk("squire", 1.2f), 0f, 5f), SvSlot(pebble, 20f, 3f), SvSlot(shoot("archer"), 50f, 1.6f), SvSlot(split("rubble", "pebble"), 80f, 1.6f),
             SvSlot(charge("lancer"), 110f, 1.5f), SvSlot(bomb("keg"), 140f, 1.4f), SvSlot(leap("gargoyle"), 170f, 1.3f), SvSlot(knight, 200f, .8f)),
             knight, pebble, boss("colossus"))
         // Jungle.
         val sprout = rush("sprout", .8f); val treant = tank("treant")
-        val jungle = SvTheme("jungle", SvText.THEME_6, rgb(0x1f5a3a, 0x164a30, 0x2f7a45, 0xff9ee0), 4, emptyList(), SvElement.TOXIC, 3, listOf(
+        val jungle = SvTheme("jungle", SvText.THEME_6, rgb(0x1f5a3a, 0x164a30, 0x2f7a45, 0xff9ee0), 4, emptyList(), SvElement.TOXIC, 9, listOf(
             SvSlot(walk("tarantula", 1.3f), 0f, 4f), SvSlot(sprout, 10f, 4f), SvSlot(weave("mosquito"), 40f, 3f), SvSlot(leap("toad"), 70f, 1.8f),
             SvSlot(bomb("pod"), 100f, 1.4f), SvSlot(shoot("thorn"), 130f, 1.4f), SvSlot(charge("snapper"), 160f, 1.4f), SvSlot(treant, 200f, .8f)),
             treant, sprout, boss("maneater"))
         // Carnaval sucré.
         val sprinkle = rush("sprinkle", .8f); val chocobit = rush("chocobit", .8f); val donut = tank("donut")
-        val candy = SvTheme("candy", SvText.THEME_7, rgb(0xd98fb8, 0xcb7fab, 0xe6a8cb, 0x6ff0d8), 5, emptyList(), SvElement.IMPACT, 1, listOf(
+        val candy = SvTheme("candy", SvText.THEME_7, rgb(0xd98fb8, 0xcb7fab, 0xe6a8cb, 0x6ff0d8), 5, emptyList(), SvElement.IMPACT, 10, listOf(
             SvSlot(walk("gummy", 1.3f), 0f, 4f), SvSlot(sprinkle, 10f, 4f), SvSlot(weave("cotton", 2.4f), 40f, 2f), SvSlot(bomb("popcorn"), 70f, 1.8f),
             SvSlot(split("choco", "chocobit"), 100f, 1.5f), SvSlot(shoot("cupcake"), 125f, 1.4f), SvSlot(charge("jawbreaker"), 155f, 1.4f), SvSlot(donut, 195f, .8f)),
             donut, sprinkle, boss("cakequeen"))
         // Néant.
         val shade = rush("shade"); val hollow = tank("hollow")
-        val void = SvTheme("void", SvText.THEME_8, rgb(0x0e0b1a, 0x080612, 0x1a1430, 0xc066e8), 6, emptyList(), null, 2, listOf(
+        val void = SvTheme("void", SvText.THEME_8, rgb(0x0e0b1a, 0x080612, 0x1a1430, 0xc066e8), 6, emptyList(), null, 11, listOf(
             SvSlot(walk("mote", 1.3f), 0f, 4f), SvSlot(shade, 10f, 4f), SvSlot(weave("eye", 2.4f), 35f, 2f), SvSlot(leap("stalker"), 65f, 1.8f),
             SvSlot(bomb("star"), 95f, 1.6f), SvSlot(shoot("prism"), 120f, 1.5f), SvSlot(charge("maw"), 150f, 1.5f), SvSlot(hollow, 190f, .9f)),
             hollow, shade, boss("watcher"))

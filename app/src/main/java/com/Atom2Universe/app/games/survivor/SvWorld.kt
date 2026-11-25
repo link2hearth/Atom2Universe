@@ -183,7 +183,29 @@ class SvWorld(private val art: SvArt, private val font: PxFont, private val out:
         stepFx(dt)
         vfx.move(heroFx, px, py)
         vfx.update(dt)
+        stepMusicLevel(dt)
         if (status == Status.PLAYING && time >= SvThemes.LENGTH) win()
+    }
+
+    /**
+     * L'intensité de la musique, de 0 (calme) à 3 (déluge), sur le fil de la boucle : 0 les premières secondes, 1 ensuite,
+     * 2 passée la première minute et demie ; un cran de plus quelques secondes à chaque événement (ruée, cercle, élite,
+     * boss) et quand le héros est cerné ; face au boss à moitié abattu ou le héros presque mort, jamais moins de 2.
+     */
+    var musicLevel = 0; private set
+    private var surgeT = 0f
+
+    private fun stepMusicLevel(dt: Float) {
+        if (surgeT > 0f) surgeT -= dt
+        var near = 0
+        for (f in foes) if (!f.dead) { val dx = f.x - px; val dy = f.y - py; if (dx * dx + dy * dy < MUSIC_NEAR * MUSIC_NEAR) near++ }
+        var level = if (time < MUSIC_CALM) 0 else if (time < MUSIC_FULL) 1 else 2
+        if (surgeT > 0f) level++
+        if (near >= MUSIC_CROWD) level++
+        val b = boss
+        if (b != null && b.hp < b.maxHp * .5f) level = max(level, 2)
+        if (hp < stats.maxHp * LOW_HP) level = max(level, 2)
+        musicLevel = min(3, level)
     }
 
     // ═══ Le héros ═════════════════════════════════════════════════════════════════════════════
@@ -632,6 +654,7 @@ class SvWorld(private val art: SvArt, private val font: PxFont, private val out:
                 EV_WARN -> { warnT = 0f; out.sfx(SvSfx.WARN) }
                 EV_BOSS -> { farEdge(30f); boss = spawn(theme.boss, edgeX, edgeY, 1).also { it.cooldown = 2f } }
             }
+            if (events[eventIndex].second != EV_WARN) surgeT = MUSIC_SURGE
             eventIndex++
         }
     }
@@ -1254,6 +1277,12 @@ class SvWorld(private val art: SvArt, private val font: PxFont, private val out:
         const val HERO_R = 4f
         /** Demi-côté de l'arène, et ce que l'écran montre de l'ombre autour. */
         const val ARENA = 300f
+        /**
+         * La musique : le temps de la boucle où elle passe à 1, puis à 2 ; la durée du cran donné par un événement ; la
+         * distance et le nombre d'ennemis qui cernent le héros ; la vie sous laquelle il est en danger.
+         */
+        const val MUSIC_CALM = 20f; const val MUSIC_FULL = 90f; const val MUSIC_SURGE = 10f
+        const val MUSIC_NEAR = 80f; const val MUSIC_CROWD = 12; const val LOW_HP = .3f
         private const val MARGIN = 26f
         const val DASH_TIME = .16f
         const val DASH_SPEED = 520f

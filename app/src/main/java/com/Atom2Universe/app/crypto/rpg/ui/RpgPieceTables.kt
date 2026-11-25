@@ -57,6 +57,7 @@ internal object RpgPieceTables {
         "f_helm_v" to 0.719f,
         "f_helm_w" to 0.318f,
         "f_shield" to 0.296f,
+        "f_short" to 0.691f,
         "f_skin" to 0.852f,
         "f_skirt" to 0.698f,
         "f_sword" to 0.884f,

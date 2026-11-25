@@ -240,13 +240,16 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
     private fun livery(pack: String, skin: Int, accent: String): PxSprite {
         val k = SKINS[skin]
         fun tone(ramp: String) = PxPal.of(PxPal.RAMPS.getValue(ramp)[2])
+        // Les dessins du pack n'ont que quelques pixels de liseré (aucun sur la coque Void) : la livrée arc-en-ciel teint toute la coque.
+        val coat = if (k.rainbow) tone(accent) else if (skin == 0) 0 else tone(k.hull)
+        val trim = if (skin == 0 && !k.rainbow) 0 else tone(accent)
         if (pack.startsWith(VOID_HULL)) {
             // Une coque Void : le moteur, l'arme sous la coque, puis la coque ; la livrée teint la coque et le moteur.
             val (engine, gun) = pack.removePrefix(VOID_HULL).split(':')
             return voidShip(arrayOf("void_joueur_moteur_$engine", "void_joueur_arme_$gun", "void_joueur"), setOf("void_joueur_moteur_$engine", "void_joueur"),
-                if (skin == 0) 0 else tone(k.hull), if (skin == 0 && !k.rainbow) 0 else tone(accent), paint = true) ?: EMPTY
+                coat, trim, paint = true) ?: EMPTY
         }
-        return packShip(pack, if (skin == 0) 0 else tone(k.hull), if (skin == 0 && !k.rainbow) 0 else tone(accent)) ?: EMPTY
+        return packShip(pack, coat, trim) ?: EMPTY
     }
 
     /** Une coque dans une livrée, à sa plus belle taille, pour la vitrine du hangar. */

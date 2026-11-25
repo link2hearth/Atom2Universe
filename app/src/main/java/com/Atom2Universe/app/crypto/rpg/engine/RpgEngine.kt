@@ -508,8 +508,9 @@ class RpgEngine(val state: RpgState) {
     /** Très rarement, une boule à paysage, tant qu'il reste des décors à gagner pour elle ([RpgRules.GLOBE_CHANCE]). */
     private fun rollGlobe(boss: Boolean) {
         val s = state
-        if (s.globes >= RpgRules.skinsLeft(s) || s.random() >= if (boss) RpgRules.GLOBE_BOSS else RpgRules.GLOBE_CHANCE) return
-        s.globes++
+        // Une boule du monde où l'on se bat, tant que ses boules gardées ne suffisent pas pour ses décors qui restent.
+        if (s.globesIn[s.world] >= RpgRules.skinsLeft(s, s.world) || s.random() >= if (boss) RpgRules.GLOBE_BOSS else RpgRules.GLOBE_CHANCE) return
+        s.globesIn[s.world]++
         events.add(RpgEvents.GLOBE, 0.0, 0)
     }
 
@@ -547,14 +548,16 @@ class RpgEngine(val state: RpgState) {
     }
 
     /**
-     * Secoue une boule à paysage : elle donne un décor pas encore gagné, au hasard, qui entre aussitôt dans le
-     * roulement. Rend son rang dans [RpgSkins.KEYS], ou -1 s'il n'y a pas de boule (ou plus rien à gagner).
+     * Secoue une boule à paysage : elle donne un décor pas encore gagné du monde où elle est tombée, au hasard, qui
+     * entre aussitôt dans le roulement. Une boule du monde où l'on se bat d'abord, sinon celle d'un autre monde. Rend
+     * son rang dans [RpgSkins.KEYS], ou -1 s'il n'y a pas de boule (ou plus rien à gagner dans son monde).
      */
     fun shakeGlobe(): Int {
         val s = state
-        val left = RpgSkins.KEYS.indices.filter { RpgSkins.KEYS[it] !in s.skins }
-        if (s.globes <= 0 || left.isEmpty()) return -1
-        s.globes--
+        val world = if (s.globesIn[s.world] > 0) s.world else s.globesIn.indices.firstOrNull { s.globesIn[it] > 0 } ?: return -1
+        val left = RpgSkins.KEYS.indices.filter { RpgSkins.HOME[it] == world && RpgSkins.KEYS[it] !in s.skins }
+        if (left.isEmpty()) return -1
+        s.globesIn[world]--
         val won = left[s.randomInt(left.size)]
         s.skins += RpgSkins.KEYS[won]
         s.skinTurns += RpgSkins.KEYS[won]
@@ -1223,7 +1226,8 @@ class RpgEngine(val state: RpgState) {
         // Les boules à paysage : autant qu'en laisseraient ces monstres (la part qui reste se joue aux dés).
         val globes = (kills - bosses) * RpgRules.GLOBE_CHANCE + bosses * RpgRules.GLOBE_BOSS
         val found = globes.toInt() + if (s.random() < globes % 1.0) 1 else 0
-        s.globes = minOf(s.globes + found, maxOf(s.globes, RpgRules.skinsLeft(s)))
+        val have = s.globesIn[s.world]
+        s.globesIn[s.world] = minOf(have + found, maxOf(have, RpgRules.skinsLeft(s, s.world)))
         // Les pierres runiques des boss battus (les zombies, qui en laissent toujours, ne viennent pas pendant l'absence).
         for (i in 0 until bosses) if (s.random() < RpgRules.RUNE_BOSS) s.runes[RpgRules.rollRune(s, rich = false)]++
         // Le butin : les premières pièces sont vraiment tirées, le reste est compté comme démonté.

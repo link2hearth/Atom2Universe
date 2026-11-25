@@ -69,11 +69,13 @@ class RpgSkinTest {
         // Rien de gagné : le décor du monde partout, et pas de boule à secouer.
         for (w in RpgWorld.ALL.indices) assertNull(RpgRules.skinShown(s, w))
         assertEquals(-1, engine.shakeGlobe())
-        // Une boule donne un décor pas encore gagné, qui entre dans le roulement ; jamais deux fois le même.
-        s.globes = 3
+        // Une boule donne un décor pas encore gagné de son monde, qui entre dans le roulement ; jamais deux fois le même.
+        // Celle du monde où l'on se bat d'abord.
+        s.globesIn[0] = 2; s.globesIn[3] = 1
         val won = (0 until 3).map { engine.shakeGlobe() }
         assertEquals(0, s.globes)
         assertEquals(3, won.toSet().size)
+        assertEquals(listOf(0, 0, 3), won.map { RpgSkins.HOME[it] })
         val keys = won.map { RpgSkins.KEYS[it] }
         assertEquals(keys.toSet(), s.skins)
         assertTrue(s.skinTurns.containsAll(keys))
@@ -99,10 +101,13 @@ class RpgSkinTest {
         // Une clé inconnue (décor retiré) est oubliée sans rien casser.
         val odd = RpgCodec.read(RpgCodec.write(s).replace("skins=", "skins=disparu,"))
         assertEquals(s.skins, odd.skins)
-        // Les boules ne tombent plus quand il y en a assez pour tout ce qui reste.
-        s.globes = RpgRules.skinsLeft(s)
+        // Les boules ne tombent plus quand il y en a assez pour tout ce qui reste dans le monde où l'on se bat.
+        s.globesIn[s.world] = RpgRules.skinsLeft(s, s.world)
         repeat(20_000) { engine.step(.05f) }
-        assertEquals(RpgRules.skinsLeft(s), s.globes)
+        assertEquals(RpgRules.skinsLeft(s, s.world), s.globes)
+        // La sauvegarde garde les boules de chaque monde.
+        s.globesIn[4] = 2
+        assertEquals(s.globesIn.toList(), RpgCodec.read(RpgCodec.write(s)).globesIn.toList())
     }
 
     @Test

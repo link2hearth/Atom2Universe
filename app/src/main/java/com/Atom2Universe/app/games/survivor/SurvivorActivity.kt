@@ -50,6 +50,7 @@ class SurvivorActivity : ThemedActivity(), SvHost {
 
     override fun sfx(s: SvSfx) = audio.chip.sfx(s)
     override fun music(track: Int) = audio.chip.music(track)
+    override fun musicIntensity(level: Int) = audio.chip.intensity(level)
 
     override fun text(t: SvText, vararg args: Any): String {
         val template = texts[t.ordinal]

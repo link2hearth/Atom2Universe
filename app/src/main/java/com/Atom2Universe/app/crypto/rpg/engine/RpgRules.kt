@@ -207,7 +207,8 @@ object RpgRules {
     const val SKIN_WORLD = "-"
 
     /** Combien de décors restent à gagner. */
-    fun skinsLeft(s: RpgState): Int = RpgSkins.KEYS.count { it !in s.skins }
+    /** Les décors du monde [world] pas encore gagnés : ce que ses boules à paysage peuvent encore donner. */
+    fun skinsLeft(s: RpgState, world: Int): Int = RpgSkins.KEYS.indices.count { RpgSkins.HOME[it] == world && RpgSkins.KEYS[it] !in s.skins }
 
     /** La clé du décor que montre la bande, ou null pour celui du monde. Rien n'est fabriqué : appelé à chaque image. */
     @Suppress("UNUSED_PARAMETER")

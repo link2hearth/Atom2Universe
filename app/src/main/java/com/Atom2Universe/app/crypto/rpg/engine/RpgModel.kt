@@ -423,8 +423,13 @@ class RpgState {
      */
     val skinTurns = linkedSetOf(RpgRules.SKIN_WORLD)
     var skinTime = 0.0
-    /** Les boules à paysage pas encore secouées : chacune donne, dans l'antre, un décor pas encore gagné. */
-    var globes = 0
+    /**
+     * Les boules à paysage pas encore secouées, par monde où elles sont tombées : chacune donne, dans l'antre, un décor
+     * pas encore gagné de ce monde ([RpgSkins.HOME]).
+     */
+    val globesIn = IntArray(RpgWorld.ALL.size)
+    /** Toutes les boules à secouer, tous mondes confondus. */
+    val globes: Int get() = globesIn.sum()
     /** Niveau de forge de chaque emplacement, et sa garantie : points de pourcentage gagnés par les échecs passés. */
     val forges = IntArray(RpgSlot.ALL.size)
     val pities = IntArray(RpgSlot.ALL.size)
@@ -523,8 +528,11 @@ class RpgState {
     val heroSkin = IntArray(2)
     /** Pour lui (0) et elle (1) : le casque porté se voit sur la tête, sinon ses cheveux. */
     val helmShown = booleanArrayOf(true, true)
-    /** Pour elle (style « Nouveaux dessins ») : ses bottes portées se voient en cuissardes, comme un pantalon ; sinon sa robe. */
-    var bootsShown = false
+    /**
+     * Pour elle (style « Nouveaux dessins »), le bas : 0 sa jupe longue, 1 ses bottes portées en cuissardes (comme un
+     * pantalon ; sans bottes, la jupe longue), 2 sa jupe courte et bouffante.
+     */
+    var legs = 0
     /** Pour lui (0) et elle (1), style « Nouveaux dessins » : la cape que donne l'armure portée se voit, ou non. */
     val capeShown = booleanArrayOf(true, true)
     /**

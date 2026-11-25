@@ -170,8 +170,9 @@ internal class RpgSkinPage(private val ui: RpgUi, private val engine: RpgEngine,
     val list = ui.column()
     override val view by lazy { ScrollView(activity).apply { addView(list); isVerticalScrollBarEnabled = false } }
     private val tiles = ArrayList<RpgSkinTile>()
-    /** Le filtre : 0 tous, 1 gagnés, 2 au roulement, 3 et plus un monde. */
-    private var filter = 0
+    /** Le filtre : [ALL] tous (les gagnés : les autres sont cachés), [TURNS] au roulement, [WORLD] le monde [filterWorld]. */
+    private var filter = ALL
+    private var filterWorld = 0
     private var shape = ""
 
     private fun px(v: Float) = ui.px(v)
@@ -179,8 +180,8 @@ internal class RpgSkinPage(private val ui: RpgUi, private val engine: RpgEngine,
     private val fill = ViewGroup.LayoutParams.MATCH_PARENT
 
     /** Ce qui change la page elle-même (les tuiles à montrer) ; le reste ne fait que repeindre les tuiles. */
-    private fun shapeOf(): String = "${engine.state.skins.size}|${engine.state.globes}|$filter|${engine.state.world}|" +
-        if (filter == 2) engine.state.skinTurns.joinToString(",") else ""
+    private fun shapeOf(): String = "${engine.state.skins.size}|${engine.state.globes}|$filter|$filterWorld|${engine.state.world}|" +
+        if (filter == TURNS) engine.state.skinTurns.joinToString(",") else ""
 
     private fun pick(key: String) {
         if (!engine.showSkin(key)) return
@@ -191,7 +192,7 @@ internal class RpgSkinPage(private val ui: RpgUi, private val engine: RpgEngine,
     private fun check(key: String) {
         engine.setSkinTurn(key, key !in engine.state.skinTurns)
         onChanged()
-        if (filter == 2) refresh() else mark()
+        if (filter == TURNS) refresh() else mark()
     }
 
     /** La bande, le roulement : chaque tuile suit sans être refaite. */
@@ -263,25 +264,26 @@ internal class RpgSkinPage(private val ui: RpgUi, private val engine: RpgEngine,
             val on = !allChecked()
             for (key in listOf(RpgRules.SKIN_WORLD) + s.skins) engine.setSkinTurn(key, on)
             onChanged()
-            if (filter == 2) refresh() else mark()
+            if (filter == TURNS) refresh() else mark()
         }
         ui.add(top, allButton!!, 6f)
-        val filters = listOf(activity.getString(R.string.rpg_select_all), activity.getString(R.string.rpg_skins_won),
-            activity.getString(R.string.rpg_skin_turns)) + worlds.toList()
-        top.addView(KitDropdown.create(activity, palette, filters, { filter }) {
-            if (it != filter) { filter = it; refresh() }
+        // Les décors pas encore gagnés sont cachés (sa demande, 25/11/2026) : le filtre ne propose que les mondes qui en
+        // ont au moins un de gagné.
+        val homes = RpgWorld.ALL.indices.filter { w -> RpgSkins.KEYS.indices.any { RpgSkins.HOME[it] == w && RpgSkins.KEYS[it] in s.skins } }
+        if (filter == WORLD && filterWorld !in homes) filter = ALL
+        val filters = listOf(activity.getString(R.string.rpg_select_all), activity.getString(R.string.rpg_skin_turns)) + homes.map { worlds[it] }
+        top.addView(KitDropdown.create(activity, palette, filters, { if (filter == WORLD) WORLD + homes.indexOf(filterWorld) else filter }) {
+            val next = if (it >= WORLD) WORLD else it
+            val world = if (it >= WORLD) homes[it - WORLD] else filterWorld
+            if (next != filter || world != filterWorld) { filter = next; filterWorld = world; refresh() }
         }, LinearLayout.LayoutParams(wrap, wrap).apply { leftMargin = px(6f) })
         list.addView(top)
 
-        fun shown(key: String) = when (filter) {
-            1 -> owned(key)
-            2 -> owned(key) && key in s.skinTurns
-            else -> true
-        }
+        fun shown(key: String) = owned(key) && (filter != TURNS || key in s.skinTurns)
         // En tête, le décor du monde où l'on se bat (sauf si l'on ne regarde qu'un autre monde).
-        if (worldTile && filter < 3 && shown(RpgRules.SKIN_WORLD)) grid(listOf(RpgRules.SKIN_WORLD to activity.getString(R.string.rpg_skin_world, worlds[s.world])))
+        if (worldTile && filter != WORLD && shown(RpgRules.SKIN_WORLD)) grid(listOf(RpgRules.SKIN_WORLD to activity.getString(R.string.rpg_skin_world, worlds[s.world])))
         for (world in RpgWorld.ALL.indices) {
-            if (filter >= 3 && world != filter - 3) continue
+            if (filter == WORLD && world != filterWorld) continue
             val all = RpgSkins.KEYS.indices.filter { RpgSkins.HOME[it] == world }
             val items = all.filter { shown(RpgSkins.KEYS[it]) }.map { RpgSkins.KEYS[it] to names.getOrElse(it) { RpgSkins.KEYS[it] } }
             if (items.isEmpty()) continue
@@ -298,5 +300,8 @@ internal class RpgSkinPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     private companion object {
         const val PER_ROW = 2
+        const val ALL = 0
+        const val TURNS = 1
+        const val WORLD = 2
     }
 }

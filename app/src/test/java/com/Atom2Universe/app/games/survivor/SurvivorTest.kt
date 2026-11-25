@@ -180,16 +180,38 @@ class SurvivorTest {
     @Test fun musicNeverClips() {
         val chip = SvChip(48000)
         val block = ShortArray(480)
-        for (track in 0 until SvChip.TRACKS) {
+        for (track in 0 until SvChip.TRACKS) for (level in 0..3) {
             chip.music(-1); repeat(300) { chip.render(block, block.size) }
-            chip.music(track)
-            var peak = 0
-            repeat(1500) { chip.render(block, block.size); for (v in block) peak = maxOf(peak, kotlin.math.abs(v.toInt())) }
+            chip.intensity(level); chip.music(track)
+            var peak = 0; var sum = 0.0
+            val blocks = 48000 * 120 / block.size
+            repeat(blocks) { chip.render(block, block.size); for (v in block) { peak = maxOf(peak, kotlin.math.abs(v.toInt())); sum += v.toDouble() * v } }
+            println("Piste $track intensité $level : crête ${peak * 100 / 30000} %, niveau moyen ${(Math.sqrt(sum / (blocks * 480.0)) * 100 / 30000).toInt()} %")
+            assertTrue("Piste $track intensité $level : la musique seule passe dans le limiteur", peak <= 30000 * 85 / 100)
             chip.music(track)
             repeat(400) { if (it % 10 == 0) { chip.sfx(SvSfx.SHOT); chip.sfx(SvSfx.KILL_BIG); chip.sfx(SvSfx.SPECIAL) }; chip.render(block, block.size); for (v in block) peak = maxOf(peak, kotlin.math.abs(v.toInt())) }
             assertTrue("Piste $track sature", peak <= 30000)
             assertTrue("Piste $track muette", peak > 2000)
         }
+    }
+
+    /** La musique suit la partie : chaque boucle tenue plus d'une minute et demie a ses moments calmes et ses moments chargés. */
+    @Test fun musicFollowsTheFight() {
+        val p = SvProgress()
+        var long = 0
+        for (loop in 0 until SvThemes.ALL.size) {
+            val w = SvWorld(art, font, out, loop, 0, SvStats(p), 3, 360, 600)
+            val bot = SvBot(.2f); val dt = 1f / 60f
+            val time = FloatArray(4)
+            while (w.status == SvWorld.Status.PLAYING) { bot.act(w, dt); w.step(dt); time[w.musicLevel] += dt }
+            val total = time.sum()
+            println("Boucle ${loop + 1} (${w.time.toInt()} s) : " + time.indices.joinToString("  ") { "$it : ${(time[it] * 100 / total).toInt()} %" })
+            if (w.time < 90f) continue
+            long++
+            assertTrue("Boucle ${loop + 1} toujours chargée", time[0] + time[1] > total * .1f)
+            assertTrue("Boucle ${loop + 1} toujours calme", time[2] + time[3] > total * .1f)
+        }
+        assertTrue("$long boucles tenues plus d'une minute et demie", long >= 3)
     }
 
     /** Le cœur du jeu : neuf, on ne tient pas cinq minutes ; quelques parties plus tard, si. */
