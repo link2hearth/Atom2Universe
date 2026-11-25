@@ -41,6 +41,18 @@ class PxLight {
     fun clear() { count = 0 }
 
     /**
+     * Reprend les sources et le [boost] de [src] pour une image [k] fois plus fine que la sienne : chaque source au même
+     * endroit, [k] fois plus loin en pixels, avec un rayon [k] fois plus grand (son ambiance reste à donner).
+     */
+    fun scaledFrom(src: PxLight, k: Int) {
+        count = src.count; boost = src.boost
+        for (i in 0 until count) {
+            sx[i] = src.sx[i] * k; sy[i] = src.sy[i] * k; sr[i] = src.sr[i] * k; sc[i] = src.sc[i]
+            sd[i] = src.sd[i]; sq[i] = src.sq[i] * k
+        }
+    }
+
+    /**
      * Une source en ([x], [y]) qui éclaire jusqu'à [radius] pixels, de la couleur [color] (0xRRGGBB). [depth] : son
      * plan, de 0 (le premier) à 255 (le lointain), en pixels comme le rayon ; -1 : elle éclaire tous les plans.
      * [deep] : jusqu'où elle porte en profondeur, s'il est moins loin que [radius] (une lanterne qui éclaire large le
@@ -70,9 +82,10 @@ class PxLight {
      * leur clarté, la nuit aussi (une fenêtre allumée, une torche peinte) ; 256 : aucun.
      * [dither], s'il y en a un, remplace [map] : chaque couleur éclairée est ramenée à sa palette en tramant ([PxDither]),
      * pour qu'un dégradé ne fasse pas de marche.
+     * [from] : la première ligne à éclairer (au-dessus, rien ne change).
      */
     fun apply(s: PxScreen, w: Int, h: Int, map: ((Int) -> Int)? = null, depth: ByteArray? = null, flat: Int = 255,
-              dzScale: Int = 1, emissive: Int = 256, dither: PxDither? = null) {
+              dzScale: Int = 1, emissive: Int = 256, dither: PxDither? = null, from: Int = 0) {
         val buf = s.buf
         // Ce qu'une source rend au centre : le plein jour, et la part de [boost] en plus.
         val top = 256 + (boost * 256f).toInt()
@@ -80,7 +93,7 @@ class PxLight {
             val col = sc[k]
             tr[k] = top * (col shr 16 and 255) / 255; tg[k] = top * (col shr 8 and 255) / 255; tb[k] = top * (col and 255) / 255
         }
-        for (y in 0 until h) {
+        for (y in maxOf(0, from) until h) {
             val t = (y.toFloat() / horizon).coerceAtMost(1f)
             val r = ((amb[0] + (amb[3] - amb[0]) * t) * 256f).toInt()
             val g = ((amb[1] + (amb[4] - amb[1]) * t) * 256f).toInt()

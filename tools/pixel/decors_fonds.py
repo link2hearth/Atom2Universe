@@ -1,48 +1,98 @@
-"""Les fonds en parallaxe de `Downloads\\background` (packs craftpix, « Super Mountain Dusk », « The Dawn »…) et les objets
-du giga pack MutterPixel, pour les décors de l'Aventure. Appelé par convertir_gandalf_decors.py (skins).
+"""Les fonds en parallaxe de `Downloads\\Pixels\\background` (packs craftpix, « Super Mountain Dusk », « The Dawn »…) et les
+objets du giga pack MutterPixel, pour les décors de l'Aventure. Appelé par convertir_gandalf_decors.py (skins).
 
-Un fond du pack est une pile de couches de même taille (le ciel d'abord). Elles passent sur la couche fine (un pixel du
-dessin = un demi-pixel de la bande), réduites pour que le fond fasse FOND_H lignes fines : le bas de l'image tombe au bas
-de la bande (le chemin en cache le pied), le ciel au-dessus prend la couleur du haut de la première couche. Les couches
-du pack se raccordent en largeur : elles se répètent ; le jeu en retourne une tuile de temps en temps (flip).
+Aucun dessin n'est agrandi ni réduit (sa règle du 25/11/2026) : chacun garde ses pixels, et sa taille à l'écran vient de
+sa finesse (`im.info["grain"]` : pixels du dessin par pixel du jeu, RpgArt.Prop.grain), que le jeu range par couches.
+Seule exception, acceptée par lui le 25/11 : une source plus fine que l'écran de la tablette (il faudrait plus de
+MAX_GRAIN pixels du dessin par pixel du jeu) y est ramenée en douceur (`fit`).
+
+Un fond du pack est une pile de couches de même taille (le ciel d'abord), à la finesse qui lui fait couvrir FOND_ROWS
+pixels du jeu : le bas de l'image tombe au bas de la bande (le chemin en cache le pied), le ciel au-dessus prend la
+couleur du haut de la première couche. Les couches du pack se raccordent en largeur : elles se répètent.
 """
 import os
 import re
 
 from PIL import Image
 
-BG = r"C:\Users\link2\Downloads\background"
+BG = r"C:\Users\link2\Downloads\Pixels\background"
 GIGA = r"C:\Users\link2\AndroidStudioProjects\Documents NON commit du projet\Giga pixel pack"
-# La hauteur d'un fond, en lignes fines : la bande de la tablette en montre 2 × 76 ; un peu plus passe sous le chemin.
-FOND_H = 176
+# La hauteur d'un fond, en pixels du jeu : la bande en montre 76 ; un peu plus passe sous le chemin.
+FOND_ROWS = 88
+# Les anciennes mesures, en lignes fines (deux par pixel du jeu) : les places des objets des scènes y sont comptées.
+FOND_H = 2 * FOND_ROWS
+# La finesse la plus fine que l'écran de la tablette montre encore : sa bande fait 76 pixels du jeu sur ~300 vrais.
+MAX_GRAIN = 4
 FIRE = 0xFFC878
 # Une lumière couleur FIRE assez grande fait monter de la fumée (RpgScene.SMOKE_FIRE) : les lampes et bougies ont les leurs.
 CANDLE = 0xFFDCA0
 LANTERN = 0xFFF2E0
 
 
-def layer(rel, h=FOND_H):
-    """Une couche du pack, réduite à [h] lignes (en douceur : ces fonds sont peints au pixel près, plus fins que la bande)."""
-    im = Image.open(os.path.join(BG, rel)).convert("RGBA")
-    if im.height != h:
-        im = im.resize((max(1, round(im.width * h / im.height)), h), Image.LANCZOS)
-    # Pas de demi-transparence dans le jeu : un pixel à moitié couvert est plein ou vide.
-    a = im.getchannel("A").point(lambda v: 255 if v >= 110 else 0)
-    im.putalpha(a)
+def graded(im, grain):
+    """[im] marqué de sa finesse [grain] (lue par Skin.bg / Skin.put)."""
+    im.info["grain"] = grain
     return im
 
 
-def fond(s, rels, speeds, h=FOND_H):
-    """Pose les couches [rels] (du ciel vers l'avant) sur la couche fine du décor [s], à leurs vitesses."""
+def fit(im, factor):
+    """L'exception : [im], plus fin que l'écran, réduit de [factor] en douceur, sans demi-transparence, à MAX_GRAIN."""
+    im = im.resize((max(1, round(im.width * factor)), max(1, round(im.height * factor))), Image.LANCZOS)
+    im.putalpha(im.getchannel("A").point(lambda v: 255 if v >= 110 else 0))
+    REDUCED.append(factor)
+    return graded(im, MAX_GRAIN)
+
+
+# Les réductions faites (l'exception de fit), comptées pour le bilan de l'outil.
+REDUCED = []
+
+
+def background(im, rows=FOND_ROWS, tall=None):
+    """Une couche de fond telle quelle, à la finesse qui lui fait couvrir [rows] pixels du jeu ([tall] : sa hauteur
+    utile, si ce n'est toute l'image) ; plus fine que l'écran, ramenée à MAX_GRAIN (`fit`)."""
+    tall = tall or im.height
+    k = int(tall / rows + .5)
+    if k > MAX_GRAIN:
+        return fit(im, rows * MAX_GRAIN / tall)
+    return graded(im, max(1, k))
+
+
+def grain_for(scale):
+    """La finesse qui donne au dessin intact la taille qu'avait sa réduction à [scale] sur l'ancienne couche fine (deux
+    pixels par pixel du jeu) : 2 / scale, la plus fine des deux en cas d'égalité."""
+    return max(1, int(2 / scale + .5))
+
+
+def sized(im, scale):
+    """Le dessin [im] tel quel, à la finesse de [scale] (grain_for) ; plus fin que l'écran, ramené à MAX_GRAIN. Note
+    dans info["was"] combien de ses pixels valent un pixel de l'ancien dessin réduit (pour y reporter une lumière)."""
+    k = grain_for(scale)
+    if k > MAX_GRAIN:
+        out = fit(im, scale * MAX_GRAIN / 2)
+        out.info["was"] = MAX_GRAIN / 2
+        return out
+    out = graded(im, k)
+    out.info["was"] = 1 / scale
+    return out
+
+
+def layer(rel):
+    """Une couche du pack, telle quelle (background)."""
+    return background(Image.open(os.path.join(BG, rel)).convert("RGBA"))
+
+
+def fond(s, rels, speeds):
+    """Pose les couches [rels] (du ciel vers l'avant) sous la bande du décor [s], à leurs vitesses."""
     for k, (rel, sp) in enumerate(zip(rels, speeds)):
-        im = layer(rel, h)
+        im = layer(rel)
         if k == 0 and s.sky is None:
             s.sky = im.getpixel((0, 0))[:3]
-        s.bg(im, im.height, 76, fine=True, speed=sp, flip=k > 0)
+        s.bg(im, im.height, 76, fine=True, speed=sp)
 
 
 def giga(rel, scale=1.0, strip=False):
-    """Un objet du giga pack, recadré ; [strip] : une bande d'images carrées (une animation) ; [scale] < 1 : réduit."""
+    """Un objet du giga pack, recadré, tel quel ; [strip] : une bande d'images carrées (une animation) ; [scale] : la taille
+    qu'il avait sur l'ancienne couche fine, devenue sa finesse (sized)."""
     im = Image.open(os.path.join(GIGA, rel)).convert("RGBA")
     if strip:
         # « _stripN » : N images côte à côte (pas toujours carrées : maïs 32 × 64, locomotive 256 × 128).
@@ -57,12 +107,7 @@ def giga(rel, scale=1.0, strip=False):
         b = f.getbbox()
         if b:
             box = b if box is None else (min(box[0], b[0]), min(box[1], b[1]), max(box[2], b[2]), max(box[3], b[3]))
-    frames = [f.crop(box) for f in frames]
-    if scale != 1.0:
-        frames = [f.resize((max(1, round(f.width * scale)), max(1, round(f.height * scale))), Image.LANCZOS) for f in frames]
-        for f in frames:
-            f.putalpha(f.getchannel("A").point(lambda v: 255 if v >= 110 else 0))
-    return frames
+    return [sized(f.crop(box), scale) for f in frames]
 
 
 def halves(frames):
@@ -76,10 +121,38 @@ def halves(frames):
 
 
 def near(s, frames, xs, period, fps=8.0, feet=62):
-    """Un objet fin (deux fois plus fin que la bande) au premier plan, au pas du chemin."""
-    s.put(frames, xs, feet, fine=True, speed=1.0, period=period, fps=fps)
-    it = s.items[-1]
-    s.items[-1] = it[:10] + ("near",)
+    """Un objet fin (à sa finesse) au premier plan, au pas du chemin."""
+    s.put(frames, xs, feet, fine=True, speed=1.0, period=period, fps=fps, kind="near")
+
+
+# La ligne des pieds des objets d'une rangée (SOL, en lignes fines d'une couche de FOND_H) en pixels du jeu.
+def feet_of(sink=0):
+    return 76 - (FOND_H - (SOL + sink)) / 2
+
+
+def row_props(s, objs, speed, color=None, k=0.0, gap=6, sink=0, start=40, end=40):
+    """Une rangée d'objets [objs] (images ou listes d'images animées) qui défile à [speed], chacun tel quel à sa finesse,
+    côte à côte à [gap] lignes fines d'écart (comme l'ancienne couche où ils étaient incrustés), les pieds sous la ligne
+    du chemin ; fondus de [k] vers [color] (plus loin, plus pâles). Ceux de même finesse sont posés ensemble : le jeu
+    leur donne une seule couche."""
+    x, placed = start / 2, []
+    for o in objs:
+        frames = o if isinstance(o, list) else [o]
+        w = frames[0].width / frames[0].info.get("grain", 2)
+        placed.append((frames, x + w / 2))
+        x += w + gap / 2
+    period = int(x + end / 2)
+    put_free(s, placed, period, speed, color, k, feet_of(sink))
+    return period
+
+
+def put_free(s, placed, period, speed, color=None, k=0.0, feet=None):
+    """Les objets [(images, milieu x en pixels du jeu)] posés à leur place tous les [period] pixels (le jeu ne les tire
+    pas au sort), à [speed], fondus de [k] vers [color] ; groupés par finesse."""
+    feet = feet_of() if feet is None else feet
+    for frames, x in sorted(placed, key=lambda p: p[0][0].info.get("grain", 2)):
+        fr = [mix(f, color, k) for f in frames] if color and k else frames
+        s.put(fr, [x], feet, fine=True, speed=speed, period=period, fps=8.0 if len(fr) > 1 else 0.0, kind="free")
 
 
 # ---- le camp de la horde : l'étage bonus des gobelins, squelettes et bêtes de guerre ---------------------------------
@@ -94,25 +167,19 @@ def wide(tile, n):
     out = Image.new("RGBA", (tile.width * n, tile.height))
     for k in range(n):
         out.paste(tile.transpose(Image.FLIP_LEFT_RIGHT) if k % 2 else tile, (k * tile.width, 0))
+    out.info = dict(tile.info)
     return out
 
 
 def mix(im, color, k):
-    """L'objet [im] fondu de [k] (0 à 1) vers [color] : plus loin, il prend la couleur de l'air du décor."""
+    """L'objet [im] fondu de [k] (0 à 1) vers [color] : plus loin, il prend la couleur de l'air du décor (ses pixels,
+    sa taille et sa finesse ne changent pas)."""
     r, g, b, a = im.split()
     c = Image.new("RGB", im.size, color)
     out = Image.blend(Image.merge("RGB", (r, g, b)), c, k)
     out.putalpha(a)
+    out.info = dict(im.info)
     return out
-
-
-def bake(layer, objs):
-    """Incruste dans la couche [layer] les objets [(image, milieu x, ligne des pieds)] : ils sont dessinés dans le fond
-    et défilent avec lui, à sa vitesse, debout sur son sol (un objet posé à part glisserait sur un sol qui n'est pas
-    à la même distance)."""
-    for im, x, feet in objs:
-        layer.alpha_composite(im, (int(x - im.width / 2), int(feet - im.height)))
-    return layer
 
 
 def ground_strip(w, h, top, color, edge):
@@ -127,35 +194,32 @@ def ground_strip(w, h, top, color, edge):
 
 
 def horde_camp(D):
-    """Le camp de guerre de la horde, au soir, d'après « Super Mountain Dusk » (version B). Chaque objet du giga pack est
-    incrusté dans UNE couche, à la taille de sa distance : les tours de guet dans la forêt brumeuse (fondues dans sa
-    brume), les tentes gobelines et les palissades sur une couche à elles, entre cette forêt et les sapins noirs du
-    devant. Au bord du chemin, au pas des combattants : bannières, totems, tambour, marmite et feu de camp (qui
-    éclairent). [D] : le module convertir_gandalf_decors (Skin, sol)."""
+    """Le camp de guerre de la horde, au soir, d'après « Super Mountain Dusk » (version B) : les tours de guet dans la
+    forêt brumeuse (fondues dans sa brume), devant elle les sapins noirs. Au bord du chemin, au pas des combattants :
+    bannières, totems, tambour, marmite et feu de camp (qui éclairent). [D] : le module convertir_gandalf_decors (Skin, sol)."""
     s = D.Skin(HORDE, -1)
-    # Une couche réduite à FOND_H lignes ; sa ligne r tombe sur la ligne fine r - (FOND_H - 152). Le chemin commence à la
-    # ligne fine 122 (= 146 de la couche) : un pied posé un peu au-dessus reste visible.
     # Le ciel a son soleil : répété à chaque tuile, la bande en montrait quatre. Courante, la tuile sans soleil ; rare
     # (jamais deux à l'écran), celle du pack.
     sky = layer(DUSK_B + "sky.png")
     # Sans soleil : le bord gauche du ciel (rien que des bandes de nuages), répété en miroir sur toute la largeur.
     edge = sky.crop((0, 0, 60, sky.height))
-    plain = Image.new("RGBA", sky.size)
+    plain = graded(Image.new("RGBA", sky.size), sky.info["grain"])
     for k, x in enumerate(range(0, sky.width, 60)):
         plain.paste(edge.transpose(Image.FLIP_LEFT_RIGHT) if k % 2 else edge, (x, 0))
     s.sky = sky.getpixel((0, 0))[:3]
-    s.bg(plain, FOND_H, 76, fine=True, speed=0.0, variants=[plain, sky], rest=1)
+    s.bg(plain, plain.height, 76, fine=True, speed=0.0, variants=[plain, sky], rest=1)
     fond(s, [DUSK_B + n + ".png" for n in ("far-mountains", "middle-mountains")], (.02, .05))
     haze = (104, 66, 110)
     # Les tours de guet, seuls objets du giga pack gardés (sa demande du 23/11 : les tentes en perspective ne se posent pas
-    # sur un sol vu de côté) : dans la forêt brumeuse, le pied enfoncé sous la ligne du chemin (ligne 146 de la couche),
-    # caché par lui.
+    # sur un sol vu de côté) : devant la forêt brumeuse, à son pas, le pied enfoncé sous la ligne du chemin, caché par lui.
     trees = wide(layer(DUSK_B + "far-trees.png"), 5)
-    tower = halves(giga("026 Colossal Ruined Towers/Wooden_Watch_Towers.png", .35))[0][0]
-    tower = mix(tower, haze, .3)
-    bake(trees, [(tower, 260, 152), (tower.transpose(Image.FLIP_LEFT_RIGHT), 900, 153)])
     s.bg(trees, trees.height, 76, fine=True, speed=.09)
-    s.bg(layer(DUSK_B + "near-trees.png"), FOND_H, 76, fine=True, speed=.2, flip=True)
+    tower = mix(halves(giga("026 Colossal Ruined Towers/Wooden_Watch_Towers.png", .35))[0][0], haze, .3)
+    span = trees.width / trees.info["grain"]
+    put_free(s, [([tower], span * .22)], int(span), .09, feet=64)
+    put_free(s, [([tower.transpose(Image.FLIP_LEFT_RIGHT)], span * .77)], int(span), .09, feet=64)
+    front = layer(DUSK_B + "near-trees.png")
+    s.bg(front, front.height, 76, fine=True, speed=.2)
     # Au bord du chemin, au pas des combattants : les petits objets, qui ont un pied à plat (validés par lui le 23/11).
     P = 1300
     pot = giga(G + "cooking_pot_1_strip9.png", strip=True)
@@ -286,7 +350,7 @@ def spread(im, a, b, n):
 
 
 def prepared(key, rels):
-    """Les couches d'un fond de la série, retouchées (RETOUCHES), réduites à FOND_H lignes, sans demi-transparence."""
+    """Les couches d'un fond de la série, retouchées (RETOUCHES), telles quelles, toutes à la même finesse (background)."""
     opt = RETOUCHES.get(key, {})
     ims = [Image.open(os.path.join(BG, r)).convert("RGBA") for r in rels]
     if "rows" in opt:
@@ -300,16 +364,12 @@ def prepared(key, rels):
         ims = ims[:i] + [m] + ims[j:]
     for k, (a, b, n) in opt.get("spread", {}).items():
         ims[k] = spread(ims[k], a, b, n)
-    out = []
-    for im in ims:
-        im = im.resize((max(1, round(im.width * FOND_H / im.height)), FOND_H), Image.LANCZOS)
-        im.putalpha(im.getchannel("A").point(lambda v: 255 if v >= 110 else 0))
-        out.append(im)
-    return out
+    tall = max(im.height for im in ims)
+    return [background(im, tall=tall) for im in ims]
 
 
 def serie(D):
-    """Les décors de la série SERIE : leurs couches, réduites à FOND_H lignes, en parallaxe ; le sol du pack."""
+    """Les décors de la série SERIE : leurs couches telles quelles, en parallaxe ; le sol du pack."""
     grounds = {"GRASS": D.GRASS, "SNOW": D.SNOW, "SAND": D.SAND, "HELL_DARK": D.HELL_DARK, "CASTLE": D.CASTLE,
                "FOREST_GROUND": D.FOREST_GROUND, "CITY": CITY}
     out = []
@@ -319,7 +379,7 @@ def serie(D):
         n = len(ims)
         s.sky = ims[0].getpixel((0, 0))[:3]
         for k, im in enumerate(ims):
-            s.bg(im, FOND_H, 76, fine=True, speed=0.0 if k == 0 else .02 + .18 * (k - 1) / max(1, n - 2), flip=k > 0)
+            s.bg(im, im.height, 76, fine=True, speed=0.0 if k == 0 else .02 + .18 * (k - 1) / max(1, n - 2))
         s.ground(grounds[ground])
         out.append(s)
     return out
@@ -336,13 +396,6 @@ HN = "110 Haunted Manor Builder Kit/"
 SOL = 160
 
 
-def strip_layer(w, objs, color=None, k=0.0, sink=0):
-    """Une couche vide de [w] colonnes et FOND_H lignes où sont incrustés les objets [(image, milieu x)], pieds en SOL ;
-    [color], [k] : ils sont fondus vers la couleur de l'air (plus loin, plus pâles)."""
-    im = Image.new("RGBA", (w, FOND_H))
-    return bake(im, [(mix(o, color, k) if color else o, x, SOL + sink) for o, x in objs])
-
-
 def rue_halloween(D):
     """Une rue d'Halloween sous la lune rousse : les maisons décorées (045) en fond, fondues dans le soir ; plus près, le
     manoir hanté (110, rare) entre les arbres d'Halloween et les réverbères ; au bord du chemin, citrouilles animées
@@ -350,22 +403,23 @@ def rue_halloween(D):
     s = D.Skin("rue_halloween", 1)
     ims = prepared("lune_rousse", [DUSK + "version A/Layers/" + n + ".png" for n in ("sky", "far-clouds", "far-mountains")])
     s.sky = ims[0].getpixel((0, 0))[:3]
-    s.bg(ims[0], FOND_H, 76, fine=True, speed=0.0)
-    s.bg(ims[1], FOND_H, 76, fine=True, speed=.01, flip=True)
-    s.bg(ims[2], FOND_H, 76, fine=True, speed=.03, flip=True)
+    s.bg(ims[0], ims[0].height, 76, fine=True, speed=0.0)
+    s.bg(ims[1], ims[1].height, 76, fine=True, speed=.01)
+    s.bg(ims[2], ims[2].height, 76, fine=True, speed=.03)
     air = (92, 52, 70)
-    # Les maisons, à 0,6 : une rangée serrée, un arbre d'Halloween de temps en temps.
+    # Les maisons : une rangée serrée, un arbre d'Halloween de temps en temps (en pixels du jeu, chacun à sa finesse).
     house = [giga(HS + "Halloween_House_%d.png" % k, .6)[0] for k in range(1, 8)]
     tree = [giga(HS + "Halloween_tree_%d.png" % k, .55)[0] for k in range(1, 5)]
-    row, x = [], 40
+    width = lambda im: im.width / im.info["grain"]  # noqa: E731
+    row, x = [], 20
     for k, h in enumerate(house):
-        row.append((h, x + h.width // 2))
-        x += h.width + 6
+        row.append(([h], x + width(h) / 2))
+        x += width(h) + 3
         if k % 2:
             t = tree[k // 2 % 4]
-            row.append((t, x + t.width // 2 - 8))
-            x += t.width - 10
-    s.bg(strip_layer(x + 40, row, air, .3), FOND_H, 76, fine=True, speed=.1)
+            row.append(([t], x + width(t) / 2 - 4))
+            x += width(t) - 5
+    put_free(s, row, int(x + 20), .1, air, .3)
     # Plus près : le manoir (une fois sur toute la largeur), les grands arbres et les réverbères du manoir.
     manor = giga(HN + "Haunted_Manor.png", .5)[0]
     big = [giga(HS + "Halloween_tree_%d.png" % k, .85)[0] for k in (1, 3, 2, 4)]
@@ -373,7 +427,7 @@ def rue_halloween(D):
     near_row = [(big[0], 60), (lamp, 170), (manor, 330), (lamp, 490), (big[1], 600), (big[2], 900), (lamp, 1040), (big[3], 1250),
                 (big[1], 1500), (lamp, 1700), (big[0], 1900), (big[2], 2200), (lamp, 2380), (big[3], 2600), (big[1], 2950),
                 (lamp, 3150), (big[2], 3350), (big[0], 3650)]
-    s.bg(strip_layer(3800, near_row, air, .12), FOND_H, 76, fine=True, speed=.28)
+    put_free(s, [([im], x / 2) for im, x in near_row], 1900, .28, air, .12)
     # Au bord du chemin, au pas des combattants.
     P = 1400
     pump = [giga(HP + "Pumpkin_%d_strip8.png" % k, strip=True) for k in (1, 4, 7, 10)]
@@ -436,40 +490,31 @@ def pieces(rel, scale=1.0, min_px=40):
                 if n >= min_px:
                     boxes.append(bx)
     boxes.sort(key=lambda b: (b[1] // 48, b[0]))
-    out = []
-    for b in boxes:
-        p = im.crop((b[0], b[1], b[2] + 1, b[3] + 1))
-        if scale != 1.0:
-            p = p.resize((max(1, round(p.width * scale)), max(1, round(p.height * scale))), Image.LANCZOS)
-        p.putalpha(p.getchannel("A").point(lambda v: 255 if v >= 110 else 0))
-        out.append(p)
-    return out
+    return [sized(im.crop((b[0], b[1], b[2] + 1, b[3] + 1)), scale) for b in boxes]
 
 
-def row(objs, gap=6, start=40, end=40):
-    """Des objets en rangée, de [gap] colonnes d'écart : [(image, milieu x)] et la largeur de la couche."""
-    out, x = [], start
-    for o in objs:
-        out.append((o, x + o.width // 2))
-        x += o.width + gap
-    return out, x + end
+def glow(s, frames, light):
+    """La lumière [light] = (x ou None, y, portée, couleur) d'un objet : x et y comptés sur son ancien dessin réduit,
+    ramenés à son dessin tel quel (`was`)."""
+    gx, gy, rad, col = light
+    r = frames[0].info.get("was", 1.0)
+    s.glows[id(frames[0])] = (frames[0].width // 2 if gx is None else round(gx * r), round(gy * r), rad, col)
 
 
 def compose(D, key, home, back, rows, props, ground, air=None, period=1400):
     """Une scène : les couches de fond [back] ([(image, vitesse)], le ciel d'abord), puis les rangées d'objets [rows]
-    ([(objets, vitesse, fondu vers [air], écart)] du loin vers le près, chacune une couche, pieds sous le chemin), puis
-    au bord du chemin [props] ([(images, x, lumière ou None)], au pas des combattants) et le sol [ground]."""
+    ([(objets, vitesse, fondu vers [air], écart en lignes fines, enfoncement)] du loin vers le près, pieds sous le
+    chemin : row_props), puis au bord du chemin [props] ([(images, x, lumière ou None)], au pas des combattants) et
+    le sol [ground]."""
     s = D.Skin(key, home)
     s.sky = back[0][0].getpixel((0, 0))[:3]
-    for k, (im, sp) in enumerate(back):
-        s.bg(im, FOND_H, 76, fine=True, speed=sp, flip=k > 0)
+    for im, sp in back:
+        s.bg(im, im.height, 76, fine=True, speed=sp)
     for objs, sp, k, gap, *sink in rows:
-        r, w = row(objs, gap)
-        s.bg(strip_layer(w, r, air, k, sink[0] if sink else 0), FOND_H, 76, fine=True, speed=sp)
+        row_props(s, objs, sp, air, k, gap, sink[0] if sink else 0)
     for frames, x, light in props:
         near(s, frames, [x], period)
         if light:
-            gx, gy, rad, col = light
-            s.glows[id(frames[0])] = (frames[0].width // 2 if gx is None else gx, gy, rad, col)
+            glow(s, frames, light)
     s.ground(ground)
     return s

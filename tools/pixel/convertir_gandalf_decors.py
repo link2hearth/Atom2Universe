@@ -5,12 +5,14 @@
     python -I tools/pixel/convertir_gandalf_decors.py
 
 Un décor se décrit de l'arrière vers l'avant, en pixels du jeu (bande de 76 de haut, pieds des figurants à 62) :
-- `bg` : une bande qui se répète en largeur ; `fine=True` : un pixel de l'image = un demi-pixel du jeu (couche fine,
-  dessinée sous les combattants : les fonds du pack, trop hauts pour la bande, s'y voient deux fois plus loin) ;
-- `put` : un dessin (une image ou une animation) posé tous les `period` pixels, aux abscisses `xs` (milieu du dessin) ;
-- `ground` : le chemin, une tuile du pack qui se répète sous les pieds.
-Tout ce qui est fin passe avant le reste (la couche fine est sous la bande). Les dessins viennent des packs
-GandalfHardcore et Legacy Collection ; le cabaret est dessiné ici, à la main.
+- `bg` : une bande qui se répète en largeur ; `put` : un dessin (une image ou une animation) posé tous les `period`
+  pixels, aux abscisses `xs` (milieu du dessin) ; `ground` : le chemin, une tuile du pack qui se répète sous les pieds.
+- Leur finesse (`grain`, RpgArt.Prop.grain) : un pixel du dessin = 1/grain pixel du jeu. Les dessins ne sont jamais
+  agrandis ni réduits (sa règle du 25/11/2026) : leur taille vient de la finesse. `fine=True` sans `grain` : celle que
+  porte l'image (`im.info["grain"]`, voir decors_fonds.giga), sinon 2. Seule exception : une source plus fine que
+  l'écran de la tablette (plus de MAX_GRAIN pixels du dessin par pixel du jeu) y est ramenée (decors_fonds.fit).
+Le jeu dessine tout dans l'ordre où le décor le décrit, chacun sur la couche de sa finesse (RpgDeck). Les dessins
+viennent des packs GandalfHardcore et Legacy Collection ; le cabaret est dessiné ici, à la main.
 Le caveau du mimic s'écrit ici aussi (`VAULT`), mais ne se gagne pas : il n'est pas dans la liste des décors.
 L'antre (la boutique des coffres) y prend son dragon endormi (`LAIR`).
 
@@ -354,6 +356,16 @@ def curtain(side):
 
 
 # ---- description d'un décor ----------------------------------------------------------------------------------------------
+def grain_of(im, fine, grain=None):
+    """La finesse d'un dessin : [grain] s'il est donné ; sinon, pour un dessin fin, celle qu'il porte (decors_fonds.giga
+    la note dans im.info) ou 2 ; sinon 1 (la finesse de la bande)."""
+    if grain:
+        return int(grain)
+    if not fine:
+        return 1
+    return int(im.info.get("grain", 2))
+
+
 class Skin:
     def __init__(self, key, home, weather=None):
         self.key, self.home, self.weather = key, home, weather
@@ -364,20 +376,21 @@ class Skin:
         self.rich = False  # ses couches gardent toute la gamme de leurs couleurs (voir rich_palette)
         self.glows = {}  # id(première image d'un élément) -> (x, y, portée, couleur) : sa lumière dans le noir
 
-    def bg(self, im, src_row, band_y, fine=True, speed=.1, drift=0.0, **opts):
-        """La ligne src_row de l'image tombe en band_y ; l'image se répète en largeur."""
-        # opts : `variants` (liste d'images : les courantes, puis les rares), `rest` (combien de courantes), `flip`.
-        self.items.append(("layer", im, src_row, band_y, fine, speed, drift, opts))
+    def bg(self, im, src_row, band_y, fine=True, speed=.1, drift=0.0, grain=None, **opts):
+        """La ligne src_row de l'image tombe en band_y ; l'image se répète en largeur. Sa finesse : voir grain_of."""
+        # opts : `variants` (liste d'images : les courantes, puis les rares), `rest` (combien de courantes).
+        self.items.append(("layer", im, src_row, band_y, grain_of(im, fine, grain), speed, drift, opts))
 
-    def put(self, frames, xs, feet=FEET, fine=False, speed=1.0, period=900, fps=8.0, dim=1.0, fly=0, bob=0):
-        """`fly` > 0 : une bête qui traverse la bande (voir flyer) ; `feet` est alors la hauteur moyenne de son vol."""
+    def put(self, frames, xs, feet=FEET, fine=False, speed=1.0, period=900, fps=8.0, dim=1.0, fly=0, bob=0, grain=None, kind=None):
+        """`fly` > 0 : une bête qui traverse la bande (voir flyer) ; `feet` est alors la hauteur moyenne de son vol.
+        [kind] : son plan imposé (voir space_out ; None : d'après sa taille)."""
         if isinstance(frames, Image.Image):
             frames = [frames]
+        k = grain_of(frames[0], fine, grain)
         if dim != 1.0:
             frames = [shade(f, dim) for f in frames]
-        assert not (fly and (fine or period < 438 + 2 * frames[0].width)), "une bête qui vole reste sur la bande et sort de l'écran avant de revenir"
-        # Le dernier champ : le plan imposé (voir space_out ; None : d'après sa taille).
-        self.items.append(("prop", frames, list(xs), feet, fine, speed, period, fps, fly, bob, None))
+        assert not (fly and (k != 1 or period < 438 + 2 * frames[0].width)), "une bête qui vole reste sur la bande et sort de l'écran avant de revenir"
+        self.items.append(("prop", frames, list(xs), feet, k, speed, period, fps, fly, bob, kind))
 
     def ground(self, t):
         rel, box = t
@@ -386,14 +399,15 @@ class Skin:
 
 
 def stone_wall(rows):
-    """Le mur de pierre, `rows` lignes de haut (le motif de 64 se répète), assombri par STONE_TINT."""
+    """Le mur de pierre, `rows` lignes de haut, assombri par STONE_TINT, pour une couche de finesse DF.MAX_GRAIN : le
+    motif (une texture de 512 pixels, plus fine que l'écran : la seule réduction permise) y fait 32 pixels du jeu."""
     im = Image.open(STONE).convert("RGB")
-    tile = im.crop((0, 0, 512, 512)).resize((64, 64), Image.BOX)
+    side = 32 * DF.MAX_GRAIN
+    tile = im.crop((0, 0, 512, 512)).resize((side, side), Image.BOX)
     r, g, b = STONE_TINT
-    tile = tile.point(lambda v: v)  # copie
     tile = Image.merge("RGB", [ch.point(lambda v, k=k: int(v * k)) for ch, k in zip(tile.split(), (r, g, b))]).convert("RGBA")
-    out = Image.new("RGBA", (64, rows))
-    for y in range(0, rows, 64):
+    out = Image.new("RGBA", (side, rows))
+    for y in range(0, rows, side):
         out.paste(tile, (0, y))
     return out
 
@@ -513,11 +527,6 @@ def sun_variants(im):
 SHEETS = r"C:\Users\link2\AndroidStudioProjects\Documents NON commit du projet\Atom2Universe\idle_rpg\decors_choix\outils"
 # Les couches qui ont des variantes dessinées ici : (décor, rang de la couche dans sa planche) -> fonction.
 LAYER_VARIANTS = {("sous_bois", 0): "sun_variants"}
-# Les décors dont aucune couche ne se retourne (enseignes, fenêtres de la ville ; le cabaret, le caveau).
-NO_FLIP = {"cabaret", "ville_brume", "ville_moderne", "ville_neon", "bureaux", VAULT}
-# Les décors dont les éléments ne se montrent jamais en miroir (le jeu retourne tous les autres au hasard) : la voiture
-# de police de la ville porte son nom écrit.
-NO_MIRROR = {"ville_moderne"}
 # Les figurants debout plus haut que ça (mais au sol) y descendent : le trottoir de la ville commence à 61.
 FLOOR_AT = {"ville_moderne": 62}
 # (clé, fonction de la planche, monde thème, météo, nom anglais, nom français), dans l'ordre des noms (rpg_skins)
@@ -611,10 +620,6 @@ def sheet_modules():
     return _sheets
 
 
-def _x2(im):
-    return im.resize((im.width * 2, im.height * 2), Image.NEAREST)
-
-
 def _roll(im, dx):
     dx %= im.width
     if not dx:
@@ -627,8 +632,9 @@ def _roll(im, dx):
 
 def from_sheet(key, name, home, weather=None):
     """Le décor `key` d'après la bande `name` des planches validées. Le fond et le lointain passent sur la couche fine
-    (une bande « de la taille du jeu » posée sous un élément fin y monte, deux fois plus grande) ; tout ce qui est fin
-    se dessine avant le reste, comme dans le jeu. Les éléments gardent leur place de la planche : space_out les écarte."""
+    (finesse 2) ; tout ce qui est fin se dessine avant le reste, comme dans le jeu de la planche validée (une bande « de
+    la taille du jeu » posée sous un élément fin reste avec le fond, à sa finesse, sans agrandissement). Les éléments
+    gardent leur place de la planche : space_out les écarte. Dans les items, it[4] devient la finesse."""
     S, V, V3 = sheet_modules()
     rec = getattr(V3, name, None) or getattr(V, name, None) or getattr(S, name)
     rec = rec()
@@ -639,19 +645,18 @@ def from_sheet(key, name, home, weather=None):
     for i, it in enumerate(items):
         if it[0] == "layer":
             _, im, src_row, band_y, fine, dx, tint = it
+            k = 2 if fine else 1
             im = tint(im) if tint else im
-            im = _roll(im, dx * (2 if fine else 1))
-            if not fine and i < last_fine:
-                im, src_row, fine = _x2(im), src_row * 2, True
+            im = _roll(im, dx * k)
             opts = {}
             make = LAYER_VARIANTS.get((key, nlayer))
             if make:
                 plain, rare = globals()[make](im)
-                opts = {"variants": plain + rare, "rest": len(plain), "flip": True}
+                opts = {"variants": plain + rare, "rest": len(plain)}
             nlayer += 1
-            (fine_items if fine else native_items).append(("layer", im, src_row, band_y, fine, opts))
+            (fine_items if fine or i < last_fine else native_items).append(("layer", im, src_row, band_y, k, opts))
         elif it[0] == "path":
-            native_items.append(("layer", it[1], 0, it[2], False, {}))
+            native_items.append(("layer", it[1], 0, it[2], 1, {}))
         else:
             _, frames, x, feet, fine, fps, tint, center = it
             row = frames.row if isinstance(frames, _Beast) else -1
@@ -667,33 +672,35 @@ def from_sheet(key, name, home, weather=None):
                 frames = pads
             if tint:
                 frames = [tint(f) for f in frames]
-            w = frames[0].width / (2 if fine else 1)
+            k = 2 if fine else 1
+            w = frames[0].width / k
             cx = x if center else x + w / 2
             if key in FLOOR_AT and 56 <= feet < FLOOR_AT[key]:
                 feet = FLOOR_AT[key]
-            (fine_items if fine else native_items).append(("put", frames, cx, feet, fine, fps, row))
+            (fine_items if fine else native_items).append(("put", frames, cx, feet, k, fps, row))
     period = BAND_W * 2  # provisoire : space_out fixe la période de chacun
     s = Skin(key, home, weather)
     s.sky = None if tuple(rec.sky) == (0, 0, 0) else tuple(rec.sky)[:3]
-    backs = [id(it) for it in fine_items + native_items if it[0] == "layer" and not (it[3] >= FEET - 2 and not it[4])]
+    native = {id(it) for it in native_items}
+    backs = [id(it) for it in fine_items + native_items if it[0] == "layer" and not (it[3] >= FEET - 2 and id(it) in native)]
     for it in fine_items + native_items:
         if it[0] == "layer":
-            _, im, src_row, band_y, fine = it[:5]
+            _, im, src_row, band_y, k = it[:5]
             opts = it[5] if len(it) > 5 else {}
             if id(it) in backs:
-                k = backs.index(id(it))
-                speed = .02 + .2 * k / max(1, len(backs) - 1) if len(backs) > 1 else .05
+                n = backs.index(id(it))
+                speed = .02 + .2 * n / max(1, len(backs) - 1) if len(backs) > 1 else .05
             else:
                 speed = 1.0  # le chemin, l'eau au bord : au pas des combattants
-            s.bg(im, src_row, band_y, fine=fine, speed=speed, **opts)
+            s.bg(im, src_row, band_y, speed=speed, grain=k, **opts)
         else:
-            _, frames, x, feet, fine, fps, row = it
+            _, frames, x, feet, k, fps, row = it
             if row in FLYERS:
                 v, bob, f = FLYERS[row]
                 s.put(frames, [x], feet, period=max(1100, period), fps=f, fly=v, bob=bob)
             else:
-                speed = (.25 if feet < 50 else .35) if fine else 1.0
-                s.put(frames, [x], feet, fine=fine, speed=speed, period=period, fps=fps)
+                speed = (.25 if feet < 50 else .35) if k > 1 else 1.0
+                s.put(frames, [x], feet, speed=speed, period=period, fps=fps, grain=k)
     return s
 
 
@@ -770,7 +777,7 @@ def critter_woods():
     s.sky = (14, 20, 46)
     for n, speed in (("back-trees", .02), ("lights", .05), ("middle-trees", .1), ("front-trees", .18)):
         im = woods_layer(n)
-        s.bg(im, im.height - 3, 63, fine=True, speed=speed, flip=n != "lights")
+        s.bg(im, im.height - 3, 63, fine=True, speed=speed)
     s.put(shade(trim(gimg(MF + "Rock Statue.png")), .55), [260], 62, fine=True, speed=.35, period=1600)
     fairy = [shade(f, .85) for f in fig(CP + "Fairy.png", 64, 64, 0)]
     s.put(fairy, [900], 42, fine=True, speed=.35, period=1600, fps=7)
@@ -816,17 +823,17 @@ def space_out(s):
     for i, it in enumerate(s.items):
         if it[0] != "prop" or it[8] or it[10] == "free":
             continue
-        _, frames, xs, feet, fine, speed, period, fps, fly, bob, kind = it
-        w = frames[0].width / (2 if fine else 1)
+        _, frames, xs, feet, k, speed, period, fps, fly, bob, kind = it
+        w = frames[0].width / k
         for x in xs:
-            insts.append((i, x, w, fine, kind))
+            insts.append((i, x, w, k, kind))
 
     def plane_of(g):
         kinds = {m[4] for m in g["members"]} - {None}
         for k in ("front", "near", "deep", "far"):
             if k in kinds:
                 return k
-        return "near" if any(not m[3] for m in g["members"]) else "far"
+        return "near" if any(m[3] == 1 for m in g["members"]) else "far"
     s.planes = []
     for name, speed, keep in (("near", 1.0, NEAR), ("far", FAR_SPEED, FAR), ("deep", DC.DEEP_SPEED, FAR), ("front", 1.0, DC.FRONT_KEEP)):
         groups = [g for g in _groups(insts) if plane_of(g) == name]
@@ -1028,7 +1035,7 @@ def skins():
     s = Skin(VAULT, -1)
     T = "Gothicvania/Environments/treasure-hoard-platform/PNG/"
     R = 2000
-    s.bg(stone_wall(2 * (BAND + EXTRA)), 2 * EXTRA, 0, speed=1)
+    s.bg(stone_wall(DF.MAX_GRAIN * (BAND + EXTRA)), DF.MAX_GRAIN * EXTRA, 0, speed=1, grain=DF.MAX_GRAIN)
     s.bg(limg(T + "back-gold.png"), 60, 60, speed=1)
     s.bg(limg(T + "gold.png"), 62, 64, speed=1)
     C = "GandalfHardcore Chests/chest sheet %d.png"
@@ -1080,11 +1087,10 @@ def rich_palette(parts):
     return out
 
 
-def layer_drawing(name, im, src_row, band_y, fine, variants=None, rich=False):
-    """Ne garde que les lignes que la bande peut montrer (plus EXTRA au-dessus) ; rend (texte, couleur du ciel).
-    [variants] : toutes les images de la couche (une image par variante), recadrées de même ; [rich] : voir
-    rich_palette."""
-    k = 2 if fine else 1
+def layer_drawing(name, im, src_row, band_y, k, variants=None, rich=False):
+    """Ne garde que les lignes que la bande peut montrer (plus EXTRA au-dessus), [k] : sa finesse ; rend (texte, couleur
+    du ciel). [variants] : toutes les images de la couche (une image par variante), recadrées de même ; [rich] : voir
+    rich_palette. Toutes leurs couleurs sont gardées (jusqu'à pxpack.MAX_COLORS)."""
     r0 = max(0, src_row - k * (band_y + EXTRA))
     r1 = min(im.height, src_row + k * (BAND - band_y))
     parts = [v.crop((0, r0, v.width, r1)) for v in (variants or [im])]
@@ -1094,7 +1100,7 @@ def layer_drawing(name, im, src_row, band_y, fine, variants=None, rich=False):
     y_top = k * band_y - (src_row - r0)
     base = k * BAND - y_top - part.height
     sky = part.getpixel((0, 0))
-    return header_base(pxpack.encode(name, parts, 0, 0, limit=pxpack.MAX_COLORS if rich else len(pxpack.ALPHABET)), base), sky
+    return header_base(pxpack.encode(name, parts, 0, 0, limit=pxpack.MAX_COLORS), base), sky
 
 
 def kt_float(v):
@@ -1107,7 +1113,6 @@ def export():
     looks = []
     for s in all_skins:
         parts, layers, props = [], [], []
-        seen_native = False
         n = 0
         rank = {}  # item -> rang dans les éléments du décor
         for i, it in enumerate(s.items):
@@ -1118,27 +1123,20 @@ def export():
             name = "sk_%s_%d" % (s.key, n)
             n += 1
             if it[0] == "layer":
-                _, im, src_row, band_y, fine, speed, drift = it[:7]
+                _, im, src_row, band_y, k, speed, drift = it[:7]
                 opts = it[7] if len(it) > 7 else {}
-                assert not (fine and seen_native), "%s : une couche fine après un dessin de la bande" % s.key
-                seen_native |= not fine
-                text, sky = layer_drawing(name, im, src_row, band_y, fine, opts.get("variants"), s.rich)
+                text, sky = layer_drawing(name, im, src_row, band_y, k, opts.get("variants"), s.rich)
                 if s.sky is None and sky[3] > 0:
                     s.sky = sky[:3]
                 parts.append(text)
-                # Les plans du fond (pas le ciel, pas le chemin) se retournent de temps en temps, tuile par tuile.
-                flip = opts.get("flip", fine and speed < 1 and nl > 0 and s.key not in NO_FLIP)
-                extra = (", flip = true" if flip else "") + (", rest = %d" % opts["rest"] if opts.get("rest") else "")
-                layers.append('RpgArt.Layer("%s", %s, %s, %s%s)' % (name, kt_float(speed), kt_float(drift), "true" if fine else "false", extra))
+                extra = ", rest = %d" % opts["rest"] if opts.get("rest") else ""
+                layers.append('RpgArt.Layer("%s", %s, %s, %d%s)' % (name, kt_float(speed), kt_float(drift), k, extra))
                 nl += 1
             else:
-                _, frames, xs, feet, fine, speed, period, fps, fly, bob = it[:10]
-                assert not (fine and seen_native), "%s : un dessin fin après un dessin de la bande" % s.key
-                seen_native |= not fine
+                _, frames, xs, feet, k, speed, period, fps, fly, bob = it[:10]
                 w = frames[0].width
-                wb = (w + 1) // 2 if fine else w
-                parts.append(pxpack.encode(name, frames, w // 2, frames[0].height,
-                                           limit=pxpack.MAX_COLORS if s.rich else len(pxpack.ALPHABET)))
+                wb = -(-w // k)
+                parts.append(pxpack.encode(name, frames, w // 2, frames[0].height, limit=pxpack.MAX_COLORS))
                 g = s.glows.get(id(frames[0])) or DC.GLOWS.get(id(frames[0]))
                 if g:
                     GLOW_ROWS.append('"%s" to RpgArt.Companion.Glow(%d, %d, %d, 0x%06X)' % ((name,) + tuple(g)))
@@ -1147,9 +1145,9 @@ def export():
                 margin = wb + 2
                 at = ", ".join(str(int(x - wb / 2) + margin) for x in xs)
                 flight = ", fly = %s, bob = %s" % (kt_float(fly), kt_float(bob)) if fly else ""
-                props.append('RpgArt.Prop(arrayOf("%s"), %d, intArrayOf(%s), %s, %d, %d, fps = %s, lift = %d, fine = %s%s)' % (
+                props.append('RpgArt.Prop(arrayOf("%s"), %d, intArrayOf(%s), %s, %d, %d, fps = %s, lift = %d, grain = %d%s)' % (
                     name, period, at, kt_float(speed), len(layers), margin, kt_float(fps if len(frames) > 1 else 0.0), BAND - feet,
-                    "true" if fine else "false", flight))
+                    k, flight))
         packs = "packs GandalfHardcore, Legacy Collection et craftpix « nature »" if s.craftpix else "pack GandalfHardcore et Legacy Collection"
         kb = pxpack.write("decors/skins/" + s.key, ["Décor « %s » de l'Aventure (%s)," % (s.key, packs),
                                                    "écrit par tools/pixel/convertir_gandalf_decors.py."], parts)
@@ -1165,10 +1163,9 @@ def export():
                                                                        ", ".join(str(dx) for _, dx in members))
                 for w, members in groups))
             for speed, keep, groups in s.planes)
-        looks.append((s.key, fn, '    private fun %s() = RpgArt.WorldLook(emptyArray(),\n        arrayOf(%s),\n        arrayOf(\n            %s),\n'
-                      '        weather = %s, skin = "%s", sky = %s,%s\n        planes = arrayOf(%s))\n' % (
+        looks.append((s.key, fn, '    private fun %s() = RpgArt.WorldLook(\n        arrayOf(%s),\n        arrayOf(\n            %s),\n'
+                      '        weather = %s, skin = "%s", sky = %s,\n        planes = arrayOf(%s))\n' % (
                           fn, ",\n            ".join(layers), ",\n            ".join(props), weather, s.key, sky,
-                          " mirror = false," if s.key in NO_MIRROR else "",
                           ("\n            " + planes) if planes else "")))
     kt = ("package com.Atom2Universe.app.crypto.rpg.ui\n\n"
           "// Écrit par tools/pixel/convertir_gandalf_decors.py : ne pas retoucher à la main.\n\n"
@@ -1201,15 +1198,13 @@ def export():
         f.write(eng)
     # L'antre : le dragon endormi sur son or, la tête tournée vers le coffre (le jeu le pose sur sa couche fine).
     dragon = fig(CP2 + "Sleeping Dragon.png", 208, 128, 1, rows=4)
-    # Son décor (ses demandes du 23/11), du giga pack : un vitrail d'église (056) au mur, en grand, et un sac fermé
-    # (164) au sol ; plus de tas d'or. Le jeu les pose sur la couche fine, à leur taille.
+    # Son décor (ses demandes du 23/11), du giga pack : un vitrail d'église (056) au mur, en grand (le jeu le pose à la
+    # finesse de la scène), et un sac fermé (164) au sol (sur la couche fine) ; plus de tas d'or. Dessins intacts.
     extra = [(LAIR + "_window", "056 Cozy Medieval Church Interior/spr_church_window.png", False),
              (LAIR + "_sack", "164 Treasure & Storage Pack/spr_sack_closed.png", False)]
     props = []
     for name, rel, strip in extra:
         ims = DF.giga(rel, strip=strip)
-        if name.endswith("_window"):
-            ims = [im.resize((im.width * 2, im.height * 2), Image.NEAREST) for im in ims]
         props.append(pxpack.encode(name, ims, ims[0].width // 2, ims[0].height, limit=pxpack.MAX_COLORS))
     kb = pxpack.write("decors/skins/" + LAIR, ["Le dragon endormi de l'antre (pack GandalfHardcore, characters pack 2), son vitrail,",
                                               "son or et ses crânes (giga pack MutterPixel), écrit par tools/pixel/convertir_gandalf_decors.py."],

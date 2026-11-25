@@ -8,6 +8,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgState
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.crypto.rpg.ui.RpgArt
 import com.Atom2Universe.app.crypto.rpg.ui.RpgBackdrop
+import com.Atom2Universe.app.crypto.rpg.ui.RpgDeck
 import com.Atom2Universe.app.crypto.rpg.ui.RpgSeam
 import com.Atom2Universe.app.games.pixel.PxPack
 import com.Atom2Universe.app.games.pixel.PxScreen
@@ -105,25 +106,28 @@ class RpgSkinTest {
     }
 
     @Test
-    fun `un decor du pack se peint sur la couche fine sous la bande`() {
+    fun `un decor du pack se peint sur ses couches sous la bande`() {
         val art = art()
         val backdrop = RpgBackdrop(art)
         for (key in RpgSkins.KEYS) {
             val look = art.skinLook(RpgState().apply { skins += key; skinNow = key }, 0)!!
             val w = 438; val h = 76
-            val s = PxScreen(w, h); val back = PxScreen(w * 2, h * 2)
+            val s = PxScreen(w, h)
             for (scroll in floatArrayOf(0f, 777f)) {
-                backdrop.draw(s, 0, w, h, h - 12, scroll, 1.3f, 0L, look, back)
+                backdrop.draw(s, 0, w, h, h - 12, scroll, 1.3f, 0L, look)
+                val deck = backdrop.deck
                 // Un décor tout entier à la taille de la bande (le cabaret) se peint comme ceux de base : pas de trou.
-                if (!look.fine) { assertTrue("$key : bande pleine", (0 until w * h).all { s.buf[it] != 0 }); continue }
-                // La bande reste en partie transparente (on voit la couche fine dessous), le chemin la couvre en bas.
+                if (deck.count == 0) { assertTrue("$key : bande pleine", (0 until w * h).all { s.buf[it] != 0 }); continue }
+                // La bande reste en partie transparente (on voit les couches dessous), le chemin la couvre en bas.
                 assertTrue("$key : la bande laisse voir le lointain", (0 until w * (h - 20)).any { s.buf[it] == 0 })
                 assertTrue("$key : le chemin", (0 until w).all { s.buf[(h - 4) * w + it] != 0 })
-                // La couche fine est peinte partout (ciel compris), et pas d'une seule couleur (la forêt de brume, peinte
-                // en peu de tons, n'en montre que quelques-unes).
-                val px = back.buf.copyOf(back.w * back.h)
-                assertTrue("$key : couche fine pleine", px.all { it != 0 })
-                assertTrue("$key : couche fine dessinée", px.toSet().size > 3)
+                // Les couches et la bande, l'une sur l'autre, couvrent tout (ciel compris), et pas d'une seule couleur (la
+                // forêt de brume, peinte en peu de tons, n'en montre que quelques-unes).
+                val out = IntArray(w * h)
+                deck.paint(out, w, h, 1)
+                RpgDeck.lay(out, w, h, 1, s, 1)
+                assertTrue("$key : image pleine", out.all { it != 0 })
+                assertTrue("$key : image dessinée", out.toSet().size > 3)
             }
         }
     }
@@ -171,40 +175,31 @@ class RpgSkinTest {
         val backdrop = RpgBackdrop(art, Random(5))
         backdrop.advance(look, 0f, 430)
         val picks = (0 until 2000).map { backdrop.tileAt(look, 0, it) }
-        val sunny = picks.map { it.first >= back.rest }
+        val sunny = picks.map { it >= back.rest }
         // Jamais deux soleils sur quatre tuiles qui se suivent (la bande en montre un peu plus de trois).
         for (i in 0 until sunny.size - 3) assertTrue("tuile $i", (i..i + 3).count { sunny[it] } <= 1)
         assertTrue(sunny.any { it } && sunny.count { it } < 2000 / 4)
-        assertTrue((0 until back.rest).all { f -> picks.any { it.first == f } })
-        // Les arbres se retournent, pas toujours.
-        val mirrored = (0 until 2000).count { backdrop.tileAt(look, 1, it).second }
-        assertTrue(mirrored in 500..1300)
+        assertTrue((0 until back.rest).all { f -> picks.any { it == f } })
         // Une autre partie, un autre tirage.
         val other = RpgBackdrop(art, Random(6)).also { it.advance(look, 0f, 430) }
         assertTrue((0 until 200).any { other.tileAt(look, 0, it) != backdrop.tileAt(look, 0, it) })
     }
 
     @Test
-    fun `le nouveau decor arrive par la droite, sa couche fine sous lui`() {
+    fun `le nouveau decor arrive par la droite`() {
         val w = 40; val h = 8
         val s = PxScreen(w, h).apply { clear(1) }; val m = PxScreen(w, h).apply { clear(2) }
-        val back = PxScreen(w * 2, h * 2).apply { clear(3) }; val mb = PxScreen(w * 2, h * 2).apply { clear(4) }
-        RpgSeam.join(s, m, back, mb, 20, 4)
+        RpgSeam.join(s, m, 20, 4)
         for (y in 0 until h) {
             for (x in 0 until 16) assertEquals(1, s.buf[y * w + x])
             for (x in 24 until w) assertEquals(2, s.buf[y * w + x])
-            // La couche fine suit la bande pixel pour pixel : sous le nouveau, le lointain nouveau.
-            for (x in 0 until w) {
-                val now = if (s.buf[y * w + x] == 2) 4 else 3
-                for (dy in 0..1) for (dx in 0..1) assertEquals(now, back.buf[(y * 2 + dy) * w * 2 + x * 2 + dx])
-            }
         }
         // Dans la jonction, les deux se mêlent.
         val seam = (0 until h).flatMap { y -> (16 until 24).map { s.buf[y * w + it] } }
         assertTrue(1 in seam && 2 in seam)
         // Encore hors de l'écran à droite : rien ne change.
         val t = PxScreen(w, h).apply { clear(1) }
-        RpgSeam.join(t, m, null, null, w + 4, 4)
+        RpgSeam.join(t, m, w + 4, 4)
         assertTrue((0 until w * h).all { t.buf[it] == 1 })
     }
 }

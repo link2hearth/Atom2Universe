@@ -54,6 +54,13 @@ internal class RpgWorldView(context: Context, private val ui: RpgUi, private val
         val s = PxScreen(gw, HEIGHT, HEIGHT)
         val ground = HEIGHT - 10
         backdrop.draw(s, world, gw, HEIGHT, ground, world * 131f, 0f)
+        // Les couches du décor sous la bande, posées dessous avant les personnages.
+        if (backdrop.deck.count > 0) {
+            val out = IntArray(gw * HEIGHT)
+            backdrop.deck.paint(out, gw, HEIGHT, 1)
+            RpgDeck.lay(out, gw, HEIGHT, 1, s, 1)
+            System.arraycopy(out, 0, s.buf, 0, out.size)
+        }
         if (open) {
             // Le boss au fond à droite, ses monstres devant lui ; le héros leur fait face s'il est dans ce monde.
             val left = if (here) 50 else 4

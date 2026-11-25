@@ -267,10 +267,10 @@ def _layer_ranks(s):
 
 
 def _after_fine(s):
-    """Où poser un élément fin : après le dernier dessin fin (couche ou élément)."""
+    """Où poser un élément fin : après le dernier dessin plus fin que la bande (couche ou élément ; it[4] : sa finesse)."""
     last = -1
     for i, it in enumerate(s.items):
-        if it[4]:
+        if it[4] != 1:
             last = i
     return last + 1
 
@@ -279,7 +279,7 @@ def _before_path(s, D):
     """Où poser un élément du premier plan : juste avant le chemin (la dernière bande de la bande au pas des combattants)."""
     for i in range(len(s.items) - 1, -1, -1):
         it = s.items[i]
-        if it[0] == "layer" and not it[4] and it[5] >= 1 and it[3] >= D.FEET - 3:
+        if it[0] == "layer" and it[4] == 1 and it[5] >= 1 and it[3] >= D.FEET - 3:
             return i
     return len(s.items)
 
@@ -288,7 +288,7 @@ def _after_speed(s, speed):
     """Après la dernière bande fine plus lente que [speed] : un élément de ce plan passe devant elle, derrière les autres."""
     at = 0
     for i, it in enumerate(s.items):
-        if it[0] == "layer" and it[4] and it[5] < speed:
+        if it[0] == "layer" and it[4] != 1 and it[5] < speed:
             at = i + 1
     return at
 
@@ -345,7 +345,7 @@ def enrich(s, D):
     sky_at = None
     if plan.get("ciel"):
         tiles = clouds(plan["ciel"], zlib.crc32(s.key.encode()))
-        layer = ("layer", tiles[0], 2 * D.EXTRA, 0, True, .03, 1.2, {"variants": tiles, "rest": len(tiles), "flip": True})
+        layer = ("layer", tiles[0], 2 * D.EXTRA, 0, 2, .03, 1.2, {"variants": tiles, "rest": len(tiles)})
         sky_at = _layer_ranks(s)[0] + 1
         s.items.insert(sky_at, layer)
         used |= {"cp_cloud_%s" % plan["ciel"]}
@@ -353,7 +353,7 @@ def enrich(s, D):
     for k, n in enumerate(plan.get("eclairs", [])):
         frames = bolt(n, 3 + k * 9)
         at = (sky_at if sky_at is not None else _layer_ranks(s)[0]) + 1
-        s.items.insert(at, ("prop", frames, [180 + k * 470], 50, True, .03, 1100, 3.0, 0, 0, "free"))
+        s.items.insert(at, ("prop", frames, [180 + k * 470], 50, 2, .03, 1100, 3.0, 0, 0, "free"))
         used.add("cp_lightning_%d" % n)
 
     n = 0
@@ -380,7 +380,7 @@ def enrich(s, D):
                     if color:
                         GLOWS[id(frames[0])] = (frames[0].width // 2, frames[0].height // 2, 34 if fine else 30, color)
                 cx = x0 + left + w / 2
-                prop = ("prop", frames, [cx], feet, fine, speed, 2 * 438, 8.0, 0, 0,
+                prop = ("prop", frames, [cx], feet, 2 if fine else 1, speed, 2 * 438, 8.0, 0, 0,
                         {"loin": "deep", "lointain": "far", "proche": "near", "devant": "front"}[kind])
                 if kind == "loin":
                     s.items.insert(_after_speed(s, DEEP_SPEED), prop)
@@ -399,7 +399,7 @@ def vault(s, D, period):
     used = set()
     for name, x, fine in (("crystal_or_1", 330, True), ("crystal_or_2", 236, True), ("crystal_or_3", 182, True),
                           ("crystal_or_4", 78, False), ("crystal_or_5", 160, False)):
-        prop = ("prop", [item(name)], [x], D.FEET, fine, 1.0, period, 0.0, 0, 0, None)
+        prop = ("prop", [item(name)], [x], D.FEET, 2 if fine else 1, 1.0, period, 0.0, 0, 0, None)
         s.items.insert(_after_fine(s) if fine else _before_path(s, D), prop)
         used.add("cp_" + name)
     return used

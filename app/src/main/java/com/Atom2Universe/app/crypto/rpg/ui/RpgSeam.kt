@@ -19,27 +19,16 @@ internal object RpgSeam {
     }
 
     /**
-     * Pose le nouveau décor [m] sur la bande [s] là où il l'emporte. [mb] : sa couche fine (null s'il n'en a pas), posée
-     * sur [back] aux mêmes endroits, pixel de la bande pour pixel : un trou de la bande nouvelle laisse toujours voir le
-     * lointain nouveau, jamais l'ancien.
+     * Pose la bande du nouveau décor [m] sur la bande [s] là où elle l'emporte. Les couches de chacun sous la bande
+     * ([RpgDeck]) se partagent l'écran à la colonne [cut] (voir [RpgScene.deckCut]).
      */
-    fun join(s: PxScreen, m: PxScreen, back: PxScreen?, mb: PxScreen?, cut: Int, seam: Int) {
+    fun join(s: PxScreen, m: PxScreen, cut: Int, seam: Int) {
         val w = s.w; val h = s.h
         val x0 = (cut - seam).coerceAtLeast(0)
         if (x0 >= w) return
-        val fine = if (back != null && mb != null && back.w == mb.w) back else null
-        val bw = back?.w ?: 0
         for (y in 0 until h) {
             val row = y * w
-            for (x in x0 until w) {
-                if (!takesNew(x, y, cut, seam)) continue
-                s.buf[row + x] = m.buf[row + x]
-                if (fine != null) {
-                    val at = y * 2 * bw + x * 2
-                    fine.buf[at] = mb!!.buf[at]; fine.buf[at + 1] = mb.buf[at + 1]
-                    fine.buf[at + bw] = mb.buf[at + bw]; fine.buf[at + bw + 1] = mb.buf[at + bw + 1]
-                }
-            }
+            for (x in x0 until w) if (takesNew(x, y, cut, seam)) s.buf[row + x] = m.buf[row + x]
         }
     }
 }

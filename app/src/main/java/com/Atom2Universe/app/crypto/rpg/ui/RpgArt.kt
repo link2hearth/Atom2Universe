@@ -221,8 +221,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         val look = RpgSkinTables.look(key) ?: return null
         val fire = SKIN_FIRES[key] ?: return look
         val name = if (fire.isEmpty()) "camp_fire" else "camp_fire_$fire"
-        // Au même plan que les éléments du premier plan (pas sur la couche fine), devant les bandes, derrière le chemin.
-        val near = look.props.firstOrNull { !it.fine && it.speed >= 1f && it.fly == 0f }
+        // Au même plan que les éléments du premier plan à la finesse de la bande, devant les bandes, derrière le chemin.
+        val near = look.props.firstOrNull { it.grain == 1 && it.speed >= 1f && it.fly == 0f }
         val prop = Prop(arrayOf(name), 876, intArrayOf(), 1f, near?.before ?: (look.layers.size - 1), 24, fps = 10f,
             lift = near?.lift ?: 14, light = 40, lightColor = FIRE_LIGHTS[fire] ?: 0)
         val at = look.props.size
@@ -233,7 +233,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         if (first >= 0) planes[first] = Plane(planes[first].speed, planes[first].keep, planes[first].groups + group)
         else planes += Plane(1f, 1, arrayOf(group))
         return WorldLook(look.layers, look.props + prop, look.path, look.weather, look.cycle, look.skin, look.sky,
-            planes.toTypedArray(), look.dusk, look.mirror)
+            planes.toTypedArray(), look.dusk)
     }
 
     /** La boule à paysage (`objets/boules`), avec sa neige qui tombe : dessinée deux fois plus fin que la bande. */
@@ -1928,10 +1928,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
 
     /** Une bande de décor : elle se répète et défile à [speed] fois la vitesse du chemin, plus [drift] pixels par seconde. */
     class Layer(val name: String, val speed: Float, val drift: Float = 0f,
-                /** Dessinée sur la couche fine, sous les combattants : un pixel du dessin = un demi-pixel de la bande. */
-                val fine: Boolean = false,
-                /** Ses tuiles se retournent en miroir de temps en temps, au hasard (un plan d'arbres, de montagnes). */
-                val flip: Boolean = false,
+                /** Sa finesse, comme celle d'un élément ([Prop.grain]) : son dessin tel quel, [grain] pixels par pixel de la bande. */
+                val grain: Int = 1,
                 /**
                  * Son dessin a plusieurs variantes : les [rest] premières, courantes, au hasard sur chaque tuile ; les
                  * suivantes, rares (le soleil à travers les arbres), jamais plus d'une à l'écran. 0 : la première seule.
@@ -1952,18 +1950,18 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
     class Prop(val names: Array<String>, val period: Int, val at: IntArray, val speed: Float, val before: Int, val margin: Int,
                val fps: Float = 0f, val lift: Int = 0, val glow: Int = 0, val tint: ((Int) -> Int)? = null, val key: String = "",
                val tints: Array<((Int) -> Int)?> = emptyArray(), val light: Int = 0, val lightColor: Int = 0,
-               /** Sur la couche fine, sous les combattants (positions et hauteurs restent en pixels de la bande). */
-               val fine: Boolean = false,
                /**
                 * Une bête qui vole : elle traverse la bande à environ [fly] pixels par seconde (un papillon flâne, un
                 * oiseau file), en montant et descendant de [bob] pixels au plus. 0 : posée.
                 */
                val fly: Float = 0f, val bob: Float = 0f,
                /**
-                * Il peut se montrer en miroir (au hasard, à chaque passage : voir [RpgBackdrop]). Faux seulement pour ce
-                * qui ne se retourne pas : une barrière faite de pans mis bout à bout, un dessin qui porte du texte.
+                * Sa finesse : [grain] pixels de sa couche par pixel de la bande. Son dessin y est posé tel quel, jamais
+                * agrandi ni réduit : il paraît [grain] fois plus petit qu'à la finesse de la bande. Il garde sa place en
+                * profondeur parmi les autres éléments et les bandes ; ceux qui se suivent à la même finesse partagent une
+                * couche ([RpgDeck]). Ses positions, sa hauteur et sa marge restent en pixels de la bande.
                 */
-               val mirror: Boolean = true)
+               val grain: Int = 1)
 
     /**
      * Ce qui fait un monde à l'écran (ses monstres sont dans [GH_FOES]). [path] : la couleur du chemin, son ombre et
@@ -1978,15 +1976,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                     /** Les plans dont les groupes d'éléments passent tirés au sort ([RpgBackdrop]) ; leurs éléments n'ont pas de place à eux. */
                     val planes: Array<Plane> = emptyArray(),
                     /** Sa pénombre, de 0 (plein jour) à 1 (nuit noire) : voir [RpgArt.dusk] ; celle d'un décor à débloquer est dans [SKIN_DUSK]. */
-                    val dusk: Float = 0f,
-                    /**
-                     * Ses éléments se montrent en miroir, au hasard (chacun selon son [Prop.mirror]) ; faux pour un décor
-                     * dont les éléments portent du texte (la voiture de police de la ville moderne).
-                     */
-                    val mirror: Boolean = true) {
-        /** Il a des couches ou des éléments sur la couche fine : la bande a besoin d'une couche dessous. */
-        val fine: Boolean = layers.any { it.fine } || props.any { it.fine }
-    }
+                    val dusk: Float = 0f)
 
     /**
      * Un plan du décor : ses [groups] passent l'un après l'autre à [speed] fois la vitesse du chemin, tirés au sort au fil
@@ -2374,7 +2364,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             arrayOf(GhCast("damnee"), GhCast("imp", lift = 10), GhCast("burning"), GhCast("demoneye", lift = 10),
                 GhCast("demon", fps = 8f, fine = 2), GhCast("dragon", fps = 8f, fine = 2, big = 3), GhCast("twisted"),
                 GhCast("succubus", alts = arrayOf(GhCast("succubus_fly")))))
-        val PACKS = listOf("personnages/aventure_heros_et_monstres", "decors/aventure_mondes", "objets/equipement", "personnages/academie", "personnages/aventure_chevalier_zones", "personnages/heroine", "personnages/heroine_zones", "decors/village", "effets/auras", "personnages/mimic", "objets/runes", "objets/boules", "objets/feux", "objets/elements", "objets/interface_bande",
+        val PACKS = listOf("personnages/aventure_heros_et_monstres", "decors/aventure_mondes", "objets/equipement", "personnages/academie", "personnages/aventure_chevalier_zones", "personnages/heroine", "personnages/heroine_zones", "decors/village", "decors/prairie_giga", "effets/auras", "personnages/mimic", "objets/runes", "objets/boules", "objets/feux", "objets/elements", "objets/interface_bande",
             "personnages/chevalier", "personnages/chevalier_zones", "personnages/guerriere", "personnages/guerriere_zones")
 
         /** Les habits d'avant des héros ([RpgState.heroSkin]) : le dessin du pack Legacy (chevalier à cape, bretteuse), puis pour lui celui du pack FreeKnight. */
@@ -2617,9 +2607,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         private const val BUSH = -8
 
         /** Un élément du tout premier plan, au bas de l'image : il défile avec le chemin, devant lui. */
-        private fun front(names: Array<String>, period: Int, at: IntArray, lift: Int, layer: Int, tint: ((Int) -> Int)? = null, key: String = "",
-                          mirror: Boolean = true) =
-            Prop(names, period, at, 1f, layer, 40, lift = lift, tint = tint, key = key, mirror = mirror)
+        private fun front(names: Array<String>, period: Int, at: IntArray, lift: Int, layer: Int, tint: ((Int) -> Int)? = null, key: String = "") =
+            Prop(names, period, at, 1f, layer, 40, lift = lift, tint = tint, key = key)
 
         /** Des barrières de plusieurs longueurs : pour chaque paire (abscisse, nombre de pans), les pans mis bout à bout. */
         private fun fences(vararg runs: Int): IntArray = ArrayList<Int>().also {
@@ -2630,14 +2619,20 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         /** Les mondes, dans l'ordre de RpgWorld : Prairie, Forêt, Grotte, Désert, Glace, Volcan. */
         val WORLDS = arrayOf(
             WorldLook(
-                arrayOf(Layer("w0_back", .04f, flip = true), Layer("w0_forest", .18f, flip = true), Layer("w0_grass", 1f, flip = true)),
-                // Du plus loin au plus près : un village à la place de la forêt du fond, de loin en loin (il défile avec elle) ; un hameau (chaumière,
-                // maison à étage, cabane : `tools/rpg/dessiner_village.py`) et son feu de camp, plus loin que les arbres ;
-                // puis les arbres et les pins ; enfin des buissons et des barrières devant l'herbe.
+                arrayOf(Layer("w0_back", .04f), Layer("w0_forest", .18f), Layer("w0_grass", 1f)),
+                // Du plus loin au plus près : une tour en ruine et un village à la place de la forêt du fond, de loin en loin
+                // (ils défilent avec elle) ; des montgolfières qui se soulèvent à peine, plus loin que les arbres ; puis les
+                // arbres, les pins et le feu de camp ; enfin des buissons et des barrières devant l'herbe.
                 arrayOf(
                     // Un seul à la fois : l'écart entre deux villages dépasse la plus large des bandes (environ dix étages de marche).
-                    Prop(arrayOf("w0_village"), 2000, intArrayOf(170), .18f, 2, 150, lift = 21),
-                    Prop(arrayOf("house_cottage", "house_manor", "house_cabin"), 1500, intArrayOf(400, 1000, 1400), .35f, 2, 150, lift = 20),
+                    Prop(arrayOf("w0_village"), 2000, intArrayOf(170), .18f, 2, 150, lift = 21, grain = 2),
+                    // L'une ou l'autre des deux tours (`tools/rpg/convertir_prairie_giga.py`), à mi-chemin entre deux villages :
+                    // leur dessin intact, sur une couche quatre fois plus fine que la bande.
+                    Prop(arrayOf("w0_ruin_a", "w0_ruin_b"), 4000, intArrayOf(1100, 3100), .18f, 2, 150, lift = 21, grain = 4),
+                    // Les sept montgolfières, une par une, chacune à son rythme (25/11/2026, à la place des maisons), sur une
+                    // couche deux fois plus fine.
+                    Prop(Array(7) { "w0_balloon_${it + 1}" }, 3500, intArrayOf(400, 900, 1400, 1900, 2400, 2900, 3400), .35f, 2, 150,
+                        fps = 7f, lift = 20, grain = 2),
                     Prop(arrayOf("w0_tree"), 740, intArrayOf(250, 580), .6f, 2, 150),
                     Prop(arrayOf("prop_pine"), 1480, intArrayOf(1160, 400), .6f, 2, 150, lift = 8),
                     // Les gros buissons ne sont plus sur le chemin : ils reculent dans le décor, au pied des arbres.
@@ -2650,20 +2645,20 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                     // Tout devant, au bas de l'image (plus rien n'est posé sur le chemin) : des touffes, des bouts de
                     // barrière d'un, trois ou cinq pans, un buisson de loin en loin.
                     front(arrayOf("prop_tuft"), 1310, intArrayOf(40, 300, 372, 720, 1010, 1180), TUFT, 3),
-                    front(arrayOf("prop_fence"), 1900, fences(500, 3, 1150, 5, 1700, 1), FENCE, 3, mirror = false),
+                    front(arrayOf("prop_fence"), 1900, fences(500, 3, 1150, 5, 1700, 1), FENCE, 3),
                     front(arrayOf("prop_bushflower", "prop_bush"), 2300, intArrayOf(860, 2000), BUSH, 3)),
                 cycle = true),
             WorldLook(
-                arrayOf(Layer("w1_back", .12f, flip = true), Layer("w1_middle", .35f, flip = true), Layer("w1_front", 1f, flip = true)),
+                arrayOf(Layer("w1_back", .12f), Layer("w1_middle", .35f), Layer("w1_front", 1f)),
                 // Le sous-bois, tout devant : fougères sombres, buissons, une vieille barrière.
                 arrayOf(front(arrayOf("prop_tuft"), 1100, intArrayOf(60, 410, 470, 800), TUFT, 3, shift(.08f, .8f, .55f), "f"),
                     front(arrayOf("prop_bush", "prop_bushflower"), 1700, intArrayOf(250, 1200), BUSH, 3, shift(.08f, .8f, .5f), "f"),
-                    front(arrayOf("prop_fence"), 2100, fences(900, 4, 1800, 2), FENCE, 3, shift(0f, .7f, .5f), "f", mirror = false),
+                    front(arrayOf("prop_fence"), 2100, fences(900, 4, 1800, 2), FENCE, 3, shift(0f, .7f, .5f), "f"),
                     // Un feu de camp aux flammes vertes, de loin en loin (`objets/feux`).
                     Prop(arrayOf("camp_fire_green"), 1900, intArrayOf(650), 1f, 4, 40, fps = 10f, lift = -9, light = 40, lightColor = rgb(120, 255, 150))),
                 dusk = .3f),
             WorldLook(
-                arrayOf(Layer("w2_back", .1f, flip = true), Layer("w2_arch", .22f, flip = true), Layer("w2_walls", .4f, flip = true), Layer("w2_floor", 1f, flip = true)),
+                arrayOf(Layer("w2_back", .1f), Layer("w2_arch", .22f), Layer("w2_walls", .4f), Layer("w2_floor", 1f)),
                 // Les cristaux luisent de leur couleur quand la grotte s'assombrit.
                 arrayOf(Prop(arrayOf("w2_crystal1", "w2_crystal2"), 1140, intArrayOf(60, 440, 820), 1f, 4, 40, light = 22, lightColor = rgb(255, 110, 120)),
                     // Les mêmes cristaux en bleu et en vert, entre les rouges.
@@ -2678,23 +2673,23 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                     Prop(arrayOf("camp_fire_blue"), 2280, intArrayOf(1100), 1f, 4, 40, fps = 10f, lift = 8, light = 40, lightColor = rgb(110, 170, 255))),
                 dusk = .6f),
             WorldLook(
-                arrayOf(Layer("w3_back", 0f, flip = true), Layer("w3_clouds", .03f, 2f, flip = true), Layer("w3_far", .08f, flip = true), Layer("w3_canyon", .2f, flip = true), Layer("w3_front", .6f, flip = true)),
+                arrayOf(Layer("w3_back", 0f), Layer("w3_clouds", .03f, 2f), Layer("w3_far", .08f), Layer("w3_canyon", .2f), Layer("w3_front", .6f)),
                 // Devant le chemin : des herbes sèches, une barrière blanchie par le soleil.
                 arrayOf(front(arrayOf("prop_tuft"), 1250, intArrayOf(90, 330, 760, 820, 1100), TUFT, 6, paint(.1f, .9f, 1.1f), "d"),
-                    front(arrayOf("prop_fence"), 2000, fences(450, 2, 1300, 4), FENCE, 6, shift(0f, .5f, 1.15f), "d", mirror = false)),
+                    front(arrayOf("prop_fence"), 2000, fences(450, 2, 1300, 4), FENCE, 6, shift(0f, .5f, 1.15f), "d")),
                 path = intArrayOf(rgb(214, 150, 96), rgb(150, 86, 70), rgb(244, 196, 130))),
             WorldLook(
-                arrayOf(Layer("w4_back", 0f, flip = true), Layer("w4_far", .05f, flip = true), Layer("w4_mid", .1f, flip = true), Layer("w4_firs", .3f, flip = true), Layer("w4_near", .6f, flip = true)),
+                arrayOf(Layer("w4_back", 0f), Layer("w4_far", .05f), Layer("w4_mid", .1f), Layer("w4_firs", .3f), Layer("w4_near", .6f)),
                 // Devant le chemin : des herbes givrées, une barrière grise de froid, un buisson sous la neige.
                 arrayOf(front(arrayOf("prop_tuft"), 1200, intArrayOf(70, 380, 440, 900), TUFT, 6, paint(.58f, .35f, 1.5f), "i"),
-                    front(arrayOf("prop_fence"), 2200, fences(600, 5, 1500, 1, 1900, 3), FENCE, 6, paint(.6f, .35f, .8f), "i", mirror = false),
+                    front(arrayOf("prop_fence"), 2200, fences(600, 5, 1500, 1, 1900, 3), FENCE, 6, paint(.6f, .35f, .8f), "i"),
                     front(arrayOf("prop_bush"), 1900, intArrayOf(1050), BUSH, 6, paint(.58f, .25f, 1.6f, .1f), "i")),
                 path = intArrayOf(rgb(214, 228, 244), rgb(150, 176, 214), rgb(244, 248, 255)), weather = SNOW),
             WorldLook(
-                arrayOf(Layer("w5_back", .15f, flip = true), Layer("w5_rocks", .45f, flip = true), Layer("w5_lava", .8f, 6f, flip = true)),
+                arrayOf(Layer("w5_back", .15f), Layer("w5_rocks", .45f), Layer("w5_lava", .8f, 6f)),
                 // Devant le chemin : des herbes calcinées, une barrière brûlée, de petits feux.
                 arrayOf(front(arrayOf("prop_tuft"), 1150, intArrayOf(50, 300, 700, 760), TUFT, 4, paint(.02f, .8f, .5f), "v"),
-                    front(arrayOf("prop_fence"), 2100, fences(520, 3, 1600, 2), FENCE, 4, paint(.03f, .5f, .35f), "v", mirror = false),
+                    front(arrayOf("prop_fence"), 2100, fences(520, 3, 1600, 2), FENCE, 4, paint(.03f, .5f, .35f), "v"),
                     Prop(arrayOf("camp_fire"), 1700, intArrayOf(980, 1420), 1f, 4, 40, fps = 10f, lift = -9, light = 40)),
                 path = intArrayOf(rgb(58, 34, 48), rgb(30, 18, 30), rgb(120, 60, 50)), weather = EMBERS, dusk = .3f),
         )
@@ -2782,7 +2777,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
          * crypte, deux arbres morts ; enfin, au bord du chemin, les tombes, des têtes de pierre et des bougies.
          */
         val GRAVEYARD = WorldLook(
-            arrayOf(Layer("g_sky", 0f, flip = true), Layer("g_clouds", .02f, 1.5f, flip = true), Layer("g_mountains", .05f, flip = true), Layer("g_forest", .12f, flip = true)),
+            arrayOf(Layer("g_sky", 0f), Layer("g_clouds", .02f, 1.5f), Layer("g_mountains", .05f), Layer("g_forest", .12f)),
             arrayOf(Prop(arrayOf("g_moon"), 4000, intArrayOf(150), 0f, 1, 0, lift = 52),
                 Prop(arrayOf("g_poles"), 1300, intArrayOf(200), .2f, 4, 300, lift = 14),
                 Prop(arrayOf("g_town"), 1300, intArrayOf(760), .2f, 4, 450, lift = 10),

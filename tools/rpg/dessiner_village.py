@@ -273,7 +273,7 @@ def cabin():
 
 
 def far_village():
-    """Le village du décor gothique, réduit de moitié et repeint dans les bleus de la forêt du fond (un peu plus sombres, pour s'en détacher) : toits, clocher, quelques fenêtres claires."""
+    """Le village du décor gothique, tel quel (le jeu le pose deux fois plus fin que la bande), repeint dans les bleus de la forêt du fond (un peu plus sombres, pour s'en détacher) : toits, clocher, quelques fenêtres claires."""
     src = Image.open(os.path.join(LEGACY, "Gothicvania", "Environments", "Gothic-Horror-Files", "PNG", "layers", "town.png")).convert("RGBA")
     src = src.crop((0, 17, 256, 132))
     tones = {(21, 54, 53): (62, 106, 164), (78, 84, 64): (80, 133, 192), (95, 105, 70): (116, 161, 198), (135, 139, 88): (150, 188, 220),
@@ -285,21 +285,12 @@ def far_village():
             r, g, b, al = a[y, x]
             if al:
                 out[y, x] = tones.get((r, g, b), (62, 106, 164)) + (255,)
-    # Réduit de moitié sans flou : un pixel par carré de deux, en gardant une fenêtre claire quand il y en a une dedans.
-    hh, ww = out.shape[0] // 2, out.shape[1] // 2
-    small = np.zeros((hh, ww, 4), np.uint8)
-    for y in range(hh):
-        for x in range(ww):
-            block = out[y * 2:y * 2 + 2, x * 2:x * 2 + 2].reshape(-1, 4)
-            solid = block[block[:, 3] > 0]
-            if len(solid) >= 2:
-                small[y, x] = solid[np.argmax(solid[:, :3].sum(axis=1) > 600)] if (solid[:, :3].sum(axis=1) > 600).any() else solid[0]
     # Une lueur plus claire sur le bord gauche des toits : la lumière vient de là.
-    al = small[:, :, 3] > 0
+    al = out[:, :, 3] > 0
     p = np.pad(al, 1)
-    lit = al & ~p[1:-1, :-2] & (small[:, :, 0] < 100)
-    small[lit] = (96, 146, 200, 255)
-    im = Image.fromarray(small, "RGBA")
+    lit = al & ~p[1:-1, :-2] & (out[:, :, 0] < 100)
+    out[lit] = (96, 146, 200, 255)
+    im = Image.fromarray(out, "RGBA")
     return im.crop(im.getbbox())
 
 

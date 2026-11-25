@@ -135,8 +135,8 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private val topPresenter = PxPresenter()
     /** Le médaillon d'une belle pièce présentée, devant tout le combat ([RpgScene.over]). */
     private val overPresenter = PxPresenter()
-    /** Le lointain d'un décor à débloquer, deux fois plus fin, sous la bande ([RpgScene.back]). */
-    private val backPresenter = PxPresenter()
+    /** Les couches du décor sous la bande, chacune à sa finesse ([RpgScene.deckShown]). */
+    private val deckPresenters = ArrayList<PxPresenter>()
     /** La partie montrée : celle de [RpgGame], reprise à chaque départ si elle a été remise à zéro entre-temps. */
     var engine: RpgEngine = RpgGame.engine(context)
         private set
@@ -247,7 +247,10 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (scene.backed) scene.back?.let { backPresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
+        val coming = scene.deckComing
+        var n = 0
+        scene.deckShown?.let { n = drawDeck(canvas, it, 0, if (coming != null) scene.deckCut else Int.MAX_VALUE, n) }
+        if (coming != null) drawDeck(canvas, coming, scene.deckCut, Int.MAX_VALUE, n)
         presenter.draw(canvas, scene.screen, 0, 0, scale.toFloat())
         if (scene.layered) {
             if (scene.crewed) scene.crew?.let { crewPresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
@@ -256,6 +259,26 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         }
         if (scene.overed) scene.over?.let { overPresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
         drawHud(canvas)
+    }
+
+    /**
+     * Pose les couches de [deck] qui ont reçu quelque chose, du fond vers le devant, entre les colonnes [from] et [to]
+     * de la bande (un décor qui arrive), chacune seulement sur ses lignes reçues ; [n] : le premier présentateur libre.
+     * Rend le suivant.
+     */
+    private fun drawDeck(canvas: Canvas, deck: RpgDeck, from: Int, to: Int, n: Int): Int {
+        var next = n
+        for (i in 0 until deck.count) {
+            if (!deck.used(i)) continue
+            val s = deck.screen(i); val k = deck.k(i)
+            val x0 = (from.coerceAtLeast(0).toLong() * k).coerceAtMost(s.w.toLong()).toInt()
+            val x1 = (to.toLong() * k).coerceIn(0L, s.w.toLong()).toInt()
+            if (x1 <= x0) continue
+            val p = deckPresenters.getOrNull(next) ?: PxPresenter().also { deckPresenters += it }
+            p.drawPart(canvas, s, x0, deck.top[i], x1, deck.bottom[i], 0, 0, scale.toFloat() / k)
+            next++
+        }
+        return next
     }
 
     /** La couche de l'interface, par-dessus tout, à la finesse de l'écran : chaque dessin agrandi d'un facteur entier. */
@@ -312,7 +335,8 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     override fun onDetachedFromWindow() {
         stop()
-        presenter.release(); finePresenter.release(); crewPresenter.release(); topPresenter.release(); backPresenter.release(); overPresenter.release()
+        presenter.release(); finePresenter.release(); crewPresenter.release(); topPresenter.release(); overPresenter.release()
+        for (p in deckPresenters) p.release()
         super.onDetachedFromWindow()
     }
 

@@ -61,11 +61,12 @@ def back(key, idx):
 
 
 def wall(pack, name, rows=F.FOND_H, tint=None, width=512):
-    """Le mur d'un intérieur : la tuile [name] répétée sur toute la couche (le ciel de la bande prend sa couleur)."""
+    """Le mur d'un intérieur : la tuile [name] répétée sur toute la couche (le ciel de la bande prend sa couleur), telle
+    quelle, à la finesse de l'ancienne couche fine (2) ; ses fenêtres et bannières (même finesse) y sont incrustées."""
     t = g(pack, name)
     if tint:
         t = F.mix(t, tint[0], tint[1])
-    im = Image.new("RGBA", (width, rows))
+    im = F.graded(Image.new("RGBA", (width, rows)), t.info["grain"])
     for y in range(rows - t.height, -t.height, -t.height):
         for x in range(0, width, t.width):
             im.paste(t, (x, y))
@@ -201,15 +202,16 @@ def interieur(D, key, home, wall_im, murals, mural_y, props, ground, sky_dark=.5
     w = wall_im.copy()
     x = 80
     for m in murals:
+        # Une incrustation n'est permise qu'à la même finesse : les pixels de chacun restent tels quels.
+        assert m.info["grain"] == w.info["grain"], key
         w.alpha_composite(m, (x - m.width // 2, mural_y - m.height))
         x += 512 // max(1, len(murals))
     s.sky = w.getpixel((0, 0))[:3]
-    s.bg(w, F.FOND_H, 76, fine=True, speed=.6)
+    s.bg(w, w.height, 76, fine=True, speed=.6)
     for frames, x, light in props:
         F.near(s, frames, [x], 1400)
         if light:
-            gx, gy, rad, col = light
-            s.glows[id(frames[0])] = (frames[0].width // 2 if gx is None else gx, gy, rad, col)
+            F.glow(s, frames, light)
     s.ground(ground)
     return s
 
@@ -253,7 +255,7 @@ def egouts(D):
     wl = wall("020", "dungeon_wall_1", tint=((30, 60, 40), .45))
     s = D.Skin("egouts", 2)
     s.sky = wl.getpixel((0, 0))[:3]
-    s.bg(wl, F.FOND_H, 76, fine=True, speed=1.0)
+    s.bg(wl, wl.height, 76, fine=True, speed=1.0)
     P = 1400
     # Sur le mur, à son pas : les bouches, grilles et ventilateurs (animés), accrochés à mi-hauteur.
     for name, x in (("spr_vent_strip13", 120), ("spr_vent_strip13", 820)):
@@ -288,18 +290,19 @@ def plage(D):
             run = 0
     seg = sea.crop((best[0], 0, best[1], sea.height))
     sea = F.wide(seg, max(2, 2 * (900 // seg.width + 1)))
-    ships = [g("119", n, .3) for n in ("Medieval_Merchant_Ship", "Double_Masted_Merchant_Ship", "Medieval_Patrol_Ship")]
-    xs = [sea.width // 6, sea.width // 2, 5 * sea.width // 6]
-    F.bake(sea, [(F.mix(sh, (160, 190, 210), .35), x, top + 10) for sh, x in zip(ships, xs)])
     s = D.Skin("bord_de_mer", 3)
     s.sky = ims[0].getpixel((0, 0))[:3]
-    s.bg(ims[0], F.FOND_H, 76, fine=True, speed=0.0)
-    s.bg(ims[1], F.FOND_H, 76, fine=True, speed=.01, flip=True)
-    s.bg(sea, F.FOND_H, 76, fine=True, speed=.04)
+    s.bg(ims[0], ims[0].height, 76, fine=True, speed=0.0)
+    s.bg(ims[1], ims[1].height, 76, fine=True, speed=.01)
+    s.bg(sea, sea.height, 76, fine=True, speed=.04)
+    # Les navires sur l'eau, au pas de la mer, chacun tel quel à sa finesse (la mer a la sienne).
+    k = sea.info["grain"]
+    span = sea.width / k
+    ships = [g("119", n, .3) for n in ("Medieval_Merchant_Ship", "Double_Masted_Merchant_Ship", "Medieval_Patrol_Ship")]
+    F.put_free(s, [([sh], span * f) for sh, f in zip(ships, (1 / 6, 1 / 2, 5 / 6))], int(span), .04, (160, 190, 210), .35,
+               feet=76 - (sea.height - top - 10) / k)
     palms = [g("130", "spr_PalmTree_%d" % k, 1.4) for k in range(1, 9)]
-    far = palms[:7] + palms[:5]
-    r, w = F.row(far, 40)
-    s.bg(F.strip_layer(w, r), F.FOND_H, 76, fine=True, speed=.18)
+    F.row_props(s, palms[:7] + palms[:5], .18, gap=40)
     castles = sheet("028", "sand_castle_sheet", .5)
     rocks = sheet("028", "Beach_Rocks_Sheet", .45)
     objs = [g("130", "spr_PalmTree_9", 1.2), castles[0], rocks[1], castles[5], g("130", "spr_PalmTree_12", 1.2), rocks[2], castles[10], rocks[4]]
@@ -337,11 +340,9 @@ def japon(D):
 
 def bourg(D, key, home, sheet_name, sky, idx, air, ground, lamp_k):
     """Le bourg médiéval (121, une saison) au loin, les maisons du 122 devant, lampadaires (123) au bord du chemin."""
-    city = sheet("121", sheet_name, .42)
-    far = city[::2]
-    mid = [m.resize((round(m.width * 1.5), round(m.height * 1.5)), Image.LANCZOS) for m in city[1::2]]
-    for m in mid:
-        m.putalpha(m.getchannel("A").point(lambda v: 255 if v >= 110 else 0))
+    # Au loin à 0,42 de leur taille (plus fins que l'écran : ramenés), devant une fois et demie plus grands.
+    far = sheet("121", sheet_name, .42)[::2]
+    mid = sheet("121", sheet_name, .63)[1::2]
     props = edge([g("123", "spr_lamp_post", .8), g("123", "spr_barrels", .7), g("123", "spr_sacks", .7), g("123", "spr_lamp_post", .8),
                   g("123", "spr_boxes", .7), g("120", "spr_hay"), g("123", "spr_lamp_post", .8), g("123", "spr_banner", .8)],
                  lights={0: (None, 8, lamp_k, LANTERN), 3: (None, 8, lamp_k, LANTERN), 6: (None, 8, lamp_k, LANTERN)})
@@ -352,18 +353,10 @@ def ville_cosy(D):
     """La rue de la ville (058, sa parallaxe complète) : immeubles de face et petits arbres ; mobilier de rue (183)."""
     rel = lambda n: path("058", n)
     ims = []
+    # Le ciel, tel quel ; les silhouettes de la ville (422 lignes utiles, plus fines que l'écran : ramenées).
     for n in ("spr_sky_day", "spr_skyline_3", "spr_skyline_1", "spr_skyline_2"):
         im = Image.open(os.path.join(F.GIGA, rel(n))).convert("RGBA")
-        f = F.FOND_H / im.height if n == "spr_sky_day" else F.FOND_H / 422
-        im = im.resize((max(1, round(im.width * f)), round(im.height * f)), Image.LANCZOS)
-        im.putalpha(im.getchannel("A").point(lambda v: 255 if v >= 110 else 0))
-        if im.height < F.FOND_H:
-            c = Image.new("RGBA", (im.width, F.FOND_H))
-            c.paste(im, (0, F.FOND_H - im.height))
-            im = c
-        else:
-            im = im.crop((0, im.height - F.FOND_H, im.width, im.height))
-        ims.append(im)
+        ims.append(F.background(im) if n == "spr_sky_day" else F.background(im, tall=422))
     bk = [(ims[0], 0.0), (ims[1], .02), (ims[2], .05), (ims[3], .09)]
     bld = [g("058", n) for n in ["spr_building_%d" % k for k in range(1, 10)] + ["spr_buiiding_10"] + ["spr_building_%d" % k for k in range(11, 15)]]
     mid = []

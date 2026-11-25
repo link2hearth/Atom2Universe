@@ -522,6 +522,8 @@ internal class RpgChestScene(private val art: RpgArt) {
         val b = back?.takeIf { it.w == w * 2 && it.maxH >= h * 2 } ?: PxScreen(w * 2, h * 2, h * 2).also { back = it }
         b.resize(h * 2)
         val bw = w * 2
+        // Le vitrail à droite (sans sortir par le haut), à la finesse de la scène : son dessin tel quel.
+        window?.let { s.blit(it, (w * WINDOW_X).toInt() - it.w / 2, maxOf(it.h + 1, ground - 18) - it.h) }
         for (y in 0 until h) {
             val row = y * w; val up = y * 2 * bw
             for (x in 0 until w) {
@@ -529,9 +531,8 @@ internal class RpgChestScene(private val art: RpgArt) {
                 b.buf[at] = c; b.buf[at + 1] = c; b.buf[at + bw] = c; b.buf[at + bw + 1] = c
             }
         }
-        // Le vitrail à droite (sans sortir par le haut) et le sac au pied du mur, à leur taille.
+        // Le sac au pied du mur, deux fois plus fin.
         val floor = (ground + 1) * 2
-        window?.let { b.blit(it, (w * WINDOW_X).toInt() * 2 - it.w / 2, maxOf(it.h + 2, (ground - 18) * 2) - it.h) }
         sack?.let { b.blit(it, (w * SACK_X).toInt() * 2 - it.w / 2, floor + 1 - it.h) }
         val sp = d.at(clock, DRAGON_FPS)
         b.blit(sp, (cx - DRAGON_GAP) * 2 - sp.w, (ground + 2) * 2 - sp.h)

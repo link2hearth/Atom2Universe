@@ -113,6 +113,22 @@ class PxPresenter {
         canvas.drawBitmap(bmp, src, dst, paint)
     }
 
+    /**
+     * Comme [draw], mais seulement le rectangle de [s] de ([x0], [y0]) à ([x1], [y1]) (exclus) : le reste n'est ni
+     * envoyé ni posé (une couche qui n'a reçu que quelques lignes).
+     */
+    fun drawPart(canvas: Canvas, s: PxScreen, x0: Int, y0: Int, x1: Int, y1: Int, left: Int, top: Int, scale: Float) {
+        if (x1 <= x0 || y1 <= y0) return
+        var bmp = bitmap
+        if (bmp == null || bmp.width != s.w || bmp.height != s.h) {
+            bmp?.recycle(); bmp = Bitmap.createBitmap(s.w, s.h, Bitmap.Config.ARGB_8888); bitmap = bmp
+        }
+        bmp!!.setPixels(s.buf, y0 * s.w + x0, s.w, x0, y0, x1 - x0, y1 - y0)
+        src.set(x0, y0, x1, y1)
+        dst.set(left + (x0 * scale).roundToInt(), top + (y0 * scale).roundToInt(), left + (x1 * scale).roundToInt(), top + (y1 * scale).roundToInt())
+        canvas.drawBitmap(bmp, src, dst, paint)
+    }
+
     fun release() { bitmap?.recycle(); bitmap = null }
 }
 
