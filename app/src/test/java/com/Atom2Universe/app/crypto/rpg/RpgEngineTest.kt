@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.crypto.rpg
 
+import com.Atom2Universe.app.crypto.rpg.engine.RpgAffix
 import com.Atom2Universe.app.crypto.rpg.engine.RpgAlly
 import com.Atom2Universe.app.crypto.rpg.engine.RpgCatalog
 import com.Atom2Universe.app.crypto.rpg.engine.RpgChest
@@ -14,6 +15,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgRarity
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
 import com.Atom2Universe.app.crypto.rpg.engine.RpgStat
+import com.Atom2Universe.app.crypto.rpg.engine.RpgStats
 import com.Atom2Universe.app.crypto.rpg.engine.RpgState
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import org.junit.Assert.assertEquals
@@ -22,6 +24,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.pow
 
 /** Garde-fous de l'idle RPG : la forge ne casse rien, le butin suit ses règles, le hors ligne reste en dessous du direct. */
 class RpgEngineTest {
@@ -213,17 +216,28 @@ class RpgEngineTest {
     }
 
     @Test
-    fun `les raretes tombent dans l'ordre et les plus belles attendent les etages`() {
+    fun `la fenetre de rarete glisse avec l'etage le plus profond atteint`() {
         val state = RpgState()
-        val counts = IntArray(RpgRarity.ALL.size)
-        repeat(40_000) { counts[RpgRules.rollRarity(state, 150, false, 0.0).ordinal]++ }
-        for (i in 0 until 4) assertTrue("rareté $i moins fréquente que ${i + 1}", counts[i] > counts[i + 1])
-        assertEquals("pas de Mythique hors boss", 0, counts[RpgRarity.MYTHIC.ordinal])
-        repeat(5_000) { assertTrue(RpgRules.rollRarity(state, 1, true, 1.0).ordinal <= 1) }
-        var mythic = 0
-        repeat(5_000) { assertTrue("pas de Mythique dans le premier monde", RpgRules.rollRarity(state, RpgWorld.GATE, true, 1.0) != RpgRarity.MYTHIC) }
-        repeat(40_000) { if (RpgRules.rollRarity(state, 150, true, 0.0) == RpgRarity.MYTHIC) mythic++ }
-        assertTrue("les boss du deuxième monde lâchent parfois du Mythique", mythic > 0)
+        fun counts(depth: Int): IntArray {
+            val c = IntArray(RpgRarity.ALL.size)
+            repeat(100_000) { c[RpgRules.rollRarity(state, depth, false, 0.0).ordinal]++ }
+            return c
+        }
+        val early = counts(1); val late = counts(550)
+        for (i in 0 until 4) assertTrue("rareté $i moins fréquente que ${i + 1} au début", early[i] > early[i + 1])
+        assertTrue("surtout des Communes au début", early[RpgRarity.COMMON.ordinal] > 60_000)
+        assertTrue("peu de Communes à la fin", late[RpgRarity.COMMON.ordinal] < 10_000)
+        assertTrue("bien plus d'Épiques à la fin", late[RpgRarity.EPIC.ordinal] > 10 * early[RpgRarity.EPIC.ordinal])
+        // Une Légendaire reste possible dès l'étage 1, et elle ne tombe pas en abondance à la fin.
+        assertTrue(early[RpgRarity.LEGENDARY.ordinal] > 0)
+        assertTrue(late[RpgRarity.LEGENDARY.ordinal] < 3_000)
+        assertTrue("la Mythique est possible chez les boss du début", RpgRules.lootShare(1, true, RpgRarity.MYTHIC.ordinal) > 0.0)
+        assertTrue(RpgRules.lootShare(100, true, RpgRarity.EPIC.ordinal) > RpgRules.lootShare(100, false, RpgRarity.EPIC.ordinal))
+        // La profondeur qui compte est la plus profonde jamais atteinte, et la trouvaille aide au plus deux fois.
+        state.maxFloors[0] = 120
+        assertEquals(120, RpgRules.luck(state))
+        assertTrue(RpgRules.dropChance(50.0) <= RpgRules.DROP_CHANCE * 2.0)
+        assertTrue(RpgRules.dropChance(0.5) > RpgRules.DROP_CHANCE)
     }
 
     @Test
@@ -238,7 +252,7 @@ class RpgEngineTest {
         // Sans démontage automatique, tout est gardé jusqu'à ce que le sac soit plein : 50 places, 40 de plus par monde ouvert.
         val hoarder = RpgEngine(RpgState())
         assertEquals(RpgRules.BAG_BASE, hoarder.state.bagRoom)
-        play(hoarder, 3600, manage = false)
+        play(hoarder, 10_800, manage = false)
         assertTrue("le sac se remplit : ${hoarder.state.bag.size}", hoarder.state.bag.size > 40)
         // Plein, il démonte la pièce la moins utile à chaque nouvelle pièce : il ne déborde jamais, et ce qui reste vaut mieux que ce qui part.
         val full = RpgEngine(RpgState())
@@ -262,12 +276,12 @@ class RpgEngineTest {
     @Test
     fun `le debut de partie avance sans mur`() {
         val engine = RpgEngine(RpgState())
-        // Sans pièces offertes (23/11/2026), il faut un quart d'heure pour s'habiller au butin. Étages de 25 vagues (23/11/2026) : environ 4 à 15 min, 17 à 1 h.
+        // Nouveau butin (25/11/2026), boss des dix premiers étages adoucis : environ 5 à 15 min, 11 à 24 à 1 h.
         play(engine, 900)
         assertTrue("étage ${engine.state.floor} après 15 min", engine.state.floor >= 3)
-        for (slot in listOf(RpgSlot.WEAPON, RpgSlot.ARMOR, RpgSlot.HELMET, RpgSlot.BOOTS)) assertNotNull("emplacement ${slot.name} vide après 15 min", engine.state.equippedIn(slot))
         play(engine, 2700)
-        assertTrue("étage ${engine.state.floor} après 1 h", engine.state.floor >= 15)
+        assertTrue("étage ${engine.state.floor} après 1 h", engine.state.floor >= 9)
+        for (slot in listOf(RpgSlot.WEAPON, RpgSlot.ARMOR)) assertNotNull("emplacement ${slot.name} vide après 1 h", engine.state.equippedIn(slot))
     }
 
     /** Un héros taillé pour la profondeur [depth] : tout son équipement en Mythique de ce niveau, Prairie et Forêt montées d'autant. */
@@ -405,7 +419,8 @@ class RpgEngineTest {
         assertEquals("la Forêt 1 est la Prairie 101", 1 + RpgWorld.GATE, s.depth())
         arm(engine, RpgWorld.GATE + 10)
         s.autoDismantle = -1
-        play(engine, 240, manage = false)
+        // Un quart d'heure : une pièce tous les 30 monstres depuis le 25/11/2026.
+        play(engine, 900, manage = false)
         assertTrue("le minerai et les vivres tombent dans tous les mondes", s.ore > 0 && s.food > 0)
         assertTrue("le butin de Forêt porte sa profondeur", s.bag.any { it.level > RpgWorld.STEP })
 
@@ -726,18 +741,15 @@ class RpgEngineTest {
         assertEquals(5, state.maxFloor)
         assertEquals(1, state.wave)
         assertTrue(!state.zombie)
-        // Ses pièces ne sont jamais Mythiques par le tirage habituel, même là où la Mythique est ouverte ; son tirage à lui, une fois sur cent.
-        val deep = RpgState()
-        assertTrue((1..5000).none { RpgRules.chiefRarity(deep, 300, 2.0) == RpgRarity.MYTHIC })
-        assertTrue((1..2000).none { RpgRules.chiefMythic(deep, RpgWorld.GATE) })
-        val hits = (1..20000).count { RpgRules.chiefMythic(deep, 300) }
-        assertTrue("environ 1 %, ici $hits sur 20000", hits in 120..290)
+        // Son chef laisse toujours une pièce et une pierre runique.
+        assertTrue(state.bag.isNotEmpty() || state.equipped.any { it != null })
+        assertTrue(state.runes.sum() > 0)
     }
 
     @Test
-    fun `bloque devant un boss, le tour fait sur l'etage est parfois un etage de zombies avec son chef au bout`() {
-        // Un héros nu au 30e étage : le boss le bat à chaque fois, il reste à l'étage et refait un tour.
-        var graveyards = 0
+    fun `une defaite devant un boss n'ouvre pas d'etage bonus, un monstre ordinaire battu en ouvre un rarement, le tour de zombies finit par son chef`() {
+        // Un héros nu au 30e étage : le boss le bat à chaque fois, il reste à l'étage et refait un tour, jamais un
+        // étage bonus (depuis le 24/11/2026, une défaite n'en tire plus).
         for (i in 1..300) {
             val state = RpgState()
             state.rng = 0x2545F4914F6CDD1DL * i
@@ -748,9 +760,36 @@ class RpgEngineTest {
             while (engine.phase == RpgEngine.Phase.DOWN && guard++ < 2000) { engine.step(.05f); engine.events.clear() }
             assertEquals(30, state.floor)
             assertEquals(1, state.wave)
-            if (state.zombie) graveyards++
+            assertTrue("pas d'étage bonus après une défaite", !state.zombie && !state.critter && !state.horde)
         }
-        assertTrue("environ 10 %, ici $graveyards sur 300", graveyards in 15..50)
+        // Un monstre ordinaire battu ouvre, très rarement, un étage bonus (RpgRules.BONUS_ANY_FIGHT, 0,3 %), qui
+        // commence à sa première vague.
+        run {
+            val state = RpgState()
+            val engine = RpgEngine(state)
+            arm(engine, 40)
+            state.floor = 5; state.maxFloor = 5; state.wave = 1; state.pushing = false
+            engine.refresh()
+            val fights = 4000
+            var bonuses = 0
+            for (n in 1..fights) {
+                assertEquals(RpgEngine.Phase.WIN, fightOut(engine))
+                assertTrue(!engine.foe.boss)
+                var guard = 0
+                while (engine.phase == RpgEngine.Phase.WIN && guard++ < 4000) { engine.step(.05f); engine.events.clear() }
+                if (state.zombie) {
+                    bonuses++
+                    assertEquals(1, state.wave)
+                    assertEquals(5, state.floor)
+                    state.zombie = false; state.critter = false; state.horde = false
+                }
+                // Jamais jusqu'au boss : seuls les monstres ordinaires comptent ici.
+                state.wave = 1; state.pushing = false; state.farmWaves = 0
+                engine.refresh()
+            }
+            val expected = fights * RpgRules.BONUS_ANY_FIGHT
+            assertTrue("environ ${expected.toInt()} sur $fights, ici $bonuses", bonuses in 3..(expected * 3).toInt())
+        }
         // Le tour de zombies : neuf zombies, puis leur chef à la place du boss ; battu, l'étage se rejoue pour de bon.
         val state = RpgState()
         val engine = RpgEngine(state)
@@ -852,11 +891,15 @@ class RpgEngineTest {
         val state = RpgState()
         val engine = RpgEngine(state)
         state.autoDismantle = RpgRarity.LEGENDARY.ordinal
+        // Les deux héros déjà bien habillés (25/11/2026 : avec une pièce tous les 30 monstres, un héros nu garde presque tout ce qui tombe).
+        arm(engine, 40)
+        for (slot in RpgSlot.ALL) { val item = RpgRules.rollItem(state, 40, true, 0.0, slot, RpgRarity.MYTHIC); state.bag.add(item); engine.equip(item, 1) }
+        state.bag.clear(); engine.refresh()
         // Un joueur qui ne fait rien : on compte les pièces démontées d'office, par rareté (45 minutes : il faut
         // d'abord remplir le sac, plus lentement depuis la vie des monstres × 1,5).
         val scrapped = IntArray(RpgRarity.ALL.size)
         var t = 0f
-        while (t < 2700f) {
+        while (t < 5400f) {
             engine.step(.05f); t += .05f
             // Il équipe ce qui est meilleur (sinon tout le butin l'est), mais ne démonte rien lui-même.
             for (item in state.bag.toList()) if (engine.isBetter(item)) engine.equip(item)
@@ -987,35 +1030,28 @@ class RpgEngineTest {
         assertNull(engine.openChest())
         state.maxFloors[0] = 60
         state.gold = 1e12
-        val boots = RpgSlot.BOOTS.ordinal
-        val price = engine.chestPrice(boots)
-        assertTrue(price > engine.chestPrice() * 1.4 && price < engine.chestPrice() * 1.6)
-        // Visé : toujours une pièce de l'emplacement, de l'étage le plus haut ; jamais dix de suite sans une Épique,
-        // ni quarante sans une Légendaire.
+        // Seules les bottes cochées (le dernier coché ne se décoche pas) : un coffre ne donne que des bottes, ou un lot
+        // de ressources ; jamais dix pièces de suite sans une Épique, ni quarante sans une Légendaire.
+        for (slot in RpgSlot.ALL) if (slot != RpgSlot.BOOTS) assertTrue(engine.aimChest(slot, false))
+        assertTrue(!engine.aimChest(RpgSlot.BOOTS, false))
+        val price = engine.chestPrice()
         var sinceEpic = 0; var sinceLegend = 0
-        repeat(600) {
-            val before = state.gold
-            val chest = engine.openChest(boots)!!
-            assertEquals(before - price, state.gold, 1e-6)
-            assertSame(RpgSlot.BOOTS, chest.item!!.slot)
-            assertEquals(60, chest.item!!.level)
-            assertEquals(chest.item!!.rarity.ordinal, chest.rarity)
-            sinceEpic = if (chest.rarity >= RpgRarity.EPIC.ordinal) 0 else sinceEpic + 1
-            sinceLegend = if (chest.rarity >= RpgRarity.LEGENDARY.ordinal) 0 else sinceLegend + 1
-            assertTrue(sinceEpic < RpgRules.CHEST_EPIC)
-            assertTrue(sinceLegend < RpgRules.CHEST_LEGEND)
-        }
-        // La garantie des bottes n'a touché aucun autre emplacement.
-        for (slot in RpgSlot.ALL) if (slot != RpgSlot.BOOTS) {
-            assertEquals(0, state.chestEpic[slot.ordinal]); assertEquals(0, state.chestLegend[slot.ordinal])
-        }
-        assertTrue(state.bag.size <= state.bagRoom)
-        // Sans viser : parfois un lot de ressources, qui arrive bien.
         var lots = 0; var runes = 0
-        repeat(200) {
+        repeat(800) {
+            val before = state.gold
             val ore = state.ore; val dust = state.dust; val food = state.food; val stones = state.runes.sum()
             val chest = engine.openChest()!!
-            if (chest.item == null) {
+            assertEquals(before - price, state.gold, 1e-6)
+            val item = chest.item
+            if (item != null) {
+                assertSame(RpgSlot.BOOTS, item.slot)
+                assertEquals(60, item.level)
+                assertEquals(item.rarity.ordinal, chest.rarity)
+                sinceEpic = if (chest.rarity >= RpgRarity.EPIC.ordinal) 0 else sinceEpic + 1
+                sinceLegend = if (chest.rarity >= RpgRarity.LEGENDARY.ordinal) 0 else sinceLegend + 1
+                assertTrue(sinceEpic < RpgRules.CHEST_EPIC)
+                assertTrue(sinceLegend < RpgRules.CHEST_LEGEND)
+            } else {
                 lots++
                 when (chest.lot) {
                     RpgChest.ORE -> assertEquals(ore + chest.amount, state.ore)
@@ -1026,10 +1062,17 @@ class RpgEngineTest {
                 }
             }
         }
-        assertTrue(lots in 20..90)
+        // La garantie des bottes n'a touché aucun autre emplacement.
+        for (slot in RpgSlot.ALL) if (slot != RpgSlot.BOOTS) {
+            assertEquals(0, state.chestEpic[slot.ordinal]); assertEquals(0, state.chestLegend[slot.ordinal])
+        }
+        assertTrue(state.bag.size <= state.bagRoom)
+        // Les ressources sortent de n'importe quel coffre, environ une fois sur quatre.
+        assertTrue("lots : $lots", lots in 140..260)
         assertTrue("des pierres runiques parmi les lots", runes > 0)
         assertEquals(800L, state.chests)
         val back = RpgCodec.read(RpgCodec.write(state))
+        assertEquals(state.chestAim.toList(), back.chestAim.toList())
         assertEquals(state.chestEpic.toList(), back.chestEpic.toList())
         assertEquals(state.chestLegend.toList(), back.chestLegend.toList())
         assertEquals(state.chests, back.chests)
@@ -1121,5 +1164,63 @@ class RpgEngineTest {
         assertTrue("le monstre suivant arrive entamé", cut > 0)
         wear(RpgSlot.BOOTS, RpgPower.PROSPECT)
         assertEquals(RpgPower.PROSPECT.value / 100.0, engine.stats.power(RpgPower.PROSPECT), 1e-9)
+    }
+
+    @Test
+    fun `les affixes en points s'ajoutent a la stat de base et grandissent comme elle, touchers et minerai servent a l'equipe`() {
+        val engine = RpgEngine(RpgState())
+        val s = engine.state
+        val bare = RpgRules.stats(s, RpgStats()).let { Triple(it.attack, it.tap, it.ore) }
+        val ring = RpgItem(s.nextId++, RpgSlot.RING, RpgRarity.RARE, 1, 0,
+            intArrayOf(RpgAffix.ATTACK_POINTS.ordinal, RpgAffix.TAP.ordinal, RpgAffix.ORE.ordinal), doubleArrayOf(30.0, 10.0, 8.0))
+        // 30 % de l'attaque d'une arme du même niveau, arrondi au dixième ; cent étages plus haut, autant que l'arme a grandi.
+        assertEquals(Math.round(RpgSlot.WEAPON.base * 30.0 / 100.0 * 10.0) / 10.0, ring.affix(0), 1e-9)
+        assertEquals(RpgSlot.WEAPON.base * 30.0 / 100.0 * RpgRules.ITEM_GROWTH.pow(100), ring.affix(0, 101), 0.06)
+        assertEquals(10.0, ring.affix(1), 1e-9)
+        s.bag.add(ring)
+        assertTrue(engine.equip(ring, 0))
+        val worn = RpgRules.stats(s, RpgStats())
+        val ringBase = ring.base()
+        assertTrue("les points comptent avant les pourcentages", worn.attack > bare.first + (ringBase + ring.affix(0)) * RpgRules.DUO_SHARE * 0.99)
+        assertEquals(0.10, worn.tap - bare.second, 1e-9)
+        assertEquals(0.08, worn.ore - bare.third, 1e-9)
+        // La sauvegarde garde la sorte et la valeur des affixes.
+        val back = RpgCodec.read(RpgCodec.write(s))
+        val again = back.equipped[RpgSlot.RING.ordinal]!!
+        assertEquals(ring.bonusStats.toList(), again.bonusStats.toList())
+        assertEquals(ring.affix(0), again.affix(0), 1e-9)
+    }
+
+    @Test
+    fun `l'affixe de pouvoir est rare, renforce le pouvoir de la piece et ne se refond pas`() {
+        val s = RpgState()
+        // Jamais sur une Épique ; environ une Légendaire sur 10, une Mythique sur 4 ; jamais tiré comme un affixe ordinaire.
+        fun boosted(r: RpgRarity) = (1..3000).count { RpgRules.rollItem(s, 50, true, 0.0, RpgSlot.WEAPON, r).powerBoost() > 0.0 }
+        assertEquals(0, boosted(RpgRarity.EPIC))
+        assertTrue(boosted(RpgRarity.LEGENDARY) in 220..380)
+        assertTrue(boosted(RpgRarity.MYTHIC) in 640..860)
+        repeat(2000) {
+            val item = RpgRules.rollItem(s, 50, true, 0.0, RpgSlot.RING, RpgRarity.MYTHIC)
+            val powers = (item.bonusStats.indices).count { i -> item.kind(i) == RpgAffix.POWER }
+            assertTrue(powers <= 1)
+            if (powers == 1) assertEquals(RpgAffix.POWER, item.kind(item.bonusStats.size - 1))
+            assertEquals(RpgRarity.MYTHIC.bonuses + 1 + powers, item.bonusStats.size)
+        }
+        // Tueur de boss renforcé de moitié : 12 % au lieu de 8 %, pour celui qui le porte ; la pièce la plus forte compte.
+        val engine = RpgEngine(RpgState())
+        val st = engine.state
+        val sword = RpgItem(st.nextId++, RpgSlot.WEAPON, RpgRarity.LEGENDARY, 1, 0,
+            intArrayOf(RpgAffix.ATTACK.ordinal, RpgAffix.POWER.ordinal), doubleArrayOf(2.0, 50.0), power = RpgPower.SLAYER.ordinal)
+        val gloves = RpgItem(st.nextId++, RpgSlot.GLOVES, RpgRarity.LEGENDARY, 1, 0,
+            intArrayOf(RpgAffix.ATTACK.ordinal), doubleArrayOf(2.0), power = RpgPower.SLAYER.ordinal)
+        st.bag.add(sword); st.bag.add(gloves)
+        assertTrue(engine.equip(sword, 0)); assertTrue(engine.equip(gloves, 0))
+        assertEquals(RpgPower.SLAYER.value * 1.5 / 100.0, engine.stats.power(RpgPower.SLAYER), 1e-9)
+        assertEquals(50.0, sword.affix(1, 300), 1e-9)
+        // Il ne se refond pas ; les autres oui, sans jamais tirer un affixe de pouvoir.
+        st.dust = 1_000_000
+        assertTrue(!engine.canReroll(sword, 1))
+        repeat(50) { assertTrue(engine.reroll(sword, 0)); assertTrue(sword.kind(0) != RpgAffix.POWER) }
+        assertEquals(RpgAffix.POWER, sword.kind(1))
     }
 }

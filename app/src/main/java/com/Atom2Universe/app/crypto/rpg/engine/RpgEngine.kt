@@ -237,7 +237,7 @@ class RpgEngine(val state: RpgState) {
         s.slain[RpgRules.MIMIC]++
         val gold = RpgRules.goldFor(s.depth(), RpgFoe.KING) * RpgRules.MIMIC_GOLD * (1.0 + stats.gold)
         s.gold += gold
-        s.ore += RpgRules.MIMIC_ORE; s.dust += RpgRules.MIMIC_DUST
+        s.ore += share(RpgRules.MIMIC_ORE * (1.0 + stats.ore)); s.dust += RpgRules.MIMIC_DUST
         if (s.foodOpen) s.food += RpgRules.foodLot(s, RpgRules.MIMIC_FOOD.toDouble())
         events.add(RpgEvents.MIMIC, gold, 1)
         receive(RpgRules.rollItem(s, s.depth(), true, stats.find, catalog = catalog))
@@ -428,7 +428,7 @@ class RpgEngine(val state: RpgState) {
     fun tap() {
         if (phase != Phase.FIGHT || tapCooldown > 0f || (mimic && phaseTime < MIMIC_INTRO)) return
         tapCooldown = RpgRules.TAP_DELAY
-        val damage = teamDps() * slay * RpgRules.TAP_SHARE * (0.9 + 0.2 * state.random())
+        val damage = teamDps() * slay * RpgRules.TAP_SHARE * (1.0 + stats.tap) * (0.9 + 0.2 * state.random())
         foeHp -= damage
         events.add(RpgEvents.HERO_HIT, damage, RpgEvents.TAP)
         if (foeHp <= 0.0) kill()
@@ -473,34 +473,31 @@ class RpgEngine(val state: RpgState) {
         s.gold += gold
         events.add(RpgEvents.KILL, gold, foe.ordinal)
         when (RpgAura.ALL[special]) {
-            RpgAura.ORE -> { s.ore += RpgRules.AURA_ORE; events.add(RpgEvents.AURA, RpgRules.AURA_ORE.toDouble(), special) }
+            RpgAura.ORE -> { val o = share(RpgRules.AURA_ORE * (1.0 + stats.ore)); s.ore += o; events.add(RpgEvents.AURA, o.toDouble(), special) }
             RpgAura.DUST -> { s.dust += RpgRules.AURA_DUST; events.add(RpgEvents.AURA, RpgRules.AURA_DUST.toDouble(), special) }
             RpgAura.FOOD -> { val f = RpgRules.foodLot(s, RpgRules.AURA_FOOD.toDouble()); s.food += f; events.add(RpgEvents.AURA, f.toDouble(), special) }
             RpgAura.LOOT -> {
                 events.add(RpgEvents.AURA, 0.0, special)
-                receive(RpgRules.rollItem(s, s.depth(), true, stats.find, rarity = RpgRules.auraRarity(s, s.depth(), stats.find), catalog = catalog))
+                receive(RpgRules.rollItem(s, s.depth(), true, stats.find, rarity = RpgRules.auraRarity(s, stats.find), catalog = catalog))
             }
             RpgAura.NONE -> {}
         }
-        if (foe.boss) { s.ore += RpgRules.BOSS_ORE; if (s.foodOpen) s.food += RpgRules.foodLot(s, RpgRules.BOSS_FOOD.toDouble()) }
-        else { if (s.random() < RpgRules.ORE_CHANCE) s.ore++; if (s.foodOpen) s.food += RpgRules.foodLot(s, RpgRules.FOOD_CHANCE) }
+        // Le minerai des monstres : l'affixe [RpgAffix.ORE] en ajoute.
+        if (foe.boss) { s.ore += share(RpgRules.BOSS_ORE * (1.0 + stats.ore)); if (s.foodOpen) s.food += RpgRules.foodLot(s, RpgRules.BOSS_FOOD.toDouble()) }
+        else { s.ore += share(RpgRules.ORE_CHANCE * (1.0 + stats.ore)); if (s.foodOpen) s.food += RpgRules.foodLot(s, RpgRules.FOOD_CHANCE) }
         s.ore += share(stats.power(RpgPower.PROSPECT))
         if (addXp(RpgRules.xpFor(s.world, s.floor, foe) * rich * (1.0 + stats.power(RpgPower.SCHOLAR))) > 0) { heroHp = stats.hp; events.add(RpgEvents.LEVEL_UP, s.level.toDouble()) }
         addPetXp(s.world, if (foe.boss) RpgRules.PET_BOSS_KILLS else 1.0)
-        // Les pièces du chef des zombies ne sont jamais Mythiques par le tirage habituel : il a le sien, plus bas.
+        // Le chef d'un étage bonus laisse toujours une pièce, un autre boss une fois sur deux ([RpgRules.BOSS_DROP]).
         val chief = foe.boss && s.zombie
-        fun bossPiece(): RpgItem = if (chief) RpgRules.rollItem(s, s.depth(), true, stats.find, rarity = RpgRules.chiefRarity(s, s.depth(), stats.find), catalog = catalog)
-            else RpgRules.rollItem(s, s.depth(), true, stats.find, catalog = catalog)
+        fun bossPiece(): RpgItem = RpgRules.rollItem(s, s.depth(), true, stats.find, catalog = catalog)
         // Aucune pièce offerte au début (sa demande du 23/11/2026) : tout le butin vient du tirage.
-        if (foe.boss) receive(bossPiece())
+        if (foe.boss) { if (chief || s.random() < RpgRules.BOSS_DROP) receive(bossPiece()) }
         else if (s.random() < RpgRules.dropChance(stats.find) * (if (s.zombie) RpgRules.ZOMBIE_DROP else 1.0))
             receive(RpgRules.rollItem(s, s.depth(), false, stats.find, catalog = catalog))
         if (foe.boss) for (i in 0 until share(stats.power(RpgPower.GREED))) receive(bossPiece())
-        // Le chef des zombies laisse une pièce de plus (Mythique une fois sur cent), et toujours une pierre runique ; un autre boss, parfois.
-        if (chief) {
-            receive(if (RpgRules.chiefMythic(s, s.depth())) RpgRules.rollItem(s, s.depth(), true, stats.find, rarity = RpgRarity.MYTHIC, catalog = catalog) else bossPiece())
-            gainRune(rich = true)
-        }
+        // Le chef des zombies laisse toujours une pierre runique ; un autre boss, parfois.
+        if (chief) gainRune(rich = true)
         else if (foe.boss && s.random() < RpgRules.RUNE_BOSS) gainRune(rich = false)
         if (foe.boss && s.pets[s.world] == 0 && (s.floor >= RpgRules.PET_FLOOR || s.random() < RpgRules.PET_CHANCE)) findPet(s.world)
         rollGlobe(foe.boss)
@@ -811,23 +808,31 @@ class RpgEngine(val state: RpgState) {
 
     // ── Actions du joueur ─────────────────────────────────────────────────────────────────────
 
-    /** Le prix d'un coffre de la boutique ; [target] : l'emplacement visé (rang dans [RpgSlot]), ou négatif. */
-    fun chestPrice(target: Int = -1): Double = RpgRules.chestPrice(state, target)
+    /** Le prix d'un coffre de la boutique. */
+    fun chestPrice(): Double = RpgRules.chestPrice(state)
 
-    fun canOpenChest(target: Int = -1): Boolean = state.gold >= chestPrice(target)
+    fun canOpenChest(): Boolean = state.gold >= chestPrice()
+
+    /** Coche ou décoche un emplacement de l'antre ; le dernier coché ne se décoche pas. Rend vrai si quelque chose a changé. */
+    fun aimChest(slot: RpgSlot, on: Boolean): Boolean {
+        val aim = state.chestAim
+        if (aim[slot.ordinal] == on || (!on && aim.count { it } <= 1)) return false
+        aim[slot.ordinal] = on
+        return true
+    }
 
     /**
      * Achète et ouvre un coffre ; rend ce qu'il contenait, ou null si l'or manque. Tout est décidé et rangé ici,
      * tout de suite : l'écran n'a plus qu'à le montrer.
      */
-    fun openChest(target: Int = -1): RpgChest? {
+    fun openChest(): RpgChest? {
         val s = state
-        val aim = if (target in RpgSlot.ALL.indices) target else -1
-        val price = chestPrice(aim)
+        val price = chestPrice()
         if (s.gold < price) return null
         s.gold -= price
         s.chests++
-        if (aim < 0 && s.random() < RpgRules.CHEST_LOT) {
+        // Les ressources (minerai, poussière, vivres, pierres runiques) sortent de n'importe quel coffre.
+        if (s.random() < RpgRules.CHEST_LOT) {
             val big = s.random() < RpgRules.CHEST_BIG
             val times = if (big) 3 else 1
             // Sans compagnon à nourrir, pas de vivres : minerai, poussière ou pierre runique.
@@ -842,7 +847,9 @@ class RpgEngine(val state: RpgState) {
             when (lot) { RpgChest.ORE -> s.ore += amount; RpgChest.DUST -> s.dust += amount; else -> s.food += amount }
             return RpgChest(null, true, false, lot, amount, if (big) RpgRarity.UNCOMMON.ordinal else RpgRarity.COMMON.ordinal)
         }
-        val slot = if (aim >= 0) aim else s.randomInt(RpgSlot.ALL.size)
+        // La pièce : pour l'un des emplacements cochés, au hasard.
+        val aimed = RpgSlot.ALL.indices.filter { s.chestAim[it] }.ifEmpty { RpgSlot.ALL.indices.toList() }
+        val slot = aimed[s.randomInt(aimed.size)]
         val rarity = RpgRules.chestRarity(s, slot)
         val item = RpgRules.rollItem(s, RpgRules.chestDepth(s), true, 0.0, RpgSlot.ALL[slot], rarity, catalog = catalog)
         val better = isBetter(item)
@@ -960,7 +967,9 @@ class RpgEngine(val state: RpgState) {
             s.gold >= RpgRules.forgeGold(forge) && s.ore >= RpgRules.forgeOre(forge)
     }
 
-    fun canReroll(item: RpgItem, index: Int): Boolean = index in item.bonusStats.indices && state.dust >= RpgRules.rerollDust(item)
+    /** L'affixe de pouvoir ne se refond pas. */
+    fun canReroll(item: RpgItem, index: Int): Boolean =
+        index in item.bonusStats.indices && item.kind(index) != RpgAffix.POWER && state.dust >= RpgRules.rerollDust(item)
 
     /** Refonte : remplace un bonus secondaire par un autre tiré au hasard ; les autres ne bougent pas. */
     fun reroll(item: RpgItem, index: Int): Boolean {
@@ -968,9 +977,9 @@ class RpgEngine(val state: RpgState) {
         val s = state
         s.dust -= RpgRules.rerollDust(item)
         var pick: Int
-        do { pick = s.randomInt(RpgStat.ALL.size) } while (item.bonusStats.contains(pick))
+        do { pick = s.randomInt(RpgAffix.DRAWN) } while (item.bonusStats.contains(pick))
         item.bonusStats[index] = pick
-        item.bonusValues[index] = RpgRules.rollBonus(s, RpgStat.ALL[pick])
+        item.bonusValues[index] = RpgRules.rollBonus(s, RpgAffix.ALL[pick])
         item.rerolls++
         refresh()
         return true
@@ -1206,7 +1215,7 @@ class RpgEngine(val state: RpgState) {
         s.gold += gold
         s.kills += kills
         s.bossKills += bosses
-        s.ore += ((kills - bosses) * RpgRules.ORE_CHANCE).toInt() + bosses * RpgRules.BOSS_ORE + (kills * stats.power(RpgPower.PROSPECT)).toInt()
+        s.ore += (((kills - bosses) * RpgRules.ORE_CHANCE + bosses * RpgRules.BOSS_ORE) * (1.0 + stats.ore)).toInt() + (kills * stats.power(RpgPower.PROSPECT)).toInt()
         if (s.foodOpen) s.food += RpgRules.foodLot(s, (kills - bosses) * RpgRules.FOOD_CHANCE + bosses * RpgRules.BOSS_FOOD)
         // Le familier du monde : donné à coup sûr à partir d'un certain étage, sinon une chance par boss battu.
         if (bosses > 0 && s.pets[s.world] == 0 && (s.floor > RpgRules.PET_FLOOR || s.random() < 1.0 - Math.pow(1.0 - RpgRules.PET_CHANCE, bosses.toDouble())))
@@ -1219,15 +1228,14 @@ class RpgEngine(val state: RpgState) {
         for (i in 0 until bosses) if (s.random() < RpgRules.RUNE_BOSS) s.runes[RpgRules.rollRune(s, rich = false)]++
         // Le butin : les premières pièces sont vraiment tirées, le reste est compté comme démonté.
         var kept = 0; var best = -1
-        // Les pièces en plus des boss ([RpgPower.GREED]) comptent aussi pendant l'absence.
-        val bossPieces = bosses + (bosses * stats.power(RpgPower.GREED)).toInt()
-        drops += bossPieces - bosses
-        val rolled = min(drops + bosses, MAX_OFFLINE_ROLLS.toDouble()).toInt()
+        // Un boss sur deux laisse une pièce ; celles en plus des boss ([RpgPower.GREED]) comptent aussi pendant l'absence.
+        val bossPieces = (bosses * (RpgRules.BOSS_DROP + stats.power(RpgPower.GREED))).toInt()
+        val rolled = min(drops + bossPieces, MAX_OFFLINE_ROLLS.toDouble()).toInt()
         for (i in 0 until rolled) {
             val item = RpgRules.rollItem(s, s.depth(), i < bossPieces, stats.find, catalog = catalog)
             if (receive(item)) { kept++; if (item.rarity.ordinal > best) best = item.rarity.ordinal }
         }
-        val rest = (drops + bosses - rolled).toInt().coerceAtLeast(0)
+        val rest = (drops + bossPieces - rolled).toInt().coerceAtLeast(0)
         s.ore += rest * RpgRarity.COMMON.ore
         s.dust += rest * RpgRarity.COMMON.dust
         s.wave = 1; s.pushing = true; s.farmWaves = 0

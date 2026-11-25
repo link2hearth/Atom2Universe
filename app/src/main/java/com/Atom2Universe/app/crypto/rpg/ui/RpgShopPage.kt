@@ -18,7 +18,6 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
-import com.Atom2Universe.app.games.kit.KitDropdown
 import com.Atom2Universe.app.games.pixel.PxScreen
 import kotlin.random.Random
 
@@ -93,10 +92,11 @@ internal class RpgChestView(context: Context, val scene: RpgChestScene, private 
 
 /**
  * La boutique : des coffres à acheter avec l'or. La scène en haut montre le coffre et l'ouvre ; dessous, ce qu'il
- * contenait, puis l'emplacement visé (un seul bouton qui déroule : n'importe lequel, ou l'un des huit), le prix et
- * le bouton pour ouvrir. Pendant la roulette, ouvrir et secouer ne font rien (toucher la scène la passe).
+ * contenait, puis les huit emplacements à cocher (comme les cases de la fiche du héros : la pièce de chacun vient
+ * pour l'un des cochés), le prix et le bouton pour ouvrir. Pendant la roulette, ouvrir et secouer ne font rien
+ * (toucher la scène la passe).
  */
-internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine, private val onChanged: () -> Unit,
+internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine, inner: Int, private val onChanged: () -> Unit,
                            private val onHelp: () -> Unit) : RpgPage {
     private val activity = ui.activity
     private val palette = ui.palette
@@ -109,8 +109,10 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         res.getStringArray(R.array.rpg_item_names_2), res.getStringArray(R.array.rpg_item_names_3), res.getStringArray(R.array.rpg_item_names_4),
         res.getStringArray(R.array.rpg_item_names_5), res.getStringArray(R.array.rpg_item_names_6), res.getStringArray(R.array.rpg_item_names_7))
 
-    /** L'emplacement visé : -1, n'importe lequel. */
-    private var target = -1
+    /** Les cases des huit emplacements : sur une rangée si la page est assez large, sinon sur deux (comme la fiche du héros). */
+    private val columns = (inner / ui.px(58f)).coerceIn(4, 8)
+    private val tileSize = inner / columns
+    private val aimBox = ui.column()
     /** Le dernier coffre ouvert, et vrai tant que son contenu n'est pas encore sorti. */
     private var chest: RpgChest? = null
     private var hidden = false
@@ -149,11 +151,10 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         frame.addView(scene, LinearLayout.LayoutParams(fill, wrap))
         list.addView(frame, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
         list.addView(found, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
-        // Les commandes, posées à droite : l'emplacement visé, le prix, le bouton.
+        // Les emplacements à cocher, puis, posés à droite, le prix et le bouton.
+        list.addView(aimBox, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = px(6f); gravity = Gravity.CENTER_HORIZONTAL })
+        buildAims()
         val bar = ui.row(Gravity.CENTER_VERTICAL or Gravity.END)
-        bar.addView(KitDropdown.create(activity, palette, listOf(activity.getString(R.string.rpg_select_all)) + slots, { target + 1 }) {
-            target = it - 1; price()
-        })
         bar.addView(cost)
         ui.add(bar, openButton, 10f)
         list.addView(bar, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(4f) })
@@ -163,6 +164,29 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         ui.add(globeBar, shakeButton, 10f)
         list.addView(globeBar, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
         globes()
+    }
+
+    /**
+     * Les huit emplacements, chacun avec la pièce que porte le héros choisi : un toucher le coche ou le décoche ; le
+     * dernier coché reste coché (le toucher ne fait rien).
+     */
+    private fun buildAims() {
+        val s = engine.state
+        aimBox.removeAllViews()
+        val perRow = if (columns >= RpgSlot.ALL.size) RpgSlot.ALL.size else RpgSlot.ALL.size / 2
+        var line = ui.row(Gravity.TOP)
+        for (slot in RpgSlot.ALL) {
+            if (slot.ordinal % perRow == 0) { line = ui.row(Gravity.TOP); aimBox.addView(line) }
+            val on = s.chestAim[slot.ordinal]
+            val cell = ui.column().apply { gravity = Gravity.CENTER_HORIZONTAL }
+            cell.addView(RpgTile(activity, ui).apply {
+                bind(s.equippedIn(slot, s.lead), false, false, picked = on)
+                contentDescription = slots[slot.ordinal]
+                setOnClickListener { if (engine.aimChest(slot, !on)) buildAims() }
+            }, LinearLayout.LayoutParams(tileSize, tileSize))
+            cell.addView(ui.label(11f, if (on) palette.ink else palette.tertiary, on).apply { text = slots[slot.ordinal]; gravity = Gravity.CENTER; maxLines = 1 })
+            line.addView(cell, LinearLayout.LayoutParams(tileSize, wrap))
+        }
     }
 
     /** La rangée des boules : visible seulement s'il y en a. */
@@ -195,7 +219,7 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
     private fun open() {
         // Pendant la roulette, le bouton ne fait rien : le lot doit d'abord sortir.
         if (hidden) return
-        val got = engine.openChest(target) ?: return
+        val got = engine.openChest() ?: return
         chest = got; hidden = true; won = -1
         // La roulette mêle au lot des pièces du monde où l'on se bat, d'emplacements au hasard.
         val world = got.item?.world ?: engine.state.world
@@ -246,15 +270,17 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
     }
 
     private fun price() {
-        val enough = engine.canOpenChest(target)
+        val enough = engine.canOpenChest()
         cost.removeAllViews()
-        ui.price(cost, art.coin(), ui.format.short(engine.chestPrice(target)), enough)
+        ui.price(cost, art.coin(), ui.format.short(engine.chestPrice()), enough)
         openButton.alpha = if (enough && !hidden) 1f else .4f
         shakeButton.alpha = if (hidden) .4f else 1f
     }
 
     override fun refresh() {
         purseKey = ""
+        // Le héros a pu changer de pièce ou de chef de file : les cases montrent ce qu'il porte maintenant.
+        buildAims()
         tick()
     }
 

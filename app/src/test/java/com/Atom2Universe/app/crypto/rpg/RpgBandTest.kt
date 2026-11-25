@@ -61,7 +61,7 @@ class RpgBandTest {
         band.draw(Canvas(Bitmap.createBitmap(1200, 320, Bitmap.Config.ARGB_8888)))
 
         // De quoi remplir le sac et payer la forge.
-        repeat(6000) { engine.step(.05f) }
+        repeat(24_000) { engine.step(.05f) }
         engine.events.clear()
         assertTrue(engine.state.bag.isNotEmpty())
         engine.state.gold = 1e9; engine.state.ore = 500

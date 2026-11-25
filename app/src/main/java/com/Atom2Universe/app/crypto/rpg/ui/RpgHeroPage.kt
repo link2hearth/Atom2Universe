@@ -20,6 +20,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.Atom2Universe.app.AppearanceStyle
 import com.Atom2Universe.app.R
+import com.Atom2Universe.app.crypto.rpg.engine.RpgAffix
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPower
@@ -167,6 +168,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private val rarities = res.getStringArray(R.array.rpg_rarities)
     private val slots = res.getStringArray(R.array.rpg_slots)
     private val statNames = res.getStringArray(R.array.rpg_stats)
+    /** Les affixes qui ne sont pas une stat du héros : dégâts des touchers, minerai. */
+    private val affixExtra = res.getStringArray(R.array.rpg_affix_extra)
     private val worldNames = res.getStringArray(R.array.rpg_worlds)
     /** Le nom de chaque dessin, emplacement par emplacement, dans l'ordre des dessins (voir [RpgArt.designIndex]). */
     private val names = arrayOf(res.getStringArray(R.array.rpg_item_names_0), res.getStringArray(R.array.rpg_item_names_1),
@@ -386,11 +389,19 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
      * critiques sont les siens, ce qui s'affiche est ce qui compte en combat), l'or et la trouvaille de l'équipe.
      */
     private fun figures(team: com.Atom2Universe.app.crypto.rpg.engine.RpgStats, own: com.Atom2Universe.app.crypto.rpg.engine.RpgStats) =
-        doubleArrayOf(team.power, own.attack, own.hp, own.defense, own.speed, own.crit, own.critDamage, own.lifesteal, team.find, team.gold)
-    private fun figureName(i: Int) = when (i) {
-        0 -> activity.getString(R.string.rpg_power)
-        else -> statNames[i - 1]
+        doubleArrayOf(team.power, own.attack, own.hp, own.defense, own.speed, own.crit, own.critDamage, own.lifesteal, team.find, team.gold, team.tap, team.ore)
+    private fun figureName(i: Int) = when {
+        i == 0 -> activity.getString(R.string.rpg_power)
+        i <= statNames.size -> statNames[i - 1]
+        else -> affixExtra[i - 1 - statNames.size]
     }
+    /** Le nom d'un affixe : celui de sa stat, ou le sien (touchers, minerai). */
+    private fun affixName(kind: RpgAffix): String = kind.stat?.let { statNames[it.ordinal] } ?: affixExtra[kind.ordinal - RpgAffix.TAP.ordinal]
+    /** La valeur d'un affixe telle qu'elle s'affiche : « 12,5 » en points, « 2,5 % » en pourcentage. */
+    private fun affixValue(kind: RpgAffix, v: Double): String = if (kind.flat) fine(v) else percent(v / 100.0)
+    /** La ligne d'un affixe : « +12,5 Attaque » ou « +2,5 % Attaque ». */
+    private fun affixLine(kind: RpgAffix, v: Double): String =
+        activity.getString(if (kind.flat) R.string.rpg_points_line else R.string.rpg_bonus_line, if (kind.flat) fine(v) else decimal(v), affixName(kind))
     private fun figureText(i: Int, v: Double) = when {
         i == 0 || i == 3 -> fine(v); i <= 2 -> format.short(v); i == 4 -> decimal(v, 2)
         else -> percent(v)
@@ -696,7 +707,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         val set = boost(item)
         gain(statNames[item.slot.stat.ordinal], fine(item.base(forge) * set), fine(item.base(forge, to) * set))
         for (i in item.bonusStats.indices)
-            gain(statNames[item.bonusStats[i]], percent(item.affix(i) * set / 100.0), percent(item.affix(i, to) * set / 100.0))
+            gain(affixName(item.kind(i)), affixValue(item.kind(i), item.affix(i) * set), affixValue(item.kind(i), item.affix(i, to) * set))
         val foot = ui.row(Gravity.END).apply { setPadding(0, px(4f), 0, 0) }
         foot.addView(ui.button(activity.getString(R.string.rpg_rune_yes), true, true, 13f, 13f) {
             bubble.dismiss()
@@ -721,7 +732,9 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         })
         box.addView(line)
         for (i in item.bonusStats.indices) {
-            val bonus = ui.label(13f, palette.secondary).apply { text = activity.getString(R.string.rpg_bonus_line, decimal(item.affix(i) * set), statNames[item.bonusStats[i]]) }
+            // L'affixe de pouvoir se montre sous les pouvoirs, qu'il renforce.
+            if (item.kind(i) == RpgAffix.POWER) continue
+            val bonus = ui.label(13f, palette.secondary).apply { text = affixLine(item.kind(i), item.affix(i) * set) }
             if (!reroll) { box.addView(bonus.apply { setPadding(0, px(2f), 0, 0) }); continue }
             // Refonte : le bonus devient un autre contre de la poussière ; le prix monte à chaque refonte de la pièce.
             val row = ui.row()
@@ -733,7 +746,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
                 alpha = if (engine.canReroll(item, i)) 1f else .4f
                 contentDescription = activity.getString(R.string.rpg_reroll)
                 // Les refontes sont serrées les unes sous les autres : une petite bulle demande d'abord confirmation.
-                setOnClickListener { chip -> if (engine.canReroll(item, i)) confirmReroll(chip, statNames[item.bonusStats[i]], RpgRules.rerollDust(item).toString()) { if (engine.reroll(item, i)) { changed(); pulse(1.03f) } } }
+                setOnClickListener { chip -> if (engine.canReroll(item, i)) confirmReroll(chip, affixName(item.kind(i)), RpgRules.rerollDust(item).toString()) { if (engine.reroll(item, i)) { changed(); pulse(1.03f) } } }
             }
             chip.addView(ui.label(13f, palette.text, bold = true).apply { text = activity.getString(R.string.rpg_reroll_symbol) })
             chip.addView(RpgPixelView(activity, art.dust()), LinearLayout.LayoutParams(px(16f), px(16f)).apply { leftMargin = px(4f) })
@@ -741,13 +754,31 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             row.addView(chip)
             box.addView(row, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(2f) })
         }
-        // Ses pouvoirs : celui de son dessin, et le second d'une Mythique.
+        // Ses pouvoirs : celui de son dessin, et le second d'une Mythique. Un « + » au bout quand le héros l'a déjà par
+        // une autre pièce : il ne compte qu'une fois (24/11, sa demande).
+        // Leur force est celle que donne l'affixe de pouvoir, s'il y en a un.
+        val strength = 1.0 + item.powerBoost()
         for (power in intArrayOf(item.power, item.power2)) if (power >= 0) box.addView(ui.label(13f, rarityInk(item), bold = true).apply {
-            val v = RpgPower.ALL[power].value
-            text = String.format(Locale.getDefault(), powerTexts[power], if (v % 1.0 == 0.0) v.toInt().toString() else decimal(v))
+            val v = Math.round(RpgPower.ALL[power].value * strength * 10.0) / 10.0
+            val line = String.format(Locale.getDefault(), powerTexts[power], if (v % 1.0 == 0.0) v.toInt().toString() else decimal(v))
+            text = if (doubled(item, power)) activity.getString(R.string.rpg_power_doubled, line) else line
+            setPadding(0, px(3f), 0, 0)
+        })
+        if (item.powerBoost() > 0.0) box.addView(ui.label(13f, KitPalette.ensureContrast(RpgTile.STAR, palette.raised, 4.5), bold = true).apply {
+            text = activity.getString(R.string.rpg_power_boost, decimal(item.powerBoost() * 100.0, 0))
             setPadding(0, px(3f), 0, 0)
         })
         return box
+    }
+
+    /**
+     * Vrai quand le héros qui porte [item] (ou le héros montré, pour une pièce du sac) a déjà le pouvoir [power] par
+     * une pièce d'un autre emplacement : les deux ne s'additionnent pas.
+     */
+    private fun doubled(item: RpgItem, power: Int): Boolean {
+        val s = engine.state
+        val who = (0..1).firstOrNull { s.gear(it)[item.slot.ordinal] === item } ?: s.lead
+        return s.gear(who).any { it != null && it.slot != item.slot && (it.power == power || it.power2 == power) }
     }
 
     /** Un des deux cadres de la comparaison : d'où vient la pièce ([heading]), son image, son nom, ce qu'elle vaut. */

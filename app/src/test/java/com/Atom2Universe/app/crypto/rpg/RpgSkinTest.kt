@@ -39,7 +39,9 @@ class RpgSkinTest {
             look!!
             assertEquals(key, look.skin)
             for (l in look.layers) assertTrue("$key : ${l.name}", pack.has(l.name))
-            for (p in look.props) for (n in p.names) assertTrue("$key : $n", pack.has(n))
+            // Un élément absent du fichier du décor se prend dans les dessins communs (RpgArt.prop) : c'est le cas du
+            // feu de camp ajouté au chargement (RpgArt.SKIN_FIRES), dessiné dans `objets/feux`.
+            for (p in look.props) for (n in p.names) assertTrue("$key : $n", pack.has(n) || art.pack.has(n))
         }
         // Le caveau du mimic : il ne se gagne pas, mais trouve lui aussi tous ses dessins.
         assertTrue(RpgSkins.VAULT !in RpgSkins.KEYS)
@@ -47,7 +49,7 @@ class RpgSkinTest {
         assertNotNull(vault)
         val pack = PxPack(skinText(RpgSkins.VAULT))
         for (l in vault!!.layers) assertTrue(l.name, pack.has(l.name))
-        for (p in vault.props) for (n in p.names) assertTrue(n, pack.has(n))
+        for (p in vault.props) for (n in p.names) assertTrue(n, pack.has(n) || art.pack.has(n))
         // L'antre, où s'ouvrent les coffres, a son dragon endormi.
         assertTrue(PxPack(skinText(RpgSkins.LAIR)).has(RpgSkins.LAIR + "_dragon"))
         assertNotNull(art.lairDragon())

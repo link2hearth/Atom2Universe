@@ -2,7 +2,8 @@ package com.Atom2Universe.app.crypto.rpg.engine
 
 /** La sauvegarde : un texte d'une ligne par valeur, une ligne par pièce. Illisible ou d'une autre version : partie neuve. */
 object RpgCodec {
-    private const val VERSION = 6
+    // 7 (25/11/2026) : nouveau butin, partie neuve (sa demande).
+    private const val VERSION = 7
 
     fun write(s: RpgState): String = buildString {
         line("v", VERSION)
@@ -36,6 +37,7 @@ object RpgCodec {
         line("spots", s.spotSet.indices.joinToString(",") { if (s.spotSet[it]) "${s.spotBack[it]}:${s.spotUp[it]}" else "" })
         line("spotOrder", s.spotOrder.joinToString(",")); line("heroShift", s.heroShift); line("heroAfter", s.heroAfter)
         line("chestEpic", s.chestEpic.joinToString(",")); line("chestLegend", s.chestLegend.joinToString(",")); line("chests", s.chests)
+        line("chestAim", s.chestAim.joinToString(",") { if (it) "1" else "0" })
         line("chestIn", s.chestIn)
         for (item in s.equipped) if (item != null) line("E", item(item))
         for (item in s.equippedHer) if (item != null) line("F", item(item))
@@ -116,6 +118,10 @@ object RpgCodec {
                 "heroAfter" -> s.heroAfter = v.toInt().coerceIn(0, s.spotOrder.size)
                 "chestEpic" -> ints(v, s.chestEpic, 0, RpgRules.CHEST_EPIC); "chestLegend" -> ints(v, s.chestLegend, 0, RpgRules.CHEST_LEGEND)
                 "chests" -> s.chests = v.toLong().coerceAtLeast(0L)
+                "chestAim" -> {
+                    v.split(',').forEachIndexed { i, x -> if (i < s.chestAim.size) s.chestAim[i] = x != "0" }
+                    if (s.chestAim.none { it }) s.chestAim.fill(true)
+                }
                 "chestIn" -> s.chestIn = v.toFloat().coerceIn(0f, RpgRules.MIMIC_MAX)
                 "found" -> v.split(',').forEachIndexed { i, x ->
                     val per = RpgSlot.ALL.size * RpgRarity.ALL.size
@@ -151,7 +157,7 @@ object RpgCodec {
         val stats = IntArray(bonuses.size); val values = DoubleArray(bonuses.size)
         for (k in bonuses.indices) {
             val pair = bonuses[k].split(':')
-            stats[k] = pair[0].toInt().coerceIn(0, RpgStat.ALL.size - 1); values[k] = pair[1].toDouble()
+            stats[k] = pair[0].toInt().coerceIn(0, RpgAffix.ALL.size - 1); values[k] = pair[1].toDouble()
         }
         val power = p.firstOrNull { it.startsWith("p=") }?.substring(2)?.toInt()?.coerceIn(-1, RpgPower.ALL.size - 1) ?: -1
         val power2 = p.firstOrNull { it.startsWith("q=") }?.substring(2)?.toInt()?.coerceIn(-1, RpgPower.ALL.size - 1) ?: -1

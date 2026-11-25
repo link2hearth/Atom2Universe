@@ -33,23 +33,62 @@ enum class RpgRarity(val mult: Double, val bonuses: Int, val ore: Int, val dust:
     companion object { val ALL = entries.toTypedArray() }
 }
 
-/**
- * Les stats du héros. [low]…[high] : fourchette d'un bonus secondaire, en points de pourcentage
- * (un bonus d'attaque, de vie ou de défense multiplie la stat ; les autres s'ajoutent). De petits chiffres :
- * à 2 % par étage, un point de pourcentage compte.
- */
-enum class RpgStat(val low: Double, val high: Double) {
-    ATTACK(1.0, 3.0),
-    HEALTH(1.0, 3.0),
-    DEFENSE(1.0, 3.0),
-    SPEED(1.0, 2.5),
-    CRIT(0.5, 1.5),
-    CRIT_DAMAGE(3.0, 8.0),
-    LIFESTEAL(0.3, 1.0),
-    FIND(4.0, 10.0),
-    GOLD(5.0, 15.0);
+/** Les stats du héros. */
+enum class RpgStat {
+    ATTACK,
+    HEALTH,
+    DEFENSE,
+    SPEED,
+    CRIT,
+    CRIT_DAMAGE,
+    LIFESTEAL,
+    FIND,
+    GOLD;
 
     companion object { val ALL = entries.toTypedArray() }
+}
+
+/**
+ * Les bonus secondaires des pièces (les affixes). [low]…[high] : fourchette de la valeur tirée à la chute.
+ *
+ * Les neuf premiers, dans l'ordre de [RpgStat], sont des points de pourcentage (un bonus d'attaque, de vie ou de
+ * défense multiplie la stat ; les autres s'ajoutent) et grandissent avec le niveau de la pièce ([RpgRules.affixScale]).
+ *
+ * Les affixes en points ([flat], 25/11/2026) s'ajoutent à la stat de base des pièces, avant les pourcentages : leur
+ * valeur tirée est une part, en pour cent, de la stat de base d'une pièce de référence du même niveau (l'arme pour
+ * l'attaque, l'armure pour la vie, le casque pour la défense : [RpgRules.flatRef]) ; ils grandissent comme elle. Sur un
+ * anneau, « Attaque +N » vaut parfois mieux qu'un anneau plus récent sans : c'est ce qui donne des choix.
+ *
+ * [TAP] : dégâts des touchers sur la bande ; [ORE] : minerai laissé par les monstres. Ils servent à toute l'équipe.
+ *
+ * [POWER] (25/11/2026) : rare, seulement sur une Légendaire ou une Mythique, en ligne de plus : la force de son
+ * pouvoir (des deux sur une Mythique) grandit de cette part. Il ne grandit pas avec le niveau, ne se refond pas, et
+ * la refonte ne le donne jamais. Il reste le dernier : les autres se tirent parmi ceux d'avant ([DRAWN]).
+ *
+ * Le rang est dans les sauvegardes (RpgItem.bonusStats) : les nouveaux viennent toujours à la fin, avant [POWER].
+ */
+enum class RpgAffix(val low: Double, val high: Double, val stat: RpgStat? = null, val flat: Boolean = false) {
+    ATTACK(1.0, 4.0, RpgStat.ATTACK),
+    HEALTH(1.0, 4.0, RpgStat.HEALTH),
+    DEFENSE(1.0, 4.0, RpgStat.DEFENSE),
+    SPEED(1.0, 3.0, RpgStat.SPEED),
+    CRIT(0.5, 2.0, RpgStat.CRIT),
+    CRIT_DAMAGE(3.0, 10.0, RpgStat.CRIT_DAMAGE),
+    LIFESTEAL(0.3, 1.2, RpgStat.LIFESTEAL),
+    FIND(4.0, 12.0, RpgStat.FIND),
+    GOLD(5.0, 18.0, RpgStat.GOLD),
+    ATTACK_POINTS(12.0, 36.0, RpgStat.ATTACK, flat = true),
+    HEALTH_POINTS(12.0, 36.0, RpgStat.HEALTH, flat = true),
+    DEFENSE_POINTS(12.0, 36.0, RpgStat.DEFENSE, flat = true),
+    TAP(5.0, 15.0),
+    ORE(5.0, 15.0),
+    POWER(20.0, 60.0);
+
+    companion object {
+        val ALL = entries.toTypedArray()
+        /** Combien de sortes se tirent à la chute et à la refonte : toutes sauf [POWER]. */
+        val DRAWN = ALL.size - 1
+    }
 }
 
 /**
@@ -271,6 +310,7 @@ class RpgItem(
     var level: Int,
     /** Son dessin (0 à [RpgRules.MODELS] - 1). */
     val model: Int,
+    /** Ses affixes (rangs dans [RpgAffix]) et leurs valeurs tirées à la chute. */
     val bonusStats: IntArray,
     val bonusValues: DoubleArray,
     /** Son pouvoir (numéro dans [RpgPower]), ou -1 : seules les Légendaires et les Mythiques en ont un. */
@@ -299,18 +339,21 @@ class RpgItem(
     /** Sa stat de base, dans un emplacement forgé au niveau [forge] ; [at] : à un autre niveau (ce que donnerait une rune). */
     fun base(forge: Int = 0, at: Int = level): Double = RpgRules.itemBase(slot, at) * rarity.mult * (1.0 + RpgRules.FORGE_STEP * forge)
 
-    /**
-     * Son bonus secondaire [i], en points de pourcentage : la valeur tirée à sa chute ([bonusValues], celle d'une pièce
-     * de l'étage 1) grandie selon son niveau ([RpgRules.affixScale]), arrondie au dixième : ce qui s'affiche est ce qui
-     * compte. [at] : à un autre niveau.
-     */
-    fun affix(i: Int, at: Int = level): Double = Math.round(bonusValues[i] * RpgRules.affixScale(at) * 10.0) / 10.0
+    /** La sorte de son affixe [i]. */
+    fun kind(i: Int): RpgAffix = RpgAffix.ALL[bonusStats[i]]
 
-    fun bonus(stat: RpgStat): Double {
-        var total = 0.0
-        for (i in bonusStats.indices) if (bonusStats[i] == stat.ordinal) total += affix(i)
-        return total
+    /** Ce que son affixe de pouvoir ([RpgAffix.POWER]) ajoute à la force de ses pouvoirs, en fraction (0 : il n'en a pas). */
+    fun powerBoost(): Double {
+        for (i in bonusStats.indices) if (bonusStats[i] == RpgAffix.POWER.ordinal) return bonusValues[i] / 100.0
+        return 0.0
     }
+
+    /**
+     * Son affixe [i] : en points de pourcentage la valeur tirée à sa chute ([bonusValues], celle d'une pièce de
+     * l'étage 1) grandie selon son niveau ([RpgRules.affixScale]) ; en points pour un affixe [RpgAffix.flat]. Arrondi au
+     * dixième : ce qui s'affiche est ce qui compte. [at] : à un autre niveau.
+     */
+    fun affix(i: Int, at: Int = level): Double = Math.round(bonusValues[i] * RpgRules.affixGrowth(kind(i), at) * 10.0) / 10.0
 }
 
 /** Les stats du héros, équipement compris. Les pourcentages sont des fractions (0,05 = 5 %). */
@@ -322,10 +365,13 @@ class RpgStats {
     var speed = 1.0
     var crit = 0.0
     /** Multiplicateur d'un coup critique. */
-    var critDamage = 2.0
+    var critDamage = RpgRules.CRIT_BASE
     var lifesteal = 0.0
     var find = 0.0
     var gold = 0.0
+    /** Dégâts des touchers et minerai en plus, en fraction (affixes [RpgAffix.TAP], [RpgAffix.ORE]). */
+    var tap = 0.0
+    var ore = 0.0
     /**
      * La note d'ensemble : c'est elle qui dit si une pièce est « meilleure ». [combat] n'est que la force au
      * combat (dégâts, vie, défense) ; [power] y ajoute l'or, la trouvaille et le vol de vie. Les pouvoirs des pièces n'y comptent pas.
@@ -336,7 +382,10 @@ class RpgStats {
     var fight = 0.0
     /** Pour les stats des deux héros réunis ([RpgRules.combine]) : la somme de leurs dégâts par seconde ; négatif pour un héros seul. */
     var dpsSum = -1.0
-    /** Chaque pouvoir porté, dans l'ordre de [RpgPower] : 0 aucun, 1 un héros l'a, 2 les deux (il ne compte qu'une fois par héros). */
+    /**
+     * Chaque pouvoir porté, dans l'ordre de [RpgPower] : 0 aucun, 1 un héros l'a, 2 les deux (il ne compte qu'une fois
+     * par héros) ; un peu plus quand la pièce qui le porte a l'affixe de pouvoir ([RpgItem.powerBoost]).
+     */
     val powers = DoubleArray(RpgPower.ALL.size)
 
     /** Force d'un pouvoir, en fraction : 0,2 pour 20 %. */
@@ -538,6 +587,11 @@ class RpgState {
      * pas). [chests] : combien de coffres ouverts en tout.
      */
     val chestEpic = IntArray(RpgSlot.ALL.size)
+    /**
+     * Les emplacements cochés dans l'antre (25/11/2026, sa demande : les coffres ne donnent plus que des pièces visées) :
+     * la pièce d'un coffre est pour l'un d'eux, au hasard. Toujours au moins un.
+     */
+    val chestAim = BooleanArray(RpgSlot.ALL.size) { true }
     val chestLegend = IntArray(RpgSlot.ALL.size)
     var chests = 0L
     /** Secondes de jeu avant le prochain coffre baladeur (le mimic) : gardées d'une séance à l'autre. */

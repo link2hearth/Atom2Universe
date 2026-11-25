@@ -151,7 +151,7 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         val page = pages[tab] ?: when (tab) {
             TAVERN -> RpgTeamPage(ui, engine, changed, onArrange?.let { go -> { dialog.dismiss(); go() } })
             WORLDS -> RpgMapPage(ui, engine, changed, { dialog.dismiss() }) { open(SHOP) }
-            SHOP -> RpgShopPage(ui, engine, changed) { showHelp() }
+            SHOP -> RpgShopPage(ui, engine, inner, changed) { showHelp() }
             BEASTS -> RpgBeastPage(ui, engine)
             else -> RpgHeroPage(ui, engine, inner, changed)
         }.also { pages[tab] = it }
