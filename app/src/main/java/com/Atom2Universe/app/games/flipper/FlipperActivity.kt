@@ -62,11 +62,15 @@ class FlipperActivity : ThemedActivity(), FlHost {
     override fun exit() = runOnUiThread { finish() }
 
     override fun save(p: FlProgress) {
-        prefs.edit().putInt("best", p.best).putBoolean("sound", p.sound).putBoolean("music", p.music).apply()
+        val e = prefs.edit().putInt("best", p.best).putInt("mode", p.mode).putBoolean("sound", p.sound).putBoolean("music", p.music)
+        for (k in p.trialBest.indices) e.putInt("trial_best_$k", p.trialBest[k])
+        e.apply()
     }
 
     private fun load(): FlProgress = FlProgress().also { p ->
         p.best = prefs.getInt("best", 0)
+        p.mode = prefs.getInt("mode", -1).coerceIn(-1, FlTable.WORLDS - 1)
+        for (k in p.trialBest.indices) p.trialBest[k] = prefs.getInt("trial_best_$k", 0)
         p.sound = prefs.getBoolean("sound", true); p.music = prefs.getBoolean("music", true)
     }
 

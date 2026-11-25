@@ -22,9 +22,17 @@ interface FlHost : FlOut {
 
 /** Ce que le joueur garde d'une partie à l'autre : son record et ses réglages. */
 class FlProgress {
+    /** Le record de la partie sans fin. */
     var best = 0
+    /** Le record contre la montre de chaque monde. */
+    val trialBest = IntArray(FlTable.WORLDS)
+    /** Le mode choisi sur l'accueil : -1 la partie sans fin, sinon le monde du contre-la-montre. */
+    var mode = -1
     var sound = true
     var music = true
+
+    fun bestOf(mode: Int): Int = if (mode < 0) best else trialBest[mode]
+    fun record(mode: Int, score: Int) { if (mode < 0) best = max(best, score) else trialBest[mode] = max(trialBest[mode], score) }
 }
 
 /** Le jeu entier : accueil, aide, partie, pause, fin. Dessine dans [screen]. */
@@ -50,6 +58,10 @@ class FlApp(private val font: PxFont, art: FlSprites, private val host: FlHost, 
     private var track = -2
     private var overT = 0f
     private var waveN = -1; private var waveS = ""
+    private var clockN = -1; private var clockS = ""
+    /** La liste déroulante du mode est ouverte ; ce qu'elle dessine passe par-dessus tout, à la fin de l'image. */
+    private var menuOpen = false
+    private var overlay: (() -> Unit)? = null
     private var seed = (System.nanoTime() and 0xffff).toInt()
 
     private class Btn(val x: Int, val y: Int, val w: Int, val h: Int, val action: () -> Unit)
@@ -92,7 +104,7 @@ class FlApp(private val font: PxFont, art: FlSprites, private val host: FlHost, 
                 frozen = wd.hitstop > 0f
                 if (frozen) wd.hitstop -= dt else wd.step(dt)
                 music(TRACK_PLAY)
-                if (wd.best > progress.best) progress.best = wd.best
+                progress.record(wd.trial, wd.best)
                 // Partie finie : on laisse retomber les étincelles avant d'afficher le score.
                 if (wd.over) { overT += dt; if (overT > 1.1f) { host.save(progress); go(Mode.OVER) } }
             }
@@ -109,17 +121,20 @@ class FlApp(private val font: PxFont, art: FlSprites, private val host: FlHost, 
 
     private fun demoWorld(): FlWorld {
         val d = demo
-        if (d != null && d.th == tableH && !d.over) return d
+        // Derrière l'accueil, la salle du mode choisi.
+        val trial = progress.mode
+        if (d != null && d.th == tableH && !d.over && d.trial == trial) return d
         demoBot = FlBot(1, 3)
-        return FlWorld(tableH, silent, 7, demo = true).also { demo = it }
+        return FlWorld(tableH, silent, 7, demo = true, trial = trial).also { demo = it }
     }
 
     private fun music(t: Int) { if (t != track) { track = t; host.music(t) } }
 
-    private fun go(m: Mode) { mode = m; fingerId.fill(-1); world?.releaseAll(); tapId = -1 }
+    private fun go(m: Mode) { mode = m; menuOpen = false; fingerId.fill(-1); world?.releaseAll(); tapId = -1 }
 
     private fun start() {
-        world = FlWorld(tableH, host, seed++ * 7919 + 13).also { it.best = progress.best }
+        val trial = progress.mode
+        world = FlWorld(tableH, host, seed++ * 7919 + 13, trial = trial).also { it.best = progress.bestOf(trial) }
         overT = 0f
         go(Mode.PLAY)
     }
@@ -177,6 +192,7 @@ class FlApp(private val font: PxFont, art: FlSprites, private val host: FlHost, 
     /** [blend] : la part du pas de jeu en cours déjà écoulée, pour que l'image glisse entre deux pas. */
     fun draw(blend: Float = 1f) {
         buttons.clear()
+        overlay = null
         val s = screen
         s.clear(PxPal.BLACK)
         when (mode) {
@@ -186,6 +202,7 @@ class FlApp(private val font: PxFont, art: FlSprites, private val host: FlHost, 
             Mode.PAUSE -> { world?.let { painter.draw(s, it, ox, oy(it), clock) }; drawPause(s) }
             Mode.OVER -> { world?.let { painter.draw(s, it, ox, oy(it), clock); drawOver(s, it) } }
         }
+        overlay?.invoke()
     }
 
     /** Faux pour un hôte qui ne sait pas poser d'images par-dessus (le banc d'essai) : tout est alors dessiné dans [screen]. */
@@ -245,11 +262,37 @@ class FlApp(private val font: PxFont, art: FlSprites, private val host: FlHost, 
         val title = t(FlText.TITLE)
         logo(s, title, w / 2, 76, if (font.width(font.prepare(title)) * 6 <= w - 24) 6 else 5, "kkjjiih")
         val pw = min(w - 48, 280); val x = (w - pw) / 2; val y = 176
-        panel(s, x, y, pw, 92)
-        s.text(font, t(FlText.BEST), x + 16, y + 16, PxPal.GREY)
-        s.text(font, progress.best.toString(), x + 16, y + 30, PxPal.YELLOW, 0, 3, PxPal.BLACK)
-        button(s, t(FlText.PLAY), x + pw - 16, y + 56, align = 2, primary = true, scale = 2) { start() }
-        audioButtons(s, x + pw, y + 112)
+        panel(s, x, y, pw, 120)
+        s.text(font, t(FlText.BEST), x + 16, y + 44, PxPal.GREY)
+        s.text(font, progress.bestOf(progress.mode).toString(), x + 16, y + 58, PxPal.YELLOW, 0, 3, PxPal.BLACK)
+        button(s, t(FlText.PLAY), x + pw - 16, y + 84, align = 2, primary = true, scale = 2) { start() }
+        modeMenu(s, x + 14, y + 14)
+        audioButtons(s, x + pw, y + 140)
+    }
+
+    private fun modeName(mode: Int): String =
+        if (mode < 0) t(FlText.ENDLESS) else t(FlText.TRIAL, t(WORLD_NAMES[mode]), (FlWorld.TRIAL_TIME / 60f).toInt())
+
+    /** Le mode : un seul bouton qui le montre, et déroule sous le doigt la liste des six (la partie sans fin, puis chaque monde). */
+    private fun modeMenu(s: PxScreen, x: Int, y: Int) {
+        button(s, modeName(progress.mode) + " ▼", x, y) { menuOpen = !menuOpen }
+        if (!menuOpen) return
+        overlay = {
+            val n = FlTable.WORLDS + 1
+            val width = (-1 until FlTable.WORLDS).maxOf { font.width(font.prepare(modeName(it))) } + 22
+            val x0 = x; val y0 = y + 22
+            buttons.add(Btn(0, 0, w, h) { menuOpen = false })
+            s.rect(x0 - 2, y0 - 2, width + 4, n * 20 + 10, PxPal.BLACK)
+            panel(s, x0, y0, width, n * 20 + 6)
+            for (i in 0 until n) {
+                val m = i - 1
+                val yy = y0 + 4 + i * 20
+                val here = m == progress.mode
+                if (here) s.rect(x0 + 3, yy, width - 6, 18, PxPal.SLATE)
+                s.text(font, modeName(m), x0 + 10, yy + 5, if (here) PxPal.YELLOW else PxPal.WHITE)
+                buttons.add(Btn(x0, yy, width, 20) { progress.mode = m; menuOpen = false; host.save(progress); host.sfx(FlSfx.UI) })
+            }
+        }
     }
 
     /** L'aide : chaque ennemi et chaque bonus, avec ce qu'il fait. */
@@ -261,7 +304,7 @@ class FlApp(private val font: PxFont, art: FlSprites, private val host: FlHost, 
         val step = (clock * 2.5f).toInt() and 1
         val x = max(14, (w - 330) / 2); val tw = min(w - 28, 330) - 44
         var y = 46
-        val gap = ((h - 46 - 76) / HELP.size).coerceIn(26, 36)
+        val gap = ((h - 46 - 116) / HELP.size).coerceIn(26, 36)
         for ((k, text) in HELP.withIndex()) {
             when {
                 k < 9 -> painter.icon(s, HELP_FOE[k], x + 16f, y + 6f, clock)
@@ -274,7 +317,8 @@ class FlApp(private val font: PxFont, art: FlSprites, private val host: FlHost, 
             y += gap
         }
         y += 2 + s.paragraph(font, t(FlText.H_PIPS), x, y + 2, tw + 44, PxPal.YELLOW, 0, PxPal.BLACK) + 4
-        s.paragraph(font, t(FlText.H_TIP), x, y, tw + 44, PxPal.SKY, 0, PxPal.BLACK)
+        y += s.paragraph(font, t(FlText.H_TIP), x, y, tw + 44, PxPal.SKY, 0, PxPal.BLACK) + 4
+        s.paragraph(font, t(FlText.H_TRIAL), x, y, tw + 44, PxPal.LIME, 0, PxPal.BLACK)
     }
 
     private fun drawPause(s: PxScreen) {
@@ -289,6 +333,7 @@ class FlApp(private val font: PxFont, art: FlSprites, private val host: FlHost, 
 
     /** Le numéro de la vague qui arrive, au-dessus de la ligne à défendre. */
     private fun drawBanner(s: PxScreen, wd: FlWorld) {
+        if (wd.trial >= 0) drawClock(s, wd)
         // En entrant dans un monde, son nom, au-dessus du numéro de la vague.
         if (wd.worldT > 0f && !wd.over && (wd.worldT > .4f || (clock * 16f).toInt() and 1 == 1)) {
             s.text(font, t(WORLD_NAMES[wd.table.world]), w / 2, oy(wd) + Fl.HUD + wd.table.line.toInt() - 80, PxPal.YELLOW, 1, 3, PxPal.BLACK)
@@ -299,13 +344,34 @@ class FlApp(private val font: PxFont, art: FlSprites, private val host: FlHost, 
         s.text(font, waveS, w / 2, oy(wd) + Fl.HUD + wd.table.line.toInt() - 44, PxPal.WHITE, 1, 2, PxPal.BLACK)
     }
 
+    /** Contre la montre, au milieu du bandeau : le temps qui reste, rouge quand il vient d'en perdre ou qu'il en reste peu, vert quand il en gagne. */
+    private fun drawClock(s: PxScreen, wd: FlWorld) {
+        val sec = kotlin.math.ceil(wd.left).toInt()
+        if (sec != clockN) { clockN = sec; clockS = t(FlText.CLOCK, sec / 60, sec % 60) }
+        val cx = ox + Fl.W / 2; val y = oy(wd) + 8
+        val c = when {
+            wd.hurtT > 0f -> PxPal.RED
+            wd.gainT > 0f -> PxPal.LIME
+            sec <= 10 -> if ((clock * 4f).toInt() and 1 == 0) PxPal.RED else PxPal.WHITE
+            else -> PxPal.WHITE
+        }
+        s.text(font, clockS, cx, y, c, 1, 2)
+        // Ce qu'il vient de perdre ou de gagner, à côté.
+        val dx = cx + font.width(font.prepare(clockS)) + 6
+        if (wd.hurtT > 0f) s.text(font, t(FlText.DELTA, -FlWorld.TRIAL_COST.toInt()), dx, y + 3, PxPal.RED)
+        else if (wd.gainT > 0f) s.text(font, t(FlText.DELTA, FlWorld.TRIAL_GAIN.toInt()), dx, y + 3, PxPal.LIME)
+    }
+
     private fun drawOver(s: PxScreen, wd: FlWorld) {
         s.shade(0, 0, w, h, PxPal.BLACK, 2)
         val pw = min(w - 80, 240); val x = (w - pw) / 2; val y = max(20, h / 2 - 80)
         panel(s, x, y, pw, 128)
-        val record = wd.score > 0 && wd.score >= progress.best
+        val bestOf = progress.bestOf(wd.trial)
+        val record = wd.score > 0 && wd.score >= bestOf
+        // Le mode joué, au-dessus du panneau.
+        s.text(font, modeName(wd.trial), w / 2, y - 18, PxPal.PALE, 1, 1, PxPal.BLACK)
         s.text(font, wd.score.toString(), w / 2, y + 16, if (record) PxPal.YELLOW else PxPal.WHITE, 1, 4, PxPal.BLACK)
-        val best = progress.best.toString()
+        val best = bestOf.toString()
         val bw = font.width(best) + 13
         if (!record || (clock * 4f).toInt() and 1 == 0) s.blit(FlArt.star, w / 2 - bw / 2, y + 58)
         s.text(font, best, w / 2 - bw / 2 + 13, y + 59, PxPal.PALE)

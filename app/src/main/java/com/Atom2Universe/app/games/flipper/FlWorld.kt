@@ -112,10 +112,16 @@ class FlWorld(
     /** Faux : une salle vide, sans ennemis, pour les mesures de mécanique. */
     private val waves: Boolean = true,
     /** La première vague de la partie (pour les essais). */
-    firstWave: Int = 1
+    firstWave: Int = 1,
+    /**
+     * Contre la montre dans ce monde (-1 : la partie sans fin, d'un monde à l'autre). Les vagues s'enchaînent sans quitter
+     * la salle jusqu'à la fin du temps ; il n'y a pas de vies : ce qui en coûterait une coûte du temps, ce qui en
+     * donnerait une en rend.
+     */
+    val trial: Int = -1
 ) {
-    /** La salle du monde en cours : elle change toutes les cinq vagues (voir [FlTable.world]). */
-    var table = FlTable(th, waves, worldOf(firstWave)); private set
+    /** La salle du monde en cours : elle change toutes les cinq vagues (voir [FlTable.world]), jamais contre la montre. */
+    var table = FlTable(th, waves, worldAt(firstWave)); private set
     val balls = ArrayList<FlBall>()
     private val rnd = Random(seed)
 
@@ -174,6 +180,8 @@ class FlWorld(
     var lives = lives; private set
     var over = false; private set
     var time = 0f; private set
+    /** Contre la montre : le temps qui reste. */
+    var left = if (trial >= 0) TRIAL_TIME else 0f; private set
     private var serveT = 1.2f
 
     // ── Ce que l'image montre ──
@@ -273,6 +281,7 @@ class FlWorld(
         vfx.update(dt)
         for (i in balls.indices) { val b = balls[i]; b.px = b.x; b.py = b.y; b.proll = b.roll }
         if (over) return
+        if (trial >= 0) { left -= dt; if (left <= 0f) { left = 0f; end(); return } }
 
         if (waves) formation(dt)
         flyBolts(dt)
@@ -286,6 +295,7 @@ class FlWorld(
             moveFlippers(h)
             moveFacets(h)
             for (i in balls.indices) integrate(balls[i], h)
+            if (balls.size > 1) collideBalls()
         }
         bury()
         for (k in balls.indices) balls[k].mark()
@@ -326,15 +336,28 @@ class FlWorld(
     private fun add(points: Int) { score += points; if (score > best) best = score }
 
     private fun loseLife() {
-        lives--
         hurtT = .8f; shake = 6f
         out.sfx(FlSfx.DRAIN)
-        if (lives <= 0) {
-            over = true
-            balls.clear(); bolts.clear(); drops.clear()
-            out.sfx(FlSfx.OVER)
-        }
+        if (trial >= 0) { left = max(0f, left - TRIAL_COST); if (left <= 0f) end(); return }
+        lives--
+        if (lives <= 0) end()
     }
+
+    /** Une vie de plus ; contre la montre, du temps. */
+    private fun gainLife(): Boolean {
+        if (trial >= 0) left += TRIAL_GAIN else if (lives < Fl.MAX_LIVES) lives++ else return false
+        gainT = 1f
+        return true
+    }
+
+    private fun end() {
+        over = true
+        balls.clear(); bolts.clear(); drops.clear()
+        out.sfx(FlSfx.OVER)
+    }
+
+    /** Le monde de la vague [wave] dans cette partie. */
+    private fun worldAt(wave: Int): Int = if (trial >= 0) trial else worldOf(wave)
 
     private fun moveFlippers(h: Float) {
         for (i in 0..1) {
@@ -432,7 +455,7 @@ class FlWorld(
 
     private fun spawnWave() {
         wave++
-        if (worldOf(wave) != table.world) enterWorld(worldOf(wave))
+        if (worldAt(wave) != table.world) enterWorld(worldAt(wave))
         val p = PATTERNS[if (wave <= PATTERNS.size) wave - 1 else PATTERNS.size - LOOP + (wave - PATTERNS.size - 1) % LOOP]
         // Le boss revient toutes les cinq vagues, plus solide à chaque fois.
         val level = (wave + 4) / 5
@@ -647,7 +670,7 @@ class FlWorld(
         effect(FX_WAVE, Fl.W / 2f, th * .3f)
         out.sfx(FlSfx.DONE)
         // Toutes les deux vagues, une vie de plus.
-        if (wave % 2 == 0 && lives < Fl.MAX_LIVES) { lives++; gainT = 1f; out.sfx(FlSfx.EXTRA) }
+        if (wave % 2 == 0 && gainLife()) out.sfx(FlSfx.EXTRA)
     }
 
     // ═══ La bille ═════════════════════════════════════════════════════════════════════════════
@@ -699,6 +722,39 @@ class FlWorld(
         b.vx -= j * tx; b.vy -= j * ty
         b.spin += 2.5f * j / Fl.R
         return -vn
+    }
+
+    /**
+     * Les billes se cognent : même poids, on les écarte chacune de moitié, puis le choc se partage le long de la ligne
+     * qui joint leurs centres ; un peu de frottement au contact fait tourner l'une et l'autre en sens contraire.
+     */
+    private fun collideBalls() {
+        val rr = 2f * Fl.R
+        for (i in 0 until balls.size - 1) for (j in i + 1 until balls.size) {
+            val a = balls[i]; val b = balls[j]
+            var nx = a.x - b.x; var ny = a.y - b.y
+            val d2 = nx * nx + ny * ny
+            if (d2 >= rr * rr || d2 < 1e-8f) continue
+            val d = sqrt(d2); nx /= d; ny /= d
+            val push = (rr - d) / 2f
+            a.x += nx * push; a.y += ny * push; b.x -= nx * push; b.y -= ny * push
+            val vn = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny
+            if (vn >= 0f) continue
+            val jn = -(1f + if (-vn < 35f) 0f else BALL_E) * vn / 2f
+            a.vx += jn * nx; a.vy += jn * ny; b.vx -= jn * nx; b.vy -= jn * ny
+            // Le frottement : ce qui glisse au point de contact, bridé par la force du choc.
+            val tx = -ny; val ty = nx
+            val slip = (a.vx - b.vx) * tx + (a.vy - b.vy) * ty - (a.spin + b.spin) * Fl.R
+            var jt = slip / 7f
+            val grip = BALL_MU * jn
+            if (jt > grip) jt = grip else if (jt < -grip) jt = -grip
+            a.vx -= jt * tx; a.vy -= jt * ty; b.vx += jt * tx; b.vy += jt * ty
+            a.spin += 2.5f * jt / Fl.R; b.spin += 2.5f * jt / Fl.R
+            if (-vn > 220f && tickCool <= 0f) {
+                out.sfx(FlSfx.WALL); tickCool = .06f
+                burst((a.x + b.x) / 2f, (a.y + b.y) / 2f, 3, 1)
+            }
+        }
     }
 
     private fun hitSeg(b: FlBall, s: FlSeg) {
@@ -975,7 +1031,7 @@ class FlWorld(
                 // Le boss tombé, son escorte tombe avec lui ; il laisse un bonus et une vie.
                 for (k in foes.indices) { val g = foes[k]; if (g.hp > 0) { g.hp = 0; add(FlFoe.PTS[g.kind]); burst(g.x, g.y, 8, 0) } }
                 drop(f.x, f.y, rnd.nextInt(3))
-                if (lives < Fl.MAX_LIVES) { lives++; gainT = 1f }
+                gainLife()
                 shake = 8f
                 out.sfx(FlSfx.JACKPOT)
             }
@@ -1079,8 +1135,15 @@ class FlWorld(
 
         /** Le monde de la vague [wave] : cinq vagues par monde, puis on recommence à la Crypte. */
         fun worldOf(wave: Int): Int = ((max(1, wave) - 1) / 5) % FlTable.WORLDS
+        /** Contre la montre : la durée de la partie, ce que coûte une bille perdue (ou un ennemi arrivé en bas), ce que rend une vague paire ou un boss. */
+        const val TRIAL_TIME = 240f
+        const val TRIAL_COST = 10f
+        const val TRIAL_GAIN = 10f
         const val FX_MAX = 48
         const val BUMPER_KICK = 380f
+        /** Deux billes qui se cognent : ce qu'il reste du choc, et leur frottement. */
+        const val BALL_E = .9f
+        const val BALL_MU = .1f
         /** Le temps avant que les stèles se relèvent après leur salve. */
         const val TOMB_BACK = 10f
         private val COS_REST = cos(Fl.FLIP_REST)

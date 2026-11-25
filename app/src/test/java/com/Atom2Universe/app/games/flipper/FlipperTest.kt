@@ -187,6 +187,52 @@ class FlipperTest {
     }
 
     @Test
+    fun `deux billes se cognent au lieu de se traverser`() {
+        val w = empty()
+        val a = FlBall(140f, 200f).also { it.vx = 300f }
+        val b = FlBall(220f, 200f).also { it.vx = -300f }
+        w.balls.add(a); w.balls.add(b)
+        repeat(36) { w.step(DT) }
+        assertTrue("les billes se sont traversées : ${a.x}, ${b.x}", a.x < b.x)
+        assertTrue("la bille de gauche n'est pas repartie : ${a.vx}", a.vx < -200f)
+        assertTrue("la bille de droite n'est pas repartie : ${b.vx}", b.vx > 200f)
+        // Le choc ne crée pas d'élan : à peine moins de vitesse qu'avant.
+        assertTrue("choc trop fort : ${a.vx}, ${b.vx}", -a.vx <= 300f && b.vx <= 300f)
+    }
+
+    @Test
+    fun `contre la montre, les vagues s'enchainent dans un seul monde jusqu'a la fin du temps`() {
+        val names = arrayOf("Crypte", "Sous-bois", "Abysses", "Forge", "Cosmos")
+        for (world in 0 until FlTable.WORLDS) {
+            val waves = IntArray(3); val scores = IntArray(3)
+            for (seed in 1..3) {
+                val w = FlWorld(Fl.MIN_TH + seed * 60, out, seed * 13 + world, trial = world)
+                val bot = FlBot(2, seed * 5)
+                var t = 0
+                while (!w.over && t < 120 * 600) {
+                    bot.act(w, DT); w.step(DT); w.hitstop = 0f; t++
+                    assertEquals(world, w.table.world)
+                    for (i in w.balls.indices) for (j in i + 1 until w.balls.size) {
+                        val dx = w.balls[i].x - w.balls[j].x; val dy = w.balls[i].y - w.balls[j].y
+                        assertTrue("${names[world]} : deux billes l'une dans l'autre", dx * dx + dy * dy > (2 * Fl.R - 3f) * (2 * Fl.R - 3f))
+                    }
+                }
+                assertTrue("${names[world]} : la partie ne finit pas", w.over)
+                assertTrue("${names[world]} : partie de ${t / 120} s", t / 120 >= FlWorld.TRIAL_TIME.toInt() - 60)
+                assertEquals(Fl.LIVES, w.lives)
+                waves[seed - 1] = w.wave; scores[seed - 1] = w.score
+            }
+            println("${names[world]} contre la montre : vagues ${waves.toList()}, scores ${scores.toList()}")
+        }
+        // Sans personne aux batteurs, chaque bille perdue coûte du temps : la partie finit bien avant.
+        val w = FlWorld(Fl.MIN_TH, out, 3, trial = FlTable.CRYPT)
+        var t = 0
+        while (!w.over && t < 120 * 600) { w.step(DT); w.hitstop = 0f; t++ }
+        println("contre la montre sans joueur : ${t / 120} s, ${w.drains} billes perdues")
+        assertTrue("sans joueur, la partie dure ${t / 120} s", t / 120 < FlWorld.TRIAL_TIME - 30f)
+    }
+
+    @Test
     fun `un ennemi arrive a la ligne coute une vie et la vague recule`() {
         // Personne ne joue et la bille est tenue hors jeu : la vague descend jusqu'à la ligne.
         val w = FlWorld(Fl.MIN_TH, out, 2, lives = 2)

@@ -20,7 +20,9 @@ enum class FlText {
     H_BIG, H_CARRIER, H_FREEZER, H_SHRINKER, H_WIDENER, H_DIGGER, H_HEALER, H_GUARD, H_BOSS,
     H_MULTI, H_FIRE, H_WALL, H_LANTERN, H_TOMB, H_PIPS, H_TIP,
     // Le nom de chaque monde, annoncé quand on y entre.
-    W_CRYPT, W_FOREST, W_ABYSS, W_FORGE, W_COSMOS
+    W_CRYPT, W_FOREST, W_ABYSS, W_FORGE, W_COSMOS,
+    // Les modes : la partie sans fin, et contre la montre dans un monde (son nom, sa durée) ; le temps qui reste, ce qu'il gagne ou perd.
+    ENDLESS, TRIAL, CLOCK, DELTA, H_TRIAL
 }
 
 /** Ce que le jeu demande à son hôte : un bruitage, un texte traduit. */

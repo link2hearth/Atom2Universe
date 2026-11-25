@@ -771,7 +771,8 @@ class FlPainter(private val font: PxFont, private val art: FlSprites) {
         if (w.score != scoreN) { scoreN = w.score; scoreS = scoreN.toString() }
         s.text(font, scoreS, ox + 8, oy + 8, PxPal.YELLOW, 0, 2)
         // Les vies : celle qu'on vient de perdre clignote avant de se vider, celle qu'on gagne clignote avant de se remplir.
-        val slots = max(Fl.LIVES, w.lives)
+        // Contre la montre, le milieu montre le temps qui reste (écrit par l'application, qui a les textes).
+        val slots = if (w.trial >= 0) 0 else max(Fl.LIVES, w.lives)
         val x0 = ox + Fl.W / 2 - slots * 6
         for (k in 0 until slots) {
             val full = when {

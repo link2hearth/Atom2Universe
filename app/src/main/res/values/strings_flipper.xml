@@ -35,4 +35,9 @@
     <string name="fl_w_abyss">The Abyss</string>
     <string name="fl_w_forge">The Forge</string>
     <string name="fl_w_cosmos">The Cosmos</string>
+    <string name="fl_endless">Endless</string>
+    <string name="fl_trial">%1$s · %2$d min</string>
+    <string name="fl_clock">%1$d:%2$02d</string>
+    <string name="fl_delta">%+d s</string>
+    <string name="fl_h_trial">Against the clock: one world, waves one after another. A lost ball costs 10 s; what would give a life gives 10 s.</string>
 </resources>

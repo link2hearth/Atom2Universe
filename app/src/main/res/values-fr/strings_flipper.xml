@@ -35,4 +35,9 @@
     <string name="fl_w_abyss">Les Abysses</string>
     <string name="fl_w_forge">La Forge</string>
     <string name="fl_w_cosmos">Le Cosmos</string>
+    <string name="fl_endless">Infini</string>
+    <string name="fl_trial">%1$s · %2$d min</string>
+    <string name="fl_clock">%1$d:%2$02d</string>
+    <string name="fl_delta">%+d s</string>
+    <string name="fl_h_trial">Contre la montre : un seul monde, les vagues s’enchaînent. Une bille perdue coûte 10 s ; ce qui donnerait une vie donne 10 s.</string>
 </resources>
