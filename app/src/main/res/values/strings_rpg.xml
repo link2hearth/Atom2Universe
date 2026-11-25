@@ -356,5 +356,6 @@
     <string name="rpg_loot_numbers">Loot numbers</string>
     <string name="rpg_climb_low">Floor gauge at the bottom left</string>
     <string name="rpg_one_icon">Bag button only</string>
+    <string name="rpg_one_hero">Only one hero</string>
     <string name="rpg_tap_colors">Tap colors</string>
 </resources>

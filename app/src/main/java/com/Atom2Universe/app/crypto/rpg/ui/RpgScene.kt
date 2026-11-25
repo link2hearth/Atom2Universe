@@ -103,7 +103,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     val hud = RpgHud()
     private var ground = 72
     private var heroX = 60
-    /** Les deux héros, lui (0) et elle (1). Celui que le joueur a choisi se tient en [heroX], l'autre [PAIR] pixels derrière. */
+    /** Les deux héros, lui (0) et elle (1). Celui que le joueur a choisi se tient en [heroX], l'autre [PAIR_GAP] pixels derrière (avec « Un seul héros », on ne voit que le premier). */
     private val looks = arrayOf(art.hero(engine.state, 0), art.hero(engine.state, 1))
     /** Pour chacun : combien de coups il a donnés, et le chrono de son coup à l'image d'avant. */
     private val strikes = IntArray(2)
@@ -218,7 +218,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             fileWho[n] = who; fileWide[n] = wide; n++
             need += wide + GAP
         }
-        val start = heroX - PAIR - BEHIND
+        val start = heroX - pair() - BEHIND
         val room = (start - 2).coerceAtLeast(1)
         val k = if (need > room) room.toFloat() / need else 1f
         var edge = start.toFloat()
@@ -270,7 +270,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun heroHome(): Int = minOf((w * HERO_AT).roundToInt(), w - FOE_ROOM).coerceAtLeast(40)
 
     /** Le bord droit de la zone de l'équipe : juste derrière le second héros. */
-    private fun zoneRight(): Int = (heroX - PAIR - ZONE_GAP).coerceAtLeast(ZONE_LEFT)
+    private fun zoneRight(): Int = (heroX - pair() - ZONE_GAP).coerceAtLeast(ZONE_LEFT)
 
     private fun present(i: Int): Boolean = if (i < ALLIES) seenAlly(i) else hasPet(i - ALLIES)
 
@@ -282,7 +282,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     fun grab(x: Float, y: Float): Boolean {
         val st = engine.state
         held = -1
-        val heroesHit = x >= heroX - PAIR - 14 && x <= heroX + 16 && y >= ground - 46 && y <= ground + 10
+        val heroesHit = x >= heroX - pair() - 14 && x <= heroX + 16 && y >= ground - 46 && y <= ground + 10
         // Du dessus vers le dessous, dans l'ordre du dessin : les héros passent à leur rang ([RpgState.heroAfter]).
         for (k in st.spotOrder.indices.reversed()) {
             if (k < st.heroAfter && heroesHit) break
@@ -825,7 +825,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                     val body = art.ally(healer).idle
                     vfx.heal(spotX[healer].toFloat(), spotY[healer].toFloat(), PxRamps.JADE, body.restW + 6f, body.restH.toFloat())
                 }
-                vfx.heal(heroX - PAIR / 2f, ground.toFloat(), PxRamps.JADE, PAIR + 22f, HEAL_HIGH, delay = HEAL_DELAY)
+                vfx.heal(heroX - pair() / 2f, ground.toFloat(), PxRamps.JADE, pair() + 22f, HEAL_HIGH, delay = HEAL_DELAY)
                 hit("+" + format.short(e.value[i]), heroX.toFloat(), ground - 58f, PxPal.LIME)
             }
             RpgEvents.PET_FOUND -> {
@@ -853,7 +853,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             }
             RpgEvents.COLLECTED -> {
                 // Une collection complète : une gerbe de petites formes (ronds, triangles, carrés, losanges, étoiles) monte des héros.
-                vfx.bubbles(heroX - PAIR / 2f, ground - 22f, PxRamps.TEAL, PxVfx.MIXED, 1.1f, 12)
+                vfx.bubbles(heroX - pair() / 2f, ground - 22f, PxRamps.TEAL, PxVfx.MIXED, 1.1f, 12)
             }
             RpgEvents.AURA -> {
                 // Le butin d'un monstre à aura : il jaillit en gerbe vers son compteur, chacun avec sa forme (éclats de
@@ -870,8 +870,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             RpgEvents.REVIVED -> {
                 levelGlow = 1f
                 // Le phénix : une spirale d'or qui ondule et tourne au sol autour des héros, puis des étoiles au-dessus d'eux.
-                vfx.spiral(heroX - PAIR / 2f, ground - 1f, PxVfx.GOLD, 1.4f, arms = 3, flat = .38f)
-                vfx.twinkle(heroX - PAIR / 2f, ground - 30f, PxVfx.GOLD, 1f, delay = .35f)
+                vfx.spiral(heroX - pair() / 2f, ground - 1f, PxVfx.GOLD, 1.4f, arms = 3, flat = .38f)
+                vfx.twinkle(heroX - pair() / 2f, ground - 30f, PxVfx.GOLD, 1f, delay = .35f)
             }
             RpgEvents.RUNE -> {
                 // Une pierre runique : un éclat à la couleur de sa rareté, et elle vole vers le sac, dessinée fin.
@@ -1441,19 +1441,23 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         s.rect(x, y1, 3, 1, c); s.rect(x, y1 - 2, 1, 3, c); s.rect(x1 - 2, y1, 3, 1, c); s.rect(x1, y1 - 2, 1, 3, c)
     }
 
+    /** L'écart entre les deux héros ; zéro quand un seul se montre ([RpgState.oneHero]) : l'équipe se resserre derrière lui. */
+    private fun pair(): Int = if (engine.state.oneHero) 0 else PAIR_GAP
+
     /** Où se tient le héros [who] : celui que le joueur a choisi devant, l'autre juste derrière. */
-    private fun standX(who: Int): Int = if (who == engine.state.lead) heroX else heroX - PAIR
+    private fun standX(who: Int): Int = if (who == engine.state.lead) heroX else heroX - pair()
 
     /** Les deux héros, celui de derrière d'abord, puis ce qu'ils partagent : la barre de vie, le bouclier, le niveau. */
     private fun hero(s: PxScreen, phase: RpgEngine.Phase) {
         val lead = engine.state.lead
         covering(s) {
-            fighter(s, phase, 1 - lead)
+            // « Un seul héros » : celui de derrière se bat toujours, on ne le voit plus.
+            if (!engine.state.oneHero) fighter(s, phase, 1 - lead)
             fighter(s, phase, lead)
         }
-        if (held == HEROES) corners(s, heroX - PAIR - 13, ground - 44, PAIR + 28, 48)
+        if (held == HEROES) corners(s, heroX - pair() - 13, ground - 44, pair() + 28, 48)
         val x = heroX
-        val left = heroX - PAIR - 11; val wide = PAIR + 22
+        val left = heroX - pair() - 11; val wide = pair() + 22
         if (phase != RpgEngine.Phase.DOWN) bar(s, left, ground + BAR, wide, (engine.heroHp / engine.stats.hp).toFloat(), PxPal.GREEN)
         // Le bouclier du pouvoir Barrière : sa jauge sous la barre de vie, sans bulle sur les héros.
         if (phase == RpgEngine.Phase.FIGHT && engine.barrier > 0.0) {
@@ -1770,7 +1774,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val GAP = 0
         private const val BEHIND = 24
         /** L'écart entre les deux héros. */
-        private const val PAIR = 26
+        private const val PAIR_GAP = 26
         /** Où se tient le héros, en part de la largeur. */
         private const val HERO_AT = .7f
         /** La place gardée à droite du héros pour le monstre, même sur un écran étroit (le plus gros boss fait 100 pixels). */

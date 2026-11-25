@@ -354,5 +354,6 @@
     <string name="rpg_loot_numbers">Chiffres du butin</string>
     <string name="rpg_climb_low">Jauge des étages en bas à gauche</string>
     <string name="rpg_one_icon">Une seule icône (le sac)</string>
+    <string name="rpg_one_hero">Un seul héros</string>
     <string name="rpg_tap_colors">Couleurs du toucher</string>
 </resources>

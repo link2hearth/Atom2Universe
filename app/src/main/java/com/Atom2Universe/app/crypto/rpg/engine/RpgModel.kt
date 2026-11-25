@@ -575,6 +575,8 @@ class RpgState {
     var climbLow = false
     /** Un seul bouton sur la bande, le sac : la carte, la taverne et l'antre s'ouvrent par les onglets de la fenêtre. */
     var oneIcon = false
+    /** Un seul héros sur la bande, celui de devant : l'autre se bat toujours, sans se montrer. */
+    var oneHero = false
     /** Les couleurs des coups donnés au toucher, un bit par couleur de RpgTapColors (bit 0 : celle de l'arme). */
     var tapColors = 1L
     var kills = 0L

@@ -238,13 +238,15 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         ImmersiveAlertDialogBuilder(activity)
             .setTitle(R.string.rpg_options)
             .setMultiChoiceItems(arrayOf(activity.getString(R.string.rpg_damage_numbers), activity.getString(R.string.rpg_loot_numbers),
-                activity.getString(R.string.rpg_climb_low), activity.getString(R.string.rpg_one_icon)),
-                booleanArrayOf(s.damageText, s.lootText, s.climbLow, s.oneIcon)) { _, which, on ->
+                activity.getString(R.string.rpg_climb_low), activity.getString(R.string.rpg_one_icon),
+                activity.getString(R.string.rpg_one_hero)),
+                booleanArrayOf(s.damageText, s.lootText, s.climbLow, s.oneIcon, s.oneHero)) { _, which, on ->
                 when (which) {
                     0 -> s.damageText = on
                     1 -> s.lootText = on
                     2 -> s.climbLow = on
-                    else -> s.oneIcon = on
+                    3 -> s.oneIcon = on
+                    else -> s.oneHero = on
                 }
                 changed()
             }
