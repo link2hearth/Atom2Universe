@@ -1243,11 +1243,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             val on = if (fineFoe) fine!! else s
             val cx = (x + fl.restW / 2) * k
             val kind = engine.aura
-            if (kind != 0) RpgAuraFx.draw(on, kind, cx.toFloat(), (foot * k).toFloat(), anim.restW, anim.restH, k, time, front = false)
+            if (kind != 0) RpgAuraFx.draw(on, kind, cx.toFloat(), (foot * k).toFloat(), fl.restW, fl.restH, k, time, front = false)
             carry(on, k)
             pose.put(on, sp, cx, foot * k)
             douse(on)
-            if (kind != 0) RpgAuraFx.draw(on, kind, cx.toFloat(), (foot * k).toFloat(), anim.restW, anim.restH, k, time, front = true)
+            if (kind != 0) RpgAuraFx.draw(on, kind, cx.toFloat(), (foot * k).toFloat(), fl.restW, fl.restH, k, time, front = true)
             // Sa vie : sous ses pieds, sur le chemin, à la même hauteur que celle du héros.
             if (phase == RpgEngine.Phase.FIGHT || phase == RpgEngine.Phase.DOWN)
                 bar(s, x + 1, ground + BAR, fl.restW - 2, (engine.foeHp / engine.foeMaxHp).toFloat(), PxPal.RED)
@@ -1437,9 +1437,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val strike = engine.sinceStrike[who]
         val hit = engine.foeTarget == who
         var x = standX(who)
-        var flash = 0
         if (phase == RpgEngine.Phase.FIGHT && hit && engine.sinceFoeStrike < .1f) x -= 2
-        if (levelGlow > .7f && (levelGlow * 20).toInt() and 1 == 0) flash = PxPal.YELLOW
         val before = lastStrike[who]
         lastStrike[who] = strike
         if (phase == RpgEngine.Phase.DOWN) {
@@ -2314,9 +2312,14 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
             // L'averse : des traits penchés, et les gouttes qui font des ronds sur le chemin (chacune ailleurs à chaque fois,
             // posée sur le chemin qui défile).
             1 -> {
+                // Chaque goutte a sa vitesse et son départ tirés au sort, et retombe ailleurs à chaque chute : pas de
+                // grille qui ferait des bandes en biais avec des trous entre elles.
+                val span = h + 8
                 for (n in 0 until (k * 70).toInt()) {
-                    val y = (n * 37 + (time * (150f + n % 4 * 22f)).toInt()) % (h + 4)
-                    val x = ((n * 61 - y / 3 - scr / 2) % w + w) % w
+                    val f = time * (150f + chance(n, 4) * 70f) / span + chance(n, 5)
+                    val lap = kotlin.math.floor(f).toInt()
+                    val y = ((f - lap) * span).toInt() - 4
+                    val x = (((chance(n * 31 + lap, 6) * w).toInt() - y / 3 - scr / 2) % w + w) % w
                     val c = if (n % 3 == 0) PxPal.PALE else PxPal.GREY
                     s.px(x, y, c); s.px(x, y - 1, c); s.px(x + 1, y - 2, c)
                 }
@@ -2343,18 +2346,25 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
             // La tempête de sable : un voile tramé, et des filets de sable qui filent à l'horizontale.
             3 -> {
                 if (k > .5f) s.shade(0, 0, w, h, SAND, 1)
+                // Comme l'averse : vitesse et hauteur tirées au sort, une autre hauteur à chaque traversée.
+                val span = w + 8
                 for (n in 0 until (k * 60).toInt()) {
-                    val x = ((n * 71 - (time * (200f + n % 5 * 34f)).toInt()) % (w + 8) + w + 8) % (w + 8) - 8
-                    val y = (n * 29 + (sin(time * 1.5f + n) * 3f).toInt() + h) % h
+                    val f = time * (200f + chance(n, 7) * 170f) / span + chance(n, 8)
+                    val lap = kotlin.math.floor(f).toInt()
+                    val x = span - ((f - lap) * span).toInt() - 8
+                    val y = ((chance(n * 31 + lap, 9) * h).toInt() + (sin(time * 1.5f + n) * 3f).toInt() + h) % h
                     s.rect(x, y, 3 + n % 4, 1, if (n % 3 == 0) PxPal.CREAM else SAND)
                 }
             }
             // Le blizzard : la neige redouble et file en biais, dans un voile blanc.
             4 -> {
                 if (k > .6f) s.shade(0, 0, w, ground, PxPal.PALE, 1)
+                // Comme l'averse : chaque flocon a ses vitesses, et repart d'ailleurs à chaque chute.
                 for (n in 0 until (k * 90).toInt()) {
-                    val x = ((n * 43 - (time * (95f + n % 4 * 26f)).toInt()) % w + w) % w
-                    val y = (n * 59 + (time * (50f + n % 3 * 16f)).toInt()) % h
+                    val f = time * (50f + chance(n, 10) * 48f) / h + chance(n, 11)
+                    val lap = kotlin.math.floor(f).toInt()
+                    val y = ((f - lap) * h).toInt()
+                    val x = (((chance(n * 31 + lap, 12) * w).toInt() - (time * (95f + chance(n, 13) * 78f)).toInt()) % w + w) % w
                     s.px(x, y, PxPal.WHITE)
                     if (n % 4 == 0) s.px(x + 1, y, PxPal.WHITE)
                 }
