@@ -268,8 +268,14 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
     /** Les éléments déjà repeints : la bande les redemande à chaque image. */
     private val tinted = java.util.IdentityHashMap<Prop, HashMap<String, PxAnim>>()
 
-    /** Un monstre à l'écran : son animation (il regarde à gauche), la hauteur où il vole, sa cadence. */
-    class FoeLook(val anim: PxAnim, val lift: Int, val fps: Float, val fine: Int = 1, val acts: Acts? = null) {
+    /**
+     * Un monstre à l'écran : son animation (il regarde à gauche), la hauteur où il vole, sa cadence. [second] : le
+     * dessin qui prend sa place sous la moitié de sa vie (le chevalier à l'épée enchantée), décodé seulement ce jour-là.
+     */
+    class FoeLook(val anim: PxAnim, val lift: Int, val fps: Float, val fine: Int = 1, val acts: Acts? = null,
+                  secondOf: (() -> FoeLook)? = null) {
+        val hasSecond = secondOf != null
+        val second: FoeLook? by lazy { secondOf?.invoke() }
         /** Sa taille au repos, en pixels de la bande ([fine] > 1 : son dessin est [fine] fois plus fin qu'elle). */
         val restW: Int get() = anim.restW / fine
         val restH: Int get() = anim.restH / fine
@@ -294,9 +300,12 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
      * Tout ce que sait faire un monstre qui a plus d'une animation (les zombies) : son repos ([FoeLook.anim], parfois
      * un second, [idle2]), sa marche et sa course d'arrivée, ses coups (ils alternent ; [hits] : la part de chacun
      * où le coup porte) et ses morts (elles alternent aussi). Toutes regardent à gauche et partagent le même point des pieds.
+     * [wait] : son repos pendant la marche, à la place de [walk] (le loup-garou attend en homme) ; [intro] : jouée une
+     * fois au début du combat (sa transformation), ou quand ce dessin prend la place du premier ([FoeLook.second]).
      */
     class Acts(val idle2: PxAnim?, val walk: PxAnim, val run: PxAnim?, val attacks: Array<PxAnim>, val hits: FloatArray,
-               val deaths: Array<PxAnim>, val walkFps: Float, val hurt: PxAnim? = null)
+               val deaths: Array<PxAnim>, val walkFps: Float, val hurt: PxAnim? = null, val intro: PxAnim? = null,
+               val wait: PxAnim? = null)
 
     /**
      * Le zombie de la vague [wave] d'un étage de zombies : neuf zombies différents, qui changent d'un étage à
@@ -485,18 +494,23 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         // Le palier ramené à ceux que le dessin a vraiment : un boss d'une seule palette garde une seule entrée.
         val tier = RpgFoeTables.COLORS[name]?.let { drawn % it.size } ?: 0
         val key = ((world * 8 + slot) * 16 + tier) * 8 + alt
-        return ghFoes[key] ?: run {
-            val recolor = ghColors(name, tier)
-            fun get(a: String): PxAnim = gh.fresh("ge_${name}_$a", recolor).let { if (c.big > 1) it.enlarged(c.big) else it }
-            val two = gh.has("ge_${name}_attack2")
-            val attacks = if (two) arrayOf(get("attack"), get("attack2")) else arrayOf(get("attack"))
-            val hits = FloatArray(attacks.size) {
-                ((if (it == 0) HITS.getValue(name) else HITS2.getValue(name)) + .5f) / attacks[it].frames.size
-            }
-            val acts = Acts(null, get("walk"), null, attacks, hits, arrayOf(get("death")), c.fps,
-                if (name in HURT) get("hurt") else null)
-            FoeLook(get("idle"), c.lift, c.fps, c.fine, acts).also { ghFoes[key] = it }
+        return ghFoes[key] ?: ghLook(c, gh, ghColors(name, tier)).also { ghFoes[key] = it }
+    }
+
+    /** Toutes les animations du dessin [c], dans les couleurs [recolor] ; son second dessin ([GhCast.second]) attend qu'on le demande. */
+    private fun ghLook(c: GhCast, gh: PxPack, recolor: ((Int) -> Int)?): FoeLook {
+        val name = c.key
+        fun get(a: String): PxAnim = gh.fresh("ge_${name}_$a", recolor).let { if (c.big > 1) it.enlarged(c.big) else it }
+        fun opt(a: String): PxAnim? = if (gh.has("ge_${name}_$a")) get(a) else null
+        val two = gh.has("ge_${name}_attack2")
+        val attacks = if (two) arrayOf(get("attack"), get("attack2")) else arrayOf(get("attack"))
+        val hits = FloatArray(attacks.size) {
+            ((if (it == 0) HITS.getValue(name) else HITS2.getValue(name)) + .5f) / attacks[it].frames.size
         }
+        val acts = Acts(null, get("walk"), null, attacks, hits, arrayOf(get("death")), c.fps,
+            if (name in HURT) get("hurt") else null, intro = opt("intro"), wait = opt("wait"))
+        val next = c.second
+        return FoeLook(get("idle"), c.lift, c.fps, c.fine, acts, next?.let { n -> { ghLook(n, gh, null) } })
     }
 
     /**
@@ -2346,10 +2360,14 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
          * dessin en fait [big] × [big] sur sa couche : 3 sur la couche deux fois plus fine, une fois et demie sa taille
          * (comme la guerrière) ; 3 sur une couche quatre fois plus fine, les trois quarts (le crâne dans ses flammes,
          * le cauchemar : trop hauts pour la bande, trop petits à moitié). [alts] : d'autres dessins qui prennent sa place d'un combat à l'autre (les quatre zombies, la
-         * succube debout ou en vol). [lift] : la hauteur où il vole, en pixels de la bande.
+         * succube debout ou en vol). [lift] : la hauteur où il vole, en pixels de la bande. [second] : le dessin qui
+         * prend sa place sous la moitié de sa vie (FoeLook.second).
          */
+        /** Un dessin du pack Mattz aux trois quarts, la taille de ses ordinaires (convertir_mattz.py). */
+        private fun mz(name: String, lift: Int = 0) = GhCast("mz_$name", lift, fine = 4, big = 3)
+
         class GhCast(val key: String, val lift: Int = 0, val fps: Float = 10f, val fine: Int = 1, val big: Int = 1,
-                     val alts: Array<GhCast> = emptyArray()) {
+                     val alts: Array<GhCast> = emptyArray(), val second: GhCast? = null) {
             /** Le dessin du combat [pick] (un tirage par combat) : le sien ou l'un de ses [alts], chacun avec sa taille et son vol. */
             fun castAt(pick: Int): GhCast = if (alts.isEmpty()) this else Math.floorMod(pick, alts.size + 1).let { if (it == 0) this else alts[it - 1] }
         }
@@ -2363,13 +2381,21 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
          */
         private val GH_FOES: Array<Array<GhCast>> = arrayOf(
             // La Prairie du pack Mattz (25/11) : les ordinaires aux trois quarts (couche quatre fois plus fine), à la
-            // taille des autres ; les boss un second dessin chacun d'un combat à l'autre. Le minotaure, le cyclope et le
-            // golem aussi aux trois quarts : à leur taille, leur tête sortait du haut de la bande.
-            arrayOf(GhCast("mz_goblin", fine = 4, big = 3), GhCast("mz_satyr", fine = 4, big = 3),
-                GhCast("mz_harpy", lift = 8, fine = 4, big = 3), GhCast("mz_lizard", fine = 4, big = 3),
-                GhCast("mz_minotaur", fine = 4, big = 3, alts = arrayOf(GhCast("mz_gryphon"))),
-                GhCast("mz_cyclops", fine = 4, big = 3, alts = arrayOf(GhCast("mz_golem", fine = 4, big = 3))),
-                GhCast("mz_centaur", fine = 4, big = 3), GhCast("mz_orc", fine = 4, big = 3)),
+            // taille des autres ; le minotaure, le cyclope et le golem aussi : à leur taille, leur tête sortait du haut
+            // de la bande. Tout le reste du pack en alternance (sa demande du 25/11 au soir) : chaque place tire un de
+            // ses dessins à chaque combat. Les plus grands à moitié (l'œil volant, le cavalier sans tête, le chevalier
+            // géant, le démon), la gargouille aux deux tiers, le pyromancien (petit dans le pack) à sa taille ; le chevalier, petit dans le pack, une fois et demie (comme
+            // la guerrière), et son épée s'enchante sous la moitié de sa vie ; le loup-garou attend en homme.
+            arrayOf(GhCast("mz_goblin", fine = 4, big = 3, alts = arrayOf(mz("kobold"), mz("dwarf"), mz("skeleton"))),
+                GhCast("mz_satyr", fine = 4, big = 3, alts = arrayOf(mz("imp", lift = 8), mz("cerberus"), GhCast("mz_eye", fine = 2))),
+                GhCast("mz_harpy", lift = 8, fine = 4, big = 3, alts = arrayOf(GhCast("mz_gargoyle", fine = 3, big = 2), mz("babydragon"))),
+                GhCast("mz_lizard", fine = 4, big = 3, alts = arrayOf(mz("poisonskull"), mz("witch"))),
+                GhCast("mz_minotaur", fine = 4, big = 3, alts = arrayOf(GhCast("mz_gryphon"),
+                    GhCast("mz_knight", fine = 2, big = 3, second = GhCast("mz_knight2", fine = 2, big = 3)), mz("werewolf"))),
+                GhCast("mz_cyclops", fine = 4, big = 3, alts = arrayOf(mz("golem"), GhCast("mz_hugeknight", fine = 2), mz("dragon"),
+                    GhCast("mz_demon", fine = 2))),
+                GhCast("mz_centaur", fine = 4, big = 3, alts = arrayOf(GhCast("mz_horseman", fine = 2), mz("medusa"), mz("mimic"))),
+                GhCast("mz_orc", fine = 4, big = 3, alts = arrayOf(mz("wizard"), GhCast("mz_pyro"), mz("skelmage")))),
             // La Forêt sombre accueille les monstres de l'ancienne Prairie : un dessin ou l'autre, d'un combat à l'autre.
             arrayOf(GhCast("lamia", alts = arrayOf(GhCast("slime"))), GhCast("bat", lift = 20, alts = arrayOf(GhCast("rat"))),
                 GhCast("orc", alts = arrayOf(GhCast("plant"))), GhCast("pumpkin", alts = arrayOf(GhCast("mushroom"))),
@@ -2745,7 +2771,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             "bosquets" to "", "rochers_dresses" to "", "falaises" to "", "colline_fleurie" to "", "prairie_ciel" to "",
             "montagne_verte" to "", "allee_bouleaux" to "", "plaine" to "", "lac_montagne" to "", "cascades" to "",
             "apres_midi" to "", "falaise_mer" to "", "mont_vert" to "", "lune_rousse" to "", "aube_rouge" to "",
-            "montagnes_grises" to "", "foret_automne" to "", "pied_du_chateau" to "", "bord_de_mer" to "",
+            "montagnes_grises" to "", "monts_nuages" to "", "foret_automne" to "", "pied_du_chateau" to "", "bord_de_mer" to "",
             "champ_de_mais" to "", "village_japonais" to "", "village_foret" to "", "grotte_rouge" to "",
             RpgSkins.HORDE to "",
             // Jaune : le désert et le plein soleil.

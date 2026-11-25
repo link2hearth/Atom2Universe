@@ -48,10 +48,59 @@ FOES = {
                 dict(idle="IDLE", walk="MOVE", attack="ATTACK 1", attack2="ATTACK 2", hurt="HURT", death="DEATH")),
     "golem": ("Stone Golem 2D Pixel Art v1.2/new version/Sprites/outline",
               dict(idle="IDLE", walk="WALK", attack="ATTACK", hurt="HURT", death="DEATH")),
+    # Sa demande du 25/11 (soir) : le reste du pack en alternance dans la Prairie. Boss : le chevalier (épée enchantée
+    # sous la moitié de sa vie : `knight2`, qui ouvre par l'enchantement de l'épée, `intro`), le loup-garou (il attend en
+    # homme, `wait`, et se transforme au début du combat, `intro`), le chevalier géant, le dragon, le démon.
+    "knight": ("FULL_Knight 2D Pixel Art v1.2/Sprites/Standard Sword",
+               dict(idle="IDLE", walk="WALK", attack="ATTACK 1", attack2="ATTACK 3", hurt="HURT", death="DEATH")),
+    "knight2": ("FULL_Knight 2D Pixel Art v1.2/Sprites/Buffed Sword/glow",
+                dict(idle="IDLE", walk="WALK", attack="ATTACK 1", attack2="ATTACK 3", hurt="HURT", death="DEATH",
+                     intro="BUFFF SWORD")),
+    "werewolf": ("Werewolf 2D Pixel Art/Sprites/outline",
+                 dict(idle="IDLE", walk="RUN", attack="ATTACK1", attack2="ATTACK2", hurt="HURT", death="DEATH",
+                      wait="IDLE HUMAN", intro="TRANSFORMATION")),
+    "hugeknight": ("Huge Knight 2D Pixel Art/Sprites/outline",
+                   dict(idle="IDLE", walk="WALK", attack="ATTACK", hurt="HURT", death="DEATH")),
+    "dragon": ("Dragon 2D Pixel Art v1.2/Sprites/with_outline",
+               dict(idle="IDLE", walk="RUN", attack="ATTACK 1", attack2="ATTACK 2", hurt="HURT", death="DEATH")),
+    "demon": ("Demon Boss 2D Pixel Art/Sprites/with_outline",
+              dict(idle="IDLE", walk="IDLE", attack="ATTACK", hurt="HURT", death="DEATH")),
+    "kobold": ("FULL_Kobold Warrior 2D Pixel Art/Sprites/with_outline",
+               dict(idle="IDLE", walk="RUN", attack="ATTACK 1", attack2="ATTACK 3", hurt="HURT", death="DEATH")),
+    "dwarf": ("Dwarf Warrior 2D Pixel Art v1.2/New Version/Sprites/outline",
+              dict(idle="IDLE", walk="RUN", attack="ATTACK", hurt="HURT", death="DEATH")),
+    "wizard": ("Wizard 2D Pixel Art v2.0/Sprites/with_outline",
+               dict(idle="IDLE", walk="WALK", attack="MELEE ATTACK", attack2="RANGED ATTACK", hurt="HURT", death="DEATH")),
+    "pyro": ("Pyromancer 2D Pixel Art v1.2/New Version/Sprites/outline",
+             dict(idle="IDLE", walk="WALK", attack="ATTACK", hurt="HURT", death="DEATH")),
+    "witch": ("Witch/Sprite", dict(idle="IDLE", walk="MOVE", attack="ATTACK", hurt="HURT", death="DEATH")),
+    "babydragon": ("Baby Dragon 2D Pixel Art/Sprites/outline",
+                   dict(idle="IDLE", walk="MOVE", attack="ATTACK", hurt="HURT", death="DEATH")),
+    "imp": ("Imp 2D Pixel Art v1.2/Sprites/outline", dict(idle="IDLE", walk="MOVE", attack="ATTACK", hurt="HURT", death="DEATH")),
+    "skeleton": ("Skeleton Warrior  2D Pixel Art v1.1/Sprites/with_outline",
+                 dict(idle="IDLE", walk="WALK", attack="ATTACK 1", attack2="ATTACK 2", hurt="HURT", death="DEATH")),
+    "skelmage": ("Skeleton Mage 2D Pixel Art/Sprites/outline",
+                 dict(idle="IDLE", walk="WALK", attack="ATTACK", hurt="HURT", death="DEATH")),
+    "poisonskull": ("Poison Skull 2D Pixel Art v1.2/New Version/Sprites/outline",
+                    dict(idle="IDLE", walk="WALK", attack="ATTACK", hurt="HURT", death="DEATH")),
+    "eye": ("Flying Eye 2D Pixel Art/Sprites/outline", dict(idle="MOVE", walk="MOVE", attack="ATTACK", hurt="HURT", death="DEATH")),
+    "gargoyle": ("Gargoyle 2D Pixel Art v1.2/New Version/Sprites/outline",
+                 dict(idle="IDLE", walk="MOVE", attack="ATTACK 1", attack2="ATTACK 2", hurt="HURT", death="DEATH")),
+    "mimic": ("Mimic 2D Pixel Art v1.2/New Version/Sprites/outline",
+              dict(idle="IDLE", walk="WALK", attack="ATTACK", hurt="HURT", death="DEATH")),
+    "medusa": ("Medusa V2.0/Sprite", dict(idle="IDLE", walk="MOVE", attack="ATTACK1", attack2="ATTACK2", hurt="HURT", death="DEATH")),
+    "cerberus": ("Cerberus 2D Pixel Art v1.2/New Version/Sprites/outline",
+                 dict(idle="IDLE", walk="RUN", attack="ATTACK", hurt="HURT", death="DEATH")),
+    "horseman": ("Headless Horseman 2D Pixel Art/Sprites/outline",
+                 dict(idle="IDLE", walk="RUN", attack="ATTACK", hurt="HURT", death="DEATH")),
 }
-ORDER = ["idle", "walk", "attack", "attack2", "hurt", "death"]
-# Ceux qui regardent déjà à gauche dans le pack (vus sur la tablette le 25/11) : pas retournés.
-FACING_LEFT = {"goblin", "harpy", "orc", "cyclops", "golem"}
+# `wait` : son repos pendant la marche, à la place de `walk` ; `intro` : jouée une fois au début du combat (ou, pour un
+# second dessin, quand il prend la place du premier).
+ORDER = ["idle", "walk", "attack", "attack2", "hurt", "death", "wait", "intro"]
+# Ceux qui regardent déjà à gauche dans le pack (vus sur la tablette le 25/11, puis sur une planche de leurs coups) :
+# pas retournés.
+FACING_LEFT = {"goblin", "harpy", "orc", "cyclops", "golem", "wizard", "pyro", "witch", "babydragon", "skeleton",
+               "poisonskull", "gargoyle", "medusa", "horseman", "dragon", "demon", "dwarf"}
 # L'image où porte le coup, choisie à l'œil quand « le plus en avant » se trompe (la flèche lâchée, le rayon de l'œil,
 # l'arc blanc de l'arme) : (premier coup, second coup).
 HIT_AT = {"goblin": (3, 3), "satyr": (7, None), "harpy": (5, None), "minotaur": (3, 2), "cyclops": (9, 10),

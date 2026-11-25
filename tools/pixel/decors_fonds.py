@@ -316,6 +316,15 @@ SERIE = [
     ("montagnes_grises", ["background1.png", "background2.png", "background3.png"], 4, "SNOW", "Grey mountains", "Montagnes grises"),
 ]
 
+# Les fonds venus après les scènes, à la fin de la liste des décors (ajoutés le 25/11 au soir : les autres gardent leur
+# rang). Le pack Mattz « Fantasy Forest » : quatre couches de 320 × 320, coupées en haut et en bas (RETOUCHES) pour
+# faire une bande, sinon elles se répétaient trois fois sur la largeur.
+MATTZ = r"C:\Users\link2\AndroidStudioProjects\Documents NON commit du projet\Mattz art pixel art itch io achat\FULL_Fantasy Forest\Backgrounds\%s.png"
+SERIE_FIN = [
+    ("monts_nuages", [MATTZ % n for n in ("Sky", "Clouds", "Rock Mountains", "Grass Mountains")], 0, "GRASS",
+     "Peaks in the clouds", "Monts dans les nuages"),
+]
+
 
 # Les retouches de certains fonds. `rows` : (haut, bas) des lignes gardées de chaque couche (le reste de l'image est un
 # aplat de plateforme) ; `merge` : (i, j) les couches i à j-1 fondues en une (un arbre en morceaux) ; `spread` : {couche :
@@ -331,6 +340,8 @@ RETOUCHES = {
     "deux_lunes": dict(spread={0: (110, 165, 3)}),
     "aube_rouge": dict(spread={1: (820, 1180, 2)}),
         "montagnes_grises": dict(rows=(0, 470)),
+    # Le bas des nuages et les collines (le pied des collines passe sous le chemin) : 176 lignes, la finesse 2.
+    "monts_nuages": dict(rows=(96, 272)),
 }
 
 
@@ -368,12 +379,12 @@ def prepared(key, rels):
     return [background(im, tall=tall) for im in ims]
 
 
-def serie(D):
-    """Les décors de la série SERIE : leurs couches telles quelles, en parallaxe ; le sol du pack."""
+def serie(D, liste=None):
+    """Les décors de la série [liste] (SERIE) : leurs couches telles quelles, en parallaxe ; le sol du pack."""
     grounds = {"GRASS": D.GRASS, "SNOW": D.SNOW, "SAND": D.SAND, "HELL_DARK": D.HELL_DARK, "CASTLE": D.CASTLE,
                "FOREST_GROUND": D.FOREST_GROUND, "CITY": CITY}
     out = []
-    for key, rels, home, ground, _en, _fr in SERIE:
+    for key, rels, home, ground, _en, _fr in (SERIE if liste is None else liste):
         s = D.Skin(key, home)
         ims = prepared(key, rels)
         n = len(ims)
@@ -459,7 +470,7 @@ SCENES = [
 
 def scenes(D):
     import decors_scenes
-    return [f(D) for _k, f, *_ in SCENES] + [f(D) for _k, f, *_ in decors_scenes.SCENES]
+    return [f(D) for _k, f, *_ in SCENES] + [f(D) for _k, f, *_ in decors_scenes.SCENES] + serie(D, SERIE_FIN)
 
 
 def pieces(rel, scale=1.0, min_px=40):

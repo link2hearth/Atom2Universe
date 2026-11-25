@@ -109,6 +109,7 @@ internal object RpgSkinTables {
         "arbres_geants" -> arbresGeants()
         "foret_noire" -> foretNoire()
         "antre_sorciere" -> antreSorciere()
+        "monts_nuages" -> montsNuages()
         "caveau" -> caveau()
         else -> null
     }
@@ -3424,6 +3425,17 @@ internal object RpgSkinTables {
                 RpgArt.Group(31, intArrayOf(9), intArrayOf(0)),
                 RpgArt.Group(12, intArrayOf(10), intArrayOf(0)),
                 RpgArt.Group(14, intArrayOf(11), intArrayOf(0))))))
+
+    private fun montsNuages() = RpgArt.WorldLook(
+        arrayOf(RpgArt.Layer("sk_monts_nuages_0", 0f, 0f, 2),
+            RpgArt.Layer("sk_monts_nuages_1", 0.02f, 0f, 2),
+            RpgArt.Layer("sk_monts_nuages_2", 0.11f, 0f, 2),
+            RpgArt.Layer("sk_monts_nuages_3", 0.2f, 0f, 2),
+            RpgArt.Layer("sk_monts_nuages_4", 1f, 0f, 1)),
+        arrayOf(
+            ),
+        weather = RpgArt.NONE, skin = "monts_nuages", sky = 0xFF0098DC.toInt(),
+        planes = arrayOf())
 
     private fun caveau() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_caveau_0", 1f, 0f, 4),

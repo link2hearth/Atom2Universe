@@ -118,6 +118,14 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** Le tirage du monstre en cours, pour les places à plusieurs dessins ([RpgArt.GhCast.alts]). */
     private var pick = 0
     private var foeArriving = false
+    /**
+     * Le chrono de la bande quand le combat a commencé ([metAt] : la transformation du loup-garou part de là), et quand
+     * le second dessin du monstre a pris la place du premier ([shiftAt], -1 : pas encore ; l'épée du chevalier s'enchante
+     * à partir de là). [introFrom] : celui des deux que suit le dessin montré.
+     */
+    private var metAt = 0f
+    private var shiftAt = -1f
+    private var introFrom = 0f
     /** Depuis combien de temps le monstre a reçu un coup critique : celui qui a une pose « touché » la joue. */
     private var foeHurt = 9f
 
@@ -436,6 +444,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // Chaque monstre qui arrive tire son dessin, pour les places qui en ont plusieurs (zombies, succube debout ou en vol).
         val arriving = engine.phase == RpgEngine.Phase.WALK
         if (arriving && !foeArriving) pick = Random.nextInt(1 shl 20)
+        if (!arriving && foeArriving) metAt = time
         foeArriving = arriving
         // Les familiers, dans les robes choisies à la taverne.
         art.syncCoats(engine.state.petCoat)
@@ -903,10 +912,24 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun foeNow(): RpgFoe =
         if (engine.phase == RpgEngine.Phase.WALK) RpgRules.foeAt(engine.state.floor, engine.state.wave) else engine.foe
 
-    private fun foeLook(): RpgArt.FoeLook = engine.state.let {
-        if (engine.mimic) art.mimicLook else if (it.zombie && it.critter) art.critter(foeNow(), it.floor, it.wave)
-        else if (it.zombie && it.horde) art.horde(foeNow(), it.floor, it.wave)
-        else if (it.zombie) art.zombie(foeNow(), it.floor, it.wave) else art.foe(it.world, foeNow(), it.floor, dress, pick = pick, turn = it.bossTurn)
+    /**
+     * Le dessin du monstre ; sous la moitié de sa vie, son second dessin s'il en a un (le chevalier à l'épée
+     * enchantée), qui reste jusqu'à la fin du combat.
+     */
+    private fun foeLook(): RpgArt.FoeLook {
+        val base = engine.state.let {
+            if (engine.mimic) art.mimicLook else if (it.zombie && it.critter) art.critter(foeNow(), it.floor, it.wave)
+            else if (it.zombie && it.horde) art.horde(foeNow(), it.floor, it.wave)
+            else if (it.zombie) art.zombie(foeNow(), it.floor, it.wave) else art.foe(it.world, foeNow(), it.floor, dress, pick = pick, turn = it.bossTurn)
+        }
+        introFrom = metAt
+        if (!base.hasSecond || engine.mimic || engine.phase == RpgEngine.Phase.WALK || engine.foeHp > engine.foeMaxHp * .5) {
+            shiftAt = -1f
+            return base
+        }
+        if (shiftAt < 0f) shiftAt = time
+        introFrom = shiftAt
+        return base.second ?: base
     }
 
     /** Où en est le coffre qui traverse la bande, de droite à gauche : le milieu de ses pieds. */
@@ -1002,6 +1025,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         poseAt = -1f; poseFps = fl.fps
         when (phase) {
             RpgEngine.Phase.WALK -> {
+                // Celui qui attend autrement (le loup-garou en homme) se tient au repos sur le chemin.
+                acts.wait?.let { return it }
                 poseFps = acts.walkFps
                 val run = acts.run
                 return if (run != null && engine.phaseTime < engine.walkTime() * WALK_CRUISE) { poseFps = RUN_FPS; run } else acts.walk
@@ -1011,6 +1036,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 return acts.deaths[(engine.state.kills % acts.deaths.size).toInt()]
             }
             else -> {
+                // Son entrée en scène, jouée une fois : la transformation du loup-garou, l'épée du chevalier qui s'enchante.
+                val intro = acts.intro
+                if (intro != null && (phase == RpgEngine.Phase.FIGHT || phase == RpgEngine.Phase.DOWN)) {
+                    val span = intro.frames.size * INTRO_FRAME
+                    val t = time - introFrom
+                    if (t >= 0f && t < span) { poseAt = t / span; return intro }
+                }
                 // Le coup qui vient vise l'autre héros : c'est lui qui choisit le dessin, avant comme après l'impact.
                 val next = (1 - engine.foeTarget) % acts.attacks.size
                 val last = engine.foeTarget % acts.attacks.size
@@ -1792,6 +1824,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private val PERCH = intArrayOf(RpgPet.PENGUIN.ordinal, RpgPet.SCARAB.ordinal, -1, -1, -1, -1)
         /** La marche : le décor garde sa vitesse sur ce début de la durée, puis ralentit jusqu'à l'arrêt, en même temps que le monstre arrive. */
         private const val WALK_CRUISE = .35f
+        /** La durée d'une image de l'entrée en scène d'un monstre ([RpgArt.Acts.intro]), en secondes. */
+        private const val INTRO_FRAME = .08f
         /** Durée du coup d'épée du héros et de l'action d'un compagnon, en secondes. */
         private const val SLASH_TIME = .34f
         /** La durée de la chute d'un héros qui en a une, au début de la phase à terre. */
