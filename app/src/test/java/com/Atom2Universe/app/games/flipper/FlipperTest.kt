@@ -3,6 +3,7 @@ package com.Atom2Universe.app.games.flipper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.max
@@ -426,6 +427,36 @@ class FlipperTest {
         assertTrue("l'escorte a survécu au boss", w.foes.isEmpty())
         assertEquals("pas de vie gagnée", Fl.LIVES + 1, w.lives)
         assertTrue("le boss n’a pas laissé de bonus", w.drops.isNotEmpty())
+    }
+
+    @Test
+    fun `la musique ne sature pas, a toutes les intensites`() {
+        val chip = FlChip(48000)
+        val block = ShortArray(480)
+        for (track in 0..7) for (level in 0..3) {
+            chip.music(-1); repeat(300) { chip.render(block, block.size) }
+            chip.intensity(level); chip.music(track)
+            var peak = 0
+            repeat(48000 * 180 / block.size) { chip.render(block, block.size); for (v in block) peak = maxOf(peak, abs(v.toInt())) }
+            println("Piste $track intensité $level : crête ${peak * 100 / 30000} %")
+            assertTrue("Piste $track intensité $level : la musique seule passe dans le limiteur", peak <= 30000 * 85 / 100)
+            assertTrue("Piste $track muette", peak > 2000)
+        }
+    }
+
+    @Test
+    fun `la musique suit la partie`() {
+        for (seed in 1..3) {
+            val w = FlWorld(Fl.MIN_TH, out, seed)
+            val bot = FlBot(1, seed * 5)
+            val time = FloatArray(4)
+            var t = 0
+            while (!w.over && t < 120 * 1500) { bot.act(w, DT); w.step(DT); w.hitstop = 0f; time[w.musicLevel] += DT; t++ }
+            val total = time.sum()
+            println("Partie $seed (${t / 120} s, vague ${w.wave}) : " + time.indices.joinToString("  ") { "$it : ${(time[it] * 100 / total).toInt()} %" })
+            assertTrue("partie $seed toujours chargée", time[0] + time[1] > total * .1f)
+            assertTrue("partie $seed toujours calme", time[2] + time[3] > total * .1f)
+        }
     }
 
     private companion object { const val DT = 1f / 120f }

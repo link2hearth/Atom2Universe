@@ -257,6 +257,29 @@ class FlWorld(
 
     // ═══ Boucle ═══════════════════════════════════════════════════════════════════════════════
 
+    /**
+     * L'intensité de la musique, de 0 (calme) à 3 (déluge) : 0 tant qu'aucune bille ne roule ; sinon 1, un cran de plus
+     * quand la vague a fait la moitié du chemin vers les batteurs et un autre aux quatre cinquièmes, un face au boss, à
+     * plusieurs billes ou avec la bille de feu, et un dans les 30 dernières secondes du contre-la-montre.
+     */
+    var musicLevel = 0; private set
+
+    private fun stepMusicLevel() {
+        if (balls.isEmpty()) { musicLevel = 0; return }
+        var deepest = 0f; var boss = false
+        for (f in foes) { if (f.y > deepest) deepest = f.y; if (f.kind == FlFoe.BOSS) boss = true }
+        val top = formTop
+        var level = 1
+        if (foes.isNotEmpty()) {
+            val way = (deepest - top) / (table.line - top)
+            if (way > MUSIC_NEAR) level++
+            if (way > MUSIC_CLOSE) level++
+        }
+        if (boss || balls.size > 1 || fireT > 0f) level++
+        if (trial >= 0 && left < MUSIC_LAST) level++
+        musicLevel = min(3, level)
+    }
+
     fun step(dt: Float) {
         time += dt
         for (i in 0..1) {
@@ -280,6 +303,7 @@ class FlWorld(
         effects(dt)
         vfx.update(dt)
         for (i in balls.indices) { val b = balls[i]; b.px = b.x; b.py = b.y; b.proll = b.roll }
+        stepMusicLevel()
         if (over) return
         if (trial >= 0) { left -= dt; if (left <= 0f) { left = 0f; end(); return } }
 
@@ -1137,6 +1161,10 @@ class FlWorld(
         fun worldOf(wave: Int): Int = ((max(1, wave) - 1) / 5) % FlTable.WORLDS
         /** Contre la montre : la durée de la partie, ce que coûte une bille perdue (ou un ennemi arrivé en bas), ce que rend une vague paire ou un boss. */
         const val TRIAL_TIME = 240f
+        /** La musique monte d'un cran quand la vague a fait ces parts du chemin, et dans ces dernières secondes du contre-la-montre. */
+        const val MUSIC_NEAR = .5f
+        const val MUSIC_CLOSE = .8f
+        const val MUSIC_LAST = 30f
         const val TRIAL_COST = 10f
         const val TRIAL_GAIN = 10f
         const val FX_MAX = 48

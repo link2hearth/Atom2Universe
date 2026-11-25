@@ -2,161 +2,57 @@ package com.Atom2Universe.app.games.flipper
 
 import com.Atom2Universe.app.games.pixel.PxAudio
 import com.Atom2Universe.app.games.pixel.PxChip
+import com.Atom2Universe.app.games.pixel.PxMusic
 import com.Atom2Universe.app.games.pixel.PxNoise
 import com.Atom2Universe.app.games.pixel.PxSfx
+import com.Atom2Universe.app.games.pixel.PxSong
 import com.Atom2Universe.app.games.pixel.PxSound
-import com.Atom2Universe.app.studio.dsp.GxSynth
-import kotlin.math.PI
-import kotlin.math.sin
 
 /**
- * Le son du flipper. La musique passe par le moteur SCC du Studio ([GxSynth]) : une voix de mélodie,
- * une d'arpèges, une de basse. La batterie et les bruitages sont calculés ici, en ondes carrées,
- * triangles et bruit. Aucun fichier son, aucune dépendance Android : l'hôte ne fait que vider [render].
+ * Le son du flipper. La musique passe par [PxMusic] (le moteur SCC et la batterie du Studio), qui suit
+ * l'intensité de la partie. Les bruitages sont calculés ici, en ondes carrées, triangles et bruit. Aucun
+ * fichier son, aucune dépendance Android : l'hôte ne fait que vider [render].
  */
 class FlChip(private val rate: Int = PxAudio.RATE) : PxChip {
     @Volatile var soundOn = true
     @Volatile var musicOn = true
-    @Volatile private var wantedTrack = -1
 
     fun sfx(s: FlSfx) = fx.trigger(s.ordinal)
-    fun music(track: Int) { wantedTrack = track }
+    fun music(track: Int) = tune.play(track)
+    /** L'intensité de la musique, de 0 (calme) à 3 (déluge). */
+    fun intensity(level: Int) = tune.intensity(level)
 
-    // ═══ Musique ══════════════════════════════════════════════════════════════════════════════
-
-    /**
-     * Un morceau : un accord et une mesure de mélodie (16 doubles croches) par mesure.
-     * [programs] : les instruments SCC (numéros General MIDI) de la mélodie, des arpèges et de la basse.
-     */
-    private class Song(val bpm: Int, val loop: Boolean, chords: String, lead: List<String>, val bassStyle: Int, val drumStyle: Int, val programs: IntArray) {
-        val chords: List<String> = chords.split(' ')
-        val lead: List<List<String>> = lead.map { bar -> bar.trim().split(Regex("\\s+")).also { require(it.size == 16) { "Mesure de ${it.size} pas : $bar" } } }
-        val bars: Int get() = this.chords.size
-    }
-
-    private var song: Song? = null
-    private var track = -1
-    private var stepLeft = 0
-    private var stepIndex = 0
-    // Voix SCC : 0 mélodie, 1 arpège, 2 basse.
-    private val voices = arrayOf(GxSynth(rate, 2, 0), GxSynth(rate, 2, 1), GxSynth(rate, 2, 2))
-    private val held = IntArray(3) { -1 }
-    private val tmp = FloatArray(CHUNK)
+    private val tune = PxMusic(rate, SONGS)
     private val mixBuf = FloatArray(CHUNK)
-    private var drum = 0; private var drumT = 1f; private var drumPhase = 0f
-    private val noise = PxNoise()
-    private val fx = PxSfx(rate, FX, noise)
-    private var noiseHold = 0f; private var noiseT = 0f
-
-    private fun startTrack(t: Int) {
-        track = t; song = SONGS.getOrNull(t); stepIndex = 0; stepLeft = 0; drum = 0
-        for (v in voices) v.clear()
-        held.fill(-1)
-        song?.let { s -> for (i in 0 until 3) voices[i].select(false, s.programs[i]) }
-    }
-
-    private fun play(voice: Int, midi: Int, velocity: Float) {
-        if (held[voice] >= 0) voices[voice].noteOff(held[voice])
-        held[voice] = midi
-        if (midi >= 0) voices[voice].noteOn(midi, velocity)
-    }
-
-    private fun stepMusic(s: Song) {
-        val total = s.bars * 16
-        if (stepIndex >= total) { if (s.loop) stepIndex = 0 else { for (i in 0 until 3) play(i, -1, 0f); song = null; return } }
-        val bar = stepIndex / 16; val pos = stepIndex % 16
-        val chord = s.chords[bar]
-        val minor = chord.endsWith("m")
-        val root = note(chord.removeSuffix("m").lowercase() + "3")
-        val triad = intArrayOf(0, if (minor) 3 else 4, 7, 12)
-        // Mélodie.
-        when (val tok = s.lead[bar % s.lead.size][pos]) {
-            "-" -> Unit
-            "." -> play(0, -1, 0f)
-            else -> play(0, note(tok), 1f)
-        }
-        // Arpège : les notes de l'accord égrenées en doubles croches.
-        play(1, root + 12 + triad[ARP[pos % ARP.size]], .8f)
-        // Basse.
-        val b = BASS[s.bassStyle][pos]
-        if (b >= 0) play(2, root - 12 + b, 1f) else if (b == -2) play(2, -1, 0f)
-        // Batterie.
-        val d = DRUMS[s.drumStyle][pos]
-        if (d != '.') { drum = when (d) { 'k' -> 1; 's' -> 2; else -> 3 }; drumT = 0f; drumPhase = 0f }
-        stepIndex++
-    }
-
-    // ═══ Rendu ════════════════════════════════════════════════════════════════════════════════
+    private val fx = PxSfx(rate, FX, PxNoise())
 
     override fun render(out: ShortArray, n: Int) {
-        if (wantedTrack != track) startTrack(wantedTrack)
         fx.start(soundOn)
         var done = 0
         while (done < n) {
-            val s = song
-            if (s != null && stepLeft <= 0) { stepMusic(s); stepLeft = rate * 15 / s.bpm }
-            // Un morceau s'arrête sur une frontière de pas : les notes tombent au bon échantillon.
-            val count = minOf(n - done, CHUNK, if (song != null) stepLeft else CHUNK)
+            val count = minOf(n - done, CHUNK)
             mixBuf.fill(0f, 0, count)
-            if (song != null) {
-                stepLeft -= count
-                // Musique coupée : les voix ne sont même pas calculées.
-                if (musicOn) for (v in 0 until 3) if (voices[v].renderMono(tmp, count)) { val g = GAIN[v]; for (k in 0 until count) mixBuf[k] += tmp[k] * g }
-                if (musicOn) for (k in 0 until count) mixBuf[k] += drumSample()
-            }
+            // Musique coupée : le morceau avance sans que les voix soient calculées.
+            tune.mix(mixBuf, count, musicOn)
             if (soundOn) fx.mix(mixBuf, count)
             for (k in 0 until count) out[done + k] = PxSound.pcm(mixBuf[k])
             done += count
         }
     }
 
-    private fun drumSample(): Float {
-        if (drum == 0) return 0f
-        val dt = 1f / rate
-        drumT += dt
-        return when (drum) {
-            1 -> { val e = 1f - drumT / .11f; if (e <= 0f) { drum = 0; 0f } else { drumPhase += (48f + 130f * e * e) * dt; sin(drumPhase * 2f * PI.toFloat()) * e * .3f } }
-            2 -> { val e = 1f - drumT / .13f; if (e <= 0f) { drum = 0; 0f } else { noiseT += 9000f * dt; if (noiseT >= 1f) { noiseT -= 1f; noiseHold = noise.next() }; noiseHold * e * e * .17f } }
-            else -> { val e = 1f - drumT / .035f; if (e <= 0f) { drum = 0; 0f } else noise.next() * e * .07f }
-        }
-    }
-
     companion object {
-        private val NAMES = mapOf('c' to 0, 'd' to 2, 'e' to 4, 'f' to 5, 'g' to 7, 'a' to 9, 'b' to 11)
-
-        /** Numéro MIDI d'une note écrite `c4`, `f#3`, `bb4`. */
-        fun note(name: String): Int {
-            var semi = NAMES.getValue(name[0]); var i = 1
-            if (name[i] == '#') { semi++; i++ } else if (name[i] == 'b') { semi--; i++ }
-            return 12 * (name.substring(i).toInt() + 1) + semi
-        }
-
         private const val CHUNK = 256
-        /** Niveau de chaque voix SCC dans le mélange : mélodie, arpèges, basse. */
-        private val GAIN = floatArrayOf(.3f, .15f, .42f)
-
-        private val ARP = intArrayOf(0, 2, 3, 2, 1, 2, 3, 2)
-        // Basse, en demi-tons au-dessus de la fondamentale ; -1 tenir, -2 couper.
-        private val BASS = arrayOf(
-            intArrayOf(0, -1, -2, 0, 12, -1, -2, 0, 0, -1, -2, 0, 12, -1, 7, -1),
-            intArrayOf(0, 0, 12, 0, 0, 12, 0, 0, 12, 0, 0, 12, 0, 12, 7, 12),
-            intArrayOf(0, -1, -1, -1, -1, -1, 7, -1, 0, -1, -1, -1, -1, -1, 12, -1),
-            intArrayOf(0, -1, 0, -2, 0, -1, 0, -2, 7, -1, 7, -2, 0, -1, 12, -2)
-        )
-        private val DRUMS = arrayOf(
-            "k.h.s.h.k.khs.h.", "khkhshkhkhkhshss", "k...h...s...h...", "k.hhs.hhkkh.s.hs"
-        )
 
         private fun bars(vararg b: String) = b.toList()
 
-        /** 0 accueil, 1 partie, 2 multibille, 3 fin de partie. */
+        /** 0 accueil, 1 Sous-bois, 2 multibille, 3 fin de partie, 4 Crypte, 5 Abysses, 6 Forge, 7 Cosmos. */
         private val SONGS = listOf(
-            Song(104, true, "C Am F G C Am Dm G", bars(
+            PxSong(104, true, "C Am F G C Am Dm G", bars(
                 "e5 - - - g5 - - - c6 - - - g5 - e5 -", "e5 - - - a5 - - - c6 - - - a5 - - -",
                 "f5 - - - a5 - - - c6 - - - a5 - f5 -", "d5 - - - g5 - - - b5 - - - g5 - - -",
                 "g5 - - - c6 - - - e6 - - - c6 - g5 -", "a5 - - - c6 - - - e6 - - - c6 - - -",
                 "f5 - - - a5 - - - d6 - - - a5 - f5 -", "g5 - - - b5 - - - d6 - - - - - . ."), 2, 2, intArrayOf(80, 46, 38)),
-            Song(132, true, "C G Am Em F C Dm G C G Am Em F G C C", bars(
+            PxSong(132, true, "C G Am Em F C Dm G C G Am Em F G C C", bars(
                 "e5 - g5 - c6 - g5 - e5 - g5 - c6 - - -", "d5 - g5 - b5 - g5 - d5 - g5 - b5 - - -",
                 "c5 - e5 - a5 - e5 - c5 - e5 - a5 - g5 -", "g5 - - - e5 - - - b4 - - - e5 - - -",
                 "f5 - a5 - c6 - a5 - f5 - a5 - c6 - d6 -", "e6 - - - c6 - - - g5 - - - c6 - - -",
@@ -164,15 +60,42 @@ class FlChip(private val rate: Int = PxAudio.RATE) : PxChip {
                 "c6 - c6 - e6 - c6 - g5 - - - e5 - g5 -", "b5 - b5 - d6 - b5 - g5 - - - d5 - g5 -",
                 "a5 - a5 - c6 - a5 - e5 - - - c5 - e5 -", "g5 - e5 - b4 - e5 - g5 - b5 - g5 - e5 -",
                 "a5 - - g5 f5 - - e5 f5 - a5 - c6 - - -", "b5 - - a5 g5 - - f#5 g5 - b5 - d6 - - -",
-                "e6 - d6 - c6 - g5 - e5 - g5 - c6 - e6 -", "c6 - - - - - - - g5 - - - c6 - . ."), 0, 0, intArrayOf(81, 6, 38)),
-            Song(168, true, "Am Am F G Am Am F E", bars(
+                "e6 - d6 - c6 - g5 - e5 - g5 - c6 - e6 -", "c6 - - - - - - - g5 - - - c6 - . ."), 0, 0, intArrayOf(73, 46, 38)),
+            PxSong(168, true, "Am Am F G Am Am F E", bars(
                 "a5 . a5 . c6 . a5 . e5 . a5 . c6 . e6 .", "a5 . c6 . e6 . c6 . a5 . e5 . a5 . c6 .",
                 "f5 . a5 . c6 . a5 . f5 . a5 . c6 . f6 .", "g5 . b5 . d6 . b5 . g5 . b5 . d6 . g6 .",
                 "e6 - d6 - c6 - a5 - e5 - a5 - c6 - e6 -", "a6 - - - e6 - - - c6 - - - a5 - - -",
                 "f6 - e6 - c6 - a5 - f5 - a5 - c6 - f6 -", "e6 . g#5 . b5 . e6 . g#6 - - . e6 . b5 ."), 1, 1, intArrayOf(62, 6, 39)),
-            Song(100, false, "Am E", bars(
-                "e5 - - - c5 - - - a4 - - - e4 - - -", "g#4 - - - e4 - - - b3 - - - - - . ."), 2, 2, intArrayOf(80, 46, 38))
+            PxSong(100, false, "Am E", bars(
+                "e5 - - - c5 - - - a4 - - - e4 - - -", "g#4 - - - e4 - - - b3 - - - - - . ."), 2, 2, intArrayOf(80, 46, 38)),
+            // 4 : la Crypte, une marche à l'orgue en ré mineur.
+            PxSong(120, true, "Dm Gm Bb A Dm Gm A Dm", bars(
+                "d5 - - - a4 - - - d5 - e5 - f5 - - -", "g5 - - - f5 - e5 - d5 - - - bb4 - - -",
+                "f5 - - - d5 - - - bb4 - c5 - d5 - - -", "e5 - - - c#5 - - - a4 - - - . . . .",
+                "a5 - - - f5 - - - d5 - f5 - a5 - - -", "bb5 - - - a5 - g5 - f5 - - - d5 - - -",
+                "e5 - f5 - g5 - - - f5 - e5 - c#5 - - -", "d5 - - - - - - - a4 - - - d5 - . ."), 0, 0, intArrayOf(19, 11, 38)),
+            // 5 : les Abysses, de longues notes qui ondulent.
+            PxSong(104, true, "Em C D Bm Em C Am B", bars(
+                "b4 - - - e5 - - - g5 - - - f#5 - e5 -", "e5 - - - - - - - g5 - - - c6 - - -",
+                "a5 - - - f#5 - - - d5 - - - f#5 - a5 -", "b5 - - - - - - - f#5 - - - d5 - - -",
+                "g5 - - - b5 - - - e6 - - - d6 - b5 -", "c6 - - - b5 - - - g5 - - - e5 - - -",
+                "a5 - - - c6 - - - e5 - - - a5 - - -", "f#5 - - - d#5 - - - b4 - - - . . . ."), 2, 2, intArrayOf(11, 46, 33)),
+            // 6 : la Forge, des coups de marteau en do mineur.
+            PxSong(152, true, "Cm Cm Ab Bb Cm Cm Ab G", bars(
+                "c5 . c5 . eb5 . c5 . g5 - - . f5 . eb5 .", "c5 . c5 . eb5 . g5 . c6 - - . bb5 . g5 .",
+                "ab5 - - . g5 . f5 . eb5 - - . c5 . eb5 .", "f5 - - . eb5 . d5 . bb4 - - . d5 . f5 .",
+                "g5 . g5 . c6 . g5 . eb6 - - . d6 . c6 .", "bb5 - g5 - eb5 - g5 - bb5 - c6 - d6 - - -",
+                "eb6 - - . d6 . c6 . ab5 - - . g5 . f5 .", "g5 - - . b5 . d6 . g6 - - - . . . ."), 3, 3, intArrayOf(62, 81, 39)),
+            // 7 : le Cosmos, des sauts d'étoile en mi majeur.
+            PxSong(160, true, "E C#m A B E C#m F#m B", bars(
+                "e5 - b5 - g#5 - e5 - b5 - - - g#5 - e6 -", "e6 - c#6 - g#5 - e5 - c#6 - - - g#5 - e5 -",
+                "a5 - c#6 - e6 - - - c#6 - a5 - e5 - c#6 -", "d#6 - - - b5 - f#5 - d#5 - f#5 - b5 - - -",
+                "g#5 - b5 - e6 - g#6 - - - f#6 - e6 - b5 -", "c#6 - e6 - g#6 - - - e6 - c#6 - g#5 - - -",
+                "f#5 - a5 - c#6 - f#6 - - - e6 - c#6 - a5 -", "b5 - - - d#6 - - - f#6 - - - . . . ."), 1, 1, intArrayOf(80, 6, 38))
         )
+
+        /** Le morceau de chaque monde, dans l'ordre de [FlTable] (Crypte, Sous-bois, Abysses, Forge, Cosmos). */
+        val WORLD_TRACKS = intArrayOf(4, 1, 5, 6, 7)
 
         private fun p(at: Float, wave: Int, f0: Float, f1: Float, dur: Float, vol: Float, duty: Float = .5f) = PxSfx.Part(at, wave, f0, f1, dur, vol, duty)
 

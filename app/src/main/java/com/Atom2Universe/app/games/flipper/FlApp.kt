@@ -13,6 +13,8 @@ import kotlin.math.min
 interface FlHost : FlOut {
     /** Piste à jouer (-1 : silence). */
     fun music(track: Int)
+    /** L'intensité de la musique, de 0 (calme) à 3 (déluge). */
+    fun musicIntensity(level: Int) {}
     /** Un petit coup dans les doigts, quand un batteur part. */
     fun buzz()
     fun save(p: FlProgress)
@@ -103,7 +105,8 @@ class FlApp(private val font: PxFont, art: FlSprites, private val host: FlHost, 
                 // Un ennemi abattu fige la partie un instant (jamais quand une bille arrive sur les batteurs).
                 frozen = wd.hitstop > 0f
                 if (frozen) wd.hitstop -= dt else wd.step(dt)
-                music(TRACK_PLAY)
+                music(FlChip.WORLD_TRACKS[wd.table.world])
+                host.musicIntensity(wd.musicLevel)
                 progress.record(wd.trial, wd.best)
                 // Partie finie : on laisse retomber les étincelles avant d'afficher le score.
                 if (wd.over) { overT += dt; if (overT > 1.1f) { host.save(progress); go(Mode.OVER) } }
@@ -114,7 +117,8 @@ class FlApp(private val font: PxFont, art: FlSprites, private val host: FlHost, 
                 // Derrière l'accueil, une partie se joue toute seule, et recommence quand elle est perdue.
                 val d = demoWorld()
                 demoBot.act(d, dt); d.step(dt)
-                music(TRACK_HOME)
+                // L'accueil respire : une vingtaine de secondes posée, une vingtaine pleine.
+                music(TRACK_HOME); host.musicIntensity(if ((clock / 20f).toInt() % 2 == 0) 1 else 2)
             }
         }
     }
@@ -381,7 +385,7 @@ class FlApp(private val font: PxFont, art: FlSprites, private val host: FlHost, 
 
     companion object {
         const val STEP = 1f / 120f
-        const val TRACK_HOME = 0; const val TRACK_PLAY = 1; const val TRACK_OVER = 3
+        const val TRACK_HOME = 0; const val TRACK_OVER = 3
         private val HELP = arrayOf(
             FlText.H_BIG, FlText.H_CARRIER, FlText.H_FREEZER, FlText.H_SHRINKER, FlText.H_WIDENER, FlText.H_DIGGER,
             FlText.H_HEALER, FlText.H_GUARD, FlText.H_BOSS, FlText.H_MULTI, FlText.H_FIRE, FlText.H_WALL, FlText.H_LANTERN, FlText.H_TOMB

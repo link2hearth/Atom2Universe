@@ -199,6 +199,33 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
         stepPickups(dt)
         stepEffects(dt)
         if (chainT > 0f) { chainT -= dt; if (chainT <= 0f) chain = 0 }
+        stepMusicLevel(dt)
+    }
+
+    /**
+     * L'intensité de la musique, de 0 (calme) à 3 (déluge) : la charge de l'écran (ennemis, et balles à raison de huit
+     * pour un ennemi) comparée à celle des trente dernières secondes, pour que chaque mission ait ses creux et ses
+     * sommets ; face au boss, jamais moins de 1, ni de 2 une fois qu'il est à moitié abattu. Elle monte aussitôt et retombe en quelques secondes.
+     */
+    var musicLevel = 0; private set
+    private var heat = 0f
+    private var usual = 4f
+
+    private fun stepMusicLevel(dt: Float) {
+        var foes = 0
+        for (e in enemies) if (!e.dead) foes++
+        val load = foes + bn / 8f
+        heat = max(load, heat - dt * HEAT_FALL)
+        usual += (load - usual) * min(1f, dt / HEAT_MEMORY)
+        val r = heat / max(usual, HEAT_FLOOR)
+        val level = when {
+            r >= HEAT_3 -> 3
+            r >= HEAT_2 -> 2
+            r >= HEAT_1 -> 1
+            else -> 0
+        }
+        val b = boss
+        musicLevel = if (!script.bossFight) level else max(level, if (b != null && b.hp < b.maxHp * .5f) 2 else 1)
     }
 
     fun after(delay: Float, f: () -> Unit) { later.add(Later(delay, f)) }
@@ -1040,6 +1067,8 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
         const val W = 360
         const val RANK_S = 88f; const val RANK_A = 68f; const val RANK_B = 45f
         const val MAXB = 900; const val MAXS = 240; const val MAXP = 500
+        /** Les paliers de la musique (en part de la charge habituelle), sa retombée par seconde, sa mémoire en secondes, la charge habituelle minimale. */
+        const val HEAT_1 = .5f; const val HEAT_2 = 1.1f; const val HEAT_3 = 1.7f; const val HEAT_FALL = 2f; const val HEAT_MEMORY = 30f; const val HEAT_FLOOR = 3f
         const val HIT_R = 1.6f
         /** Le rouge du point vulnérable, du plus sombre au cœur presque blanc. */
         private val CORE = intArrayOf(0xFF8C1022.toInt(), 0xFFD01A30.toInt(), 0xFFFF3348.toInt(), 0xFFFF8A94.toInt(), 0xFFFFE0E3.toInt())

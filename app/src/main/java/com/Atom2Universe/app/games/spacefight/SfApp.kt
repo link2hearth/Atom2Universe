@@ -69,6 +69,8 @@ class SfProgress {
 interface SfHost : SfOut {
     /** Piste à jouer en boucle (-1 : silence). */
     fun music(track: Int)
+    /** L'intensité de la musique, de 0 (calme) à 3 (déluge). */
+    fun musicIntensity(level: Int) {}
     fun save(p: SfProgress)
     /** Une mission de campagne est réussie ; rend les neutrinos gagnés. */
     fun missionReward(index: Int, firstTime: Boolean): Int
@@ -148,10 +150,12 @@ class SfApp(private val art: SfArt, private val font: PxFont, private val host: 
                 if (w.status == SfWorld.Status.CLEARED && w.ended > 2.2f) finish(w)
                 else if (w.status == SfWorld.Status.FAILED && w.ended > 1.6f) lose(w)
                 music(if (w.status != SfWorld.Status.PLAYING) -1 else if (w.script.bossFight) TRACK_BOSS else w.mission.track)
+                host.musicIntensity(w.musicLevel)
             }
             Mode.RESULT, Mode.FAILED -> w?.step(dt)
             Mode.PAUSE -> Unit
-            else -> { back.update(dt); music(TRACK_TITLE) }
+            // L'accueil respire : une vingtaine de secondes posée, une vingtaine pleine.
+            else -> { back.update(dt); music(TRACK_TITLE); host.musicIntensity(if ((clock / 20f).toInt() % 2 == 0) 1 else 2) }
         }
     }
 

@@ -49,6 +49,7 @@ class FlipperActivity : ThemedActivity(), FlHost {
 
     override fun sfx(s: FlSfx) = audio.chip.sfx(s)
     override fun music(track: Int) = audio.chip.music(track)
+    override fun musicIntensity(level: Int) = audio.chip.intensity(level)
 
     override fun buzz() { view.post { view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP) } }
 

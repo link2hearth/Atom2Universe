@@ -107,18 +107,34 @@ class SpaceFightTest {
     @Test fun musicNeverClips() {
         val chip = SfChip(48000)
         val block = ShortArray(480)
-        for (track in 0..8) {
+        for (track in 0..8) for (level in 0..3) {
             // Les bruitages de la piste précédente doivent s'être tus avant de mesurer la musique seule.
             chip.music(-1); repeat(300) { chip.render(block, block.size) }
-            chip.music(track)
+            chip.intensity(level); chip.music(track)
             var peak = 0; var sum = 0.0
-            repeat(1500) { chip.render(block, block.size); for (v in block) { peak = maxOf(peak, kotlin.math.abs(v.toInt())); sum += v.toDouble() * v } }
-            println("Piste $track : crête ${peak * 100 / 30000} %, niveau moyen ${(Math.sqrt(sum / (1500 * 480)) * 100 / 30000).toInt()} %")
+            // Trois minutes : le morceau fait plusieurs tours, jusqu'au changement de ton.
+            val blocks = 48000 * 180 / block.size
+            repeat(blocks) { chip.render(block, block.size); for (v in block) { peak = maxOf(peak, kotlin.math.abs(v.toInt())); sum += v.toDouble() * v } }
+            println("Piste $track intensité $level : crête ${peak * 100 / 30000} %, niveau moyen ${(Math.sqrt(sum / (blocks * 480.0)) * 100 / 30000).toInt()} %")
+            assertTrue("Piste $track intensité $level : la musique seule passe dans le limiteur", peak <= 30000 * 85 / 100)
             // Avec les bruitages par-dessus, le limiteur doit tenir la sortie sous le plafond.
             chip.music(track)
             repeat(400) { if (it % 10 == 0) { chip.sfx(Sfx.SHOT); chip.sfx(Sfx.BOOM_L); chip.sfx(Sfx.BOMB) }; chip.render(block, block.size); for (v in block) peak = maxOf(peak, kotlin.math.abs(v.toInt())) }
             assertTrue("Piste $track sature", peak <= 30000)
             assertTrue("Piste $track muette", peak > 2000)
+        }
+    }
+
+    /** La musique suit le combat : chaque mission a ses moments calmes et ses moments chargés. */
+    @Test fun musicFollowsTheFight() {
+        for (m in SfMissions.ALL.indices) {
+            val w = world(m); val bot = SfBot(); val dt = 1f / 60f
+            val time = FloatArray(4)
+            while (w.status == SfWorld.Status.PLAYING && w.time < 600f) { bot.act(w, dt); w.step(dt); time[w.musicLevel] += dt }
+            val total = time.sum()
+            println("Mission ${m + 1} : " + time.indices.joinToString("  ") { "$it : ${(time[it] * 100 / total).toInt()} %" })
+            assertTrue("Mission ${m + 1} toujours chargée", time[0] + time[1] > total * .1f)
+            assertTrue("Mission ${m + 1} toujours calme", time[2] + time[3] > total * .1f)
         }
     }
 }

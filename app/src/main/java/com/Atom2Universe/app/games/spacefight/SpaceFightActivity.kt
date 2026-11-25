@@ -55,6 +55,7 @@ class SpaceFightActivity : ThemedActivity(), SfHost {
 
     override fun sfx(s: Sfx) = audio.chip.sfx(s)
     override fun music(track: Int) = audio.chip.music(track)
+    override fun musicIntensity(level: Int) = audio.chip.intensity(level)
 
     override fun text(t: SfText, vararg args: Any): String {
         val template = texts[t.ordinal]
