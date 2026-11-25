@@ -29,6 +29,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
 import com.Atom2Universe.app.games.kit.KitDropdown
 import com.Atom2Universe.app.games.kit.KitPalette
 import com.Atom2Universe.app.games.pixel.PxSprite
+import com.Atom2Universe.app.games.roguelike.LexiconText
 import java.util.Locale
 
 /** Une case du sac ou de l'équipement : la pièce dans un cadre à la couleur de sa rareté. */
@@ -761,7 +762,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         for (power in intArrayOf(item.power, item.power2)) if (power >= 0) box.addView(ui.label(13f, rarityInk(item), bold = true).apply {
             val v = Math.round(RpgPower.ALL[power].value * strength * 10.0) / 10.0
             val line = String.format(Locale.getDefault(), powerTexts[power], if (v % 1.0 == 0.0) v.toInt().toString() else decimal(v))
-            text = if (doubled(item, power)) activity.getString(R.string.rpg_power_doubled, line) else line
+            linked(this, if (doubled(item, power)) activity.getString(R.string.rpg_power_doubled, line) else line)
             setPadding(0, px(3f), 0, 0)
         })
         if (item.powerBoost() > 0.0) box.addView(ui.label(13f, KitPalette.ensureContrast(RpgTile.STAR, palette.raised, 4.5), bold = true).apply {
@@ -769,6 +770,29 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             setPadding(0, px(3f), 0, 0)
         })
         return box
+    }
+
+    /**
+     * Affiche dans [label] un texte de pouvoir : chaque mot marqué `[[id|mot]]` y est souligné, à la couleur d'accent,
+     * et ouvre sous la ligne une bulle d'une ou deux lignes ([explain]).
+     */
+    private fun linked(label: android.widget.TextView, markup: String) {
+        label.text = LexiconText.render(markup, KitPalette.ensureContrast(palette.accent, palette.raised, 4.5)) { explain(label, it) }
+        label.movementMethod = android.text.method.LinkMovementMethod.getInstance()
+        label.highlightColor = Color.TRANSPARENT
+    }
+
+    /** La bulle d'un mot souligné, sous sa ligne : toucher ailleurs ou dedans la referme. */
+    private fun explain(anchor: View, id: String) {
+        val tip = TIPS[id] ?: return
+        val box = ui.column().apply {
+            background = ui.surface(palette.raised, 14f, palette.accent, 2f)
+            setPadding(px(10f), px(6f), px(10f), px(6f))
+        }
+        box.addView(ui.label(13f, palette.text).apply { setText(tip); maxWidth = px(260f) })
+        val bubble = PopupWindow(box, wrap, wrap, true).apply { elevation = px(8f).toFloat() }
+        box.setOnClickListener { bubble.dismiss() }
+        bubble.showAsDropDown(anchor, 0, px(4f))
     }
 
     /**
@@ -888,6 +912,15 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     }
 
     private companion object {
+        /** Les bulles des mots soulignés des pouvoirs (`[[id|mot]]` dans rpg_powers et rpg_power_doubled). */
+        val TIPS = mapOf(
+            "stack" to R.string.rpg_tip_stack, "double" to R.string.rpg_tip_double, "barrier" to R.string.rpg_tip_barrier,
+            "thorns" to R.string.rpg_tip_thorns, "weakened" to R.string.rpg_tip_weakened, "team" to R.string.rpg_tip_team,
+            "boss" to R.string.rpg_tip_boss, "phoenix" to R.string.rpg_tip_phoenix, "storm" to R.string.rpg_tip_storm,
+            "fury" to R.string.rpg_tip_fury, "overkill" to R.string.rpg_tip_overkill, "berserk" to R.string.rpg_tip_berserk,
+            "dodge" to R.string.rpg_tip_dodge, "allies" to R.string.rpg_tip_allies, "burn" to R.string.rpg_tip_burn,
+            "crit" to R.string.rpg_tip_crit, "harvest" to R.string.rpg_tip_harvest,
+        )
         const val KEY_SORT = "sort"
         const val HEADER = 0
         const val TILE = 1

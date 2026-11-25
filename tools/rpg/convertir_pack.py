@@ -194,7 +194,10 @@ def decor():
     c = GE + "country-platform-files/layers/"
     out.append(strip("w0_back", vivid(img(c + "country-platform-back.png")), 34))
     out.append(strip("w0_forest", vivid(img(c + "country-platform-forest.png")), 74))
-    out.append(strip("w0_grass", vivid(img(c + "country-platform-tiles-example.png").crop((0, 0, 176, 224))), 128))
+    grass = vivid(img(c + "country-platform-tiles-example.png").crop((0, 0, 176, 224)))
+    # Le bord droit de la découpe attrape une touffe d'une plateforme voisine : elle flottait au-dessus du chemin, au raccord.
+    grass.paste((0, 0, 0, 0), (168, 140, 176, 156))
+    out.append(strip("w0_grass", grass, 128))
     tree = img(c + "country-platform-tileset.png").crop((36, 0, 176, 104))
     tree = vivid(tree.crop(tree.getbbox()))
     out.append(encode("w0_tree", [tree], 0, 0, tree.width, tree.height, 22))

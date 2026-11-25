@@ -174,11 +174,29 @@
     <string name="rpg_rune_yes">Graver</string>
     <string name="rpg_reroll_symbol">↻</string>
     <!-- Un pouvoir que le héros a déjà par une autre pièce portée : il ne s'additionne pas. -->
-    <string name="rpg_power_doubled">%1$s  +</string>
+    <string name="rpg_power_doubled">%1$s  [[stack|+]]</string>
     <string name="rpg_book">Livre</string>
+    <!-- Les pouvoirs des pièces. [[id|mot]] : un mot souligné qui ouvre la bulle rpg_tip_id (RpgHeroPage.TIPS). -->
     <string-array name="rpg_powers">
-        <item>Frappe deux fois : %1$s %% de chance</item><item>Bouclier de %1$s %% de la vie au début de chaque combat</item><item>Épines : %1$s %% de l\'attaque à chaque coup reçu</item><item>+%1$s %% de dégâts aux monstres affaiblis</item><item>+%1$s %% de dégâts de l\'équipe aux boss</item><item>Les boss lâchent plus de pièces : %1$s %% de chance</item><item>Une fois par combat, se relève avec %1$s %% de la vie</item><item>Foudre toutes les 4 secondes : %1$s %% de l\'attaque</item><item>Court %1$s %% plus vite vers le monstre suivant</item><item>Fureur : jusqu\'à +%1$s %% de dégâts au fil du combat</item><item>Coup de trop : %1$s %% des dégâts en trop frappent le monstre suivant</item><item>+%1$s %% de dégâts sous la moitié de la vie</item><item>Esquive un coup : %1$s %% de chance</item><item>Chaque monstre battu rend %1$s %% de la vie</item><item>Un minerai de plus par monstre : %1$s %% de chance</item><item>+%1$s %% d\'expérience</item><item>Compagnons : +%1$s %% de dégâts</item><item>Feu : le monstre brûle, %1$s %% de l\'attaque par seconde</item><item>Foudre : un coup critique ajoute %1$s %% de l\'attaque</item><item>Terre : %1$s %% de dégâts reçus en moins</item><item>Eau : le monstre frappe %1$s %% moins souvent</item><item>Plante : rend %1$s %% de la vie par seconde</item><item>Ombre : le monstre suivant arrive à moitié mort, %1$s %% de chance</item>
+        <item>%1$s %% de chance de [[double|frapper deux fois]]</item><item>[[barrier|Bouclier]] de %1$s %% de la vie à chaque combat</item><item>[[thorns|Épines]] : %1$s %% de l\'attaque à chaque coup reçu</item><item>+%1$s %% de dégâts aux monstres [[weakened|affaiblis]]</item><item>+%1$s %% de dégâts de l\'[[team|équipe]] aux [[boss|boss]]</item><item>%1$s %% de chance d\'une pièce de plus par [[boss|boss]]</item><item>[[phoenix|Se relève]] une fois par combat avec %1$s %% de la vie</item><item>[[storm|Foudre]] toutes les 4 secondes : %1$s %% de l\'attaque</item><item>Court %1$s %% plus vite vers le monstre suivant</item><item>[[fury|Fureur]] : jusqu\'à +%1$s %% de dégâts</item><item>%1$s %% des [[overkill|dégâts en trop]] passent au monstre suivant</item><item>+%1$s %% de dégâts sous la [[berserk|moitié de la vie]]</item><item>%1$s %% de chance d\'[[dodge|esquiver]] un coup</item><item>Chaque monstre battu rend %1$s %% de la vie</item><item>%1$s %% de chance d\'un minerai de plus par monstre</item><item>+%1$s %% d\'expérience</item><item>+%1$s %% de dégâts des [[allies|compagnons]]</item><item>Le monstre [[burn|brûle]] : %1$s %% de l\'attaque par seconde</item><item>Un [[crit|coup critique]] ajoute %1$s %% de l\'attaque</item><item>%1$s %% de dégâts reçus en moins</item><item>Le monstre frappe %1$s %% moins souvent</item><item>Rend %1$s %% de la vie par seconde de combat</item><item>%1$s %% de chance que le monstre suivant arrive [[harvest|à moitié mort]]</item>
     </string-array>
+    <string name="rpg_tip_stack">Une autre pièce portée donne déjà ce pouvoir. Ils ne s\'additionnent pas : seul le plus fort compte.</string>
+    <string name="rpg_tip_double">Le coup est aussitôt suivi d\'un second, aussi fort. Vaut pour les deux héros.</string>
+    <string name="rpg_tip_barrier">Il encaisse les coups avant la vie. Ce qu\'il en reste se perd à la fin du combat.</string>
+    <string name="rpg_tip_thorns">Le monstre se pique à chaque coup qu\'il porte. Un coup esquivé ne pique pas.</string>
+    <string name="rpg_tip_weakened" formatted="false">Un monstre est affaibli quand il lui reste moins de 30 % de sa vie.</string>
+    <string name="rpg_tip_team">Les deux héros, leurs compagnons, la foudre, le feu et tes touchers.</string>
+    <string name="rpg_tip_boss">Le dernier monstre de chaque étage. Le mimic compte aussi.</string>
+    <string name="rpg_tip_phoenix">Quand la vie tombe à zéro, les héros se relèvent au lieu de perdre. Une fois par monstre.</string>
+    <string name="rpg_tip_storm">Elle tombe sur le monstre à intervalle fixe, même entre les coups des héros.</string>
+    <string name="rpg_tip_fury">Monte de zéro au maximum en 10 secondes de combat, puis repart de zéro au monstre suivant.</string>
+    <string name="rpg_tip_overkill">Ce que le coup fatal enlève au-delà de la vie du monstre. Le suivant n\'en perd pas plus de la moitié de sa vie.</string>
+    <string name="rpg_tip_berserk" formatted="false">La vie des héros, pas celle du monstre : il faut qu\'elle soit sous 50 %.</string>
+    <string name="rpg_tip_dodge">Le coup du monstre ne fait rien : ni dégâts, ni épines.</string>
+    <string name="rpg_tip_allies">Les compagnons qui frappent. La villageoise soigne : elle n\'en profite pas.</string>
+    <string name="rpg_tip_burn">Le feu prend au premier coup des héros et dure tout le combat.</string>
+    <string name="rpg_tip_crit">Un coup bien plus fort que les autres. Sa chance est la stat Critique.</string>
+    <string name="rpg_tip_harvest">Il arrive avec la moitié de sa vie. Jamais un boss.</string>
     <string-array name="rpg_sorts">
         <item>Par rareté</item><item>Plus récentes</item><item>Par score</item>
     </string-array>

@@ -175,11 +175,29 @@
     <string name="rpg_rune_yes">Engrave</string>
     <string name="rpg_reroll_symbol">↻</string>
     <!-- A power the hero already gets from another worn piece: it does not stack. -->
-    <string name="rpg_power_doubled">%1$s  +</string>
+    <string name="rpg_power_doubled">%1$s  [[stack|+]]</string>
     <string name="rpg_book">Book</string>
+    <!-- Item powers. [[id|word]]: an underlined word that opens the rpg_tip_id bubble (RpgHeroPage.TIPS). -->
     <string-array name="rpg_powers">
-        <item>Strikes twice: %1$s%% chance</item><item>Shield worth %1$s%% of health at the start of each fight</item><item>Thorns: %1$s%% of attack on each blow taken</item><item>+%1$s%% damage to weakened monsters</item><item>+%1$s%% team damage to bosses</item><item>Bosses drop more pieces: %1$s%% chance</item><item>Once per fight, gets back up with %1$s%% of health</item><item>Lightning every 4 seconds: %1$s%% of attack</item><item>Runs to the next monster %1$s%% faster</item><item>Fury: up to +%1$s%% damage as the fight goes on</item><item>Overkill: %1$s%% of the excess damage hits the next monster</item><item>+%1$s%% damage below half health</item><item>Dodges a blow: %1$s%% chance</item><item>Each monster beaten restores %1$s%% of health</item><item>One more ore per monster: %1$s%% chance</item><item>+%1$s%% experience</item><item>Companions: +%1$s%% damage</item><item>Fire: the monster burns, %1$s%% of attack each second</item><item>Lightning: a critical hit adds %1$s%% of attack</item><item>Earth: %1$s%% less damage taken</item><item>Water: the monster strikes %1$s%% less often</item><item>Plant: restores %1$s%% of health each second</item><item>Shadow: the next monster arrives half dead, %1$s%% chance</item>
+        <item>%1$s%% chance to [[double|strike twice]]</item><item>[[barrier|Shield]] worth %1$s%% of health each fight</item><item>[[thorns|Thorns]]: %1$s%% of attack on each blow taken</item><item>+%1$s%% damage to [[weakened|weakened]] monsters</item><item>+%1$s%% [[team|team]] damage to [[boss|bosses]]</item><item>%1$s%% chance of one more piece per [[boss|boss]]</item><item>[[phoenix|Gets back up]] once per fight with %1$s%% of health</item><item>[[storm|Lightning]] every 4 seconds: %1$s%% of attack</item><item>Runs to the next monster %1$s%% faster</item><item>[[fury|Fury]]: up to +%1$s%% damage</item><item>%1$s%% of the [[overkill|excess damage]] carries to the next monster</item><item>+%1$s%% damage below [[berserk|half health]]</item><item>%1$s%% chance to [[dodge|dodge]] a blow</item><item>Each monster beaten restores %1$s%% of health</item><item>%1$s%% chance of one more ore per monster</item><item>+%1$s%% experience</item><item>+%1$s%% [[allies|companion]] damage</item><item>The monster [[burn|burns]]: %1$s%% of attack each second</item><item>A [[crit|critical hit]] adds %1$s%% of attack</item><item>%1$s%% less damage taken</item><item>The monster strikes %1$s%% less often</item><item>Restores %1$s%% of health each second of fighting</item><item>%1$s%% chance the next monster arrives [[harvest|half dead]]</item>
     </string-array>
+    <string name="rpg_tip_stack">Another worn piece already gives this power. They do not add up: only the strongest counts.</string>
+    <string name="rpg_tip_double">The blow is followed at once by a second one, just as strong. Works for both heroes.</string>
+    <string name="rpg_tip_barrier">It soaks up blows before health does. Whatever is left fades when the fight ends.</string>
+    <string name="rpg_tip_thorns">The monster pricks itself with every blow it lands. A dodged blow does not prick.</string>
+    <string name="rpg_tip_weakened" formatted="false">A monster is weakened when it has less than 30% of its health left.</string>
+    <string name="rpg_tip_team">Both heroes, their companions, lightning, fire and your taps.</string>
+    <string name="rpg_tip_boss">The last monster of each floor. The mimic counts too.</string>
+    <string name="rpg_tip_phoenix">When health drops to zero, the heroes get back up instead of losing. Once per monster.</string>
+    <string name="rpg_tip_storm">It strikes the monster at a steady pace, even between the heroes\' blows.</string>
+    <string name="rpg_tip_fury">Builds from zero to full over 10 seconds of fighting, then starts over at the next monster.</string>
+    <string name="rpg_tip_overkill">What the killing blow deals beyond the monster\'s health. The next one never loses more than half its health this way.</string>
+    <string name="rpg_tip_berserk" formatted="false">The heroes\' health, not the monster\'s: it must be below 50%.</string>
+    <string name="rpg_tip_dodge">The monster\'s blow does nothing: no damage, no thorns.</string>
+    <string name="rpg_tip_allies">Companions who strike. The villager heals, so she gets nothing from it.</string>
+    <string name="rpg_tip_burn">The fire catches on the heroes\' first blow and lasts the whole fight.</string>
+    <string name="rpg_tip_crit">A blow much stronger than the others. Its chance is the Critical stat.</string>
+    <string name="rpg_tip_harvest">It arrives with half its health. Never a boss.</string>
     <string-array name="rpg_sorts">
         <item>By rarity</item><item>Most recent</item><item>By score</item>
     </string-array>

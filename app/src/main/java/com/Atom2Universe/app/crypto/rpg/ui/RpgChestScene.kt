@@ -235,8 +235,7 @@ internal class RpgChestScene(private val art: RpgArt) {
         val r = rarity
         val ramp = ramps[r]
         val out = time - SHOW_AT
-        // La roulette tourne dans la pénombre ; une belle pièce, une fois sortie, l'assombrit encore pour briller.
-        if (shown != null && time >= SHAKE) { if (out < 0f) s.shade(0, 0, w, h, VEIL, 1) else if (r >= 3) s.shade(0, 0, w, h, VEIL, 2) }
+        // Pas de voile tramé sur le décor pendant la roulette ni après (25/11, sa demande : il cachait la tête du dragon).
         // L'estrade.
         s.rect(cx - 26, ground - 2, 52, 3, STAND_TOP); s.rect(cx - 26, ground - 2, 52, 1, STAND_EDGE)
         s.rect(cx - 24, ground + 1, 48, 3, STAND_SIDE)
@@ -438,9 +437,8 @@ internal class RpgChestScene(private val art: RpgArt) {
         val f = fineLayer(w, h)
         val mid = (foot - g.restH / (2 * k)).toFloat()
         if (t < G_BURST) {
-            // La salle s'assombrit peu à peu : la boule y brille seule.
+            // Pas de voile tramé sur la salle (25/11, sa demande).
             val k2 = ((t - G_DROP) / G_SHAKE).coerceIn(0f, 1f)
-            if (k2 > .2f) s.shade(0, 0, w, h, VEIL, if (k2 < .6f) 1 else 2)
             // Elle tombe et rebondit sur l'estrade, puis tremble, de plus en plus fort.
             val drop = (t / G_DROP).coerceIn(0f, 1f)
             val fall = if (drop < 1f) (1f - drop) * (1f - drop) * -70f else 0f
@@ -470,7 +468,6 @@ internal class RpgChestScene(private val art: RpgArt) {
         }
         val u = t - G_BURST
         val open = (u / G_UNFOLD).coerceIn(0f, 1f).let { 1f - (1f - it) * (1f - it) * (1f - it) }
-        s.shade(0, 0, w, h, VEIL, 2)
         // Des rayons pâles tournent derrière le cadre.
         if (open >= 1f) for (i in 0 until 10) {
             val a = i * .6283f + clock * .3f
@@ -761,7 +758,6 @@ internal class RpgChestScene(private val art: RpgArt) {
         /** Le rayon du disque sombre derrière la carte du lot. */
         private const val HALO = 22f
         private const val HALO_COLOR = 0xFF14101C.toInt()
-        private const val VEIL = 0xFF100C18.toInt()
         /** Le rubis d'une pièce mythique, jusqu'au blanc rosé. */
         private val RUBY = intArrayOf(0x5a1f2e, 0x8a1f3a, 0xb0303a, 0xe8553a, 0xffa08a, 0xfff0e8).let { IntArray(it.size) { k -> it[k] or (0xFF shl 24) } }
         private const val INSIDE = 0xFF2E1B2B.toInt()
