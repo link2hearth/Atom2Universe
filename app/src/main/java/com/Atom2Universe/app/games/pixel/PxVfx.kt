@@ -1,6 +1,7 @@
 package com.Atom2Universe.app.games.pixel
 
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.exp
@@ -47,6 +48,8 @@ class PxVfx(capacity: Int = 12) {
     private val ty = FloatArray(capacity)
     /** Change à chaque effet posé dans la place : un numéro rendu par [vortex] ou [poison] ne vise plus un autre effet. */
     private val gen = IntArray(capacity)
+    /** Pour un butin qui file ([collect]) : sa forme ([charm]) et, au-dessus du huitième bit, combien il y en a. */
+    private val form = IntArray(capacity)
     private var next = 0x2545F491
 
     /** Les points d'un éclair en cours de dessin. */
@@ -93,6 +96,17 @@ class PxVfx(capacity: Int = 12) {
     /** Des scintillements : de petites étoiles à quatre branches qui s'allument l'une après l'autre autour du centre. */
     fun twinkle(x: Float, y: Float, ramp: IntArray, size: Float = 1f, delay: Float = 0f) {
         spawn(TWINKLE, x, y, ramp, size, 1, delay, TWINKLE_END)
+    }
+
+    /**
+     * Un butin qui file vers son compteur : [count] formes de [charm] ([shape] : des pièces, des éclats de roche, des
+     * étoiles, des gigots…) jaillissent de ([x], [y]) en éventail vers le haut, chacune un peu après l'autre, puis
+     * s'incurvent jusqu'à ([toX], [toY]) en laissant une traînée, et y scintillent en arrivant.
+     */
+    fun collect(x: Float, y: Float, toX: Float, toY: Float, ramp: IntArray, shape: Int, count: Int = 6, size: Float = 1f, delay: Float = 0f) {
+        val n = count.coerceIn(1, COLLECT_MAX)
+        val at = spawn(COLLECT, x, y, ramp, size, 1, delay, (n - 1) * COLLECT_GAP + COLLECT_STAGGER + COLLECT_TRIP * 1.3f + COLLECT_FLASH)
+        tx[at] = toX; ty[at] = toY; form[at] = shape or (n shl 8)
     }
 
     /**
@@ -308,7 +322,7 @@ class PxVfx(capacity: Int = 12) {
                 FIREWORK -> drawFirework(s, i); CONFETTI -> drawConfetti(s, i)
                 WISP -> drawWisp(s, i); BUBBLES -> drawBubbles(s, i); SPIRAL -> drawSpiral(s, i)
                 RIPPLE -> drawRipple(s, i); WAVE -> drawWave(s, i)
-                BONES -> drawBones(s, i); SKULLS -> drawSkulls(s, i)
+                BONES -> drawBones(s, i); SKULLS -> drawSkulls(s, i); COLLECT -> drawCollect(s, i)
             }
         }
     }
@@ -328,6 +342,44 @@ class PxVfx(capacity: Int = 12) {
     }
 
     // ── Les effets ────────────────────────────────────────────────────────────────────────────
+
+    private fun drawCollect(s: PxScreen, i: Int) {
+        val t = age[i]; val sd = seed[i]; val ramp = rampOf[i] ?: return; val sz = size[i]
+        val shape = form[i] and 0xFF; val count = form[i] ushr 8
+        val x0 = ex[i] + offX; val y0 = ey[i] + offY; val x2 = tx[i] + offX; val y2 = ty[i] + offY
+        val n = ramp.size
+        for (p in 0 until count) {
+            val start = p * COLLECT_GAP + rnd(sd, p) * COLLECT_STAGGER
+            val trip = COLLECT_TRIP * (1f + .3f * rnd(sd, p + 20))
+            val u = (t - start) / trip
+            if (u < 0f) continue
+            if (u >= 1f) {
+                // Arrivée : un scintillement qui s'éteint, sur le compteur.
+                val a = (t - start - trip) / COLLECT_FLASH
+                if (a < 1f) charm(s, x2, y2, (1f - a) * 3f * sz + .6f, GLINT, 0f, ramp, if (a > .6f) 2 else if (a > .3f) 1 else 0)
+                continue
+            }
+            // Le point d'appui de sa courbe : là où l'éventail l'envoie, au-dessus du monstre.
+            val ang = -PI / 2f + (rnd(sd, p + 40) - .5f) * 2.6f
+            val reach = (12f + 12f * rnd(sd, p + 60)) * sz
+            val cx = x0 + cos(ang) * reach; val cy = y0 + sin(ang) * reach
+            // Vite au départ, un temps suspendu, puis aspirée vers le compteur.
+            val b = u * (1.25f - .25f * u) * (.7f + .3f * u)
+            for (g in 2 downTo 1) {
+                val bb = b - g * .045f
+                if (bb <= 0f) continue
+                val q = 1f - bb
+                val px = (q * q * x0 + 2f * q * bb * cx + bb * bb * x2).roundToInt()
+                val py = (q * q * y0 + 2f * q * bb * cy + bb * bb * y2).roundToInt()
+                s.px(px, py, ramp[max(0, n - 2 - g)])
+            }
+            val q = 1f - b
+            val px = q * q * x0 + 2f * q * b * cx + b * b * x2
+            val py = q * q * y0 + 2f * q * b * cy + b * b * y2
+            val grow = if (u < .15f) .55f + 3f * u else 1f - .4f * max(0f, (u - .6f) / .4f)
+            charm(s, px, py, 2.4f * sz * grow, shape, spinOf(shape, t * 1.6f, p), ramp)
+        }
+    }
 
     private fun drawImpact(s: PxScreen, i: Int) {
         val t = age[i]; val sd = seed[i]; val ramp = rampOf[i]!!; val sz = size[i]
@@ -1404,6 +1456,13 @@ class PxVfx(capacity: Int = 12) {
         private const val WAVE = 21
         private const val BONES = 22
         private const val SKULLS = 23
+        private const val COLLECT = 24
+        /** Un butin qui file : au plus tant de formes ; l'écart entre deux départs, plus un peu de hasard ; le temps du voyage, puis du scintillement. */
+        private const val COLLECT_MAX = 16
+        private const val COLLECT_GAP = .06f
+        private const val COLLECT_STAGGER = .05f
+        private const val COLLECT_TRIP = .8f
+        private const val COLLECT_FLASH = .25f
         private const val BONES_END = 1f
         /** L'instant où les deux os se cognent. */
         private const val BONES_CLASH = .22f
@@ -1424,6 +1483,14 @@ class PxVfx(capacity: Int = 12) {
         const val STAR = 4
         const val HEART = 5
         const val MIXED = 6
+        /** Les petites formes pleines de [charm], en plus de l'étoile et du cœur : une pièce qui tourne sur elle-même, une feuille, un éclat de roche, une braise, un scintillement. */
+        const val COIN = 7
+        const val LEAF = 8
+        const val SHARD = 9
+        const val EMBER = 10
+        const val GLINT = 11
+        /** Un gigot (des vivres) : la viande dans les tons de la rampe, l'os en blanc cassé ; il culbute avec [charm]'s turn. */
+        const val MEAT = 12
 
         /** Les formes d'une trace d'oscilloscope ([scope]) : sinusoïde, créneaux, dents de scie, battement de cœur. */
         const val WAVE_SINE = 0
@@ -1723,6 +1790,225 @@ class PxVfx(capacity: Int = 12) {
                 val form = if (shape == MIXED) (k + lap) % 5 else shape
                 bubble(s, x, y, r, form, rnd(seed, k + 90) * TAU + time * (rnd(seed, k + 95) - .5f) * 2f,
                     ramp[if (form == HEART) max(0, n - 4) else n - 2], ramp[n - 3], ramp[n - 1])
+            }
+        }
+
+        /**
+         * Une petite forme pleine de rayon [r] en ([x], [y]), dans les tons de [ramp] : [STAR] (une étoile à cinq branches),
+         * [HEART], [COIN] (une pièce vue de face quand [turn] vaut 0, de profil à un quart de tour), [LEAF] et [SHARD]
+         * (tournés de [turn] radians), [EMBER] (une braise : un point qui luit), [GLINT] (un scintillement en croix) ; les
+         * autres formes de [bubble] en liseré. [dim] : de combien de tons l'assombrir (ce qui passe derrière, ce qui s'éteint).
+         */
+        fun charm(s: PxScreen, x: Float, y: Float, r: Float, shape: Int, turn: Float, ramp: IntArray, dim: Int = 0) {
+            val n = ramp.size
+            val top = n - 1 - dim
+            val ix = x.roundToInt(); val iy = y.roundToInt()
+            when (shape) {
+                EMBER -> {
+                    s.px(ix, iy, tn(ramp, top - 0))
+                    if (r >= 1.4f) { s.px(ix - 1, iy, tn(ramp, top - 2)); s.px(ix + 1, iy, tn(ramp, top - 2)); s.px(ix, iy - 1, tn(ramp, top - 1)); s.px(ix, iy + 1, tn(ramp, top - 2)) }
+                }
+                GLINT -> {
+                    val arm = max(1, r.roundToInt())
+                    for (d in 1..arm) {
+                        val c = tn(ramp, top - if (d == arm) 3 else if (d * 2 > arm) 2 else 1)
+                        s.px(ix - d, iy, c); s.px(ix + d, iy, c); s.px(ix, iy - d, c); s.px(ix, iy + d, c)
+                    }
+                    if (arm >= 3) { val c = tn(ramp, top - 3); s.px(ix - 1, iy - 1, c); s.px(ix + 1, iy - 1, c); s.px(ix - 1, iy + 1, c); s.px(ix + 1, iy + 1, c) }
+                    s.px(ix, iy, tn(ramp, top - 0))
+                }
+                HEART -> heart(s, ix, iy, r, tn(ramp, top - 3), tn(ramp, top - 1), tn(ramp, top - 0))
+                MEAT -> {
+                    val pat = if (r < 2.2f) MEAT_SMALL else MEAT_BIG
+                    val size = pat.size; val flipX = cos(turn) < 0f; val flipY = sin(turn) < 0f
+                    val x0 = ix - size / 2; val y0 = iy - size / 2
+                    for (row in 0 until size) for (col in 0 until size) {
+                        val ch = pat[if (flipY) size - 1 - row else row][if (flipX) size - 1 - col else col]
+                        val c = when (ch) {
+                            'o' -> tn(ramp, top - 3); 'm' -> tn(ramp, top - 2); 'l' -> tn(ramp, top - 1)
+                            'b' -> BONE_LIGHT; 'g' -> BONE_SHADE; else -> 0
+                        }
+                        if (c != 0) s.px(x0 + col, y0 + row, c)
+                    }
+                }
+                STAR, COIN, LEAF, SHARD -> {
+                    if (r < 1.5f) { s.px(ix, iy, tn(ramp, top - 1)); return }
+                    val rx = if (shape == COIN) max(.55f, abs(cos(turn)) * r) else r
+                    val ca = cos(turn); val sa = sin(turn)
+                    val ir = ceil(r + 1f).toInt()
+                    for (dyI in -ir..ir) {
+                        val yy = iy + dyI
+                        if (yy < 0 || yy >= s.h) continue
+                        for (dxI in -ir..ir) {
+                            val xx = ix + dxI
+                            if (xx < 0 || xx >= s.w) continue
+                            val dx = xx + .5f - x; val dy = yy + .5f - y
+                            // q : 0 au centre, 1 au bord ; lit : vrai sur la face tournée vers la lumière (en haut à gauche).
+                            var q: Float; var lit = dx + dy < 0f
+                            when (shape) {
+                                STAR -> {
+                                    val d = sqrt(dx * dx + dy * dy)
+                                    val f = abs(cos(2.5f * (atan2(dy, dx) - turn + PI / 2f)))
+                                    q = d / (r * (.42f + .58f * f * f * f))
+                                }
+                                COIN -> q = (dx / rx) * (dx / rx) + (dy / r) * (dy / r)
+                                LEAF -> {
+                                    val u = dx * ca + dy * sa; val v = -dx * sa + dy * ca
+                                    val half = .5f * r * (1f - (u / r) * (u / r))
+                                    q = if (abs(u) >= r || half <= 0f) 2f else abs(v) / (half + .35f)
+                                    lit = v < 0f
+                                }
+                                else -> {
+                                    val u = dx * ca + dy * sa; val v = -dx * sa + dy * ca
+                                    q = abs(u) / r + abs(v) / (r * .7f)
+                                    lit = u + v < 0f
+                                }
+                            }
+                            if (q > 1f) continue
+                            val c = when {
+                                q > .72f -> tn(ramp, top - 3)
+                                shape == LEAF -> tn(ramp, top - if (lit) 1 else 2)
+                                shape == COIN && rx < 1.2f -> tn(ramp, top - 2)
+                                q < .3f && shape == STAR -> tn(ramp, top - 0)
+                                lit -> tn(ramp, top - 1)
+                                else -> tn(ramp, top - 2)
+                            }
+                            s.buf[yy * s.w + xx] = c
+                        }
+                    }
+                    // Le reflet d'une pièce de face ; la nervure d'une feuille.
+                    if (shape == COIN && rx >= 1.4f) s.px((x - rx * .4f).roundToInt(), (y - r * .45f).roundToInt(), tn(ramp, top - 0))
+                    if (shape == LEAF && r >= 2.5f) s.px((x - ca * r * .2f).roundToInt(), (y - sa * r * .2f).roundToInt(), tn(ramp, top - 0))
+                }
+                else -> bubble(s, x, y, r, shape, turn, tn(ramp, top - 1), tn(ramp, top - 2), tn(ramp, top - 0))
+            }
+        }
+
+        private fun tn(ramp: IntArray, i: Int): Int = ramp[i.coerceIn(0, ramp.size - 1)]
+
+        /** Les gigots de [charm] : o le liseré, m la viande, l son reflet, b l'os, g son ombre. */
+        private val MEAT_SMALL = arrayOf(".oo..", "olmo.", ".omo.", "..ob.", "...bb")
+        private val MEAT_BIG = arrayOf(".ooo...", "ollmo..", "olmmmo.", ".ommmo.", "..ooob.", "....gbb", ".....b.")
+        private const val BONE_LIGHT = 0xFFF2E8D8.toInt()
+        private const val BONE_SHADE = 0xFFBFB4A0.toInt()
+
+        /** La façon dont tourne une forme de [charm] au fil du temps : une pièce sur elle-même, une feuille qui virevolte. */
+        private fun spinOf(shape: Int, t: Float, k: Int): Float = when (shape) {
+            COIN -> t * 4.2f + k * 1.3f
+            LEAF -> sin(t * 2.6f + k * 2.1f) * 1.1f + k * .9f
+            SHARD -> t * 1.8f + k * 2.4f
+            MEAT -> t * 5f + k * 1.9f
+            STAR -> t * .9f + k
+            else -> 0f
+        }
+
+        /**
+         * [count] formes de [charm] qui tournent autour de ([cx], [cy]) sur une ellipse de [rx] × [ry] pixels, penchée de
+         * [tilt] (pixels de haut par pixel de large) et qui montent et descendent de [bob] : celles de derrière ([front]
+         * faux) sont plus petites et plus sombres, à dessiner avant ce qu'elles entourent ; celles de devant, après.
+         * [size] : le rayon d'une forme vue de près ; [speed] : en tours par… à peu près quatre secondes.
+         */
+        fun orbit(s: PxScreen, cx: Float, cy: Float, rx: Float, ry: Float, t: Float, ramp: IntArray, shape: Int, count: Int,
+                  front: Boolean, size: Float = 2f, speed: Float = 1f, tilt: Float = 0f, bob: Float = 0f) {
+            for (k in 0 until count) {
+                val a = t * speed * 1.6f + k * TAU / count
+                val sa = sin(a); val ca = cos(a)
+                if ((sa >= 0f) != front) continue
+                val x = cx + ca * rx
+                val y = cy + sa * ry + ca * rx * tilt + sin(t * 2.3f + k * 1.7f) * bob
+                charm(s, x, y, size * (.72f + .28f * sa), shape, spinOf(shape, t, k), ramp, if (sa < -.35f) 2 else if (sa < 0f) 1 else 0)
+            }
+        }
+
+        /**
+         * Une tornade de formes de [charm] autour de ([cx], [feet]) : chacune naît au sol, monte en hélice jusqu'à [h]
+         * pixels en s'écartant jusqu'à [rx], pâlit et disparaît en haut, puis repart d'en bas. [front] : comme pour [orbit].
+         */
+        fun whirl(s: PxScreen, cx: Float, feet: Float, rx: Float, h: Float, t: Float, seed: Int, ramp: IntArray, shape: Int,
+                  count: Int, front: Boolean, size: Float = 2f, speed: Float = 1f) {
+            for (k in 0 until count) {
+                val period = (1.9f + .9f * rnd(seed, k)) / speed
+                val u = ((t / period + rnd(seed, k + 50)) % 1f + 1f) % 1f
+                val a = t * speed * 3.1f + rnd(seed, k + 70) * TAU + u * 4f
+                val sa = sin(a)
+                if ((sa >= 0f) != front) continue
+                val rr = rx * (.35f + .65f * u)
+                val x = cx + cos(a) * rr
+                val y = feet - u * h + sa * rr * .22f
+                val dim = (if (sa < -.35f) 1 else 0) + (if (u > .82f) 2 else if (u > .66f) 1 else 0)
+                charm(s, x, y, size * (.78f + .22f * sa), shape, spinOf(shape, t, k), ramp, dim)
+            }
+        }
+
+        /**
+         * [count] formes de [charm] qui montent sans fin d'une bande de [w] pixels de large centrée sur [cx], depuis
+         * [feet] jusqu'à [h] pixels plus haut ([fall] : qui tombent plutôt, du haut vers le bas), en se balançant de [sway]
+         * et en s'éteignant au bout de leur course. [rise] : plus vite ou plus lentement.
+         */
+        fun motes(s: PxScreen, cx: Float, feet: Float, w: Float, h: Float, t: Float, seed: Int, ramp: IntArray, shape: Int,
+                  count: Int, size: Float = 1f, rise: Float = 1f, sway: Float = 1.5f, fall: Boolean = false) {
+            for (k in 0 until count) {
+                val period = (1.3f + 1.3f * rnd(seed, k)) / rise
+                val f = t / period + rnd(seed, k + 50)
+                val lap = floor(f).toInt(); val u = f - lap
+                if (u > .94f) continue
+                val x = cx + (hash(k, lap, seed) - .5f) * w + sin(t * (2f + rnd(seed, k + 60)) + k) * sway * size
+                val y = if (fall) feet - h + u * h else feet - u * h
+                val dim = if (u > .78f) 2 else if (u > .55f) 1 else 0
+                charm(s, x, y, size * (.75f + .5f * hash(k, lap + 13, seed)), shape, spinOf(shape, t, k), ramp, dim)
+            }
+        }
+
+        /**
+         * Des scintillements qui s'allument et s'éteignent çà et là dans un ovale de [w] × [h] pixels centré sur ([cx],
+         * [cy]) : chacun grandit en croix puis rapetisse, et se rallume ailleurs. [size] : la longueur de ses branches au plus fort.
+         */
+        fun glints(s: PxScreen, cx: Float, cy: Float, w: Float, h: Float, t: Float, seed: Int, ramp: IntArray, count: Int,
+                   size: Float = 3f, rate: Float = 1f) {
+            for (k in 0 until count) {
+                val period = (.9f + .9f * rnd(seed, k)) / rate
+                val f = t / period + rnd(seed, k + 50)
+                val lap = floor(f).toInt(); val u = f - lap
+                if (u > .55f) continue
+                val g = sin(u / .55f * PI)
+                val a = hash(k, lap, seed) * TAU; val d = sqrt(hash(k, lap + 7, seed))
+                charm(s, cx + cos(a) * d * w * .5f, cy + sin(a) * d * h * .5f, .6f + g * size, GLINT, 0f, ramp, if (g < .4f) 2 else if (g < .75f) 1 else 0)
+            }
+        }
+
+        /**
+         * Un tourbillon de fumée au ras du sol autour de ([cx], [feet]) : des bouffées qui tournent sur une ellipse de [rx]
+         * pixels de large, montent de [rise] pixels en s'élargissant et s'effilochent. [front] : la moitié de devant (à
+         * dessiner après la créature) ou celle de derrière. Rien n'est gardé : tout se relit dans [t] et [seed].
+         */
+        fun swirl(s: PxScreen, cx: Float, feet: Float, rx: Float, t: Float, seed: Int, ramp: IntArray, front: Boolean,
+                  size: Float = 1f, speed: Float = 1f, rise: Float = 7f, puffs: Int = 10, strength: Float = 1f) {
+            val buf = s.buf; val sw = s.w
+            for (k in 0 until puffs) {
+                val life = (1.2f + .6f * rnd(seed, k)) / speed
+                val f = t / life + rnd(seed, k + 50)
+                val lap = floor(f).toInt(); val u = f - lap
+                val a = rnd(seed, k + 31) * TAU + t * 2.6f * speed + u * 1.8f
+                val sa = sin(a)
+                if ((sa >= 0f) != front) continue
+                val rr = rx * (.6f + .4f * u)
+                val px = cx + cos(a) * rr
+                val py = feet - u * rise * size + sa * rx * .22f
+                val rad = (1.3f + 2.3f * u * (.7f + .6f * hash(k, lap, seed))) * size
+                val v0 = strength * (1f - u) * (1.3f - .3f * u) * (if (front) 1f else .8f)
+                val ir = ceil(rad).toInt(); val ix = px.roundToInt(); val iy = py.roundToInt()
+                val inv = 1f / (rad * rad)
+                for (yy in max(0, iy - ir)..min(s.h - 1, iy + ir)) {
+                    val dy = yy + .5f - py; val dy2 = dy * dy; val row = yy * sw
+                    for (xx in max(0, ix - ir)..min(sw - 1, ix + ir)) {
+                        val dx = xx + .5f - px
+                        val q = (dx * dx + dy2) * inv
+                        if (q >= 1f) continue
+                        val nz = noise(dx * .6f / size + k * 3.1f, dy * .6f / size - t * 2f, seed)
+                        val c = color(xx, yy, v0 * (1f - q) + (nz - .5f) * .5f, ramp, 0)
+                        if (c != 0) buf[row + xx] = c
+                    }
+                }
             }
         }
 

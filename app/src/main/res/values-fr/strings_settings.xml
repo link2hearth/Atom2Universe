@@ -177,8 +177,6 @@
     <string name="about_credit_fluentemoji_desc">© Microsoft Corporation - Émojis convertis en grandes images du Logimage. Licence MIT.\nhttps://github.com/microsoft/fluentui-emoji</string>
     <string name="about_credit_kenney_name">1-Bit Pack</string>
     <string name="about_credit_kenney_desc">Par Kenney - Tuiles converties en images du Logimage. CC0 (domaine public).\nhttps://kenney.nl</string>
-    <string name="about_credit_gigapack_name">Super Pixel Effects Gigapack</string>
-    <string name="about_credit_gigapack_desc">Par Will Tice / unTied Games - Flammes, étincelles et éclairs des monstres de l\'Aventure.\nhttps://untiedgames.com</string>
     <string name="about_credit_pixelartists_name">Les artistes pixel d\'itch.io et de CraftPix</string>
     <string name="about_credit_pixelartists_desc">Un grand merci aux nombreux artistes d\'itch.io et de CraftPix dont les packs, achetés ou partagés en CC0, donnent vie aux jeux en pixel art : héros, monstres, vaisseaux, effets et décors. Ils sont trop nombreux pour être tous cités ici.\nhttps://itch.io\nhttps://craftpix.net</string>
     <string name="about_credit_vsco_name">VSCO 2 Community Edition · VCSL</string>

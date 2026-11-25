@@ -121,14 +121,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private class Fx { var life = 0f; var span = 1f; var x = 0f; var y = 0f; var vx = 0f; var vy = 0f
         var text = ""; var color = 0; var scale = 1; var sprite: PxSprite? = null; var gravity = 0f
         /** Un dessin plus fin que la bande (une pierre runique) : il vole sur la couche fine. */
-        var fine = false
-        /** Une icône de l'interface (or, minerai, poussière, vivres) : elle vole sur la couche de l'interface ([hud]). */
-        var ui = false }
+        var fine = false }
     private val fx = Array(28) { Fx() }
     private class Burst { var anim: PxAnim? = null; var t = 1f; var span = 1f; var x = 0; var y = 0; var foot = false }
     private val bursts = Array(10) { Burst() }
     /** Les effets dessinés en code : l'impact d'un coup, l'étoile d'un critique, l'éclat d'un sort. */
-    private val vfx = PxVfx(14)
+    private val vfx = PxVfx(18)
     private val vfxLight = IntArray(4)
     private var levelGlow = 0f
     /** La lueur du soin : ce qu'il lui reste à vivre, et autour de quel compagnon. */
@@ -450,15 +448,15 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun text(s: String, x: Float, y: Float, color: Int, scale: Int = 1, span: Float = .7f) {
         val f = spawn()
         f.life = span; f.span = span; f.x = x; f.y = y; f.vx = 0f; f.vy = -22f; f.gravity = 0f
-        f.text = s; f.color = color; f.scale = scale; f.sprite = null; f.fine = false; f.ui = false
+        f.text = s; f.color = color; f.scale = scale; f.sprite = null; f.fine = false
     }
 
     private fun fly(sprite: PxSprite, x: Float, y: Float, toX: Float, toY: Float, span: Float = .7f, gravity: Float = 260f,
-                    fine: Boolean = false, ui: Boolean = false) {
+                    fine: Boolean = false) {
         val f = spawn()
         f.life = span; f.span = span; f.x = x; f.y = y; f.gravity = gravity
         f.vx = (toX - x) / span; f.vy = (toY - y) / span - f.gravity * span / 2f
-        f.text = ""; f.sprite = if (ui) outlined(sprite) else sprite; f.fine = fine; f.ui = ui
+        f.text = ""; f.sprite = sprite; f.fine = fine
     }
 
     // ── Le butin qui tombe ────────────────────────────────────────────────────────────────────
@@ -535,7 +533,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 // Démontée dès sa chute : elle éclate en poussière, son minerai file au compteur.
                 val y = d.y - POP_RISE
                 vfx.puff(d.x, y, if (d.rarity >= 2) ramp(d.rarity) else PxRamps.STEEL, .7f)
-                fly(art.ore(), d.x, y, oreX.toFloat(), oreY.toFloat(), .55f, ui = true)
+                loot(ORE_LOOT, d.x, y, 3)
                 d.sprite = null
             } else if (d.t >= total(d)) {
                 // Dans le sac : une petite étoile sur le bouton.
@@ -740,6 +738,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             RpgEvents.FOE_HIT -> hit(format.short(e.value[i]), standX(e.flag[i]).toFloat(), ground - 56f, PxPal.FLAME)
             RpgEvents.KILL -> {
                 gain("+" + format.short(e.value[i]), foeMid, foeTop + 2f, PxPal.YELLOW, 1, 1f)
+                loot(GOLD_LOOT, foeMid, foeHeart.toFloat(), 3, .8f)
                 // Un zombie a sa propre mort, dessinée : pas de nuage par-dessus.
                 if (fl.acts == null) burst(art.anim(if (foeNow().boss) "fx_boom" else "fx_death"), foeMid.toInt(), foeHeart, .55f)
             }
@@ -756,7 +755,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             // Une pièce démontée dès sa chute sort du monstre puis éclate en minerai ; une vieille pièce du sac plein, son minerai seul.
             RpgEvents.SCRAP -> engine.scrapped(e.value[i].toLong()).takeIf { e.value[i] > 0.0 }
                 ?.let { drop(art.icon(it), e.flag[i], foeMid, foeTop + 6f, scrap = true) }
-                ?: fly(art.ore(), foeMid, foeTop, oreX.toFloat(), oreY.toFloat(), .6f, ui = true)
+                ?: loot(ORE_LOOT, foeMid, foeTop, 3)
             RpgEvents.LEVEL_UP -> { levelGlow = 1f; refreshBag() }
             RpgEvents.WORLD_OPEN -> newWorld = true
             RpgEvents.ALLY_HIT -> {
@@ -824,14 +823,15 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 vfx.bubbles(heroX - PAIR / 2f, ground - 22f, PxRamps.TEAL, PxVfx.MIXED, 1.1f, 12)
             }
             RpgEvents.AURA -> {
-                // Le butin d'un monstre à aura : il jaillit en gerbe vers les compteurs, à la couleur de sa flamme.
+                // Le butin d'un monstre à aura : il jaillit en gerbe vers son compteur, chacun avec sa forme (éclats de
+                // roche, étoiles, gigots). La belle pièce, elle, tombe comme les autres pièces (LOOT).
                 val kind = e.flag[i]
-                val sp = when (RpgAura.ALL[kind]) {
-                    RpgAura.ORE -> art.ore(); RpgAura.DUST -> art.dust(); RpgAura.FOOD -> art.food(); else -> null
+                val what = when (RpgAura.ALL[kind]) {
+                    RpgAura.ORE -> ORE_LOOT; RpgAura.DUST -> DUST_LOOT; RpgAura.FOOD -> FOOD_LOOT; else -> -1
                 }
-                if (sp != null) {
+                if (what >= 0) {
                     gain("+" + e.value[i].toInt(), foeMid, foeTop - 12f, AURA[kind * 3 + 2], 2, 1.1f)
-                    for (n in 0 until 6) fly(sp, foeMid + (n - 2.5f) * 5f, foeHeart.toFloat(), oreX.toFloat(), oreY.toFloat(), .5f + n * .09f, ui = true)
+                    loot(what, foeMid, foeHeart.toFloat(), 8, 1.1f)
                 }
             }
             RpgEvents.REVIVED -> {
@@ -856,9 +856,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 // Battu : son or jaillit vers le compteur, son minerai aussi ; sa pièce suit.
                 1 -> {
                     gain("+" + format.short(e.value[i]), foeMid, foeTop - 4f, PxPal.YELLOW, 2, 1.2f)
-                    val coin = art.coin()
-                    for (n in 0 until 8) fly(coin, foeMid + (n - 3.5f) * 4f, foeHeart.toFloat(), LEFT + 3f, TOP + 3f, .5f + n * .08f, ui = true)
-                    for (n in 0 until 3) fly(art.ore(), foeMid + (n - 1) * 6f, foeHeart.toFloat(), oreX.toFloat(), oreY.toFloat(), .7f + n * .1f, ui = true)
+                    loot(GOLD_LOOT, foeMid, foeHeart.toFloat(), 12, 1.1f)
+                    loot(ORE_LOOT, foeMid, foeHeart.toFloat(), 4, 1f, .3f)
                 }
             }
         }
@@ -1238,18 +1237,17 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             val pose = if (engine.mimic) mimicPose(phase) else if (acts != null) undeadPose(fl, acts, phase) else anim
             val sp = if ((engine.mimic || acts != null) && poseAt >= 0f) pose.once(poseAt)
                 else pose.at(time, if (acts != null) poseFps else fl.fps)
-            // Un monstre fin se pose sur sa couche, les autres sur la bande. Un monstre à aura garde ses couleurs : des
-            // étincelles passent devant lui, à la couleur de ce qu'il laisse (braise, bleu, vert, or).
+            // Un monstre fin se pose sur sa couche, les autres sur la bande. Un monstre à aura garde ses couleurs : un
+            // effet par butin l'entoure (RpgAuraFx), une moitié derrière lui, l'autre devant.
             val k = if (fineFoe) fl.fine else 1
             val on = if (fineFoe) fine!! else s
             val cx = (x + fl.restW / 2) * k
             val kind = engine.aura
+            if (kind != 0) RpgAuraFx.draw(on, kind, cx.toFloat(), (foot * k).toFloat(), anim.restW, anim.restH, k, time, front = false)
             carry(on, k)
             pose.put(on, sp, cx, foot * k)
             douse(on)
-            if (kind != 0) art.auraSparkle(kind, anim.restW, anim.restH).let {
-                it.put(on, it.at(time, RpgArt.AURA_FPS[RpgArt.AURA_SPARKLE]), cx, foot * k - anim.restH / 2 + it.h / 2)
-            }
+            if (kind != 0) RpgAuraFx.draw(on, kind, cx.toFloat(), (foot * k).toFloat(), anim.restW, anim.restH, k, time, front = true)
             // Sa vie : sous ses pieds, sur le chemin, à la même hauteur que celle du héros.
             if (phase == RpgEngine.Phase.FIGHT || phase == RpgEngine.Phase.DOWN)
                 bar(s, x + 1, ground + BAR, fl.restW - 2, (engine.foeHp / engine.foeMaxHp).toFloat(), PxPal.RED)
@@ -1282,10 +1280,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         for (d in drops) drawDrop(d)
         for (f in fx) if (f.life > 0f) {
             val sp = f.sprite
-            // Les icônes de l'interface volent sur sa couche, à la taille de celles des compteurs.
-            if (sp != null && f.ui) hud.center(sp, (f.x * hud.px).roundToInt(), (f.y * hud.px).roundToInt(), RpgHud.fit(sp, FLY_ICON * hud.px))
             // Les dessins fins sont faits pour la couche des zombies : sur celle d'un boss plus fin encore, ils gardent leur taille.
-            else if (sp != null && f.fine) fine?.let { zoomed(it, sp, f.x * it.w / w, f.y * it.w / w, it.w / w / RpgArt.ZOMBIE_FINE) }
+            if (sp != null && f.fine) fine?.let { zoomed(it, sp, f.x * it.w / w, f.y * it.w / w, it.w / w / RpgArt.ZOMBIE_FINE) }
             else if (sp != null) o.blitC(sp, f.x, f.y)
             else if (f.life > f.span * .25f || (f.life * 30).toInt() and 1 == 0)
                 o.text(font, f.text, f.x.roundToInt(), f.y.roundToInt(), f.color, 1, f.scale, PxPal.BLACK)
@@ -1468,7 +1464,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 else -> { anim = look.idle; sp = anim.at(time, 6f) }
             }
             s.shade(x - 8, ground + 1, 16, 2, PxPal.MAROON, 2)
-            anim.put(s, sp, x, ground + 1, flash)
+            anim.put(s, sp, x, ground + 1)
         }
     }
 
@@ -1489,9 +1485,21 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** L'écart entre deux boutons de la colonne : ils s'espacent un peu quand la bande est plus haute. */
     private fun buttonStep(): Int = ((h - 4) / 4).coerceIn(16, 20)
 
-    /** Où est dessiné le minerai dans la ligne du haut : c'est là que vole celui que lâche un monstre. */
-    private var oreX = 0
-    private var oreY = 5
+    /**
+     * Où sont dessinés l'or, le minerai, la poussière et les vivres dans la ligne du haut (x puis y, en pixels de la
+     * bande) : c'est là que file le butin d'un monstre ([loot]).
+     */
+    private val lootAt = intArrayOf(LEFT + 3, TOP + 3, LEFT + 3, TOP + 3, LEFT + 3, TOP + 3, LEFT + 3, TOP + 3)
+
+    /**
+     * Le butin [what] ([GOLD_LOOT]…) qui jaillit de ([x], [y]) et file vers son compteur, en [count] formes dessinées
+     * en code : des pièces d'or qui tournent, des éclats de roche, des étoiles, des gigots qui culbutent.
+     */
+    private fun loot(what: Int, x: Float, y: Float, count: Int, size: Float = 1f, delay: Float = 0f) {
+        val ramp = when (what) { GOLD_LOOT -> RpgAuraFx.COINS; ORE_LOOT -> RpgAuraFx.ROCK; DUST_LOOT -> RpgAuraFx.STARRY; else -> RpgAuraFx.MEAT }
+        val shape = when (what) { GOLD_LOOT -> PxVfx.COIN; ORE_LOOT -> PxVfx.SHARD; DUST_LOOT -> PxVfx.STAR; else -> PxVfx.MEAT }
+        vfx.collect(x, y, lootAt[what * 2].toFloat(), lootAt[what * 2 + 1].toFloat(), ramp, shape, count, size, delay)
+    }
 
     /** Où en est la ligne des ressources pendant qu'elle s'écrit, en pixels de la bande : la prochaine place, et le bord à ne pas dépasser. */
     private var penX = 0
@@ -1567,12 +1575,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // À gauche : l'or, le minerai, la poussière, les vivres. La première ligne s'arrête avant l'étage.
         penX = LEFT; penY = TOP; penEnd = climbAt - SPACE
         val coinAt = resource("coin", 0, st.gold, edge)
-        // Or seul : le minerai qui vole va se ranger avec l'or (le détail complet est en haut du panneau).
-        if (goldOnly) { oreX = coinAt; oreY = TOP + 3 }
-        else {
-            oreX = resource("ore", 1, st.ore.toDouble(), edge); oreY = penY + 3
-            resource("dust", 2, st.dust.toDouble(), edge)
-            if (st.foodOpen) resource("food", 3, st.food.toDouble(), edge)
+        // Or seul : tout le butin va se ranger avec l'or (le détail complet est en haut du panneau).
+        for (k in 0 until 4) { lootAt[k * 2] = coinAt; lootAt[k * 2 + 1] = TOP + 3 }
+        if (!goldOnly) {
+            lootAt[ORE_LOOT * 2] = resource("ore", 1, st.ore.toDouble(), edge); lootAt[ORE_LOOT * 2 + 1] = penY + 3
+            lootAt[DUST_LOOT * 2] = resource("dust", 2, st.dust.toDouble(), edge); lootAt[DUST_LOOT * 2 + 1] = penY + 3
+            if (st.foodOpen) { lootAt[FOOD_LOOT * 2] = resource("food", 3, st.food.toDouble(), edge); lootAt[FOOD_LOOT * 2 + 1] = penY + 3 }
         }
     }
 
@@ -1774,7 +1782,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val BUTTON_ICON = 14
         private const val SKULL_ICON = 8
         private const val RES_ICON = 8
-        private const val FLY_ICON = 6
+        /** Les sortes de butin qui filent vers les compteurs ([loot]) : leur rang dans la ligne du haut. */
+        private const val GOLD_LOOT = 0
+        private const val ORE_LOOT = 1
+        private const val DUST_LOOT = 2
+        private const val FOOD_LOOT = 3
         /**
          * Le butin ([Drop]) : sa taille en vol et en présentation (pixels de la bande), le temps de sa sortie, de son
          * vol vers le sac, de son arrivée au milieu ; de combien il monte en sortant ; l'écart entre deux pièces

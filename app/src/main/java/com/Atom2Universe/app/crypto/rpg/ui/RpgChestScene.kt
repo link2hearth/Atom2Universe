@@ -283,8 +283,8 @@ internal class RpgChestScene(private val art: RpgArt) {
         if (out < HINT_FADE) hint(s, ix, iy, 1f - out / HINT_FADE)
         beam(s, cx + jolt, mouth, r, ramp, out)
         if (r == 3) rays(s, ix, iy, r, ramp, 1f)
-        if (r >= 4) flame(s, 0, cx + jolt, foot + 3)
-        if (r >= 5) { flame(s, 1, cx - 44, foot + 2); flame(s, 2, cx + 44, foot + 2) }
+        if (r >= 4) flame(s, cx + jolt, foot + 3)
+        if (r >= 5) { flame(s, cx - 44, foot + 2, .37f); flame(s, cx + 44, foot + 2, .71f) }
         chest(s, cx + jolt, foot, 1f, ramp[if (r == 0) 1 else 3])
         if (!revealFired) { revealFired = true; reveal(ix, mouth.toFloat(), iy) }
         vfx.draw(s)
@@ -297,7 +297,7 @@ internal class RpgChestScene(private val art: RpgArt) {
         val glare = if (r >= 1 && out < RISE * .5f) (1f - out / (RISE * .5f)) * (.3f + .14f * r) else 0f
         // Sans sa case : l'icône seule sur le disque (24/11, sa demande).
         card(f, shown, r, ix * k, iy * k, 1f, 1f + glare, f.h.toFloat(), plate = false)
-        if (r >= 3) art.glow(RpgArt.AURA_SPARKLE, r, 52, 52).let { it.put(s, it.at(clock, 10f), ix.roundToInt(), iy.roundToInt() + 26) }
+        if (r >= 3) PxVfx.glints(s, ix, iy, 60f, 60f, clock, 0x2B7E15 + r, ramp, 3 + r, size = 3.5f, rate = 1.3f)
         if (r >= 5) rain(s, w, ground, ramp)
         if (r >= 3 && out < FLASH) { if (r >= 4 && out < FLASH * .4f) s.rect(0, 0, w, h, PxPal.WHITE) else s.shade(0, 0, w, h, PxPal.WHITE, 2) }
     }
@@ -680,10 +680,10 @@ internal class RpgChestScene(private val art: RpgArt) {
         }
     }
 
-    /** Une flamme du pack à la couleur de la rareté, les pieds en ([x], [foot]). */
-    private fun flame(s: PxScreen, shape: Int, x: Int, foot: Int) {
-        val a = art.glow(shape, rarity, closed.w, closed.h)
-        a.put(s, a.at(clock, RpgArt.AURA_FPS[shape]), x, foot)
+    /** La flamme du pack à la couleur de la rareté, les pieds en ([x], [foot]), décalée de [phase] secondes (deux flammes côte à côte ne vont pas du même pas). */
+    private fun flame(s: PxScreen, x: Int, foot: Int, phase: Float = 0f) {
+        val a = art.flame(rarity, closed.w, closed.h)
+        a.put(s, a.at(clock + phase, RpgArt.FLAME_FPS), x, foot)
     }
 
     companion object {

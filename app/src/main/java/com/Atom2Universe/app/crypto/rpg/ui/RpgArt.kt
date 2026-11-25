@@ -413,46 +413,18 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         return skinLooks[key] ?: skinTable(key)?.also { skinLooks[key] = it }
     }
 
-    /** Les effets des coffres déjà faits, par effet, rareté et taille : la scène des coffres en montre trois à la fois. */
-    private val auras = Lru<Int, PxAnim>(12)
+    /** Les flammes des coffres déjà faites, par rareté et taille : la scène des coffres en montre trois à la fois. */
+    private val flames = Lru<Int, PxAnim>(12)
 
     /**
-     * Les étincelles d'un monstre à aura ([AURA_SPARKLE]) aux couleurs de l'aura [kind] (rang dans RpgAura) : elles
-     * passent devant lui, dans un carré un peu plus grand qu'un monstre de [w] × [h] pixels ; le point des pieds de
-     * l'effet est le milieu de son bas. Le monstre, lui, garde ses couleurs.
+     * La flamme de `effets/auras.txt` (pack Legacy) aux couleurs de la rareté [rarity], étirée pour envelopper un
+     * coffre de [w] × [h] pixels ; le point des pieds de l'effet est le milieu de son bas.
      */
-    fun auraSparkle(kind: Int, w: Int, h: Int): PxAnim {
-        val key = (kind shl 22) or (w shl 11) or h
-        // Redemandées à chaque image : la dernière se rend sans rien fabriquer.
-        if (key == sparkleKey) sparkleLast?.let { return it }
-        return sparkles.getOrPut(key) {
-            val src = pack.anim(AURA_SHAPES[AURA_SPARKLE], "aura$kind") { c -> AURA_MARKS.indexOf(c).let { if (it < 0) c else AURA[kind * 3 + it] } }
-            val side = maxOf(w, h) * 5 / 4 + 8
-            PxAnim(Array(src.frames.size) { i ->
-                val f = src.frames[i]
-                PxSprite(side, side, IntArray(side * side) { f.px[(it / side) * f.h / side * f.w + (it % side) * f.w / side] })
-            }, side / 2, side, side, side)
-        }.also { sparkleKey = key; sparkleLast = it }
-    }
-
-    /** Les étincelles déjà faites, par aura et taille de monstre : un seul monstre se bat à la fois, quelques-unes suffisent. */
-    private val sparkles = object : LinkedHashMap<Int, PxAnim>(8, .75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, PxAnim>?): Boolean = size > 4
-    }
-    private var sparkleKey = -1
-    private var sparkleLast: PxAnim? = null
-
-    /**
-     * L'effet [shape] (rang dans [AURA_SHAPES]) aux couleurs de la rareté [rarity], pour un objet de [w] × [h] pixels :
-     * ce qui brûle et crépite autour d'un coffre de la boutique : une flamme qui l'enveloppe, ou un carré un peu plus
-     * grand que lui pour les étincelles et les arcs.
-     */
-    fun glow(shape: Int, rarity: Int, w: Int, h: Int): PxAnim = auras.getOrPut((1 shl 30) or (shape shl 26) or (rarity shl 22) or (w shl 11) or h) {
+    fun flame(rarity: Int, w: Int, h: Int): PxAnim = flames.getOrPut((rarity shl 22) or (w shl 11) or h) {
         val ramp = PxPal.RAMPS.getValue(RARITY[rarity])
-        val src = pack.anim(AURA_SHAPES[shape], "glow$rarity") { c -> AURA_MARKS.indexOf(c).let { if (it < 0) c else PxPal.of(ramp[it + 1]) } }
-        val side = maxOf(w, h) * 5 / 4 + 8
-        val tw = if (shape < AURA_FLAMES) (w * 3 / 2 + 12).coerceAtLeast(16) else side
-        val th = if (shape < AURA_FLAMES) (h * 3 / 2 + 14).coerceAtLeast(16) else side
+        val src = pack.anim(FLAME, "glow$rarity") { c -> FLAME_MARKS.indexOf(c).let { if (it < 0) c else PxPal.of(ramp[it + 1]) } }
+        val tw = (w * 3 / 2 + 12).coerceAtLeast(16)
+        val th = (h * 3 / 2 + 14).coerceAtLeast(16)
         PxAnim(Array(src.frames.size) { i ->
             val f = src.frames[i]
             PxSprite(tw, th, IntArray(tw * th) { f.px[(it / tw) * f.h / th * f.w + (it % tw) * f.w / tw] })
@@ -2544,18 +2516,11 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             0xFF1F4FC4.toInt(), 0xFF3F9BFF.toInt(), 0xFFBFE6FF.toInt(),
             0xFF1E8A3C.toInt(), 0xFF4FD964.toInt(), 0xFFCFFFB8.toInt(),
             0xFFC47A10.toInt(), 0xFFFFC62E.toInt(), 0xFFFFF6B8.toInt())
-        /**
-         * Les effets de `effets/auras.txt`, autour des coffres de la boutique ([glow]) : d'abord les [AURA_FLAMES]
-         * flammes, puis les étincelles ([AURA_SPARKLE]) et les arcs ([AURA_BOLT]). [AURA_FPS] : la cadence de chacun.
-         * (Les monstres à aura n'ont plus de flamme : seulement les étincelles, à leurs couleurs ([auraSparkle]).)
-         */
-        val AURA_SHAPES = arrayOf("aura_flame", "aura_fire_a", "aura_fire_b", "aura_sparkle", "aura_bolt")
-        const val AURA_FLAMES = 3
-        const val AURA_SPARKLE = 3
-        const val AURA_BOLT = 4
-        val AURA_FPS = floatArrayOf(5f, 6f, 6f, 10f, 10f)
-        /** Dans `effets/auras.txt`, les couleurs repères du sombre, du franc et du clair de chaque effet. */
-        private val AURA_MARKS = intArrayOf(0xFF800000.toInt(), 0xFFFF0000.toInt(), 0xFFFFFF00.toInt())
+        /** La flamme de `effets/auras.txt` autour des coffres de la boutique ([flame]), et sa cadence. */
+        private const val FLAME = "aura_flame"
+        const val FLAME_FPS = 5f
+        /** Dans `effets/auras.txt`, les couleurs repères du sombre, du franc et du clair de la flamme. */
+        private val FLAME_MARKS = intArrayOf(0xFF800000.toInt(), 0xFFFF0000.toInt(), 0xFFFFFF00.toInt())
 
         const val NONE = 0
         const val SNOW = 1
