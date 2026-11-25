@@ -26,6 +26,13 @@
     <string name="fl_h_multi">Deux billes de plus</string>
     <string name="fl_h_fire">Bille de feu : elle traverse tout</string>
     <string name="fl_h_wall">Ferme le trou du milieu</string>
+    <string name="fl_h_lantern">Bumper lumineux : au troisième coup, il foudroie l’ennemi le plus bas</string>
+    <string name="fl_h_tomb">Cibles des murs : les quatre tombées, une salve frappe le bas de la vague</string>
     <string name="fl_h_pips">Les pastilles d’un ennemi sont les coups qu’il peut encore prendre.</string>
     <string name="fl_h_tip">Un sort se charge à vue : touche le lanceur pour l’annuler, ou le sort en vol avec la bille.</string>
+    <string name="fl_w_crypt">La Crypte</string>
+    <string name="fl_w_forest">Le Sous-bois</string>
+    <string name="fl_w_abyss">Les Abysses</string>
+    <string name="fl_w_forge">La Forge</string>
+    <string name="fl_w_cosmos">Le Cosmos</string>
 </resources>

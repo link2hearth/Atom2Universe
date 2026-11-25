@@ -34,7 +34,8 @@ class FlipperActivity : ThemedActivity(), FlHost {
         val progress = load()
         audioChanged(progress)
         view = PxView(this, "Flipper", PxFit.board(Fl.W, Fl.MIN_H))
-        view.attach { width, height -> FlApp(font, this, progress, width, height) }
+        val art = FlSprites(assets)
+        view.attach { width, height -> FlApp(font, art, this, progress, width, height) }
         setContentView(view)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = view.send { it.onBack() }

@@ -5,6 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -139,6 +140,50 @@ class FlipperTest {
             waves += w.wave
         }
         assertTrue("$waves vagues en quatre parties", waves >= 8)
+    }
+
+    @Test
+    fun `les lanternes foudroient, les steles tirent leur salve, et la bille ne se coince pas`() {
+        var zaps = 0; var salvos = 0; var nudges = 0; var minutes = 0f
+        for (seed in 1..4) {
+            val w = FlWorld(Fl.MIN_TH + seed * 50, out, seed, lives = 99)
+            val bot = FlBot(2, seed * 3)
+            repeat(120 * 240) { bot.act(w, DT); w.step(DT); w.hitstop = 0f }
+            for (b in w.balls) assertTrue("bille hors de la salle (${b.x}, ${b.y})", b.x > 0f && b.x < Fl.W && b.y > 0f)
+            zaps += w.zaps; salvos += w.salvos; nudges += w.nudges; minutes += 4f
+        }
+        println("lanternes $zaps, salves $salvos, décoincées $nudges en $minutes minutes")
+        assertTrue("$zaps coups de lanterne en $minutes minutes", zaps >= 8)
+        assertTrue("$salvos salves en $minutes minutes", salvos >= 1)
+        assertTrue("$nudges billes décoincées en $minutes minutes", nudges <= minutes)
+    }
+
+    @Test
+    fun `chaque monde se joue sans coincer la bille, et on passe au suivant`() {
+        val names = arrayOf("Crypte", "Sous-bois", "Abysses", "Forge", "Cosmos")
+        for (world in 0 until FlTable.WORLDS) {
+            var zaps = 0; var nudges = 0; var reached = 0
+            for (seed in 1..3) {
+                val w = FlWorld(Fl.MIN_TH + seed * 60, out, seed * 11 + world, lives = 99, firstWave = world * 5 + 1)
+                assertEquals(world, w.table.world)
+                val bot = FlBot(2, seed * 7)
+                repeat(120 * 180) {
+                    bot.act(w, DT); w.step(DT); w.hitstop = 0f
+                    for (b in w.balls) assertTrue("${names[world]} : bille hors de la salle (${b.x}, ${b.y})", b.x > 0f && b.x < Fl.W && b.y > -20f)
+                }
+                zaps += w.zaps; nudges += w.nudges; reached = max(reached, w.wave)
+            }
+            println("${names[world]} : lanternes $zaps, décoincées $nudges, vague atteinte $reached en 9 minutes")
+            assertTrue("${names[world]} : $nudges billes décoincées en 9 minutes", nudges <= 9)
+            assertTrue("${names[world]} : $zaps coups de bumper", zaps >= 3)
+        }
+        // Passé la cinquième vague, la salle change de monde.
+        val w = FlWorld(Fl.MIN_TH, out, 5, lives = 99, firstWave = 5)
+        val bot = FlBot(2, 5)
+        var t = 0
+        while (w.wave < 6 && t < 120 * 600) { bot.act(w, DT); w.step(DT); t++ }
+        assertTrue("boss de la Crypte jamais battu en 10 minutes", w.wave >= 6)
+        assertEquals(FlTable.FOREST, w.table.world)
     }
 
     @Test

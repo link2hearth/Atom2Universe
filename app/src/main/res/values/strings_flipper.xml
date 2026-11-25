@@ -26,6 +26,13 @@
     <string name="fl_h_multi">Two more balls</string>
     <string name="fl_h_fire">Fireball: goes through everything</string>
     <string name="fl_h_wall">Closes the middle gap</string>
+    <string name="fl_h_lantern">Glowing bumper: on the third hit, it strikes the lowest enemy</string>
+    <string name="fl_h_tomb">Wall targets: knock all four down to hit the bottom row</string>
     <string name="fl_h_pips">The studs on an enemy are the hits it can still take.</string>
     <string name="fl_h_tip">A spell charges in plain sight: hit the caster to cancel it, or hit the spell in flight with the ball.</string>
+    <string name="fl_w_crypt">The Crypt</string>
+    <string name="fl_w_forest">The Undergrowth</string>
+    <string name="fl_w_abyss">The Abyss</string>
+    <string name="fl_w_forge">The Forge</string>
+    <string name="fl_w_cosmos">The Cosmos</string>
 </resources>

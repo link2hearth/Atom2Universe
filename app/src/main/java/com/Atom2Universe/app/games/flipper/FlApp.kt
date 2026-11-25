@@ -28,7 +28,7 @@ class FlProgress {
 }
 
 /** Le jeu entier : accueil, aide, partie, pause, fin. Dessine dans [screen]. */
-class FlApp(private val font: PxFont, private val host: FlHost, val progress: FlProgress, width: Int, height: Int) : PxGame {
+class FlApp(private val font: PxFont, art: FlSprites, private val host: FlHost, val progress: FlProgress, width: Int, height: Int) : PxGame {
     enum class Mode { HOME, HELP, PLAY, PAUSE, OVER }
 
     override var screen = PxScreen(width, height); private set
@@ -40,7 +40,9 @@ class FlApp(private val font: PxFont, private val host: FlHost, val progress: Fl
         override fun sfx(s: FlSfx) = Unit
         override fun text(t: FlText, vararg args: Any) = host.text(t, *args)
     }
-    private val painter = FlPainter(font)
+    private val painter = FlPainter(font, art)
+    /** Un arrêt sur image est en cours : l'image reste sur le dernier pas, sans glisser. */
+    private var frozen = false
     private val w get() = screen.w
     private val h get() = screen.h
     private var clock = 0f
@@ -86,7 +88,9 @@ class FlApp(private val font: PxFont, private val host: FlHost, val progress: Fl
         clock += dt
         when (mode) {
             Mode.PLAY -> world?.let { wd ->
-                wd.step(dt)
+                // Un ennemi abattu fige la partie un instant (jamais quand une bille arrive sur les batteurs).
+                frozen = wd.hitstop > 0f
+                if (frozen) wd.hitstop -= dt else wd.step(dt)
                 music(TRACK_PLAY)
                 if (wd.best > progress.best) progress.best = wd.best
                 // Partie finie : on laisse retomber les étincelles avant d'afficher le score.
@@ -178,7 +182,7 @@ class FlApp(private val font: PxFont, private val host: FlHost, val progress: Fl
         when (mode) {
             Mode.HOME -> drawHome(s)
             Mode.HELP -> drawHelp(s)
-            Mode.PLAY -> world?.let { painter.draw(s, it, ox, oy(it), clock, blend, smooth); drawBanner(s, it) }
+            Mode.PLAY -> world?.let { painter.draw(s, it, ox, oy(it), clock, if (frozen) 1f else blend, smooth); drawBanner(s, it) }
             Mode.PAUSE -> { world?.let { painter.draw(s, it, ox, oy(it), clock) }; drawPause(s) }
             Mode.OVER -> { world?.let { painter.draw(s, it, ox, oy(it), clock); drawOver(s, it) } }
         }
@@ -259,12 +263,12 @@ class FlApp(private val font: PxFont, private val host: FlHost, val progress: Fl
         var y = 46
         val gap = ((h - 46 - 76) / HELP.size).coerceIn(26, 36)
         for ((k, text) in HELP.withIndex()) {
-            val sprite = when (k) {
-                0 -> FlArt.bigs[0]; 1 -> FlArt.carriers[0][step]; 2 -> FlArt.freezers[0]; 3 -> FlArt.shrinkers[0]
-                4 -> FlArt.wideners[0]; 5 -> FlArt.diggers[0]; 6 -> FlArt.healer; 7 -> FlArt.guard
-                8 -> FlArt.orb; else -> FlArt.drops[k - 9][step]
+            when {
+                k < 9 -> painter.icon(s, HELP_FOE[k], x + 16f, y + 6f, clock)
+                k < 12 -> s.blitC(FlArt.drops[k - 9][step], x + 16f, y + 6f)
+                k == 12 -> painter.lanternIcon(s, x + 16f, y + 6f, clock)
+                else -> painter.tombIcon(s, x + 16f, y + 6f)
             }
-            s.blitC(sprite, x + 16f, y + 6f)
             val lines = font.wrap(t(text), tw)
             s.paragraph(font, t(text), x + 44, y + 6 - lines.size * PxFont.LINE / 2 + 1, tw, if (k >= 9) PxPal.CREAM else PxPal.WHITE, 0, PxPal.BLACK)
             y += gap
@@ -285,6 +289,10 @@ class FlApp(private val font: PxFont, private val host: FlHost, val progress: Fl
 
     /** Le numéro de la vague qui arrive, au-dessus de la ligne à défendre. */
     private fun drawBanner(s: PxScreen, wd: FlWorld) {
+        // En entrant dans un monde, son nom, au-dessus du numéro de la vague.
+        if (wd.worldT > 0f && !wd.over && (wd.worldT > .4f || (clock * 16f).toInt() and 1 == 1)) {
+            s.text(font, t(WORLD_NAMES[wd.table.world]), w / 2, oy(wd) + Fl.HUD + wd.table.line.toInt() - 80, PxPal.YELLOW, 1, 3, PxPal.BLACK)
+        }
         if (wd.bannerT <= 0f || wd.over) return
         if (wd.bannerT < .4f && (clock * 16f).toInt() and 1 == 0) return
         if (wd.wave != waveN) { waveN = wd.wave; waveS = t(FlText.WAVE, waveN) }
@@ -310,7 +318,12 @@ class FlApp(private val font: PxFont, private val host: FlHost, val progress: Fl
         const val TRACK_HOME = 0; const val TRACK_PLAY = 1; const val TRACK_OVER = 3
         private val HELP = arrayOf(
             FlText.H_BIG, FlText.H_CARRIER, FlText.H_FREEZER, FlText.H_SHRINKER, FlText.H_WIDENER, FlText.H_DIGGER,
-            FlText.H_HEALER, FlText.H_GUARD, FlText.H_BOSS, FlText.H_MULTI, FlText.H_FIRE, FlText.H_WALL
+            FlText.H_HEALER, FlText.H_GUARD, FlText.H_BOSS, FlText.H_MULTI, FlText.H_FIRE, FlText.H_WALL, FlText.H_LANTERN, FlText.H_TOMB
+        )
+        private val WORLD_NAMES = arrayOf(FlText.W_CRYPT, FlText.W_FOREST, FlText.W_ABYSS, FlText.W_FORGE, FlText.W_COSMOS)
+        /** Le dessin de chaque ligne d'ennemi de l'aide (le boss est montré par une de ses orbes). */
+        private val HELP_FOE = intArrayOf(
+            FlFoe.BIG, FlFoe.CARRIER, FlFoe.FREEZER, FlFoe.SHRINKER, FlFoe.WIDENER, FlFoe.DIGGER, FlFoe.HEALER, FlFoe.GUARD, FlFoe.ORB
         )
     }
 }

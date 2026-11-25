@@ -21,6 +21,16 @@ class FlBall(var x: Float, var y: Float) {
     var py = y
     var proll = 0f
     var still = 0f
+    /** Ses dernières places, une par pas de jeu, pour la traînée : la plus récente en [trailAt]. */
+    val trailX = FloatArray(TRAIL); val trailY = FloatArray(TRAIL)
+    var trailAt = 0; var trailN = 0
+
+    fun mark() {
+        trailAt = (trailAt + 1) % TRAIL; trailX[trailAt] = x; trailY[trailAt] = y
+        if (trailN < TRAIL) trailN++
+    }
+
+    companion object { const val TRAIL = 6 }
 }
 
 class FlSpark(var x: Float, var y: Float, var vx: Float, var vy: Float, var life: Float, val color: Int)
@@ -104,7 +114,8 @@ class FlWorld(
     /** La première vague de la partie (pour les essais). */
     firstWave: Int = 1
 ) {
-    val table = FlTable(th)
+    /** La salle du monde en cours : elle change toutes les cinq vagues (voir [FlTable.world]). */
+    var table = FlTable(th, waves, worldOf(firstWave)); private set
     val balls = ArrayList<FlBall>()
     private val rnd = Random(seed)
 
@@ -137,8 +148,10 @@ class FlWorld(
     /** Les orbes encore en vie : tant qu'il en reste, le boss est blindé. */
     var orbs = 0; private set
     /** Où la vague apparaît : plus bas dans une salle haute, pour que la bille n'ait pas plus de chemin à faire. */
-    private val formTop = Fl.FOE_TOP + (th - Fl.MIN_TH) * .7f
+    private val formTop: Float get() = table.foeTop + (th - Fl.MIN_TH) * .7f
     private var formY = formTop
+    /** On vient d'entrer dans un monde : son nom s'affiche le temps qui reste. */
+    var worldT = if (waves) 2.4f else 0f; private set
     private var formVy = 0f
     private var sway = 0f
     private var swayV = 0f
@@ -178,16 +191,30 @@ class FlWorld(
      * (celui de [rnd] sert aussi au jeu : rien n'y est tiré pour eux). Les règles ne connaissent pas les couleurs : elles
      * posent des événements ([fxKind], voir les FX_), que le dessin traduit en effets.
      */
-    val vfx = PxVfx(32)
+    val vfx = PxVfx(48)
     val fxKind = IntArray(FX_MAX); val fxX = FloatArray(FX_MAX); val fxY = FloatArray(FX_MAX)
     val fxN = IntArray(FX_MAX); val fxS = FloatArray(FX_MAX)
+    val fxX2 = FloatArray(FX_MAX); val fxY2 = FloatArray(FX_MAX)
     var fxCount = 0
 
-    /** Un événement d'effet en ([x], [y]) ; [n] : une couleur d'étincelle, un sort ou un bonus ; [size] : un rayon. */
-    private fun effect(kind: Int, x: Float, y: Float, n: Int = 0, size: Float = 0f) {
+    /**
+     * Un événement d'effet en ([x], [y]) ; [n] : une couleur d'étincelle, un sort, un bonus, une sorte d'ennemi ou des
+     * points ; [size] : un rayon ; ([x2], [y2]) : où il va, pour ce qui file d'un point à un autre.
+     */
+    private fun effect(kind: Int, x: Float, y: Float, n: Int = 0, size: Float = 0f, x2: Float = x, y2: Float = y) {
         if (fxCount == FX_MAX) return
-        fxKind[fxCount] = kind; fxX[fxCount] = x; fxY[fxCount] = y; fxN[fxCount] = n; fxS[fxCount] = size; fxCount++
+        fxKind[fxCount] = kind; fxX[fxCount] = x; fxY[fxCount] = y; fxN[fxCount] = n; fxS[fxCount] = size
+        fxX2[fxCount] = x2; fxY2[fxCount] = y2; fxCount++
     }
+
+    /**
+     * Un arrêt sur image demandé par la partie (un ennemi abattu) : l'hôte cesse de faire avancer le jeu le temps
+     * indiqué, puis le remet à zéro. Jamais quand une bille approche des batteurs : rien ne doit retarder un coup.
+     */
+    var hitstop = 0f
+
+    /** Après la salve des stèles, le temps avant qu'elles se relèvent. */
+    private var tombBack = 0f
     private var tickCool = 0f
 
     // ── Mesures ──
@@ -200,6 +227,9 @@ class FlWorld(
     var breaches = 0; private set
     var caught = 0; private set
     var curses = 0; private set
+    /** Lanternes qui ont foudroyé, salves des stèles. */
+    var zaps = 0; private set
+    var salvos = 0; private set
     /** Abscisse de la dernière bille perdue. */
     var lostX = -1f; private set
 
@@ -238,6 +268,7 @@ class FlWorld(
         if (fireT > 0f) fireT -= dt
         if (wallT > 0f) wallT -= dt
         shake = max(0f, shake - dt * 14f)
+        elements(dt)
         effects(dt)
         vfx.update(dt)
         for (i in balls.indices) { val b = balls[i]; b.px = b.x; b.py = b.y; b.proll = b.roll }
@@ -253,9 +284,11 @@ class FlWorld(
         val h = dt / Fl.SUB
         repeat(Fl.SUB) {
             moveFlippers(h)
+            moveFacets(h)
             for (i in balls.indices) integrate(balls[i], h)
         }
         bury()
+        for (k in balls.indices) balls[k].mark()
         var i = balls.size - 1
         while (i >= 0) {
             val b = balls[i]
@@ -399,6 +432,7 @@ class FlWorld(
 
     private fun spawnWave() {
         wave++
+        if (worldOf(wave) != table.world) enterWorld(worldOf(wave))
         val p = PATTERNS[if (wave <= PATTERNS.size) wave - 1 else PATTERNS.size - LOOP + (wave - PATTERNS.size - 1) % LOOP]
         // Le boss revient toutes les cinq vagues, plus solide à chaque fois.
         val level = (wave + 4) / 5
@@ -606,6 +640,7 @@ class FlWorld(
         if (foes.isNotEmpty()) return
         orbs = 0
         add(50 * wave)
+        effect(FX_POINTS, Fl.W / 2f, th * .3f + 34f, 50 * wave)
         nextT = 1.2f
         for (k in bolts.indices) burst(bolts[k].x, bolts[k].y, 4, 3)
         bolts.clear()
@@ -624,6 +659,14 @@ class FlWorld(
         val segs = table.segs
         for (k in segs.indices) if (!segs[k].open) hitSeg(b, segs[k])
         if (bornT <= 0f) for (k in foes.indices) hitFoe(b, foes[k])
+        val bp = table.bumpers
+        for (k in bp.indices) hitBumper(b, bp[k])
+        val sp = table.spinners
+        for (k in sp.indices) hitSpinner(b, sp[k])
+        val fc = table.facets
+        for (k in fc.indices) hitFacet(b, fc[k])
+        val pt = table.portals
+        for (k in pt.indices) hitPortal(b, pt[k])
         hitFlipper(b, 0); hitFlipper(b, 1)
         // La barrière du milieu renvoie la bille vers le haut.
         if (wallT > 0f && b.vy > 0f && b.y + Fl.R > wallY && b.y < wallY + 8f && b.x > table.slopeEndX && b.x < Fl.W - table.slopeEndX) {
@@ -669,7 +712,192 @@ class FlWorld(
         val d = sqrt(d2); nx /= d; ny /= d
         b.x = px + nx * rr; b.y = py + ny * rr
         val impact = bounce(b, nx, ny, 0f, 0f, s.e, s.mu)
+        if (s.kind == FlSeg.TOMB && impact > 90f) { knock(table.tombs[s.tag]); return }
         if (impact > 260f && tickCool <= 0f) { out.sfx(FlSfx.WALL); tickCool = .06f }
+    }
+
+    /** La bille contre une lanterne : elle repart fort, et la lanterne s'allume d'un cran. */
+    private fun hitBumper(b: FlBall, p: FlBumper) {
+        var nx = b.x - p.x; var ny = b.y - p.y
+        val rr = Fl.R + p.r
+        val d2 = nx * nx + ny * ny
+        if (d2 >= rr * rr || d2 < 1e-8f) return
+        val d = sqrt(d2); nx /= d; ny /= d
+        b.x = p.x + nx * rr; b.y = p.y + ny * rr
+        val impact = bounce(b, nx, ny, 0f, 0f, .6f, .1f)
+        if (impact < 40f) return
+        val away = b.vx * nx + b.vy * ny
+        if (away < BUMPER_KICK) { b.vx += (BUMPER_KICK - away) * nx; b.vy += (BUMPER_KICK - away) * ny }
+        p.hitT = .12f
+        shake = max(shake, 1.2f)
+        if (p.cool > 0f) return
+        p.cool = .15f
+        add(2)
+        if (p.charge < FlTable.CHARGE) p.charge++
+        effect(FX_BUMP, p.x + nx * p.r, p.y + ny * p.r, p.charge)
+        out.sfx(if (p.charge >= FlTable.CHARGE) FlSfx.BANK else FlSfx.BUMP)
+    }
+
+    /** La bille contre une roue qui tourne : la surface l'entraîne de côté, et la roue la repousse. */
+    private fun hitSpinner(b: FlBall, w: FlSpinner) {
+        var nx = b.x - w.x; var ny = b.y - w.y
+        val rr = Fl.R + w.r
+        val d2 = nx * nx + ny * ny
+        if (d2 >= rr * rr || d2 < 1e-8f) return
+        val d = sqrt(d2); nx /= d; ny /= d
+        b.x = w.x + nx * rr; b.y = w.y + ny * rr
+        // La vitesse de la jante au point touché, dans le sens où la roue tourne.
+        val surf = if (w.omega >= 0f) SPIN_SURF else -SPIN_SURF
+        val impact = bounce(b, nx, ny, -surf * ny, surf * nx, .5f, .7f)
+        if (impact < 40f) return
+        val away = b.vx * nx + b.vy * ny
+        if (away < SPIN_KICK) { b.vx += (SPIN_KICK - away) * nx; b.vy += (SPIN_KICK - away) * ny }
+        if (w.hitT <= 0f) { add(1); effect(FX_SPIN, w.x + nx * w.r, w.y + ny * w.r); out.sfx(FlSfx.SPIN) }
+        w.hitT = .12f
+    }
+
+    /** Les volets reviennent à leur place comme des ressorts. */
+    private fun moveFacets(h: Float) {
+        val fc = table.facets
+        for (k in fc.indices) {
+            val f = fc[k]
+            if (f.phi == 0f && f.om == 0f) continue
+            f.om += (-FACET_K * f.phi - FACET_C * f.om) * h
+            f.phi += f.om * h
+            if (f.phi > FACET_MAX) { f.phi = FACET_MAX; f.om = 0f } else if (f.phi < -FACET_MAX) { f.phi = -FACET_MAX; f.om = 0f }
+            if (abs(f.phi) < 1e-3f && abs(f.om) < .05f) { f.phi = 0f; f.om = 0f }
+        }
+    }
+
+    /** La bille contre un volet : il claque vers elle et la renvoie, comme un batteur qui frappe tout seul. */
+    private fun hitFacet(b: FlBall, f: FlFacet) {
+        val ca = cos(f.angle); val sa = sin(f.angle)
+        var t = ((b.x - f.px) * ca + (b.y - f.py) * sa) / f.len
+        if (t < 0f) t = 0f else if (t > 1f) t = 1f
+        val cx = f.px + ca * f.len * t; val cy = f.py + sa * f.len * t
+        var nx = b.x - cx; var ny = b.y - cy
+        val rr = Fl.R + FACET_R
+        val d2 = nx * nx + ny * ny
+        if (d2 >= rr * rr || d2 < 1e-8f) return
+        val d = sqrt(d2); nx /= d; ny /= d
+        b.x = cx + nx * rr; b.y = cy + ny * rr
+        val qx = cx - f.px; val qy = cy - f.py
+        val impact = bounce(b, nx, ny, -f.om * qy, f.om * qx, .45f, .3f)
+        if (impact < 110f || f.hitT > 0f) return
+        // Le sens de rotation qui pousse la surface vers la bille.
+        f.om = if (-qy * nx + qx * ny > 0f) FACET_SNAP else -FACET_SNAP
+        val away = b.vx * nx + b.vy * ny
+        if (away < FACET_KICK) { b.vx += (FACET_KICK - away) * nx; b.vy += (FACET_KICK - away) * ny }
+        f.hitT = .2f
+        add(2)
+        effect(FX_FACET, cx, cy)
+        out.sfx(FlSfx.SLING)
+    }
+
+    /** La bille entre dans un portail : elle ressort par son jumeau, vers le haut et vers le milieu. */
+    private fun hitPortal(b: FlBall, p: FlPortal) {
+        if (p.cool > 0f) return
+        val dx = b.x - p.x; val dy = b.y - p.y
+        if (dx * dx + dy * dy > p.r * p.r) return
+        val q = table.portals[p.twin]
+        val speed = max(PORTAL_V, sqrt(b.vx * b.vx + b.vy * b.vy))
+        b.x = q.x; b.y = q.y; b.px = b.x; b.py = b.y; b.trailN = 0
+        b.vx = (if (q.x < FlTable.CENTER) 1f else -1f) * speed * .3f; b.vy = -speed * .95f
+        p.cool = .6f; q.cool = .6f; p.flashT = .3f; q.flashT = .3f
+        add(5)
+        effect(FX_PORTAL, p.x, p.y, 0, p.r, q.x, q.y)
+        out.sfx(FlSfx.HOLE)
+    }
+
+    /**
+     * On passe dans le monde [world] : nouvelle salle. Les billes en jeu sont emportées (ça ne coûte rien) et une
+     * nouvelle arrive ; les sorts en cours tombent.
+     */
+    private fun enterWorld(world: Int) {
+        for (k in balls.indices) effect(FX_WARP, balls[k].x, balls[k].y)
+        balls.clear(); drops.clear(); bolts.clear()
+        table = FlTable(th, true, world)
+        for (i in 0..1) { frozen[i] = 0f; shrunk[i] = 0f; spread[i] = 0f; hole[i] = 0f }
+        tombBack = 0f
+        serveT = 1.6f
+        worldT = 2.4f
+        out.sfx(FlSfx.SUPER)
+    }
+
+    /** Une stèle touchée s'effondre. Toutes tombées : une salve frappe le bas de la vague. */
+    private fun knock(t: FlTomb) {
+        if (t.down || tombBack > 0f) return
+        t.down = true; t.t = 0f
+        add(10)
+        effect(FX_TOMB, t.x, (t.y0 + t.y1) / 2f, t.side)
+        out.sfx(FlSfx.TARGET)
+        for (k in table.tombs.indices) if (!table.tombs[k].down) return
+        salvo()
+    }
+
+    private fun salvo() {
+        tombBack = TOMB_BACK
+        salvos++
+        add(25)
+        out.sfx(FlSfx.LANES)
+        shake = max(shake, 3f)
+        // Le bas de la vague : les ennemis à moins de dix pixels du plus bas.
+        var low = -1f
+        for (k in foes.indices) { val f = foes[k]; if (f.hp > 0 && f.y > low) low = f.y }
+        if (low < 0f || bornT > 0f) { for (t in table.tombs) effect(FX_SALVO, t.x, (t.y0 + t.y1) / 2f, -1); return }
+        var k = 0
+        for (i in foes.indices) {
+            val f = foes[i]
+            if (f.hp <= 0 || f.y < low - 10f) continue
+            val t = table.tombs[k++ % table.tombs.size]
+            effect(FX_SALVO, t.x, (t.y0 + t.y1) / 2f, 0, f.r, f.x, f.y)
+            strike(f)
+        }
+    }
+
+    /** Lanternes chargées qui foudroient, stèles qui se relèvent. */
+    private fun elements(dt: Float) {
+        for (p in table.bumpers) {
+            if (p.hitT > 0f) p.hitT -= dt
+            if (p.cool > 0f) p.cool -= dt
+            if (p.fireT > 0f) p.fireT -= dt
+            if (p.charge < FlTable.CHARGE || over || bornT > 0f) continue
+            // Chargée, elle foudroie l'ennemi le plus bas dès qu'il y en a un.
+            var target: FlFoe? = null
+            for (k in foes.indices) { val f = foes[k]; if (f.hp > 0 && (target == null || f.y > target.y)) target = f }
+            val f = target ?: continue
+            p.charge = 0; p.fireT = .3f
+            zaps++
+            effect(FX_ZAP, p.x, p.y - 6f, 0, f.r, f.x, f.y)
+            out.sfx(FlSfx.JACKPOT)
+            strike(f)
+        }
+        for (w in table.spinners) {
+            w.angle += w.omega * dt
+            if (w.hitT > 0f) w.hitT -= dt
+            if (w.turns) { w.flipT -= dt; if (w.flipT <= 0f) { w.flipT = FlTable.GEAR_FLIP; w.omega = -w.omega; effect(FX_GEAR, w.x, w.y, size = w.r) } }
+        }
+        for (f in table.facets) if (f.hitT > 0f) f.hitT -= dt
+        for (p in table.portals) { if (p.cool > 0f) p.cool -= dt; if (p.flashT > 0f) p.flashT -= dt }
+        if (worldT > 0f) worldT -= dt
+        for (t in table.tombs) t.t += dt
+        if (tombBack > 0f) {
+            tombBack -= dt
+            if (tombBack <= 0f) for (t in table.tombs) { t.down = false; t.t = 0f; effect(FX_RISE, t.x, t.y1, t.side) }
+        }
+    }
+
+    /** Un coup venu d'ailleurs que la bille (lanterne, salve) : il fait sauter une bulle, ne perce pas un blindage. */
+    private fun strike(f: FlFoe) {
+        if (f.hp <= 0) return
+        if (f.charge > 0f) { f.charge = 0f; f.wait = 3f + rnd.nextFloat() * 2f; effect(FX_CANCEL, f.x, f.y, size = f.r) }
+        if ((f.kind == FlFoe.BOSS && orbs > 0) || f.shield) {
+            f.shield = false; f.hitT = .06f
+            effect(FX_GUARD, f.x, f.y + f.r, if (f.kind == FlFoe.BOSS) 1 else 0)
+            out.sfx(FlSfx.SLING)
+            return
+        }
+        wound(f, 0f, -1f)
     }
 
     private fun hitFoe(b: FlBall, f: FlFoe) {
@@ -731,15 +959,11 @@ class FlWorld(
             else -> 4
         })
         if (large) shake = max(shake, 3.5f)
-        // Il éclate dans la couleur de ses étincelles ; le boss part en nova.
-        effect(if (f.kind == FlFoe.BOSS) FX_BOSS else FX_KILL, f.x, f.y, when (f.kind) {
-            FlFoe.BIG -> 5
-            FlFoe.FREEZER, FlFoe.GUARD, FlFoe.HEALER -> 3
-            FlFoe.CARRIER, FlFoe.ORB, FlFoe.WIDENER -> 0
-            FlFoe.BOSS -> 2
-            FlFoe.DIGGER -> 6
-            else -> 4
-        }, f.r)
+        // Le dessin le fait mourir à sa façon ; le boss part en nova.
+        effect(if (f.kind == FlFoe.BOSS) FX_BOSS else FX_KILL, f.x, f.y, f.kind, f.r)
+        var near = false
+        for (k in balls.indices) if (balls[k].y > table.line) near = true
+        if (!near) hitstop = max(hitstop, if (f.kind == FlFoe.BOSS) .14f else if (large) .06f else .04f)
         when (f.kind) {
             FlFoe.CARRIER -> { drop(f.x, f.y, f.bonus); out.sfx(FlSfx.EJECT) }
             FlFoe.ORB -> {
@@ -825,7 +1049,40 @@ class FlWorld(
         const val FX_WAVE = 9
         const val FX_LOST = 10
         const val FX_ARMOR = 11
-        const val FX_MAX = 32
+        /** Une lanterne touchée ([fxN] : ses crans) ; une lanterne qui foudroie (vers [fxX2], [fxY2]). */
+        const val FX_BUMP = 12
+        const val FX_ZAP = 13
+        /** Une stèle qui tombe ([fxN] : son côté) ; la salve (d'une stèle vers [fxX2], [fxY2] ; [fxN] -1 : sans cible) ; les stèles relevées. */
+        const val FX_TOMB = 14
+        const val FX_SALVO = 15
+        const val FX_RISE = 16
+        /** Des points gagnés d'un coup ([fxN]), qui sautent à l'écran. */
+        const val FX_POINTS = 17
+        /** Une roue touchée, l'engrenage qui change de sens ([fxS] : son rayon), un volet qui claque, un portail (vers son jumeau en [fxX2], [fxY2]), une bille emportée au changement de monde. */
+        const val FX_SPIN = 18
+        const val FX_GEAR = 19
+        const val FX_FACET = 20
+        const val FX_PORTAL = 21
+        const val FX_WARP = 22
+        /** La roue entraîne la bille à cette vitesse, et la repousse au moins à celle-là. */
+        const val SPIN_SURF = 260f
+        const val SPIN_KICK = 240f
+        /** Les volets : rayon du bras, ressort, amortissement, débattement, vitesse du claquement, et du renvoi. */
+        const val FACET_R = 2.5f
+        const val FACET_K = 300f
+        const val FACET_C = 14f
+        const val FACET_MAX = .7f
+        const val FACET_SNAP = 9f
+        const val FACET_KICK = 340f
+        /** La vitesse au moins avec laquelle la bille ressort d'un portail. */
+        const val PORTAL_V = 560f
+
+        /** Le monde de la vague [wave] : cinq vagues par monde, puis on recommence à la Crypte. */
+        fun worldOf(wave: Int): Int = ((max(1, wave) - 1) / 5) % FlTable.WORLDS
+        const val FX_MAX = 48
+        const val BUMPER_KICK = 380f
+        /** Le temps avant que les stèles se relèvent après leur salve. */
+        const val TOMB_BACK = 10f
         private val COS_REST = cos(Fl.FLIP_REST)
         private val SIN_REST = sin(Fl.FLIP_REST)
 
