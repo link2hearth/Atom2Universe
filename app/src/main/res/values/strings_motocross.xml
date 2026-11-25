@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="motocross_title">Motocross</string>
-    <string name="motocross_description">Hand-built tracks: flowing hills, trial obstacles, loops and nitro.</string>
+    <string name="motocross_description">Hand-built tracks and two endless runs: flowing hills, trial obstacles, loops and nitro.</string>
     <string name="motocross_checkpoint_retry">Back to the last checkpoint. Hold to restart the track.</string>
-    <string name="motocross_surface_description">Motocross track. After a crash, activate to return to the checkpoint. After the finish, activate for the next track.</string>
+    <string name="motocross_surface_description">Motocross track. After a crash, activate to return to the checkpoint. After the finish, activate for the next track or a new run.</string>
     <string name="motocross_run_summary">%1$d:%2$02d.%3$d  ·  ✕ %4$d</string>
     <string name="motocross_flip">Flip! +⚡</string>
     <string name="motocross_finished">Track complete!</string>
@@ -13,5 +13,14 @@
     <string name="motocross_track_hills">The Hills</string>
     <string name="motocross_track_yard">The Yard</string>
     <string name="motocross_track_deck">Double Deck</string>
-    <string name="motocross_reward_rate">First finish: %1$d, +%2$d per new medal, then %3$d</string>
+    <string name="motocross_reward_rate">First finish: %1$d, +%2$d per new medal, then %3$d. Endless: 1 per %4$d m, Endless trial: 1 per %5$d m</string>
+    <string name="motocross_track_endless">Endless</string>
+    <string name="motocross_track_trial">Endless trial</string>
+    <string name="motocross_meters">%1$d m</string>
+    <string name="motocross_endless_summary">%1$d m  ·  %2$s</string>
+    <string name="motocross_life_on">♥</string>
+    <string name="motocross_life_off">♡</string>
+    <string name="motocross_endless_over">Run over</string>
+    <string name="motocross_endless_record">New record!</string>
+    <string name="motocross_endless_best">Record: %1$d m</string>
 </resources>

@@ -333,6 +333,12 @@ object NeutrinoRewards {
     fun motocross(firstTime: Boolean, newMedals: Int) =
         (if (firstTime) MOTOCROSS_FIRST else MOTOCROSS_REPLAY) + newMedals.coerceAtLeast(0) * MOTOCROSS_MEDAL
 
+    /** Courses sans fin : un neutrino par tranche de mètres parcourus, plus courte au trial (on y roule au pas). */
+    const val MOTOCROSS_ENDLESS_METERS = 100
+    const val MOTOCROSS_TRIAL_METERS = 50
+    fun motocrossEndless(meters: Int, trial: Boolean) =
+        meters.coerceAtLeast(0) / (if (trial) MOTOCROSS_TRIAL_METERS else MOTOCROSS_ENDLESS_METERS)
+
     // ── Temps de jeu : 1 neutrino par tranche de 15 s ──────────────────────────
     const val SECONDS_PER_NEUTRINO = 15
     fun perTime(elapsedMs: Long) = (elapsedMs / (SECONDS_PER_NEUTRINO * 1000L)).toInt()
@@ -418,7 +424,7 @@ object NeutrinoRewards {
             Entry(R.string.hex_runner_hub_title, "1 / $SECONDS_PER_NEUTRINO s", R.string.neutrino_info_note_time),
             Entry(R.string.match3_title, "1 / $SECONDS_PER_NEUTRINO s", R.string.neutrino_info_note_time),
             Entry(R.string.motocross_title, context.getString(R.string.motocross_reward_rate, MOTOCROSS_FIRST,
-                MOTOCROSS_MEDAL, MOTOCROSS_REPLAY), R.string.neutrino_info_note_level),
+                MOTOCROSS_MEDAL, MOTOCROSS_REPLAY, MOTOCROSS_ENDLESS_METERS, MOTOCROSS_TRIAL_METERS), R.string.neutrino_info_note_level),
             Entry(R.string.cosmo_run_hub_title, "1 / $METERS_PER_NEUTRINO m", R.string.neutrino_info_note_distance)
         ) + KitGames.titles().mapNotNull { (id, title) ->
             // Les puzzles du kit, à la suite, dans l'ordre du hub (les 0 ne s'affichent pas).

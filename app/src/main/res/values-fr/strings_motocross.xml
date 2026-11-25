@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="motocross_title">Motocross</string>
-    <string name="motocross_description">Des pistes posées à la main : collines à avaler, obstacles de trial, loopings et nitro.</string>
+    <string name="motocross_description">Des pistes posées à la main et deux courses sans fin : collines à avaler, obstacles de trial, loopings et nitro.</string>
     <string name="motocross_checkpoint_retry">Revenir au dernier point de passage. Maintenir pour recommencer la piste.</string>
-    <string name="motocross_surface_description">Piste de motocross. Après une chute, activer pour revenir au point de passage. Après l’arrivée, activer pour la piste suivante.</string>
+    <string name="motocross_surface_description">Piste de motocross. Après une chute, activer pour revenir au point de passage. Après l’arrivée, activer pour la piste suivante ou une nouvelle course.</string>
     <string name="motocross_run_summary">%1$d:%2$02d.%3$d  ·  ✕ %4$d</string>
     <string name="motocross_flip">Salto ! +⚡</string>
     <string name="motocross_finished">Piste terminée !</string>
@@ -13,5 +13,14 @@
     <string name="motocross_track_hills">Les Collines</string>
     <string name="motocross_track_yard">Le Chantier</string>
     <string name="motocross_track_deck">Double étage</string>
-    <string name="motocross_reward_rate">Première arrivée : %1$d, +%2$d par nouvelle médaille, puis %3$d</string>
+    <string name="motocross_reward_rate">Première arrivée : %1$d, +%2$d par nouvelle médaille, puis %3$d. Sans fin : 1 par %4$d m, Sans fin trial : 1 par %5$d m</string>
+    <string name="motocross_track_endless">Sans fin</string>
+    <string name="motocross_track_trial">Sans fin trial</string>
+    <string name="motocross_meters">%1$d m</string>
+    <string name="motocross_endless_summary">%1$d m  ·  %2$s</string>
+    <string name="motocross_life_on">♥</string>
+    <string name="motocross_life_off">♡</string>
+    <string name="motocross_endless_over">Fin de la course</string>
+    <string name="motocross_endless_record">Nouveau record !</string>
+    <string name="motocross_endless_best">Record : %1$d m</string>
 </resources>

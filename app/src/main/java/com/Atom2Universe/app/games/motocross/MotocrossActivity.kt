@@ -39,7 +39,11 @@ class MotocrossActivity : ThemedActivity() {
         gameView.onStats = { stats ->
             if (stats != last) {
                 last = stats
-                tvRun.text = getString(R.string.motocross_run_summary, stats.tenths / 600, stats.tenths / 10 % 60, stats.tenths % 10, stats.faults)
+                tvRun.text = if (stats.endless) {
+                    val hearts = getString(R.string.motocross_life_on).repeat(stats.lives) +
+                        getString(R.string.motocross_life_off).repeat(MotoEndless.LIVES - stats.lives)
+                    getString(R.string.motocross_endless_summary, stats.meters, hearts)
+                } else getString(R.string.motocross_run_summary, stats.tenths / 600, stats.tenths / 10 % 60, stats.tenths % 10, stats.faults)
             }
         }
 
@@ -54,6 +58,15 @@ class MotocrossActivity : ThemedActivity() {
             neutrinos.addBalance(NeutrinoRewards.motocross(before == 0, medal - before))
             refreshLabels()
             medal
+        }
+        gameView.onEndlessOver = { index, meters ->
+            val trial = index == MotoCatalog.TRIAL
+            val key = bestKey(trial)
+            val before = prefs.getInt(key, 0)
+            if (meters > before) prefs.edit().putInt(key, meters).apply()
+            neutrinos.addBalance(NeutrinoRewards.motocrossEndless(meters, trial))
+            refreshLabels()
+            before
         }
         gameView.onTrackChanged = { index -> trackPicker.setSelection(index, false) }
 
@@ -82,8 +95,16 @@ class MotocrossActivity : ThemedActivity() {
             val medal = prefs.getInt("medal_${entry.id}", 0)
             trackLabels.add(getString(R.string.motocross_track_label, getString(entry.nameRes), on.repeat(medal) + off.repeat(3 - medal)))
         }
+        // Les deux courses sans fin, avec leur record.
+        for (trial in listOf(false, true)) {
+            val best = prefs.getInt(bestKey(trial), 0)
+            val name = getString(if (trial) R.string.motocross_track_trial else R.string.motocross_track_endless)
+            trackLabels.add(getString(R.string.motocross_track_label, name, if (best > 0) getString(R.string.motocross_meters, best) else ""))
+        }
         if (::trackPicker.isInitialized) (trackPicker.adapter as? ArrayAdapter<*>)?.notifyDataSetChanged()
     }
+
+    private fun bestKey(trial: Boolean) = if (trial) "trial_best" else "endless_best"
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)

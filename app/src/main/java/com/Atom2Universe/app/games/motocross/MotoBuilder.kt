@@ -18,6 +18,7 @@ internal class MotoBuilder(startY: Float = 0f) {
     private val props = ArrayList<MotoTrack.Prop>()
     private val seesaws = ArrayList<MotoTrack.Seesaw>()
     private val loops = ArrayList<MotoTrack.Loop>()
+    private val rides = ArrayList<MotoTrack.Ride>()
     private val checkpoints = ArrayList<MotoTrack.Spot>()
     private val pickups = ArrayList<MotoTrack.Spot>()
     private var lowest = startY
@@ -74,6 +75,21 @@ internal class MotoBuilder(startY: Float = 0f) {
     /** Réception : commence raide et finit à plat. */
     fun landing(length: Float, drop: Float, steep: Float = 1.7f) = curve(length, -drop, -steep * drop / length, 0f)
 
+    /**
+     * Demi-lune : un arc de cercle de rayon [r] qui part à plat et se relève jusqu'à [exitDeg]
+     * degrés (90 = mur vertical). Lancée là-dessus, la moto part vers le ciel en tournant sur
+     * elle-même.
+     */
+    fun quarter(r: Float, exitDeg: Float) {
+        val x0 = x; val y0 = y
+        val end = Math.toRadians(exitDeg.toDouble()).toFloat()
+        val n = max(4, ceil(r * end / .25f).toInt())
+        for (i in 1..n) {
+            val a = end * i / n
+            point(x0 + r * kotlin.math.sin(a), y0 + r - r * kotlin.math.cos(a))
+        }
+    }
+
     /** Table : tremplin, plateau, réception. */
     fun table(up: Float, top: Float, down: Float, height: Float) {
         kicker(up, height, 1.3f); flat(top); landing(down, height)
@@ -107,6 +123,11 @@ internal class MotoBuilder(startY: Float = 0f) {
     fun log(r: Float, back: Float = 0f, look: Look = Look.LOG) {
         val cx = x - back
         discs.add(MotoTrack.Disc(cx, heightAt(cx) + r * .5f, r, look, if (look == Look.PIPE) .8f else 1f))
+    }
+
+    /** Objet rond posé où l'on veut : centre à ([dx], [dy]) du curseur. Pour les empilements. */
+    fun disc(r: Float, dx: Float, dy: Float, look: Look) {
+        discs.add(MotoTrack.Disc(x + dx, y + dy, r, look, if (look == Look.PIPE) .8f else 1f))
     }
 
     /** Pneu de tracteur à moitié enterré. */
@@ -181,6 +202,84 @@ internal class MotoBuilder(startY: Float = 0f) {
     /** Looping posé au curseur : le sol continue à plat dessous. */
     fun loop(r: Float) { loops.add(MotoTrack.Loop(x, y + r, r)) }
 
+    /**
+     * Looping ouvert, posé au curseur : entrée en quart de cercle de rayon [r1], mur droit de
+     * [wall], sommet serré de rayon [r2], redescente à gauche, puis sortie vers la droite à
+     * [exitH] du sol sur une passerelle de [run] mètres après le mur, qui redescend au sol en
+     * [land] mètres ; avec [kick] > 0, elle finit au contraire par un tremplin de [kick] mètres
+     * qui lance vers la suite. Le sol continue dessous : il faut poser du plat jusqu'à la fin,
+     * rendue en mètres après le curseur.
+     */
+    fun openLoop(r1: Float, wall: Float, r2: Float, exitH: Float, r3: Float, run: Float, land: Float,
+                 kick: Float = 0f): Float {
+        val x0 = x; val y0 = y
+        val halfPi = (kotlin.math.PI / 2).toFloat()
+        val entry = ArrayList<Float>()
+        val n1 = max(8, ceil(r1 * halfPi / .25f).toInt())
+        for (i in 0..n1) {
+            val a = halfPi * i / n1
+            entry.add(x0 + r1 * kotlin.math.sin(a)); entry.add(y0 + r1 - r1 * kotlin.math.cos(a))
+        }
+        val cx = x0 + r1 - r2; val cy = y0 + r1 + wall
+        if (wall > 0f) { entry.add(x0 + r1); entry.add(cy) }
+        // Le sommet, jusqu'un peu au-delà de la verticale gauche : il recouvre le début de la sortie.
+        val n2 = max(10, ceil(r2 * 3.5f / .2f).toInt())
+        var exitFrom = 0f
+        val exit = ArrayList<Float>()
+        for (i in 1..n2) {
+            val deg = 200f * i / n2
+            val a = Math.toRadians(deg.toDouble()).toFloat()
+            val qx = cx + r2 * kotlin.math.cos(a); val qy = cy + r2 * kotlin.math.sin(a)
+            entry.add(qx); entry.add(qy)
+            if (deg >= 150f && deg <= 180f) {
+                if (exit.isEmpty()) exitFrom = entryLength(entry)
+                exit.add(qx); exit.add(qy)
+            }
+        }
+        val leftX = cx - r2
+        val bottomY = y0 + exitH + r3
+        if (cy > bottomY + .05f) { exit.add(leftX); exit.add(bottomY) }
+        val n3 = max(8, ceil(r3 * halfPi / .25f).toInt())
+        for (i in 1..n3) {
+            val a = kotlin.math.PI.toFloat() + halfPi * i / n3
+            exit.add(leftX + r3 + r3 * kotlin.math.cos(a)); exit.add(bottomY + r3 * kotlin.math.sin(a))
+        }
+        val runEnd = x0 + r1 + run
+        exit.add(runEnd); exit.add(y0 + exitH)
+        val endX: Float
+        if (kick > 0f) {
+            // Tremplin au bout de la passerelle : même tracé que [kicker].
+            val len = 5f
+            val n = max(4, ceil(len / .3f).toInt())
+            for (i in 1..n) {
+                val t = i.toFloat() / n
+                val t2 = t * t; val t3 = t2 * t
+                exit.add(runEnd + len * t); exit.add(y0 + exitH + (-2f * t3 + 3f * t2) * kick + (t3 - t2) * 1.5f * kick)
+            }
+            endX = runEnd + len
+        } else {
+            val n4 = max(4, ceil(land / .3f).toInt())
+            for (i in 1..n4) {
+                val t = i.toFloat() / n4
+                exit.add(runEnd + land * t); exit.add(y0 + exitH - (-2f * t * t * t + 3f * t * t) * (exitH - .02f))
+            }
+            endX = runEnd + land
+        }
+        rides.add(MotoTrack.Ride(entry.toFloatArray(), exit.toFloatArray(), exitFrom, x0, y0, cx, cy, leftX,
+            x0 + r1, y0 + exitH, endX))
+        return endX - x0
+    }
+
+    private fun entryLength(p: ArrayList<Float>): Float {
+        var s = 0f
+        var i = 2
+        while (i + 1 < p.size) {
+            val dx = p[i] - p[i - 2]; val dy = p[i + 1] - p[i - 1]
+            s += kotlin.math.sqrt(dx * dx + dy * dy); i += 2
+        }
+        return s
+    }
+
     fun checkpoint(back: Float = 0f) { checkpoints.add(MotoTrack.Spot(x - back, heightAt(x - back))) }
     fun nitro(up: Float = 1.2f, back: Float = 0f) { pickups.add(MotoTrack.Spot(x - back, heightAt(x - back) + up)) }
 
@@ -188,7 +287,7 @@ internal class MotoBuilder(startY: Float = 0f) {
     fun build(): MotoTrack {
         val finish = MotoTrack.Spot(x, y)
         flat(40f)
-        return MotoTrack(ground.toFloatArray(), polys, decks, discs, props, seesaws, loops,
+        return MotoTrack(ground.toFloatArray(), polys, decks, discs, props, seesaws, loops, rides,
             checkpoints, pickups, finish, lowest - 25f)
     }
 }

@@ -18,15 +18,24 @@ import kotlin.math.*
 class MotocrossView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
     View(context, attrs), Choreographer.FrameCallback {
 
-    data class Stats(val tenths: Int, val faults: Int)
+    /** [meters] et [lives] ne servent qu'à la course sans fin. */
+    data class Stats(val tenths: Int, val faults: Int, val endless: Boolean, val meters: Int, val lives: Int)
     var onStats: ((Stats) -> Unit)? = null
     /** Piste terminée : numéro de piste, secondes, chutes. Rend la médaille obtenue. */
     var onFinish: ((Int, Float, Int) -> Int)? = null
+    /** Course sans fin terminée : numéro de la course, mètres parcourus. Rend le record d'avant. */
+    var onEndlessOver: ((Int, Int) -> Int)? = null
     var onTrackChanged: ((Int) -> Unit)? = null
 
     private val prefs = context.getSharedPreferences("motocross_save", Context.MODE_PRIVATE)
-    var trackIndex = prefs.getInt("track", 0).coerceIn(0, MotoCatalog.tracks.lastIndex); private set
-    private var track = MotoCatalog.tracks[trackIndex].build()
+    /** Les pistes du catalogue, puis les deux courses sans fin ([MotoCatalog.ENDLESS], [MotoCatalog.TRIAL]). */
+    var trackIndex = prefs.getInt("track", 0).coerceIn(0, MotoCatalog.TRIAL); private set
+    val endless get() = trackIndex >= MotoCatalog.ENDLESS
+    private val trial get() = trackIndex == MotoCatalog.TRIAL
+    // Une course sans fin interrompue reprend sur la même piste ; sinon on en tire une neuve.
+    private var endlessSeed = prefs.getLong("endless_seed", 0L)
+        .takeIf { it != 0L && endless && prefs.getInt("run_track", -1) == trackIndex } ?: freshSeed()
+    private var track = if (endless) MotoEndless.build(endlessSeed, trial) else MotoCatalog.tracks[trackIndex].build()
     private var sim = MotoSim(track)
     // Les deux moitiés de chaque looping, tracées une fois.
     private var loopArcs = arcsOf(track)
@@ -39,6 +48,9 @@ class MotocrossView @JvmOverloads constructor(context: Context, attrs: Attribute
     private var started = false
     private var finished = false
     private var medal = 0
+    /** Course sans fin : le plus loin atteint, et le record d'avant (pour l'écran de fin). */
+    private var far = 0f
+    private var bestBefore = 0
     private var crashAge = 0f
     private var running = false
     // Rappel d'image posté ; il s'arrête une fois l'arrivée figée.
@@ -63,8 +75,10 @@ class MotocrossView @JvmOverloads constructor(context: Context, attrs: Attribute
     private var sky: Shader? = null
     private val dp = resources.displayMetrics.density
     private val finishedTitle = context.getString(R.string.motocross_finished)
+    private val overTitle = context.getString(R.string.motocross_endless_over)
     private val flipTitle = context.getString(R.string.motocross_flip)
     private var summary = ""
+    private var recordLine = ""
 
     // Commandes : 0/1 pencher arrière/avant, 2 frein, 3 gaz, 4 nitro.
     private val buttons = Array(5) { RectF() }
@@ -91,6 +105,7 @@ class MotocrossView @JvmOverloads constructor(context: Context, attrs: Attribute
             checkpoint = prefs.getInt("run_checkpoint", 0).coerceIn(0, track.checkpoints.lastIndex)
             elapsed = prefs.getFloat("run_time", 0f)
             faults = prefs.getInt("run_faults", 0)
+            far = prefs.getFloat("run_far", 0f)
             started = elapsed > 0f
         }
         sim.spawn(track.checkpoints[checkpoint])
@@ -133,10 +148,15 @@ class MotocrossView @JvmOverloads constructor(context: Context, attrs: Attribute
 
     override fun onDetachedFromWindow() { pause(); super.onDetachedFromWindow() }
 
+    private fun freshSeed(): Long = (System.nanoTime() xor 0x5DEECE66DL) or 1L
+
     /** Retour au dernier point de passage. Hors chute, cela compte comme une chute. */
     fun retry() {
         if (finished) { restartTrack(); return }
-        if (!sim.crashed) faults++
+        if (!sim.crashed) {
+            faults++
+            if (endless && faults >= MotoEndless.LIVES) { endRun(); invalidate(); wake(); return }
+        }
         respawn()
     }
 
@@ -146,19 +166,28 @@ class MotocrossView @JvmOverloads constructor(context: Context, attrs: Attribute
         snapCamera(); save(); reportStats(); invalidate(); wake()
     }
 
+    /** Recommence la piste ; la course sans fin repart sur une piste neuve. */
     fun restartTrack() {
-        checkpoint = 0; elapsed = 0f; faults = 0; started = false; finished = false; medal = 0
+        if (endless) {
+            endlessSeed = freshSeed()
+            setTrack(MotoEndless.build(endlessSeed, trial))
+        }
+        checkpoint = 0; elapsed = 0f; faults = 0; started = false; finished = false; medal = 0; far = 0f
         sim.restart()
         clearControls(); crashAge = 0f; accumulator = 0f
         snapCamera(); save(); reportStats(); invalidate(); wake()
     }
 
     fun loadTrack(index: Int) {
-        trackIndex = index.coerceIn(0, MotoCatalog.tracks.lastIndex)
-        track = MotoCatalog.tracks[trackIndex].build()
-        sim = MotoSim(track)
-        loopArcs = arcsOf(track)
+        trackIndex = index.coerceIn(0, MotoCatalog.TRIAL)
+        if (!endless) setTrack(MotoCatalog.tracks[trackIndex].build())
         restartTrack()
+    }
+
+    private fun setTrack(next: MotoTrack) {
+        track = next
+        sim = MotoSim(next)
+        loopArcs = arcsOf(next)
     }
 
     private fun snapCamera() {
@@ -166,8 +195,10 @@ class MotocrossView @JvmOverloads constructor(context: Context, attrs: Attribute
         camX = sim.x + 3.5f; camY = sim.y + .6f; zoom = 1f; shake = 0f
         seenLandings = sim.landings; seenFlips = sim.flips; flipNotice = 0f
         grainLife.fill(0f)
-        ViewCompat.setStateDescription(this, if (finished) finishedTitle else null)
+        ViewCompat.setStateDescription(this, if (finished) endTitle() else null)
     }
+
+    private fun endTitle() = if (endless) overTitle else finishedTitle
 
     override fun doFrame(frameTimeNanos: Long) {
         if (!running) { looping = false; return }
@@ -186,13 +217,14 @@ class MotocrossView @JvmOverloads constructor(context: Context, attrs: Attribute
             if (!started && (input.throttle || input.brake || input.lean != 0)) started = true
             if (started && !finished && !sim.crashed) elapsed += MotoSim.H
             sim.step(input)
-            if (sim.crashed && !wasCrashed) {
-                faults++; crashAge = 0f; clearControls(); shake = 1f; save()
+            if (sim.crashed && !wasCrashed && !finished) {
+                faults++; crashAge = 0f; clearControls(); shake = 1f
+                if (endless && faults >= MotoEndless.LIVES) endRun() else save()
             } else if (!sim.crashed && !finished) updateProgress()
             accumulator -= MotoSim.H
         }
         // Après une chute, la moto repart seule du dernier point de passage.
-        if (sim.crashed && crashAge > CRASH_SECONDS) respawn()
+        if (sim.crashed && !finished && crashAge > CRASH_SECONDS) respawn()
         pose.read(sim)
         updateEffects(dt)
         updateCamera(dt)
@@ -211,6 +243,11 @@ class MotocrossView @JvmOverloads constructor(context: Context, attrs: Attribute
             abs(sim.y - track.checkpoints[next].y) < 3f) {
             checkpoint = next; save()
         }
+        if (sim.x > far) far = sim.x
+        if (endless) {
+            if (sim.x >= track.finish.x && grounded) endRun()
+            return
+        }
         if (sim.x >= track.finish.x && grounded) {
             finished = true; crashAge = 0f; clearControls()
             medal = onFinish?.invoke(trackIndex, elapsed, faults) ?: 0
@@ -222,9 +259,24 @@ class MotocrossView @JvmOverloads constructor(context: Context, attrs: Attribute
         }
     }
 
+    /** Fin de la course sans fin : plus de vie, ou (en théorie) le bout de la piste. */
+    private fun endRun() {
+        finished = true; crashAge = 0f; clearControls()
+        val meters = far.toInt()
+        bestBefore = onEndlessOver?.invoke(trackIndex, meters) ?: 0
+        summary = context.getString(R.string.motocross_meters, meters)
+        recordLine = if (meters > bestBefore) context.getString(R.string.motocross_endless_record)
+        else context.getString(R.string.motocross_endless_best, bestBefore)
+        prefs.edit().remove("run_track").apply()
+        reportStats(); updateKeepAwake()
+        ViewCompat.setStateDescription(this, overTitle)
+    }
+
     private fun updateCamera(dt: Float) {
         val smooth = 1f - exp(-4.5f * dt)
-        val loop = track.loops.firstOrNull { abs(sim.x - it.cx) < it.r + 7f }
+        // Devant un looping (rond ou ouvert), la caméra cadre tout le looping.
+        val loop = track.loops.firstOrNull { abs(sim.x - it.cx) < it.r + 7f }?.let { MotoTrack.Loop(it.cx, it.cy, it.r) }
+            ?: track.rides.firstOrNull { sim.x > it.entryX - 7f && sim.x < it.wallX + 3f }?.let { MotoTrack.Loop(it.frameX, it.frameY, it.frameR) }
         val vx = sim.vx[MotoSim.CHASSIS]
         val lookAhead = (3f + vx * .24f).coerceIn(-3f, 8.5f)
         val targetX = loop?.let { it.cx + (sim.x - it.cx) * .35f } ?: (sim.x + lookAhead)
@@ -286,12 +338,15 @@ class MotocrossView @JvmOverloads constructor(context: Context, attrs: Attribute
     private fun noise(v: Float): Float { val s = sin(v) * 43758.547f; return s - floor(s) }
     private fun rnd(i: Int, salt: Int): Float = noise(i * 12.9898f + salt * 78.233f)
 
-    private fun reportStats() { onStats?.invoke(Stats((elapsed * 10f).toInt(), faults)) }
+    private fun reportStats() {
+        onStats?.invoke(Stats((elapsed * 10f).toInt(), faults, endless, far.toInt(), (MotoEndless.LIVES - faults).coerceAtLeast(0)))
+    }
 
     private fun save() {
         if (finished) return
         prefs.edit().putInt("track", trackIndex).putInt("run_track", trackIndex)
-            .putInt("run_checkpoint", checkpoint).putFloat("run_time", elapsed).putInt("run_faults", faults).apply()
+            .putInt("run_checkpoint", checkpoint).putFloat("run_time", elapsed).putInt("run_faults", faults)
+            .putFloat("run_far", far).putLong("endless_seed", endlessSeed).apply()
     }
 
     // ── Commandes au doigt ──────────────────────────────────────────────────
@@ -338,11 +393,14 @@ class MotocrossView @JvmOverloads constructor(context: Context, attrs: Attribute
         return true
     }
 
-    /** Repartir tout de suite après une chute, piste suivante après l'arrivée. */
+    /** Repartir tout de suite après une chute ; après l'arrivée, piste suivante (ou course sans fin neuve). */
     override fun performClick(): Boolean {
         super.performClick()
-        if (finished && crashAge > .6f) {
-            loadTrack((trackIndex + 1) % MotoCatalog.tracks.size); onTrackChanged?.invoke(trackIndex)
+        if (finished) {
+            if (crashAge > .6f) {
+                if (endless) restartTrack()
+                else { loadTrack((trackIndex + 1) % MotoCatalog.tracks.size); onTrackChanged?.invoke(trackIndex) }
+            }
         } else if (sim.crashed && crashAge > .25f) respawn()
         return true
     }
@@ -563,6 +621,28 @@ class MotocrossView @JvmOverloads constructor(context: Context, attrs: Attribute
                 line(canvas, x, loop.cy - loop.r * .4f, loop.cx + side * loop.r * .96f, loop.cy - loop.r * .2f, pillar, .16f)
             }
         }
+        for (ride in track.rides) {
+            if (ride.endX < left || ride.leftX - 2f > right) continue
+            // Piliers sous la passerelle de sortie et sous le sommet du looping.
+            val pts = ride.exit
+            var next = ride.leftX + 3f
+            var i = 0
+            while (i + 1 < pts.size) {
+                if (pts[i] >= next && pts[i + 1] > track.groundY(pts[i]) + .8f) {
+                    val floor = track.groundY(pts[i])
+                    line(canvas, pts[i], floor - .3f, pts[i], pts[i + 1] - .2f, DARK, .30f)
+                    line(canvas, pts[i], floor - .3f, pts[i], pts[i + 1] - .2f, pillar, .22f)
+                    next = pts[i] + 4.5f
+                }
+                i += 2
+            }
+            val floor = ride.groundY
+            for (x in floatArrayOf(ride.leftX - .5f, ride.wallX + .5f)) {
+                line(canvas, x, floor - .3f, x, ride.topY + .4f, DARK, .30f)
+                line(canvas, x, floor - .3f, x, ride.topY + .4f, pillar, .22f)
+            }
+            line(canvas, ride.leftX - .5f, ride.topY + .4f, ride.wallX + .5f, ride.topY + .4f, pillar, .16f)
+        }
         for (disc in track.discs) if (disc.x + disc.r > left && disc.x - disc.r < right) drawDisc(canvas, disc.x, disc.y, disc.r, 0f, disc.look)
         for (s in track.seesaws) {
             if (s.x + s.half < left || s.x - s.half > right) continue
@@ -710,6 +790,18 @@ class MotocrossView @JvmOverloads constructor(context: Context, attrs: Attribute
                 trace(loopArcs[id * 2 + half], false)
                 stroke(DARK, .5f); canvas.drawPath(path, ink)
                 stroke(if (half == 0) STEEL else LOOP_BACK, .34f); canvas.drawPath(path, ink)
+                stroke(WHITE, .05f); canvas.drawPath(path, ink)
+            }
+        }
+        for ((j, ride) in track.rides.withIndex()) {
+            if (ride.endX < left || ride.leftX - 2f > right) continue
+            // Comme les loopings ronds : la moitié que la moto suit passe par-dessus l'autre.
+            val active = sim.loopPhase[track.loops.size + j]
+            for (pass in 0..1) {
+                val half = if (pass == 0) 1 - active else active
+                trace(if (half == 0) ride.entry else ride.exit, false)
+                stroke(DARK, .5f); canvas.drawPath(path, ink)
+                stroke(if (half == active) STEEL else LOOP_BACK, .34f); canvas.drawPath(path, ink)
                 stroke(WHITE, .05f); canvas.drawPath(path, ink)
             }
         }
@@ -908,15 +1000,18 @@ class MotocrossView @JvmOverloads constructor(context: Context, attrs: Attribute
     private fun drawHud(canvas: Canvas, scale: Float, anchorY: Float) {
         val margin = 16f * dp
         val barWidth = width - margin * 2f
-        fill(Color.argb(130, 13, 24, 36))
-        canvas.drawRoundRect(margin, 10f * dp, width - margin, 16f * dp, 3f * dp, 3f * dp, ink)
-        fill(MINT)
-        val progress = (sim.x / track.finish.x).coerceIn(0f, 1f)
-        canvas.drawRoundRect(margin, 10f * dp, margin + barWidth * progress, 16f * dp, 3f * dp, 3f * dp, ink)
-        for (index in 1 until track.checkpoints.size) {
-            val x = margin + barWidth * track.checkpoints[index].x / track.finish.x
-            fill(if (index <= checkpoint) MINT else WHITE)
-            canvas.drawRect(x - dp, 7f * dp, x + dp, 19f * dp, ink)
+        // La course sans fin n'a pas de barre : on ne voit pas son bout.
+        if (!endless) {
+            fill(Color.argb(130, 13, 24, 36))
+            canvas.drawRoundRect(margin, 10f * dp, width - margin, 16f * dp, 3f * dp, 3f * dp, ink)
+            fill(MINT)
+            val progress = (sim.x / track.finish.x).coerceIn(0f, 1f)
+            canvas.drawRoundRect(margin, 10f * dp, margin + barWidth * progress, 16f * dp, 3f * dp, 3f * dp, ink)
+            for (index in 1 until track.checkpoints.size) {
+                val x = margin + barWidth * track.checkpoints[index].x / track.finish.x
+                fill(if (index <= checkpoint) MINT else WHITE)
+                canvas.drawRect(x - dp, 7f * dp, x + dp, 19f * dp, ink)
+            }
         }
         val big = min(width, height) >= 600 * dp
         val unit = (if (big) 1.6f else 1f) * dp
@@ -934,9 +1029,14 @@ class MotocrossView @JvmOverloads constructor(context: Context, attrs: Attribute
         fill(Color.argb((170 * fade).toInt(), 10, 20, 32))
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), ink)
         textPaint.color = MINT; textPaint.textSize = 30f * unit
-        canvas.drawText(finishedTitle, width / 2f, height * .34f, textPaint)
+        canvas.drawText(endTitle(), width / 2f, height * .34f, textPaint)
         textPaint.color = WHITE; textPaint.textSize = 19f * unit
         canvas.drawText(summary, width / 2f, height * .34f + 36f * unit, textPaint)
+        if (endless) {
+            textPaint.color = GOLD
+            canvas.drawText(recordLine, width / 2f, height * .34f + 70f * unit, textPaint)
+            return
+        }
         // Trois médailles : bronze à l'arrivée, argent et or au chrono.
         val cy = height * .34f + 84f * unit
         for (m in 1..3) {

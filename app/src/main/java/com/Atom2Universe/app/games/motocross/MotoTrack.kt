@@ -20,6 +20,7 @@ internal class MotoTrack(
     val props: List<Prop>,
     val seesaws: List<Seesaw>,
     val loops: List<Loop>,
+    val rides: List<Ride>,
     /** Le premier est le départ. */
     val checkpoints: List<Spot>,
     val pickups: List<Spot>,
@@ -44,6 +45,50 @@ internal class MotoTrack(
         companion object { const val THICK = .14f }
     }
     class Loop(val cx: Float, val cy: Float, val r: Float)
+
+    /**
+     * Looping ouvert, en goutte : on monte le mur d'entrée, on passe la tête en bas sous le
+     * sommet, on redescend de l'autre côté et l'on ressort plus haut, sur une passerelle qui
+     * repasse au-dessus de l'entrée puis redescend au sol. [entry] (phase 0) et [exit] (phase 1)
+     * se recouvrent en haut à gauche ; la moitié qu'on ne suit pas n'existe pas pour la moto.
+     * [exitFrom] : longueur de [entry] au premier point de [exit] (pour mesurer l'avancée).
+     */
+    class Ride(val entry: FloatArray, val exit: FloatArray, val exitFrom: Float,
+               val entryX: Float, val groundY: Float, val topX: Float, val topY: Float, val leftX: Float,
+               val wallX: Float, val exitY: Float, val endX: Float) {
+        private val entryCum = cumulate(entry)
+        private val exitCum = cumulate(exit)
+        /** Ce que le tracé ajoute à la simple distance en x. */
+        val extra = exitFrom + exitCum.last() - (endX - entryX)
+        /** Cadre de la caméra : centre et demi-hauteur du looping. */
+        val frameX = (leftX + wallX) / 2f
+        val frameY = (groundY + topY + (wallX - topX)) / 2f
+        val frameR = (topY + (wallX - topX) - groundY) / 2f + 1f
+
+        /** Longueur parcourue le long du tracé jusqu'au point le plus proche de (x, y). */
+        fun along(phase: Int, x: Float, y: Float): Float {
+            val pts = if (phase == 0) entry else exit
+            val cum = if (phase == 0) entryCum else exitCum
+            var best = Float.MAX_VALUE; var at = 0
+            for (i in cum.indices) {
+                val dx = pts[i * 2] - x; val dy = pts[i * 2 + 1] - y
+                val d = dx * dx + dy * dy
+                if (d < best) { best = d; at = i }
+            }
+            return if (phase == 0) cum[at] else exitFrom + cum[at]
+        }
+
+        private companion object {
+            fun cumulate(p: FloatArray): FloatArray {
+                val out = FloatArray(p.size / 2)
+                for (i in 1 until out.size) {
+                    val dx = p[i * 2] - p[i * 2 - 2]; val dy = p[i * 2 + 1] - p[i * 2 - 1]
+                    out[i] = out[i - 1] + kotlin.math.sqrt(dx * dx + dy * dy)
+                }
+                return out
+            }
+        }
+    }
     class Spot(val x: Float, val y: Float)
 
     val segs = MotoSegments()
@@ -64,6 +109,11 @@ internal class MotoTrack(
             // la gauche, et la moitié qu'on ne suit pas n'existe pas pour la moto.
             segs.chain(arc(loop, -80f, 135f), closed = false, loop = id, phase = 0)
             segs.chain(arc(loop, 45f, 260f), closed = false, loop = id, phase = 1)
+        }
+        // Les loopings ouverts suivent les ronds dans la numérotation des phases.
+        for ((i, ride) in rides.withIndex()) {
+            segs.chain(ride.entry, closed = false, loop = loops.size + i, phase = 0)
+            segs.chain(ride.exit, closed = false, grip = .95f, loop = loops.size + i, phase = 1)
         }
         minX = ground[0]
         maxX = ground[ground.size - 2]
@@ -95,7 +145,15 @@ internal class MotoTrack(
     /** Hauteur du sol principal en [x] (le point le plus haut s'il y a un mur). */
     fun groundY(x: Float): Float {
         var best = Float.NEGATIVE_INFINITY
-        var i = 0
+        // Recherche par moitiés du premier point à gauche de x : la piste sans fin compte des
+        // dizaines de milliers de points, et le décor interroge le sol des centaines de fois par image.
+        var lo = 0
+        var hi = ground.size / 2 - 1
+        while (lo < hi) {
+            val mid = (lo + hi + 1) ushr 1
+            if (ground[mid * 2] < x) lo = mid else hi = mid - 1
+        }
+        var i = lo * 2
         while (i + 3 < ground.size) {
             val x1 = ground[i]; val x2 = ground[i + 2]
             if (x in x1..x2) {

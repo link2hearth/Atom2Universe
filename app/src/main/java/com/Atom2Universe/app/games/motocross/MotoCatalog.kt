@@ -16,6 +16,10 @@ internal object MotoCatalog {
         Entry("deck", R.string.motocross_track_deck, MotoTracks::doubleDeck, 24f, 32f),
     )
 
+    /** Les numéros des deux courses sans fin, juste après les pistes : la rapide, puis le trial. */
+    val ENDLESS: Int get() = tracks.size
+    val TRIAL: Int get() = tracks.size + 1
+
     const val BRONZE = 1
     const val SILVER = 2
     const val GOLD = 3

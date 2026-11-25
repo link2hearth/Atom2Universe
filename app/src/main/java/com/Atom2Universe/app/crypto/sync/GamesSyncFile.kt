@@ -274,6 +274,9 @@ val HIGH_SCORE_KEYS = listOf(
     // Motocross : médaille (0 à 3) et meilleur temps en dixièmes de chaque piste.
     HighScoreKey("motocross_save",     "medal_",          HighScoreType.INT,   H, isPrefix = true),
     HighScoreKey("motocross_save",     "time_",           HighScoreType.INT,   L, isPrefix = true),
+    // Courses sans fin (rapide et trial) : record de distance, en mètres.
+    HighScoreKey("motocross_save",     "endless_best",    HighScoreType.INT),
+    HighScoreKey("motocross_save",     "trial_best",      HighScoreType.INT),
     HighScoreKey("nuclea_save",        "best_wave",       HighScoreType.INT),
     HighScoreKey("orbite_save",        "best",            HighScoreType.INT),
     // Pas des préférences : la base Room de Particules, traduite par ParticulesRecords.

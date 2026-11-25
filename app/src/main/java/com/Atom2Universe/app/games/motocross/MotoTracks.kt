@@ -92,8 +92,8 @@ internal object MotoTracks {
         whoops(6, 3f, .3f); flat(12f)
         nitro(4.6f, 20f); nitro(4.6f, 10f)
         flat(22f); checkpoint(4f)
-        // Le looping : de l'élan et les gaz.
-        flat(16f); loop(4.2f); nitro(4.2f); flat(16f); checkpoint(4f)
+        // Le looping ouvert : la tête en bas au sommet, sortie en hauteur par-dessus l'entrée.
+        flat(16f); val len = openLoop(6f, .6f, 2.4f, 4f, 3f, 5f, 14f); flat(len + 2f); checkpoint(4f)
         table(8f, 8f, 10f, 2f); flat(10f)
         // Deuxième étage, plus haut : la nitro y mène tout droit.
         nitro(1.1f, 4f)

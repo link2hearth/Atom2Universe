@@ -79,8 +79,10 @@ internal class MotoSim(val track: MotoTrack) {
     private var probing = false
     private var probeMin = 0f
 
-    val loopPhase = IntArray(track.loops.size)
+    /** Phase de chaque looping : les ronds d'abord, puis les loopings ouverts ([MotoTrack.rides]). */
+    val loopPhase = IntArray(track.loops.size + track.rides.size)
     var loopsDone = 0; private set
+    var ridesDone = 0; private set
     val picked = BooleanArray(track.pickups.size)
     var nitroStock = 0; private set
     var nitroTime = 0f; private set
@@ -150,6 +152,9 @@ internal class MotoSim(val track: MotoTrack) {
         accRiderX = 0f; accRiderY = 0f
         contacts = 0; oldContacts = 0
         loopPhase.fill(0)
+        // Les loopings déjà derrière le drapeau comptent comme faits : [progress] suit le suivant.
+        loopsDone = track.loops.count { it.cx < spot.x }
+        ridesDone = track.rides.count { it.endX < spot.x }
         crashed = false; nitroTime = 0f; nitroHeld = false
         rearGrounded = false; frontGrounded = false; rearSlip = 0f
         stillTime = 0f; reversing = false
@@ -158,7 +163,7 @@ internal class MotoSim(val track: MotoTrack) {
 
     /** Remet aussi le chrono, les bonus et les loopings comptés : un nouveau départ. */
     fun restart() {
-        picked.fill(false); nitroStock = 0; loopsDone = 0; time = 0f; flips = 0; landings = 0
+        picked.fill(false); nitroStock = 0; loopsDone = 0; ridesDone = 0; time = 0f; flips = 0; landings = 0
         spawn(track.checkpoints[0])
     }
 
@@ -173,7 +178,7 @@ internal class MotoSim(val track: MotoTrack) {
         accRiderX = o.accRiderX; accRiderY = o.accRiderY
         contacts = o.contacts
         for (i in 0 until contacts) { cKey[i] = o.cKey[i]; cLn[i] = o.cLn[i]; cLt[i] = o.cLt[i] }
-        o.loopPhase.copyInto(loopPhase); loopsDone = o.loopsDone
+        o.loopPhase.copyInto(loopPhase); loopsDone = o.loopsDone; ridesDone = o.ridesDone
         o.picked.copyInto(picked); nitroStock = o.nitroStock; nitroTime = o.nitroTime; nitroHeld = o.nitroHeld
         crashed = o.crashed; time = o.time
         rearGrounded = o.rearGrounded; frontGrounded = o.frontGrounded; rearSlip = o.rearSlip
@@ -201,6 +206,13 @@ internal class MotoSim(val track: MotoTrack) {
     fun progress(): Float {
         val tau = 2f * PI.toFloat()
         var s = px[CHASSIS]
+        // Looping ouvert : on avance le long de son tracé, et un looping fini compte pour sa longueur.
+        for (i in 0 until min(ridesDone, track.rides.size)) s += track.rides[i].extra
+        if (ridesDone < track.rides.size) {
+            val ride = track.rides[ridesDone]
+            if (px[CHASSIS] > ride.entryX && px[CHASSIS] < ride.endX)
+                s += ride.entryX + ride.along(loopPhase[track.loops.size + ridesDone], px[CHASSIS], py[CHASSIS]) - px[CHASSIS]
+        }
         for (i in 0 until min(loopsDone, track.loops.size)) s += tau * track.loops[i].r
         if (loopsDone >= track.loops.size) return s
         val loop = track.loops[loopsDone]
@@ -337,6 +349,17 @@ internal class MotoSim(val track: MotoTrack) {
                 if (dx > 0f && loopsDone == i) loopsDone++
             }
         }
+        for ((j, ride) in track.rides.withIndex()) {
+            val id = track.loops.size + j
+            val x = px[CHASSIS]; val y = py[CHASSIS]
+            if (loopPhase[id] == 0) {
+                // Passé le sommet, en redescendant à gauche : on suit la sortie.
+                if (x < ride.topX && x > ride.leftX - 2f && y < ride.topY && y > ride.exitY + .5f) loopPhase[id] = 1
+            } else if (x > ride.endX + 1f) {
+                loopPhase[id] = 0
+                if (ridesDone == j) ridesDone++
+            } else if ((y < ride.exitY - 2f && x < ride.wallX + 1.5f) || x < ride.leftX - 3f) loopPhase[id] = 0
+        }
         for ((i, p) in track.pickups.withIndex()) {
             if (picked[i]) continue
             val dx = px[RIDER] - p.x; val dy = py[RIDER] - .3f - p.y
@@ -347,6 +370,7 @@ internal class MotoSim(val track: MotoTrack) {
         val airborne = !rearGrounded && !frontGrounded
         var inLoop = false
         for (loop in track.loops) if (abs(px[CHASSIS] - loop.cx) < loop.r + 1f) inLoop = true
+        for (ride in track.rides) if (px[CHASSIS] > ride.leftX - 1f && px[CHASSIS] < ride.wallX + 1f) inLoop = true
         if (airborne) {
             if (!inLoop) airTurn += vw[CHASSIS] * H
         } else {
