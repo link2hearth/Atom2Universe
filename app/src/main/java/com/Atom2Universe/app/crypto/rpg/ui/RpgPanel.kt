@@ -12,7 +12,11 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.Atom2Universe.app.R
+import com.Atom2Universe.app.crypto.rpg.engine.RpgAlly
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
+import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
+import com.Atom2Universe.app.games.pixel.PxRamps
+import com.Atom2Universe.app.games.pixel.PxVfx
 import com.Atom2Universe.app.util.ImmersiveAlertDialogBuilder
 import com.Atom2Universe.app.util.ImmersiveDialog
 
@@ -126,6 +130,7 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
             override fun run() {
                 if (!dialog.isShowing) return
                 pages[current]?.tick()
+                glow = !glow; paintTabs()
                 root.postDelayed(this, 500L)
             }
         }
@@ -145,9 +150,9 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
             // Cinq onglets : seul celui qui est ouvert écrit son nom, et il prend la place de deux.
             tabLabels[i]?.let { it.setTextColor(palette.text); it.visibility = if (on) View.VISIBLE else View.GONE }
             (tabs[i].layoutParams as? LinearLayout.LayoutParams)?.let { lp -> lp.weight = if (on && tabLabels[i] != null) 2.4f else 1f; tabs[i].layoutParams = lp }
-            tabs[i].background = ui.surface(if (on) palette.cellHighlight else palette.raised, 18f, if (on) palette.accent else palette.outline, if (on) 2f else 1f)
             tabs[i].isSelected = on
         }
+        paintTabs()
         val page = pages[tab] ?: when (tab) {
             TAVERN -> RpgTeamPage(ui, engine, changed, onArrange?.let { go -> { dialog.dismiss(); go() } })
             WORLDS -> RpgMapPage(ui, engine, changed, { dialog.dismiss() }) { open(SHOP) }
@@ -160,16 +165,90 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         content.addView(page.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
 
-    /** Les options de la bande : une case par réglage (les chiffres des dégâts et des soins, ceux du butin). */
+    /** Le battement de la lueur des onglets qui ont du nouveau ([paintTabs]), deux fois par seconde. */
+    private var glow = false
+
+    /**
+     * Le fond de chaque onglet : celui qui est ouvert à la couleur d'accent ; un autre qui a du nouveau (une meilleure
+     * pièce, un monde neuf, un compagnon à recruter, une boule à paysage à secouer) bat doucement d'une lueur dorée.
+     */
+    private fun paintTabs() {
+        val s = engine.state
+        for (i in tabs.indices) {
+            val on = i == current
+            val news = !on && when (i) {
+                HERO -> s.bag.any { it.id > s.bagSeen && engine.isBetter(it) }
+                WORLDS -> s.maxFloors.indices.any { it != s.world && s.unlocked(it) && s.maxFloors[it] == 1 }
+                TAVERN -> RpgAlly.ALL.any { engine.canRecruit(it) }
+                SHOP -> s.globes > 0
+                else -> false
+            }
+            tabs[i].background = when {
+                on -> ui.surface(palette.cellHighlight, 18f, palette.accent, 2f)
+                news -> ui.surface(if (glow) NEWS_FILL else palette.raised, 18f, NEWS_EDGE, if (glow) 2f else 1.5f)
+                else -> ui.surface(palette.raised, 18f, palette.outline)
+            }
+        }
+    }
+
+    /** Les couleurs des coups au toucher : une pastille par couleur, à cocher ou décocher ; la dernière cochée le reste. */
+    private fun showTapColors() {
+        val s = engine.state
+        val art = RpgGame.art(activity)
+        val flow = ui.flow()
+        val size = ui.px(44f)
+        fun build() {
+            flow.removeAllViews()
+            for (k in RpgTapColors.RAMPS.indices) {
+                val on = s.tapColors and (1L shl k) != 0L
+                // La première : la couleur de l'arme du héros, avec son dessin dessus.
+                val weapon = s.equippedIn(RpgSlot.WEAPON, s.lead)
+                val ramp = RpgTapColors.RAMPS[k] ?: weapon?.let { PxVfx.tint(art.blade(it)) } ?: PxRamps.STEEL
+                val cell = FrameLayout(activity).apply {
+                    background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(ramp[5], ramp[3], ramp[1])).apply {
+                        cornerRadius = ui.px(12f).toFloat()
+                        setStroke(ui.px(if (on) 3f else 1f), if (on) palette.accent else palette.outline)
+                    }
+                    alpha = if (on) 1f else .55f
+                    setOnClickListener {
+                        val bits = if (on) s.tapColors and (1L shl k).inv() else s.tapColors or (1L shl k)
+                        if (bits != 0L) { s.tapColors = bits; changed(); build() }
+                    }
+                }
+                if (k == 0 && weapon != null) cell.addView(RpgPixelView(activity, art.icon(weapon)),
+                    FrameLayout.LayoutParams(size * 2 / 3, size * 2 / 3, Gravity.CENTER))
+                flow.addView(cell, com.google.android.flexbox.FlexboxLayout.LayoutParams(size, size).apply {
+                    val m = ui.px(4f); setMargins(m, m, m, m)
+                })
+            }
+        }
+        build()
+        val box = FrameLayout(activity).apply { val m = ui.px(16f); setPadding(m, m, m, 0); addView(flow) }
+        ImmersiveAlertDialogBuilder(activity)
+            .setTitle(R.string.rpg_tap_colors)
+            .setView(box)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
+    /** Les options de la bande : une case par réglage (chiffres des dégâts et du butin, place de la jauge, un seul bouton), et les couleurs du toucher. */
     private fun showOptions() {
         val s = engine.state
         ImmersiveAlertDialogBuilder(activity)
             .setTitle(R.string.rpg_options)
-            .setMultiChoiceItems(arrayOf(activity.getString(R.string.rpg_damage_numbers), activity.getString(R.string.rpg_loot_numbers)),
-                booleanArrayOf(s.damageText, s.lootText)) { _, which, on ->
-                if (which == 0) s.damageText = on else s.lootText = on
+            .setMultiChoiceItems(arrayOf(activity.getString(R.string.rpg_damage_numbers), activity.getString(R.string.rpg_loot_numbers),
+                activity.getString(R.string.rpg_climb_low), activity.getString(R.string.rpg_one_icon)),
+                booleanArrayOf(s.damageText, s.lootText, s.climbLow, s.oneIcon)) { _, which, on ->
+                when (which) {
+                    0 -> s.damageText = on
+                    1 -> s.lootText = on
+                    2 -> s.climbLow = on
+                    else -> s.oneIcon = on
+                }
                 changed()
             }
+            .setNeutralButton(R.string.rpg_tap_colors) { _, _ -> showTapColors() }
             .setPositiveButton(android.R.string.ok, null)
             .show()
     }
@@ -190,5 +269,8 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         const val SHOP = 4
         /** La hauteur qu'il faut à côté de la bande pour s'y poser sans la couvrir (avant l'agrandissement de la tablette). */
         private const val MIN_ROOM = 440f
+        /** La lueur dorée d'un onglet qui a du nouveau : son bord, et son fond au battement. */
+        private const val NEWS_EDGE = 0xFFF9C22B.toInt()
+        private const val NEWS_FILL = 0x40F9C22B
     }
 }

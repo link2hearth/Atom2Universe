@@ -353,7 +353,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             return 0
         }
         // Les quatre boutons, en colonne le long du bord droit : la zone de toucher déborde un peu de leur image, pour le doigt.
-        if (x >= w - BUTTONS && y < 1 + 4 * buttonStep()) return (1 + (y / buttonStep()).toInt().coerceIn(0, 3))
+        // Avec un seul bouton (options), seul le sac reste.
+        val buttons = if (engine.state.oneIcon) 1 else 4
+        if (x >= w - BUTTONS && y < 1 + buttons * buttonStep()) return (1 + (y / buttonStep()).toInt().coerceIn(0, buttons - 1))
         // Le bouton invisible du coin haut gauche : la ligne des ressources passe de l'or seul au détail complet, et inversement.
         if (x < SWITCH_W && y < SWITCH_H) { goldOnly = !goldOnly; return 0 }
         // Le coffre qui passe au bas de la bande : le toucher lance le combat contre le mimic.
@@ -384,6 +386,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     fun helpTap() {
         engine.tap()
     }
+
+    /** Le rang du prochain coup au toucher dans les couleurs choisies ([RpgTapColors]). */
+    private var tapTurn = 0
 
     /** La ligne des ressources en haut à gauche : l'or seul, ou le détail complet (le minerai de chaque monde, la poussière). */
     var goldOnly = false
@@ -715,9 +720,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 val who = if (e.flag[i] and RpgEvents.HER != 0) 1 else 0
                 val flag = e.flag[i] and RpgEvents.HER.inv()
                 val from = standX(who)
+                // Un coup au toucher prend la couleur suivante parmi celles choisies dans les options (null : celle de l'arme).
+                val tapRamp = if (flag == RpgEvents.TAP) RpgTapColors.picked(engine.state.tapColors).let { k ->
+                    RpgTapColors.RAMPS[k[tapTurn++ % k.size]] } else null
+                if (tapTurn > 1_000_000) tapTurn = 0
                 when (flag) {
                     RpgEvents.CRIT -> { hit(format.short(e.value[i]) + "!", foeMid + jitter, foeTop - 22f, PxPal.YELLOW, 2, .8f); foeHurt = 0f }
-                    RpgEvents.TAP -> hit(format.short(e.value[i]), foeMid + jitter - 8f, foeTop - 12f, PxPal.CYAN)
+                    RpgEvents.TAP -> hit(format.short(e.value[i]), foeMid + jitter - 8f, foeTop - 12f, tapRamp?.get(4) ?: PxPal.CYAN)
                     else -> hit(format.short(e.value[i]), foeMid + jitter, foeTop - 16f, PxPal.WHITE)
                 }
                 // Le coup d'épée laisse une traînée devant le héros (plus haute sur un coup critique), puis l'impact.
@@ -731,7 +740,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 val hx = hitX(); val hy = hitY()
                 when (flag) {
                     RpgEvents.CRIT -> vfx.crit(hx, hy, ramp)
-                    RpgEvents.TAP -> vfx.impact(hx, hy, ramp, .7f)
+                    RpgEvents.TAP -> vfx.impact(hx, hy, tapRamp ?: ramp, .7f)
                     else -> vfx.impact(hx, hy, ramp)
                 }
             }
@@ -848,7 +857,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             RpgEvents.GLOBE -> {
                 // Une boule à paysage : un éclair turquoise, des flocons, et elle vole vers le coffre de l'antre, où elle se secoue.
                 vfx.twinkle(foeMid, foeTop - 6f, PxRamps.ICE, 1.1f)
-                fly(art.globe().frames[0], foeMid, foeTop, w - 10f, 1f + buttonStep() * 3.5f, 1.3f, fine = true)
+                // Un seul bouton sur la bande (options) : elle vole vers le sac.
+                fly(art.globe().frames[0], foeMid, foeTop, w - 10f, 1f + buttonStep() * (if (engine.state.oneIcon) .5f else 3.5f), 1.3f, fine = true)
             }
             RpgEvents.MIMIC -> when (e.flag[i]) {
                 // Attrapé : une spirale violette s'ouvre là où il se montre, au fond de son caveau.
@@ -1536,11 +1546,15 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 hud.center(redHalo(bag), mid * p, (2 + 7) * p, k * (1.08f + .12f * beat))
             }
             // Une meilleure pièce dans le sac : il clignote comme les autres boutons (une nouvelle Mythique a son halo rouge).
-            button(0, "bag", hasBetter && !newMythic)
-            button(1, "map", newWorld)
-            button(2, "mug", teamNews)
-            // Le coffre clignote tant qu'une boule à paysage attend d'être secouée dans l'antre.
-            button(3, "chest", st.globes > 0)
+            // Seul sur la bande (options), il clignote aussi pour les nouvelles des trois autres.
+            if (st.oneIcon) button(0, "bag", (hasBetter || newWorld || teamNews || st.globes > 0) && !newMythic)
+            else {
+                button(0, "bag", hasBetter && !newMythic)
+                button(1, "map", newWorld)
+                button(2, "mug", teamNews)
+                // Le coffre clignote tant qu'une boule à paysage attend d'être secouée dans l'antre.
+                button(3, "chest", st.globes > 0)
+            }
         }
         val edge = w - BUTTONS - 3
         // Le milieu d'une ligne du haut, en pixels de l'écran.
@@ -1557,21 +1571,25 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // Les vagues ordinaires : une fine barre, deux pixels par vague, un cran noir toutes les cinq vagues.
         val gauge = (RpgRules.WAVES - 1) * 2 + (RpgRules.WAVES - 2) / 5
         val climb = ZONE_W + 2 + floorW + 4 + gauge + 2 + skullW
-        val climbAt = minOf((w - climb) / 2, edge - climb)
+        // En haut au milieu, ou en bas à gauche (options) : la ligne des ressources a alors tout le haut pour elle.
+        val low = st.climbLow
+        val climbTop = if (low) h - BOTTOM - 7 else TOP
+        val climbMid = if (low) (climbTop * 2 + 7) * p / 2 else rowMid
+        val climbAt = if (low) LEFT else minOf((w - climb) / 2, edge - climb)
         var x = climbAt
-        hud.center(egg, x * p + ZONE_W * p / 2, rowMid, eggK)
+        hud.center(egg, x * p + ZONE_W * p / 2, climbMid, eggK)
         x += ZONE_W + 2
-        hud.put(floor, x * p, rowMid - TEXT_H * p / 2, p)
+        hud.put(floor, x * p, climbMid - TEXT_H * p / 2, p)
         x += floorW + 4
-        s.rect(x - 2, TOP, gauge + 3, 7, PxPal.BLACK)
+        s.rect(x - 2, climbTop, gauge + 3, 7, PxPal.BLACK)
         for (i in 1 until RpgRules.WAVES) {
-            s.rect(x, TOP + 2, 2, 3, if (i < st.wave) PxPal.YELLOW else if (i == st.wave) PxPal.WHITE else PxPal.GREY)
+            s.rect(x, climbTop + 2, 2, 3, if (i < st.wave) PxPal.YELLOW else if (i == st.wave) PxPal.WHITE else PxPal.GREY)
             x += 2
             if (i % 5 == 0 && i < RpgRules.WAVES - 1) x += 1
         }
-        hud.center(skull, (x + 2) * p + skull.w * skullK / 2, rowMid, skullK)
-        // À gauche : l'or, le minerai, la poussière, les vivres. La première ligne s'arrête avant l'étage.
-        penX = LEFT; penY = TOP; penEnd = climbAt - SPACE
+        hud.center(skull, (x + 2) * p + skull.w * skullK / 2, climbMid, skullK)
+        // À gauche : l'or, le minerai, la poussière, les vivres. La première ligne s'arrête avant l'étage (s'il est en haut).
+        penX = LEFT; penY = TOP; penEnd = if (low) edge else climbAt - SPACE
         val coinAt = resource("coin", 0, st.gold, edge)
         // Or seul : tout le butin va se ranger avec l'or (le détail complet est en haut du panneau).
         for (k in 0 until 4) { lootAt[k * 2] = coinAt; lootAt[k * 2 + 1] = TOP + 3 }
@@ -1769,6 +1787,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         /** La ligne des compteurs : son bord gauche, le haut de ses textes, l'écart entre deux compteurs. */
         private const val LEFT = 4
         private const val TOP = 4
+        /** La marge sous la jauge de l'étage quand elle est posée en bas de la bande (options). */
+        private const val BOTTOM = 4
         /** La case de l'œuf du monde, en haut de la bande : un peu plus haute que les grands chiffres de l'étage. */
         const val ZONE_W = 11
         const val ZONE_H = 12

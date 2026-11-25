@@ -563,6 +563,12 @@ class RpgState {
     /** Les chiffres des dégâts et des soins, ceux du butin (or, lots) s'affichent sur la bande (Options de la fiche du héros). */
     var damageText = true
     var lootText = true
+    /** La jauge de l'étage (œuf du monde, étage, vagues, crâne du boss) en bas à gauche de la bande, au lieu d'en haut au milieu. */
+    var climbLow = false
+    /** Un seul bouton sur la bande, le sac : la carte, la taverne et l'antre s'ouvrent par les onglets de la fenêtre. */
+    var oneIcon = false
+    /** Les couleurs des coups donnés au toucher, un bit par couleur de RpgTapColors (bit 0 : celle de l'arme). */
+    var tapColors = 1L
     var kills = 0L
     /**
      * Le bestiaire : combien de fois chaque monstre a été battu ([RpgRules.beast] donne son rang), et combien de
