@@ -430,6 +430,22 @@ class RpgEngineTest {
     }
 
     @Test
+    fun `descendre de dix etages garde le record et ne passe pas sous le premier`() {
+        val engine = RpgEngine(RpgState())
+        val s = engine.state
+        assertTrue("rien à descendre à l'étage 1", !engine.descend())
+        s.floor = 37; s.maxFloor = 37; s.pushing = false
+        assertTrue(engine.descend())
+        assertEquals(37 - RpgRules.DESCEND, s.floor)
+        assertEquals("le record ne bouge pas", 37, s.maxFloor)
+        assertEquals(1, s.wave)
+        assertTrue("l'équipe remonte ensuite", s.pushing)
+        s.floor = 4
+        assertTrue(engine.descend())
+        assertEquals(1, s.floor)
+    }
+
+    @Test
     fun `refondre change un seul bonus et coute de plus en plus cher`() {
         val engine = RpgEngine(RpgState())
         val s = engine.state

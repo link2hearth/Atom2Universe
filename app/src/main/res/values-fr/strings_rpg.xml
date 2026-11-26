@@ -208,7 +208,7 @@
     <string name="rpg_tip_crit">Un coup bien plus fort que les autres. Sa chance est la stat Critique.</string>
     <string name="rpg_tip_harvest">Il arrive avec la moitié de sa vie. Jamais un boss.</string>
     <string-array name="rpg_sorts">
-        <item>Par rareté</item><item>Plus récentes</item><item>Par score</item>
+        <item>Par rareté</item><item>Plus récentes</item><item>Par score</item><item>Par potentiel</item>
     </string-array>
     <string-array name="rpg_auto_dismantle">
         <item>Tout garder</item><item>Démonter : Commune</item><item>Démonter : jusqu\'à Peu commune</item><item>Démonter : jusqu\'à Rare</item>
@@ -372,4 +372,7 @@
     <string name="rpg_one_icon">Une seule icône (le sac)</string>
     <string name="rpg_one_hero">Un seul héros</string>
     <string name="rpg_tap_colors">Couleurs du toucher</string>
+    <string name="rpg_descend">Descendre de %1$d étages</string>
+    <string name="rpg_descend_confirm">Redescendre à l\'étage %1$d ?</string>
+    <string name="rpg_descend_go">Descendre</string>
 </resources>

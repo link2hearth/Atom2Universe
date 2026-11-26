@@ -211,7 +211,7 @@
     <string name="rpg_tip_crit">A blow much stronger than the others. Its chance is the Critical stat.</string>
     <string name="rpg_tip_harvest">It arrives with half its health. Never a boss.</string>
     <string-array name="rpg_sorts">
-        <item>By rarity</item><item>Most recent</item><item>By score</item>
+        <item>By rarity</item><item>Most recent</item><item>By score</item><item>By potential</item>
     </string-array>
     <string-array name="rpg_auto_dismantle">
         <item>Keep everything</item><item>Dismantle Common</item><item>Dismantle up to Uncommon</item><item>Dismantle up to Rare</item>
@@ -376,4 +376,7 @@
     <string name="rpg_one_icon">Bag button only</string>
     <string name="rpg_one_hero">Only one hero</string>
     <string name="rpg_tap_colors">Tap colors</string>
+    <string name="rpg_descend">Down %1$d floors</string>
+    <string name="rpg_descend_confirm">Go back to floor %1$d?</string>
+    <string name="rpg_descend_go">Go down</string>
 </resources>

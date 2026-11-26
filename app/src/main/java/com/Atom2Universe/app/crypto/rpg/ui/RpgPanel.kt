@@ -14,6 +14,7 @@ import android.widget.TextView
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.crypto.rpg.engine.RpgAlly
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
+import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
 import com.Atom2Universe.app.games.pixel.PxRamps
 import com.Atom2Universe.app.games.pixel.PxVfx
@@ -253,7 +254,23 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
                 changed()
             }
             .setNeutralButton(R.string.rpg_tap_colors) { _, _ -> showTapColors() }
+            // Redescendre de dix étages dans le monde en cours, gratuitement ; absent à l'étage 1.
+            .apply {
+                if (s.floor > 1) setNegativeButton(activity.getString(R.string.rpg_descend, RpgRules.DESCEND)) { _, _ ->
+                    confirmDescend()
+                }
+            }
             .setPositiveButton(android.R.string.ok, null)
+            .show()
+    }
+
+    /** La bulle qui confirme la descente : l'étage d'arrivée, puis Descendre ou Annuler. */
+    private fun confirmDescend() {
+        val target = (engine.state.floor - RpgRules.DESCEND).coerceAtLeast(1)
+        ImmersiveAlertDialogBuilder(activity)
+            .setMessage(activity.getString(R.string.rpg_descend_confirm, target))
+            .setPositiveButton(R.string.rpg_descend_go) { _, _ -> if (engine.descend()) changed() }
+            .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
 

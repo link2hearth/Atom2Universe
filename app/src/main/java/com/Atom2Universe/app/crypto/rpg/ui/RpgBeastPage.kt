@@ -119,13 +119,21 @@ internal class RpgIdleView(context: Context, private val frames: Array<Bitmap>, 
 
     override fun onDraw(canvas: Canvas) {
         val b = frames[(((SystemClock.uptimeMillis() - start) / step) % frames.size).toInt()]
-        val k = pixelScale(minOf(width.toFloat() / b.width, height.toFloat() / b.height), maxOf(b.width, b.height))
+        // Un grand dessin (zombies, démon) remplit sa case au plus juste : arrondi au demi-cran, un dessin de 95 px
+        // tombait à ×1 quand son voisin de 90 px passait à ×1,5, et paraissait bien plus petit (sa remarque du 26/11/2026).
+        val exact = minOf(width.toFloat() / b.width, height.toFloat() / b.height)
+        val k = if (maxOf(b.width, b.height) >= FINE_SIZE) exact else pixelScale(exact, maxOf(b.width, b.height))
         val bw = (b.width * k).toInt(); val bh = (b.height * k).toInt()
         src.set(0, 0, b.width, b.height)
         // Posé sur le bas de la case, comme sur le chemin.
         val left = (width - bw) / 2; val top = height - bh
         dst.set(left, top, left + bw, top + bh)
         canvas.drawBitmap(b, src, dst, paint)
+    }
+
+    private companion object {
+        /** À partir de ce côté (en pixels du dessin), l'agrandissement n'est plus arrondi. */
+        const val FINE_SIZE = 80
     }
 }
 
@@ -264,7 +272,7 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
             setPadding(px(6f), px(5f), px(8f), px(5f))
         }
         val look = idle(beast, drawing, known)
-        box.addView(RpgIdleView(activity, look.frames, look.fps), LinearLayout.LayoutParams(px(PICTURE), px(PICTURE)))
+        box.addView(RpgIdleView(activity, look.frames, look.fps), LinearLayout.LayoutParams(px(PICTURE_WIDE), px(PICTURE)))
         val text = ui.column().apply { setPadding(px(8f), 0, 0, 0) }
         text.addView(ui.label(13f, if (known) palette.text else palette.tertiary, bold = true).apply {
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
@@ -442,6 +450,11 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     private companion object {
         /** Le côté du dessin d'une case, et ce que les images des monstres au repos peuvent garder en mémoire (Ko). */
         const val PICTURE = 52f
+        /**
+         * La largeur du dessin d'une case, plus grande que sa hauteur : un monstre large (le démon de la Prairie, ailes
+         * ouvertes et épée en flammes) se cale sur sa hauteur au lieu de rapetisser pour tenir en largeur (26/11/2026).
+         */
+        const val PICTURE_WIDE = 70f
         const val IDLE_KB = 32 * 1024
         /** Les deux onglets qui ne sont pas un monde. */
         const val YARD = 100

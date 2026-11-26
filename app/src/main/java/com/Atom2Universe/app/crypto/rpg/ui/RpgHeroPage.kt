@@ -621,6 +621,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             1 -> pool.sortedByDescending { it.id }
             // Le score : la puissance de l'équipe si le héros montré la portait, la note qui choisit « Équiper le mieux ».
             2 -> pool.map { it to engine.powerWith(it) }.sortedByDescending { it.second }.map { it.first }
+            // Le potentiel : le même score, la pièce montée par les runes au plus haut niveau possible.
+            3 -> pool.map { it to engine.potentialWith(it) }.sortedByDescending { it.second }.map { it.first }
             else -> pool.sortedWith(compareByDescending<RpgItem> { it.rarity.ordinal }.thenByDescending { it.level })
         }
         // Le sac entier : ses pièces sur ses places ; un emplacement touché : le nombre de ses pièces.
@@ -858,7 +860,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         bubble.showAsDropDown(anchor, anchor.width - box.measuredWidth, px(4f))
     }
 
-    private fun describe(item: RpgItem, against: RpgItem?, reroll: Boolean): LinearLayout {
+    /** Ce que vaut une pièce ; avec [level], son niveau au bout de la ligne de sa stat, sous l'étoile des favorites. */
+    private fun describe(item: RpgItem, against: RpgItem?, reroll: Boolean, level: Boolean = false): LinearLayout {
         val box = ui.column()
         val forge = forgeOf(item)
         val set = boost(item)
@@ -870,6 +873,12 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             text = activity.getString(if (delta > 0) R.string.rpg_delta_up else R.string.rpg_delta_down, fine(kotlin.math.abs(delta)))
             setPadding(px(8f), 0, 0, 0)
         })
+        if (level) {
+            line.addView(View(activity), LinearLayout.LayoutParams(0, 0, 1f))
+            line.addView(ui.label(14f, palette.text, bold = true).apply {
+                text = activity.getString(R.string.rpg_item_level, item.floor); maxLines = 1; setPadding(px(8f), 0, 0, 0)
+            })
+        }
         box.addView(line)
         // Les affixes en tableau (26/11, sa demande) : la pastille du tirage, la valeur alignée à droite, le nom, et la
         // refonte au bout.
@@ -993,9 +1002,9 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             both.addView(side(item, worn, R.string.rpg_in_bag, star = true), LinearLayout.LayoutParams(0, fill, 1f).apply { leftMargin = px(8f) })
             box.addView(both)
         } else {
-            // En haut, l'image et le nom seuls : le niveau descend en bas à gauche, sur la ligne des runes.
+            // En haut, l'image et le nom seuls : le niveau va au bout de la ligne de la stat, sous l'étoile des favorites.
             box.addView(title(item, "", 40f, forged = true, star = true))
-            box.addView(describe(item, null, reroll = !inBag), LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
+            box.addView(describe(item, null, reroll = !inBag, level = true), LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
         }
 
         // La forge de l'emplacement, sur la pièce portée : ce que coûte le niveau suivant, sa chance de réussir, et
@@ -1028,16 +1037,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         }
         val runeRow = runes(item)
         val scrollRow = scrolls()
-        if (worn == null) {
-            // La fiche d'une seule pièce : son niveau en bas à gauche, puis les parchemins, les pierres runiques au bout de la même ligne.
-            val line = ui.row(Gravity.BOTTOM).apply { setPadding(0, px(6f), 0, 0) }
-            line.addView(ui.label(13f, palette.secondary, bold = true).apply {
-                text = activity.getString(R.string.rpg_item_level, item.floor); maxLines = 1; setPadding(0, 0, 0, px(4f))
-            })
-            scrollRow?.let { line.addView(it, LinearLayout.LayoutParams(wrap, wrap).apply { leftMargin = px(12f) }) }
-            if (runeRow != null) line.addView(runeRow, LinearLayout.LayoutParams(0, wrap, 1f))
-            box.addView(line, LinearLayout.LayoutParams(fill, wrap))
-        } else if (runeRow != null || scrollRow != null) {
+        if (runeRow != null || scrollRow != null) {
+            // Les parchemins, puis les pierres runiques au bout de la même ligne.
             val line = ui.row(Gravity.BOTTOM).apply { setPadding(0, px(6f), 0, 0) }
             scrollRow?.let { line.addView(it) }
             if (runeRow != null) line.addView(runeRow, LinearLayout.LayoutParams(0, wrap, 1f))

@@ -321,13 +321,13 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         val kind = if (foe.boss) RpgRules.ZOMBIE_KINDS else RpgRules.zombieKind(floor, wave)
         acting?.let { if (actingKind == kind) return it }
         val z = undeadCast(kind)
-        fun get(name: String): PxAnim = undeadPack.fresh("z_${z.name}_$name", null).flipped()
+        fun get(name: String): PxAnim = undeadPack.fresh("z_${z.name}_$name", null).flipped().let { if (z.big > 1) it.enlarged(z.big) else it }
         val walk = get("walk")
         val attacks = Array(z.attacks.size) { get(z.attacks[it]) }
         val acts = Acts(if (z.idle2) get("idle2") else null, walk, if (z.run) get("run") else null,
             attacks, FloatArray(attacks.size) { (z.hits[it] + .5f) / attacks[it].frames.size },
             Array(z.deaths.size) { get(z.deaths[it]) }, if (kind >= ZOMBIES.size) 6f else 9f)
-        return FoeLook(undeadLook(kind).anim, 0, ZOMBIE_IDLE_FPS, ZOMBIE_FINE, acts).also { acting = it; actingKind = kind }
+        return FoeLook(undeadLook(kind).anim, 0, ZOMBIE_IDLE_FPS, z.fine, acts).also { acting = it; actingKind = kind }
     }
 
     private var acting: FoeLook? = null
@@ -341,8 +341,9 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
     private fun undeadIdle(kind: Int): FoeLook {
         val z = undeadCast(kind)
         // Le chien n'a pas de repos dans le pack : il se tient debout et respire, d'après une image de sa marche.
-        val idle = if (z.idle) undeadPack.fresh("z_${z.name}_idle", null).flipped() else breathing(undeadPack.fresh("z_${z.name}_walk", null).flipped(), 0)
-        return FoeLook(idle, 0, ZOMBIE_IDLE_FPS, ZOMBIE_FINE)
+        val raw = if (z.idle) undeadPack.fresh("z_${z.name}_idle", null).flipped() else breathing(undeadPack.fresh("z_${z.name}_walk", null).flipped(), 0)
+        val idle = if (z.big > 1) raw.enlarged(z.big) else raw
+        return FoeLook(idle, 0, ZOMBIE_IDLE_FPS, z.fine)
     }
 
     /**
@@ -2723,7 +2724,15 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
          * Le pack a aussi `z_belly_turn` et `z_belly_human` (l'homme qui devient zombie), que rien ne joue encore.
          */
         class ZombieCast(val name: String, val attacks: Array<String>, val hits: IntArray, val deaths: Array<String>,
-                         val run: Boolean = false, val idle2: Boolean = false, val idle: Boolean = true)
+                         val run: Boolean = false, val idle2: Boolean = false, val idle: Boolean = true,
+                         val fine: Int = ZOMBIE_FINE, val big: Int = 1)
+
+        /**
+         * Un zombie un tiers plus grand que les autres : couche trois fois plus fine, chaque pixel en fait deux (comme le
+         * démon). L'arme levée ou les champignons du dos font sa hauteur, son corps paraissait petit (sa remarque du 26/11/2026).
+         */
+        private const val TALLER_FINE = 3
+        private const val TALLER_BIG = 2
 
         private val ONE = arrayOf("attack")
         private val TWO = arrayOf("attack", "attack2")
@@ -2738,12 +2747,12 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             ZombieCast("grey", ONE, intArrayOf(5), BOTH),
             ZombieCast("spider", ONE, intArrayOf(3), BURN),
             // Il crache ; sa seconde mort est l'explosion de ses champignons.
-            ZombieCast("mushroom", ONE, intArrayOf(8), arrayOf("burn", "boom")),
+            ZombieCast("mushroom", ONE, intArrayOf(8), arrayOf("burn", "boom"), fine = TALLER_FINE, big = TALLER_BIG),
             ZombieCast("purple", ONE, intArrayOf(3), BURN),
             ZombieCast("warrior", ONE, intArrayOf(7), FALL),
             // Un coup de griffe, puis un sort.
             ZombieCast("redhair", arrayOf("attack", "cast"), intArrayOf(5, 5), FALL),
-            ZombieCast("hooded", ONE, intArrayOf(4), BURN),
+            ZombieCast("hooded", ONE, intArrayOf(4), BURN, fine = TALLER_FINE, big = TALLER_BIG),
             ZombieCast("twohead", TWO, intArrayOf(8, 4), BURN, idle2 = true),
             ZombieCast("belly", ONE, intArrayOf(8), BOTH),
             ZombieCast("big", TWO, intArrayOf(5, 4), BURN),

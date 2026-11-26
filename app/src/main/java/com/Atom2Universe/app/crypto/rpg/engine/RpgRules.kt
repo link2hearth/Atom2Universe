@@ -14,6 +14,14 @@ object RpgRules {
     /** Ce que le boss, dernière vague, a de vie et d'attaque en plus du premier monstre de l'étage. */
     private const val WAVE_RISE = 0.18
     /**
+     * Les monstres ordinaires (pas les boss) ont [COMMON_HP] fois plus de vie et frappent d'autant moins fort : leurs
+     * combats durent plus longtemps sans coûter plus de vie au héros (26/11/2026, sa demande : « ils ont vraiment peu
+     * de vie […] quitte à droper plus »). Ce qu'ils laissent est multiplié d'autant : or, expérience, minerai, vivres,
+     * chance de pièce, boule à paysage, expérience des familiers. Comme la marche entre deux monstres ne s'allonge
+     * pas, le butin par minute monte un peu ; les étages, eux, se montent un peu moins vite.
+     */
+    const val COMMON_HP = 2.0
+    /**
      * L'étage bonus ([BONUS_ANY_FIGHT]) ne compte pas : son chef battu, le héros joue l'étage pour de bon, sans que le
      * compteur monte. Ses monstres lâchent [ZOMBIE_DROP] fois plus souvent une pièce, son chef toujours une (tirée
      * comme celle d'un boss) ; il a [ZOMBIE_BOSS_HP] fois la vie du boss de l'étage.
@@ -89,7 +97,8 @@ object RpgRules {
     const val MIMIC_MIN = 240f
     const val MIMIC_MAX = 480f
     const val MIMIC_CROSS = 11f
-    const val MIMIC_HP = 1.3
+    /** 1,3 jusqu'au 26/11/2026 ; sa demande : « à 1 fois celle du boss de l'étage ». */
+    const val MIMIC_HP = 1.0
     const val MIMIC_GOLD = 6.0
     const val MIMIC_ORE = 10
     const val MIMIC_DUST = 8
@@ -215,7 +224,7 @@ object RpgRules {
      * Dans le roulement, la bande garde un décor au moins [SKIN_TURN] secondes (20 minutes), puis passe au suivant
      * au monstre battu d'après.
      */
-    const val GLOBE_CHANCE = 1.0 / 8000.0
+    const val GLOBE_CHANCE = COMMON_HP / 8000.0
     const val GLOBE_BOSS = 1.0 / 800.0
     const val SKIN_TURN = 20.0 * 60.0
     /** Dans [RpgState.skinNow] et le roulement : le décor du monde où se bat le héros. */
@@ -470,16 +479,18 @@ object RpgRules {
     const val FIGHT_LIMIT = 30f
     /** Vagues ordinaires enchaînées après une défaite avant de retenter le boss. */
     const val FARM_BEFORE_RETRY = WAVES - 1
+    /** Étages redescendus d'un coup par le bouton des options ([RpgEngine.descend]). */
+    const val DESCEND = 10
 
     /**
      * Chance qu'un monstre ordinaire laisse une pièce (25/11/2026 : 0,14 avant, on s'équipait sans regarder) ; un boss
      * en laisse une [BOSS_DROP] fois sur deux. Le mimic et les chefs des étages bonus en laissent toujours une.
      */
-    const val DROP_CHANCE = 0.03
+    const val DROP_CHANCE = 0.03 * COMMON_HP
     const val BOSS_DROP = 0.5
     /** Chance qu'un monstre ordinaire laisse un minerai, des vivres ; un boss en donne toujours [BOSS_ORE], [BOSS_FOOD]. */
-    const val ORE_CHANCE = 0.35
-    const val FOOD_CHANCE = 0.35
+    const val ORE_CHANCE = 0.35 * COMMON_HP
+    const val FOOD_CHANCE = 0.35 * COMMON_HP
     const val BOSS_ORE = 5
     const val BOSS_FOOD = 5
     /**
@@ -646,7 +657,7 @@ object RpgRules {
 
     fun foeHp(floor: Int, wave: Int, foe: RpgFoe): Double =
         FOE_HP * dummyDps(floor) / DUMMY_DPS_1 * foeOver(floor) * (1.0 + FOE_TOUGH * (floor - 1)) * foe.hp * (1.0 + WAVE_RISE * (wave - 1) / (WAVES - 1)) *
-            if (foe.boss) earlyBoss(floor) else 1.0
+            if (foe.boss) earlyBoss(floor) else COMMON_HP
 
     /**
      * Les boss des [EARLY_BOSS_FLOORS] premiers étages sont plus faciles (25/11/2026) : le premier n'a que
@@ -659,7 +670,8 @@ object RpgRules {
         if (floor >= EARLY_BOSS_FLOORS) 1.0 else EARLY_BOSS_START + (1.0 - EARLY_BOSS_START) * (floor - 1) / (EARLY_BOSS_FLOORS - 1)
 
     fun foeAttack(floor: Int, wave: Int, foe: RpgFoe): Double =
-        FOE_ATK * dummyGuard(floor) / DUMMY_GUARD_1 * foeOver(floor) * foe.atk * (1.0 + WAVE_RISE * (wave - 1) / (WAVES - 1))
+        FOE_ATK * dummyGuard(floor) / DUMMY_GUARD_1 * foeOver(floor) * foe.atk * (1.0 + WAVE_RISE * (wave - 1) / (WAVES - 1)) /
+            if (foe.boss) 1.0 else COMMON_HP
 
     /**
      * Dégâts reçus : chaque tranche de [DEF_SCALE] points de défense vaut une vie de plus (25 points : moitié
@@ -669,9 +681,9 @@ object RpgRules {
     fun damageTaken(attack: Double, defense: Double): Double = attack / (1.0 + defense / DEF_SCALE)
 
     /** L'or dépend de la profondeur : à difficulté égale, tous les mondes paient pareil. */
-    fun goldFor(depth: Int, foe: RpgFoe): Double = 4.0 * GOLD_GROWTH.pow(depth - 1) * if (foe.boss) 8.0 else foe.hp
+    fun goldFor(depth: Int, foe: RpgFoe): Double = 4.0 * GOLD_GROWTH.pow(depth - 1) * if (foe.boss) 8.0 else foe.hp * COMMON_HP
     /** L'expérience dépend de l'étage dans le monde, pas de la profondeur : chaque monde se monte depuis le début. */
-    fun xpFor(world: Int, floor: Int, foe: RpgFoe): Double = 5.0 * XP_GROWTH.pow(floor - 1 + XP_SHIFT * world) * if (foe.boss) 5.0 else foe.hp
+    fun xpFor(world: Int, floor: Int, foe: RpgFoe): Double = 5.0 * XP_GROWTH.pow(floor - 1 + XP_SHIFT * world) * if (foe.boss) 5.0 else foe.hp * COMMON_HP
     /** Expérience pour passer du niveau [level] d'un monde au suivant. */
     fun xpToNext(level: Int): Double = XP_BASE * XP_EARLY.pow(min(level, XP_KNEE)) * XP_CURVE.pow(max(level - XP_KNEE, 0))
     /** Ce que le niveau [level] d'un monde donne à sa stat : des points ([RpgWorld.flat]) ou des points de pourcentage. */
@@ -963,7 +975,7 @@ object RpgRules {
     fun allyScale(ally: RpgAlly, level: Int): Double = 1.0 + (if (ally.heals) ALLY_STEP / 2 else ALLY_STEP) * (level - 1)
 
     /** Prix d'un compagnon : une soixantaine de monstres de l'étage [RECRUIT_FLOOR] de son monde. */
-    fun recruitGold(ally: RpgAlly): Double = 60.0 * goldFor(ally.world * RpgWorld.STEP + RECRUIT_FLOOR, RpgFoe.SLIME)
+    fun recruitGold(ally: RpgAlly): Double = 60.0 / COMMON_HP * goldFor(ally.world * RpgWorld.STEP + RECRUIT_FLOOR, RpgFoe.SLIME)
     fun recruitFood(ally: RpgAlly): Int = 40
     /** Les vivres pour faire passer un compagnon du niveau [level] au suivant : de plus en plus à chaque niveau. */
     fun trainFood(level: Int): Int = min(TRAIN_FOOD * level * level, Int.MAX_VALUE.toLong()).toInt()

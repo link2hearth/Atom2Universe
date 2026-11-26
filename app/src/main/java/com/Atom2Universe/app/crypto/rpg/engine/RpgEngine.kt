@@ -228,7 +228,8 @@ class RpgEngine(val state: RpgState) {
         foe = RpgFoe.BOAR
         foeMaxHp = RpgRules.foeHp(s.depth(), RpgRules.WAVES, RpgFoe.KING) * RpgRules.MIMIC_HP / hunted(RpgRules.MIMIC)
         foeHp = foeMaxHp
-        foeAttack = RpgRules.foeAttack(s.depth(), 1, RpgFoe.SLIME)
+        // Ses coups : ceux d'un slime d'avant [RpgRules.COMMON_HP] (les monstres ordinaires frappent désormais moins fort).
+        foeAttack = RpgRules.foeAttack(s.depth(), 1, RpgFoe.SLIME) * RpgRules.COMMON_HP
         heroHp = stats.hp
         engage(MIMIC_INTRO)
         events.add(RpgEvents.MIMIC, 0.0, 0)
@@ -505,7 +506,7 @@ class RpgEngine(val state: RpgState) {
         else { s.ore += share(RpgRules.ORE_CHANCE * (1.0 + stats.ore)); if (s.foodOpen) s.food += RpgRules.foodLot(s, RpgRules.FOOD_CHANCE) }
         s.ore += share(stats.power(RpgPower.PROSPECT))
         if (addXp(RpgRules.xpFor(s.world, s.floor, foe) * rich * (1.0 + stats.power(RpgPower.SCHOLAR))) > 0) { heroHp = stats.hp; events.add(RpgEvents.LEVEL_UP, s.level.toDouble()) }
-        addPetXp(s.world, if (foe.boss) RpgRules.PET_BOSS_KILLS else 1.0)
+        addPetXp(s.world, if (foe.boss) RpgRules.PET_BOSS_KILLS else RpgRules.COMMON_HP)
         // Le chef d'un étage bonus laisse toujours une pièce, un autre boss une fois sur deux ([RpgRules.BOSS_DROP]).
         val chief = foe.boss && s.zombie
         fun bossPiece(): RpgItem = RpgRules.rollItem(s, s.depth(), true, stats.find, catalog = catalog)
@@ -696,6 +697,16 @@ class RpgEngine(val state: RpgState) {
 
     /** Puissance de l'équipe si le héros [who] portait [item]. */
     fun powerWith(item: RpgItem, who: Int = state.lead): Double = RpgRules.stats(state, probe, item, who).power
+
+    /**
+     * Le potentiel de [item] : [powerWith] si des pierres runiques la montaient au plus haut niveau possible
+     * ([RpgRules.runeCap]), ses affixes tels qu'ils sont (26/11, sa demande : le tri « Par potentiel » du sac).
+     */
+    fun potentialWith(item: RpgItem, who: Int = state.lead): Double {
+        val was = item.level
+        item.level = maxOf(was, RpgRules.runeCap(state))
+        try { return powerWith(item, who) } finally { item.level = was }
+    }
 
     /** Les stats de l'équipe si le héros [who] portait [item] ; l'objet rendu est réutilisé d'un appel à l'autre. */
     fun statsWith(item: RpgItem, who: Int = state.lead): RpgStats = RpgRules.stats(state, probe, item, who)
@@ -1007,6 +1018,28 @@ class RpgEngine(val state: RpgState) {
         return true
     }
 
+    /**
+     * Redescend de [RpgRules.DESCEND] étages dans le monde en cours (jamais sous le premier), gratuitement : pour refaire
+     * les boss, ou pour qu'une équipe montée trop haut à coups de doigt retrouve des étages qu'elle farme seule (sa
+     * demande du 26/11/2026). Le record ne bouge pas ; un étage bonus en cours est perdu. L'équipe remonte ensuite.
+     */
+    fun descend(): Boolean {
+        val s = state
+        if (s.floor <= 1) return false
+        if (phase == Phase.WIN && !mimic) advance()
+        s.floor = (s.floor - RpgRules.DESCEND).coerceAtLeast(1)
+        s.wave = 1; s.pushing = true; s.farmWaves = 0
+        s.zombie = false; s.critter = false; s.horde = false
+        events.clear()
+        aura = 0
+        mimic = false; caught = false
+        carry = 0.0; harvest = false
+        refresh()
+        heroHp = stats.hp
+        enter(Phase.WALK)
+        return true
+    }
+
     /** La forge d'un emplacement : il faut y porter une pièce, et de quoi payer le niveau suivant. */
     fun canUpgrade(slot: RpgSlot, who: Int = state.lead): Boolean {
         val s = state; val forge = s.forgesOf(who)[slot.ordinal]
@@ -1259,7 +1292,7 @@ class RpgEngine(val state: RpgState) {
             val f = RpgRules.foeAt(floor, wave)
             gold += RpgRules.goldFor(s.depth(floor), f) * (1.0 + stats.gold) * times
             addXp(RpgRules.xpFor(s.world, floor, f) * times * (1.0 + stats.power(RpgPower.SCHOLAR)))
-            addPetXp(s.world, (if (wave >= RpgRules.WAVES) RpgRules.PET_BOSS_KILLS else 1.0) * times)
+            addPetXp(s.world, (if (wave >= RpgRules.WAVES) RpgRules.PET_BOSS_KILLS else RpgRules.COMMON_HP) * times)
             // Le bestiaire compte aussi ce qui est battu pendant l'absence (sans aura : elles ne viennent que sous les yeux du joueur).
             // Ses dessins sortent autant les uns que les autres : chacun en reçoit sa part.
             val beast = RpgRules.beast(s.world, floor, wave, false, s.bossTurn)
