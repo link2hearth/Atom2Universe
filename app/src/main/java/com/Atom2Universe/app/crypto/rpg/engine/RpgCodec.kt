@@ -17,7 +17,7 @@ object RpgCodec {
         line("critters", s.critters.joinToString(",") { if (it) "1" else "0" })
         line("hordes", s.hordes.joinToString(",") { if (it) "1" else "0" })
         line("bossTurns", s.bossTurns.joinToString(",")); line("bossLosts", s.bossLosts.joinToString(","))
-        line("ore", s.ore); line("food", s.food); line("runes", s.runes.joinToString(","))
+        line("ore", s.ore); line("food", s.food); line("runes", s.runes.joinToString(",")); line("scrolls", s.scrolls)
         line("skins", s.skins.joinToString(",")); line("skinNow", s.skinNow); line("skinTurns", s.skinTurns.joinToString(","))
         line("skinTime", s.skinTime); line("globes", s.globesIn.joinToString(","))
         line("forges", s.forges.joinToString(",")); line("pities", s.pities.joinToString(","))
@@ -89,6 +89,7 @@ object RpgCodec {
                 "bossLosts" -> ints(v, s.bossLosts, 0, Int.MAX_VALUE)
                 "ore" -> s.ore = v.toInt().coerceAtLeast(0); "food" -> s.food = v.toInt().coerceAtLeast(0)
                 "runes" -> ints(v, s.runes, 0, Int.MAX_VALUE)
+                "scrolls" -> s.scrolls = v.toInt().coerceAtLeast(0)
                 // Les décors gagnés se retrouvent par leur clé : un décor ajouté plus tard ne décale rien.
                 "skins" -> v.split(',').forEach { if (it in RpgSkins.KEYS) s.skins += it }
                 "skinNow" -> s.skinNow = v

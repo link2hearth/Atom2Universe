@@ -332,16 +332,20 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "fete", sky = 0xFF80C2CE.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
-                RpgArt.Group(116, intArrayOf(0, 11), intArrayOf(0, 80)),
-                RpgArt.Group(78, intArrayOf(12, 1, 13), intArrayOf(0, 30, 31)),
+                RpgArt.Group(36, intArrayOf(11), intArrayOf(0)),
+                RpgArt.Group(60, intArrayOf(12, 13), intArrayOf(0, 31)),
                 RpgArt.Group(7, intArrayOf(19), intArrayOf(0)),
-                RpgArt.Group(96, intArrayOf(2, 14, 15), intArrayOf(0, 34, 67)),
-                RpgArt.Group(115, intArrayOf(16, 3), intArrayOf(0, 18)),
+                RpgArt.Group(59, intArrayOf(14, 15), intArrayOf(0, 33)),
+                RpgArt.Group(33, intArrayOf(16), intArrayOf(0)),
                 RpgArt.Group(44, intArrayOf(17), intArrayOf(0)),
                 RpgArt.Group(28, intArrayOf(18), intArrayOf(0)),
                 RpgArt.Group(47, intArrayOf(20), intArrayOf(0)),
                 RpgArt.Group(71, intArrayOf(21, 22), intArrayOf(0, 24)))),
             RpgArt.Plane(0.35f, 2, arrayOf(
+                RpgArt.Group(96, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(48, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(96, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(96, intArrayOf(3), intArrayOf(0)),
                 RpgArt.Group(48, intArrayOf(4), intArrayOf(0)),
                 RpgArt.Group(94, intArrayOf(5), intArrayOf(0)),
                 RpgArt.Group(105, intArrayOf(6, 7), intArrayOf(0, 64)),
@@ -421,9 +425,9 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "plage", sky = 0xFF000050.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
-                RpgArt.Group(120, intArrayOf(14, 0), intArrayOf(0, 40)),
+                RpgArt.Group(40, intArrayOf(14), intArrayOf(0)),
                 RpgArt.Group(67, intArrayOf(9, 15), intArrayOf(0, 2)),
-                RpgArt.Group(80, intArrayOf(1, 16), intArrayOf(0, 56)),
+                RpgArt.Group(17, intArrayOf(16), intArrayOf(0)),
                 RpgArt.Group(10, intArrayOf(27), intArrayOf(0)),
                 RpgArt.Group(62, intArrayOf(11, 17), intArrayOf(0, 42)),
                 RpgArt.Group(34, intArrayOf(18), intArrayOf(0)),
@@ -437,6 +441,8 @@ internal object RpgSkinTables {
                 RpgArt.Group(51, intArrayOf(25), intArrayOf(0)),
                 RpgArt.Group(41, intArrayOf(26), intArrayOf(0)))),
             RpgArt.Plane(0.35f, 2, arrayOf(
+                RpgArt.Group(80, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(80, intArrayOf(1), intArrayOf(0)),
                 RpgArt.Group(80, intArrayOf(0), intArrayOf(0)),
                 RpgArt.Group(110, intArrayOf(2), intArrayOf(0)),
                 RpgArt.Group(119, intArrayOf(3, 4), intArrayOf(0, 89)),
@@ -482,17 +488,20 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "thermes", sky = 0xFF80C2CE.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
-                RpgArt.Group(56, intArrayOf(0, 10), intArrayOf(0, 39)),
+                RpgArt.Group(17, intArrayOf(10), intArrayOf(0)),
                 RpgArt.Group(19, intArrayOf(11), intArrayOf(0)),
                 RpgArt.Group(13, intArrayOf(19), intArrayOf(0)),
                 RpgArt.Group(52, intArrayOf(15), intArrayOf(0)),
-                RpgArt.Group(69, intArrayOf(1, 12), intArrayOf(0, 47)),
+                RpgArt.Group(22, intArrayOf(12), intArrayOf(0)),
                 RpgArt.Group(23, intArrayOf(13), intArrayOf(0)),
-                RpgArt.Group(108, intArrayOf(17, 0), intArrayOf(0, 72)),
+                RpgArt.Group(100, intArrayOf(17), intArrayOf(0)),
                 RpgArt.Group(26, intArrayOf(14), intArrayOf(0)),
                 RpgArt.Group(52, intArrayOf(16), intArrayOf(0)),
                 RpgArt.Group(43, intArrayOf(18), intArrayOf(0)))),
             RpgArt.Plane(0.35f, 2, arrayOf(
+                RpgArt.Group(35, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(56, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(35, intArrayOf(0), intArrayOf(0)),
                 RpgArt.Group(89, intArrayOf(2), intArrayOf(0)),
                 RpgArt.Group(145, intArrayOf(3, 4), intArrayOf(0, 93)),
                 RpgArt.Group(76, intArrayOf(5, 6), intArrayOf(0, 32)),
@@ -602,7 +611,7 @@ internal object RpgSkinTables {
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
                 RpgArt.Group(59, intArrayOf(10), intArrayOf(0)),
-                RpgArt.Group(52, intArrayOf(2, 11), intArrayOf(0, 9)),
+                RpgArt.Group(34, intArrayOf(11), intArrayOf(0)),
                 RpgArt.Group(49, intArrayOf(12), intArrayOf(0)),
                 RpgArt.Group(41, intArrayOf(13), intArrayOf(0)),
                 RpgArt.Group(52, intArrayOf(14), intArrayOf(0)),
@@ -612,6 +621,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(50, intArrayOf(18), intArrayOf(0)),
                 RpgArt.Group(48, intArrayOf(19), intArrayOf(0)))),
             RpgArt.Plane(0.35f, 2, arrayOf(
+                RpgArt.Group(52, intArrayOf(2), intArrayOf(0)),
                 RpgArt.Group(66, intArrayOf(3), intArrayOf(0)),
                 RpgArt.Group(68, intArrayOf(4), intArrayOf(0)),
                 RpgArt.Group(67, intArrayOf(5), intArrayOf(0)),
@@ -624,47 +634,47 @@ internal object RpgSkinTables {
     private fun prairieB() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_prairie_b_0", 0.02f, 0f, 2),
             RpgArt.Layer("sk_prairie_b_1", 0.03f, 1.2f, 2, rest = 4),
-            RpgArt.Layer("sk_prairie_b_2", 0.0533333f, 0f, 2),
-            RpgArt.Layer("sk_prairie_b_3", 0.0866667f, 0f, 2),
-            RpgArt.Layer("sk_prairie_b_4", 0.12f, 0f, 2),
-            RpgArt.Layer("sk_prairie_b_5", 0.153333f, 0f, 2),
-            RpgArt.Layer("sk_prairie_b_6", 0.186667f, 0f, 2),
-            RpgArt.Layer("sk_prairie_b_11", 0.22f, 0f, 2),
-            RpgArt.Layer("sk_prairie_b_30", 1f, 0f, 1)),
+            RpgArt.Layer("sk_prairie_b_2", 0.06f, 0f, 2),
+            RpgArt.Layer("sk_prairie_b_3", 0.1f, 0f, 2),
+            RpgArt.Layer("sk_prairie_b_4", 0.14f, 0f, 2),
+            RpgArt.Layer("sk_prairie_b_5", 0.18f, 0f, 2),
+            RpgArt.Layer("sk_prairie_b_6", 0.22f, 0f, 2),
+            RpgArt.Layer("sk_prairie_b_29", 1f, 0f, 1)),
         arrayOf(
             RpgArt.Prop(arrayOf("sk_prairie_b_7"), 876, intArrayOf(), 0.35f, 7, 122, fps = 0f, lift = 16, grain = 2),
             RpgArt.Prop(arrayOf("sk_prairie_b_8"), 876, intArrayOf(), 0.35f, 7, 50, fps = 0f, lift = 16, grain = 2),
             RpgArt.Prop(arrayOf("sk_prairie_b_9"), 876, intArrayOf(), 0.35f, 7, 50, fps = 0f, lift = 16, grain = 2),
             RpgArt.Prop(arrayOf("sk_prairie_b_10"), 876, intArrayOf(), 0.35f, 7, 75, fps = 0f, lift = 15, grain = 2),
-            RpgArt.Prop(arrayOf("sk_prairie_b_12"), 876, intArrayOf(), 0.35f, 8, 22, fps = 0f, lift = 14, grain = 2),
-            RpgArt.Prop(arrayOf("sk_prairie_b_13"), 876, intArrayOf(), 0.35f, 8, 13, fps = 8f, lift = 14, grain = 2),
-            RpgArt.Prop(arrayOf("sk_prairie_b_14"), 876, intArrayOf(), 0.25f, 8, 48, fps = 8f, lift = 32, grain = 2),
-            RpgArt.Prop(arrayOf("sk_prairie_b_15"), 876, intArrayOf(), 0.35f, 8, 96, fps = 0f, lift = 15, grain = 2),
-            RpgArt.Prop(arrayOf("sk_prairie_b_16"), 876, intArrayOf(), 0.35f, 8, 111, fps = 0f, lift = 15, grain = 2),
-            RpgArt.Prop(arrayOf("sk_prairie_b_17"), 876, intArrayOf(), 0.35f, 8, 42, fps = 0f, lift = 15, grain = 2),
-            RpgArt.Prop(arrayOf("sk_prairie_b_18"), 876, intArrayOf(), 0.35f, 8, 102, fps = 0f, lift = 15, grain = 2),
-            RpgArt.Prop(arrayOf("sk_prairie_b_19"), 876, intArrayOf(), 0.35f, 8, 65, fps = 0f, lift = 15, grain = 2),
-            RpgArt.Prop(arrayOf("sk_prairie_b_20"), 876, intArrayOf(), 0.35f, 8, 42, fps = 0f, lift = 15, grain = 2),
-            RpgArt.Prop(arrayOf("sk_prairie_b_21"), 876, intArrayOf(), 0.35f, 8, 43, fps = 0f, lift = 15, grain = 2),
-            RpgArt.Prop(arrayOf("sk_prairie_b_22"), 876, intArrayOf(), 0.35f, 8, 53, fps = 0f, lift = 15, grain = 2),
-            RpgArt.Prop(arrayOf("sk_prairie_b_23"), 876, intArrayOf(), 0.35f, 8, 106, fps = 0f, lift = 15, grain = 2),
-            RpgArt.Prop(arrayOf("sk_prairie_b_24"), 876, intArrayOf(), 1f, 8, 50, fps = 0f, lift = 13, grain = 1),
-            RpgArt.Prop(arrayOf("sk_prairie_b_25"), 876, intArrayOf(), 1f, 8, 42, fps = 0f, lift = 14, grain = 1),
-            RpgArt.Prop(arrayOf("sk_prairie_b_26"), 876, intArrayOf(), 1f, 8, 50, fps = 0f, lift = 14, grain = 1),
-            RpgArt.Prop(arrayOf("sk_prairie_b_27"), 876, intArrayOf(), 1f, 8, 43, fps = 0f, lift = 14, grain = 1),
-            RpgArt.Prop(arrayOf("sk_prairie_b_28"), 876, intArrayOf(), 1f, 8, 52, fps = 0f, lift = 14, grain = 1),
-            RpgArt.Prop(arrayOf("sk_prairie_b_29"), 876, intArrayOf(), 1f, 8, 67, fps = 0f, lift = 14, grain = 1),
-            RpgArt.Prop(arrayOf("sk_prairie_b_31"), 876, intArrayOf(), 1f, 9, 42, fps = 0f, lift = -6, grain = 1),
-            RpgArt.Prop(arrayOf("sk_prairie_b_32"), 876, intArrayOf(), 1f, 9, 50, fps = 0f, lift = -6, grain = 1)),
+            RpgArt.Prop(arrayOf("sk_prairie_b_11"), 876, intArrayOf(), 0.35f, 7, 22, fps = 0f, lift = 14, grain = 2),
+            RpgArt.Prop(arrayOf("sk_prairie_b_12"), 876, intArrayOf(), 0.35f, 7, 13, fps = 8f, lift = 14, grain = 2),
+            RpgArt.Prop(arrayOf("sk_prairie_b_13"), 876, intArrayOf(), 0.25f, 7, 48, fps = 8f, lift = 32, grain = 2),
+            RpgArt.Prop(arrayOf("sk_prairie_b_14"), 876, intArrayOf(), 0.35f, 7, 96, fps = 0f, lift = 15, grain = 2),
+            RpgArt.Prop(arrayOf("sk_prairie_b_15"), 876, intArrayOf(), 0.35f, 7, 111, fps = 0f, lift = 15, grain = 2),
+            RpgArt.Prop(arrayOf("sk_prairie_b_16"), 876, intArrayOf(), 0.35f, 7, 42, fps = 0f, lift = 15, grain = 2),
+            RpgArt.Prop(arrayOf("sk_prairie_b_17"), 876, intArrayOf(), 0.35f, 7, 102, fps = 0f, lift = 15, grain = 2),
+            RpgArt.Prop(arrayOf("sk_prairie_b_18"), 876, intArrayOf(), 0.35f, 7, 65, fps = 0f, lift = 15, grain = 2),
+            RpgArt.Prop(arrayOf("sk_prairie_b_19"), 876, intArrayOf(), 0.35f, 7, 42, fps = 0f, lift = 15, grain = 2),
+            RpgArt.Prop(arrayOf("sk_prairie_b_20"), 876, intArrayOf(), 0.35f, 7, 43, fps = 0f, lift = 15, grain = 2),
+            RpgArt.Prop(arrayOf("sk_prairie_b_21"), 876, intArrayOf(), 0.35f, 7, 53, fps = 0f, lift = 15, grain = 2),
+            RpgArt.Prop(arrayOf("sk_prairie_b_22"), 876, intArrayOf(), 0.35f, 7, 106, fps = 0f, lift = 15, grain = 2),
+            RpgArt.Prop(arrayOf("sk_prairie_b_23"), 876, intArrayOf(), 1f, 7, 50, fps = 0f, lift = 13, grain = 1),
+            RpgArt.Prop(arrayOf("sk_prairie_b_24"), 876, intArrayOf(), 1f, 7, 42, fps = 0f, lift = 14, grain = 1),
+            RpgArt.Prop(arrayOf("sk_prairie_b_25"), 876, intArrayOf(), 1f, 7, 50, fps = 0f, lift = 14, grain = 1),
+            RpgArt.Prop(arrayOf("sk_prairie_b_26"), 876, intArrayOf(), 1f, 7, 43, fps = 0f, lift = 14, grain = 1),
+            RpgArt.Prop(arrayOf("sk_prairie_b_27"), 876, intArrayOf(), 1f, 7, 52, fps = 0f, lift = 14, grain = 1),
+            RpgArt.Prop(arrayOf("sk_prairie_b_28"), 876, intArrayOf(), 1f, 7, 67, fps = 0f, lift = 14, grain = 1),
+            RpgArt.Prop(arrayOf("sk_prairie_b_30"), 876, intArrayOf(), 1f, 8, 42, fps = 0f, lift = -6, grain = 1),
+            RpgArt.Prop(arrayOf("sk_prairie_b_31"), 876, intArrayOf(), 1f, 8, 50, fps = 0f, lift = -6, grain = 1)),
         weather = RpgArt.NONE, skin = "prairie_b", sky = 0xFFD1B77A.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
-                RpgArt.Group(132, intArrayOf(16, 0), intArrayOf(0, 12)),
+                RpgArt.Group(48, intArrayOf(16), intArrayOf(0)),
                 RpgArt.Group(40, intArrayOf(17), intArrayOf(0)),
                 RpgArt.Group(77, intArrayOf(18, 19), intArrayOf(0, 36)),
                 RpgArt.Group(50, intArrayOf(20), intArrayOf(0)),
                 RpgArt.Group(65, intArrayOf(21), intArrayOf(0)))),
             RpgArt.Plane(0.35f, 2, arrayOf(
+                RpgArt.Group(120, intArrayOf(0), intArrayOf(0)),
                 RpgArt.Group(20, intArrayOf(4), intArrayOf(0)),
                 RpgArt.Group(73, intArrayOf(3), intArrayOf(0)),
                 RpgArt.Group(120, intArrayOf(6, 5, 1, 2), intArrayOf(0, 25, 37, 72)),
@@ -718,7 +728,7 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "ferme", sky = 0xFF80C2CE.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
-                RpgArt.Group(181, intArrayOf(4, 5, 0, 23, 22, 7, 6), intArrayOf(0, 11, 15, 32, 38, 85, 140)),
+                RpgArt.Group(21, intArrayOf(23, 22), intArrayOf(0, 6)),
                 RpgArt.Group(47, intArrayOf(17), intArrayOf(0)),
                 RpgArt.Group(61, intArrayOf(18), intArrayOf(0)),
                 RpgArt.Group(31, intArrayOf(19), intArrayOf(0)),
@@ -728,6 +738,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(39, intArrayOf(2), intArrayOf(0)),
                 RpgArt.Group(78, intArrayOf(3, 1), intArrayOf(0, 25)),
                 RpgArt.Group(20, intArrayOf(8), intArrayOf(0)),
+                RpgArt.Group(181, intArrayOf(4, 5, 0, 7, 6), intArrayOf(0, 11, 15, 85, 140)),
                 RpgArt.Group(78, intArrayOf(9), intArrayOf(0)),
                 RpgArt.Group(107, intArrayOf(10, 11), intArrayOf(0, 66)),
                 RpgArt.Group(133, intArrayOf(12, 13), intArrayOf(0, 92)),
@@ -767,15 +778,18 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "foret_sombre", sky = 0xFF1B3237.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
-                RpgArt.Group(112, intArrayOf(13, 0), intArrayOf(0, 4)),
-                RpgArt.Group(44, intArrayOf(2, 20), intArrayOf(0, 2)),
-                RpgArt.Group(108, intArrayOf(1, 3, 14), intArrayOf(0, 17, 72)),
+                RpgArt.Group(35, intArrayOf(13), intArrayOf(0)),
+                RpgArt.Group(13, intArrayOf(20), intArrayOf(0)),
+                RpgArt.Group(24, intArrayOf(14), intArrayOf(0)),
                 RpgArt.Group(43, intArrayOf(15), intArrayOf(0)),
                 RpgArt.Group(34, intArrayOf(16), intArrayOf(0)),
                 RpgArt.Group(27, intArrayOf(17), intArrayOf(0)),
                 RpgArt.Group(77, intArrayOf(18), intArrayOf(0)),
                 RpgArt.Group(61, intArrayOf(19), intArrayOf(0)))),
             RpgArt.Plane(0.35f, 2, arrayOf(
+                RpgArt.Group(108, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(44, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(108, intArrayOf(1, 3), intArrayOf(0, 17)),
                 RpgArt.Group(45, intArrayOf(4), intArrayOf(0)),
                 RpgArt.Group(82, intArrayOf(5, 6), intArrayOf(0, 42)),
                 RpgArt.Group(104, intArrayOf(7), intArrayOf(0)),
@@ -893,11 +907,13 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "vieux_chateau", sky = 0xFF0F2229.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
-                RpgArt.Group(35, intArrayOf(6, 1), intArrayOf(0, 23)),
+                RpgArt.Group(34, intArrayOf(6), intArrayOf(0)),
                 RpgArt.Group(33, intArrayOf(7), intArrayOf(0)),
-                RpgArt.Group(69, intArrayOf(0, 8, 4), intArrayOf(0, 19, 58)))),
+                RpgArt.Group(18, intArrayOf(8), intArrayOf(0)))),
             RpgArt.Plane(0.35f, 2, arrayOf(
-                RpgArt.Group(45, intArrayOf(2, 5, 3), intArrayOf(0, 15, 30))))))
+                RpgArt.Group(12, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(45, intArrayOf(2, 5, 3), intArrayOf(0, 15, 30)),
+                RpgArt.Group(69, intArrayOf(0, 4), intArrayOf(0, 58))))))
 
     private fun chateauGothique() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_chateau_gothique_0", 0.05f, 0f, 2),
@@ -956,7 +972,7 @@ internal object RpgSkinTables {
         weather = RpgArt.MIST, skin = "foret_hantee", sky = 0xFF000000.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
-                RpgArt.Group(39, intArrayOf(18, 2), intArrayOf(0, 28)),
+                RpgArt.Group(26, intArrayOf(18), intArrayOf(0)),
                 RpgArt.Group(39, intArrayOf(19), intArrayOf(0)),
                 RpgArt.Group(42, intArrayOf(20), intArrayOf(0)),
                 RpgArt.Group(41, intArrayOf(21), intArrayOf(0)),
@@ -964,6 +980,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(48, intArrayOf(23), intArrayOf(0)),
                 RpgArt.Group(50, intArrayOf(24), intArrayOf(0)))),
             RpgArt.Plane(0.35f, 2, arrayOf(
+                RpgArt.Group(11, intArrayOf(2), intArrayOf(0)),
                 RpgArt.Group(12, intArrayOf(3), intArrayOf(0)),
                 RpgArt.Group(38, intArrayOf(8, 4), intArrayOf(0, 27)),
                 RpgArt.Group(14, intArrayOf(5), intArrayOf(0)),
@@ -1125,14 +1142,16 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "dunes", sky = 0xFFF1E7BD.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
-                RpgArt.Group(85, intArrayOf(14, 0), intArrayOf(0, 5)),
-                RpgArt.Group(80, intArrayOf(1, 15), intArrayOf(0, 53)),
+                RpgArt.Group(30, intArrayOf(14), intArrayOf(0)),
+                RpgArt.Group(24, intArrayOf(15), intArrayOf(0)),
                 RpgArt.Group(51, intArrayOf(16), intArrayOf(0)),
                 RpgArt.Group(35, intArrayOf(17), intArrayOf(0)),
                 RpgArt.Group(67, intArrayOf(18, 19), intArrayOf(0, 18)),
                 RpgArt.Group(21, intArrayOf(20), intArrayOf(0)))),
             RpgArt.Plane(0.35f, 2, arrayOf(
+                RpgArt.Group(80, intArrayOf(0), intArrayOf(0)),
                 RpgArt.Group(30, intArrayOf(2, 3), intArrayOf(0, 18)),
+                RpgArt.Group(80, intArrayOf(1), intArrayOf(0)),
                 RpgArt.Group(60, intArrayOf(4), intArrayOf(0)),
                 RpgArt.Group(96, intArrayOf(5), intArrayOf(0)),
                 RpgArt.Group(145, intArrayOf(6), intArrayOf(0)),
@@ -1172,13 +1191,15 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "campement", sky = 0xFF87D3F6.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
-                RpgArt.Group(75, intArrayOf(9, 0), intArrayOf(0, 28)),
+                RpgArt.Group(32, intArrayOf(9), intArrayOf(0)),
                 RpgArt.Group(32, intArrayOf(10), intArrayOf(0)),
-                RpgArt.Group(93, intArrayOf(2, 1, 11), intArrayOf(0, 27, 60)),
+                RpgArt.Group(33, intArrayOf(11), intArrayOf(0)),
                 RpgArt.Group(67, intArrayOf(12), intArrayOf(0)),
                 RpgArt.Group(35, intArrayOf(13), intArrayOf(0)),
                 RpgArt.Group(48, intArrayOf(14), intArrayOf(0)))),
             RpgArt.Plane(0.35f, 2, arrayOf(
+                RpgArt.Group(47, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(75, intArrayOf(2, 1), intArrayOf(0, 27)),
                 RpgArt.Group(43, intArrayOf(3), intArrayOf(0)),
                 RpgArt.Group(145, intArrayOf(4), intArrayOf(0)),
                 RpgArt.Group(124, intArrayOf(5, 6), intArrayOf(0, 84)),
@@ -1286,8 +1307,8 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "camp_militaire", sky = 0xFF80C2CE.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
-                RpgArt.Group(82, intArrayOf(10, 0), intArrayOf(0, 34)),
-                RpgArt.Group(62, intArrayOf(2, 11), intArrayOf(0, 17)),
+                RpgArt.Group(36, intArrayOf(10), intArrayOf(0)),
+                RpgArt.Group(45, intArrayOf(11), intArrayOf(0)),
                 RpgArt.Group(27, intArrayOf(12), intArrayOf(0)),
                 RpgArt.Group(23, intArrayOf(13), intArrayOf(0)),
                 RpgArt.Group(36, intArrayOf(14), intArrayOf(0)),
@@ -1295,7 +1316,9 @@ internal object RpgSkinTables {
                 RpgArt.Group(43, intArrayOf(16), intArrayOf(0)),
                 RpgArt.Group(27, intArrayOf(17), intArrayOf(0)))),
             RpgArt.Plane(0.35f, 2, arrayOf(
+                RpgArt.Group(48, intArrayOf(0), intArrayOf(0)),
                 RpgArt.Group(22, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(29, intArrayOf(2), intArrayOf(0)),
                 RpgArt.Group(63, intArrayOf(3), intArrayOf(0)),
                 RpgArt.Group(67, intArrayOf(4, 5), intArrayOf(0, 32)),
                 RpgArt.Group(78, intArrayOf(6), intArrayOf(0)),
@@ -1329,12 +1352,13 @@ internal object RpgSkinTables {
         weather = RpgArt.NONE, skin = "montagne_couchant", sky = 0xFF46345E.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
-                RpgArt.Group(72, intArrayOf(0, 7), intArrayOf(0, 30)),
+                RpgArt.Group(42, intArrayOf(7), intArrayOf(0)),
                 RpgArt.Group(24, intArrayOf(8), intArrayOf(0)),
                 RpgArt.Group(77, intArrayOf(9), intArrayOf(0)),
                 RpgArt.Group(63, intArrayOf(10), intArrayOf(0)),
                 RpgArt.Group(28, intArrayOf(11), intArrayOf(0)))),
             RpgArt.Plane(0.35f, 2, arrayOf(
+                RpgArt.Group(32, intArrayOf(0), intArrayOf(0)),
                 RpgArt.Group(48, intArrayOf(1), intArrayOf(0)),
                 RpgArt.Group(54, intArrayOf(2), intArrayOf(0)),
                 RpgArt.Group(73, intArrayOf(3, 4), intArrayOf(0, 32)),
@@ -1473,7 +1497,7 @@ internal object RpgSkinTables {
         weather = RpgArt.EMBERS, skin = "chaudron", sky = 0xFFC83E04.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
-                RpgArt.Group(84, intArrayOf(5, 3, 14), intArrayOf(0, 15, 35)),
+                RpgArt.Group(49, intArrayOf(14), intArrayOf(0)),
                 RpgArt.Group(52, intArrayOf(15), intArrayOf(0)),
                 RpgArt.Group(41, intArrayOf(16), intArrayOf(0)),
                 RpgArt.Group(35, intArrayOf(17), intArrayOf(0)),
@@ -1482,6 +1506,7 @@ internal object RpgSkinTables {
                 RpgArt.Group(34, intArrayOf(4), intArrayOf(0)),
                 RpgArt.Group(45, intArrayOf(2), intArrayOf(0)),
                 RpgArt.Group(52, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(60, intArrayOf(5, 3), intArrayOf(0, 15)),
                 RpgArt.Group(68, intArrayOf(6), intArrayOf(0)),
                 RpgArt.Group(77, intArrayOf(7), intArrayOf(0)),
                 RpgArt.Group(71, intArrayOf(8, 9), intArrayOf(0, 32)),

@@ -227,6 +227,7 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         val icon = when (got.lot) {
             RpgChest.ITEM -> art.icon(got.item!!)
             RpgChest.RUNE -> art.rune(got.rune)
+            RpgChest.SCROLL -> art.scroll()
             RpgChest.ORE -> art.ore()
             RpgChest.DUST -> art.dust()
             else -> art.food()
@@ -254,11 +255,18 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         val got = chest?.takeUnless { hidden } ?: return
         val item = got.item
         if (item == null) {
-            val icon = when (got.lot) { RpgChest.ORE -> art.ore(); RpgChest.DUST -> art.dust(); RpgChest.RUNE -> art.rune(got.rune); else -> art.food() }
+            val icon = when (got.lot) {
+                RpgChest.ORE -> art.ore(); RpgChest.DUST -> art.dust(); RpgChest.RUNE -> art.rune(got.rune); RpgChest.SCROLL -> art.scroll(); else -> art.food()
+            }
             found.addView(RpgPixelView(activity, icon), LinearLayout.LayoutParams(px(22f), px(22f)))
-            // Une pierre runique se nomme par ce qu'elle donne (« Rune +10 »), un lot par sa quantité.
-            val words = if (got.lot == RpgChest.RUNE) activity.getString(R.string.rpg_rune_name, RpgRules.RUNE_LEVELS[got.rune]) else activity.getString(R.string.rpg_reward, got.amount)
-            found.addView(ui.label(15f, if (got.lot == RpgChest.RUNE) RpgArt.rarityColor(got.rarity) else palette.text, bold = true).apply { text = words; setPadding(px(5f), 0, 0, 0) })
+            // Une pierre runique se nomme par ce qu'elle donne (« Rune +10 »), un parchemin par son nom, un lot par sa quantité.
+            val words = when (got.lot) {
+                RpgChest.RUNE -> activity.getString(R.string.rpg_rune_name, RpgRules.RUNE_LEVELS[got.rune])
+                RpgChest.SCROLL -> activity.getString(R.string.rpg_scroll)
+                else -> activity.getString(R.string.rpg_reward, got.amount)
+            }
+            val rare = got.lot == RpgChest.RUNE || got.lot == RpgChest.SCROLL
+            found.addView(ui.label(15f, if (rare) RpgArt.rarityColor(got.rarity) else palette.text, bold = true).apply { text = words; setPadding(px(5f), 0, 0, 0) })
             return
         }
         val color = RpgArt.rarityColor(got.rarity)

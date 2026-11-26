@@ -961,6 +961,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 val rank = e.flag[i]
                 fly(art.rune(rank), foeMid, foeTop, w - 10f, 9f, 1.1f, fine = true)
             }
+            RpgEvents.SCROLL -> {
+                // Un parchemin (du mimic) : un éclat doré, et il vole vers le sac.
+                vfx.twinkle(foeMid, foeTop - 6f, PxVfx.GOLD, 1.1f)
+                fly(art.scroll(), foeMid, foeTop, w - 10f, 9f, 1.2f, fine = true)
+            }
             RpgEvents.GLOBE -> {
                 // Une boule à paysage : un éclair turquoise, des flocons, et elle vole vers le coffre de l'antre, où elle se secoue.
                 vfx.twinkle(foeMid, foeTop - 6f, PxRamps.ICE, 1.1f)
@@ -2956,10 +2961,12 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
     /** Les éléments à dessiner juste avant la bande [index] : l'arbre de la Prairie, les cristaux de la Grotte. */
     private fun props(look: RpgArt.WorldLook, index: Int, w: Int, bottom: Int, scroll: Float, time: Float) {
         val plan = planOf(look)
-        for (pn in look.props.indices) {
-            val p = look.props[pn]
-            if (p.before != index) continue
-            val seg = plan.propSeg[pn]
+        // Du plus loin au plus près ([RpgDeck.Plan.order]) : les éléments à leur place et les plans tirés au sort mêlés.
+        val order = plan.order[index]; val orderSeg = plan.orderSeg[index]
+        for (oi in order.indices) {
+            val code = order[oi]; val seg = orderSeg[oi]
+            if (code < 0) { if (runsFor === look) planeAt(look, RpgDeck.Plan.planeOf(code), RpgDeck.Plan.grainOf(code), seg, index, w, bottom, scroll, time); continue }
+            val p = look.props[code]
             for (j in p.at.indices) {
                 val a = art.prop(look, p, j)
                 val sp = if (p.fps > 0f) a.at(time + j * .37f, p.fps) else a.frames[0]
@@ -2989,32 +2996,29 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
                 }
             }
         }
-        // Les plans tirés au sort : chaque groupe à sa place du moment, ses éléments qui se dessinent avant la bande [index].
-        // Ceux de chaque finesse ensemble, chacun sur sa couche ([RpgDeck.Plan]).
-        if (runsFor !== look) return
-        for (pi in look.planes.indices) {
-            val plane = look.planes[pi]; val run = runs[pi]
-            val u = scroll * plane.speed
-            val ui = u.toInt()
-            val at = plan.planeAt(pi, index)
-            val grains = plan.planeGrains[at]; val segs = plan.planeSegs[at]
-            for (gi in grains.indices) {
-                val grain = grains[gi]; val seg = segs[gi]
-                val uk = (u * grain).toInt()
-                for (j in 0 until run.count) {
-                    val gr = plane.groups[run.group[j]]
-                    if (run.start[j] - ui >= w || run.start[j] + gr.width - ui <= 0) continue
-                    for (m in gr.props.indices) {
-                        val p = look.props[gr.props[m]]
-                        if (p.before != index || p.grain != grain) continue
-                        val a = art.prop(look, p, 0)
-                        val sp = if (p.fps > 0f) a.at(time + (run.serial[j] * 3 + m) * .37f, p.fps) else a.frames[0]
-                        val bx = (run.start[j] + gr.dx[m]) * grain - uk
-                        val y = (bottom - p.lift) * grain - a.base - sp.h
-                        emit(p, a, sp, bx, y, plane.speed, grain, w, on(seg), time, run.serial[j] * 7 + m, seg)
-                        place(seg, sp, bx, y, plane.speed)
-                    }
-                }
+    }
+
+    /**
+     * Le plan tiré au sort [pi] : chaque groupe à sa place du moment, ses éléments de finesse [grain] qui se dessinent
+     * avant la bande [index], sur la couche [seg].
+     */
+    private fun planeAt(look: RpgArt.WorldLook, pi: Int, grain: Int, seg: Int, index: Int, w: Int, bottom: Int, scroll: Float, time: Float) {
+        val plane = look.planes[pi]; val run = runs[pi]
+        val u = scroll * plane.speed
+        val ui = u.toInt()
+        val uk = (u * grain).toInt()
+        for (j in 0 until run.count) {
+            val gr = plane.groups[run.group[j]]
+            if (run.start[j] - ui >= w || run.start[j] + gr.width - ui <= 0) continue
+            for (m in gr.props.indices) {
+                val p = look.props[gr.props[m]]
+                if (p.before != index || p.grain != grain) continue
+                val a = art.prop(look, p, 0)
+                val sp = if (p.fps > 0f) a.at(time + (run.serial[j] * 3 + m) * .37f, p.fps) else a.frames[0]
+                val bx = (run.start[j] + gr.dx[m]) * grain - uk
+                val y = (bottom - p.lift) * grain - a.base - sp.h
+                emit(p, a, sp, bx, y, plane.speed, grain, w, on(seg), time, run.serial[j] * 7 + m, seg)
+                place(seg, sp, bx, y, plane.speed)
             }
         }
     }

@@ -138,6 +138,25 @@ class RpgSkinTest {
     }
 
     @Test
+    fun `chaque element defile a son plan et se dessine du plus loin au plus pres`() {
+        val art = art()
+        val looks = RpgSkins.KEYS.map { key -> key to art.skinLook(RpgState().apply { skins += key; skinNow = key }, 0)!! } +
+            listOfNotNull(art.hordeLook()?.let { "horde" to it }, art.critterLook()?.let { "critters" to it })
+        for ((key, look) in looks) {
+            // Un arbre du lointain collé à un buisson du chemin ne fait pas groupe avec lui : il défilerait au pas du chemin.
+            for (plane in look.planes) for (g in plane.groups) for (m in g.props)
+                assertEquals("$key : ${look.props[m].names[0]} au plan ${plane.speed}", plane.speed >= 1f, look.props[m].speed >= 1f)
+            // Avant chaque bande, ce qui se dessine va du plus lent au plus rapide ; chacun a sa couche.
+            val plan = RpgDeck.Plan(look)
+            for (slot in plan.order.indices) {
+                val speeds = plan.order[slot].map { c -> if (c >= 0) look.props[c].speed else look.planes[RpgDeck.Plan.planeOf(c)].speed }
+                assertEquals("$key : ordre avant $slot", speeds.sorted(), speeds)
+                for (seg in plan.orderSeg[slot]) assertTrue("$key : couche $seg", seg <= plan.decks)
+            }
+        }
+    }
+
+    @Test
     fun `les groupes passent tires au sort, jamais trop ni deux fois le meme a l ecran`() {
         val art = art()
         val out = IntArray(32)

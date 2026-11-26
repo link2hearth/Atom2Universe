@@ -59,6 +59,8 @@ class RpgEvents(private val capacity: Int = 64) {
         const val POWER = 21
         /** Une boule à paysage est tombée. */
         const val GLOBE = 22
+        /** Un parchemin est tombé (du mimic). */
+        const val SCROLL = 23
 
         const val CRIT = 1
         const val TAP = 2
@@ -254,6 +256,7 @@ class RpgEngine(val state: RpgState) {
         // Le mimic vaut un boss pour les pouvoirs des pièces.
         for (i in 0 until share(stats.power(RpgPower.GREED))) receive(RpgRules.rollItem(s, s.depth(), true, stats.find, catalog = catalog))
         if (s.random() < RpgRules.RUNE_MIMIC) gainRune(rich = true)
+        if (s.random() < RpgRules.SCROLL_MIMIC) { s.scrolls++; events.add(RpgEvents.SCROLL, 0.0, 0) }
         enter(Phase.WIN)
     }
 
@@ -858,6 +861,11 @@ class RpgEngine(val state: RpgState) {
         sweep()
         s.gold -= price
         s.chests++
+        // Un parchemin, très rare, vient seul.
+        if (s.random() < RpgRules.SCROLL_CHEST) {
+            s.scrolls++
+            return RpgChest(null, true, false, RpgChest.SCROLL, 1, RpgRarity.LEGENDARY.ordinal)
+        }
         // Les ressources (minerai, poussière, vivres, pierres runiques) sortent de n'importe quel coffre.
         if (s.random() < RpgRules.CHEST_LOT) {
             val big = s.random() < RpgRules.CHEST_BIG
@@ -1001,16 +1009,46 @@ class RpgEngine(val state: RpgState) {
     fun canReroll(item: RpgItem, index: Int): Boolean =
         index in item.bonusStats.indices && item.kind(index) != RpgAffix.POWER && state.dust >= RpgRules.rerollDust(item)
 
-    /** Refonte : remplace un bonus secondaire par un autre tiré au hasard ; les autres ne bougent pas. */
-    fun reroll(item: RpgItem, index: Int): Boolean {
-        if (!canReroll(item, index)) return false
+    /**
+     * Refonte, premier temps : la poussière est payée et un autre bonus est tiré au hasard, sans rien changer encore ;
+     * le joueur le garde ([keepReforge]) ou passe (26/11, sa demande). Le nouveau garde la place du tirage dans sa
+     * fourchette (comme dans Diablo) : un maximum reste un maximum. Null si la refonte est impossible.
+     */
+    fun reroll(item: RpgItem, index: Int): RpgReforge? {
+        if (!canReroll(item, index)) return null
         val s = state
         s.dust -= RpgRules.rerollDust(item)
+        val share = RpgRules.bonusShare(item.kind(index), item.bonusValues[index])
         var pick: Int
         do { pick = s.randomInt(RpgAffix.DRAWN) } while (item.bonusStats.contains(pick))
-        item.bonusStats[index] = pick
-        item.bonusValues[index] = RpgRules.rollBonus(s, RpgAffix.ALL[pick])
         item.rerolls++
+        return RpgReforge(index, pick, RpgRules.bonusAt(RpgAffix.ALL[pick], share))
+    }
+
+    /** Refonte, second temps : le joueur garde le bonus proposé, qui remplace l'ancien. */
+    fun keepReforge(item: RpgItem, offer: RpgReforge): Boolean {
+        val i = offer.index
+        if (i !in item.bonusStats.indices || item.kind(i) == RpgAffix.POWER) return false
+        if (item.bonusStats.indices.any { it != i && item.bonusStats[it] == offer.stat }) return false
+        item.bonusStats[i] = offer.stat
+        item.bonusValues[i] = offer.value
+        refresh()
+        return true
+    }
+
+    /** Un parchemin peut monter le tirage de l'affixe [index] : il en reste un, et le tirage n'est pas déjà au maximum. */
+    fun canUseScroll(item: RpgItem, index: Int): Boolean =
+        state.scrolls > 0 && index in item.bonusStats.indices && item.kind(index) != RpgAffix.POWER &&
+            item.bonusValues[index] < item.kind(index).high && owned(item)
+
+    /**
+     * Un parchemin retire la valeur de l'affixe [index] dans sa fourchette, sans jamais descendre (26/11, sa demande) :
+     * le nouveau tirage tombe entre l'actuel et le maximum ([RpgRules.scrolled]). Plusieurs parchemins y mènent.
+     */
+    fun useScroll(item: RpgItem, index: Int): Boolean {
+        if (!canUseScroll(item, index)) return false
+        state.scrolls--
+        item.bonusValues[index] = RpgRules.scrolled(item.kind(index), item.bonusValues[index], state.random())
         refresh()
         return true
     }

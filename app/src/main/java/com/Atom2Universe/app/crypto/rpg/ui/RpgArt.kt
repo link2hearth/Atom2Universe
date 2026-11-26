@@ -667,6 +667,9 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
      */
     fun rune(rank: Int): PxSprite = icon("rune_$rank")
 
+    /** Un parchemin, qui monte le tirage d'un affixe (le n° 96 de la planche des parchemins, étoilé), en taille réelle. */
+    fun scroll(): PxSprite = icon("scroll_star")
+
     /** Un compagnon : au repos, en marche, en action. Il regarde à droite. */
     class AllyLook(val idle: PxAnim, val run: PxAnim, val act: PxAnim, val idleFps: Float)
 
@@ -2536,7 +2539,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             arrayOf(GhCast("damnee"), GhCast("imp", lift = 10), GhCast("burning"), GhCast("demoneye", lift = 10),
                 GhCast("demon", fps = 8f, fine = 2), GhCast("dragon", fps = 8f, fine = 2, big = 3), GhCast("twisted"),
                 GhCast("succubus", alts = arrayOf(GhCast("succubus_fly")))))
-        val PACKS = listOf("personnages/aventure_heros_et_monstres", "decors/aventure_mondes", "objets/equipement", "personnages/academie", "personnages/aventure_chevalier_zones", "personnages/heroine", "personnages/heroine_zones", "decors/village", "decors/prairie_giga", "effets/auras", "personnages/mimic", "objets/runes", "objets/boules", "objets/feux", "objets/elements", "objets/interface_bande",
+        val PACKS = listOf("personnages/aventure_heros_et_monstres", "decors/aventure_mondes", "objets/equipement", "personnages/academie", "personnages/aventure_chevalier_zones", "personnages/heroine", "personnages/heroine_zones", "decors/village", "decors/prairie_giga", "effets/auras", "personnages/mimic", "objets/runes", "objets/parchemin", "objets/boules", "objets/feux", "objets/elements", "objets/interface_bande",
             "personnages/chevalier", "personnages/chevalier_zones", "personnages/guerriere", "personnages/guerriere_zones")
 
         /** Les habits d'avant des héros ([RpgState.heroSkin]) : le dessin du pack Legacy (chevalier à cape, bretteuse), puis pour lui celui du pack FreeKnight. */

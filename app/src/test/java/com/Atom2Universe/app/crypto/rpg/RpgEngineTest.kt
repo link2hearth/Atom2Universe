@@ -436,18 +436,48 @@ class RpgEngineTest {
         val ring = RpgRules.rollItem(s, 20, false, 0.0, RpgSlot.RING, RpgRarity.EPIC)
         assertEquals("un bijou a un bonus de plus", RpgRarity.EPIC.bonuses + 1, ring.bonusStats.size)
         s.bag.add(ring)
-        assertTrue("sans poussière, refusé", !engine.reroll(ring, 0))
+        assertNull("sans poussière, refusé", engine.reroll(ring, 0))
         val stats = ring.bonusStats.copyOf(); val values = ring.bonusValues.copyOf()
         val first = RpgRules.rerollDust(ring)
         s.dust = first
-        assertTrue(engine.reroll(ring, 1))
+        // Passer : la poussière est payée, rien ne change.
+        val passed = engine.reroll(ring, 1)!!
         assertEquals(0, s.dust)
-        assertTrue("le bonus refondu a changé", ring.bonusStats[1] != stats[1])
+        assertTrue("un autre bonus est proposé", passed.stat != stats[1])
+        assertEquals(stats.toList(), ring.bonusStats.toList())
+        assertTrue("la refonte suivante coûte plus cher", RpgRules.rerollDust(ring) > first)
+        // Garder : le bonus proposé remplace l'ancien.
+        s.dust = 1000
+        val offer = engine.reroll(ring, 1)!!
+        assertTrue(engine.keepReforge(ring, offer))
+        assertEquals(offer.stat, ring.bonusStats[1]); assertEquals(offer.value, ring.bonusValues[1], 0.0)
         for (i in stats.indices) if (i != 1) { assertEquals(stats[i], ring.bonusStats[i]); assertEquals(values[i], ring.bonusValues[i], 0.0) }
         assertEquals("jamais deux fois le même bonus", ring.bonusStats.size, ring.bonusStats.toSet().size)
-        assertTrue("la refonte suivante coûte plus cher", RpgRules.rerollDust(ring) > first)
-        s.dust = 1000
-        assertTrue(!engine.reroll(ring, 9))
+        assertNull(engine.reroll(ring, 9))
+        // Un maximum refondu reste un maximum, sur la nouvelle sorte.
+        ring.bonusValues[1] = ring.kind(1).high
+        val top = engine.reroll(ring, 1)!!
+        assertEquals("le maximum est gardé", top.kind.high, top.value, 1e-9)
+    }
+
+    @Test
+    fun `un parchemin monte le tirage sans jamais descendre`() {
+        val engine = RpgEngine(RpgState())
+        val s = engine.state
+        val ring = RpgRules.rollItem(s, 20, false, 0.0, RpgSlot.RING, RpgRarity.EPIC)
+        s.bag.add(ring)
+        ring.bonusValues[0] = ring.kind(0).low
+        assertTrue("sans parchemin, rien", !engine.canUseScroll(ring, 0))
+        s.scrolls = 100
+        var used = 0
+        while (engine.canUseScroll(ring, 0)) {
+            val before = ring.bonusValues[0]
+            assertTrue(engine.useScroll(ring, 0)); used++
+            assertTrue("toujours plus haut", ring.bonusValues[0] > before)
+        }
+        assertEquals("plusieurs parchemins mènent au maximum", ring.kind(0).high, ring.bonusValues[0], 1e-9)
+        assertEquals(100 - used, s.scrolls)
+        assertEquals(s.scrolls, RpgCodec.read(RpgCodec.write(s)).scrolls)
     }
 
     @Test
@@ -1055,7 +1085,7 @@ class RpgEngineTest {
         assertTrue(!engine.aimChest(RpgSlot.BOOTS, false))
         val price = engine.chestPrice()
         var sinceEpic = 0; var sinceLegend = 0
-        var lots = 0; var runes = 0
+        var lots = 0; var runes = 0; var scrolls = 0
         repeat(800) {
             val before = state.gold
             val ore = state.ore; val dust = state.dust; val food = state.food; val stones = state.runes.sum()
@@ -1077,6 +1107,7 @@ class RpgEngineTest {
                     RpgChest.DUST -> assertEquals(dust + chest.amount, state.dust)
                     // Une pierre runique vient seule, avec la couleur de sa rareté.
                     RpgChest.RUNE -> { runes++; assertEquals(stones + 1, state.runes.sum()); assertEquals(RpgRules.runeRarity(chest.rune), chest.rarity) }
+                    RpgChest.SCROLL -> { lots--; scrolls++; assertEquals(scrolls, state.scrolls) }
                     else -> assertEquals(food + chest.amount, state.food)
                 }
             }
@@ -1089,6 +1120,7 @@ class RpgEngineTest {
         // Les ressources sortent de n'importe quel coffre, environ une fois sur quatre.
         assertTrue("lots : $lots", lots in 140..260)
         assertTrue("des pierres runiques parmi les lots", runes > 0)
+        assertTrue("quelques parchemins, rares : $scrolls", scrolls in 5..45)
         assertEquals(800L, state.chests)
         val back = RpgCodec.read(RpgCodec.write(state))
         assertEquals(state.chestAim.toList(), back.chestAim.toList())
@@ -1239,7 +1271,7 @@ class RpgEngineTest {
         // Il ne se refond pas ; les autres oui, sans jamais tirer un affixe de pouvoir.
         st.dust = 1_000_000
         assertTrue(!engine.canReroll(sword, 1))
-        repeat(50) { assertTrue(engine.reroll(sword, 0)); assertTrue(sword.kind(0) != RpgAffix.POWER) }
+        repeat(50) { assertTrue(engine.keepReforge(sword, engine.reroll(sword, 0)!!)); assertTrue(sword.kind(0) != RpgAffix.POWER) }
         assertEquals(RpgAffix.POWER, sword.kind(1))
     }
 }

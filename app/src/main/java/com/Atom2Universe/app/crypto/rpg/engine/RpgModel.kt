@@ -413,6 +413,8 @@ class RpgState {
      * un boss, le mimic, le chef des zombies ou un coffre de la boutique en laisse parfois une.
      */
     val runes = IntArray(RpgRules.RUNE_LEVELS.size)
+    /** Les parchemins, qui montent le tirage d'un affixe dans sa fourchette ([RpgEngine.useScroll]). */
+    var scrolls = 0
     /** Les décors déjà gagnés (chacun sort d'une boule à paysage, dans l'antre) : leurs clés ([RpgSkins.KEYS]). */
     val skins = LinkedHashSet<String>()
     /** Le décor que montre la bande : [RpgRules.SKIN_WORLD] (celui du monde où se bat le héros) ou la clé d'un décor gagné. */
@@ -667,7 +669,14 @@ class RpgChest(val item: RpgItem?, val kept: Boolean, val better: Boolean, val l
         const val DUST = 2
         const val FOOD = 3
         const val RUNE = 4
+        /** Un parchemin ([RpgState.scrolls]). */
+        const val SCROLL = 5
     }
+}
+
+/** Le bonus que propose une refonte pour l'affixe [index] : sa sorte ([stat], rang dans [RpgAffix.ALL]) et sa valeur. */
+class RpgReforge(val index: Int, val stat: Int, val value: Double) {
+    val kind: RpgAffix get() = RpgAffix.ALL[stat]
 }
 
 /** Ce que le héros a fait pendant l'absence du joueur. */

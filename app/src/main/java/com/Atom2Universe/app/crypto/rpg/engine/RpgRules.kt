@@ -200,6 +200,14 @@ object RpgRules {
     private val RUNE_RICH = doubleArrayOf(30.0, 38.0, 24.0, 8.0)
 
     /**
+     * Les parchemins ([RpgEngine.useScroll]) montent le tirage d'un affixe dans sa fourchette. Très rares (26/11, sa
+     * demande) : seulement le mimic, [SCROLL_MIMIC] fois sur cent (un toutes les cinquante minutes de jeu environ), et
+     * les coffres de l'antre, [SCROLL_CHEST] fois sur cent.
+     */
+    const val SCROLL_MIMIC = 0.12
+    const val SCROLL_CHEST = 0.025
+
+    /**
      * Les décors ([RpgSkins]) se gagnent un par un en secouant une boule à paysage dans l'antre ; la boule, très rare,
      * peut tomber de n'importe quel monstre : [GLOBE_CHANCE] pour un monstre ordinaire, [GLOBE_BOSS] pour un boss (avec
      * l'absence, environ 12 000 monstres par jour, dont un dixième de boss : à peu près trois boules par jour, un bon
@@ -930,7 +938,25 @@ object RpgRules {
     }
 
     /** La valeur d'un bonus secondaire, arrondie au dixième : ce qui s'affiche est exactement ce qui compte. */
-    fun rollBonus(s: RpgState, kind: RpgAffix): Double = Math.round((kind.low + (kind.high - kind.low) * s.random()) * 10.0) / 10.0
+    fun rollBonus(s: RpgState, kind: RpgAffix): Double = bonusAt(kind, s.random())
+
+    /** La valeur de [kind] à la place [share] de sa fourchette (0 au plus bas, 1 au plus haut), arrondie au dixième. */
+    fun bonusAt(kind: RpgAffix, share: Double): Double = Math.round((kind.low + (kind.high - kind.low) * share) * 10.0) / 10.0
+
+    /** Où tombe la valeur [value] dans la fourchette de [kind] : 0 au plus bas, 1 au plus haut. */
+    fun bonusShare(kind: RpgAffix, value: Double): Double = ((value - kind.low) / (kind.high - kind.low)).coerceIn(0.0, 1.0)
+
+    /**
+     * La valeur que donne un parchemin à un affixe [kind] qui vaut [value] : tirée ([roll], de 0 à 1) entre sa place
+     * actuelle et le maximum, et toujours d'un dixième de plus au moins. En moyenne, chaque parchemin mange la moitié du
+     * chemin qui reste.
+     */
+    fun scrolled(kind: RpgAffix, value: Double, roll: Double): Double {
+        val share = bonusShare(kind, value)
+        val drawn = bonusAt(kind, share + (1.0 - share) * roll)
+        val step = Math.round((value + 0.1) * 10.0) / 10.0
+        return maxOf(drawn, step).coerceAtMost(kind.high)
+    }
 
     // ── Compagnons et familiers ───────────────────────────────────────────────────────────────
 

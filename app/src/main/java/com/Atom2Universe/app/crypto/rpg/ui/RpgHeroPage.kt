@@ -678,19 +678,116 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
      * La bulle de confirmation d'une refonte, sous le bouton touché : elle nomme le bonus [stat] et son prix [dust]
      * en poussière. Toucher ailleurs la referme sans rien faire.
      */
-    private fun confirmReroll(anchor: View, stat: String, dust: String, action: () -> Unit) {
+    private fun confirmReroll(anchor: View, item: RpgItem, i: Int) {
+        if (!engine.canReroll(item, i)) return
+        val box = ui.column().apply {
+            background = ui.surface(palette.raised, 14f, palette.accent, 2f)
+            setPadding(px(10f), px(6f), px(8f), px(6f))
+        }
+        // La poussière payée, la fiche se refait à la fermeture, qu'on ait gardé ou passé.
+        var paid = false
+        val bubble = PopupWindow(box, wrap, wrap, true).apply {
+            elevation = px(8f).toFloat()
+            setOnDismissListener { if (paid) changed() }
+        }
+        val ask = ui.row()
+        ask.addView(ui.label(13f, palette.text).apply { text = activity.getString(R.string.rpg_reroll_ask, affixName(item.kind(i))) })
+        ask.addView(RpgPixelView(activity, art.dust()), LinearLayout.LayoutParams(px(16f), px(16f)).apply { leftMargin = px(5f) })
+        ask.addView(ui.label(13f, palette.text, bold = true).apply {
+            text = activity.getString(R.string.rpg_reroll_price, RpgRules.rerollDust(item).toString()); setPadding(px(2f), 0, 0, 0)
+        })
+        // Refondre : le nouveau bonus s'affiche sous l'ancien dans la même bulle, qui demande s'il est gardé (26/11, sa demande).
+        ui.add(ask, ui.button(activity.getString(R.string.rpg_reroll_yes), true, true, 13f, 13f) {
+            val offer = engine.reroll(item, i) ?: return@button
+            paid = true
+            box.removeAllViews()
+            val set = boost(item)
+            box.addView(affixChoice(RpgRollInk.share(item, i), item.kind(i), item.affix(i) * set, palette.secondary, false))
+            val shown = Math.round(offer.value * RpgRules.affixGrowth(offer.kind, item.level) * 10.0) / 10.0 * set
+            box.addView(affixChoice(RpgRules.bonusShare(offer.kind, offer.value), offer.kind, shown, palette.text, true).apply { setPadding(0, px(3f), 0, 0) })
+            val foot = ui.row(Gravity.END).apply { setPadding(0, px(6f), 0, 0) }
+            ui.add(foot, ui.button(activity.getString(R.string.rpg_reroll_pass), size = 13f, pad = 13f) { bubble.dismiss() })
+            ui.add(foot, ui.button(activity.getString(R.string.rpg_reroll_keep), true, true, 13f, 13f) {
+                engine.keepReforge(item, offer); bubble.dismiss(); pulse(1.03f)
+            }, 8f)
+            box.addView(foot, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap))
+            refit(bubble, box, anchor)
+        }, 10f)
+        box.addView(ask)
+        box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        // Alignée sur le bord droit du bouton, juste dessous.
+        bubble.showAsDropDown(anchor, anchor.width - box.measuredWidth, px(4f))
+    }
+
+    /** Une ligne d'affixe dans une bulle : sa pastille de tirage, son nom et sa valeur. */
+    private fun affixChoice(share: Double, kind: RpgAffix, value: Double, ink: Int, bold: Boolean): LinearLayout {
+        val line = ui.row()
+        line.addView(RpgRollDot(activity, share, palette.outline), LinearLayout.LayoutParams(px(11f), px(11f)).apply { rightMargin = px(6f) })
+        line.addView(ui.label(13f, ink, bold = bold).apply { text = activity.getString(R.string.rpg_stat_line, affixName(kind), affixValue(kind, value)) })
+        return line
+    }
+
+    /** Une bulle dont le contenu vient de changer reprend sa taille, toujours calée sur le bord droit de [anchor]. */
+    private fun refit(bubble: PopupWindow, box: View, anchor: View) {
+        box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        if (anchor.isAttachedToWindow) bubble.update(anchor, anchor.width - box.measuredWidth, px(4f), box.measuredWidth, box.measuredHeight)
+        else bubble.update(box.measuredWidth, box.measuredHeight)
+    }
+
+    /**
+     * La bulle d'un parchemin, sous l'affixe touché (26/11, sa demande) : l'affixe avec sa pastille, les parchemins qui
+     * restent et le bouton qui en use un. Elle reste ouverte après usage, avec l'ancienne et la nouvelle valeur, pour
+     * en user un autre ; la fiche se refait à sa fermeture.
+     */
+    private fun confirmScroll(anchor: View, item: RpgItem, i: Int) {
+        if (!engine.canUseScroll(item, i)) return
+        val kind = item.kind(i)
+        val set = boost(item)
         val box = ui.row().apply {
             background = ui.surface(palette.raised, 14f, palette.accent, 2f)
             setPadding(px(10f), px(6f), px(8f), px(6f))
         }
-        val bubble = PopupWindow(box, wrap, wrap, true).apply { elevation = px(8f).toFloat() }
-        box.addView(ui.label(13f, palette.text).apply { text = activity.getString(R.string.rpg_reroll_ask, stat) })
-        box.addView(RpgPixelView(activity, art.dust()), LinearLayout.LayoutParams(px(16f), px(16f)).apply { leftMargin = px(5f) })
-        box.addView(ui.label(13f, palette.text, bold = true).apply { text = activity.getString(R.string.rpg_reroll_price, dust); setPadding(px(2f), 0, 0, 0) })
-        ui.add(box, ui.button(activity.getString(R.string.rpg_reroll_yes), true, true, 13f, 13f) { bubble.dismiss(); action() }, 10f)
+        var used = false
+        val bubble = PopupWindow(box, wrap, wrap, true).apply {
+            elevation = px(8f).toFloat()
+            setOnDismissListener { if (used) changed() }
+        }
+        fun fill(before: String?) {
+            box.removeAllViews()
+            val now = affixValue(kind, item.affix(i) * set)
+            box.addView(RpgRollDot(activity, RpgRollInk.share(item, i), palette.outline), LinearLayout.LayoutParams(px(11f), px(11f)).apply { rightMargin = px(6f) })
+            box.addView(ui.label(13f, if (before != null) palette.success else palette.text, bold = before != null).apply {
+                text = activity.getString(R.string.rpg_stat_line, affixName(kind),
+                    if (before != null) activity.getString(R.string.rpg_change_up, before, now) else now)
+            })
+            if (!engine.canUseScroll(item, i)) return
+            box.addView(RpgPixelView(activity, art.scroll()), LinearLayout.LayoutParams(px(18f), px(18f)).apply { leftMargin = px(10f) })
+            box.addView(ui.label(12f, palette.secondary).apply {
+                text = activity.getString(R.string.rpg_rune_count, engine.state.scrolls); setPadding(px(2f), 0, 0, 0)
+            })
+            ui.add(box, ui.button(activity.getString(R.string.rpg_scroll_yes), true, true, 13f, 13f) {
+                if (engine.useScroll(item, i)) { used = true; fill(now); refit(bubble, box, anchor) }
+            }, 10f)
+        }
+        fill(null)
         box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        // Alignée sur le bord droit du bouton, juste dessous.
         bubble.showAsDropDown(anchor, anchor.width - box.measuredWidth, px(4f))
+    }
+
+    /**
+     * Les parchemins qu'on a (26/11, sa demande) : leur icône et leur nombre, à gauche de la ligne des runes. Ils
+     * servent en touchant la pastille d'un affixe ([confirmScroll]).
+     */
+    private fun scrolls(): View? {
+        val n = engine.state.scrolls
+        if (n <= 0) return null
+        val row = ui.row().apply {
+            contentDescription = activity.getString(R.string.rpg_scroll)
+            setPadding(0, 0, px(6f), px(2f))
+        }
+        row.addView(RpgPixelView(activity, art.scroll()), LinearLayout.LayoutParams(px(20f), px(20f)))
+        row.addView(ui.label(12f, palette.secondary).apply { text = activity.getString(R.string.rpg_rune_count, n); setPadding(px(3f), 0, 0, 0) })
+        return row
     }
 
     /**
@@ -782,9 +879,11 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             if (item.kind(i) == RpgAffix.POWER) continue
             val kind = item.kind(i)
             val row = TableRow(activity).apply { gravity = Gravity.CENTER_VERTICAL }
-            // Sa pastille dit où son tirage tombe dans la fourchette : blanche au plus bas, puis du bleu au rouge, arc-en-ciel au maximum.
+            // Sa pastille dit où son tirage tombe dans la fourchette : noire au minimum, puis du rouge pourpre au vert foncé, arc-en-ciel au maximum.
             row.addView(RpgRollDot(activity, RpgRollInk.share(item, i), palette.outline),
                 TableRow.LayoutParams(px(11f), px(11f)).apply { gravity = Gravity.CENTER_VERTICAL; rightMargin = px(8f) })
+            // Toucher la pastille (ou sa ligne, plus facile à viser) propose un parchemin, s'il en reste et si le tirage peut monter.
+            if (engine.canUseScroll(item, i)) row.setOnClickListener { confirmScroll(it, item, i) }
             row.addView(ui.label(13f, palette.text, bold = true).apply { text = affixAmount(kind, item.affix(i) * set); gravity = Gravity.END },
                 TableRow.LayoutParams(wrap, wrap).apply { gravity = Gravity.CENTER_VERTICAL })
             // Son unité, dans sa colonne : « % » pour un affixe en pourcentage, un tiret pour un affixe en points.
@@ -801,8 +900,9 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
                 setPadding(px(8f), px(3f), px(8f), px(3f))
                 alpha = if (engine.canReroll(item, i)) 1f else .4f
                 contentDescription = activity.getString(R.string.rpg_reroll)
-                // Les refontes sont serrées les unes sous les autres : une petite bulle demande d'abord confirmation.
-                setOnClickListener { chip -> if (engine.canReroll(item, i)) confirmReroll(chip, affixName(item.kind(i)), RpgRules.rerollDust(item).toString()) { if (engine.reroll(item, i)) { changed(); pulse(1.03f) } } }
+                // Les refontes sont serrées les unes sous les autres : une petite bulle demande d'abord confirmation,
+                // puis montre le nouveau bonus, à garder ou non.
+                setOnClickListener { chip -> confirmReroll(chip, item, i) }
             }
             chip.addView(ui.label(13f, palette.text, bold = true).apply { text = activity.getString(R.string.rpg_reroll_symbol) })
             chip.addView(RpgPixelView(activity, art.dust()), LinearLayout.LayoutParams(px(16f), px(16f)).apply { leftMargin = px(4f) })
@@ -927,15 +1027,22 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             box.addView(cost)
         }
         val runeRow = runes(item)
+        val scrollRow = scrolls()
         if (worn == null) {
-            // La fiche d'une seule pièce : son niveau en bas à gauche, les pierres runiques au bout de la même ligne.
+            // La fiche d'une seule pièce : son niveau en bas à gauche, puis les parchemins, les pierres runiques au bout de la même ligne.
             val line = ui.row(Gravity.BOTTOM).apply { setPadding(0, px(6f), 0, 0) }
             line.addView(ui.label(13f, palette.secondary, bold = true).apply {
                 text = activity.getString(R.string.rpg_item_level, item.floor); maxLines = 1; setPadding(0, 0, 0, px(4f))
             })
+            scrollRow?.let { line.addView(it, LinearLayout.LayoutParams(wrap, wrap).apply { leftMargin = px(12f) }) }
             if (runeRow != null) line.addView(runeRow, LinearLayout.LayoutParams(0, wrap, 1f))
             box.addView(line, LinearLayout.LayoutParams(fill, wrap))
-        } else runeRow?.let { box.addView(it, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) }) }
+        } else if (runeRow != null || scrollRow != null) {
+            val line = ui.row(Gravity.BOTTOM).apply { setPadding(0, px(6f), 0, 0) }
+            scrollRow?.let { line.addView(it) }
+            if (runeRow != null) line.addView(runeRow, LinearLayout.LayoutParams(0, wrap, 1f))
+            box.addView(line, LinearLayout.LayoutParams(fill, wrap))
+        }
 
         // Les autres actions : sur une rangée si la place le permet, sinon sur deux.
         var actions = ui.row(Gravity.CENTER_VERTICAL or Gravity.END).apply { setPadding(0, px(6f), 0, 0) }

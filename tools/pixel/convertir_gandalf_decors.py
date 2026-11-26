@@ -527,6 +527,9 @@ def sun_variants(im):
 SHEETS = r"C:\Users\link2\AndroidStudioProjects\Documents NON commit du projet\Atom2Universe\idle_rpg\decors_choix\outils"
 # Les couches qui ont des variantes dessinées ici : (décor, rang de la couche dans sa planche) -> fonction.
 LAYER_VARIANTS = {("sous_bois", 0): "sun_variants"}
+# Les bandes des planches laissées de côté (décor, rang de la bande dans la planche) : la rangée de pousses et de blé de
+# la prairie d'automne, posée au loin à la taille du premier plan (26/11, « trop grand, perturbant »).
+DROP_LAYERS = {("prairie_b", 6)}
 # Les figurants debout plus haut que ça (mais au sol) y descendent : le trottoir de la ville commence à 61.
 FLOOR_AT = {"ville_moderne": 62}
 # (clé, fonction de la planche, monde thème, météo, nom anglais, nom français), dans l'ordre des noms (rpg_skins)
@@ -645,6 +648,9 @@ def from_sheet(key, name, home, weather=None):
     for i, it in enumerate(items):
         if it[0] == "layer":
             _, im, src_row, band_y, fine, dx, tint = it
+            if (key, nlayer) in DROP_LAYERS:
+                nlayer += 1
+                continue
             k = 2 if fine else 1
             im = tint(im) if tint else im
             im = _roll(im, dx * k)
@@ -825,18 +831,14 @@ def space_out(s):
             continue
         _, frames, xs, feet, k, speed, period, fps, fly, bob, kind = it
         w = frames[0].width / k
+        # Le plan de chaque élément, d'après le sien (craftpix) ou sa vitesse : jamais celui d'un voisin. Un arbre du
+        # lointain qui touche un buisson du chemin ne fait pas groupe avec lui (il défilerait au pas du chemin).
+        plane = kind or ("near" if speed >= 1 else "far")
         for x in xs:
-            insts.append((i, x, w, k, kind))
-
-    def plane_of(g):
-        kinds = {m[4] for m in g["members"]} - {None}
-        for k in ("front", "near", "deep", "far"):
-            if k in kinds:
-                return k
-        return "near" if any(m[3] == 1 for m in g["members"]) else "far"
+            insts.append((i, x, w, k, plane))
     s.planes = []
     for name, speed, keep in (("near", 1.0, NEAR), ("far", FAR_SPEED, FAR), ("deep", DC.DEEP_SPEED, FAR), ("front", 1.0, DC.FRONT_KEEP)):
-        groups = [g for g in _groups(insts) if plane_of(g) == name]
+        groups = _groups([m for m in insts if m[4] == name])
         if groups:
             s.planes.append((speed, keep,
                              [(int(g["right"] - g["left"] + .999), [(m[0], int(round(m[1] - m[2] / 2 - g["left"]))) for m in g["members"]])

@@ -117,17 +117,19 @@ class RpgDeck {
         val speeds: FloatArray
         /** Combien de couches sous la bande. */
         val decks: Int
-        /** La couche de chaque bande du décor, de chaque élément posé à sa place ([RpgArt.Prop.at]). */
+        /** La couche de chaque bande du décor. */
         val layerSeg = IntArray(look.layers.size) { -1 }
-        val propSeg = IntArray(look.props.size) { -1 }
-        /** Pour chaque plan tiré au sort et chaque bande : les finesses de ses éléments qui se dessinent avant elle, et leurs couches. */
-        val planeGrains: Array<IntArray>
-        val planeSegs: Array<IntArray>
+        /**
+         * Ce qui se dessine juste avant chaque bande (puis après la dernière, puis devant le chemin), du plus lent au plus
+         * rapide, c'est-à-dire du plus loin au plus près, quelle que soit sa sorte : un élément posé à sa place
+         * ([RpgArt.Prop.at] ; le code est son rang), ou les éléments d'une finesse d'un plan tiré au sort (code
+         * [planeCode]). Sans ce tri, les arbres du lointain passaient devant les buissons du chemin.
+         */
+        val order: Array<IntArray>
+        /** La couche de chaque entrée de [order]. */
+        val orderSeg: Array<IntArray>
         var pathSeg = -1
             private set
-        private val index = look.layers.size + 2
-
-        fun planeAt(pi: Int, before: Int) = pi * index + before
 
         init {
             val kl = ArrayList<Int>(); val sl = ArrayList<Float>()
@@ -135,13 +137,15 @@ class RpgDeck {
                 if (kl.isEmpty() || kl[kl.size - 1] != k) { kl += k; sl += speed } else if (speed > sl[sl.size - 1]) sl[sl.size - 1] = speed
                 return kl.size - 1
             }
-            val grains = arrayOfNulls<IntArray>(look.planes.size * index)
-            val segs = arrayOfNulls<IntArray>(look.planes.size * index)
+            val slots = look.layers.size + 2
+            val orders = arrayOfNulls<IntArray>(slots)
+            val segs = arrayOfNulls<IntArray>(slots)
             fun props(i: Int) {
-                // Seuls ceux qui ont leurs places ([RpgArt.Prop.at]) : ceux des plans tirés au sort viennent avec leur plan.
+                // (code, vitesse, finesse) ; seuls les éléments qui ont leurs places : ceux des plans viennent avec leur plan.
+                val codes = ArrayList<Int>(); val sp = ArrayList<Float>(); val gr = ArrayList<Int>()
                 for (pn in look.props.indices) {
                     val p = look.props[pn]
-                    if (p.before == i && p.at.isNotEmpty()) propSeg[pn] = step(p.grain, p.speed)
+                    if (p.before == i && p.at.isNotEmpty()) { codes += pn; sp += p.speed; gr += p.grain }
                 }
                 for (pi in look.planes.indices) {
                     val found = LinkedHashSet<Int>()
@@ -149,10 +153,12 @@ class RpgDeck {
                         val p = look.props[m]
                         if (p.before == i) found += p.grain
                     }
-                    val gs = found.toIntArray()
-                    grains[planeAt(pi, i)] = gs
-                    segs[planeAt(pi, i)] = IntArray(gs.size) { step(gs[it], look.planes[pi].speed) }
+                    for (g in found) { codes += planeCode(pi, g); sp += look.planes[pi].speed; gr += g }
                 }
+                // Tri stable : à vitesse égale, l'ordre du décor.
+                val by = codes.indices.sortedBy { sp[it] }
+                orders[i] = IntArray(by.size) { codes[by[it]] }
+                segs[i] = IntArray(by.size) { step(gr[by[it]], sp[by[it]]) }
             }
             for (i in look.layers.indices) {
                 props(i)
@@ -163,14 +169,25 @@ class RpgDeck {
             ks = kl.toIntArray()
             speeds = sl.toFloatArray()
             decks = minOf(MAX, if (ks.isNotEmpty() && ks[ks.size - 1] == 1) ks.size - 1 else ks.size)
-            planeGrains = Array(grains.size) { grains[it] ?: IntArray(0) }
-            planeSegs = Array(segs.size) { segs[it] ?: IntArray(0) }
+            order = Array(slots) { orders[it] ?: IntArray(0) }
+            orderSeg = Array(slots) { segs[it] ?: IntArray(0) }
+        }
+
+        companion object {
+            /** Le code d'une entrée de [order] pour les éléments de finesse [grain] du plan [pi] : toujours négatif. */
+            fun planeCode(pi: Int, grain: Int) = -1 - (pi * GRAINS + grain)
+            fun planeOf(code: Int) = (-1 - code) / GRAINS
+            fun grainOf(code: Int) = (-1 - code) % GRAINS
+            private const val GRAINS = 16
         }
     }
 
     companion object {
-        /** Au plus tant de couches sous la bande. */
-        const val MAX = 8
+        /**
+         * Au plus tant de couches sous la bande. Une couche ne coûte que les lignes qu'elle reçoit : la limite n'est là que
+         * pour les tableaux ; aucun décor n'en demande plus de huit.
+         */
+        const val MAX = 16
 
         /** Pose [s] ([k] pixels par pixel de la bande) sur [out] ([ko] pixels par pixel de la bande), là où elle peint. */
         fun lay(out: IntArray, ow: Int, oh: Int, ko: Int, s: PxScreen, k: Int) {

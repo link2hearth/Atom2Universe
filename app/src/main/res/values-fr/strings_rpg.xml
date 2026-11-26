@@ -179,6 +179,10 @@
     <string name="rpg_rune_ask">Niveau %1$d → %2$d ?</string>
     <string name="rpg_rune_yes">Graver</string>
     <string name="rpg_reroll_symbol">↻</string>
+    <string name="rpg_scroll">Parchemin</string>
+    <string name="rpg_scroll_yes">Lire</string>
+    <string name="rpg_reroll_keep">Garder</string>
+    <string name="rpg_reroll_pass">Passer</string>
     <!-- Un pouvoir que le héros a déjà par une autre pièce portée : il ne s'additionne pas. -->
     <string name="rpg_power_doubled">%1$s  [[stack|+]]</string>
     <string name="rpg_book">Livre</string>
