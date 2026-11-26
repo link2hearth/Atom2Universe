@@ -803,6 +803,13 @@ class RpgEngine(val state: RpgState) {
     /** La pièce d'un coffre vient de sortir de la roulette : la bande s'éclaire à sa couleur et le sac la reçoit. */
     fun announce(chest: RpgChest) {
         val item = chest.item ?: return
+        // Vue dans la roulette, la pièce passe maintenant par le démontage automatique comme le reste du butin
+        // (26/11, sa demande : les Communes achetées restaient dans le sac pour de bon).
+        if (chest.kept && item in state.bag && dismantles(item)) {
+            state.bag.remove(item); scores.remove(item)
+            scrap(item, fresh = true)
+            return
+        }
         if (chest.kept) events.add(RpgEvents.LOOT, item.id.toDouble(), item.rarity.ordinal or RpgEvents.CHEST or if (chest.better) RpgEvents.BETTER else 0)
     }
 
@@ -847,6 +854,8 @@ class RpgEngine(val state: RpgState) {
         val s = state
         val price = chestPrice()
         if (s.gold < price) return null
+        // La pièce du coffre d'avant, si on a quitté l'Antre pendant sa roulette : le démontage automatique la prend ici.
+        sweep()
         s.gold -= price
         s.chests++
         // Les ressources (minerai, poussière, vivres, pierres runiques) sortent de n'importe quel coffre.
@@ -899,14 +908,17 @@ class RpgEngine(val state: RpgState) {
      * Applique le démontage automatique au sac : la pièce qu'on vient d'ôter, celle gardée parce qu'elle était
      * meilleure et qui ne l'est plus, celle d'avant le réglage. Jamais une favorite ni une pièce meilleure que la portée.
      */
+    /** Le démontage automatique prendrait-il cette pièce ? Jamais une favorite ni une pièce meilleure que la portée. */
+    private fun dismantles(item: RpgItem): Boolean =
+        !item.favorite && item.rarity.ordinal <= state.autoDismantle && !isBetter(item)
+
     private fun sweep(): Int {
-        val level = state.autoDismantle
-        if (level < 0) return 0
+        if (state.autoDismantle < 0) return 0
         var count = 0
         val each = state.bag.iterator()
         while (each.hasNext()) {
             val item = each.next()
-            if (item.favorite || item.rarity.ordinal > level || isBetter(item)) continue
+            if (!dismantles(item)) continue
             each.remove()
             scores.remove(item)
             state.ore += RpgRules.dismantleOre(item)
