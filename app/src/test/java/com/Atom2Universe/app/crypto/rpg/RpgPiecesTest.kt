@@ -195,12 +195,23 @@ class RpgPiecesTest {
                 // Il tient dans la bande (76 pixels), une fois ramené à ses pixels de bande.
                 assertTrue("monde $w, $foe trop grand : ${look.restH}", look.restH + look.lift <= 80)
                 seen += look.anim.frames[0].px.contentHashCode()
-                // Le bestiaire et la carte : son repos seul, sans tout décoder.
-                assertTrue(art.foe(w, foe, floor, rest = true).anim.frames.isNotEmpty())
+                // La carte : son repos seul, sans tout décoder.
                 assertTrue(art.foe(w, foe, floor, small = true).anim.restH <= 80)
             }
             // Huit places, huit dessins différents (plus les zombies et les succubes qui en ont plusieurs).
             assertTrue("monde $w : ${seen.size}", seen.size >= 8)
+        }
+        // Le bestiaire : chaque dessin de chaque monstre bouge au repos, et deux dessins d'une même place diffèrent.
+        val full = RpgArt(read(RpgArt.SHEETS), read(RpgArt.PACKS), { read(listOf(RpgArt.ZOMBIE_PACK)) }, read(RpgArt.NEW_PACKS),
+            critterSource = { read(listOf(RpgArt.CRITTER_PACK)) }, hordeSource = { read(listOf(RpgArt.HORDE_PACK)) })
+        for (b in 0 until RpgRules.BEASTS) {
+            val drawn = HashSet<Int>()
+            for (d in 0 until RpgRules.drawings(b)) {
+                val idle = full.beastIdle(b, d).anim
+                assertTrue("monstre $b, dessin $d", idle.frames.isNotEmpty())
+                drawn += idle.frames[0].px.contentHashCode()
+            }
+            assertEquals("monstre $b", RpgRules.drawings(b), drawn.size)
         }
         // Les zombies alternent d'un combat à l'autre.
         val zombies = (0..3).map { art.foe(2, RpgFoe.COMMON[4], 1, pick = it).anim.frames[0].px.contentHashCode() }.toSet()

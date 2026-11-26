@@ -56,6 +56,8 @@
     <string name="rpg_bonus_line">+%1$s%% %2$s</string>
     <string name="rpg_power_boost">Power +%1$s%%</string>
     <string name="rpg_points_line" translatable="false">+%1$s %2$s</string>
+    <!-- La colonne d'unité du tableau des affixes, pour un affixe en points (en pourcentage : « % », tiré de rpg_percent). -->
+    <string name="rpg_points_unit" translatable="false">–</string>
     <string name="rpg_chance">%1$d%%</string>
     <string name="rpg_equip">Equip</string>
     <string name="rpg_upgrade">Upgrade</string>
@@ -239,6 +241,11 @@
         <item>Mummy</item><item>Scarab</item><item>Mimic</item><item>Demon mine</item><item>Giant mummy</item><item>Blue dragon</item><item>Desert succubus</item><item>Burning skull</item>
         <item>Knight</item><item>Samurai</item><item>Heavy knight</item><item>Succubus in human form</item><item>Mounted knight</item><item>Nightmare</item><item>Bare succubus in human form</item><item>Pale succubus</item>
         <item>Damned woman</item><item>Imp</item><item>Burning damned</item><item>Demon eye</item><item>Demon</item><item>Dragon</item><item>Twisted damned</item><item>Winged succubus</item>
+    </string-array>
+
+    <!-- The other drawings of a place that has several (one per fight), in the order of the worlds and places. -->
+    <string-array name="rpg_beasts_alt">
+        <item>Kobold warrior</item><item>Dwarf warrior</item><item>Skeleton warrior</item><item>Imp</item><item>Cerberus</item><item>Flying eye</item><item>Gargoyle</item><item>Baby dragon</item><item>Poison skull</item><item>Witch</item><item>Gryphon</item><item>Knight</item><item>Werewolf</item><item>Stone golem</item><item>Giant knight</item><item>Dragon</item><item>Demon</item><item>Headless horseman</item><item>Medusa</item><item>Mimic</item><item>Wizard</item><item>Pyromancer</item><item>Skeleton mage</item><item>Slime</item><item>Rat</item><item>Carnivorous plant</item><item>Mushroom</item><item>Warrior</item><item>Giant toad</item><item>Brigand</item><item>Goblin</item><item>Brown zombie</item><item>Blue zombie</item><item>Ochre zombie</item><item>Pale succubus in flight</item><item>Winged succubus in flight</item>
     </string-array>
 
     <string name="rpg_skins_won">Won</string>

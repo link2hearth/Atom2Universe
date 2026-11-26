@@ -2,12 +2,15 @@ package com.Atom2Universe.app.crypto.rpg.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
 import android.graphics.Rect
 import android.graphics.RectF
+import android.os.SystemClock
+import android.util.LruCache
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -85,11 +88,54 @@ internal class RpgDesignGrid(context: Context, private val ui: RpgUi) : View(con
 }
 
 /**
- * Le bestiaire, en deux volets. Les monstres : une case par monstre, un onglet par zone (les mondes ouverts, puis
+ * Un monstre du bestiaire au repos, animé : ses images ([frames], toutes du même cadre : il ne tremble pas),
+ * agrandies sans flou d'un même facteur. Il ne se redessine que quand il se voit.
+ */
+@SuppressLint("ViewConstructor")
+internal class RpgIdleView(context: Context, private val frames: Array<Bitmap>, fps: Float) : View(context) {
+    private val paint = Paint().apply { isFilterBitmap = false }
+    private val src = Rect()
+    private val dst = Rect()
+    private val seen = Rect()
+    private val step = (1000f / fps.coerceAtLeast(1f)).toLong()
+    /** Chaque monstre part d'une image au hasard : la page ne bat pas la mesure d'un seul bloc. */
+    private val start = SystemClock.uptimeMillis() - (Math.random() * step * frames.size).toLong()
+    private val next = object : Runnable {
+        override fun run() {
+            if (isShown && getLocalVisibleRect(seen)) invalidate()
+            postDelayed(this, step)
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (frames.size > 1) postDelayed(next, step)
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(next)
+        super.onDetachedFromWindow()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val b = frames[(((SystemClock.uptimeMillis() - start) / step) % frames.size).toInt()]
+        val k = pixelScale(minOf(width.toFloat() / b.width, height.toFloat() / b.height), maxOf(b.width, b.height))
+        val bw = (b.width * k).toInt(); val bh = (b.height * k).toInt()
+        src.set(0, 0, b.width, b.height)
+        // Posé sur le bas de la case, comme sur le chemin.
+        val left = (width - bw) / 2; val top = height - bh
+        dst.set(left, top, left + bw, top + bh)
+        canvas.drawBitmap(b, src, dst, paint)
+    }
+}
+
+/**
+ * Le bestiaire, en deux volets. Les monstres : une case par dessin (une place qui tire un dessin parmi plusieurs à
+ * chaque combat en a une pour chacun, comptée à part), un onglet par zone (les mondes ouverts, puis
  * le cimetière des zombies une fois le premier battu) et un dernier pour tous les boss, dont le chef des zombies
  * et le mimic ; chaque case montre le monstre, combien de fois il a
- * été battu et le palier suivant, ce que ses paliers donnent contre lui, et combien de fois il portait une aura.
- * Un monstre jamais battu reste une ombre. Les objets : chaque monde a ses dessins de pièces ; pour le monde et
+ * été battu et le palier suivant, et ce que ses paliers donnent contre lui.
+ * Chaque monstre bouge au repos ; un monstre jamais battu reste une ombre immobile. Les objets : chaque monde a ses dessins de pièces ; pour le monde et
  * l'emplacement choisis, une collection par rareté (tous ces dessins, trouvés dans cette rareté), et l'album de
  * celle qu'on touche. Une collection terminée renforce pour toujours la pièce portée à cet emplacement.
  * Les compteurs suivent le combat qui continue derrière la fenêtre.
@@ -101,6 +147,8 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     private val names = ui.res.getStringArray(R.array.rpg_beasts)
     /** Les noms du style « Nouveaux dessins », pour les mondes qui y sont passés ([RpgArt.ghBeast]). */
     private val ghNames = ui.res.getStringArray(R.array.rpg_beasts_gh)
+    /** Les noms des autres dessins des places qui en ont plusieurs ([RpgArt.altName]). */
+    private val altNames = ui.res.getStringArray(R.array.rpg_beasts_alt)
     private val worlds = ui.res.getStringArray(R.array.rpg_worlds)
     private val slots = ui.res.getStringArray(R.array.rpg_slots)
     private val rarities = ui.res.getStringArray(R.array.rpg_rarities)
@@ -121,17 +169,15 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     private val fill = ViewGroup.LayoutParams.MATCH_PARENT
 
     /** Une case et ce qui y change pendant le combat. */
-    private inner class Cell(val beast: Int) {
+    private inner class Cell(val beast: Int, val drawing: Int) {
         val count = ui.label(12f, palette.secondary).apply { maxLines = 1 }
         val bonus = ui.label(13f, palette.accent, bold = true).apply { maxLines = 1 }
-        val auras = ui.label(12f, palette.secondary).apply { maxLines = 1 }
-        val flame = RpgPixelView(activity, art.sprite("flame"))
         val gauge = RpgGauge(activity, palette)
         var shown = -1L
 
         fun bind() {
             val s = engine.state
-            val kills = s.slain[beast]
+            val kills = s.killsOf(beast, drawing)
             if (kills == shown) return
             shown = kills
             val tier = RpgRules.beastTier(beast, kills)
@@ -141,10 +187,6 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
             gauge.fraction = (kills - from).toFloat() / (goal - from)
             bonus.text = if (tier == 0) "" else activity.getString(R.string.rpg_bonus_line,
                 String.format(Locale.getDefault(), "%.0f", RpgRules.BEAST_STEP * tier), damage)
-            val n = s.auraSlain[beast]
-            auras.text = ui.format.short(n.toDouble())
-            auras.visibility = if (n > 0) View.VISIBLE else View.GONE
-            flame.visibility = auras.visibility
         }
     }
 
@@ -158,38 +200,81 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
         return buildString {
             append(zone)
             for (w in RpgWorld.ALL.indices) append(if (s.unlocked(w)) '1' else '0')
-            for (k in s.slain) append(if (k > 0) 'x' else '.')
+            // Un dessin battu le reste : leur nombre suffit à dire qu'un nouveau est apparu.
+            append('.').append(s.slain.count { it > 0 }).append('.').append(s.slainAlt.count { it > 0 })
         }
     }
 
-    private val shadows = HashMap<Int, PxSprite>()
+    /** Les images d'un monstre au repos (une seule, son ombre, tant qu'il n'a jamais été battu) et leur cadence. */
+    private class Idle(val frames: Array<Bitmap>, val fps: Float, val bytes: Int)
 
-    /** Le dessin d'un monstre, ou son ombre tant qu'il n'a jamais été battu. */
-    private fun picture(beast: Int, known: Boolean): PxSprite {
-        val sp = art.beast(beast).anim.frames[0]
-        if (known) return sp
-        return shadows.getOrPut(beast) { PxSprite(sp.w, sp.h, IntArray(sp.px.size) { if (sp.px[it] != 0) palette.outline else 0 }) }
+    /** Les images déjà faites, gardées tant qu'elles tiennent dans [IDLE_KB] : passer d'un onglet à l'autre ne redécode rien. */
+    private val idles = object : LruCache<Int, Idle>(IDLE_KB) {
+        override fun sizeOf(key: Int, value: Idle): Int = value.bytes / 1024 + 1
     }
 
-    private fun cell(beast: Int): View {
-        val known = engine.state.slain[beast] > 0
+    /**
+     * Le dessin [drawing] du monstre [beast] au repos, rogné au plus juste sur toutes ses images à la fois (les
+     * dessins des packs ont de grandes marges) ; tant qu'il n'a jamais été battu, sa première image en ombre.
+     */
+    private fun idle(beast: Int, drawing: Int, known: Boolean): Idle {
+        val key = (beast * RpgRules.ALT_STRIDE + drawing) * 2 + if (known) 1 else 0
+        idles.get(key)?.let { return it }
+        val look = art.beastIdle(beast, drawing)
+        val all = look.anim.frames
+        val shown = if (known) all else arrayOf(all[0])
+        var x0 = Int.MAX_VALUE; var y0 = Int.MAX_VALUE; var x1 = -1; var y1 = -1
+        for (f in shown) {
+            val px = f.px
+            for (y in 0 until f.h) for (x in 0 until f.w) if (px[y * f.w + x] ushr 24 != 0) {
+                if (x < x0) x0 = x
+                if (x > x1) x1 = x
+                if (y < y0) y0 = y
+                if (y > y1) y1 = y
+            }
+        }
+        if (x1 < 0) { x0 = 0; y0 = 0; x1 = 0; y1 = 0 }
+        val w = x1 - x0 + 1; val h = y1 - y0 + 1
+        val shade = palette.outline
+        val frames = Array(shown.size) { i ->
+            val f = shown[i]; val src = f.px
+            val out = IntArray(w * h)
+            for (y in 0 until h) for (x in 0 until w) {
+                val sx = x0 + x; val sy = y0 + y
+                if (sx < f.w && sy < f.h) {
+                    val c = src[sy * f.w + sx]
+                    out[y * w + x] = if (known || c ushr 24 == 0) c else shade
+                }
+            }
+            Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888)
+        }
+        return Idle(frames, look.fps, w * h * 4 * frames.size).also { idles.put(key, it) }
+    }
+
+    /** Le nom du dessin [drawing] du monstre [beast]. */
+    private fun name(beast: Int, drawing: Int): String =
+        if (drawing > 0) art.altName(beast, drawing).let { if (it >= 0) altNames[it] else names[beast] }
+        else art.ghBeast(beast).let { if (it >= 0) ghNames[it] else names[beast] }
+
+    private fun cell(entry: Long): View {
+        val beast = (entry ushr 8).toInt(); val drawing = (entry and 0xFF).toInt()
+        val known = engine.state.killsOf(beast, drawing) > 0
         val box = ui.row().apply {
             background = ui.surface(palette.raised, 12f, palette.outline)
             setPadding(px(6f), px(5f), px(8f), px(5f))
         }
-        box.addView(RpgPixelView(activity, picture(beast, known)), LinearLayout.LayoutParams(px(42f), px(42f)))
+        val look = idle(beast, drawing, known)
+        box.addView(RpgIdleView(activity, look.frames, look.fps), LinearLayout.LayoutParams(px(PICTURE), px(PICTURE)))
         val text = ui.column().apply { setPadding(px(8f), 0, 0, 0) }
         text.addView(ui.label(13f, if (known) palette.text else palette.tertiary, bold = true).apply {
             maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
-            this.text = if (known) art.ghBeast(beast).let { if (it >= 0) ghNames[it] else names[beast] } else activity.getString(R.string.rpg_unknown)
+            this.text = if (known) name(beast, drawing) else activity.getString(R.string.rpg_unknown)
         })
         if (known) {
-            val c = Cell(beast)
+            val c = Cell(beast, drawing)
             val line = ui.row()
             line.addView(c.count, LinearLayout.LayoutParams(0, wrap, 1f))
-            line.addView(c.flame, LinearLayout.LayoutParams(px(13f), px(13f)))
-            line.addView(c.auras.apply { setPadding(px(2f), 0, px(8f), 0) })
-            line.addView(c.bonus)
+            line.addView(c.bonus.apply { setPadding(px(8f), 0, 0, 0) })
             text.addView(line)
             text.addView(c.gauge, LinearLayout.LayoutParams(fill, px(3f)).apply { topMargin = px(3f) })
             c.bind()
@@ -199,8 +284,8 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
         return box
     }
 
-    /** Les cases des monstres [beasts] : deux par rangée quand la page est large, une seule sinon. */
-    private fun grid(beasts: List<Int>) {
+    /** Les cases des dessins [beasts] ([entries]) : deux par rangée quand la page est large, une seule sinon. */
+    private fun grid(beasts: List<Long>) {
         val perRow = if (ui.wide) 2 else 1
         var line = ui.row()
         for (k in beasts.indices) {
@@ -213,6 +298,9 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
         // Une rangée incomplète garde des cases de la même largeur.
         if (beasts.size % perRow != 0) line.addView(View(activity), LinearLayout.LayoutParams(0, 0, 1f).apply { leftMargin = px(5f) })
     }
+
+    /** Toutes les cases du monstre [beast] : une par dessin (rang du monstre × 256 + dessin). */
+    private fun entries(beast: Int): List<Long> = List(RpgRules.drawings(beast)) { (beast.toLong() shl 8) or it.toLong() }
 
     private fun yardSeen(): Boolean = (RpgWorld.ALL.size * RpgRules.WORLD_BEASTS until RpgRules.MIMIC).any { engine.state.slain[it] > 0 }
 
@@ -270,25 +358,25 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
         val yard = RpgWorld.ALL.size * RpgRules.WORLD_BEASTS
         if (zone < RpgWorld.ALL.size && !s.unlocked(zone) || zone == YARD && !yardSeen() || zone == WOODS && !woodsSeen() || zone == CAMP && !campSeen()) zone = s.world
         zones()
-        val shown = ArrayList<Int>()
+        val beasts = ArrayList<Int>()
         when (zone) {
             // Tous les boss : les deux de chaque monde ouvert, le chef des zombies, le mimic.
             BOSSES -> {
-                for (w in RpgWorld.ALL.indices) if (s.unlocked(w)) { shown += w * RpgRules.WORLD_BEASTS + 4; shown += w * RpgRules.WORLD_BEASTS + 5 }
-                if (yardSeen()) shown += RpgRules.MIMIC - 1
-                if (woodsSeen()) shown += RpgRules.CRITTER_CHIEF
-                if (campSeen()) shown += RpgRules.HORDE_CHIEF
-                shown += RpgRules.MIMIC
+                for (w in RpgWorld.ALL.indices) if (s.unlocked(w)) { beasts += w * RpgRules.WORLD_BEASTS + 4; beasts += w * RpgRules.WORLD_BEASTS + 5 }
+                if (yardSeen()) beasts += RpgRules.MIMIC - 1
+                if (woodsSeen()) beasts += RpgRules.CRITTER_CHIEF
+                if (campSeen()) beasts += RpgRules.HORDE_CHIEF
+                beasts += RpgRules.MIMIC
             }
-            YARD -> for (k in yard until RpgRules.MIMIC - 1) shown += k
-            WOODS -> for (k in RpgRules.CRITTER until RpgRules.CRITTER_CHIEF) shown += k
-            CAMP -> for (k in RpgRules.HORDE until RpgRules.HORDE_CHIEF) shown += k
+            YARD -> for (k in yard until RpgRules.MIMIC - 1) beasts += k
+            WOODS -> for (k in RpgRules.CRITTER until RpgRules.CRITTER_CHIEF) beasts += k
+            CAMP -> for (k in RpgRules.HORDE until RpgRules.HORDE_CHIEF) beasts += k
             else -> {
-                for (k in 0 until 4) shown += zone * RpgRules.WORLD_BEASTS + k
-                for (k in 0 until 2) shown += RpgRules.EXTRA + zone * 2 + k
+                for (k in 0 until 4) beasts += zone * RpgRules.WORLD_BEASTS + k
+                for (k in 0 until 2) beasts += RpgRules.EXTRA + zone * 2 + k
             }
         }
-        grid(shown)
+        grid(beasts.flatMap { entries(it) })
     }
 
     /** Les collections du monde et de l'emplacement choisis : une ligne par rareté, puis l'album de celle qui est choisie. */
@@ -352,6 +440,9 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     }
 
     private companion object {
+        /** Le côté du dessin d'une case, et ce que les images des monstres au repos peuvent garder en mémoire (Ko). */
+        const val PICTURE = 52f
+        const val IDLE_KB = 32 * 1024
         /** Les deux onglets qui ne sont pas un monde. */
         const val YARD = 100
         const val WOODS = 102

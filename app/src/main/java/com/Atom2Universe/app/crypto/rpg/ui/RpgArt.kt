@@ -335,14 +335,14 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
 
     private fun undeadCast(kind: Int): ZombieCast = if (kind >= ZOMBIES.size) ZOMBIE_CHIEF else ZOMBIES[kind]
 
-    /** Le zombie de la sorte [kind] au repos, pour le bestiaire ; au-delà de la dernière : leur chef. */
-    private fun undeadLook(kind: Int): FoeLook {
+    /** Le zombie de la sorte [kind] au repos ; au-delà de la dernière : leur chef. */
+    private fun undeadLook(kind: Int): FoeLook = undead.getOrPut(undeadCast(kind).name) { undeadIdle(kind) }
+
+    private fun undeadIdle(kind: Int): FoeLook {
         val z = undeadCast(kind)
-        return undead.getOrPut(z.name) {
-            // Le chien n'a pas de repos dans le pack : il se tient debout et respire, d'après une image de sa marche.
-            val idle = if (z.idle) undeadPack.fresh("z_${z.name}_idle", null).flipped() else breathing(undeadPack.fresh("z_${z.name}_walk", null).flipped(), 0)
-            FoeLook(idle, 0, ZOMBIE_IDLE_FPS, ZOMBIE_FINE)
-        }
+        // Le chien n'a pas de repos dans le pack : il se tient debout et respire, d'après une image de sa marche.
+        val idle = if (z.idle) undeadPack.fresh("z_${z.name}_idle", null).flipped() else breathing(undeadPack.fresh("z_${z.name}_walk", null).flipped(), 0)
+        return FoeLook(idle, 0, ZOMBIE_IDLE_FPS, ZOMBIE_FINE)
     }
 
     /**
@@ -373,10 +373,6 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
 
     private fun critterCast(kind: Int): CritterCast = if (kind >= CRITTERS.size) CRITTER_CHIEF else CRITTERS[kind]
 
-    /** Le critter de la sorte [kind] au repos, première image, pour le bestiaire (le chef à la taille de la bande). */
-    private fun critterRest(kind: Int): FoeLook = rests.getOrPut(-1000 - kind) {
-        FoeLook(critterPack.fresh("fz_${critterCast(kind).key}_idle", null).flipped().pick(0), 0, CRITTER_IDLE_FPS)
-    }
 
     /**
      * Le monstre de la vague [wave] d'un étage de la horde (giga pack MutterPixel) : dix gobelins, squelettes et bêtes
@@ -406,12 +402,6 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
 
     private fun hordeCast(kind: Int): HordeCast = if (kind >= HORDE.size) HORDE_CHIEF else HORDE[kind]
 
-    /** Le monstre de la horde de la sorte [kind] au repos, première image, pour le bestiaire (les squelettes grandis comme dans la bande). */
-    private fun hordeRest(kind: Int): FoeLook = rests.getOrPut(-2000 - kind) {
-        val c = hordeCast(kind)
-        val idle = hordePack.fresh("hd_${c.key}_idle", null).flipped().pick(0)
-        if (c.small) FoeLook(idle.enlarged(3), 0, HORDE_IDLE_FPS, 2) else FoeLook(idle, 0, HORDE_IDLE_FPS)
-    }
 
     /** Le camp de guerre de la horde ([RpgSkins.HORDE]) ; null sans fichiers de décors (bancs d'essai) : le cimetière. */
     fun hordeLook(): WorldLook? {
@@ -445,17 +435,34 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         }, tw / 2, th, tw, th)
     }
 
-    /** Le monstre de rang [beast] dans le bestiaire ([RpgRules.beast]), dans ses couleurs des premiers étages. */
-    fun beast(beast: Int): FoeLook {
-        val worlds = RpgWorld.ALL.size * RpgRules.WORLD_BEASTS
+    /**
+     * Le monstre [beast] dans son dessin [drawing] ([RpgRules.drawings]), pour le bestiaire : toute son animation de
+     * repos, dans les couleurs de son dessin et à sa taille dans le pack (la case l'agrandit). Rien n'est gardé ici :
+     * le bestiaire garde ses images tant qu'il les montre.
+     */
+    fun beastIdle(beast: Int, drawing: Int): FoeLook {
         if (beast == RpgRules.MIMIC) return mimicLook
-        if (beast >= RpgRules.HORDE) return hordeRest(beast - RpgRules.HORDE)
-        if (beast >= RpgRules.CRITTER) return critterRest(beast - RpgRules.CRITTER)
-        if (beast >= RpgRules.EXTRA) (beast - RpgRules.EXTRA).let { return foe(it / 2, RpgFoe.COMMON[4 + it % 2], 1, rest = true) }
-        if (beast >= worlds) return rests.getOrPut(worlds - 1 - beast) { undeadLook(beast - worlds).let { FoeLook(it.anim.pick(0), 0, it.fps, it.fine) } }
-        val slot = beast % RpgRules.WORLD_BEASTS
-        // Le second boss : pris à son premier étage, juste après les dix du premier.
-        return foe(beast / RpgRules.WORLD_BEASTS, if (slot >= 4) RpgFoe.KING else RpgFoe.COMMON[slot], if (slot == 5) RpgRules.BOSS_SPAN + 1 else 1, rest = true)
+        if (beast >= RpgRules.HORDE) return FoeLook(hordePack.fresh("hd_${hordeCast(beast - RpgRules.HORDE).key}_idle", null).flipped(), 0, HORDE_IDLE_FPS)
+        if (beast >= RpgRules.CRITTER) return FoeLook(critterPack.fresh("fz_${critterCast(beast - RpgRules.CRITTER).key}_idle", null).flipped(), 0, CRITTER_IDLE_FPS)
+        val world = RpgRules.beastWorld(beast)
+        if (world < 0) return undeadIdle(beast - RpgWorld.ALL.size * RpgRules.WORLD_BEASTS)
+        val c = GH_FOES[world][RpgRules.beastPlace(beast)].castAt(drawing)
+        if (c.key == WARRIOR) return warrior(0)
+        return FoeLook(pieces.fresh("ge_${c.key}_idle", null), c.lift, c.fps)
+    }
+
+    /**
+     * Le rang du dessin [drawing] (1 et plus) du monstre [beast] dans `rpg_beasts_alt` : les autres dessins de chaque
+     * place ([GhCast.alts]), dans l'ordre de [GH_FOES] ; -1 s'il n'en a pas.
+     */
+    fun altName(beast: Int, drawing: Int): Int {
+        val world = RpgRules.beastWorld(beast); val place = RpgRules.beastPlace(beast)
+        var k = 0
+        for (w in GH_FOES.indices) for (p in GH_FOES[w].indices) {
+            if (w == world && p == place) return if (drawing in 1..GH_FOES[w][p].alts.size) k + drawing - 1 else -1
+            k += GH_FOES[w][p].alts.size
+        }
+        return -1
     }
 
     /**
@@ -524,7 +531,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
      */
     private fun ghRest(world: Int, slot: Int, c: GhCast, gh: PxPack, small: Boolean): FoeLook =
         ghRests.getOrPut((world * 8 + slot) * 2 + if (small) 1 else 0) {
-            // Sa première image seulement : c'est tout ce que montrent le bestiaire et la carte.
+            // Sa première image seulement : c'est tout ce que montre la carte.
             val idle = gh.fresh("ge_${c.key}_idle", null).pick(0).let { if (c.big > 1) it.enlarged(c.big) else it }
             if (small && c.fine > 1) FoeLook(idle.shrunk(c.fine), c.lift, c.fps) else FoeLook(idle, c.lift, c.fps, c.fine)
         }
@@ -541,7 +548,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         return { color -> map[color or OPAQUE] ?: color }
     }
 
-    /** Les zombies au repos : celui du combat et le suivant ; le bestiaire, lui, ne garde que leur première image ([rests]). */
+    /** Les zombies au repos : celui du combat et le suivant (le bestiaire fait les siens, [beastIdle]). */
     private val undead = Lru<String, FoeLook>(3)
 
     /**
@@ -549,10 +556,9 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
      * relaient ([RpgRules.secondBoss], [turn] : les combats de boss livrés au-delà de l'étage 100). [dress] : la
      * tenue de la guerrière, quand c'est elle (0 : celle du dessin ; voir [nextDress]). [small] : son repos à la
      * taille de la bande (la carte des mondes). [pick] : le tirage du
-     * combat, pour les places à plusieurs dessins ([GhCast.alts]). [rest] : son repos seul (le bestiaire).
+     * combat, pour les places à plusieurs dessins ([GhCast.alts]).
      */
-    fun foe(world: Int, foe: RpgFoe, floor: Int, dress: Int = 0, small: Boolean = false, pick: Int = 0, rest: Boolean = false,
-            turn: Int = 0): FoeLook {
+    fun foe(world: Int, foe: RpgFoe, floor: Int, dress: Int = 0, small: Boolean = false, pick: Int = 0, turn: Int = 0): FoeLook {
         // Les places d'un monde : ses quatre premiers ordinaires, ses deux boss, puis ses deux autres ordinaires.
         val slot = when {
             foe.boss -> if (RpgRules.secondBoss(floor, turn)) 5 else 4
@@ -563,14 +569,11 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         val tier = if (foe.boss) pick ushr 8 else (floor - 1) / 10
         val c = GH_FOES[world][slot]
         return when {
-            c.key == WARRIOR || (!small && !rest && c.castAt(pick).key == WARRIOR) -> if (small) warrior(dress) else bigWarrior(dress)
-            small || rest -> ghRest(world, slot, c, pieces, small)
+            c.key == WARRIOR || (!small && c.castAt(pick).key == WARRIOR) -> if (small) warrior(dress) else bigWarrior(dress)
+            small -> ghRest(world, slot, c, pieces, small)
             else -> ghFoe(world, slot, tier, c, pieces, pick)
         }
     }
-
-    /** Les repos seuls du bestiaire et de la carte des mondes (une image chacun) ; les zombies y ont des clés négatives. */
-    private val rests = Lru<Int, FoeLook>(RESTS_KEPT)
 
     /** Une table qui ne garde que ses [keep] entrées les plus récemment demandées. */
     private class Lru<K, V>(private val keep: Int) : LinkedHashMap<K, V>(16, .75f, true) {
@@ -2467,7 +2470,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
          */
         private const val GH_KEPT = 8
         /** Les monstres du style actuel décodés gardés ([foes]) : ceux d'un étage et quelques retours. */
-        /** Les repos d'une image gardés ([rests], [ghRests]) : tout le bestiaire et la carte des mondes y tiennent. */
+        /** Les repos d'une image gardés ([ghRests]) : toute la carte des mondes y tient. */
         private const val RESTS_KEPT = 96
         /** Les icônes de pièces gardées ([icons]) : un sac plein (250), l'équipement des deux héros, un album. */
         private const val ICONS_KEPT = 320
@@ -2483,6 +2486,9 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
          */
         /** Un dessin du pack Mattz aux trois quarts, la taille de ses ordinaires (convertir_mattz.py). */
         private fun mz(name: String, lift: Int = 0) = GhCast("mz_$name", lift, fine = 4, big = 3)
+
+        /** Combien de dessins a la place [place] du monde [world] (le garde-fou de RpgRules.drawings). */
+        internal fun casts(world: Int, place: Int): Int = GH_FOES[world][place].alts.size + 1
 
         class GhCast(val key: String, val lift: Int = 0, val fps: Float = 10f, val fine: Int = 1, val big: Int = 1,
                      val alts: Array<GhCast> = emptyArray(), val second: GhCast? = null) {

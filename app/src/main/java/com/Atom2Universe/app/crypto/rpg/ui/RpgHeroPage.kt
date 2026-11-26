@@ -16,6 +16,8 @@ import android.view.ViewGroup
 import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.PopupWindow
+import android.widget.TableLayout
+import android.widget.TableRow
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.Atom2Universe.app.AppearanceStyle
@@ -426,9 +428,15 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private fun affixName(kind: RpgAffix): String = kind.stat?.let { statNames[it.ordinal] } ?: affixExtra[kind.ordinal - RpgAffix.TAP.ordinal]
     /** La valeur d'un affixe telle qu'elle s'affiche : « 12,5 » en points, « 2,5 % » en pourcentage. */
     private fun affixValue(kind: RpgAffix, v: Double): String = if (kind.flat) fine(v) else percent(v / 100.0)
+    /** Le nombre seul d'un affixe, signé : « +12,5 » ou « +2,5 » ; son unité va dans sa colonne ([affixUnit]). */
+    private fun affixAmount(kind: RpgAffix, v: Double): String =
+        activity.getString(R.string.rpg_points_line, if (kind.flat) fine(v) else decimal(v), "").trim()
+    /** L'unité d'un affixe : « % », ou un tiret pour un affixe en points. */
+    private fun affixUnit(kind: RpgAffix): String =
+        if (kind.flat) activity.getString(R.string.rpg_points_unit) else activity.getString(R.string.rpg_percent, "").trim()
     /** La ligne d'un affixe : « +12,5 Attaque » ou « +2,5 % Attaque ». */
-    private fun affixLine(kind: RpgAffix, v: Double): String =
-        activity.getString(if (kind.flat) R.string.rpg_points_line else R.string.rpg_bonus_line, if (kind.flat) fine(v) else decimal(v), affixName(kind))
+    private fun affixLine(kind: RpgAffix, v: Double, name: String = affixName(kind)): String =
+        activity.getString(if (kind.flat) R.string.rpg_points_line else R.string.rpg_bonus_line, if (kind.flat) fine(v) else decimal(v), name)
     private fun figureText(i: Int, v: Double) = when {
         i == 0 || i == 3 -> fine(v); i <= 2 -> format.short(v); i == 4 -> decimal(v, 2)
         else -> percent(v)
@@ -766,14 +774,27 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             setPadding(px(8f), 0, 0, 0)
         })
         box.addView(line)
+        // Les affixes en tableau (26/11, sa demande) : la pastille du tirage, la valeur alignée à droite, le nom, et la
+        // refonte au bout.
+        val table = TableLayout(activity).apply { setColumnStretchable(3, true); setColumnShrinkable(3, true) }
         for (i in item.bonusStats.indices) {
             // L'affixe de pouvoir se montre sous les pouvoirs, qu'il renforce.
             if (item.kind(i) == RpgAffix.POWER) continue
-            val bonus = ui.label(13f, palette.secondary).apply { text = affixLine(item.kind(i), item.affix(i) * set) }
-            if (!reroll) { box.addView(bonus.apply { setPadding(0, px(2f), 0, 0) }); continue }
+            val kind = item.kind(i)
+            val row = TableRow(activity).apply { gravity = Gravity.CENTER_VERTICAL }
+            // Sa pastille dit où son tirage tombe dans la fourchette : blanche au plus bas, puis du bleu au rouge, arc-en-ciel au maximum.
+            row.addView(RpgRollDot(activity, RpgRollInk.share(item, i), palette.outline),
+                TableRow.LayoutParams(px(11f), px(11f)).apply { gravity = Gravity.CENTER_VERTICAL; rightMargin = px(8f) })
+            row.addView(ui.label(13f, palette.text, bold = true).apply { text = affixAmount(kind, item.affix(i) * set); gravity = Gravity.END },
+                TableRow.LayoutParams(wrap, wrap).apply { gravity = Gravity.CENTER_VERTICAL })
+            // Son unité, dans sa colonne : « % » pour un affixe en pourcentage, un tiret pour un affixe en points.
+            row.addView(ui.label(13f, palette.secondary).apply { text = affixUnit(kind); gravity = Gravity.CENTER; setPadding(px(4f), 0, 0, 0) },
+                TableRow.LayoutParams(wrap, wrap).apply { gravity = Gravity.CENTER_VERTICAL })
+            row.addView(ui.label(13f, palette.secondary).apply { text = affixName(kind); setPadding(px(8f), 0, px(8f), 0) },
+                TableRow.LayoutParams(wrap, wrap).apply { gravity = Gravity.CENTER_VERTICAL })
+            table.addView(row, TableLayout.LayoutParams(fill, wrap).apply { topMargin = px(if (reroll) 3f else 2f) })
+            if (!reroll) continue
             // Refonte : le bonus devient un autre contre de la poussière ; le prix monte à chaque refonte de la pièce.
-            val row = ui.row()
-            row.addView(bonus, LinearLayout.LayoutParams(0, wrap, 1f))
             val chip = ui.row().apply {
                 gravity = Gravity.CENTER
                 background = ui.surface(palette.surface, 12f, palette.outline)
@@ -786,14 +807,15 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             chip.addView(ui.label(13f, palette.text, bold = true).apply { text = activity.getString(R.string.rpg_reroll_symbol) })
             chip.addView(RpgPixelView(activity, art.dust()), LinearLayout.LayoutParams(px(16f), px(16f)).apply { leftMargin = px(4f) })
             chip.addView(ui.label(12f, palette.text).apply { text = RpgRules.rerollDust(item).toString(); setPadding(px(2f), 0, 0, 0) })
-            row.addView(chip)
-            box.addView(row, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(2f) })
+            row.addView(chip, TableRow.LayoutParams(wrap, wrap).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL })
         }
+        if (table.childCount > 0) box.addView(table, LinearLayout.LayoutParams(fill, wrap))
         // Ses pouvoirs : celui de son dessin, et le second d'une Mythique. Un « + » au bout quand le héros l'a déjà par
         // une autre pièce : il ne compte qu'une fois (24/11, sa demande).
         // Leur force est celle que donne l'affixe de pouvoir, s'il y en a un.
         val strength = 1.0 + item.powerBoost()
-        for (power in intArrayOf(item.power, item.power2)) if (power >= 0) box.addView(ui.label(13f, rarityInk(item), bold = true).apply {
+        // En blanc (26/11, sa demande) : la couleur de la rareté est déjà sur le nom et le cadre de la pièce.
+        for (power in intArrayOf(item.power, item.power2)) if (power >= 0) box.addView(ui.label(13f, palette.text, bold = true).apply {
             val v = Math.round(RpgPower.ALL[power].value * strength * 10.0) / 10.0
             val line = String.format(Locale.getDefault(), powerTexts[power], if (v % 1.0 == 0.0) v.toInt().toString() else decimal(v))
             linked(this, if (doubled(item, power)) activity.getString(R.string.rpg_power_doubled, line) else line)

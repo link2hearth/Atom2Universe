@@ -34,6 +34,9 @@ object RpgCodec {
         line("petHidden", s.petHidden.joinToString(",") { if (it) "1" else "0" })
         line("hair", s.hair.joinToString(",")); line("hairColor", s.hairColor.joinToString(","))
         line("slain", s.slain.joinToString(",")); line("auraSlain", s.auraSlain.joinToString(","))
+        // Les autres dessins : presque tous à zéro, seules les cases comptées sont écrites (case:compte).
+        line("slainAlt", s.slainAlt.indices.filter { s.slainAlt[it] > 0 }.joinToString(",") { "$it:${s.slainAlt[it]}" })
+        line("auraSlainAlt", s.auraSlainAlt.indices.filter { s.auraSlainAlt[it] > 0 }.joinToString(",") { "$it:${s.auraSlainAlt[it]}" })
         line("found", s.found.joinToString(",") { w -> w.joinToString(",") { it.joinToString(",") } })
         line("spots", s.spotSet.indices.joinToString(",") { if (s.spotSet[it]) "${s.spotBack[it]}:${s.spotUp[it]}" else "" })
         line("spotOrder", s.spotOrder.joinToString(",")); line("heroShift", s.heroShift); line("heroAfter", s.heroAfter)
@@ -134,6 +137,13 @@ object RpgCodec {
                 }
                 "slain" -> v.split(',').forEachIndexed { i, x -> if (i < s.slain.size) s.slain[i] = x.toLong().coerceAtLeast(0L) }
                 "auraSlain" -> v.split(',').forEachIndexed { i, x -> if (i < s.auraSlain.size) s.auraSlain[i] = x.toLong().coerceAtLeast(0L) }
+                "slainAlt", "auraSlainAlt" -> {
+                    val into = if (key == "slainAlt") s.slainAlt else s.auraSlainAlt
+                    for (x in v.split(',')) if (':' in x) {
+                        val i = x.substringBefore(':').toInt()
+                        if (i in into.indices) into[i] = x.substringAfter(':').toLong().coerceAtLeast(0L)
+                    }
+                }
                 "spots" -> v.split(',').forEachIndexed { i, x ->
                     if (i < s.spotSet.size && ':' in x) {
                         s.spotBack[i] = x.substringBefore(':').toInt(); s.spotUp[i] = x.substringAfter(':').toInt(); s.spotSet[i] = true

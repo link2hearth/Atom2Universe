@@ -959,7 +959,7 @@ class RpgEngineTest {
         val state = RpgState()
         val engine = RpgEngine(state)
         play(engine, 300, manage = false)
-        assertEquals(state.kills, state.slain.sum())
+        assertEquals(state.kills, state.slain.sum() + state.slainAlt.sum())
         assertTrue(RpgRules.beastBoss(RpgRules.MIMIC) && RpgRules.beastBoss(RpgRules.MIMIC - 1) && !RpgRules.beastBoss(RpgRules.MIMIC - 2))
         // Les paliers : 100, 1 000, 10 000… pour un monstre ordinaire, dix fois moins pour un boss.
         val snake = RpgRules.beast(0, 1, 1, false); val boss = RpgRules.beast(0, 1, RpgRules.WAVES, false)
@@ -977,14 +977,33 @@ class RpgEngineTest {
         assertTrue(RpgRules.beastBoss(RpgRules.HORDE_CHIEF) && !RpgRules.beastBoss(RpgRules.HORDE))
         // Deux paliers : 4 % de dégâts en plus, donc autant de vie en moins à abattre.
         val fresh = RpgEngine(RpgState())
-        fresh.state.slain[snake] = 1_000
+        fresh.state.addKills(snake, RpgRules.drawing(snake, fresh.foePick), 1_000)
         fresh.step(2f)
         assertEquals(RpgRules.foeHp(1, 1, fresh.foe) / 1.04, fresh.foeMaxHp, 1e-9)
         // Le bestiaire survit à la sauvegarde.
         state.auraSlain[snake] = 3
+        state.addKills(snake, 2, 7); state.addKills(snake, 3, 2, aura = true)
         val back = RpgCodec.read(RpgCodec.write(state))
         assertEquals(state.slain.toList(), back.slain.toList())
         assertEquals(state.auraSlain.toList(), back.auraSlain.toList())
+        assertEquals(state.slainAlt.toList(), back.slainAlt.toList())
+        assertEquals(state.auraSlainAlt.toList(), back.auraSlainAlt.toList())
+        // Chaque dessin a son compte et ses paliers : battre l'un ne fragilise pas l'autre.
+        val twin = RpgState()
+        twin.addKills(snake, 1, 1_000)
+        assertEquals(4.0, RpgRules.beastBonus(twin, snake, 1), 1e-9)
+        assertEquals(0.0, RpgRules.beastBonus(twin, snake, 0), 1e-9)
+    }
+
+    @Test
+    fun `le bestiaire connait autant de dessins par place que la bande en tire`() {
+        for (beast in 0 until RpgRules.BEASTS) {
+            val world = RpgRules.beastWorld(beast)
+            val n = RpgRules.drawings(beast)
+            assertTrue(n in 1..RpgRules.ALT_STRIDE + 1)
+            if (world < 0) assertEquals(1, n)
+            else assertEquals("monstre $beast", com.Atom2Universe.app.crypto.rpg.ui.RpgArt.casts(world, RpgRules.beastPlace(beast)), n)
+        }
     }
 
     @Test

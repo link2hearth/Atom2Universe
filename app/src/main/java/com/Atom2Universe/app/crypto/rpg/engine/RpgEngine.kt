@@ -103,8 +103,15 @@ class RpgEngine(val state: RpgState) {
     /** L'aura du monstre qui arrive ou qui se bat (rang dans [RpgAura], 0 : aucune) : tirée dès qu'il se met en marche. */
     var aura = 0
         internal set
-    /** Son rang dans le bestiaire. */
+    /** Son rang dans le bestiaire, et celui de son dessin quand sa place en a plusieurs ([RpgRules.drawings]). */
     private var beast = 0
+    private var drawing = 0
+    /**
+     * Le tirage du monstre qui arrive, fait à chaque marche : il choisit son dessin ([RpgRules.drawing]) et, pour un
+     * boss, ses couleurs (bits 8 et plus). La bande le montre, le bestiaire compte chaque dessin à part.
+     */
+    var foePick = 0
+        private set
     /**
      * Le coffre qui traverse la bande : de 0 (il entre) à 1 (il sort), négatif quand il n'y en a pas. C'est à
      * l'écran de le montrer et de dire quand le joueur le touche ([catchChest]).
@@ -161,7 +168,10 @@ class RpgEngine(val state: RpgState) {
         slay = if (mimic || foe.boss) 1.0 + stats.power(RpgPower.SLAYER) else 1.0
     }
 
-    private fun enter(p: Phase) { phase = p; phaseTime = 0f }
+    private fun enter(p: Phase) {
+        phase = p; phaseTime = 0f
+        if (p == Phase.WALK) foePick = kotlin.random.Random.nextInt(1 shl 20)
+    }
 
     fun step(dt: Float) {
         phaseTime += dt; sinceStrike[0] += dt; sinceStrike[1] += dt; sinceFoeStrike += dt
@@ -272,9 +282,10 @@ class RpgEngine(val state: RpgState) {
         foe = RpgRules.foeAt(s.floor, s.wave)
         if (foe.boss) aura = 0
         beast = RpgRules.beast(s.world, s.floor, s.wave, s.zombie, s.bossTurn, s.critter, s.horde)
+        drawing = RpgRules.drawing(beast, foePick)
         // Plus costaud sous une aura ; plus fragile quand le bestiaire le connaît bien (cela vaut pour tous les coups).
         foeMaxHp = RpgRules.foeHp(s.depth(), s.wave, foe) * (if (aura != 0) RpgRules.AURA_HP else 1.0) *
-            (if (foe.boss && s.zombie) RpgRules.ZOMBIE_BOSS_HP else 1.0) / hunted(beast)
+            (if (foe.boss && s.zombie) RpgRules.ZOMBIE_BOSS_HP else 1.0) / hunted(beast, drawing)
         foeHp = foeMaxHp
         foeAttack = RpgRules.foeAttack(s.depth(), s.wave, foe)
         // Les pouvoirs qui entament le monstre avant le premier coup : jamais plus de la moitié de sa vie.
@@ -306,8 +317,12 @@ class RpgEngine(val state: RpgState) {
         face()
     }
 
-    /** Par combien le bestiaire divise la vie d'un monstre : ses dégâts en plus contre lui. */
-    private fun hunted(beast: Int): Double = 1.0 + RpgRules.beastBonus(state, beast) / 100.0
+    /**
+     * Par combien le bestiaire divise la vie d'un monstre : ses dégâts en plus contre son dessin [drawing] (-1 : la
+     * moyenne de ses dessins, quand on ne sait pas lequel viendra).
+     */
+    private fun hunted(beast: Int, drawing: Int = -1): Double =
+        1.0 + (if (drawing < 0) RpgRules.beastBonus(state, beast) else RpgRules.beastBonus(state, beast, drawing)) / 100.0
 
     /** Ce qu'il reste du temps d'un combat, de 1 (il commence) à 0 (le héros tombe d'épuisement). */
     fun fightLeft(): Float = if (phase == Phase.FIGHT) (1f - phaseTime / RpgRules.FIGHT_LIMIT).coerceIn(0f, 1f) else 1f
@@ -465,10 +480,10 @@ class RpgEngine(val state: RpgState) {
         foeHp = 0.0
         s.kills++
         if (foe.boss) s.bossKills++
-        s.slain[beast]++
+        s.addKills(beast, drawing, 1)
         val special = aura
         val rich = if (special != 0) RpgRules.AURA_HP else 1.0
-        if (special != 0) s.auraSlain[beast]++
+        if (special != 0) s.addKills(beast, drawing, 1, aura = true)
         val gold = RpgRules.goldFor(s.depth(), foe) * (1.0 + stats.gold) * rich
         s.gold += gold
         events.add(RpgEvents.KILL, gold, foe.ordinal)
@@ -1187,7 +1202,11 @@ class RpgEngine(val state: RpgState) {
             addXp(RpgRules.xpFor(s.world, floor, f) * times * (1.0 + stats.power(RpgPower.SCHOLAR)))
             addPetXp(s.world, (if (wave >= RpgRules.WAVES) RpgRules.PET_BOSS_KILLS else 1.0) * times)
             // Le bestiaire compte aussi ce qui est battu pendant l'absence (sans aura : elles ne viennent que sous les yeux du joueur).
-            s.slain[RpgRules.beast(s.world, floor, wave, false, s.bossTurn)] += times.toLong()
+            // Ses dessins sortent autant les uns que les autres : chacun en reçoit sa part.
+            val beast = RpgRules.beast(s.world, floor, wave, false, s.bossTurn)
+            val n = RpgRules.drawings(beast)
+            val total = times.toLong()
+            for (d in 0 until n) s.addKills(beast, d, total / n + if (d < total % n) 1 else 0)
         }
         val pause = (walkTime() + WIN_TIME).toDouble()
         var guard = 0

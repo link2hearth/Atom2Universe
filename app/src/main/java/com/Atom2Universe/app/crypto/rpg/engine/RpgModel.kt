@@ -587,6 +587,23 @@ class RpgState {
     val slain = LongArray(RpgRules.BEASTS)
     val auraSlain = LongArray(RpgRules.BEASTS)
     /**
+     * Les mêmes comptes pour les autres dessins d'une place qui en a plusieurs ([RpgRules.drawings]) : [slain] garde
+     * le premier, ceux-ci les suivants, [RpgRules.ALT_STRIDE] cases par monstre (le dessin d en case d - 1).
+     */
+    val slainAlt = LongArray(RpgRules.BEASTS * RpgRules.ALT_STRIDE)
+    val auraSlainAlt = LongArray(RpgRules.BEASTS * RpgRules.ALT_STRIDE)
+
+    /** Combien de fois le dessin [drawing] du monstre [beast] a été battu (sous une aura : [aura]). */
+    fun killsOf(beast: Int, drawing: Int, aura: Boolean = false): Long =
+        if (drawing == 0) (if (aura) auraSlain else slain)[beast]
+        else (if (aura) auraSlainAlt else slainAlt)[beast * RpgRules.ALT_STRIDE + drawing - 1]
+
+    /** Compte [n] victoires de plus contre le dessin [drawing] du monstre [beast] (sous une aura : [aura]). */
+    fun addKills(beast: Int, drawing: Int, n: Long, aura: Boolean = false) {
+        if (drawing == 0) (if (aura) auraSlain else slain)[beast] += n
+        else (if (aura) auraSlainAlt else slainAlt)[beast * RpgRules.ALT_STRIDE + drawing - 1] += n
+    }
+    /**
      * Les collections d'objets. Chaque monde a ses dessins de pièces ; une collection, ce sont tous les dessins
      * d'un emplacement dans un monde, trouvés dans une même rareté (« les bottes communes de la Prairie »).
      * [found] : pour chaque monde, emplacement et rareté, les dessins déjà trouvés (un bit par dessin).

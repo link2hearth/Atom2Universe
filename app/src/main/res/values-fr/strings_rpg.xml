@@ -240,6 +240,11 @@
         <item>Damnée</item><item>Lutin</item><item>Damné en feu</item><item>Œil démoniaque</item><item>Démon</item><item>Dragon</item><item>Damné tordu</item><item>Succube ailée</item>
     </string-array>
 
+    <!-- Les autres dessins d'une place qui en a plusieurs (un par combat), dans l'ordre des mondes et des places. -->
+    <string-array name="rpg_beasts_alt">
+        <item>Kobold guerrier</item><item>Nain guerrier</item><item>Squelette guerrier</item><item>Diablotin</item><item>Cerbère</item><item>Œil volant</item><item>Gargouille</item><item>Bébé dragon</item><item>Crâne empoisonné</item><item>Sorcière</item><item>Griffon</item><item>Chevalier</item><item>Loup-garou</item><item>Golem de pierre</item><item>Chevalier géant</item><item>Dragon</item><item>Démon</item><item>Cavalier sans tête</item><item>Méduse</item><item>Mimic</item><item>Magicien</item><item>Pyromancien</item><item>Squelette mage</item><item>Slime</item><item>Rat</item><item>Plante carnivore</item><item>Champignon</item><item>Guerrière</item><item>Crapaud géant</item><item>Brigand</item><item>Gobelin</item><item>Zombie brun</item><item>Zombie bleu</item><item>Zombie ocre</item><item>Succube pâle en vol</item><item>Succube ailée en vol</item>
+    </string-array>
+
     <string name="rpg_skins_won">Gagnés</string>
     <string name="rpg_skin_turns">Au roulement</string>
     <string name="rpg_skin_all">Tout cocher</string>

@@ -336,8 +336,51 @@ object RpgRules {
         return tier
     }
 
-    /** Les dégâts en plus contre ce monstre, en points de pourcentage. */
-    fun beastBonus(s: RpgState, beast: Int): Double = BEAST_STEP * beastTier(beast, s.slain[beast])
+    /** Les dégâts en plus contre le dessin [drawing] de ce monstre, en points de pourcentage. */
+    fun beastBonus(s: RpgState, beast: Int, drawing: Int): Double = BEAST_STEP * beastTier(beast, s.killsOf(beast, drawing))
+
+    /** La moyenne de ses dessins, qui sortent autant les uns que les autres (le calcul de l'absence). */
+    fun beastBonus(s: RpgState, beast: Int): Double {
+        val n = drawings(beast)
+        var sum = 0.0
+        for (d in 0 until n) sum += beastBonus(s, beast, d)
+        return sum / n
+    }
+
+    /**
+     * Les dessins de chaque place d'un monde, dans l'ordre de RpgArt.GH_FOES (quatre ordinaires, les deux boss, les
+     * deux autres ordinaires) : chaque combat en tire un ([drawing]), et le bestiaire compte chacun à part.
+     */
+    private val DRAWINGS = arrayOf(
+        intArrayOf(4, 4, 3, 3, 4, 5, 4, 4),  // la Prairie : tout le pack Mattz
+        intArrayOf(2, 2, 2, 2, 2, 2, 2, 2),  // la Forêt sombre : les monstres de l'ancienne Prairie en alternance
+        intArrayOf(1, 1, 1, 1, 1, 1, 4, 1),  // la Crypte : les quatre zombies
+        intArrayOf(1, 1, 1, 1, 1, 1, 1, 1),
+        intArrayOf(1, 1, 1, 1, 1, 1, 1, 2),  // la Forteresse : la succube pâle debout ou en vol
+        intArrayOf(1, 1, 1, 1, 1, 1, 1, 2))  // les Enfers : la succube ailée debout ou en vol
+
+    /** La place d'écriture des dessins d'un monstre dans [RpgState.slainAlt] : de quoi en ajouter sans rien décaler. */
+    const val ALT_STRIDE = 7
+
+    /** La place du monstre [beast] dans son monde (0 à 7, l'ordre de [DRAWINGS]), ou -1 hors des mondes. */
+    fun beastPlace(beast: Int): Int = when {
+        beast < RpgWorld.ALL.size * WORLD_BEASTS -> beast % WORLD_BEASTS
+        beast in EXTRA until CRITTER -> 6 + (beast - EXTRA) % 2
+        else -> -1
+    }
+
+    /** Le monde du monstre [beast], ou -1 hors des mondes (zombies, critters, horde, mimic). */
+    fun beastWorld(beast: Int): Int = when {
+        beast < RpgWorld.ALL.size * WORLD_BEASTS -> beast / WORLD_BEASTS
+        beast in EXTRA until CRITTER -> (beast - EXTRA) / 2
+        else -> -1
+    }
+
+    /** Combien de dessins le monstre [beast] a : un seul hors des mondes. */
+    fun drawings(beast: Int): Int = beastWorld(beast).let { if (it < 0) 1 else DRAWINGS[it][beastPlace(beast)] }
+
+    /** Le dessin du monstre [beast] pour le tirage [pick] d'un combat (RpgArt.GhCast.castAt fait le même). */
+    fun drawing(beast: Int, pick: Int): Int = Math.floorMod(pick, drawings(beast))
 
     /**
      * Les monstres sont taillés d'après le butin (22/11) : à chaque étage, leur vie suit les dégâts et leur attaque

@@ -134,8 +134,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** La tenue de la guerrière (boss de la Prairie) : elle en change à chaque combat, quand elle arrive ([RpgArt.nextDress]). */
     private var dress = 0
     private var bossComing = false
-    /** Le tirage du monstre en cours, pour les places à plusieurs dessins ([RpgArt.GhCast.alts]). */
-    private var pick = 0
     private var foeArriving = false
     /**
      * Le chrono de la bande quand le combat a commencé ([metAt] : la transformation du loup-garou part de là), et quand
@@ -513,9 +511,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val coming = engine.phase == RpgEngine.Phase.WALK && foeNow().boss && !engine.mimic
         if (coming && !bossComing) dress = RpgArt.nextDress(dress, Random.nextInt())
         bossComing = coming
-        // Chaque monstre qui arrive tire son dessin, pour les places qui en ont plusieurs (zombies, succube debout ou en vol).
+        // Chaque monstre qui arrive a tiré son dessin (RpgEngine.foePick) : le bestiaire compte chacun à part.
         val arriving = engine.phase == RpgEngine.Phase.WALK
-        if (arriving && !foeArriving) pick = Random.nextInt(1 shl 20)
         if (!arriving && foeArriving) metAt = time
         foeArriving = arriving
         // Les familiers, dans les robes choisies à la taverne.
@@ -997,7 +994,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val base = engine.state.let {
             if (engine.mimic) art.mimicLook else if (it.zombie && it.critter) art.critter(foeNow(), it.floor, it.wave)
             else if (it.zombie && it.horde) art.horde(foeNow(), it.floor, it.wave)
-            else if (it.zombie) art.zombie(foeNow(), it.floor, it.wave) else art.foe(it.world, foeNow(), it.floor, dress, pick = pick, turn = it.bossTurn)
+            else if (it.zombie) art.zombie(foeNow(), it.floor, it.wave) else art.foe(it.world, foeNow(), it.floor, dress, pick = engine.foePick, turn = it.bossTurn)
         }
         introFrom = metAt
         if (!base.hasSecond || engine.mimic || engine.phase == RpgEngine.Phase.WALK || engine.foeHp > engine.foeMaxHp * .5) {
@@ -1072,6 +1069,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
 
     /** Où en est l'animation que [mimicPose] vient de choisir, de 0 à 1 ; négatif : elle tourne en boucle. */
     private var poseAt = -1f
+    /** Depuis combien de temps le coup du monstre est parti, en secondes ; négatif : il ne frappe pas. */
+    private var foeAge = -1f
+    /** La couche fine du monstre, quand c'est le héros qui frappe : il y perce sa place, son coup passe devant. */
+    private var overFoe: PxScreen? = null
 
     /** Le mimic au combat : il se montre, mord celui de devant ou tire la langue jusqu'à celui de derrière, tombe ou se referme. */
     private fun mimicPose(phase: RpgEngine.Phase): PxAnim {
@@ -1083,10 +1084,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             // Le coup part avant l'impact : la morsure ou la langue commence BITE_LEAD secondes plus tôt, pour toucher à l'instant du dégât.
             phase == RpgEngine.Phase.FIGHT && engine.foeCooldown <= BITE_LEAD -> {
                 poseAt = (BITE_LEAD - engine.foeCooldown) / BITE_TIME
+                foeAge = BITE_LEAD - engine.foeCooldown
                 art.mimic(if (1 - engine.foeTarget == engine.state.lead) "bite" else "tongue")
             }
             phase == RpgEngine.Phase.FIGHT && engine.sinceFoeStrike < BITE_TIME - BITE_LEAD -> {
                 poseAt = (BITE_LEAD + engine.sinceFoeStrike) / BITE_TIME
+                foeAge = BITE_LEAD + engine.sinceFoeStrike
                 art.mimic(if (engine.foeTarget == engine.state.lead) "bite" else "tongue")
             }
             else -> art.mimic("idle")
@@ -1128,10 +1131,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 val lead = span * acts.hits[next]
                 if (phase == RpgEngine.Phase.FIGHT && engine.foeCooldown <= lead) {
                     poseAt = (lead - engine.foeCooldown) / span
+                    foeAge = lead - engine.foeCooldown
                     return acts.attacks[next]
                 }
                 if (engine.sinceFoeStrike < span * (1f - acts.hits[last])) {
                     poseAt = acts.hits[last] + engine.sinceFoeStrike / span
+                    foeAge = span * acts.hits[last] + engine.sinceFoeStrike
                     return acts.attacks[last]
                 }
                 // Un coup critique la fait plier, quand elle ne frappe pas.
@@ -1394,14 +1399,26 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // Un monstre qui vole ondule.
         val flying = fl.lift >= FLY
         val foot = ground + 1 - fl.lift - if (flying) (sin(time * 5f) * 2f).roundToInt() else 0
+        // Celui qui frappe passe devant l'autre, pour que son coup se voie (s'ils frappent ensemble : le dernier parti).
+        // Un monstre de la bande se dessine alors après les héros ; sur sa couche fine (au-dessus d'eux), ce sont les
+        // héros qui y percent leur place.
+        val heroAge = heroSwing(phase)
+        var foeLate: PxAnim? = null
+        var lateSp: PxSprite? = null
+        var pierceFoe: PxScreen? = null
         if (visible) {
             val x = left.roundToInt()
             if (!flying) s.shade(x + 2, ground + 1, fl.restW - 4, 2, PxPal.MAROON, 2)
             // Le mimic change d'allure selon ce qu'il fait ; les autres n'ont que la leur.
             // Un zombie aussi : marche, repos, coup, mort.
+            foeAge = -1f
             val pose = if (engine.mimic) mimicPose(phase) else if (acts != null) undeadPose(fl, acts, phase) else anim
             val sp = if ((engine.mimic || acts != null) && poseAt >= 0f) pose.once(poseAt)
                 else pose.at(time, if (acts != null) poseFps else fl.fps)
+            // Celui qui n'a pas de coup dessiné bondit : c'est son coup.
+            if (acts == null && !engine.mimic && phase == RpgEngine.Phase.FIGHT && engine.sinceFoeStrike < .12f) foeAge = engine.sinceFoeStrike
+            val foeFront = foeAge >= 0f && (heroAge < 0f || foeAge < heroAge)
+            if (heroAge >= 0f && !foeFront && fineFoe) pierceFoe = fine
             // Un monstre fin se pose sur sa couche, les autres sur la bande. Un monstre à aura garde ses couleurs : un
             // effet par butin l'entoure (RpgAuraFx), une moitié derrière lui, l'autre devant.
             val k = if (fineFoe) fl.fine else 1
@@ -1409,10 +1426,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             val cx = (x + fl.restW / 2) * k
             val kind = engine.aura
             if (kind != 0) RpgAuraFx.draw(on, kind, cx.toFloat(), (foot * k).toFloat(), fl.restW, fl.restH, k, time, front = false)
-            carry(on, k)
-            pose.put(on, sp, cx, foot * k)
-            douse(on)
-            if (kind != 0) RpgAuraFx.draw(on, kind, cx.toFloat(), (foot * k).toFloat(), fl.restW, fl.restH, k, time, front = true)
+            if (foeFront && !fineFoe) { foeLate = pose; lateSp = sp }
+            else foeBody(on, pose, sp, cx, foot, k, kind, fl)
             // Sa vie : sous ses pieds, sur le chemin, à la même hauteur que celle du héros.
             if (phase == RpgEngine.Phase.FIGHT || phase == RpgEngine.Phase.DOWN)
                 bar(s, x + 1, ground + BAR, fl.restW - 2, (engine.foeHp / engine.foeMaxHp).toFloat(), PxPal.RED)
@@ -1430,9 +1445,17 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val after = engine.state.heroAfter.coerceIn(0, engine.state.spotOrder.size)
         crewBelow = false
         team(s, phase, 0, after)
+        overFoe = pierceFoe
         hero(s, phase)
+        overFoe = null
         team(s, phase, after, engine.state.spotOrder.size)
         douse(s)
+        // Le monstre de la bande qui frappe : par-dessus l'équipe et les héros, jusque sur leurs couches fines.
+        val late = foeLate; val lateS = lateSp
+        if (late != null && lateS != null) {
+            val cx = left.roundToInt() + fl.restW / 2
+            covering(s) { foeBody(s, late, lateS, cx, foot, 1, engine.aura, fl) }
+        }
         // Effets : animations jouées une fois, nombres qui sautent, butin qui vole vers le sac.
         for (f in bursts) {
             val a = f.anim ?: continue
@@ -1456,6 +1479,54 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // effets, boutons), pour qu'on le voie et qu'on le touche. Il prend la lumière de l'équipe, et la lanterne.
         if (engine.chest >= 0f) art.mimic("walk").let { carry(o); it.put(o, it.at(time, 10f), chestX(), h - 1); douse(o) }
         report?.let { hud.clear(); summary(o, it) }
+    }
+
+    /** Le monstre lui-même, sur [on] ([k] fois plus fin que la bande), et le devant de son aura. */
+    private fun foeBody(on: PxScreen, pose: PxAnim, sp: PxSprite, cx: Int, foot: Int, k: Int, kind: Int, fl: RpgArt.FoeLook) {
+        carry(on, k)
+        pose.put(on, sp, cx, foot * k)
+        douse(on)
+        if (kind != 0) RpgAuraFx.draw(on, kind, cx.toFloat(), (foot * k).toFloat(), fl.restW, fl.restH, k, time, front = true)
+    }
+
+    /**
+     * Depuis combien de temps un des héros a lancé le coup qu'on voit, en secondes (le plus récent) ; négatif : aucun ne
+     * frappe. Les mêmes conditions que dans [fighter], sans rien compter.
+     */
+    private fun heroSwing(phase: RpgEngine.Phase): Float {
+        if (phase != RpgEngine.Phase.FIGHT) return -1f
+        var best = -1f
+        for (who in 0..1) {
+            if (engine.state.oneHero && who != engine.state.lead) continue
+            val act = actAnim[who]
+            val strike = engine.sinceStrike[who]
+            val age = when {
+                act != null && time - actStart[who] < actSpan(act) -> time - actStart[who]
+                looks[who].grain <= 1f && who == engine.state.lead &&
+                    strike < slashSpan(slashFor(who, strikes[who] + if (strike < lastStrike[who]) 1 else 0), who) -> strike
+                else -> -1f
+            }
+            if (age >= 0f && (best < 0f || age < best)) best = age
+        }
+        return best
+    }
+
+    /**
+     * Efface de la couche [c] les pixels opaques de [sp], posé en ([left], [top]) sur une couche [from] fois plus fine
+     * que la bande [s] ; chaque pixel couvre ce qu'il faut de [c], quelle que soit sa finesse.
+     */
+    private fun pierceSprite(c: PxScreen, s: PxScreen, sp: PxSprite, left: Int, top: Int, from: Float) {
+        val r = c.w.toFloat() / s.w / from
+        for (yy in 0 until sp.h) {
+            val y0 = maxOf(0, ((top + yy) * r).toInt()); val y1 = minOf(c.h, kotlin.math.ceil((top + yy + 1) * r).toInt())
+            if (y0 >= y1) continue
+            for (xx in 0 until sp.w) {
+                if (sp.px[yy * sp.w + xx] ushr 24 == 0) continue
+                val x0 = maxOf(0, ((left + xx) * r).toInt()); val x1 = minOf(c.w, kotlin.math.ceil((left + xx + 1) * r).toInt())
+                if (x0 >= x1) continue
+                for (y in y0 until y1) java.util.Arrays.fill(c.buf, y * c.w + x0, y * c.w + x1, 0)
+            }
+        }
     }
 
     /** Toute l'équipe derrière le héros : les compagnons recrutés, puis les familiers trouvés. */
@@ -1539,7 +1610,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val c = if (crewed && crewBelow) crew else null
         // Un héros déjà posé sur sa couche fine (avant, dans l'ordre) : ce qui se dessine ensuite sur la bande la perce aussi.
         val f = if (heroFined && heroBelow) heroFine else null
-        if (c == null && f == null) { draw(); return }
+        // Un héros qui frappe un monstre fin perce aussi sa couche ([overFoe]).
+        val m = overFoe
+        if (c == null && f == null && m == null) { draw(); return }
         val n = s.w * s.h
         if (snap.size < n) snap = IntArray(n)
         System.arraycopy(s.buf, 0, snap, 0, n)
@@ -1549,6 +1622,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             if (buf[i] == snap[i]) continue
             if (c != null) pierce(c, s, i)
             if (f != null) pierce(f, s, i)
+            if (m != null) pierce(m, s, i)
         }
     }
 
@@ -1675,6 +1749,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         carry(f, k)
         anim.put(f, sp, fx, fy)
         douse(f)
+        // Il frappe un monstre fin : sa place percée dans la couche du monstre, son coup passe devant.
+        overFoe?.let { pierceSprite(it, s, sp, fx - anim.ax, fy - anim.ay, k) }
         val c = crew
         if (crewed && crewBelow && c != null) {
             // Ses pixels, ramenés à la finesse de l'équipe, effacés de sa couche.
