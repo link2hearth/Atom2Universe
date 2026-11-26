@@ -363,8 +363,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     fun refreshBag() {
         val st = engine.state
         // Seules les pièces arrivées depuis la dernière visite du sac comptent : une pièce vue et laissée ne clignote plus.
-        hasBetter = st.bag.any { it.id > st.bagSeen && engine.isBetter(it) }
-        newMythic = st.bag.any { it.id > st.bagSeen && it.rarity.ordinal >= MYTHIC }
+        // La pièce encore dans la roulette de l'antre attend d'en être sortie.
+        hasBetter = st.bag.any { it.id > st.bagSeen && it !== engine.rolling && engine.isBetter(it) }
+        newMythic = st.bag.any { it.id > st.bagSeen && it !== engine.rolling && it.rarity.ordinal >= MYTHIC }
         // Un monde ouvert où il n'a encore rien fait : la carte le signale.
         newWorld = st.maxFloors.indices.any { it != st.world && st.unlocked(it) && st.maxFloors[it] == 1 }
         teamNews = RpgAlly.ALL.any { engine.canRecruit(it) }

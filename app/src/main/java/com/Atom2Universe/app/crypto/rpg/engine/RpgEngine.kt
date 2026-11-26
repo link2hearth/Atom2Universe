@@ -803,8 +803,15 @@ class RpgEngine(val state: RpgState) {
         return kept
     }
 
+    /**
+     * La pièce d'un coffre encore dans la roulette de l'antre : déjà rangée dans le sac, elle ne fait briller ni
+     * l'onglet Héros ni le bouton du sac avant d'être sortie (26/11, sa demande : le reflet trahissait le lot).
+     */
+    var rolling: RpgItem? = null
+
     /** La pièce d'un coffre vient de sortir de la roulette : la bande s'éclaire à sa couleur et le sac la reçoit. */
     fun announce(chest: RpgChest) {
+        rolling = null
         val item = chest.item ?: return
         // Vue dans la roulette, la pièce passe maintenant par le démontage automatique comme le reste du butin
         // (26/11, sa demande : les Communes achetées restaient dans le sac pour de bon).
@@ -858,6 +865,7 @@ class RpgEngine(val state: RpgState) {
         val price = chestPrice()
         if (s.gold < price) return null
         // La pièce du coffre d'avant, si on a quitté l'Antre pendant sa roulette : le démontage automatique la prend ici.
+        rolling = null
         sweep()
         s.gold -= price
         s.chests++
@@ -889,6 +897,7 @@ class RpgEngine(val state: RpgState) {
         val item = RpgRules.rollItem(s, RpgRules.chestDepth(s), true, 0.0, RpgSlot.ALL[slot], rarity, catalog = catalog)
         val better = isBetter(item)
         val kept = receive(item, bought = true)
+        if (kept) rolling = item
         return RpgChest(item, kept, better, RpgChest.ITEM, 1, rarity.ordinal)
     }
 

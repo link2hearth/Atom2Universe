@@ -123,6 +123,8 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
             w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             w.attributes = w.attributes.apply { y = offset }
         }
+        // Refermée pendant une roulette de l'antre : la pièce tirée peut briller sur la bande.
+        dialog.setOnDismissListener { if (engine.rolling != null) { engine.rolling = null; onChanged() } }
         open(tab)
         dialog.show()
         // Le combat continue derrière : la page ouverte se met à jour deux fois par seconde, tant que la fenêtre est là.
@@ -177,7 +179,7 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         for (i in tabs.indices) {
             val on = i == current
             val news = !on && when (i) {
-                HERO -> s.bag.any { it.id > s.bagSeen && engine.isBetter(it) }
+                HERO -> s.bag.any { it.id > s.bagSeen && it !== engine.rolling && engine.isBetter(it) }
                 WORLDS -> s.maxFloors.indices.any { it != s.world && s.unlocked(it) && s.maxFloors[it] == 1 }
                 TAVERN -> RpgAlly.ALL.any { engine.canRecruit(it) }
                 SHOP -> s.globes > 0
