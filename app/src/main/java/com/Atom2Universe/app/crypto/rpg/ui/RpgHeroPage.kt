@@ -171,6 +171,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private val statNames = res.getStringArray(R.array.rpg_stats)
     /** Les affixes qui ne sont pas une stat du héros : dégâts des touchers, minerai. */
     private val affixExtra = res.getStringArray(R.array.rpg_affix_extra)
+    /** Les noms courts des chiffres en face du portrait (Atq, PV…), dans l'ordre de [figures] : la place y manque. */
+    private val figureNames = res.getStringArray(R.array.rpg_figures_short)
     private val worldNames = res.getStringArray(R.array.rpg_worlds)
     /** Le nom de chaque dessin, emplacement par emplacement, dans l'ordre des dessins (voir [RpgArt.designIndex]). */
     private val names = arrayOf(res.getStringArray(R.array.rpg_item_names_0), res.getStringArray(R.array.rpg_item_names_1),
@@ -419,11 +421,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
      */
     private fun figures(team: com.Atom2Universe.app.crypto.rpg.engine.RpgStats, own: com.Atom2Universe.app.crypto.rpg.engine.RpgStats) =
         doubleArrayOf(team.power, own.attack, own.hp, own.defense, own.speed, own.crit, own.critDamage, own.lifesteal, team.find, team.gold, team.tap, team.ore)
-    private fun figureName(i: Int) = when {
-        i == 0 -> activity.getString(R.string.rpg_power)
-        i <= statNames.size -> statNames[i - 1]
-        else -> affixExtra[i - 1 - statNames.size]
-    }
+    private fun figureName(i: Int) = figureNames[i]
     /** Le nom d'un affixe : celui de sa stat, ou le sien (touchers, minerai). */
     private fun affixName(kind: RpgAffix): String = kind.stat?.let { statNames[it.ordinal] } ?: affixExtra[kind.ordinal - RpgAffix.TAP.ordinal]
     /** La valeur d'un affixe telle qu'elle s'affiche : « 12,5 » en points, « 2,5 % » en pourcentage. */

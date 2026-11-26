@@ -73,6 +73,11 @@
     <string-array name="rpg_affix_extra">
         <item>Dégâts des touchers</item><item>Minerai trouvé</item><item>Pouvoir</item>
     </string-array>
+    <!-- Les mêmes, en court, en face du portrait (puissance, stats, touchers, minerai). -->
+    <string-array name="rpg_figures_short">
+        <item>Puis</item><item>Atq</item><item>PV</item><item>Déf</item><item>Vit</item><item>Crit</item>
+        <item>DCrit</item><item>Vol</item><item>Trouv</item><item>Or</item><item>Touch</item><item>Min</item>
+    </string-array>
     <string-array name="rpg_stats">
         <item>Attaque</item><item>Vie</item><item>Défense</item><item>Vitesse</item><item>Critique</item>
         <item>Dégâts critiques</item><item>Vol de vie</item><item>Trouvaille</item><item>Or</item>

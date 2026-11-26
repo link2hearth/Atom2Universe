@@ -74,6 +74,11 @@
     <string-array name="rpg_affix_extra">
         <item>Tap damage</item><item>Ore found</item><item>Power</item>
     </string-array>
+    <!-- Les mêmes, en court, en face du portrait (puissance, stats, touchers, minerai). -->
+    <string-array name="rpg_figures_short">
+        <item>Pow</item><item>Atk</item><item>HP</item><item>Def</item><item>Spd</item><item>Crit</item>
+        <item>CDmg</item><item>Steal</item><item>Find</item><item>Gold</item><item>Tap</item><item>Ore</item>
+    </string-array>
     <string-array name="rpg_stats">
         <item>Attack</item><item>Health</item><item>Defense</item><item>Speed</item><item>Critical</item>
         <item>Critical damage</item><item>Life steal</item><item>Loot find</item><item>Gold</item>
