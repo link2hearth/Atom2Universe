@@ -2828,9 +2828,11 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                     // leur dessin intact, sur une couche quatre fois plus fine que la bande.
                     Prop(arrayOf("w0_ruin_a", "w0_ruin_b"), 4000, intArrayOf(1100, 3100), .18f, 2, 150, lift = 21, grain = 4),
                     // Les sept montgolfières, une par une, chacune à son rythme (25/11/2026, à la place des maisons), sur une
-                    // couche deux fois plus fine.
+                    // couche deux fois plus fine. Assez haut (26/11) pour que le panier, au plus bas de son animation, reste
+                    // au-dessus de l'herbe du chemin (pleine sur 23 pixels) ; au plus haut, le ballon touche le haut de la
+                    // bande de la tablette (76 pixels).
                     Prop(Array(7) { "w0_balloon_${it + 1}" }, 3500, intArrayOf(400, 900, 1400, 1900, 2400, 2900, 3400), .35f, 2, 150,
-                        fps = 7f, lift = 20, grain = 2),
+                        fps = 7f, lift = 29, grain = 2),
                     Prop(arrayOf("w0_tree"), 740, intArrayOf(250, 580), .6f, 2, 150),
                     Prop(arrayOf("prop_pine"), 1480, intArrayOf(1160, 400), .6f, 2, 150, lift = 8),
                     // Les gros buissons ne sont plus sur le chemin : ils reculent dans le décor, au pied des arbres.

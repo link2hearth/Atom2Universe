@@ -9,6 +9,8 @@ Les plans d'un décor, du plus loin au plus près :
   sert : la bande de devant cache leur pied et leur cime semble flotter (essayé sur les dunes et l'hiver) ;
 - `lointain` : la couche fine au plan des éléments lointains (FAR_SPEED de l'outil) : arbres, rochers, cristaux ;
 - `proche` : à la taille du jeu, au pas du chemin (buissons, souches, petits rochers) ;
+- `chemin` : comme `proche` (posés au chemin, à son pas), mais sur la couche fine : un grand dessin tel quel, deux fois
+  plus fin, pas deux fois trop gros. Les pierres écrites au `lointain` y passent d'elles-mêmes (ON_PATH) ;
 - `devant` : au bas de l'image, devant le chemin, à moitié sous le bord (un seul à la fois).
 Chaque groupe s'écrit « nom nom … » (noms de la bibliothèque sans `cp_`) : posés de gauche à droite, chacun mordant un peu
 sur le précédent (un buisson au pied d'un arbre). Suffixes : `@or`, `@rouge`, `@roux` = feuillage d'automne.
@@ -30,6 +32,10 @@ DEEP_SPEED = .2
 GLOWS = {}
 CRYSTAL_LIGHT = {"bleu": 0x6EE6FF, "violet": 0xB48CFF, "vert": 0xA6FF7A, "citron": 0xE6FF8C, "rose": 0xFF8CD2}
 FRONT_KEEP = 1
+# Les pierres posées au sol (cristaux, rochers, ardoises, stalagmites, glace) : écrites au `lointain`, elles passent au
+# `chemin` (_on_path). Les canyons et les rochers du désert, presque aussi hauts que la bande, restent au loin : ce sont
+# des reliefs du paysage.
+ON_PATH = {"crystal", "rock", "slate", "stalagmite", "snowrock", "ice", "cave"}
 X0 = 20000  # les groupes du pack sont posés loin de ceux des planches : ils ne s'y collent jamais
 STEP = 600
 
@@ -328,6 +334,25 @@ def bolt(n, before, total=20):
     return [im if k == before else blank for k in range(total)]
 
 
+def _on_path(plan):
+    """Les listes de groupes du décor, plan par plan, où les pierres du `lointain` (ON_PATH) passent au `chemin` : posées
+    au niveau du chemin, elles doivent défiler à son pas (26/11). Dans un groupe mêlé (un arbre et son rocher), le rocher
+    seul part ; l'arbre reste au lointain. Un lointain qui ne touche pas le chemin (`far_feet`) ne bouge pas."""
+    lists = {k: list(plan.get(k, [])) for k in ("loin", "lointain", "proche", "chemin", "devant")}
+    if plan.get("far_feet"):
+        return lists
+    far = []
+    for words in lists["lointain"]:
+        stones = [w for w in words.split() if w.partition("@")[0].split("_")[0] in ON_PATH]
+        rest = [w for w in words.split() if w not in stones]
+        if rest:
+            far.append(" ".join(rest))
+        if stones:
+            lists["chemin"].append(" ".join(stones))
+    lists["lointain"] = far
+    return lists
+
+
 def enrich(s, D):
     """Ajoute au décor [s] les éléments du pack prévus dans PLANS ; rend les noms utilisés."""
     plan = PLANS.get(s.key)
@@ -356,10 +381,11 @@ def enrich(s, D):
         s.items.insert(at, ("prop", frames, [180 + k * 470], 50, 2, .03, 1100, 3.0, 0, 0, "free"))
         used.add("cp_lightning_%d" % n)
 
+    lists = _on_path(plan)
     n = 0
     for kind, fine, speed in (("loin", True, DEEP_SPEED), ("lointain", True, D.FAR_SPEED), ("proche", False, 1.0),
-                              ("devant", False, 1.0)):
-        for words in plan.get(kind, []):
+                              ("chemin", True, 1.0), ("devant", False, 1.0)):
+        for words in lists.get(kind, []):
             row, width = _row(words, fine)
             x0 = X0 + n * STEP
             n += 1
@@ -369,7 +395,7 @@ def enrich(s, D):
                     frames, feet = [D.shade(tint(im), .8)], far - 3
                 elif kind == "lointain":
                     frames, feet = [tint(im)], far
-                elif kind == "proche":
+                elif kind in ("proche", "chemin"):
                     frames, feet = [im], D.FEET
                 else:  # devant : son pied sous le bord de l'image
                     frames, feet = [im], D.BAND + min(im.height // 3, 6)
@@ -381,12 +407,12 @@ def enrich(s, D):
                         GLOWS[id(frames[0])] = (frames[0].width // 2, frames[0].height // 2, 34 if fine else 30, color)
                 cx = x0 + left + w / 2
                 prop = ("prop", frames, [cx], feet, 2 if fine else 1, speed, 2 * 438, 8.0, 0, 0,
-                        {"loin": "deep", "lointain": "far", "proche": "near", "devant": "front"}[kind])
+                        {"loin": "deep", "lointain": "far", "proche": "near", "chemin": "near", "devant": "front"}[kind])
                 if kind == "loin":
                     s.items.insert(_after_speed(s, DEEP_SPEED), prop)
                 elif kind == "lointain":
                     s.items.insert(_after_fine(s), prop)
-                elif kind == "proche":
+                elif kind in ("proche", "chemin"):
                     s.items.insert(_before_path(s, D), prop)
                 else:
                     s.items.append(prop)

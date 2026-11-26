@@ -2851,13 +2851,15 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
             }
             // La brume du cimetière : des nappes qui roulent au ras du sol, entre les tombes et jusque sur le chemin, avec
             // des trouées ; des feux follets y flottent.
+            // Ailleurs qu'au cimetière (la Forêt hantée), rien n'est au plan des tombes : elle défile au pas du chemin.
             RpgArt.MIST -> {
-                PxVfx.fog(s, 0, ground - FOG_HIGH, w, FOG_HIGH + FOG_LOW, time, scroll * FOG_SPEED)
+                PxVfx.fog(s, 0, ground - FOG_HIGH, w, FOG_HIGH + FOG_LOW, time, if (look === RpgArt.GRAVEYARD) scroll * FOG_SPEED else scroll)
                 placeSouls(w, ground, scroll, time)
             }
-            // La forêt des critters : une brume bleue plus légère au ras du sol, et ses lucioles.
+            // La forêt des critters : une brume bleue plus légère au ras du sol, et ses lucioles. Elle couvre le chemin et
+            // rien d'autre : elle défile à son pas (26/11 ; au plan des tombes du cimetière, elle glissait sur lui).
             RpgArt.FIREFLIES -> {
-                PxVfx.fog(s, 0, ground - FOG_HIGH / 2, w, FOG_HIGH / 2 + FOG_LOW, time, scroll * FOG_SPEED, PxRamps.ICE, .45f)
+                PxVfx.fog(s, 0, ground - FOG_HIGH / 2, w, FOG_HIGH / 2 + FOG_LOW, time, scroll, PxRamps.ICE, .45f)
                 placeFlies(w, ground, scroll, time)
             }
             RpgArt.EMBERS -> for (k in 0 until 18) {
