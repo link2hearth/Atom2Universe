@@ -82,6 +82,9 @@
     <string name="sv_fps_60">60</string>
     <string name="sv_fps_120">120</string>
     <string name="sv_fps_max">Sans limite</string>
+    <string name="sv_music_style">Musique</string>
+    <string name="sv_music_classic">Classique</string>
+    <string name="sv_music_original">Originale</string>
     <string name="sv_warning">Alerte</string>
 
     <string name="sv_help_title">Comment jouer</string>

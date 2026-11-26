@@ -36,7 +36,7 @@ enum class SfText {
     HULL_7, HULL_8, HULL_9, HULL_10, HULL_11, HULL_12, SHIPS_STYLE, STYLE_CLASSIC, STYLE_VOID,
     VHULL_1, VHULL_2, VHULL_3, VHULL_4, VHULL_5, VHULL_6, VHULL_7, VHULL_8, VHULL_9, STYLE_VOXEL,
     XHULL_1, XHULL_2, XHULL_3, XHULL_4, XHULL_5, XHULL_6, XHULL_7, XHULL_8, XHULL_9, XHULL_10, XHULL_11, XHULL_12,
-    SKIN_14, SKIN_15, SKIN_16, SKIN_17, SKIN_18, SKIN_19, SKIN_20, SKIN_21, SKIN_22, SKIN_23, SKIN_24, SKIN_25
+    SKIN_14, SKIN_15, SKIN_16, SKIN_17, SKIN_18, SKIN_19, SKIN_20, SKIN_21, SKIN_22, SKIN_23, SKIN_24, SKIN_25, MUSIC_STYLE, MUSIC_CLASSIC, MUSIC_ORIGINAL
 }
 
 /** La progression sauvegardée. */
@@ -50,6 +50,8 @@ class SfProgress {
     var level = SfLevel.NORMAL.ordinal
     var sound = true
     var music = true
+    /** Les morceaux : vrai les classiques, faux les originaux. */
+    var classic = true
     /** Cristaux ramassés en mission, à dépenser au hangar. */
     var crystals = 0
     var skin = 0
@@ -425,7 +427,7 @@ class SfApp(private val art: SfArt, private val font: PxFont, private val host: 
         back.draw(s)
         button(s, "◀", 12, 12) { go(Mode.TITLE) }
         s.text(font, t(SfText.OPTIONS), W / 2, 14, PxPal.WHITE, 1, 2, PxPal.BLACK)
-        panel(s, 24, 60, W - 48, 166)
+        panel(s, 24, 60, W - 48, 196)
         audioButtons(s, W - 40, 74)
         s.text(font, t(SfText.FPS), 40, 130, PxPal.PALE)
         dropdown(s, 2, "", listOf(t(SfText.FPS_60), t(SfText.FPS_120), t(SfText.FPS_MAX)), progress.fps.coerceIn(0, 2), W - 40, 124) { progress.fps = it; host.save(progress) }
@@ -440,6 +442,10 @@ class SfApp(private val art: SfArt, private val font: PxFont, private val host: 
             progress.style = it; art.void = it == SfArt.STYLE_VOID
             if (SfArt.HULLS[progress.hull].style != it) progress.hull = SfArt.FIRST_OF_STYLE[it]
             art.dress(progress.hull, progress.skin); host.save(progress)
+        }
+        s.text(font, t(SfText.MUSIC_STYLE), 40, 220, PxPal.PALE)
+        dropdown(s, 5, "", listOf(t(SfText.MUSIC_CLASSIC), t(SfText.MUSIC_ORIGINAL)), if (progress.classic) 0 else 1, W - 40, 214) {
+            progress.classic = it == 0; host.save(progress); host.audioChanged(progress)
         }
     }
 

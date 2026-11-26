@@ -26,6 +26,8 @@ class PaProgress(val levels: Int) {
     var endlessBest = 0
     var sound = true
     var music = true
+    /** Les morceaux : vrai les classiques, faux les originaux. */
+    var classic = true
     /** Cadence d'affichage en partie : 0 pour 60 images par seconde, 1 pour 120, 2 sans limite. */
     var fps = 0
     /** La raquette choisie : un rang de [PaPad]. */
@@ -118,7 +120,10 @@ class PaApp(private val levels: List<PaLevel>, private val font: PxFont, private
                 wd.step(dt)
                 if (wd.status == PaWorld.Status.CLEARED && wd.ended > 1.8f) finish(wd)
                 else if (wd.status == PaWorld.Status.FAILED && wd.ended > 1.1f) finish(wd)
-                else music(if (wd.status == PaWorld.Status.PLAYING) TRACK_WORLD + wd.level.world.coerceIn(0, 3) else -1)
+                else music(if (wd.status != PaWorld.Status.PLAYING) -1
+                    // En musique classique, chaque niveau a sa pièce ; le Sans fin garde son répertoire.
+                    else if (progress.classic && !wd.endless) PaChip.LEVEL_TRACK + current
+                    else TRACK_WORLD + wd.level.world.coerceIn(0, 3))
             }
             Mode.RESULT -> wd?.step(dt)
             Mode.PAUSE -> Unit
@@ -498,10 +503,14 @@ class PaApp(private val levels: List<PaLevel>, private val font: PxFont, private
         button(s, "◀", 12, 12) { go(Mode.HOME) }
         s.text(font, t(PaText.OPTIONS), w / 2, 14, PxPal.WHITE, 1, 2, PxPal.BLACK)
         val pw = min(w - 48, 312); val x = (w - pw) / 2
-        panel(s, x, 60, pw, 106)
+        panel(s, x, 60, pw, 136)
         audioButtons(s, x + pw - 16, 74)
         s.text(font, t(PaText.FPS), x + 16, 130, PxPal.PALE)
         dropdown(s, 2, listOf(t(PaText.FPS_60), t(PaText.FPS_120), t(PaText.FPS_MAX)), progress.fps.coerceIn(0, 2), x + pw - 16, 124) { progress.fps = it; host.save(progress) }
+        s.text(font, t(PaText.MUSIC_STYLE), x + 16, 160, PxPal.PALE)
+        dropdown(s, 3, listOf(t(PaText.MUSIC_CLASSIC), t(PaText.MUSIC_ORIGINAL)), if (progress.classic) 0 else 1, x + pw - 16, 154) {
+            progress.classic = it == 0; host.save(progress); host.audioChanged(progress)
+        }
     }
 
     private fun drawPause(s: PxScreen) {

@@ -155,6 +155,9 @@
     <string name="sf_sky">Background</string>
     <string name="sf_sky_classic">Classic</string>
     <string name="sf_sky_nebula">Nebulae</string>
+    <string name="sf_music_style">Music</string>
+    <string name="sf_music_classic">Classical</string>
+    <string name="sf_music_original">Original</string>
     <string name="sf_ships_style">Ships</string>
     <string name="sf_style_classic">Classic</string>
     <string name="sf_style_void">Void</string>

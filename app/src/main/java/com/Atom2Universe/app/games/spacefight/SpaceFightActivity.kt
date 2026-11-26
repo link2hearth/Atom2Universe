@@ -63,7 +63,7 @@ class SpaceFightActivity : ThemedActivity(), SfHost {
         return if (args.isEmpty() && '%' !in template) template else try { String.format(locale, template, *args) } catch (_: Exception) { template }
     }
 
-    override fun audioChanged(p: SfProgress) { audio.chip.soundOn = p.sound; audio.chip.musicOn = p.music }
+    override fun audioChanged(p: SfProgress) { audio.chip.soundOn = p.sound; audio.chip.musicOn = p.music; audio.chip.classic = p.classic }
 
     override fun missionReward(index: Int, firstTime: Boolean): Int {
         val n = NeutrinoRewards.spaceFight(index, firstTime)
@@ -86,7 +86,7 @@ class SpaceFightActivity : ThemedActivity(), SfHost {
             .putInt("best_score", p.arcadeBest).putInt("best_wave", p.cleared)
             .putInt("crystals", p.crystals).putInt("skin", p.skin).putInt("owned", p.owned)
             .putInt("hull", p.hull).putInt("owned_hulls", p.ownedHulls.toInt()).putInt("owned_hulls_hi", (p.ownedHulls ushr 32).toInt()).putInt("fps", p.fps).putInt("sky", p.sky).putInt("style", p.style)
-            .putInt("level", p.level).putBoolean("sound", p.sound).putBoolean("music", p.music).apply()
+            .putInt("level", p.level).putBoolean("sound", p.sound).putBoolean("music", p.music).putBoolean("classic", p.classic).apply()
     }
 
     private fun load(): SfProgress {
@@ -102,7 +102,7 @@ class SpaceFightActivity : ThemedActivity(), SfHost {
         p.hull = prefs.getInt("hull", 0).coerceIn(0, SfArt.HULLS.size - 1); p.ownedHulls = (prefs.getInt("owned_hulls", 0).toLong() and 0xFFFFFFFFL) or (prefs.getInt("owned_hulls_hi", 0).toLong() shl 32) or SfProgress.GIFT_HULLS
         p.style = prefs.getInt("style", 0).coerceIn(0, 2)
         p.fps = prefs.getInt("fps", 0).coerceIn(0, 2); p.sky = prefs.getInt("sky", 0).coerceIn(0, 1)
-        p.sound = prefs.getBoolean("sound", true); p.music = prefs.getBoolean("music", true)
+        p.sound = prefs.getBoolean("sound", true); p.music = prefs.getBoolean("music", true); p.classic = prefs.getBoolean("classic", true)
         return p
     }
 

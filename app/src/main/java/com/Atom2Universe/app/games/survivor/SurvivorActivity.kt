@@ -57,7 +57,7 @@ class SurvivorActivity : ThemedActivity(), SvHost {
         return if (args.isEmpty() && '%' !in template) template else try { String.format(locale, template, *args) } catch (_: Exception) { template }
     }
 
-    override fun audioChanged(p: SvProgress) { audio.chip.soundOn = p.sound; audio.chip.musicOn = p.music }
+    override fun audioChanged(p: SvProgress) { audio.chip.soundOn = p.sound; audio.chip.musicOn = p.music; audio.chip.classic = p.classic }
 
     override fun loopReward(loop: Int, rank: Int, firstTime: Boolean): Int {
         val n = NeutrinoRewards.survivor(loop, rank, firstTime)
@@ -76,7 +76,7 @@ class SurvivorActivity : ThemedActivity(), SvHost {
             .putInt("weapon", p.weapon).putString("weapon_levels", p.weaponLevel.joinToString(","))
             .putString("bonus", p.bonus.joinToString(",")).putString("bonus_points", p.bonusPoints.joinToString(","))
             .putInt("shards", p.shards)
-            .putBoolean("sound", p.sound).putBoolean("music", p.music).putInt("fps", p.fps).apply()
+            .putBoolean("sound", p.sound).putBoolean("music", p.music).putBoolean("classic", p.classic).putInt("fps", p.fps).apply()
     }
 
     private fun load(): SvProgress {
@@ -91,7 +91,7 @@ class SurvivorActivity : ThemedActivity(), SvHost {
         ints("weapon_levels", p.weaponLevel); p.weaponLevel[0] = p.weaponLevel[0].coerceAtLeast(1)
         p.weapon = prefs.getInt("weapon", 0).coerceIn(0, SvWeapon.ALL.size - 1).let { if (p.owns(it)) it else 0 }
         p.shards = prefs.getInt("shards", 0)
-        p.sound = prefs.getBoolean("sound", true); p.music = prefs.getBoolean("music", true)
+        p.sound = prefs.getBoolean("sound", true); p.music = prefs.getBoolean("music", true); p.classic = prefs.getBoolean("classic", true)
         p.fps = prefs.getInt("fps", 0).coerceIn(0, 2)
         return p
     }

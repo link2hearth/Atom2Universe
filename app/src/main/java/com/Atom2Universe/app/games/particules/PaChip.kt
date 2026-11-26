@@ -3,8 +3,12 @@ package com.Atom2Universe.app.games.particules
 import com.Atom2Universe.app.games.pixel.PxAudio
 import com.Atom2Universe.app.games.pixel.PxChip
 import com.Atom2Universe.app.games.pixel.PxNoise
+import com.Atom2Universe.app.games.pixel.PxPiano
+import com.Atom2Universe.app.games.pixel.PxKits
+import com.Atom2Universe.app.games.pixel.PxMusic
 import com.Atom2Universe.app.games.pixel.PxSfx
 import com.Atom2Universe.app.games.pixel.PxSound
+import com.Atom2Universe.app.games.pixel.PxSong
 import com.Atom2Universe.app.studio.dsp.GxSynth
 import kotlin.math.PI
 import kotlin.math.pow
@@ -23,6 +27,16 @@ import kotlin.math.sin
 class PaChip(private val rate: Int = PxAudio.RATE) : PxChip {
     @Volatile var soundOn = true
     @Volatile var musicOn = true
+    /** Vrai : les morceaux « classiques » ([PaClassic], une pièce par niveau) ; faux : les morceaux originaux. */
+    @Volatile var classic = true
+        set(v) { if (v != field) { field = v; swapped = true } }
+    /** Les morceaux classiques passent par le Studio (piano électrique, flûte, orgue, cordes…), pas par la puce. */
+    private val classicTune = PxMusic(rate, CLASSIC, studio = true)
+    @Volatile private var swapped = false
+    /** Le piano (lecteur SF2 de l'appli), chargé à côté : la banque ne se lit pas dans le fil audio. */
+    @Volatile private var piano: PxPiano? = null
+    @Volatile private var pianoWanted = false
+    init { Thread({ piano = PxPiano(rate, "pixel/piano/particules_home.txt") }, "PaPiano").start() }
     @Volatile private var wantedTrack = -1
 
     fun sfx(s: PaSfx) = fx.trigger(s.ordinal)
@@ -238,7 +252,12 @@ class PaChip(private val rate: Int = PxAudio.RATE) : PxChip {
         }
         val resume = t == paused
         paused = -1
-        song = SONGS.getOrNull(t)
+        // En musique classique, l'accueil passe au piano (Satie, à son vrai tempo) : pas de morceau écrit pour la puce.
+        pianoWanted = classic && t == PIANO_TRACK
+        classicTune.play(if (classic && !pianoWanted) t else -1)
+        // Un niveau pousse un peu plus que l'accueil et les fins.
+        classicTune.intensity(if (t >= LEVEL_TRACK || t == 3) 2 else 1)
+        song = if (classic) null else SONGS.getOrNull(t)
         for (v in voices) { v.clear(); v.bend = 1.0 }
         held.fill(-1)
         toneKind = 0; hissKind = 0
@@ -271,7 +290,7 @@ class PaChip(private val rate: Int = PxAudio.RATE) : PxChip {
     }
 
     override fun render(out: ShortArray, n: Int) {
-        if (wantedTrack != track) startTrack(wantedTrack)
+        if (wantedTrack != track || swapped) { swapped = false; startTrack(wantedTrack) }
         fx.start(soundOn)
         var done = 0
         while (done < n) {
@@ -281,6 +300,8 @@ class PaChip(private val rate: Int = PxAudio.RATE) : PxChip {
             if (s != null) { val left = tickLeft.toInt() + 1; if (left < count) count = left; tickLeft -= count }
             mixBuf.fill(0f, 0, count)
             if (musicOn) musicBus(count)
+            piano?.let { it.play(pianoWanted); it.mix(mixBuf, 0, count, musicOn) }
+            classicTune.mix(mixBuf, count, musicOn)
             if (soundOn) fx.mix(mixBuf, count)
             for (k in 0 until count) out[done + k] = PxSound.pcm(mixBuf[k])
             done += count
@@ -557,6 +578,26 @@ class PaChip(private val rate: Int = PxAudio.RATE) : PxChip {
                     "arp32", "d", "HHHHHHHF", PLUCK, BELL)
             ))
         )
+
+        // ─── Les morceaux classiques ───
+
+        /** Le premier numéro de morceau des niveaux : le morceau LEVEL_TRACK + n est celui du niveau n. */
+        const val LEVEL_TRACK = 7
+        /** Le morceau joué au piano en musique classique : l'accueil. */
+        private const val PIANO_TRACK = 0
+
+        /**
+         * Aux numéros des morceaux : accueil (joué au piano), niveau fini, partie perdue, Sans fin, puis (4 à 6) le Sans fin
+         * encore, enfin une pièce par niveau, habillée selon son monde (Carré clair, Rond doux, Facettes sombre).
+         */
+        private val CLASSIC: List<PxSong> = run {
+            val endless = PaClassic.Endless.song(160, true, 1, 1, PxKits.ACTION)
+            listOf(PaClassic.Home.song(104, true, 2, 2, PxKits.WARM), PaClassic.Clear.song(152, false, 0, 4, PxKits.BRIGHT),
+                PaClassic.Fail.song(100, false, 2, 2, PxKits.WARM), endless, endless, endless, endless) +
+                PaClassic.World1.pieces.indices.map { PaClassic.World1.single(it, 148, 0, 4, PxKits.BRIGHT) } +
+                PaClassic.World2.pieces.indices.map { PaClassic.World2.single(it, 132, 2, 0, PxKits.WARM) } +
+                PaClassic.World3.pieces.indices.map { PaClassic.World3.single(it, 152, 3, 5, PxKits.DARK) }
+        }
 
         private fun p(at: Float, wave: Int, f0: Float, f1: Float, dur: Float, vol: Float, duty: Float = .5f) = PxSfx.Part(at, wave, f0, f1, dur, vol, duty)
 

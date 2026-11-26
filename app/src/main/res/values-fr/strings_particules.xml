@@ -28,6 +28,9 @@
     <string name="pa_fps_60">60</string>
     <string name="pa_fps_120">120</string>
     <string name="pa_fps_max">Sans limite</string>
+    <string name="pa_music_style">Musique</string>
+    <string name="pa_music_classic">Classique</string>
+    <string name="pa_music_original">Originale</string>
     <string name="pa_help_title">La matière</string>
     <string name="pa_help_solid">La balle chauffe ce qu\'elle touche. Une brique ordinaire éclate ; une brique de matière (eau, lave, glace, acide, poudre) se répand.</string>
     <string name="pa_help_liquid">Le liquide coule. Traversé par la balle, il devient vapeur.</string>

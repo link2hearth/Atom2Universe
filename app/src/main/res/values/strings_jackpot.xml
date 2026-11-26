@@ -20,6 +20,8 @@
     <string name="jp_sound_off">Sound: off</string>
     <string name="jp_music_on">Music: on</string>
     <string name="jp_music_off">Music: off</string>
+    <string name="jp_music_classic">Classical music</string>
+    <string name="jp_music_original">Original music</string>
     <string name="jp_help_title">How it works</string>
     <string name="jp_help_drop">Balls drop by themselves. Slide the launcher to aim. At the bottom, the switch stops the flow: balls then drop only while your finger is down. The slider sets the pace.</string>
     <string name="jp_help_holes">A ball that lands above a reel raises that reel\'s multiplier, up to ×5. Past that, the ball is lost.</string>

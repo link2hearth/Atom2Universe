@@ -32,6 +32,8 @@ class FlProgress {
     var mode = -1
     var sound = true
     var music = true
+    /** Les morceaux : vrai les classiques, faux les originaux. */
+    var classic = true
 
     fun bestOf(mode: Int): Int = if (mode < 0) best else trialBest[mode]
     fun record(mode: Int, score: Int) { if (mode < 0) best = max(best, score) else trialBest[mode] = max(trialBest[mode], score) }
@@ -63,6 +65,7 @@ class FlApp(private val font: PxFont, art: FlSprites, private val host: FlHost, 
     private var clockN = -1; private var clockS = ""
     /** La liste déroulante du mode est ouverte ; ce qu'elle dessine passe par-dessus tout, à la fin de l'image. */
     private var menuOpen = false
+    private var styleOpen = false
     private var overlay: (() -> Unit)? = null
     private var seed = (System.nanoTime() and 0xffff).toInt()
 
@@ -134,7 +137,7 @@ class FlApp(private val font: PxFont, art: FlSprites, private val host: FlHost, 
 
     private fun music(t: Int) { if (t != track) { track = t; host.music(t) } }
 
-    private fun go(m: Mode) { mode = m; menuOpen = false; fingerId.fill(-1); world?.releaseAll(); tapId = -1 }
+    private fun go(m: Mode) { mode = m; menuOpen = false; styleOpen = false; fingerId.fill(-1); world?.releaseAll(); tapId = -1 }
 
     private fun start() {
         val trial = progress.mode
@@ -272,6 +275,7 @@ class FlApp(private val font: PxFont, art: FlSprites, private val host: FlHost, 
         button(s, t(FlText.PLAY), x + pw - 16, y + 84, align = 2, primary = true, scale = 2) { start() }
         modeMenu(s, x + 14, y + 14)
         audioButtons(s, x + pw, y + 140)
+        styleMenu(s, x + pw, y + 190)
     }
 
     private fun modeName(mode: Int): String =
@@ -295,6 +299,29 @@ class FlApp(private val font: PxFont, art: FlSprites, private val host: FlHost, 
                 if (here) s.rect(x0 + 3, yy, width - 6, 18, PxPal.SLATE)
                 s.text(font, modeName(m), x0 + 10, yy + 5, if (here) PxPal.YELLOW else PxPal.WHITE)
                 buttons.add(Btn(x0, yy, width, 20) { progress.mode = m; menuOpen = false; host.save(progress); host.sfx(FlSfx.UI) })
+            }
+        }
+    }
+
+    /** Les morceaux, classiques ou originaux : un bouton qui montre le choix et déroule les deux. */
+    private fun styleMenu(s: PxScreen, right: Int, y: Int) {
+        val names = listOf(t(FlText.MUSIC_CLASSIC), t(FlText.MUSIC_ORIGINAL))
+        val current = if (progress.classic) 0 else 1
+        button(s, names[current] + " ▼", right, y, align = 2) { styleOpen = !styleOpen }
+        if (!styleOpen) return
+        overlay = {
+            val width = names.maxOf { font.width(font.prepare(it)) } + 22
+            val x0 = right - width; val y0 = y + 22
+            buttons.add(Btn(0, 0, w, h) { styleOpen = false })
+            s.rect(x0 - 2, y0 - 2, width + 4, names.size * 20 + 10, PxPal.BLACK)
+            panel(s, x0, y0, width, names.size * 20 + 6)
+            for ((i, label) in names.withIndex()) {
+                val yy = y0 + 4 + i * 20
+                if (i == current) s.rect(x0 + 3, yy, width - 6, 18, PxPal.SLATE)
+                s.text(font, label, x0 + 10, yy + 5, if (i == current) PxPal.YELLOW else PxPal.WHITE)
+                buttons.add(Btn(x0, yy, width, 20) {
+                    progress.classic = i == 0; styleOpen = false; host.save(progress); host.audioChanged(progress); host.sfx(FlSfx.UI)
+                })
             }
         }
     }

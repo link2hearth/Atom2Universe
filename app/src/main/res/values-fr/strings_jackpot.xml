@@ -20,6 +20,8 @@
     <string name="jp_sound_off">Sons : non</string>
     <string name="jp_music_on">Musique : oui</string>
     <string name="jp_music_off">Musique : non</string>
+    <string name="jp_music_classic">Musique classique</string>
+    <string name="jp_music_original">Musique originale</string>
     <string name="jp_help_title">Comment ça marche</string>
     <string name="jp_help_drop">Les billes tombent toutes seules. Glisse le lanceur pour viser. En bas, l\'interrupteur coupe la distribution : les billes ne tombent alors que sous ton doigt. La réglette règle la cadence.</string>
     <string name="jp_help_holes">Une bille qui arrive au-dessus d\'un rouleau augmente le multiplicateur de ce rouleau, jusqu\'à ×5. Au-delà, la bille est perdue.</string>

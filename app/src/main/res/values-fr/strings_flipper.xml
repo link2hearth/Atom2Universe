@@ -12,6 +12,8 @@
     <string name="fl_sound_off">Sons : non</string>
     <string name="fl_music_on">Musique : oui</string>
     <string name="fl_music_off">Musique : non</string>
+    <string name="fl_music_classic">Musique classique</string>
+    <string name="fl_music_original">Musique originale</string>
     <string name="fl_wave">Vague %1$d</string>
     <string name="fl_again">Rejouer</string>
     <string name="fl_h_big">Trois coups</string>

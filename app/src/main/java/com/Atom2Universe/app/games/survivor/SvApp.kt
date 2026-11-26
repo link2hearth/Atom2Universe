@@ -521,10 +521,14 @@ class SvApp(private val art: SvArt, private val font: PxFont, private val host: 
         button(s, "◀", 12, 12) { go(Mode.HOME) }
         s.text(font, t(SvText.OPTIONS), w / 2, 14, PxPal.WHITE, 1, 2, PxPal.BLACK)
         val pw = min(w - 48, 312); val x = (w - pw) / 2
-        panel(s, x, 60, pw, 106)
+        panel(s, x, 60, pw, 136)
         audioButtons(s, x + pw - 16, 74)
         s.text(font, t(SvText.FPS), x + 16, 130, PxPal.PALE)
         dropdown(s, 2, listOf(t(SvText.FPS_60), t(SvText.FPS_120), t(SvText.FPS_MAX)), progress.fps.coerceIn(0, 2), x + pw - 16, 124) { progress.fps = it; host.save(progress) }
+        s.text(font, t(SvText.MUSIC_STYLE), x + 16, 160, PxPal.PALE)
+        dropdown(s, 3, listOf(t(SvText.MUSIC_CLASSIC), t(SvText.MUSIC_ORIGINAL)), if (progress.classic) 0 else 1, x + pw - 16, 154) {
+            progress.classic = it == 0; host.save(progress); host.audioChanged(progress)
+        }
     }
 
     /** Par-dessus la partie : les deux sticks sous les pouces, la ruée et le pouvoir à droite. */

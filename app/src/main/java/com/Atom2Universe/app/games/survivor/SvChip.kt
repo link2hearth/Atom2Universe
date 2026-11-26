@@ -3,6 +3,7 @@ package com.Atom2Universe.app.games.survivor
 import com.Atom2Universe.app.games.pixel.PxAudio
 import com.Atom2Universe.app.games.pixel.PxChip
 import com.Atom2Universe.app.games.pixel.PxKit
+import com.Atom2Universe.app.games.pixel.PxKits
 import com.Atom2Universe.app.games.pixel.PxMusic
 import com.Atom2Universe.app.games.pixel.PxNoise
 import com.Atom2Universe.app.games.pixel.PxSfx
@@ -17,13 +18,16 @@ import com.Atom2Universe.app.games.pixel.PxSound
 class SvChip(private val rate: Int = PxAudio.RATE) : PxChip {
     @Volatile var soundOn = true
     @Volatile var musicOn = true
+    /** Vrai : les morceaux « classiques » ([SvClassic]) ; faux : les morceaux originaux. */
+    var classic = true
+        set(v) { field = v; tune.library(if (v) CLASSIC else SONGS) }
 
     fun sfx(s: SvSfx) = fx.trigger(s.ordinal)
     fun music(track: Int) = tune.play(track)
     /** L'intensité de la musique, de 0 (calme) à 3 (déluge). */
     fun intensity(level: Int) = tune.intensity(level)
 
-    private val tune = PxMusic(rate, SONGS, studio = true)
+    private val tune = PxMusic(rate, CLASSIC, studio = true)
     private val mixBuf = FloatArray(CHUNK)
     private val fx = PxSfx(rate, FX, PxNoise())
 
@@ -115,6 +119,11 @@ class SvChip(private val rate: Int = PxAudio.RATE) : PxChip {
                 "g5 - - - e5 - - - b5 - - - g5 - e5 -", "f#5 - - - - - - - c#5 - - - . . . ."), 2, 5, intArrayOf(74, 6, 38),
                 PxKit("bell", "arp", "wobble", "drone"))
         )
+
+        /** Les mêmes morceaux (tempo, basse, batterie, sons) sur les notes des répertoires classiques. */
+        /** L'ambiance de chaque morceau classique : accueil, Prairie, Crypte, Forge, boss, victoire, défaite, Abysses, Donjon, Jungle, Bonbons, Néant. */
+        private val MOODS = listOf(PxKits.WARM, PxKits.BRIGHT, PxKits.DARK, PxKits.DARK, PxKits.ACTION, PxKits.BRIGHT, PxKits.WARM, PxKits.WARM, PxKits.ACTION, PxKits.BRIGHT, PxKits.RAG, PxKits.DARK)
+        private val CLASSIC = SONGS.mapIndexed { i, song -> SvClassic.ALL[i].over(song, MOODS[i]) }
 
         private fun p(at: Float, wave: Int, f0: Float, f1: Float, dur: Float, vol: Float, duty: Float = .5f) = PxSfx.Part(at, wave, f0, f1, dur, vol, duty)
 

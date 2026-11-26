@@ -24,9 +24,11 @@ class PxKit(val lead: String, val arp: String, val bass: String, val pad: String
  * croches par mesure ([lead] : `e5` une note, `-` tenir, `.` couper). [programs] : les instruments SCC (numéros
  * General MIDI) de la mélodie, des arpèges, de la basse et, s'il y est, de la contre-voix (sinon celui des arpèges).
  * [kit] : ses sons en mode Studio. [bassStyle] et [drumStyle] : une ligne de [PxMusic.BASS] et de [PxMusic.DRUMS].
+ * [kits] et [kitOfBar] (mode Studio) : des sons qui changent en cours de morceau, le rang dans [kits] de chaque mesure
+ * (un répertoire habille chacune de ses pièces autrement).
  */
 class PxSong(val bpm: Int, val loop: Boolean, chords: String, lead: List<String>, val bassStyle: Int, val drumStyle: Int,
-             val programs: IntArray, val kit: PxKit? = null) {
+             val programs: IntArray, val kit: PxKit? = null, val kits: List<PxKit>? = null, val kitOfBar: IntArray? = null) {
     internal val roots: IntArray
     internal val minor: BooleanArray
     internal val lead: Array<IntArray>
@@ -43,6 +45,7 @@ class PxSong(val bpm: Int, val loop: Boolean, chords: String, lead: List<String>
             IntArray(16) { when (t[it]) { "-" -> PxMusic.HOLD; "." -> PxMusic.REST; else -> PxMusic.note(t[it]) } }
         }.toTypedArray()
         require(bassStyle in PxMusic.BASS.indices && drumStyle in PxMusic.DRUMS.indices)
+        require(kitOfBar == null || (kits != null && kitOfBar.size == bars && kitOfBar.all { it in kits.indices }))
     }
 }
 
@@ -66,12 +69,20 @@ class PxSong(val bpm: Int, val loop: Boolean, chords: String, lead: List<String>
  *
  * Tout tourne dans le fil audio, sans allocation ; [play] et [intensity] peuvent venir de n'importe quel fil.
  */
-class PxMusic(private val rate: Int, private val songs: List<PxSong>, private val studio: Boolean = false) {
+class PxMusic(private val rate: Int, songs: List<PxSong>, private val studio: Boolean = false) {
+    @Volatile private var songs = songs
+    @Volatile private var swapped = false
     @Volatile private var wantedTrack = -1
     @Volatile private var wantedLevel = 1
 
     /** Le morceau à jouer (-1 : silence). Les morceaux qui ne bouclent pas sont joués à l'intensité 2. */
     fun play(track: Int) { wantedTrack = track }
+
+    /**
+     * Change de répertoire (les morceaux classiques ou les originaux, rangés aux mêmes numéros) : le morceau en cours
+     * reprend au début dans l'autre répertoire.
+     */
+    fun library(list: List<PxSong>) { if (list !== songs) { songs = list; swapped = true } }
 
     /** L'intensité voulue, de 0 à 3 : elle prend effet au début de la mesure suivante. */
     fun intensity(level: Int) { wantedLevel = level.coerceIn(0, 3) }
@@ -89,6 +100,7 @@ class PxMusic(private val rate: Int, private val songs: List<PxSong>, private va
     private var crash = false
     private var leadNote = -1
     private var holdRun = 0
+    private var kitNow = -1
 
     private val voices: Array<Instrument> = Array(4) { if (studio) PolySynth(rate, POLY[it]) else GxSynth(rate, 2, it) }
     private val pad: PolySynth? = if (studio) PolySynth(rate, 6) else null
@@ -126,7 +138,7 @@ class PxMusic(private val rate: Int, private val songs: List<PxSong>, private va
 
     /** Ajoute [count] échantillons de musique à out[0 until count]. [audible] faux : le morceau avance sans être calculé. */
     fun mix(out: FloatArray, count: Int, audible: Boolean) {
-        if (wantedTrack != track) start(wantedTrack)
+        if (wantedTrack != track || swapped) { swapped = false; start(wantedTrack) }
         var done = 0
         while (done < count) {
             val s = song ?: return
@@ -181,10 +193,8 @@ class PxMusic(private val rate: Int, private val songs: List<PxSong>, private va
         duckEnv = 0f; duckRising = false
         val s = song ?: return
         if (studio) {
-            val kit = s.kit ?: DEFAULT_KIT
-            val ids = arrayOf(kit.lead, kit.arp, kit.bass, kit.counter)
-            for (i in 0 until 4) (voices[i] as PolySynth).patch = SynthPresets.byId(ids[i])
-            pad?.patch = SynthPresets.byId(kit.pad)
+            kitNow = -1
+            dress(s.kits?.get(s.kitOfBar!![0]) ?: s.kit ?: DEFAULT_KIT)
             echo?.delaySeconds = 3f * 15f / s.bpm
             duckRelease = exp(-1.0 / (60.0 / s.bpm * PUMP_BEATS * rate)).toFloat()
         } else {
@@ -193,6 +203,13 @@ class PxMusic(private val rate: Int, private val songs: List<PxSong>, private va
         }
         level = if (s.loop) wantedLevel else 2
         muffle()
+    }
+
+    /** Mode Studio : les sons d'un habillage, sur les quatre voix et la nappe. */
+    private fun dress(kit: PxKit) {
+        val ids = arrayOf(kit.lead, kit.arp, kit.bass, kit.counter)
+        for (i in 0 until 4) (voices[i] as PolySynth).patch = SynthPresets.byId(ids[i])
+        pad?.patch = SynthPresets.byId(kit.pad)
     }
 
     private fun play(voice: Int, midi: Int, velocity: Float) {
@@ -222,6 +239,12 @@ class PxMusic(private val rate: Int, private val songs: List<PxSong>, private va
     }
 
     private fun newBar(s: PxSong, bar: Int) {
+        // Une nouvelle pièce du répertoire : ses propres sons.
+        val kits = s.kits; val kitOfBar = s.kitOfBar
+        if (studio && kits != null && kitOfBar != null && kitOfBar[bar] != kitNow) {
+            if (kitNow >= 0) for (i in 0 until 4) play(i, -1, 0f)
+            kitNow = kitOfBar[bar]; dress(kits[kitNow])
+        }
         val want = if (s.loop) wantedLevel else 2
         crash = false
         val before = level

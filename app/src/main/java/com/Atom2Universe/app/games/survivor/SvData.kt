@@ -12,7 +12,7 @@ enum class SvText {
     PERK_4_1, PERK_4_2, PERK_4_3, PERK_5_1, PERK_5_2, PERK_5_3, PERK_6_1, PERK_6_2, PERK_6_3,
     BONUS_1, BONUS_2, BONUS_3, BONUS_4, BONUS_5, BONUS_6, BONUS_7, BONUS_8,
     LOOP_DONE, DEFEATED, KILLS, SHARDS, NEUTRINOS, NEW_WEAPON, NEW_LOOP, NEW_RANK, CONTINUE, RETRY, MENU,
-    PAUSED, RESUME, QUIT, SOUND_ON, SOUND_OFF, MUSIC_ON, MUSIC_OFF, OPTIONS, FPS, FPS_60, FPS_120, FPS_MAX,
+    PAUSED, RESUME, QUIT, SOUND_ON, SOUND_OFF, MUSIC_ON, MUSIC_OFF, OPTIONS, FPS, FPS_60, FPS_120, FPS_MAX, MUSIC_STYLE, MUSIC_CLASSIC, MUSIC_ORIGINAL,
     HELP_TITLE, HELP_MOVE, HELP_AIM, HELP_DASH, HELP_SPECIAL, HELP_LOOP, HELP_BAG, HELP_IMMUNE, HELP_BONUS,
     WARNING
 }
@@ -89,6 +89,8 @@ class SvProgress {
     var bestKills = 0
     var sound = true
     var music = true
+    /** Les morceaux : vrai les classiques, faux les originaux. */
+    var classic = true
     /** Cadence d'affichage en partie : 0 pour 60 images par seconde, 1 pour 120, 2 sans limite. */
     var fps = 0
 

@@ -63,7 +63,7 @@ class ParticulesActivity : ThemedActivity(), PaHost {
         return if (args.isEmpty() && '%' !in template) template else try { String.format(locale, template, *args) } catch (_: Exception) { template }
     }
 
-    override fun audioChanged(p: PaProgress) { audio.chip.soundOn = p.sound; audio.chip.musicOn = p.music }
+    override fun audioChanged(p: PaProgress) { audio.chip.soundOn = p.sound; audio.chip.musicOn = p.music; audio.chip.classic = p.classic }
 
     override fun exit() = runOnUiThread { finish() }
 
@@ -71,7 +71,7 @@ class ParticulesActivity : ThemedActivity(), PaHost {
         prefs.edit().putInt("version", VERSION)
             .putString("levels", ids.indices.joinToString(",") { "${ids[it]}:${p.stars[it]}:${p.best[it]}" })
             .putInt("best_chain", p.bestChain).putInt("endless_best", p.endlessBest).putInt("paddle", p.paddle)
-            .putBoolean("sound", p.sound).putBoolean("music", p.music).putInt("fps", p.fps).apply()
+            .putBoolean("sound", p.sound).putBoolean("music", p.music).putBoolean("classic", p.classic).putInt("fps", p.fps).apply()
         record(p.total.toLong(), p.cleared, p.bestChain)
     }
 
@@ -100,7 +100,7 @@ class ParticulesActivity : ThemedActivity(), PaHost {
         p.bestChain = prefs.getInt("best_chain", 0)
         p.endlessBest = prefs.getInt("endless_best", 0).coerceAtLeast(0)
         p.paddle = prefs.getInt("paddle", 0).coerceIn(0, PaPad.entries.size - 1)
-        p.sound = prefs.getBoolean("sound", true); p.music = prefs.getBoolean("music", true)
+        p.sound = prefs.getBoolean("sound", true); p.music = prefs.getBoolean("music", true); p.classic = prefs.getBoolean("classic", true)
         p.fps = prefs.getInt("fps", 0).coerceIn(0, 2)
         return p
     }

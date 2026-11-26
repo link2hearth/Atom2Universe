@@ -2,6 +2,7 @@ package com.Atom2Universe.app.games.spacefight
 
 import com.Atom2Universe.app.games.pixel.PxAudio
 import com.Atom2Universe.app.games.pixel.PxChip
+import com.Atom2Universe.app.games.pixel.PxKits
 import com.Atom2Universe.app.games.pixel.PxMusic
 import com.Atom2Universe.app.games.pixel.PxNoise
 import com.Atom2Universe.app.games.pixel.PxSfx
@@ -17,13 +18,17 @@ import com.Atom2Universe.app.games.pixel.PxSound
 class SfChip(private val rate: Int = PxAudio.RATE) : PxChip {
     @Volatile var soundOn = true
     @Volatile var musicOn = true
+    /** Vrai : les morceaux « classiques » ([SfClassic]) ; faux : les morceaux originaux. */
+    @Volatile var classic = true
 
     fun sfx(s: Sfx) = fx.trigger(s.ordinal)
-    fun music(track: Int) = tune.play(track)
+    fun music(track: Int) { tune.play(track); classicTune.play(track) }
     /** L'intensité de la musique, de 0 (calme) à 3 (déluge). */
-    fun intensity(level: Int) = tune.intensity(level)
+    fun intensity(level: Int) { tune.intensity(level); classicTune.intensity(level) }
 
     private val tune = PxMusic(rate, SONGS)
+    /** Les morceaux classiques passent par le Studio (piano électrique, flûte, orgue, cordes…), pas par la puce. */
+    private val classicTune = PxMusic(rate, CLASSIC, studio = true)
     private val mixBuf = FloatArray(CHUNK)
     private val fx = PxSfx(rate, FX, PxNoise())
 
@@ -34,7 +39,9 @@ class SfChip(private val rate: Int = PxAudio.RATE) : PxChip {
             val count = minOf(n - done, CHUNK)
             mixBuf.fill(0f, 0, count)
             // Musique coupée : le morceau avance sans que les voix soient calculées.
-            tune.mix(mixBuf, count, musicOn)
+            // Les deux avancent ensemble ; seul celui qu'on écoute est calculé.
+            tune.mix(mixBuf, count, musicOn && !classic)
+            classicTune.mix(mixBuf, count, musicOn && classic)
             if (soundOn) fx.mix(mixBuf, count)
             for (k in 0 until count) out[done + k] = PxSound.pcm(mixBuf[k])
             done += count
@@ -91,6 +98,11 @@ class SfChip(private val rate: Int = PxAudio.RATE) : PxChip {
                 "g5 . g5 . bb5 . d6 - - - c6 - bb5 - a5 -", "bb5 - - g5 eb5 - g5 - bb5 - eb6 - - - - -",
                 "c6 - - bb5 g5 - eb5 - c5 - eb5 - g5 - c6 -", "d6 - - - a5 - f#5 - d5 - f#5 - a5 - d6 -"), 3, 3, intArrayOf(80, 11, 38))
         )
+
+        /** Les mêmes morceaux (tempo, basse, batterie, sons) sur les notes des répertoires classiques. */
+        /** L'ambiance de chaque morceau classique : titre, trois missions, boss, victoire, échec, tempête, ruche. */
+        private val MOODS = listOf(PxKits.ACTION, PxKits.ACTION, PxKits.BRIGHT, PxKits.ACTION, PxKits.ACTION, PxKits.BRIGHT, PxKits.WARM, PxKits.DARK, PxKits.DARK)
+        private val CLASSIC = SONGS.mapIndexed { i, song -> SfClassic.ALL[i].over(song, MOODS[i]) }
 
         private fun p(at: Float, wave: Int, f0: Float, f1: Float, dur: Float, vol: Float, duty: Float = .5f) = PxSfx.Part(at, wave, f0, f1, dur, vol, duty)
 

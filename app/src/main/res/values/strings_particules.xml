@@ -28,6 +28,9 @@
     <string name="pa_fps_60">60</string>
     <string name="pa_fps_120">120</string>
     <string name="pa_fps_max">Unlimited</string>
+    <string name="pa_music_style">Music</string>
+    <string name="pa_music_classic">Classical</string>
+    <string name="pa_music_original">Original</string>
     <string name="pa_help_title">Matter</string>
     <string name="pa_help_solid">The ball heats whatever it touches. A plain brick bursts; a matter brick (water, lava, ice, acid, powder) pours out.</string>
     <string name="pa_help_liquid">Liquid flows down. When the ball goes through it, it turns to steam.</string>

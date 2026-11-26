@@ -10,6 +10,7 @@ import android.widget.*
 import androidx.lifecycle.lifecycleScope
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.ThemedActivity
+import com.Atom2Universe.app.games.pixel.PxAudio
 import com.Atom2Universe.app.games.roguelike.demo.DungeonArtDemoActivity
 import com.Atom2Universe.app.util.enableImmersiveMode
 import androidx.core.content.edit
@@ -35,6 +36,9 @@ open class RoguelikeActivity : ThemedActivity() {
     private val music by lazy { DungeonProceduralMusic(lifecycleScope) }
     private val audioPrefs by lazy { getSharedPreferences("roguelike_settings", MODE_PRIVATE) }
     private var musicEnabled = true
+    /** Vrai : la musique classique (les sons du Studio, [DgChip]) ; faux : la musique originale du donjon. */
+    private var musicClassic = true
+    private val classicAudio = PxAudio(DgChip(), "Donjon")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -44,18 +48,17 @@ open class RoguelikeActivity : ThemedActivity() {
         gameView     = findViewById(R.id.roguelike_view)
         combatView   = findViewById(R.id.roguelike_combat_view)
         musicEnabled = audioPrefs.getBoolean("music_enabled", true)
+        musicClassic = audioPrefs.getBoolean("music_classic", true)
         gameView.musicOn = musicEnabled
-        gameView.onToggleMusic = {
-            musicEnabled = !musicEnabled
-            audioPrefs.edit { putBoolean("music_enabled", musicEnabled) }
-            if (musicEnabled) {
-                syncMusic()
-                music.start()
-            } else {
-                music.stop()
-                syncMusic()
-            }
+        gameView.musicChoice = musicChoice()
+        // Le bouton de la musique déroule trois choix : classique, originale, sans musique.
+        gameView.onPickMusic = { choice ->
+            musicEnabled = choice != 2
+            if (choice != 2) musicClassic = choice == 0
+            audioPrefs.edit { putBoolean("music_enabled", musicEnabled); putBoolean("music_classic", musicClassic) }
+            applyMusic()
             gameView.musicOn = musicEnabled
+            gameView.musicChoice = musicChoice()
             gameView.invalidate()
         }
 
@@ -109,9 +112,18 @@ open class RoguelikeActivity : ThemedActivity() {
 
     // ── Cycle de vie — sauvegarde auto ───────────────────────────────────────────
 
+    private fun musicChoice() = if (!musicEnabled) 2 else if (musicClassic) 0 else 1
+
+    /** La musique originale ne tourne que si on l'a choisie ; la classique suit la scène dans [syncMusic]. */
+    private fun applyMusic() {
+        syncMusic()
+        if (musicEnabled && !musicClassic) music.start() else music.stop()
+    }
+
     override fun onPause() {
         super.onPause()
         music.stop()
+        classicAudio.stop()
         sfx.stop()
         // La mort ne remet pas à zéro : on sauvegarde toujours (équipement, or, étage)
         writeSave()
@@ -121,8 +133,8 @@ open class RoguelikeActivity : ThemedActivity() {
         super.onResume()
         enableImmersiveMode()
         sfx.start()
-        syncMusic()
-        if (musicEnabled) music.start()
+        classicAudio.start()
+        applyMusic()
     }
 
     override fun onDestroy() {
@@ -130,6 +142,7 @@ open class RoguelikeActivity : ThemedActivity() {
         saveHandler.removeCallbacks(deferredSave)
         saveHandler.removeCallbacks(postedSave)
         music.stop()
+        classicAudio.stop()
         sfx.stop()
     }
 
@@ -248,7 +261,7 @@ open class RoguelikeActivity : ThemedActivity() {
     private fun syncMusic() {
         val c = game.combat
         // Musique coupée : le moteur de sons ne tourne que le temps d'un combat
-        sfx.setNeeded(musicEnabled || c != null)
+        sfx.setNeeded((musicEnabled && !musicClassic) || c != null)
         val mode = when {
             c != null && combatView.isOutcomeShown && c.phase == CombatPhase.VICTORY -> DungeonProceduralMusic.Mode.VICTORY
             c != null && combatView.isOutcomeShown && c.phase == CombatPhase.DEFEAT -> DungeonProceduralMusic.Mode.DEFEAT
@@ -259,7 +272,8 @@ open class RoguelikeActivity : ThemedActivity() {
         val pos = game.playerPos
         val theme = game.level.themeAt(pos.x, pos.y)
         val backdrop = c?.backdrop ?: game.level.backdropAt(pos).takeIf { it == DungeonBackdrop.CRYPT }
-        music.setScene(theme, backdrop, mode)
+        music.setScene(theme, backdrop, if (musicClassic) DungeonProceduralMusic.Mode.SILENT else mode)
+        classicAudio.chip.music(if (musicEnabled && musicClassic) DgChip.track(DungeonSoundtrack.region(theme, backdrop), mode) else -1)
     }
 
     private fun refresh() {

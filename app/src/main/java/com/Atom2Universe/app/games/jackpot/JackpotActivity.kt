@@ -54,18 +54,18 @@ class JackpotActivity : ThemedActivity(), JpHost {
         return if (args.isEmpty() && '%' !in template) template else try { String.format(locale, template, *args) } catch (_: Exception) { template }
     }
 
-    override fun audioChanged(p: JpProgress) { audio.chip.soundOn = p.sound; audio.chip.musicOn = p.music }
+    override fun audioChanged(p: JpProgress) { audio.chip.soundOn = p.sound; audio.chip.musicOn = p.music; audio.chip.classic = p.classic }
 
     override fun exit() = runOnUiThread { finish() }
 
     override fun save(p: JpProgress) {
         prefs.edit().putInt("best_score", p.bestScore).putString("game", p.game)
-            .putBoolean("sound", p.sound).putBoolean("music", p.music).apply()
+            .putBoolean("sound", p.sound).putBoolean("music", p.music).putBoolean("classic", p.classic).apply()
     }
 
     private fun load(): JpProgress = JpProgress().also { p ->
         p.bestScore = prefs.getInt("best_score", 0); p.game = prefs.getString("game", "") ?: ""
-        p.sound = prefs.getBoolean("sound", true); p.music = prefs.getBoolean("music", true)
+        p.sound = prefs.getBoolean("sound", true); p.music = prefs.getBoolean("music", true); p.classic = prefs.getBoolean("classic", true)
     }
 
     private companion object { const val PREFS = "jackpot_save" }

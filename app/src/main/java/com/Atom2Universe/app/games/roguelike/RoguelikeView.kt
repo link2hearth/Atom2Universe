@@ -64,7 +64,10 @@ internal class RoguelikeView @JvmOverloads constructor(ctx: Context, attrs: Attr
     var onBack:           (() -> Unit)? = null
     /** Appui de trois secondes sur Retour : le mode d'essai. */
     var onSecret:         (() -> Unit)? = null
-    var onToggleMusic:    (() -> Unit)? = null
+    /** Le choix de la musique : 0 classique, 1 originale, 2 sans musique. */
+    var onPickMusic:      ((Int) -> Unit)? = null
+    var musicChoice = 0
+    private var musicMenu = false
     var onOpenInventory:  (() -> Unit)? = null
     var musicOn = true
     /**
@@ -158,6 +161,7 @@ internal class RoguelikeView @JvmOverloads constructor(ctx: Context, attrs: Attr
             campOpen -> drawCamp(s, g)
         }
         if (!overlay && !mapOpen) drawSwipe(s)
+        if (musicMenu) drawMusicMenu(s)
         present(canvas)
         // Sous l'écran de combat, la carte garde sa dernière image.
         if (isShown && g.combat == null) {
@@ -398,7 +402,7 @@ internal class RoguelikeView @JvmOverloads constructor(ctx: Context, attrs: Attr
     private fun drawBanner(s: PxScreen, g: RoguelikeGame) {
         s.rect(0, 0, vw, BANNER, PxPal.NAVY); s.rect(0, BANNER - 1, vw, 1, PxPal.BLACK); s.rect(0, BANNER - 2, vw, 1, PxPal.SLATE)
         iconButton("icon_back", 2, 1) { onBack?.invoke() }
-        iconButton(if (musicOn) "icon_music_on" else "icon_music_off", 26, 1) { onToggleMusic?.invoke() }
+        iconButton(if (musicOn) "icon_music_on" else "icon_music_off", 26, 1) { musicMenu = !musicMenu }
         iconButton("icon_map", 50, 1, face = if (mapOpen) ACTION else PxPal.SLATE) { if (g.isExploring) { mapOpen = !mapOpen; stopHold() } }
         // Le héros : sa vie, et le sac derrière.
         val h = g.hero
@@ -414,6 +418,22 @@ internal class RoguelikeView @JvmOverloads constructor(ctx: Context, attrs: Attr
         val room = bx - 78
         if (art.width(title) <= room) art.text(s, title, 76 + room / 2, 8, PxPal.CREAM, 1)
         else art.paragraph(s, title, 76, 2, room, PxPal.CREAM, 1)
+    }
+
+    /** La liste de la musique, sous son bouton : classique, originale, sans musique. */
+    private fun drawMusicMenu(s: PxScreen) {
+        val labels = listOf(R.string.roguelike_music_classic, R.string.roguelike_music_original, R.string.roguelike_music_off).map { context.getString(it) }
+        val w = labels.maxOf { art.width(it) } + 22
+        val x0 = 26; val y0 = BANNER + 2
+        buttons.add(Btn(0, 0, vw, vh) { musicMenu = false })
+        s.rect(x0 - 2, y0 - 2, w + 4, labels.size * 20 + 10, PxPal.BLACK)
+        art.panel(s, x0, y0, w, labels.size * 20 + 6)
+        for ((i, label) in labels.withIndex()) {
+            val yy = y0 + 4 + i * 20
+            if (i == musicChoice) s.rect(x0 + 3, yy, w - 6, 18, PxPal.SLATE)
+            art.text(s, label, x0 + 10, yy + 5, if (i == musicChoice) PxPal.YELLOW else PxPal.WHITE)
+            buttons.add(Btn(x0, yy, w, 20) { musicMenu = false; onPickMusic?.invoke(i) })
+        }
     }
 
     private fun drawLog(s: PxScreen, g: RoguelikeGame) {

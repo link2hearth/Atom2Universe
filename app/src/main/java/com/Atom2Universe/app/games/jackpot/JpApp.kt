@@ -26,6 +26,8 @@ class JpProgress {
     var game = ""
     var sound = true
     var music = true
+    /** Les morceaux : vrai les classiques, faux les originaux. */
+    var classic = true
 }
 
 /** Le jeu entier : accueil, aide, partie, pause, bilan. Dessine dans [screen]. */
@@ -305,6 +307,10 @@ class JpApp(private val font: PxFont, private val host: JpHost, val progress: Jp
             button(s, t(JpText.RESUME), x + pw - 16, y + 56, align = 2, primary = true, scale = 2) { resume() }
         }
         audioButtons(s, x + pw, y + 112)
+        // Deux valeurs : le bouton montre celle qui joue et passe à l'autre.
+        button(s, t(if (progress.classic) JpText.MUSIC_CLASSIC else JpText.MUSIC_ORIGINAL), x + pw, y + 162, align = 2) {
+            progress.classic = !progress.classic; host.save(progress); host.audioChanged(progress)
+        }
     }
 
     private fun drawHelp(s: PxScreen) {

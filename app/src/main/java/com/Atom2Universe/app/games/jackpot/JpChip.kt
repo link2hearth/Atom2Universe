@@ -5,6 +5,9 @@ import com.Atom2Universe.app.games.pixel.PxChip
 import com.Atom2Universe.app.games.pixel.PxNoise
 import com.Atom2Universe.app.games.pixel.PxSfx
 import com.Atom2Universe.app.games.pixel.PxSound
+import com.Atom2Universe.app.games.pixel.PxKits
+import com.Atom2Universe.app.games.pixel.PxMusic
+import com.Atom2Universe.app.games.pixel.PxSong
 import com.Atom2Universe.app.studio.dsp.GxSynth
 import kotlin.math.PI
 import kotlin.math.roundToInt
@@ -23,6 +26,12 @@ import kotlin.math.sin
 class JpChip(private val rate: Int = PxAudio.RATE) : PxChip {
     @Volatile var soundOn = true
     @Volatile var musicOn = true
+    /** Vrai : les morceaux « classiques » ([JpClassic]) ; faux : les morceaux originaux. */
+    @Volatile var classic = true
+        set(v) { if (v != field) { field = v; swapped = true } }
+    /** Les morceaux classiques passent par le Studio (piano électrique, orgue, clarinette, cuivres…), pas par la puce. */
+    private val classicTune = PxMusic(rate, CLASSIC, studio = true)
+    @Volatile private var swapped = false
     @Volatile private var wantedTrack = -1
     @Volatile private var wantedTempo = 1f
 
@@ -338,7 +347,9 @@ class JpChip(private val rate: Int = PxAudio.RATE) : PxChip {
         // On retient la mesure où l'on quitte le morceau : il la reprendra à son début.
         val old = song
         if (old != null && old.resume) resumeAt[track] = maxOf(0, stepIndex - 1) / 16 * 16
-        val s = SONGS.getOrNull(t)
+        classicTune.play(if (classic) t else -1)
+        if (t in MOOD_LEVEL.indices) classicTune.intensity(MOOD_LEVEL[t])
+        val s = if (classic) null else SONGS.getOrNull(t)
         if (s != null && s.resets) resumeAt.fill(0)
         track = t; song = s
         stepIndex = if (s != null && s.resume) resumeAt[t] else 0
@@ -422,7 +433,7 @@ class JpChip(private val rate: Int = PxAudio.RATE) : PxChip {
     // ═══ Rendu ════════════════════════════════════════════════════════════════════════════════
 
     override fun render(out: ShortArray, n: Int) {
-        if (wantedTrack != track) startTrack(wantedTrack)
+        if (wantedTrack != track || swapped) { swapped = false; startTrack(wantedTrack) }
         fx.start(soundOn)
         var done = 0
         while (done < n) {
@@ -431,6 +442,7 @@ class JpChip(private val rate: Int = PxAudio.RATE) : PxChip {
             // Un morceau s'arrête sur une frontière de pas : les notes tombent au bon échantillon.
             val count = minOf(n - done, CHUNK, if (song != null) stepLeft else CHUNK)
             mixBuf.fill(0f, 0, count)
+            classicTune.mix(mixBuf, count, musicOn)
             if (song != null) {
                 stepLeft -= count
                 // Musique coupée : les voix ne sont même pas calculées.
@@ -699,6 +711,17 @@ class JpChip(private val rate: Int = PxAudio.RATE) : PxChip {
                 BLUES_1.copy(drums = "CBBBBBBGBBBG"), BLUES_2
             ))
         )
+
+        // ─── Les morceaux classiques ───
+
+        /** Aux numéros des morceaux : accueil, partie, jackpot, fin, danger, partie pressée. */
+        private val CLASSIC: List<PxSong> = listOf(
+            JpClassic.Home.song(100, true, 2, 4, PxKits.RAG), JpClassic.Play.song(152, true, 0, 4, PxKits.RAG),
+            JpClassic.Fever.song(200, true, 1, 1, PxKits.ACTION), JpClassic.Over.song(100, false, 2, 2, PxKits.WARM),
+            JpClassic.Danger.song(164, true, 3, 5, PxKits.DARK), JpClassic.Rush.song(176, true, 1, 3, PxKits.RAG)
+        )
+        /** L'intensité de chaque morceau classique (de 0, calme, à 3, déluge). */
+        private val MOOD_LEVEL = intArrayOf(1, 2, 3, 2, 2, 3)
 
         private fun p(at: Float, wave: Int, f0: Float, f1: Float, dur: Float, vol: Float, duty: Float = .5f) = PxSfx.Part(at, wave, f0, f1, dur, vol, duty)
 

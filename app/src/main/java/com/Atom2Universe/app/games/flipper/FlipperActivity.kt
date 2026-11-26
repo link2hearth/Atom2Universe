@@ -58,12 +58,12 @@ class FlipperActivity : ThemedActivity(), FlHost {
         return if (args.isEmpty() && '%' !in template) template else try { String.format(locale, template, *args) } catch (_: Exception) { template }
     }
 
-    override fun audioChanged(p: FlProgress) { audio.chip.soundOn = p.sound; audio.chip.musicOn = p.music }
+    override fun audioChanged(p: FlProgress) { audio.chip.soundOn = p.sound; audio.chip.musicOn = p.music; audio.chip.classic = p.classic }
 
     override fun exit() = runOnUiThread { finish() }
 
     override fun save(p: FlProgress) {
-        val e = prefs.edit().putInt("best", p.best).putInt("mode", p.mode).putBoolean("sound", p.sound).putBoolean("music", p.music)
+        val e = prefs.edit().putInt("best", p.best).putInt("mode", p.mode).putBoolean("sound", p.sound).putBoolean("music", p.music).putBoolean("classic", p.classic)
         for (k in p.trialBest.indices) e.putInt("trial_best_$k", p.trialBest[k])
         e.apply()
     }
@@ -72,7 +72,7 @@ class FlipperActivity : ThemedActivity(), FlHost {
         p.best = prefs.getInt("best", 0)
         p.mode = prefs.getInt("mode", -1).coerceIn(-1, FlTable.WORLDS - 1)
         for (k in p.trialBest.indices) p.trialBest[k] = prefs.getInt("trial_best_$k", 0)
-        p.sound = prefs.getBoolean("sound", true); p.music = prefs.getBoolean("music", true)
+        p.sound = prefs.getBoolean("sound", true); p.music = prefs.getBoolean("music", true); p.classic = prefs.getBoolean("classic", true)
     }
 
     private companion object { const val PREFS = "flipper_save" }
