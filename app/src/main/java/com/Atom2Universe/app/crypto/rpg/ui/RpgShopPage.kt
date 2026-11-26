@@ -182,7 +182,7 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
             cell.addView(RpgTile(activity, ui).apply {
                 bind(s.equippedIn(slot, s.lead), false, false, picked = on)
                 contentDescription = slots[slot.ordinal]
-                setOnClickListener { if (engine.aimChest(slot, !on)) buildAims() }
+                setOnClickListener { if (engine.aimChest(slot, !on)) { buildAims(); price() } }
             }, LinearLayout.LayoutParams(tileSize, tileSize))
             cell.addView(ui.label(11f, if (on) palette.ink else palette.tertiary, on).apply { text = slots[slot.ordinal]; gravity = Gravity.CENTER; maxLines = 1 })
             line.addView(cell, LinearLayout.LayoutParams(tileSize, wrap))

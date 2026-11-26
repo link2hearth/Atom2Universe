@@ -110,6 +110,8 @@ object RpgRules {
      */
     /** 70 jusqu'au 25/11/2026 : les coffres étaient la première source de belles pièces (197 le premier jour). */
     const val CHEST_KILLS = 200.0
+    /** Le facteur du prix d'un coffre ([chestPrice]) pour 1, 2… 8 emplacements cochés dans l'antre. */
+    val CHEST_AIM_PRICE = doubleArrayOf(3.0, 2.5, 2.0, 1.5, 1.25, 1.0, 0.75, 0.5)
     const val CHEST_LOT = 0.25
     const val CHEST_BIG = 0.2
     const val CHEST_ORE = 15
@@ -149,9 +151,14 @@ object RpgRules {
     const val NOTE_LEVELS = 0.1
     const val NOTE_FORGE = 0.5
 
-    /** Le prix d'un coffre. Arrondi à deux chiffres : un prix rond se lit mieux. */
+    /**
+     * Le prix d'un coffre. Arrondi à deux chiffres : un prix rond se lit mieux. Il suit le nombre d'emplacements
+     * cochés dans l'antre ([CHEST_AIM_PRICE], 25/11/2026, sa demande) : 6 cochés donnent le prix de base.
+     */
     fun chestPrice(s: RpgState): Double {
-        val raw = CHEST_KILLS * 4.0 * GOLD_GROWTH.pow(saveNote(s) - 1.0) * RpgFoe.SLIME.hp
+        val aimed = s.chestAim.count { it }.coerceIn(1, CHEST_AIM_PRICE.size)
+        val focus = CHEST_AIM_PRICE[aimed - 1]
+        val raw = CHEST_KILLS * 4.0 * GOLD_GROWTH.pow(saveNote(s) - 1.0) * RpgFoe.SLIME.hp * focus
         var unit = 1.0
         while (raw / unit >= 100.0) unit *= 10.0
         return Math.round(raw / unit) * unit
