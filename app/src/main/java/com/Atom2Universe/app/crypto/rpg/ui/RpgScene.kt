@@ -83,6 +83,14 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private set
     var crewed = false
         private set
+    /**
+     * Sous la couche de l'équipe, [RpgArt.SHAIA_GRAIN] fois plus fine que la bande : un héros dessiné plus fin qu'elle
+     * (Shaia), à sa taille, jamais réduit. [heroFined] dit si elle sert à cette image ([layered] l'est alors aussi).
+     */
+    var heroFine: PxScreen? = null
+        private set
+    var heroFined = false
+        private set
     var layered = false
         private set
     /**
@@ -108,6 +116,17 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** Pour chacun : combien de coups il a donnés, et le chrono de son coup à l'image d'avant. */
     private val strikes = IntArray(2)
     private val lastStrike = FloatArray(2)
+    /** Le dessin tiré pour un coup ([slashFor]) : le même pour l'impact et pour le geste. */
+    private val chosenN = IntArray(2) { Int.MIN_VALUE }
+    /** Le coup que Shaia est en train de jouer, et quand il a commencé ([startAct]). */
+    private val actAnim = arrayOfNulls<PxAnim>(2)
+    private val actStart = FloatArray(2)
+    private val chosen = arrayOfNulls<PxAnim>(2)
+    /** Le dernier toucher du joueur (temps de la bande) : juste après, les gros coups arrivent plus souvent. */
+    private var lastTap = -99f
+    /** Les coups du monstre vus jusqu'ici, et son chrono à l'image d'avant : pour alterner parade et coup encaissé. */
+    private var foeHits = 0
+    private var lastFoeStrike = 9f
     private var time = 0f
     private var scroll = 0f
     /** Le chemin déjà parcouru pendant la marche en cours. */
@@ -351,7 +370,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // Un monde ouvert où il n'a encore rien fait : la carte le signale.
         newWorld = st.maxFloors.indices.any { it != st.world && st.unlocked(it) && st.maxFloors[it] == 1 }
         teamNews = RpgAlly.ALL.any { engine.canRecruit(it) }
-        for (who in 0..1) if (!looks[who].matches(engine.state)) looks[who] = art.hero(engine.state, who)
+        for (who in 0..1) if (!looks[who].matches(engine.state)) {
+            looks[who] = art.hero(engine.state, who)
+            // Les dessins d'avant ne servent plus : rien ne doit les retenir (ceux de Shaia pèsent lourd).
+            contacts.clear()
+            chosen[who] = null; chosenN[who] = Int.MIN_VALUE; actAnim[who] = null
+        }
     }
 
     /** Un toucher, en pixels du jeu. Rend [BAG], [MAP], [TEAM] ou [SHOP] (dans l'ordre de la colonne) s'il vise un bouton : c'est alors à l'écran d'ouvrir la fiche. */
@@ -401,7 +425,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
      * Le moment où l'épée touche, en secondes depuis le début du coup [anim] : l'image où le dessin s'étend le plus loin
      * vers le monstre (à droite), dans l'ordre où [fighter] montre les images sur [SLASH_TIME]. Compté une fois par dessin.
      */
-    private fun contact(anim: PxAnim): Float = contacts.getOrPut(anim) {
+    private fun contact(anim: PxAnim, who: Int): Float = reach(anim) * slashSpan(anim, who)
+
+    /** Où en est le coup [anim] quand l'épée touche, de 0 (début) à 1 (fin). */
+    private fun reach(anim: PxAnim): Float = contacts.getOrPut(anim) {
         val shown = anim.frames.size - 2
         if (shown <= 0) return@getOrPut 0f
         var best = 1; var reach = -1
@@ -411,7 +438,52 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             for (y in 0 until sp.h) for (x in sp.w - 1 downTo right + 1) if (sp.px[y * sp.w + x] ushr 24 != 0) { right = x; break }
             if (right > reach) { reach = right; best = j }
         }
-        (best - 1) * SLASH_TIME / shown
+        (best - 1).toFloat() / shown
+    }
+
+    /**
+     * Un coup de Shaia (dessin plus fin que la bande) : joué à sa vitesse, jamais accéléré. Si le précédent n'est pas
+     * fini, il va au bout et ce coup-ci n'a que son impact (tout de suite) ; sinon un nouveau dessin est tiré.
+     * Rend le temps jusqu'à l'impact.
+     */
+    private fun startAct(who: Int): Float {
+        val now = actAnim[who]
+        if (now != null && time - actStart[who] < actSpan(now)) return 0f
+        strikes[who]++
+        val a = slashFor(who, strikes[who])
+        actAnim[who] = a; actStart[who] = time
+        return reach(a) * actSpan(a)
+    }
+
+    /** La durée d'un coup de Shaia, à la cadence de ses dessins. */
+    private fun actSpan(anim: PxAnim): Float = (anim.frames.size - 1) / FINE_SLASH_FPS
+
+    /**
+     * Combien de temps dure le coup [anim] du héros [who] : [SLASH_TIME] pour les héros de la bande ; pour un dessin
+     * plus fin (Shaia, dont certains coups ont dix-huit images), le temps de ses images, borné, et toujours fini avant
+     * le coup suivant.
+     */
+    private fun slashSpan(anim: PxAnim, who: Int): Float {
+        if (looks[who].grain <= 1f) return SLASH_TIME
+        val gap = (1.0 / engine.duo[who].speed).toFloat() * .95f
+        return ((anim.frames.size - 1) / FINE_SLASH_FPS).coerceIn(SLASH_TIME, FINE_SLASH_MAX).coerceAtMost(maxOf(SLASH_TIME, gap))
+    }
+
+    /**
+     * Le dessin du coup [n] du héros [who], tiré une fois pour toutes. Chez Shaia, les coups spéciaux viennent une fois
+     * sur cinq, plus souvent face à un boss, et plus encore juste après que le joueur a touché la bande pour aider.
+     */
+    private fun slashFor(who: Int, n: Int): PxAnim {
+        if (chosenN[who] == n) chosen[who]?.let { return it }
+        val boss = engine.foe.boss || engine.mimic
+        val helped = time - lastTap < TAP_BOOST_TIME
+        val special = when {
+            boss && helped -> SPECIAL_BOSS_TAP
+            helped -> SPECIAL_TAP
+            boss -> SPECIAL_BOSS
+            else -> SPECIAL_BASE
+        }
+        return looks[who].slashOf(n, special).also { chosenN[who] = n; chosen[who] = it }
     }
     private val contacts = java.util.IdentityHashMap<PxAnim, Float>()
 
@@ -753,6 +825,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 val tapRamp = if (flag == RpgEvents.TAP) RpgTapColors.picked(engine.state.tapColors).let { k ->
                     RpgTapColors.RAMPS[k[tapTurn++ % k.size]] } else null
                 if (tapTurn > 1_000_000) tapTurn = 0
+                if (flag == RpgEvents.TAP) lastTap = time
                 when (flag) {
                     RpgEvents.CRIT -> { hit(format.short(e.value[i]) + "!", foeMid + jitter, foeTop - 22f, PxPal.YELLOW, 2, .8f); foeHurt = 0f }
                     RpgEvents.TAP -> hit(format.short(e.value[i]), foeMid + jitter - 8f, foeTop - 12f, tapRamp?.get(4) ?: PxPal.CYAN)
@@ -769,7 +842,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 // bouge pas : pas d'impact, il éclaterait sans geste (seul son chiffre s'écrit).
                 val ramp = engine.state.equippedIn(RpgSlot.WEAPON, who)?.let { PxVfx.tint(art.blade(it)) } ?: PxRamps.STEEL
                 val hx = hitX(); val hy = hitY()
-                val wait = if (flag == RpgEvents.TAP) 0f else contact(looks[who].slashOf(strikes[who] + 1))
+                val wait = when {
+                    flag == RpgEvents.TAP -> 0f
+                    looks[who].grain > 1f -> if (who == engine.state.lead) startAct(who) else 0f
+                    else -> contact(slashFor(who, strikes[who] + 1), who)
+                }
                 when {
                     flag == RpgEvents.TAP -> vfx.impact(hx, hy, tapRamp ?: ramp, .7f)
                     who != engine.state.lead -> Unit
@@ -1212,6 +1289,19 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         }
     }
 
+    /** [carry] pour une couche dont la finesse n'est pas un nombre entier (celle de Shaia). */
+    private fun carry(on: PxScreen, k: Float) {
+        on.light = castNow
+        on.lightAfter = castAfter; on.lightFrom = (castFrom * k).roundToInt(); on.lightSpan = (castSpan * k).roundToInt()
+        val dark = castNow != 0 || castSpan > 0 && castAfter != 0
+        on.lightMap = null
+        on.clearLamps()
+        if (dark) for (n in 0 until litCount) {
+            val i = n * 5
+            on.lamp((lit[i] * k).roundToInt(), (lit[i + 1] * k).roundToInt(), (lit[i + 2] * k).roundToInt(), lit[i + 3], (lit[i + 4] * k).roundToInt())
+        }
+    }
+
     /** Rend à la couche [on] ses couleurs telles quelles : plus de pénombre ni de lumières. */
     private fun douse(on: PxScreen) {
         on.light = 0; on.lightSpan = 0; on.lightMap = null; on.clearLamps()
@@ -1259,7 +1349,19 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         for (a in engine.state.allies.indices) if (seenAlly(a) && art.allyFine(a) < RpgArt.TEAM_FINE) fineCrew = true
         crewed = fineCrew
         if (fineCrew) layer(crew, w * RpgArt.TEAM_FINE, h * RpgArt.TEAM_FINE).also { crew = it }.clear(0)
-        layered = fineFoe || fineFx || fineCrew
+        // Un héros dessiné plus fin que la bande (Shaia) a la sienne, sous celle de l'équipe.
+        val lead = engine.state.lead
+        val fineHero = looks[lead].grain > 1f || !engine.state.oneHero && looks[1 - lead].grain > 1f
+        heroFined = fineHero
+        if (fineHero) {
+            val k = maxOf(looks[0].grain, looks[1].grain)
+            layer(heroFine, (w * k).roundToInt(), (h * k).roundToInt()).also { heroFine = it }.clear(0)
+        }
+        heroBelow = false
+        // Un nouveau coup du monstre : on les compte pour alterner parade et coup encaissé.
+        if (engine.sinceFoeStrike < lastFoeStrike) foeHits++
+        lastFoeStrike = engine.sinceFoeStrike
+        layered = fineFoe || fineFx || fineCrew || fineHero
         var o = s
         if (layered) {
             val k = if (fineFoe) fl.fine else RpgArt.ZOMBIE_FINE
@@ -1424,6 +1526,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
      * il faut alors y percer la place de ce qui se dessine après lui sur la bande ([covering]).
      */
     private var crewBelow = false
+    /** Vrai dès qu'un héros est posé sur [heroFine] dans cette image : ce qui se dessine après lui sur la bande la perce. */
+    private var heroBelow = false
     private var snap = IntArray(0)
 
     /**
@@ -1432,22 +1536,30 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
      * sur la bande.
      */
     private inline fun covering(s: PxScreen, draw: () -> Unit) {
-        val c = crew
-        if (!crewed || !crewBelow || c == null) { draw(); return }
+        val c = if (crewed && crewBelow) crew else null
+        // Un héros déjà posé sur sa couche fine (avant, dans l'ordre) : ce qui se dessine ensuite sur la bande la perce aussi.
+        val f = if (heroFined && heroBelow) heroFine else null
+        if (c == null && f == null) { draw(); return }
         val n = s.w * s.h
         if (snap.size < n) snap = IntArray(n)
         System.arraycopy(s.buf, 0, snap, 0, n)
         draw()
-        val k = c.w / s.w
         val buf = s.buf
         for (i in 0 until n) {
             if (buf[i] == snap[i]) continue
-            val x = i % s.w * k; val y = i / s.w * k
-            for (dy in 0 until k) {
-                if (y + dy >= c.h) break
-                java.util.Arrays.fill(c.buf, (y + dy) * c.w + x, (y + dy) * c.w + x + k, 0)
-            }
+            if (c != null) pierce(c, s, i)
+            if (f != null) pierce(f, s, i)
         }
+    }
+
+    /** Efface de la couche fine [c] le pixel [i] de la bande [s], à sa finesse. */
+    private fun pierce(c: PxScreen, s: PxScreen, i: Int) {
+        // Une finesse qui n'est pas un nombre entier (Shaia) : le pixel couvre de un à trois pixels de la couche.
+        val k = c.w.toFloat() / s.w
+        val bx = i % s.w; val by = i / s.w
+        val x0 = (bx * k).toInt(); val x1 = minOf(c.w, kotlin.math.ceil((bx + 1) * k).toInt())
+        val y0 = (by * k).toInt(); val y1 = minOf(c.h, kotlin.math.ceil((by + 1) * k).toInt())
+        for (y in y0 until y1) java.util.Arrays.fill(c.buf, y * c.w + x0, y * c.w + x1, 0)
     }
 
     /** Pendant qu'on range l'équipe : le contour de la zone où on peut la poser, en pointillés qui tournent. */
@@ -1482,11 +1594,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** Les deux héros, celui de derrière d'abord, puis ce qu'ils partagent : la barre de vie, le bouclier, le niveau. */
     private fun hero(s: PxScreen, phase: RpgEngine.Phase) {
         val lead = engine.state.lead
-        covering(s) {
-            // « Un seul héros » : celui de derrière se bat toujours, on ne le voit plus.
-            if (!engine.state.oneHero) fighter(s, phase, 1 - lead)
-            fighter(s, phase, lead)
-        }
+        // Chacun dans son propre [covering] : celui de devant, dessiné sur la bande, perce ce que celui de derrière a
+        // posé sur la couche fine ; l'inverse ne doit pas arriver.
+        // « Un seul héros » : celui de derrière se bat toujours, on ne le voit plus.
+        if (!engine.state.oneHero) covering(s) { fighter(s, phase, 1 - lead) }
+        covering(s) { fighter(s, phase, lead) }
         if (held == HEROES) corners(s, heroX - pair() - 13, ground - 44, pair() + 28, 48)
         val x = heroX
         val left = heroX - pair() - 11; val wide = pair() + 22
@@ -1509,28 +1621,72 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         lastStrike[who] = strike
         if (phase == RpgEngine.Phase.DOWN) {
             // À terre : il se recroqueville sous sa cape et clignote avant de se relever.
-            // L'habit qui a une chute la joue d'abord, une fois.
+            // L'habit qui a une chute la joue d'abord, une fois ; celui qui sait se relever le fait au lieu de clignoter.
             val fall = look.fall
-            if (fall != null && engine.phaseTime < FALL_TIME) fall.put(s, fall.once(engine.phaseTime / FALL_TIME), x, ground + 1)
-            else if (engine.phaseTime < RpgEngine.DOWN_TIME - .5f || (engine.phaseTime * 12).toInt() and 1 == 0)
-                look.hurt.put(s, look.hurt.frames[look.hurt.frames.size - 1], x, ground + 1)
+            val rise = look.rise
+            val up = RpgEngine.DOWN_TIME - RISE_TIME
+            if (fall != null && engine.phaseTime < FALL_TIME) heroPut(s, look, fall, fall.once(engine.phaseTime / FALL_TIME), x)
+            else if (rise != null && engine.phaseTime >= up) heroPut(s, look, rise, rise.once((engine.phaseTime - up) / RISE_TIME), x)
+            else if (rise != null || engine.phaseTime < RpgEngine.DOWN_TIME - .5f || (engine.phaseTime * 12).toInt() and 1 == 0)
+                heroPut(s, look, look.hurt, look.hurt.frames[look.hurt.frames.size - 1], x)
         } else {
             val anim: PxAnim; val sp: PxSprite
+            if (phase != RpgEngine.Phase.FIGHT) actAnim[who] = null
+            val act = actAnim[who]
             when {
                 phase == RpgEngine.Phase.WALK -> { anim = look.run; sp = anim.at(time, 16f) }
+                // Shaia : son coup, à sa vitesse ([startAct]).
+                act != null && time - actStart[who] < actSpan(act) -> {
+                    anim = act; sp = act.frames[1 + ((time - actStart[who]) * FINE_SLASH_FPS).toInt().coerceIn(0, act.frames.size - 2)]
+                }
                 // Le coup : il se fend, l'épée tendue, puis revient en garde. Seul celui de devant le joue : derrière,
                 // le grand geste passait à travers l'autre héros. Ses coups comptent toujours, on n'en voit que l'impact.
-                phase == RpgEngine.Phase.FIGHT && strike < SLASH_TIME && who == engine.state.lead -> {
+                look.grain <= 1f && phase == RpgEngine.Phase.FIGHT && who == engine.state.lead && strike < slashSpan(slashFor(who, strikes[who] + if (strike < before) 1 else 0), who) -> {
                     // Un nouveau coup commence quand son chrono repart de zéro : on les compte pour alterner les dessins.
                     if (strike < before) strikes[who]++
-                    anim = look.slashOf(strikes[who]); sp = anim.frames[1 + (strike / SLASH_TIME * (anim.frames.size - 1)).toInt().coerceAtMost(anim.frames.size - 2)]
+                    anim = slashFor(who, strikes[who])
+                    val span = slashSpan(anim, who)
+                    sp = anim.frames[1 + (strike / span * (anim.frames.size - 1)).toInt().coerceAtMost(anim.frames.size - 2)]
                 }
-                phase == RpgEngine.Phase.FIGHT && hit && engine.sinceFoeStrike < .2f -> { anim = look.hurt; sp = anim.frames[1] }
+                phase == RpgEngine.Phase.FIGHT && hit && engine.sinceFoeStrike < HIT_SHOWN -> {
+                    // Celui qui a un bouclier pare un coup sur deux (au hasard) ; les autres poses alternent.
+                    val guard = look.guard
+                    if (guard != null && RpgArt.HeroLook.mix(foeHits, 3) < GUARD_SHARE) {
+                        anim = guard; sp = guard.frames[(engine.sinceFoeStrike / HIT_SHOWN * guard.frames.size).toInt().coerceIn(0, guard.frames.size - 1)]
+                    } else { anim = look.hurt; sp = anim.frames[look.hits[Math.floorMod(foeHits, look.hits.size)]] }
+                }
                 else -> { anim = look.idle; sp = anim.at(time, 6f) }
             }
             s.shade(x - 8, ground + 1, 16, 2, PxPal.MAROON, 2)
-            anim.put(s, sp, x, ground + 1)
+            heroPut(s, look, anim, sp, x)
         }
+    }
+
+    /**
+     * Pose l'image [sp] du héros, les pieds en ([x], sol) : sur la bande, ou sur sa couche fine ([heroFine]) quand il
+     * est dessiné plus fin qu'elle. Là, il perce la couche de l'équipe (posée par-dessus) où il se trouve : ceux qui
+     * se sont dessinés avant lui sont derrière lui.
+     */
+    private fun heroPut(s: PxScreen, look: RpgArt.HeroLook, anim: PxAnim, sp: PxSprite, x: Int) {
+        val f = heroFine
+        val k = f?.let { it.w.toFloat() / s.w } ?: 1f
+        if (look.grain <= 1f || f == null || !heroFined) { anim.put(s, sp, x, ground + 1); return }
+        val fx = (x * k).roundToInt(); val fy = ((ground + 1) * k).roundToInt()
+        carry(f, k)
+        anim.put(f, sp, fx, fy)
+        douse(f)
+        val c = crew
+        if (crewed && crewBelow && c != null) {
+            // Ses pixels, ramenés à la finesse de l'équipe, effacés de sa couche.
+            val kc = c.w.toFloat() / s.w / k
+            val left = fx - anim.ax; val topY = fy - anim.ay
+            for (yy in 0 until sp.h) for (xx in 0 until sp.w) {
+                if (sp.px[yy * sp.w + xx] ushr 24 == 0) continue
+                val cx = ((left + xx) * kc).toInt(); val cy = ((topY + yy) * kc).toInt()
+                if (cx in 0 until c.w && cy in 0 until c.h) c.buf[cy * c.w + cx] = 0
+            }
+        }
+        heroBelow = true
     }
 
     private fun bar(s: PxScreen, x: Int, y: Int, width: Int, ratio: Float, color: Int) {
@@ -1830,6 +1986,21 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val SLASH_TIME = .34f
         /** La durée de la chute d'un héros qui en a une, au début de la phase à terre. */
         private const val FALL_TIME = .6f
+        /** Le temps qu'il met à se relever, à la fin de la phase à terre, quand il sait le faire (Shaia). */
+        private const val RISE_TIME = .55f
+        /** Un héros dessiné plus fin que la bande (Shaia) joue ses coups à cette cadence, sans jamais les accélérer. */
+        private const val FINE_SLASH_FPS = 13f
+        private const val FINE_SLASH_MAX = .8f
+        /** La chance d'un coup spécial de Shaia : d'ordinaire, face à un boss, juste après un toucher, et les deux. */
+        private const val SPECIAL_BASE = .2f
+        private const val SPECIAL_BOSS = .4f
+        private const val SPECIAL_TAP = .55f
+        private const val SPECIAL_BOSS_TAP = .7f
+        /** Combien de temps après un toucher du joueur les gros coups restent plus fréquents. */
+        private const val TAP_BOOST_TIME = 2.5f
+        /** Le temps qu'un héros montre qu'il encaisse un coup, et la part des coups qu'il pare quand il a un bouclier. */
+        private const val HIT_SHOWN = .25f
+        private const val GUARD_SHARE = .5f
         private const val ACT_TIME = .4f
         /** La part de la silhouette du monstre, de chaque bord, où aucun coup ne porte (le vide autour de son dessin). */
         private const val HIT_EDGE = .18f
@@ -2808,11 +2979,35 @@ object HeroPainter {
     /** Debout, ([x], [ground]) entre ses pieds, sur le sol. */
     fun stand(s: PxScreen, look: RpgArt.HeroLook, x: Int, ground: Int) = look.idle.put(s, look.idle.frames[0], x, ground + 1)
 
-    /** Le héros debout, seul sur fond transparent : pour sa fiche. */
-    fun portrait(look: RpgArt.HeroLook): PxSprite {
-        val s = PxScreen(48, 64, 64)
-        s.clear(0)
-        stand(s, look, 24, 60)
-        return PxSprite(48, 64, s.buf.copyOf(48 * 64))
+    /** Le héros debout, seul sur fond transparent : pour sa fiche. Un grand dessin (Shaia) a toute la place qu'il lui faut. */
+    fun portrait(look: RpgArt.HeroLook): PxSprite = frames(listOf(look.idle))[0][0]
+
+    /**
+     * Toutes les images des animations [anims], chacune seule sur fond transparent, les pieds au même endroit, recadrées
+     * ensemble sur ce qu'elles montrent toutes : passer de l'une à l'autre ne fait pas sauter le dessin. Plus large que
+     * [maxRatio] fois sa hauteur, la case est coupée de part et d'autre de ses pieds (le bout d'une longue épée).
+     */
+    fun frames(anims: List<PxAnim>, maxRatio: Float = Float.MAX_VALUE): List<Array<PxSprite>> {
+        var l = 0; var t = 0; var r = 1; var b = 1
+        for (a in anims) {
+            val f = a.frames[0]
+            l = minOf(l, -a.ax); t = minOf(t, -a.ay); r = maxOf(r, f.w - a.ax); b = maxOf(b, f.h - a.ay)
+        }
+        val w = r - l; val h = b - t
+        val s = PxScreen(w, h, h)
+        val all = anims.map { a -> Array(a.frames.size) { i -> s.clear(0); a.put(s, a.frames[i], -l, -t); s.buf.copyOf(w * h) } }
+        var x0 = w; var y0 = h; var x1 = -1; var y1 = -1
+        for (frames in all) for (px in frames) for (y in 0 until h) for (x in 0 until w) if (px[y * w + x] ushr 24 != 0) {
+            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y
+        }
+        if (x1 < 0) { x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1 }
+        val ch = y1 - y0 + 1
+        val most = (ch * maxRatio).toInt()
+        if (x1 - x0 + 1 > most) {
+            // Centrée sur ses pieds (-l), sans sortir de ce qui est dessiné.
+            x0 = (-l - most / 2).coerceIn(x0, x1 + 1 - most); x1 = x0 + most - 1
+        }
+        val cw = x1 - x0 + 1
+        return all.map { frames -> Array(frames.size) { i -> val px = frames[i]; PxSprite(cw, ch, IntArray(cw * ch) { px[(y0 + it / cw) * w + x0 + it % cw] }) } }
     }
 }

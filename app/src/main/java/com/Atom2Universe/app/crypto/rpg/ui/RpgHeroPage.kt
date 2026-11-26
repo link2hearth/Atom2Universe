@@ -257,6 +257,29 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private var cardItem: RpgItem? = null
     private var shownLook: RpgArt.HeroLook? = null
     private var shownWho = -1
+    /** Les images du portrait animé (repos, puis charme), recadrées ensemble ; null : un portrait fixe. */
+    private var still: List<Array<PxSprite>>? = null
+    private var stillStart = 0L
+    private var charmStart = -1L
+    private var nextCharm = 0L
+    private val stillRandom = java.util.Random()
+    /** Le temps jusqu'au prochain charme, au hasard autour d'une minute. */
+    private fun charmGap(): Long = ((CHARM_MIN + stillRandom.nextFloat() * (CHARM_MAX - CHARM_MIN)) * 1e9f).toLong()
+    /** Une image du portrait animé : le repos en boucle, le charme joué une fois quand son heure vient. */
+    private val stillTick = object : Runnable {
+        override fun run() {
+            val frames = still ?: return
+            if (!portrait.isAttachedToWindow) return
+            val now = System.nanoTime()
+            if (charmStart < 0 && now >= nextCharm) charmStart = now
+            val sprite = if (charmStart >= 0) {
+                val k = ((now - charmStart) / 1e9f * CHARM_FPS).toInt()
+                if (k < frames[1].size) frames[1][k] else { charmStart = -1L; nextCharm = now + charmGap(); frames[0][0] }
+            } else frames[0][((now - stillStart) / 1e9f * IDLE_FPS).toInt() % frames[0].size]
+            if (sprite !== portrait.sprite) portrait.sprite = sprite
+            portrait.postDelayed(this, 1000L / 12)
+        }
+    }
     private var pendingPulse = 0f
     private var pendingShake = false
 
@@ -449,8 +472,13 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         if (picked.isNotEmpty()) picked.retainAll(s.bag.toHashSet())
         if (shownWho != s.lead || shownLook?.matches(s) != true) {
             val look = art.hero(s, s.lead); shownLook = look; shownWho = s.lead
-            val hero = trim(HeroPainter.portrait(look))
+            // Shaia respire dans sa fiche (son repos), et de temps en temps elle fait son charme ([stillTick]).
+            val charm = look.charm
+            still = if (charm != null) HeroPainter.frames(listOf(look.idle, charm), PORTRAIT_RATIO) else null
+            portrait.removeCallbacks(stillTick)
+            val hero = still?.get(0)?.get(0) ?: trim(HeroPainter.portrait(look))
             portrait.sprite = hero
+            if (still != null) { stillStart = System.nanoTime(); charmStart = -1L; nextCharm = stillStart + charmGap(); portrait.post(stillTick) }
             // La case prend la largeur du héros mis à toute sa hauteur.
             (portrait.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
                 val w = (lp.height.toFloat() * hero.w / hero.h).toInt() + px(2f)
@@ -941,6 +969,13 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         const val TOOL = 34f
         /** La taille du texte des stats, en face du héros. */
         const val STAT_TEXT = 15f
+        /** Le portrait animé (Shaia) : la cadence de son repos et de son charme, et l'écart entre deux charmes, en secondes. */
+        const val IDLE_FPS = 7f
+        /** Le portrait ne dépasse pas cette largeur (par rapport à sa hauteur) : les stats restent en face, visibles. */
+        const val PORTRAIT_RATIO = .72f
+        const val CHARM_FPS = 7f
+        const val CHARM_MIN = 40f
+        const val CHARM_MAX = 80f
 
         /** Le dessin recadré sur ses pixels pleins : le héros remplit sa case au lieu de flotter dans du vide. */
         fun trim(sprite: PxSprite): PxSprite {

@@ -66,6 +66,9 @@ object RpgGame {
             app.assets.open("${PxLibrary.ROOT}/${RpgArt.CRITTER_PACK}.txt").bufferedReader().use { it.readText() }
         }, {
             app.assets.open("${PxLibrary.ROOT}/${RpgArt.HORDE_PACK}.txt").bufferedReader().use { it.readText() }
+        }, {
+            RpgArt.SHAIA_PACKS.joinToString("\n\n") { name ->
+                app.assets.open("${PxLibrary.ROOT}/$name.txt").bufferedReader().use { it.readText() } }
         }).also { a ->
             art = a
             // Des dessins relus (couleurs, style) : le moteur prend leur catalogue, l'ancien jeu de planches est libéré.
@@ -132,6 +135,8 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private val finePresenter = PxPresenter()
     /** La couche de l'équipe, entre la bande et celle du monstre ([RpgScene.crew]). */
     private val crewPresenter = PxPresenter()
+    /** La couche d'un héros dessiné plus fin que la bande (Shaia), sous celle de l'équipe ([RpgScene.heroFine]). */
+    private val heroPresenter = PxPresenter()
     private val topPresenter = PxPresenter()
     /** Le médaillon d'une belle pièce présentée, devant tout le combat ([RpgScene.over]). */
     private val overPresenter = PxPresenter()
@@ -253,6 +258,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         if (coming != null) drawDeck(canvas, coming, scene.deckCut, Int.MAX_VALUE, n)
         presenter.draw(canvas, scene.screen, 0, 0, scale.toFloat())
         if (scene.layered) {
+            if (scene.heroFined) scene.heroFine?.let { heroPresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
             if (scene.crewed) scene.crew?.let { crewPresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
             scene.fine?.let { finePresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
             scene.top?.let { topPresenter.draw(canvas, it, 0, 0, scale.toFloat()) }
@@ -335,7 +341,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     override fun onDetachedFromWindow() {
         stop()
-        presenter.release(); finePresenter.release(); crewPresenter.release(); topPresenter.release(); overPresenter.release()
+        presenter.release(); finePresenter.release(); crewPresenter.release(); heroPresenter.release(); topPresenter.release(); overPresenter.release()
         for (p in deckPresenters) p.release()
         super.onDetachedFromWindow()
     }

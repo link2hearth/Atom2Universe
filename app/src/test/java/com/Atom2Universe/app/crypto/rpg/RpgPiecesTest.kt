@@ -10,6 +10,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgState
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.crypto.rpg.ui.RpgArt
 import com.Atom2Universe.app.crypto.rpg.ui.RpgCat
+import com.Atom2Universe.app.games.pixel.PxAnim
 import com.Atom2Universe.app.games.pixel.PxScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -24,7 +25,8 @@ class RpgPiecesTest {
 
     private fun read(names: List<String>) = names.joinToString("\n\n") { File("src/main/assets/pixel/$it.txt").readText() }
 
-    private fun art() = RpgArt(read(RpgArt.SHEETS), read(RpgArt.PACKS), piecesSource = read(RpgArt.NEW_PACKS))
+    private fun art() = RpgArt(read(RpgArt.SHEETS), read(RpgArt.PACKS), piecesSource = read(RpgArt.NEW_PACKS),
+        shaiaSource = { read(RpgArt.SHAIA_PACKS) })
 
     private fun item(id: Long, slot: RpgSlot, world: Int) =
         RpgItem(id, slot, RpgRarity.ALL[(id % RpgRarity.ALL.size).toInt()], 1, 0, IntArray(0), DoubleArray(0), world = world)
@@ -222,8 +224,8 @@ class RpgPiecesTest {
     fun `les habits d avant des heros`() {
         val art = art()
         val s = RpgState()
-        // Lui : le chevalier à cape ou celui du pack FreeKnight ; elle : la bretteuse. Chacun le sien, sans toucher l'autre.
-        for ((who, skin) in listOf(0 to RpgArt.SKIN_KNIGHT, 0 to RpgArt.SKIN_FREE_KNIGHT, 1 to RpgArt.SKIN_KNIGHT)) {
+        // Lui : le chevalier à cape ou celui du pack FreeKnight ; elle : la bretteuse ou Shaia. Chacun le sien, sans toucher l'autre.
+        for ((who, skin) in listOf(0 to RpgArt.SKIN_KNIGHT, 0 to RpgArt.SKIN_FREE_KNIGHT, 1 to RpgArt.SKIN_KNIGHT, 1 to RpgArt.SKIN_SHAIA)) {
             val other = 1 - who
             val before = art.hero(s, other).idle.frames[0].px.contentHashCode()
             s.heroSkin[who] = skin
@@ -233,8 +235,33 @@ class RpgPiecesTest {
             assertEquals(before, art.hero(s, other).idle.frames[0].px.contentHashCode())
             s.heroSkin[who] = 0
         }
-        // Elle n'a pas de second habit d'avant : la valeur de lui revient au sien.
-        s.heroSkin[1] = RpgArt.SKIN_FREE_KNIGHT
+        // Une valeur trop grande revient au dernier habit de chacun.
+        s.heroSkin[1] = 9
         assertTrue(art.hero(s, 1).idle.frames.isNotEmpty())
+    }
+
+    @Test
+    fun `Shaia a toutes ses animations, ses zones, et suit son equipement`() {
+        val art = art()
+        val s = RpgState()
+        s.heroSkin[1] = RpgArt.SKIN_SHAIA
+        val nue = art.hero(s, 1)
+        assertEquals(RpgArt.SHAIA_GRAIN, nue.grain, 0f)
+        // Les quatre coups classiques et toutes les spéciales se décodent ; la parade, la relevée, le charme aussi.
+        val coups = HashSet<PxAnim>()
+        for (n in 0 until 400) coups += nue.slashOf(n, .5f)
+        assertEquals(RpgArt.SHAIA_SLASHES.size + RpgArt.SHAIA_SPECIALS.size, coups.size)
+        for (a in listOf(nue.guard, nue.rise, nue.charm, nue.fall)) assertTrue(a != null && a.frames.isNotEmpty())
+        // Sans spéciales, seuls les classiques sortent.
+        val classiques = (0 until 200).map { nue.slashOf(it, 0f) }.toSet()
+        assertEquals(RpgArt.SHAIA_SLASHES.size, classiques.size)
+        // Une armure change son maillot, mais pas sa peau.
+        s.equippedHer[RpgSlot.ARMOR.ordinal] = item(7, RpgSlot.ARMOR, 2)
+        val vetue = art.hero(s, 1)
+        assertTrue(!vetue.matches(RpgState().also { it.heroSkin[1] = RpgArt.SKIN_SHAIA }))
+        val avant = nue.idle.frames[0].px; val apres = vetue.idle.frames[0].px
+        assertTrue(avant.indices.any { avant[it] != apres[it] })
+        val peau = 0xFFF9CCB5.toInt()
+        assertTrue(avant.indices.filter { avant[it] == peau }.all { apres[it] == peau })
     }
 }

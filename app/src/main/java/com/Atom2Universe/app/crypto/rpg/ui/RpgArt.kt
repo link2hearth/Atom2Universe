@@ -34,7 +34,9 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
              /** Les critters de la forêt mystérieuse ([CRITTER_PACK]), lus au premier étage des critters ; sans lui, cherchés dans [pack]. */
              critterSource: (() -> String)? = null,
              /** La horde du camp de guerre ([HORDE_PACK]), lue au premier étage de la horde ; sans elle, cherchée dans [pack]. */
-             hordeSource: (() -> String)? = null) {
+             hordeSource: (() -> String)? = null,
+             /** Shaia ([SHAIA_PACKS]), second habit de l'héroïne, lue la première fois qu'elle se montre ; sans elle, cherchée dans [pack]. */
+             shaiaSource: (() -> String)? = null) {
     val sheet = PxSheet(source)
     val pack = PxPack(packSource)
     /**
@@ -54,6 +56,9 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
     }
     private val hordePack: PxPack by lazy {
         hordeSource?.let { read -> PxPack(read()) } ?: pack
+    }
+    private val shaiaPack: PxPack by lazy {
+        shaiaSource?.let { read -> PxPack(read()) } ?: pack
     }
     private val icons = Lru<String, PxSprite>(ICONS_KEPT)
     /** Les images de la planche déjà agrandies, par échelle puis par nom : les demander à chaque image ne fabrique rien. */
@@ -1576,6 +1581,74 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         return PxAnim(frames, shown.ax, shown.ay, shown.restW, shown.restH, shown.base)
     }
 
+    /**
+     * La couleur que chaque zone de Shaia reçoit de son équipement, dans l'ordre de [SHAIA_SLOTS] (cheveux, maillot,
+     * brassard, lanières, bouclier, épée), ou 0 : la zone garde les couleurs du dessin. Chaque pièce donne la couleur
+     * la plus présente de son icône ([blade]). Les cheveux prennent celle du casque, son plumet s'il en a un ; un
+     * casque d'acier gris lui laisse son blond.
+     */
+    private fun shaiaColors(state: RpgState): IntArray = IntArray(SHAIA_SLOTS.size) { z ->
+        val item = state.equippedIn(SHAIA_SLOTS[z], 1) ?: return@IntArray 0
+        if (z != SH_HAIR) return@IntArray blade(item)
+        val parts = helmParts(item)
+        val c = if (parts[1] != 0) parts[1] else parts[0]
+        var grey = false
+        PxColor.hsv(c) { grey = it[1] < SH_GREY }
+        if (grey) 0 else c
+    }
+
+    private fun shaiaOutfit(state: RpgState): Long {
+        var key = 13L
+        for (c in shaiaColors(state)) key = key * 16777259L + (c and 0xFFFFFF) + (if (c == 0) 0 else 1)
+        return key
+    }
+
+    /**
+     * L'animation [name] de Shaia (`personnages/shaia.txt`, dessins intacts), teinte par [tints] (teinte, saturation,
+     * valeur par zone ; null : inchangée) : `personnages/shaia_zones.txt` dit pour chaque pixel sa zone. Chaque ton
+     * garde sa place du clair au sombre ; l'acier (lame, cordons, rivets, cerclage) reste un métal à peine teinté, sauf
+     * la lame qui prend franchement la couleur de l'arme. La peau, les yeux et les traits noirs ne changent jamais.
+     * Rien n'est gardé ici : [HeroLook] garde les animations qu'il a demandées.
+     * Les mêmes calculs sont dans `tools/rpg/convertir_shaia.py` (teindre), qui en tire la planche des tenues.
+     */
+    private fun shaia(name: String, tints: Array<FloatArray?>): PxAnim {
+        val pk = shaiaPack
+        val shown = pk.fresh(name, null)
+        if (tints.all { it == null }) return shown
+        val zones = pk.fresh(name + "_zones", null)
+        val filter = pack.filter
+        for (f in shown.frames.indices) {
+            val px = shown.frames[f].px; val zone = zones.frames[f].px
+            for (p in px.indices) {
+                val base = px[p]
+                if (base == 0) continue
+                val z = (zone[p] and 0xFF) - 1
+                // L'effet (le tourbillon du coup circulaire) prend la teinte de l'arme.
+                val t = (if (z == SH_EFFECT) tints.getOrNull(SH_BLADE) else tints.getOrNull(z)) ?: continue
+                val c = PxColor.hsv(base) {
+                    val h = it[0]; val sat = it[1]; val v = it[2]
+                    val metal = sat < .3f || h in .5f..0.72f && sat < .5f
+                    it[0] = t[0]
+                    when {
+                        // Il garde sa lumière : seule sa teinte change, avec un peu de la saturation de l'arme.
+                        z == SH_EFFECT -> it[1] = (t[1] * (if (v > .9f) .6f else .9f)).coerceAtMost(1f)
+                        z == SH_HAIR -> { it[1] = (sat * t[1] / .7f).coerceAtMost(1f); it[2] = v * (.45f + .55f * t[2]) }
+                        z == SH_BLADE && metal -> { it[1] = t[1] * (if (v > .9f) .25f else .5f); it[2] = (v * (.75f + .3f * t[2])).coerceAtMost(1f) }
+                        z == SH_BLADE -> { it[1] = (t[1] * 1.05f).coerceAtMost(1f); it[2] = (v / .7f * t[2].coerceIn(.45f, .9f)).coerceAtMost(1f) }
+                        metal -> { it[1] = (t[1] * .45f).coerceAtMost(1f); it[2] = (v * (.8f + .3f * t[2])).coerceAtMost(1f) }
+                        else -> {
+                            val ref = SH_REF[z]
+                            it[1] = (t[1] * (if (v < ref * 1.5f) .95f else .55f)).coerceAtMost(1f)
+                            it[2] = (v / ref * t[2].coerceIn(.35f, .9f)).coerceAtMost(1f)
+                        }
+                    }
+                }
+                px[p] = filter?.invoke(c) ?: c
+            }
+        }
+        return shown
+    }
+
     /** Ce qui habille le héros, en un seul nombre : son armure (dessin, modèle, rareté), la couleur de son casque, son arme (couleur, rareté), ses gants, ses bottes. */
     private fun outfit(state: RpgState): Long {
         val armor = state.equippedIn(RpgSlot.ARMOR)?.let { (1L + (dye(it) and 0xFFFFFF) * 64L + it.model * 8 + it.rarity.ordinal) * 16777259L + (blade(it) and 0xFFFFFF) } ?: 0L
@@ -1821,6 +1894,25 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         /** Sa chute, quand l'habit en a une : jouée une fois quand il tombe, avant l'image à terre (la dernière de [hurt]). */
         var fall: PxAnim? = null
             private set
+        /**
+         * Sur quelle finesse de couche il se dessine : 1, la bande ; [SHAIA_GRAIN], Shaia, dont les dessins restent
+         * intacts (trois fois plus fins que la bande, elle y a la taille du héros).
+         */
+        var grain = 1f
+            private set
+        /** Les images de [hurt] qui servent quand il encaisse un coup, à tour de rôle. */
+        var hits = intArrayOf(1)
+            private set
+        /** Les teintes de Shaia, et ses animations déjà demandées : chacune n'est décodée qu'à son premier usage. */
+        private var shaiaTints: Array<FloatArray?>? = null
+        private val shaiaAnims = HashMap<String, PxAnim>()
+        private fun shaiaAnim(name: String): PxAnim = shaiaAnims.getOrPut(name) { art.shaia(name, shaiaTints!!) }
+        /** Sa parade au bouclier, quand il encaisse (Shaia). */
+        val guard: PxAnim? get() = if (grain > 1f) shaiaAnim("shaia_guard") else null
+        /** Il se relève à la fin d'une défaite, au lieu de clignoter (Shaia). */
+        val rise: PxAnim? get() = if (grain > 1f) shaiaAnim("shaia_rise") else null
+        /** Le charme, joué de temps en temps dans sa fiche (Shaia). */
+        val charm: PxAnim? get() = if (grain > 1f) shaiaAnim("shaia_charm") else null
         val idle: PxAnim
         val run: PxAnim
         val slash: PxAnim
@@ -1838,6 +1930,18 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                 val down = art.piecesAnim(parts, "hurt")
                 hurt = down.pick(0, 1, 2, down.frames.size - 1)
                 fall = down.pick(*IntArray(down.frames.size - 3) { it + 3 })
+            } else if (who == 1 && skin == SKIN_SHAIA) {
+                // Shaia : ses dessins intacts, teints zone par zone selon ce qu'elle porte ([shaia]).
+                grain = SHAIA_GRAIN
+                hits = intArrayOf(0, 1)
+                val colors = art.shaiaColors(state)
+                shaiaTints = Array(colors.size) { z ->
+                    var t: FloatArray? = null
+                    if (colors[z] != 0) PxColor.hsv(colors[z]) { t = it.copyOf() }
+                    t
+                }
+                idle = shaiaAnim("shaia_idle"); run = shaiaAnim("shaia_run"); slash = shaiaAnim(SHAIA_SLASHES[0])
+                hurt = shaiaAnim("shaia_hurt"); fall = shaiaAnim("shaia_fall")
             } else if (who == 1) {
                 // Elle : la bretteuse du pack, teinte zone par zone selon ce qu'elle porte ([heroine]). Le pack ne la
                 // montre ni touchée ni à terre : ces images-là sont dessinées à la main (personnages/heroine.txt).
@@ -1913,27 +2017,41 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         }
 
         private fun sign(state: RpgState): Long =
-            if (skin == 0) art.piecesOutfit(state, who) else if (who == 1) art.herOutfit(state) else if (skin == SKIN_FREE_KNIGHT) art.fkOutfit(state) else art.outfit(state)
+            if (skin == 0) art.piecesOutfit(state, who) else if (who == 1 && skin == SKIN_SHAIA) art.shaiaOutfit(state) else if (who == 1) art.herOutfit(state) else if (skin == SKIN_FREE_KNIGHT) art.fkOutfit(state) else art.outfit(state)
 
         fun matches(state: RpgState): Boolean = skin == skinOf(state, who) && signature == sign(state)
 
         /** Ses coups d'épée, dans l'ordre où ils tournent. */
         private val slashes: Array<PxAnim> by lazy { listOfNotNull(slash, slash2, slash3).toTypedArray() }
 
-        /** Le dessin de son [n]-ième coup : ils tournent, pour qui en a plusieurs. */
-        fun slashOf(n: Int): PxAnim = slashes[Math.floorMod(n, slashes.size)]
+        /**
+         * Le dessin de son [n]-ième coup : ils tournent, pour qui en a plusieurs. Shaia tire le sien : une des
+         * spéciales avec la chance [special], sinon un des quatre coups classiques, à parts égales.
+         */
+        fun slashOf(n: Int, special: Float = 0f): PxAnim {
+            if (grain <= 1f) return slashes[Math.floorMod(n, slashes.size)]
+            val r = mix(n, 1)
+            return if (r < special) shaiaAnim(SHAIA_SPECIALS[(mix(n, 2) * SHAIA_SPECIALS.size).toInt().coerceAtMost(SHAIA_SPECIALS.size - 1)])
+            else shaiaAnim(SHAIA_SLASHES[((r - special) / (1f - special) * SHAIA_SLASHES.size).toInt().coerceIn(0, SHAIA_SLASHES.size - 1)])
+        }
 
         /** Vrai si le coup d'épée est déjà dessiné avec sa traînée : la bande n'en ajoute pas une seconde. */
-        val ownTrail: Boolean get() = skin == 0 || who == 0 && skin == SKIN_FREE_KNIGHT
+        val ownTrail: Boolean get() = skin == 0 || who == 0 && skin == SKIN_FREE_KNIGHT || grain > 1f
 
-        private companion object {
-            /** L'habit de [who] : lui a deux habits d'avant, elle un seul. */
-            fun skinOf(state: RpgState, who: Int): Int = state.heroSkin[who].coerceIn(0, if (who == 0) SKIN_FREE_KNIGHT else SKIN_KNIGHT)
+        companion object {
+            /** L'habit de [who] : lui a deux habits d'avant, elle aussi (la bretteuse, Shaia). */
+            private fun skinOf(state: RpgState, who: Int): Int = state.heroSkin[who].coerceIn(0, if (who == 0) SKIN_FREE_KNIGHT else SKIN_SHAIA)
+            /** Un nombre entre 0 et 1 tiré de [n] et [salt], toujours le même. */
+            fun mix(n: Int, salt: Int): Float {
+                var x = n * 374761393 + salt * 668265263
+                x = (x xor (x ushr 13)) * 1274126177
+                return ((x xor (x ushr 16)) and 0xFFFF) / 65536f
+            }
             /** Le métal de chaque modèle d'armure (teinte, saturation ×, valeur ×) : cuir, fer, acier, acier poli, écaille. */
-            val METALS = arrayOf(floatArrayOf(.07f, .75f, .75f), floatArrayOf(.6f, .12f, .85f), floatArrayOf(.6f, .4f, .95f),
+            private val METALS = arrayOf(floatArrayOf(.07f, .75f, .75f), floatArrayOf(.6f, .12f, .85f), floatArrayOf(.6f, .4f, .95f),
                 floatArrayOf(.13f, .12f, 1.25f), floatArrayOf(.78f, .6f, .7f))
             /** La cape de chaque rareté, de Commune à Mythique : grise, verte, bleue, violette, orange, rubis. */
-            val CAPES = arrayOf(floatArrayOf(0f, 0f, 1.25f), floatArrayOf(.36f, 1f, .9f), floatArrayOf(.6f, 1f, 1.05f),
+            private val CAPES = arrayOf(floatArrayOf(0f, 0f, 1.25f), floatArrayOf(.36f, 1f, .9f), floatArrayOf(.6f, 1f, 1.05f),
                 floatArrayOf(.78f, 1f, 1.05f), floatArrayOf(.08f, 1f, 1.25f), floatArrayOf(.97f, 1.1f, 1.2f))
         }
     }
@@ -2383,8 +2501,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             // La Prairie du pack Mattz (25/11) : les ordinaires aux trois quarts (couche quatre fois plus fine), à la
             // taille des autres ; le minotaure, le cyclope et le golem aussi : à leur taille, leur tête sortait du haut
             // de la bande. Tout le reste du pack en alternance (sa demande du 25/11 au soir) : chaque place tire un de
-            // ses dessins à chaque combat. Les plus grands à moitié (l'œil volant, le cavalier sans tête, le chevalier
-            // géant, le démon), la gargouille aux deux tiers, le pyromancien (petit dans le pack) à sa taille ; le chevalier, petit dans le pack, une fois et demie (comme
+            // ses dessins à chaque combat. Les plus grands à moitié (l'œil volant, le chevalier
+            // géant, le démon), la gargouille et le cavalier sans tête aux deux tiers, le pyromancien (petit dans le pack) à sa taille ; le chevalier, petit dans le pack, une fois et demie (comme
             // la guerrière), et son épée s'enchante sous la moitié de sa vie ; le loup-garou attend en homme.
             arrayOf(GhCast("mz_goblin", fine = 4, big = 3, alts = arrayOf(mz("kobold"), mz("dwarf"), mz("skeleton"))),
                 GhCast("mz_satyr", fine = 4, big = 3, alts = arrayOf(mz("imp", lift = 8), mz("cerberus"), GhCast("mz_eye", fine = 2))),
@@ -2394,7 +2512,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                     GhCast("mz_knight", fine = 2, big = 3, second = GhCast("mz_knight2", fine = 2, big = 3)), mz("werewolf"))),
                 GhCast("mz_cyclops", fine = 4, big = 3, alts = arrayOf(mz("golem"), GhCast("mz_hugeknight", fine = 2), mz("dragon"),
                     GhCast("mz_demon", fine = 2))),
-                GhCast("mz_centaur", fine = 4, big = 3, alts = arrayOf(GhCast("mz_horseman", fine = 2), mz("medusa"), mz("mimic"))),
+                GhCast("mz_centaur", fine = 4, big = 3, alts = arrayOf(GhCast("mz_horseman", fine = 3, big = 2), mz("medusa"), mz("mimic"))),
                 GhCast("mz_orc", fine = 4, big = 3, alts = arrayOf(mz("wizard"), GhCast("mz_pyro"), mz("skelmage")))),
             // La Forêt sombre accueille les monstres de l'ancienne Prairie : un dessin ou l'autre, d'un combat à l'autre.
             arrayOf(GhCast("lamia", alts = arrayOf(GhCast("slime"))), GhCast("bat", lift = 20, alts = arrayOf(GhCast("rat"))),
@@ -2418,6 +2536,29 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         /** Les habits d'avant des héros ([RpgState.heroSkin]) : le dessin du pack Legacy (chevalier à cape, bretteuse), puis pour lui celui du pack FreeKnight. */
         const val SKIN_KNIGHT = 1
         const val SKIN_FREE_KNIGHT = 2
+        /** Le second habit d'avant de l'héroïne : Shaia (pack « Ruin Runners » de picopico256, [SHAIA_PACKS]). */
+        const val SKIN_SHAIA = 2
+        /** Ses planches : les animations, puis leurs zones (`tools/rpg/convertir_shaia.py`). */
+        val SHAIA_PACKS = listOf("personnages/shaia", "personnages/shaia_zones")
+        /**
+         * Ses dessins sont 2,4 fois plus fins que la bande (pas forcément un nombre entier) : elle y est un peu plus
+         * grande que le héros (1,25 fois la taille qu'elle aurait à la finesse 3), sans être réduite.
+         */
+        const val SHAIA_GRAIN = 2.4f
+        /** Ses quatre coups classiques, puis ses coups spéciaux. */
+        val SHAIA_SLASHES = arrayOf("shaia_slash", "shaia_slash2", "shaia_slash3", "shaia_slash4")
+        val SHAIA_SPECIALS = arrayOf("shaia_sp_knee", "shaia_sp_kick", "shaia_sp_low", "shaia_sp_low2", "shaia_sp_jump",
+            "shaia_sp_circle", "shaia_sp_dash", "shaia_sp_rising")
+        /** Ce qui colore chaque zone de Shaia (`personnages/shaia_zones.txt`, lettres a à f). */
+        private val SHAIA_SLOTS = arrayOf(RpgSlot.HELMET, RpgSlot.ARMOR, RpgSlot.GLOVES, RpgSlot.BOOTS, RpgSlot.SHIELD, RpgSlot.WEAPON)
+        private const val SH_HAIR = 0
+        private const val SH_BLADE = 5
+        /** La zone g de `personnages/shaia_zones.txt` : les effets peints du pack (le tourbillon), teints comme l'arme. */
+        private const val SH_EFFECT = 6
+        /** Sous cette saturation, le casque est gris : les cheveux de Shaia ne changent pas. */
+        private const val SH_GREY = .2f
+        /** La valeur du ton moyen de chaque zone dans le dessin : un ton plus clair ou plus sombre le reste dans la tenue. */
+        private val SH_REF = floatArrayOf(.85f, .69f, .4f, .4f, .35f, .8f)
         /** La guerrière, premier boss de la Prairie : ses dessins sont `warrior_*` ([warrior]). */
         const val WARRIOR = "warrior"
         /** Les zones de `personnages/guerriere_zones.txt` que ses tenues repeignent (a = 1 : cheveux… k = 11 : épée au dos). */

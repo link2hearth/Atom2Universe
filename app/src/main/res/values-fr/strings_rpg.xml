@@ -13,6 +13,7 @@
     <string name="rpg_skin_knight">Chevalier à cape</string>
     <string name="rpg_skin_free_knight">Chevalier errant</string>
     <string name="rpg_skin_swordswoman">Bretteuse</string>
+    <string name="rpg_skin_shaia">Shaia</string>
     <string name="rpg_hair_style">Coiffure %d</string>
     <string-array name="rpg_hair_colors">
         <item>Noir</item>
