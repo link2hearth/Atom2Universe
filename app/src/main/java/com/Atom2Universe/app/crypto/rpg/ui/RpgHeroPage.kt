@@ -614,14 +614,14 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         val s = engine.state
         val slot = focus
         best.visibility = if (s.bag.any { engine.isBetter(it, s.lead) }) View.VISIBLE else View.GONE
-        shownItems = when {
-            // Un emplacement touché : ses pièces, la plus utile d'abord.
-            slot != null -> s.bag.filter { it.slot == slot }.sortedByDescending { engine.powerWith(it) }
+        // Un emplacement touché : seulement ses pièces, mais toujours dans l'ordre choisi (26/11, sa demande).
+        val pool = if (slot != null) s.bag.filter { it.slot == slot } else s.bag
+        shownItems = when (prefs.getInt(KEY_SORT, 0)) {
             // Les dernières tombées d'abord.
-            prefs.getInt(KEY_SORT, 0) == 1 -> s.bag.sortedByDescending { it.id }
+            1 -> pool.sortedByDescending { it.id }
             // Le score : la puissance de l'équipe si le héros montré la portait, la note qui choisit « Équiper le mieux ».
-            prefs.getInt(KEY_SORT, 0) == 2 -> s.bag.map { it to engine.powerWith(it) }.sortedByDescending { it.second }.map { it.first }
-            else -> s.bag.sortedWith(compareByDescending<RpgItem> { it.rarity.ordinal }.thenByDescending { it.level })
+            2 -> pool.map { it to engine.powerWith(it) }.sortedByDescending { it.second }.map { it.first }
+            else -> pool.sortedWith(compareByDescending<RpgItem> { it.rarity.ordinal }.thenByDescending { it.level })
         }
         // Le sac entier : ses pièces sur ses places ; un emplacement touché : le nombre de ses pièces.
         bagCount.text = if (slot == null) activity.getString(R.string.rpg_bag_count, s.bag.size, s.bagRoom)
