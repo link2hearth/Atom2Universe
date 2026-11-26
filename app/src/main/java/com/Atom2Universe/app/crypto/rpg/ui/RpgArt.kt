@@ -2508,7 +2508,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             // taille des autres ; le minotaure, le cyclope et le golem aussi : à leur taille, leur tête sortait du haut
             // de la bande. Tout le reste du pack en alternance (sa demande du 25/11 au soir) : chaque place tire un de
             // ses dessins à chaque combat. Les plus grands à moitié (l'œil volant, le chevalier
-            // géant, le démon), la gargouille et le cavalier sans tête aux deux tiers, le pyromancien (petit dans le pack) à sa taille ; le chevalier, petit dans le pack, une fois et demie (comme
+            // géant), le démon (en vol), la gargouille et le cavalier sans tête aux deux tiers, le pyromancien et le magicien (petits dans le pack) à leur taille ; le chevalier, petit dans le pack, une fois et demie (comme
             // la guerrière), et son épée s'enchante sous la moitié de sa vie ; le loup-garou attend en homme.
             arrayOf(GhCast("mz_goblin", fine = 4, big = 3, alts = arrayOf(mz("kobold"), mz("dwarf"), mz("skeleton"))),
                 GhCast("mz_satyr", fine = 4, big = 3, alts = arrayOf(mz("imp", lift = 8), mz("cerberus"), GhCast("mz_eye", fine = 2))),
@@ -2517,9 +2517,9 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                 GhCast("mz_minotaur", fine = 4, big = 3, alts = arrayOf(GhCast("mz_gryphon"),
                     GhCast("mz_knight", fine = 2, big = 3, second = GhCast("mz_knight2", fine = 2, big = 3)), mz("werewolf"))),
                 GhCast("mz_cyclops", fine = 4, big = 3, alts = arrayOf(mz("golem"), GhCast("mz_hugeknight", fine = 2), mz("dragon"),
-                    GhCast("mz_demon", fine = 2))),
+                    GhCast("mz_demon", fine = 3, big = 2))),
                 GhCast("mz_centaur", fine = 4, big = 3, alts = arrayOf(GhCast("mz_horseman", fine = 3, big = 2), mz("medusa"), mz("mimic"))),
-                GhCast("mz_orc", fine = 4, big = 3, alts = arrayOf(mz("wizard"), GhCast("mz_pyro"), mz("skelmage")))),
+                GhCast("mz_orc", fine = 4, big = 3, alts = arrayOf(GhCast("mz_wizard"), GhCast("mz_pyro"), mz("skelmage")))),
             // La Forêt sombre accueille les monstres de l'ancienne Prairie : un dessin ou l'autre, d'un combat à l'autre.
             arrayOf(GhCast("lamia", alts = arrayOf(GhCast("slime"))), GhCast("bat", lift = 20, alts = arrayOf(GhCast("rat"))),
                 GhCast("orc", alts = arrayOf(GhCast("plant"))), GhCast("pumpkin", alts = arrayOf(GhCast("mushroom"))),

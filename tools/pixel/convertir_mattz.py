@@ -63,8 +63,10 @@ FOES = {
                    dict(idle="IDLE", walk="WALK", attack="ATTACK", hurt="HURT", death="DEATH")),
     "dragon": ("Dragon 2D Pixel Art v1.2/Sprites/with_outline",
                dict(idle="IDLE", walk="RUN", attack="ATTACK 1", attack2="ATTACK 2", hurt="HURT", death="DEATH")),
+    # Le démon vole dans ses coups et son « touché » : son repos et sa marche sont donc son vol (FLYING), pas son IDLE
+    # posé au sol, 25 px plus bas (il sautait d'une animation à l'autre, sa remarque du 26/11).
     "demon": ("Demon Boss 2D Pixel Art/Sprites/with_outline",
-              dict(idle="IDLE", walk="IDLE", attack="ATTACK", hurt="HURT", death="DEATH")),
+              dict(idle="FLYING", walk="FLYING", attack="ATTACK", hurt="HURT", death="DEATH")),
     "kobold": ("FULL_Kobold Warrior 2D Pixel Art/Sprites/with_outline",
                dict(idle="IDLE", walk="RUN", attack="ATTACK 1", attack2="ATTACK 3", hurt="HURT", death="DEATH")),
     "dwarf": ("Dwarf Warrior 2D Pixel Art v1.2/New Version/Sprites/outline",
@@ -103,6 +105,9 @@ FACING_LEFT = {"goblin", "harpy", "orc", "cyclops", "golem", "wizard", "pyro", "
                "poisonskull", "gargoyle", "medusa", "horseman", "dragon", "demon", "dwarf"}
 # L'image où porte le coup, choisie à l'œil quand « le plus en avant » se trompe (la flèche lâchée, le rayon de l'œil,
 # l'arc blanc de l'arme) : (premier coup, second coup).
+# Ceux qui volent et tombent au sol en mourant : chaque image de leur mort est remontée de ce qu'elle passerait sous le
+# point des pieds (le bas de leur vol), pour que le corps se pose sur le sol de la bande (le dessin n'est pas touché).
+LANDS = {"demon"}
 HIT_AT = {"goblin": (3, 3), "satyr": (7, None), "harpy": (5, None), "minotaur": (3, 2), "cyclops": (9, 10),
           "gryphon": (4, 2), "golem": (10, None), "orc": (2, None)}
 
@@ -152,6 +157,16 @@ def box_of(frames):
     return b
 
 
+def land(img, fy):
+    """L'image remontée (sans être touchée) de ce que son dessin passe sous la ligne [fy]."""
+    up = max(0, solid(img)[3] - fy) if solid(img) else 0
+    if not up:
+        return img
+    out = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    out.paste(img.crop((0, up, img.width, img.height)), (0, 0))
+    return out
+
+
 def load(pack, key):
     folder, files = FOES[key]
     strips = {a: Image.open(os.path.join(pack, folder, f + ".png")).convert("RGBA") for a, f in files.items()}
@@ -176,6 +191,8 @@ def export(pack):
         # au plus juste (les grands coups du cyclope ou du golem ne grossissent pas son repos).
         fx, fy = (rest[0] + rest[2]) // 2, rest[3]
         for a, fs in anims.items():
+            if a == "death" and k in LANDS:
+                fs = [land(f, fy) for f in fs]
             box = box_of(fs)
             box = (box[0] - PAD, box[1] - PAD, box[2] + PAD, box[3] + PAD)
             parts.append(pxpack.encode("ge_mz_%s_%s" % (k, a), [f.crop(box) for f in fs], fx - box[0], fy - box[1],
