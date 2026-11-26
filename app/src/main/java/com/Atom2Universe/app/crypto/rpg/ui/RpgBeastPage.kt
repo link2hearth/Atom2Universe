@@ -17,11 +17,16 @@ import android.view.ViewGroup
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import com.Atom2Universe.app.R
+import com.Atom2Universe.app.crypto.rpg.engine.RpgAlly
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
+import com.Atom2Universe.app.crypto.rpg.engine.RpgPet
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRarity
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
+import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
+import com.Atom2Universe.app.crypto.rpg.engine.RpgTally
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.games.kit.KitDropdown
 import com.Atom2Universe.app.games.pixel.PxSprite
@@ -138,7 +143,7 @@ internal class RpgIdleView(context: Context, private val frames: Array<Bitmap>, 
 }
 
 /**
- * Le bestiaire, en deux volets. Les monstres : une case par dessin (une place qui tire un dessin parmi plusieurs à
+ * Le bestiaire, en trois volets. Les monstres : une case par dessin (une place qui tire un dessin parmi plusieurs à
  * chaque combat en a une pour chacun, comptée à part), un onglet par zone (les mondes ouverts, puis
  * le cimetière des zombies une fois le premier battu) et un dernier pour tous les boss, dont le chef des zombies
  * et le mimic ; chaque case montre le monstre, combien de fois il a
@@ -146,6 +151,7 @@ internal class RpgIdleView(context: Context, private val frames: Array<Bitmap>, 
  * Chaque monstre bouge au repos ; un monstre jamais battu reste une ombre immobile. Les objets : chaque monde a ses dessins de pièces ; pour le monde et
  * l'emplacement choisis, une collection par rareté (tous ces dessins, trouvés dans cette rareté), et l'album de
  * celle qu'on touche. Une collection terminée renforce pour toujours la pièce portée à cet emplacement.
+ * Les stats : tout ce que la partie a compté (temps, combats, coups, butin, progression, étages bonus, chaque monde).
  * Les compteurs suivent le combat qui continue derrière la fenêtre.
  */
 internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine) : RpgPage {
@@ -164,8 +170,8 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     private val list = ui.column()
     override val view = ScrollView(activity).apply { addView(list); isVerticalScrollBarEnabled = false }
 
-    /** Le volet montré : les monstres, ou les objets ; et, pour les objets, le monde, l'emplacement et la rareté choisis. */
-    private var items = false
+    /** Le volet montré ([MONSTERS], [ITEMS] ou [STATS]) ; et, pour les objets, le monde, l'emplacement et la rareté choisis. */
+    private var tab = MONSTERS
     /** La zone montrée dans le volet des monstres : un monde, le cimetière ([YARD]) ou les boss ([BOSSES]). */
     private var zone = engine.state.world
     private var world = engine.state.world
@@ -204,7 +210,8 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     /** Ce qui change la forme de la page : le volet, les mondes ouverts et les monstres déjà rencontrés, ou les dessins trouvés. */
     private fun shapeKey(): String {
         val s = engine.state
-        if (items) return "i$world.$slot.$rarity." + s.found[world][slot].joinToString(",") + RpgWorld.ALL.indices.count { s.unlocked(it) }
+        if (tab == STATS) return "t" + RpgWorld.ALL.indices.count { s.unlocked(it) } + (0..2).joinToString("") { if (bonusSeen(it)) "1" else "0" }
+        if (tab == ITEMS) return "i$world.$slot.$rarity." + s.found[world][slot].joinToString(",") + RpgWorld.ALL.indices.count { s.unlocked(it) }
         return buildString {
             append(zone)
             for (w in RpgWorld.ALL.indices) append(if (s.unlocked(w)) '1' else '0')
@@ -345,10 +352,10 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
         strip.post { chosen?.let { strip.scrollTo((it.left - px(40f)).coerceAtLeast(0), 0) } }
     }
 
-    /** Les deux volets, en haut de la page : monstres, objets. */
+    /** Les trois volets, en haut de la page : monstres, objets, stats. */
     private fun switcher() {
         val line = ui.row()
-        fun tab(title: Int, on: Boolean, pick: () -> Unit) {
+        fun choice(title: Int, on: Boolean, pick: () -> Unit) {
             line.addView(ui.label(13f, if (on) palette.text else palette.secondary, bold = true).apply {
                 setText(title); gravity = Gravity.CENTER; maxLines = 1
                 setPadding(px(8f), px(6f), px(8f), px(6f))
@@ -356,8 +363,9 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
                 setOnClickListener { if (!on) { pick(); refresh() } }
             }, LinearLayout.LayoutParams(0, wrap, 1f).apply { leftMargin = px(if (line.childCount == 0) 0f else 6f) })
         }
-        tab(R.string.rpg_beasts_monsters, !items) { items = false }
-        tab(R.string.rpg_beasts_items, items) { items = true }
+        choice(R.string.rpg_beasts_monsters, tab == MONSTERS) { tab = MONSTERS }
+        choice(R.string.rpg_beasts_items, tab == ITEMS) { tab = ITEMS }
+        choice(R.string.rpg_beasts_stats, tab == STATS) { tab = STATS }
         list.addView(line)
     }
 
@@ -435,16 +443,201 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
         list.addView(RpgDesignGrid(activity, ui).apply { bind(designs, s.found[world][slot][rarity], rarity) }, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(8f) })
     }
 
+    // ── Stats ─────────────────────────────────────────────────────────────────────────────────
+
+    /** Une ligne de l'onglet Stats : sa valeur est relue à chaque battement de la page. */
+    private class StatLine(val view: TextView, val value: () -> String) {
+        private var shown: String? = null
+        fun bind() { val v = value(); if (v != shown) { shown = v; view.text = v } }
+    }
+
+    private val lines = ArrayList<StatLine>()
+
+    /** Un encadré de l'onglet Stats : son titre, puis une ligne par compteur (son nom à gauche, sa valeur à droite). */
+    private inner class Section(title: String) {
+        val box = ui.column().apply {
+            background = ui.surface(palette.raised, 12f, palette.outline)
+            setPadding(px(10f), px(7f), px(10f), px(8f))
+            addView(ui.label(13f, palette.accent, bold = true).apply { text = title; maxLines = 1 })
+        }
+
+        /** [dot] : la couleur d'une pastille devant le nom (celle d'une rareté), 0 : aucune. */
+        fun line(label: String, dot: Int = 0, value: () -> String) {
+            val row = ui.row()
+            if (dot != 0) row.addView(View(activity).apply { background = ui.surface(dot, 5f) },
+                LinearLayout.LayoutParams(px(10f), px(10f)).apply { rightMargin = px(7f) })
+            row.addView(ui.label(12f, palette.secondary).apply {
+                text = label; maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, wrap, 1f))
+            val shown = ui.label(13f, palette.text, bold = true).apply { maxLines = 1; gravity = Gravity.END; setPadding(px(8f), 0, 0, 0) }
+            row.addView(shown)
+            box.addView(row, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(3f) })
+            lines.add(StatLine(shown, value).also { it.bind() })
+        }
+
+        fun line(label: Int, value: () -> String) = line(activity.getString(label), 0, value)
+
+        /** Un intertitre dans l'encadré (le nom d'une zone). */
+        fun sub(title: String) {
+            box.addView(ui.label(12f, palette.text, bold = true).apply { text = title; maxLines = 1 },
+                LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
+        }
+    }
+
+    private fun n(v: Double): String = ui.format.short(v)
+    private fun n(v: Long): String = ui.format.short(v.toDouble())
+    private fun n(v: Int): String = ui.format.short(v.toDouble())
+    private fun of(part: Long, whole: Long): String = activity.getString(R.string.rpg_progress, n(part), n(whole))
+    private fun of(part: Int, whole: Int): String = of(part.toLong(), whole.toLong())
+
+    /** Une part en pour cent, arrondie à l'unité. */
+    private fun percent(part: Long, whole: Long): String = activity.getString(R.string.rpg_percent,
+        String.format(Locale.getDefault(), "%.0f", if (whole > 0L) part * 100.0 / whole else 0.0))
+
+    /** Une durée : « 12 min », « 3 h 05 », puis « 2 j 7 h ». */
+    private fun duration(seconds: Double): String {
+        val m = (seconds / 60.0).toLong()
+        return when {
+            m >= DAY -> activity.getString(R.string.rpg_stat_days, (m / DAY).toInt(), (m % DAY / 60).toInt())
+            m >= 60 -> activity.getString(R.string.rpg_clock_hours, (m / 60).toInt(), (m % 60).toInt())
+            else -> activity.getString(R.string.rpg_clock_minutes, m.toInt())
+        }
+    }
+
+    /** Toutes les victoires contre les monstres [beasts], tous dessins confondus (sous une aura seulement : [aura]). */
+    private fun killsIn(beasts: Iterable<Int>, aura: Boolean = false): Long {
+        var sum = 0L
+        for (b in beasts) for (d in 0 until RpgRules.drawings(b)) sum += engine.state.killsOf(b, d, aura)
+        return sum
+    }
+
+    /** Les monstres du monde [world] : ses ordinaires et ses deux boss. */
+    private fun worldBeasts(world: Int): List<Int> = (0 until RpgRules.BEASTS).filter { RpgRules.beastWorld(it) == world }
+
+    /** La zone bonus [kind] ([RpgTally.YARD]…) a été vue : rencontrée, ou un de ses monstres battu. */
+    private fun bonusSeen(kind: Int): Boolean = engine.state.tally.bonusMet[kind] > 0 || when (kind) {
+        RpgTally.YARD -> yardSeen()
+        RpgTally.WOODS -> woodsSeen()
+        else -> campSeen()
+    }
+
+    /** Les encadrés : un par sujet, puis un par monde ouvert ; deux par rangée quand la page est large. */
+    private fun stats() {
+        val s = engine.state
+        val t = s.tally
+        val open = RpgWorld.ALL.indices.filter { s.unlocked(it) }
+        val sections = ArrayList<View>()
+        fun section(title: String, fill: Section.() -> Unit) { sections += Section(title).apply(fill).box }
+        fun section(title: Int, fill: Section.() -> Unit) = section(activity.getString(title), fill)
+
+        section(R.string.rpg_stat_time) {
+            line(R.string.rpg_stat_total_time) { duration(t.playTime + t.awayTime) }
+            line(R.string.rpg_stat_screen_time) { duration(t.playTime) }
+            line(R.string.rpg_stat_away_time) { duration(t.awayTime) }
+            line(R.string.rpg_stat_per_hour) { val hours = (t.playTime + t.awayTime) / 3600.0; n(if (hours > 0.0) t.kills / hours else 0.0) }
+        }
+        section(R.string.rpg_stat_fights) {
+            line(R.string.rpg_stat_kills) { n(s.kills) }
+            line(R.string.rpg_stat_bosses) { n(s.bossKills) }
+            line(R.string.rpg_stat_auras) { n(killsIn(0 until RpgRules.BEASTS, aura = true)) }
+            line(R.string.rpg_stat_mimics_caught) { n(t.mimics) }
+            line(R.string.rpg_stat_mimics_beaten) { n(s.slain[RpgRules.MIMIC]) }
+            line(R.string.rpg_stat_downs) { n(t.downs) }
+            line(R.string.rpg_stat_boss_downs) { n(t.bossDowns) }
+        }
+        section(R.string.rpg_stat_hits) {
+            line(R.string.rpg_stat_strikes) { n(t.strikes) }
+            line(R.string.rpg_stat_crits) { activity.getString(R.string.rpg_stat_share, n(t.crits), percent(t.crits, t.strikes)) }
+            line(R.string.rpg_stat_taps) { n(t.taps) }
+            line(R.string.rpg_stat_tap_hits) { n(t.tapHits) }
+            line(R.string.rpg_stat_damage) { n(t.damage) }
+            line(R.string.rpg_stat_best_hit) { n(t.bestHit) }
+            line(R.string.rpg_stat_hurt) { n(t.hurt) }
+        }
+        section(R.string.rpg_stat_loot) {
+            line(R.string.rpg_stat_items) { n(t.items.sum()) }
+            for (r in RpgRarity.ALL.indices) line(rarities[r], RpgArt.rarityColor(r)) { n(t.items[r]) }
+            line(R.string.rpg_stat_scrapped) { n(t.scrapped) }
+            line(R.string.rpg_stat_gold) { n(t.gold) }
+            line(R.string.rpg_stat_chests) { n(s.chests) }
+            line(R.string.rpg_stat_runes) { n(t.runes) }
+            line(R.string.rpg_stat_scrolls) { n(t.scrolls) }
+        }
+        section(R.string.rpg_stat_progress) {
+            line(R.string.rpg_stat_level) { n(s.level) }
+            line(R.string.rpg_stat_worlds) { of(open.size, RpgWorld.ALL.size) }
+            line(R.string.rpg_stat_allies) { of(s.allies.count { it > 0 }, RpgAlly.ALL.size) }
+            line(R.string.rpg_stat_pets) { of(s.pets.count { it > 0 }, RpgPet.ALL.size) }
+            line(R.string.rpg_stat_skins) { of(s.skins.size, RpgSkins.KEYS.size) }
+            line(R.string.rpg_stat_known) {
+                var known = 0; var all = 0
+                for (b in 0 until RpgRules.BEASTS) for (d in 0 until RpgRules.drawings(b)) { all++; if (s.killsOf(b, d) > 0) known++ }
+                of(known, all)
+            }
+            line(R.string.rpg_stat_tiers) {
+                var tiers = 0
+                for (b in 0 until RpgRules.BEASTS) for (d in 0 until RpgRules.drawings(b)) tiers += RpgRules.beastTier(b, s.killsOf(b, d))
+                n(tiers)
+            }
+            line(R.string.rpg_stat_forged) { n(t.forged) }
+            line(R.string.rpg_stat_forge_fails) { n(t.forgeFails) }
+            line(R.string.rpg_stat_rerolls) { n(t.rerolls) }
+            line(R.string.rpg_stat_engraved) { n(t.engraved) }
+        }
+        // Les étages bonus, une zone après l'autre : combien de fois on y est tombé, puis tous les monstres battus là-bas
+        // (le chef compris). Seules les zones déjà vues sont nommées, comme dans le volet des monstres.
+        val yard = RpgWorld.ALL.size * RpgRules.WORLD_BEASTS
+        val bonus = listOf(
+            Triple(R.string.rpg_graveyard, RpgTally.YARD, yard until RpgRules.MIMIC),
+            Triple(R.string.rpg_critter_woods, RpgTally.WOODS, RpgRules.CRITTER..RpgRules.CRITTER_CHIEF),
+            Triple(R.string.rpg_horde_camp, RpgTally.CAMP, RpgRules.HORDE..RpgRules.HORDE_CHIEF),
+        ).filter { bonusSeen(it.second) }
+        if (bonus.isNotEmpty()) section(R.string.rpg_stat_bonus) {
+            for ((name, kind, beasts) in bonus) {
+                sub(activity.getString(name))
+                line(R.string.rpg_stat_met) { n(t.bonusMet[kind]) }
+                line(R.string.rpg_stat_kills) { n(killsIn(beasts)) }
+            }
+        }
+        // Chaque monde : sa montée, puis ses collections (les cases de ses albums remplies, et celles terminées).
+        for (w in open) section(worlds[w]) {
+            val beasts = worldBeasts(w)
+            line(R.string.rpg_stat_floor) { n(s.floors[w]) }
+            line(R.string.rpg_stat_record) { n(s.maxFloors[w]) }
+            line(R.string.rpg_stat_world_level) { n(s.levels[w]) }
+            line(R.string.rpg_stat_kills) { n(killsIn(beasts)) }
+            line(R.string.rpg_stat_world_time) { duration(t.worldTime[w]) }
+            line(R.string.rpg_stat_designs) {
+                var found = 0L; var all = 0L
+                for (slot in RpgSlot.ALL) {
+                    val size = art.catalog.size(slot, w)
+                    for (r in RpgRarity.ALL.indices) { all += size; found += java.lang.Long.bitCount(s.found[w][slot.ordinal][r]) }
+                }
+                of(found, all)
+            }
+            line(R.string.rpg_stat_collections) {
+                var done = 0
+                for (slot in RpgSlot.ALL) for (r in RpgRarity.ALL.indices) if (engine.collectionDone(w, slot, r)) done++
+                of(done, RpgSlot.ALL.size * RpgRarity.ALL.size)
+            }
+        }
+
+        val grid = RpgStatGrid(activity, px(STAT_WIDTH), px(6f))
+        for (box in sections) grid.addView(box)
+        list.addView(grid, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
+    }
+
     override fun refresh() {
         list.removeAllViews()
         cells.clear()
+        lines.clear()
         shape = shapeKey()
         switcher()
-        if (items) collections() else monsters()
+        when (tab) { ITEMS -> collections(); STATS -> stats(); else -> monsters() }
     }
 
     override fun tick() {
-        if (shapeKey() != shape) refresh() else for (c in cells) c.bind()
+        if (shapeKey() != shape) refresh() else { for (c in cells) c.bind(); for (l in lines) l.bind() }
     }
 
     private companion object {
@@ -456,10 +649,56 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
          */
         const val PICTURE_WIDE = 70f
         const val IDLE_KB = 32 * 1024
+        /** La largeur la plus petite d'une colonne de l'onglet Stats, avant l'agrandissement de la tablette. */
+        const val STAT_WIDTH = 220f
+        /** Les minutes d'une journée, pour les durées de l'onglet Stats. */
+        const val DAY = 24 * 60L
         /** Les deux onglets qui ne sont pas un monde. */
         const val YARD = 100
         const val WOODS = 102
         const val CAMP = 103
         const val BOSSES = 101
+        /** Les trois volets. */
+        const val MONSTERS = 0
+        const val ITEMS = 1
+        const val STATS = 2
+    }
+}
+
+/**
+ * Les encadrés de l'onglet Stats en colonnes : autant qu'il en tient dans la largeur (chacune au moins [minWidth]),
+ * et chaque encadré posé sous la colonne la plus courte. Les colonnes finissent à peu près à la même hauteur, sans
+ * trou sous un encadré court (27/11/2026, sa demande : des tuiles qui s'adaptent à la place).
+ */
+@SuppressLint("ViewConstructor")
+internal class RpgStatGrid(context: Context, private val minWidth: Int, private val gap: Int) : ViewGroup(context) {
+    private var lefts = IntArray(0)
+    private var tops = IntArray(0)
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val width = MeasureSpec.getSize(widthSpec)
+        val columns = ((width + gap) / (minWidth + gap)).coerceIn(1, childCount.coerceAtLeast(1))
+        val column = (width - gap * (columns - 1)) / columns
+        val heights = IntArray(columns)
+        lefts = IntArray(childCount); tops = IntArray(childCount)
+        val childWidth = MeasureSpec.makeMeasureSpec(column, MeasureSpec.EXACTLY)
+        val childHeight = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            child.measure(childWidth, childHeight)
+            var c = 0
+            for (k in 1 until columns) if (heights[k] < heights[c]) c = k
+            lefts[i] = c * (column + gap); tops[i] = heights[c]
+            heights[c] += child.measuredHeight + gap
+        }
+        setMeasuredDimension(width, ((heights.maxOrNull() ?: 0) - gap).coerceAtLeast(0))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            if (i >= lefts.size) break
+            child.layout(lefts[i], tops[i], lefts[i] + child.measuredWidth, tops[i] + child.measuredHeight)
+        }
     }
 }

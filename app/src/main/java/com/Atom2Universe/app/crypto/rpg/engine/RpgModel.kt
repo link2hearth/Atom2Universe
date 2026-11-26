@@ -640,6 +640,8 @@ class RpgState {
     var rng = 0x2545F4914F6CDD1DL
     /** Dernier instant où la partie a tourné (millisecondes d'horloge), 0 : jamais. */
     var lastSeen = 0L
+    /** Les compteurs de l'onglet Stats du bestiaire. */
+    val tally = RpgTally()
 
     /** L'équipement du héros [who] : 0 lui, 1 elle. */
     fun gear(who: Int): Array<RpgItem?> = if (who == 0) equipped else equippedHer
@@ -690,3 +692,83 @@ class RpgReport(
     /** Meilleure rareté gardée dans le sac, ou -1. */
     val bestRarity: Int,
 )
+
+/**
+ * Les compteurs de l'onglet Stats du bestiaire (26/11/2026) : seulement regardés, ils ne changent rien au jeu.
+ * Ce que la partie compte déjà ailleurs (monstres et boss battus, bestiaire, coffres, record d'étage) n'y est pas.
+ */
+class RpgTally {
+    /** Secondes de jeu à l'écran, et celles comptées pendant l'absence ; par monde, les deux ensemble. */
+    var playTime = 0.0
+    var awayTime = 0.0
+    val worldTime = DoubleArray(RpgWorld.ALL.size)
+    /** Les monstres battus depuis que ces compteurs existent : de quoi compter les monstres par heure. */
+    var kills = 0L
+    /** Touchers sur la bande, et ceux qui ont porté un coup. */
+    var taps = 0L
+    var tapHits = 0L
+    /** Coups des deux héros (sans les touchers), dont les critiques. */
+    var strikes = 0L
+    var crits = 0L
+    /** Tous les dégâts infligés (héros, touchers, compagnons, pouvoirs) et reçus ; le plus gros coup d'un seul tenant. */
+    var damage = 0.0
+    var hurt = 0.0
+    var bestHit = 0.0
+    /** Défaites, dont face à un boss ; coffres baladeurs attrapés. */
+    var downs = 0L
+    var bossDowns = 0L
+    var mimics = 0L
+    /** Les étages bonus rencontrés, par sorte : [YARD] le cimetière, [WOODS] le bois des critters, [CAMP] le camp de la horde. */
+    val bonusMet = LongArray(3)
+    /** Les pièces obtenues (tombées ou sorties d'un coffre), par rareté ; celles démontées. */
+    val items = LongArray(RpgRarity.ALL.size)
+    var scrapped = 0L
+    /** Or gagné sur les monstres ; pierres runiques et parchemins trouvés. */
+    var gold = 0.0
+    var runes = 0L
+    var scrolls = 0L
+    /** Forges réussies et ratées, refontes, runes gravées. */
+    var forged = 0L
+    var forgeFails = 0L
+    var rerolls = 0L
+    var engraved = 0L
+
+    companion object {
+        const val YARD = 0
+        const val WOODS = 1
+        const val CAMP = 2
+    }
+
+    /** Une ligne de sauvegarde : « clé:valeur » séparés par des virgules ; une clé inconnue est ignorée à la lecture. */
+    fun write(): String = buildString {
+        fun put(key: String, v: Any) { if (isNotEmpty()) append(','); append(key).append(':').append(v) }
+        put("play", playTime); put("away", awayTime); put("worlds", worldTime.joinToString(";"))
+        put("kills", kills); put("taps", taps); put("tapHits", tapHits); put("strikes", strikes); put("crits", crits)
+        put("damage", damage); put("hurt", hurt); put("bestHit", bestHit)
+        put("downs", downs); put("bossDowns", bossDowns); put("bonusMet", bonusMet.joinToString(";")); put("mimics", mimics)
+        put("items", items.joinToString(";")); put("scrapped", scrapped)
+        put("gold", gold); put("runes", runes); put("scrolls", scrolls)
+        put("forged", forged); put("forgeFails", forgeFails); put("rerolls", rerolls); put("engraved", engraved)
+    }
+
+    fun read(line: String) {
+        for (pair in line.split(',')) {
+            val cut = pair.indexOf(':')
+            if (cut <= 0) continue
+            val v = pair.substring(cut + 1)
+            fun long() = v.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+            fun double() = v.toDoubleOrNull()?.takeIf { it.isFinite() }?.coerceAtLeast(0.0) ?: 0.0
+            when (pair.substring(0, cut)) {
+                "play" -> playTime = double(); "away" -> awayTime = double()
+                "worlds" -> v.split(';').forEachIndexed { i, x -> if (i < worldTime.size) worldTime[i] = x.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0 }
+                "kills" -> kills = long(); "taps" -> taps = long(); "tapHits" -> tapHits = long(); "strikes" -> strikes = long(); "crits" -> crits = long()
+                "damage" -> damage = double(); "hurt" -> hurt = double(); "bestHit" -> bestHit = double()
+                "downs" -> downs = long(); "bossDowns" -> bossDowns = long(); "bonusMet" -> v.split(';').forEachIndexed { i, x -> if (i < bonusMet.size) bonusMet[i] = x.toLongOrNull()?.coerceAtLeast(0L) ?: 0L }; "mimics" -> mimics = long()
+                "items" -> v.split(';').forEachIndexed { i, x -> if (i < items.size) items[i] = x.toLongOrNull()?.coerceAtLeast(0L) ?: 0L }
+                "scrapped" -> scrapped = long()
+                "gold" -> gold = double(); "runes" -> runes = long(); "scrolls" -> scrolls = long()
+                "forged" -> forged = long(); "forgeFails" -> forgeFails = long(); "rerolls" -> rerolls = long(); "engraved" -> engraved = long()
+            }
+        }
+    }
+}

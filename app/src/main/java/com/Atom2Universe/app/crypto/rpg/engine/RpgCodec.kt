@@ -43,6 +43,7 @@ object RpgCodec {
         line("chestEpic", s.chestEpic.joinToString(",")); line("chestLegend", s.chestLegend.joinToString(",")); line("chests", s.chests)
         line("chestAim", s.chestAim.joinToString(",") { if (it) "1" else "0" })
         line("chestIn", s.chestIn)
+        line("tally", s.tally.write())
         for (item in s.equipped) if (item != null) line("E", item(item))
         for (item in s.equippedHer) if (item != null) line("F", item(item))
         for (item in s.bag) line("B", item(item))
@@ -131,6 +132,7 @@ object RpgCodec {
                     v.split(',').forEachIndexed { i, x -> if (i < s.chestAim.size) s.chestAim[i] = x != "0" }
                     if (s.chestAim.none { it }) s.chestAim.fill(true)
                 }
+                "tally" -> s.tally.read(v)
                 "chestIn" -> s.chestIn = v.toFloat().coerceIn(0f, RpgRules.MIMIC_MAX)
                 "found" -> v.split(',').forEachIndexed { i, x ->
                     val per = RpgSlot.ALL.size * RpgRarity.ALL.size

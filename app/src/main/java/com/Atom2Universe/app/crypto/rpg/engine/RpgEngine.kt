@@ -179,6 +179,7 @@ class RpgEngine(val state: RpgState) {
         phaseTime += dt; sinceStrike[0] += dt; sinceStrike[1] += dt; sinceFoeStrike += dt
         for (i in sinceAlly.indices) sinceAlly[i] += dt
         state.skinTime += dt
+        state.tally.playTime += dt; state.tally.worldTime[state.world] += dt
         if (tapCooldown > 0f) tapCooldown -= dt
         roam(dt)
         when (phase) {
@@ -217,6 +218,7 @@ class RpgEngine(val state: RpgState) {
         if (chest < 0f || mimic || caught) return false
         nextChest()
         caught = true
+        state.tally.mimics++
         return true
     }
 
@@ -249,7 +251,7 @@ class RpgEngine(val state: RpgState) {
         foeHp = 0.0
         s.slain[RpgRules.MIMIC]++
         val gold = RpgRules.goldFor(s.depth(), RpgFoe.KING) * RpgRules.MIMIC_GOLD * (1.0 + stats.gold)
-        s.gold += gold
+        s.gold += gold; s.tally.gold += gold
         s.ore += share(RpgRules.MIMIC_ORE * (1.0 + stats.ore)); s.dust += RpgRules.MIMIC_DUST
         if (s.foodOpen) s.food += RpgRules.foodLot(s, RpgRules.MIMIC_FOOD.toDouble())
         events.add(RpgEvents.MIMIC, gold, 1)
@@ -257,14 +259,14 @@ class RpgEngine(val state: RpgState) {
         // Le mimic vaut un boss pour les pouvoirs des pièces.
         for (i in 0 until share(stats.power(RpgPower.GREED))) receive(RpgRules.rollItem(s, s.depth(), true, stats.find, catalog = catalog))
         if (s.random() < RpgRules.RUNE_MIMIC) gainRune(rich = true)
-        if (s.random() < RpgRules.SCROLL_MIMIC) { s.scrolls++; events.add(RpgEvents.SCROLL, 0.0, 0) }
+        if (s.random() < RpgRules.SCROLL_MIMIC) { s.scrolls++; s.tally.scrolls++; events.add(RpgEvents.SCROLL, 0.0, 0) }
         enter(Phase.WIN)
     }
 
     /** Une pierre runique tombe : elle va avec les autres, l'écran la fait voler vers le sac. */
     private fun gainRune(rich: Boolean) {
         val rune = RpgRules.rollRune(state, rich)
-        state.runes[rune]++
+        state.runes[rune]++; state.tally.runes++
         events.add(RpgEvents.RUNE, 0.0, rune)
     }
 
@@ -336,8 +338,7 @@ class RpgEngine(val state: RpgState) {
             // Le mimic, lui, se referme : personne ne tombe.
             if (mimic) { events.add(RpgEvents.MIMIC, 0.0, 2); enter(Phase.WIN); return }
             heroHp = 0.0
-            events.add(RpgEvents.HERO_DOWN)
-            enter(Phase.DOWN)
+            down()
             return
         }
         for (who in 0..1) {
@@ -358,7 +359,7 @@ class RpgEngine(val state: RpgState) {
             if (stormCooldown <= 0f) {
                 stormCooldown += STORM_EVERY
                 val bolt = stats.attack * stats.power(RpgPower.STORM) * slay
-                foeHp -= bolt
+                foeHp -= bolt; dealt(bolt)
                 events.add(RpgEvents.STORM, bolt)
                 if (foeHp <= 0.0) { kill(); return }
             }
@@ -369,7 +370,7 @@ class RpgEngine(val state: RpgState) {
             if (burnCooldown <= 0f) {
                 burnCooldown += 1f
                 val fire = stats.attack * stats.power(RpgPower.BURN) * slay
-                foeHp -= fire
+                foeHp -= fire; dealt(fire)
                 events.add(RpgEvents.POWER, fire, RpgPower.BURN.ordinal)
                 if (foeHp <= 0.0) { kill(); return }
             }
@@ -392,7 +393,7 @@ class RpgEngine(val state: RpgState) {
                 events.add(RpgEvents.ALLY_HEAL, heal, i)
             } else {
                 val damage = stats.dps() * scale * (0.9 + 0.2 * s.random()) * slay * (1.0 + stats.power(RpgPower.COMMANDER))
-                foeHp -= damage
+                foeHp -= damage; state.tally.damage += damage
                 events.add(RpgEvents.ALLY_HIT, damage, i)
                 if (foeHp <= 0.0) { kill(); return }
             }
@@ -415,7 +416,7 @@ class RpgEngine(val state: RpgState) {
             val absorbed = min(barrier, raw)
             barrier -= absorbed
             val damage = raw - absorbed
-            heroHp -= damage
+            heroHp -= damage; state.tally.hurt += damage
             events.add(RpgEvents.FOE_HIT, damage, foeTarget)
             if (heroHp <= 0.0) {
                 if (stats.has(RpgPower.PHOENIX) && !revived) {
@@ -424,8 +425,7 @@ class RpgEngine(val state: RpgState) {
                     events.add(RpgEvents.REVIVED)
                 } else {
                     heroHp = 0.0
-                    events.add(RpgEvents.HERO_DOWN)
-                    enter(Phase.DOWN)
+                    down()
                     return
                 }
             }
@@ -433,7 +433,7 @@ class RpgEngine(val state: RpgState) {
                 // Les épines piquent à chaque coup reçu, d'une part de l'attaque du héros. Pas d'une part du coup du monstre :
                 // depuis que son attaque suit l'endurance du héros, elle grandit plus vite que sa vie et il se tuait tout seul.
                 val back = stats.attack * stats.power(RpgPower.THORNS)
-                foeHp -= back
+                foeHp -= back; state.tally.damage += back
                 events.add(RpgEvents.THORNS, back)
                 if (foeHp <= 0.0) kill()
             }
@@ -445,12 +445,28 @@ class RpgEngine(val state: RpgState) {
      * pour aider autant au sixième monde qu'au premier, et ne vole pas de vie : il aide, il ne joue pas à la place.
      */
     fun tap() {
+        state.tally.taps++
         if (phase != Phase.FIGHT || tapCooldown > 0f || (mimic && phaseTime < MIMIC_INTRO)) return
         tapCooldown = RpgRules.TAP_DELAY
         val damage = teamDps() * slay * RpgRules.TAP_SHARE * (1.0 + stats.tap) * (0.9 + 0.2 * state.random())
-        foeHp -= damage
+        foeHp -= damage; dealt(damage); state.tally.tapHits++
         events.add(RpgEvents.HERO_HIT, damage, RpgEvents.TAP)
         if (foeHp <= 0.0) kill()
+    }
+
+    /** Des dégâts d'un seul tenant (un coup, un toucher, un éclair, une brûlure) : pour les stats. */
+    private fun dealt(damage: Double) {
+        val t = state.tally
+        t.damage += damage
+        if (damage > t.bestHit) t.bestHit = damage
+    }
+
+    /** Les héros tombent : pour les stats, une défaite (face à un boss ou non). */
+    private fun down() {
+        state.tally.downs++
+        if (foe.boss) state.tally.bossDowns++
+        events.add(RpgEvents.HERO_DOWN)
+        enter(Phase.DOWN)
     }
 
     /** Un coup du héros [who], avec son attaque et ses critiques à lui ; les pouvoirs des pièces servent aux deux. */
@@ -467,7 +483,8 @@ class RpgEngine(val state: RpgState) {
         if (stats.has(RpgPower.BERSERK) && heroHp < stats.hp * BERSERK_BELOW) damage *= 1.0 + stats.power(RpgPower.BERSERK)
         // Le vol de vie ne compte que ce que le coup enlève vraiment au monstre.
         if (own.lifesteal > 0.0) heroHp = min(stats.hp, heroHp + min(damage, foeHp) * own.lifesteal)
-        foeHp -= damage
+        foeHp -= damage; dealt(damage)
+        state.tally.strikes++; if (crit) state.tally.crits++
         burning = true
         sinceStrike[who] = 0f
         events.add(RpgEvents.HERO_HIT, damage, (if (crit) RpgEvents.CRIT else 0) or (if (who == 1) RpgEvents.HER else 0))
@@ -482,14 +499,14 @@ class RpgEngine(val state: RpgState) {
         val s = state
         if (stats.has(RpgPower.HARVEST) && s.random() < stats.power(RpgPower.HARVEST)) harvest = true
         foeHp = 0.0
-        s.kills++
+        s.kills++; s.tally.kills++
         if (foe.boss) s.bossKills++
         s.addKills(beast, drawing, 1)
         val special = aura
         val rich = if (special != 0) RpgRules.AURA_HP else 1.0
         if (special != 0) s.addKills(beast, drawing, 1, aura = true)
         val gold = RpgRules.goldFor(s.depth(), foe) * (1.0 + stats.gold) * rich
-        s.gold += gold
+        s.gold += gold; s.tally.gold += gold
         events.add(RpgEvents.KILL, gold, foe.ordinal)
         when (RpgAura.ALL[special]) {
             RpgAura.ORE -> { val o = share(RpgRules.AURA_ORE * (1.0 + stats.ore)); s.ore += o; events.add(RpgEvents.AURA, o.toDouble(), special) }
@@ -631,6 +648,7 @@ class RpgEngine(val state: RpgState) {
         if (!s.zombie && s.random() < RpgRules.BONUS_ANY_FIGHT) {
             s.zombie = true
             bonusKind()
+            s.tally.bonusMet[if (s.horde) RpgTally.CAMP else if (s.critter) RpgTally.WOODS else RpgTally.YARD]++
             s.wave = 1
             refresh()
             return
@@ -792,6 +810,7 @@ class RpgEngine(val state: RpgState) {
     private fun receive(item: RpgItem, bought: Boolean = false): Boolean {
         val s = state
         collect(item)
+        s.tally.items[item.rarity.ordinal]++
         val better = isBetter(item)
         if (item.rarity.ordinal > s.bestRarity) s.bestRarity = item.rarity.ordinal
         // Une pièce achetée n'est pas démontée d'office : le joueur vient de la payer, il la voit d'abord.
@@ -840,6 +859,7 @@ class RpgEngine(val state: RpgState) {
      * qu'elle éclate en minerai.
      */
     private fun scrap(item: RpgItem, fresh: Boolean = false) {
+        state.tally.scrapped++
         state.ore += RpgRules.dismantleOre(item)
         state.dust += RpgRules.dismantleDust(item)
         if (fresh) { recentScraps[recentAt] = item; recentAt = (recentAt + 1) % recentScraps.size }
@@ -882,7 +902,7 @@ class RpgEngine(val state: RpgState) {
         s.chests++
         // Un parchemin, très rare, vient seul.
         if (s.random() < RpgRules.SCROLL_CHEST) {
-            s.scrolls++
+            s.scrolls++; s.tally.scrolls++
             return RpgChest(null, true, false, RpgChest.SCROLL, 1, RpgRarity.LEGENDARY.ordinal)
         }
         // Les ressources (minerai, poussière, vivres, pierres runiques) sortent de n'importe quel coffre.
@@ -894,7 +914,7 @@ class RpgEngine(val state: RpgState) {
             // Une pierre runique vient seule ; dans un gros lot, elle est plus belle.
             if (lot == RpgChest.RUNE) {
                 val rune = RpgRules.rollRune(s, rich = big)
-                s.runes[rune]++
+                s.runes[rune]++; s.tally.runes++
                 return RpgChest(null, true, false, lot, 1, RpgRules.runeRarity(rune), rune)
             }
             val amount = times * RpgRules.chestLot(s, when (lot) { RpgChest.ORE -> RpgRules.CHEST_ORE; RpgChest.DUST -> RpgRules.CHEST_DUST; else -> RpgRules.CHEST_FOOD })
@@ -951,6 +971,7 @@ class RpgEngine(val state: RpgState) {
             scores.remove(item)
             state.ore += RpgRules.dismantleOre(item)
             state.dust += RpgRules.dismantleDust(item)
+            state.tally.scrapped++
             count++
         }
         return count
@@ -975,6 +996,7 @@ class RpgEngine(val state: RpgState) {
         scores.remove(item)
         state.ore += RpgRules.dismantleOre(item)
         state.dust += RpgRules.dismantleDust(item)
+        state.tally.scrapped++
         return true
     }
 
@@ -991,6 +1013,7 @@ class RpgEngine(val state: RpgState) {
             scores.remove(item)
             state.ore += RpgRules.dismantleOre(item)
             state.dust += RpgRules.dismantleDust(item)
+            state.tally.scrapped++
             count++
         }
         return count
@@ -1064,6 +1087,7 @@ class RpgEngine(val state: RpgState) {
         var pick: Int
         do { pick = s.randomInt(RpgAffix.DRAWN) } while (item.bonusStats.contains(pick))
         item.rerolls++
+        s.tally.rerolls++
         return RpgReforge(index, pick, RpgRules.bonusAt(RpgAffix.ALL[pick], share))
     }
 
@@ -1108,6 +1132,7 @@ class RpgEngine(val state: RpgState) {
         if (!canEngrave(item, rune)) return false
         item.level = RpgRules.engraved(state, item, rune)
         state.runes[rune]--
+        state.tally.engraved++
         refresh()
         return true
     }
@@ -1123,9 +1148,11 @@ class RpgEngine(val state: RpgState) {
         s.ore -= RpgRules.forgeOre(forge)
         if (s.random() * 100.0 >= chance) {
             pities[k] += RpgRules.PITY_STEP
+            s.tally.forgeFails++
             return Forge.FAILED
         }
         forges[k] = forge + 1
+        s.tally.forged++
         pities[k] = 0
         refresh()
         return Forge.SUCCESS
@@ -1326,8 +1353,10 @@ class RpgEngine(val state: RpgState) {
             kills += n
             drops += n * RpgRules.dropChance(stats.find)
         }
-        s.gold += gold
-        s.kills += kills
+        s.gold += gold; s.tally.gold += gold
+        val away = min(seconds, RpgRules.OFFLINE_CAP).toDouble()
+        s.tally.awayTime += away; s.tally.worldTime[s.world] += away
+        s.kills += kills; s.tally.kills += kills
         s.bossKills += bosses
         s.ore += (((kills - bosses) * RpgRules.ORE_CHANCE + bosses * RpgRules.BOSS_ORE) * (1.0 + stats.ore)).toInt() + (kills * stats.power(RpgPower.PROSPECT)).toInt()
         if (s.foodOpen) s.food += RpgRules.foodLot(s, (kills - bosses) * RpgRules.FOOD_CHANCE + bosses * RpgRules.BOSS_FOOD)
@@ -1340,7 +1369,7 @@ class RpgEngine(val state: RpgState) {
         val have = s.globesIn[s.world]
         s.globesIn[s.world] = minOf(have + found, maxOf(have, RpgRules.skinsLeft(s, s.world)))
         // Les pierres runiques des boss battus (les zombies, qui en laissent toujours, ne viennent pas pendant l'absence).
-        for (i in 0 until bosses) if (s.random() < RpgRules.RUNE_BOSS) s.runes[RpgRules.rollRune(s, rich = false)]++
+        for (i in 0 until bosses) if (s.random() < RpgRules.RUNE_BOSS) { s.runes[RpgRules.rollRune(s, rich = false)]++; s.tally.runes++ }
         // Le butin : les premières pièces sont vraiment tirées, le reste est compté comme démonté.
         var kept = 0; var best = -1
         // Un boss sur deux laisse une pièce ; celles en plus des boss ([RpgPower.GREED]) comptent aussi pendant l'absence.
@@ -1351,6 +1380,8 @@ class RpgEngine(val state: RpgState) {
             if (receive(item)) { kept++; if (item.rarity.ordinal > best) best = item.rarity.ordinal }
         }
         val rest = (drops + bossPieces - rolled).toInt().coerceAtLeast(0)
+        // Comptées comme tombées puis démontées.
+        s.tally.items[RpgRarity.COMMON.ordinal] += rest; s.tally.scrapped += rest
         s.ore += rest * RpgRarity.COMMON.ore
         s.dust += rest * RpgRarity.COMMON.dust
         s.wave = 1; s.pushing = true; s.farmWaves = 0
