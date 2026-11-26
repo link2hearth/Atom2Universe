@@ -34,7 +34,9 @@ enum class SfText {
     POP_SQUAD, POP_GOLD, WEAPON_WAVE, WEAPON_SPARK, WEAPON_PRISM, WEAPON_NOVA, WEAPON_BLADE,
     MENU_MODES, MODE_RUSH, MODE_CARAVAN, BRIEF_RUSH, BRIEF_CARAVAN, HELP_SQUAD, HELP_BEAM, SKY, SKY_CLASSIC, SKY_NEBULA,
     HULL_7, HULL_8, HULL_9, HULL_10, HULL_11, HULL_12, SHIPS_STYLE, STYLE_CLASSIC, STYLE_VOID,
-    VHULL_1, VHULL_2, VHULL_3, VHULL_4, VHULL_5, VHULL_6, VHULL_7, VHULL_8, VHULL_9
+    VHULL_1, VHULL_2, VHULL_3, VHULL_4, VHULL_5, VHULL_6, VHULL_7, VHULL_8, VHULL_9, STYLE_VOXEL,
+    XHULL_1, XHULL_2, XHULL_3, XHULL_4, XHULL_5, XHULL_6, XHULL_7, XHULL_8, XHULL_9, XHULL_10, XHULL_11, XHULL_12,
+    SKIN_14, SKIN_15, SKIN_16, SKIN_17, SKIN_18, SKIN_19, SKIN_20, SKIN_21, SKIN_22, SKIN_23, SKIN_24, SKIN_25
 }
 
 /** La progression sauvegardée. */
@@ -52,9 +54,9 @@ class SfProgress {
     var crystals = 0
     var skin = 0
     var hull = 0
-    /** Coques possédées, un bit chacune ; le Faucon et la première coque Void sont offerts. */
-    var ownedHulls = 1 or (1 shl SfArt.FIRST_VOID)
-    /** Les dessins des vaisseaux : 0 ceux du pack habituel, 1 la version Void (ennemis, boss et coques du hangar). */
+    /** Coques possédées, un bit chacune ; la première de chaque collection est offerte. */
+    var ownedHulls = GIFT_HULLS
+    /** Les dessins des vaisseaux : 0 ceux du pack habituel, 1 la version Void (ennemis, boss et coques du hangar), 2 les coques voxel (ennemis du pack habituel). */
     var style = 0
     /** Cadence d'affichage en mission : 0 pour 60 images par seconde, 1 pour 120, 2 sans limite. */
     var fps = 0
@@ -63,6 +65,11 @@ class SfProgress {
     /** Livrées possédées, un bit chacune ; la première est offerte. */
     var owned = 1
     val cleared: Int get() = rank.count { it > 0 }
+
+    companion object {
+        /** Les coques offertes : la première de chaque collection. */
+        val GIFT_HULLS: Long = SfArt.FIRST_OF_STYLE.fold(0L) { m, i -> m or (1L shl i) }
+    }
 }
 
 /** L'hôte Android : sons, musique, sauvegarde, neutrinos. */
@@ -91,7 +98,7 @@ class SfApp(private val art: SfArt, private val font: PxFont, private val host: 
     private var clock = 0f
     private var acc = 0f
     private var track = -2
-    init { art.painted = progress.sky == 1; art.void = progress.style == 1 }
+    init { art.painted = progress.sky == 1; art.void = progress.style == SfArt.STYLE_VOID }
     // Tout est tiré au hasard à chaque lancement : le ciel du titre comme celui des missions.
     private var back = SfBackdrop(SfScene.TITLE, W, Random.nextInt(), art)
     private var seed = Random.nextInt(1, 1 shl 20)
@@ -363,9 +370,7 @@ class SfApp(private val art: SfArt, private val font: PxFont, private val host: 
         logo(s, t(SfText.TITLE_BOTTOM), W / 2, top + 58, 7, "kkjjiih")
         // Une petite scène : le vaisseau qui monte, deux adversaires qui passent.
         val py = h * .56f + sin(clock * 1.7f) * 5f
-        val f = art.flame[(clock * 30f).toInt() and 1]
-        s.blit(f, W / 2 - 5, py.roundToInt() + 12); s.blit(f, W / 2 + 3, py.roundToInt() + 12)
-        s.blitC(art.ship[4], W / 2f, py)
+        art.drawShip(s, W / 2f, py, 5, clock, sin(clock * .8f) * .6f)
         art.foe("grunt", 0)?.let { s.blitC(it, 70f + sin(clock * .9f) * 26f, h * .40f) }
         art.foe("swoop", 0)?.let { s.blitC(it, 290f + sin(clock * 1.1f + 2f) * 22f, h * .43f) }
         val y = (h * .68f).toInt()
@@ -431,9 +436,9 @@ class SfApp(private val art: SfArt, private val font: PxFont, private val host: 
         }
         s.text(font, t(SfText.SHIPS_STYLE), 40, 190, PxPal.PALE)
         // Changer de style change aussi de coque : celle qu'on portait dans l'autre style reste au hangar.
-        dropdown(s, 4, "", listOf(t(SfText.STYLE_CLASSIC), t(SfText.STYLE_VOID)), progress.style.coerceIn(0, 1), W - 40, 184) {
-            progress.style = it; art.void = it == 1
-            if (SfArt.HULLS[progress.hull].void != art.void) progress.hull = if (art.void) SfArt.FIRST_VOID else 0
+        dropdown(s, 4, "", listOf(t(SfText.STYLE_CLASSIC), t(SfText.STYLE_VOID), t(SfText.STYLE_VOXEL)), progress.style.coerceIn(0, 2), W - 40, 184) {
+            progress.style = it; art.void = it == SfArt.STYLE_VOID
+            if (SfArt.HULLS[progress.hull].style != it) progress.hull = SfArt.FIRST_OF_STYLE[it]
             art.dress(progress.hull, progress.skin); host.save(progress)
         }
     }
@@ -457,47 +462,71 @@ class SfApp(private val art: SfArt, private val font: PxFont, private val host: 
         val ships = shopTab == 0
         // Ce qui se mérite par un exploit n'apparaît même pas tant que l'exploit n'est pas fait.
         val shown = (0 until if (ships) SfArt.HULLS.size else SfArt.SKINS.size).filter {
-            unlocked(if (ships) SfArt.HULLS[it].lock else SfArt.SKINS[it].lock) && (!ships || SfArt.HULLS[it].void == (progress.style == 1))
+            unlocked(if (ships) SfArt.HULLS[it].lock else SfArt.SKINS[it].lock) && (!ships || SfArt.HULLS[it].style == progress.style)
         }
         val top = 66
-        if (ships) { hullGrid(s, shown, top); return }
-        val rowH = min(46, (h - top - 4) / shown.size)
-        for ((row, i) in shown.withIndex()) {
-            val y = top + row * rowH
-            val name = if (ships) SfArt.HULLS[i].name else SfArt.SKINS[i].name
-            val price = if (ships) SfArt.HULLS[i].price else SfArt.SKINS[i].price
-            val has = (if (ships) progress.ownedHulls else progress.owned) shr i and 1 == 1
-            val worn = i == (if (ships) progress.hull else progress.skin)
-            panel(s, 12, y, W - 24, rowH - 3)
-            if (worn) s.frame(13, y + 1, W - 26, rowH - 5, PxPal.YELLOW)
-            val mid = y + (rowH - 3) / 2
-            s.blitC(art.preview(if (ships) i else progress.hull, if (ships) progress.skin else i, clock), 40f, mid.toFloat())
-            s.text(font, t(name), 72, mid - 3, if (has) PxPal.WHITE else PxPal.PALE)
-            buttons.add(Btn(12, y, W - 24, rowH - 3) {
-                if (has) {
-                    if (ships) progress.hull = i else progress.skin = i
-                    art.dress(progress.hull, progress.skin); host.sfx(Sfx.UI); host.save(progress)
-                } else { shopPick = i; host.sfx(Sfx.UI) }
+        if (ships) hullGrid(s, shown, top) else skinGrid(s, SfArt.SKIN_ORDER.filter { it in shown }, top)
+    }
+
+    /**
+     * Les livrées, en grille de quatre : la coque portée peinte dans chaque livrée, le nom, puis le prix ou la coche.
+     * Toucher une livrée possédée la porte ; une autre montre son prix, qui l'achète d'un second appui.
+     */
+    private fun skinGrid(s: PxScreen, shown: List<Int>, top: Int) {
+        val cols = 4; val gap = 4
+        val tw = (W - 24 - gap * (cols - 1)) / cols
+        val rows = (shown.size + cols - 1) / cols
+        val th = min(92, (h - top - 4) / rows - gap)
+        for ((k, i) in shown.withIndex()) {
+            val x = 12 + (k % cols) * (tw + gap); val y = top + (k / cols) * (th + gap)
+            val skin = SfArt.SKINS[i]
+            val has = progress.owned shr i and 1 == 1
+            val worn = i == progress.skin
+            val cx = x + tw / 2
+            panel(s, x, y, tw, th)
+            if (worn) s.frame(x + 1, y + 1, tw - 2, th - 2, PxPal.YELLOW)
+            // Le vaisseau au-dessus du nom, rogné au bord de la tuile s'il est plus grand qu'elle.
+            blitIn(s, art.preview(progress.hull, i, clock), cx, y + (th - 22) / 2 + 2, x + 2, y + 2, x + tw - 2, y + th - 22)
+            s.text(font, t(skin.name), cx, y + th - 21, if (has) PxPal.WHITE else PxPal.PALE, 1)
+            buttons.add(Btn(x, y, tw, th) {
+                if (has) { progress.skin = i; art.dress(progress.hull, progress.skin); host.save(progress) } else shopPick = i
+                host.sfx(Sfx.UI)
             })
+            val by = y + th - 11
             when {
-                worn -> { s.line(W - 38, mid, W - 35, mid + 3, PxPal.YELLOW); s.line(W - 35, mid + 3, W - 28, mid - 4, PxPal.YELLOW); s.line(W - 38, mid + 1, W - 35, mid + 4, PxPal.YELLOW); s.line(W - 35, mid + 4, W - 28, mid - 3, PxPal.YELLOW) }
+                worn -> check(s, cx, by)
                 has -> Unit
-                shopPick == i && progress.crystals >= price -> {
+                shopPick == i && progress.crystals >= skin.price -> {
                     // Deuxième appui, sur le prix cette fois : l'achat est fait.
-                    val bw = button(s, t(SfText.NUMBER, price), W - 22, mid - 9, align = 2, primary = true) {
-                        progress.crystals -= price
-                        if (ships) { progress.ownedHulls = progress.ownedHulls or (1 shl i); progress.hull = i } else { progress.owned = progress.owned or (1 shl i); progress.skin = i }
+                    button(s, t(SfText.NUMBER, skin.price), cx, y + th - 22, align = 1, primary = true) {
+                        progress.crystals -= skin.price
+                        progress.owned = progress.owned or (1 shl i); progress.skin = i
                         art.dress(progress.hull, progress.skin); shopPick = -1; host.sfx(Sfx.EXTEND); host.save(progress)
                     }
-                    s.blitC(art.medal[0], W - 30f - bw, mid.toFloat())
                 }
                 else -> {
-                    val label = t(SfText.NUMBER, price)
-                    s.text(font, label, W - 24, mid - 3, if (progress.crystals >= price) PxPal.AQUA else PxPal.STEEL, 2)
-                    s.blitC(art.medal[0], W - 30f - font.width(font.prepare(label)), mid.toFloat())
+                    val label = t(SfText.NUMBER, skin.price)
+                    val lw = font.width(font.prepare(label)) + 10
+                    s.blitC(art.medal[0], cx - lw / 2f + 3f, by + 2f)
+                    s.text(font, label, cx - lw / 2 + 10, by - 1, if (progress.crystals >= skin.price) PxPal.AQUA else PxPal.STEEL)
                 }
             }
         }
+    }
+
+    /** Le dessin [sp] centré sur ([cx], [cy]), sans rien poser hors du cadre ([x0], [y0]) – ([x1], [y1]) exclus. */
+    private fun blitIn(s: PxScreen, sp: PxSprite, cx: Int, cy: Int, x0: Int, y0: Int, x1: Int, y1: Int) {
+        val ox = cx - sp.w / 2; val oy = cy - sp.h / 2
+        for (yy in maxOf(y0, oy, 0) until minOf(y1, oy + sp.h, s.h)) for (xx in maxOf(x0, ox, 0) until minOf(x1, ox + sp.w, s.w)) {
+            val c = sp.px[(yy - oy) * sp.w + xx - ox]
+            if (c != 0) s.px(xx, yy, c)
+        }
+    }
+
+    /** La coche jaune d'une coque ou d'une livrée portée, centrée en ([cx], [cy]). */
+    private fun check(s: PxScreen, cx: Int, cy: Int) {
+        s.line(cx - 4, cy, cx - 1, cy + 3, PxPal.YELLOW); s.line(cx - 1, cy + 3, cx + 6, cy - 4, PxPal.YELLOW)
+        s.line(cx - 4, cy + 1, cx - 1, cy + 4, PxPal.YELLOW); s.line(cx - 1, cy + 4, cx + 6, cy - 3, PxPal.YELLOW)
     }
 
     /** Les coques, en grille de trois : l'aperçu dans la livrée portée, le nom, puis le prix ou la coche. */
@@ -509,7 +538,7 @@ class SfApp(private val art: SfArt, private val font: PxFont, private val host: 
         for ((k, i) in shown.withIndex()) {
             val x = 12 + (k % cols) * (tw + gap); val y = top + (k / cols) * (th + gap)
             val hull = SfArt.HULLS[i]
-            val has = progress.ownedHulls shr i and 1 == 1
+            val has = progress.ownedHulls shr i and 1L == 1L
             val worn = i == progress.hull
             val cx = x + tw / 2
             panel(s, x, y, tw, th)
@@ -528,7 +557,7 @@ class SfApp(private val art: SfArt, private val font: PxFont, private val host: 
                     // Deuxième appui, sur le prix cette fois : l'achat est fait.
                     button(s, t(SfText.NUMBER, hull.price), cx, y + th - 22, align = 1, primary = true) {
                         progress.crystals -= hull.price
-                        progress.ownedHulls = progress.ownedHulls or (1 shl i); progress.hull = i
+                        progress.ownedHulls = progress.ownedHulls or (1L shl i); progress.hull = i
                         art.dress(progress.hull, progress.skin); shopPick = -1; host.sfx(Sfx.EXTEND); host.save(progress)
                     }
                 }

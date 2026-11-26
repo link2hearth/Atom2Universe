@@ -17,7 +17,9 @@ class SpaceFightTest {
         val ships by lazy { PxPack(asset("vaisseaux/vaisseaux.txt")) }
         val zones by lazy { PxPack(asset("vaisseaux/vaisseaux_zones.txt")) }
         /** Les images du jeu telles que la tablette les a : planche et vaisseaux du pack. */
-        fun art() = SfArt(sheet, ships = ships, shipZones = zones, voids = { voidShips to voidZones })
+        fun art() = SfArt(sheet, ships = ships, shipZones = zones, voids = { voidShips to voidZones }, voxels = { voxelShips to voxelZones })
+        private val voxelShips by lazy { com.Atom2Universe.app.games.pixel.PxPack(File("src/main/assets/pixel/vaisseaux/voxels.txt").readText()) }
+        private val voxelZones by lazy { com.Atom2Universe.app.games.pixel.PxPack(File("src/main/assets/pixel/vaisseaux/voxels_zones.txt").readText()) }
         private val voidShips by lazy { com.Atom2Universe.app.games.pixel.PxPack(File("src/main/assets/pixel/vaisseaux/void.txt").readText()) }
         private val voidZones by lazy { com.Atom2Universe.app.games.pixel.PxPack(File("src/main/assets/pixel/vaisseaux/void_zones.txt").readText()) }
         val font by lazy { PxFont(File("src/main/assets/" + PxFont.ASSET).readText()) }

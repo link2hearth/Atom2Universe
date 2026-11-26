@@ -22,6 +22,18 @@ class SfPackTest {
         }
     }
 
+    @Test fun voxelHullsLeanAndKeepTheirFlames() {
+        val s = PxScreen(SfWorld.W, 200)
+        for (h in SfArt.HULLS.indices) {
+            if (SfArt.HULLS[h].style != SfArt.STYLE_VOXEL) continue
+            art.dress(h, 0)
+            // Penché à gauche, à plat, penché à droite : trois images différentes, toutes centrées sur le point de touche.
+            val shots = listOf(-1f, 0f, 1f).map { r -> s.clear(0); art.drawShip(s, 180f, 100f, 3, 0f, r); s.buf.copyOf() }
+            assertTrue("coque $h ne se penche pas", !shots[0].contentEquals(shots[1]) && !shots[2].contentEquals(shots[1]))
+            assertTrue("coque $h vide au point de touche", shots[1][100 * SfWorld.W + 180] != 0)
+        }
+    }
+
     @Test fun turretsAimEightWays() {
         val s = PxScreen(SfWorld.W, 200)
         for (i in 1..3) {
@@ -35,8 +47,11 @@ class SfPackTest {
         for (h in SfArt.HULLS.indices) for (k in SfArt.SKINS.indices) {
             art.dress(h, k)
             assertTrue(art.ship.all { it.w > 1 })
-            // Nos anciennes coques sont des dessins de la planche ; toutes les autres, des dessins de pack.
-            if (SfArt.HULLS[h].sprites == null) assertTrue("coque $h livrée $k", art.isPack(art.ship[0]))
+            // Nos anciennes coques sont des dessins de la planche, les coques voxel des images de roulis ; toutes les autres, des dessins de pack.
+            when {
+                SfArt.HULLS[h].style == SfArt.STYLE_VOXEL -> assertTrue("coque voxel $h livrée $k", art.ship[0].w > 20)
+                SfArt.HULLS[h].sprites == null -> assertTrue("coque $h livrée $k", art.isPack(art.ship[0]))
+            }
         }
     }
 }

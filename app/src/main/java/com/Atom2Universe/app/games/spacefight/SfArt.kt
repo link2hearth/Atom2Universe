@@ -20,7 +20,9 @@ import kotlin.random.Random
 class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? = { null },
             private val ships: PxPack? = null, private val shipZones: PxPack? = null,
             /** Les dessins Void et leurs zones (`vaisseaux/void.txt`, `void_zones.txt`), lus au premier besoin. */
-            private val voids: (() -> Pair<PxPack, PxPack>?)? = null) {
+            private val voids: (() -> Pair<PxPack, PxPack>?)? = null,
+            /** Les vaisseaux voxel et leurs zones (`vaisseaux/voxels.txt`, `voxels_zones.txt`), lus au premier besoin. */
+            private val voxels: (() -> Pair<PxPack, PxPack>?)? = null) {
     // ── Les vaisseaux du pack « Pixel Spaceships for SHMUP » (dylestorm) : vraies couleurs, teints zone par zone ──
     // Les zones viennent de tools/spacefight/convertir_shmup.py : 1 coque, 2 verrière, 3 feux, 4 structure, 5 liseré.
     private val packCache = HashMap<String, PxSprite>()
@@ -35,12 +37,12 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
      * Chaque pixel garde son écart à la couleur moyenne de sa zone : les ombres et les reflets restent ceux du dessin.
      * [flip] : la pointe en bas, pour un ennemi. Null si le pack n'est pas chargé (certains tests).
      */
-    fun packShip(name: String, coat: Int = 0, trim: Int = 0, flip: Boolean = false): PxSprite? {
+    fun packShip(name: String, coat: Int = 0, trim: Int = 0, flip: Boolean = false, detail: Int = 0): PxSprite? {
         val pack = ships ?: return null
         if (!pack.has(name)) return null
-        return packCache.getOrPut("$name|$coat|$trim|$flip") {
+        return packCache.getOrPut("$name|$coat|$trim|$flip|$detail") {
             var s = pack.anim(name).frames[0]
-            if (coat != 0 || trim != 0) s = tintZones(s, zonesOf(name), coat, trim)
+            if (coat != 0 || trim != 0 || detail != 0) s = tintZones(s, zonesOf(name), coat, trim, detail = detail)
             if (flip) s = PxSprite(s.w, s.h, IntArray(s.px.size) { i -> s.px[(s.h - 1 - i / s.w) * s.w + i % s.w] })
             s.also { packSprites.add(it) }
         }
@@ -60,15 +62,19 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
      * Un dessin Void : les calques [layers] (même cadre) posés l'un sur l'autre, ceux de [zoned] teints zone par zone
      * de [coat] et [trim] ([paint] : la coque prend franchement la couleur, même blanche), recadré, [flip] la pointe en bas.
      */
-    private fun voidShip(layers: Array<String>, zoned: Set<String>, coat: Int, trim: Int = 0, flip: Boolean = false, paint: Boolean = false): PxSprite? {
+    private fun voidShip(layers: Array<String>, zoned: Set<String>, coat: Int, trim: Int = 0, flip: Boolean = false, paint: Boolean = false,
+                         detail: Int = 0): PxSprite? {
         val (pack, zones) = voidPacks ?: return null
-        val key = layers.joinToString("+") + "|$coat|$trim|$flip|$paint"
+        val key = layers.joinToString("+") + "|$coat|$trim|$flip|$paint|$detail"
         voidCache[key]?.let { return it }
         var px: IntArray? = null; var w = 0; var h = 0
         for (n in layers) {
             if (!pack.has(n)) continue
             var s = pack.anim(n).frames[0]
-            if (n in zoned && (coat != 0 || trim != 0)) s = tintZones(s, zones.takeIf { it.has(n + "_zones") }?.anim(n + "_zones")?.frames?.get(0), coat, trim, paint)
+            // Avec une troisième couleur (le joueur) : le moteur la prend, et les panneaux de la coque prennent le liseré.
+            val engine = detail != 0 && "_moteur_" in n
+            if (n in zoned && (coat != 0 || trim != 0)) s = tintZones(s, zones.takeIf { it.has(n + "_zones") }?.anim(n + "_zones")?.frames?.get(0),
+                if (engine) detail else coat, trim, paint, panels = detail != 0 && !engine)
             val out = px
             if (out == null) { w = s.w; h = s.h; px = s.px.copyOf() }
             else if (s.w == w && s.h == h) for (i in out.indices) if (s.px[i] != 0) out[i] = s.px[i]
@@ -121,15 +127,23 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
 
     private fun zonesOf(name: String): PxSprite? = shipZones?.takeIf { it.has(name + "_zones") }?.anim(name + "_zones")?.frames?.get(0)
 
-    private fun tintZones(s: PxSprite, zones: PxSprite?, coat: Int, trim: Int, paint: Boolean = false): PxSprite {
+    /**
+     * [detail] : la troisième couleur de la livrée, posée sur la structure (zone 4) ; ses pixels les plus sombres (le
+     * contour, les creux) gardent leur noirceur. [panels] : sur une coque d'une seule couleur (Void), ses pixels déjà
+     * colorés au départ (panneaux, hublots peints) prennent le liseré, et ses blancs purs restent des reflets.
+     */
+    private fun tintZones(s: PxSprite, zones: PxSprite?, coat: Int, trim: Int, paint: Boolean = false, exact: Boolean = false,
+                          detail: Int = 0, panels: Boolean = false): PxSprite {
         if (zones == null) return s
         val px = s.px.copyOf()
+        val zz = IntArray(px.size) { zones.px[it] and 0xFFFFFF }
+        if (panels && trim != 0) for (i in px.indices) if (px[i] != 0 && zz[i] == 1 && satOf(px[i]) > .3f) zz[i] = 5
         val t = FloatArray(3)
         for ((zone, target) in arrayOf(1 to coat, 5 to trim)) {
             if (target == 0) continue
             // La couleur moyenne de la zone : teinte (moyenne circulaire pondérée par la saturation), saturation, clarté.
             var cx = 0.0; var cy = 0.0; var ss = 0f; var vv = 0f; var n = 0
-            for (i in px.indices) if (px[i] != 0 && zones.px[i] and 0xFFFFFF == zone) {
+            for (i in px.indices) if (px[i] != 0 && zz[i] == zone) {
                 PxColor.hsv(px[i]) { h -> cx += cos(h[0] * 2 * PI) * h[1]; cy += sin(h[0] * 2 * PI) * h[1]; ss += h[1]; vv += h[2] }
                 n++
             }
@@ -139,13 +153,33 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
             val sk = (t[1] / max(.05f, ss / n)).coerceIn(.1f, 1.3f)
             val vk = (t[2] / max(.05f, vv / n)).coerceIn(.6f, 1.25f)
             // [paint] : la couleur est posée telle quelle, seule la clarté du dessin reste (une coque blanche prend la livrée).
-            for (i in px.indices) if (px[i] != 0 && zones.px[i] and 0xFFFFFF == zone) {
-                px[i] = if (paint) PxColor.hsv(px[i]) { h -> h[0] = t[0]; h[1] = t[1] * .85f; h[2] = (h[2] * vk).coerceAtMost(1f) }
+            // [exact] : la zone prend la couleur visée, sa clarté moyenne comprise ; chaque pixel garde son écart (ombre, reflet).
+            val mv = max(.05f, vv / n)
+            for (i in px.indices) if (px[i] != 0 && zz[i] == zone) {
+                px[i] = if (exact) PxColor.hsv(px[i]) { h -> h[0] = t[0]; h[1] = t[1]; h[2] = (h[2] / mv * t[2]).coerceAtMost(1f) }
+                    else if (paint) PxColor.hsv(px[i]) { h ->
+                        val shine = panels && h[2] > .92f && h[1] < .12f
+                        h[0] = t[0]; h[1] = t[1] * (if (shine) .3f else .85f); h[2] = (h[2] * vk).coerceAtMost(1f)
+                    }
                     else PxColor.hsv(px[i]) { h -> h[0] = h[0] - base + t[0]; h[1] *= sk; h[2] *= vk }
+            }
+        }
+        if (detail != 0) {
+            // La structure : sa clarté moyenne (hors pixels sombres) va vers celle de la couleur visée.
+            var vv = 0f; var n = 0
+            for (i in px.indices) if (px[i] != 0 && zz[i] == 4) { val v = valueOf(px[i]); if (v >= DARK) { vv += v; n++ } }
+            PxColor.hsv(detail) { h -> t[0] = h[0]; t[1] = h[1]; t[2] = h[2] }
+            val vk = if (n == 0) 1f else (t[2] / max(.05f, vv / n)).coerceIn(.5f, 2.4f)
+            for (i in px.indices) if (px[i] != 0 && zz[i] == 4) px[i] = PxColor.hsv(px[i]) { h ->
+                h[0] = t[0]
+                if (h[2] < DARK) h[1] = t[1] * .35f else { h[1] = t[1]; h[2] = (h[2] * vk).coerceAtMost(1f) }
             }
         }
         return PxSprite(s.w, s.h, px)
     }
+
+    private fun satOf(c: Int): Float { var r = 0f; PxColor.hsv(c) { h -> r = h[1] }; return r }
+    private fun valueOf(c: Int): Float { var r = 0f; PxColor.hsv(c) { h -> r = h[2] }; return r }
 
     /** Une tourelle du pack dans huit directions (0 = vers la droite, puis dans le sens des aiguilles), posée par son pivot. */
     class Turret(private val frames: Array<PxSprite>, private val ax: IntArray, private val ay: IntArray) {
@@ -217,11 +251,68 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
     private var hull = 0
     private val previews = HashMap<Int, PxSprite>()
 
+    // ── La collection « Voxel » (tools/spacefight/convertir_voxels.py) : chaque coque est dessinée sous plusieurs
+    // angles de roulis, du virage à droite au virage à gauche ; le milieu de chaque image est le point de touche.
+    private val voxelPacks: Pair<PxPack, PxPack>? by lazy { voxels?.invoke() }
+    private val voxelCache = HashMap<String, Array<PxSprite>>()
+    private val voxelFlameCache = HashMap<String, Array<IntArray>>()
+    /** Les images de roulis du vaisseau porté, une suite par teinte de la livrée ; null pour une coque sans roulis. */
+    private var rolls: Array<Array<PxSprite>>? = null
+    /** Pour chaque image de roulis, les réacteurs (x, y à la suite) où s'accrochent les flammes. */
+    private var rollFlames: Array<IntArray>? = null
+
     /** Le vaisseau du plus nu (arme au niveau 1) au plus armé (niveau 5). */
     val ship: Array<PxSprite> get() = frames[0]
 
     /** L'image du vaisseau pour un niveau d'arme, à l'instant [t] (les livrées animées changent de teinte). */
     fun shipAt(power: Int, t: Float): PxSprite = frames[if (frames.size == 1) 0 else (t * 8f).toInt().mod(frames.size)][power - 1]
+
+    /**
+     * Le vaisseau du joueur et ses flammes, centré sur ([x], [y]) : le point de touche. [roll] va de -1 (virage à
+     * gauche) à 1 (virage à droite) ; seules les coques voxel s'y penchent.
+     */
+    fun drawShip(s: PxScreen, x: Float, y: Float, power: Int, t: Float, roll: Float = 0f) {
+        val f = flame[(t * 30f).toInt() and 1]
+        val r = rolls
+        if (r != null) {
+            val set = r[if (r.size == 1) 0 else (t * 8f).toInt().mod(r.size)]
+            // Les images vont du vaisseau penché d'un côté à l'autre : la première est celle d'un virage à droite.
+            val i = ((1f - roll.coerceIn(-1f, 1f)) * .5f * (set.size - 1)).roundToInt()
+            val sp = set[i]
+            val x0 = (x - sp.w / 2f).roundToInt(); val y0 = (y - sp.h / 2f).roundToInt()
+            rollFlames?.getOrNull(i)?.let { a -> var q = 0; while (q + 1 < a.size) { s.blit(f, x0 + a[q] - 1, y0 + a[q + 1]); q += 2 } }
+            s.blit(sp, x0, y0)
+            return
+        }
+        val ship = shipAt(power, t)
+        val ix = x.roundToInt(); val fy = y.roundToInt() + (ship.h + 1) / 2 - 1
+        s.blit(f, ix - 5, fy); s.blit(f, ix + 3, fy)
+        s.blitC(ship, x, y)
+    }
+
+    /** Les images de roulis de la coque voxel [name] dans la livrée [skin], son liseré de la couleur [accent]. */
+    private fun voxelShip(name: String, skin: Int, accent: String): Array<PxSprite>? {
+        val (pack, zones) = voxelPacks ?: return null
+        if (!pack.has(name)) return null
+        return voxelCache.getOrPut("$name|$skin|$accent") {
+            // La première livrée garde les couleurs du modèle ; les autres posent leur vraie couleur sur la coque (teinte,
+            // vivacité et clarté), les ombres du modèle gardées : une livrée pastel reste pastel sur une coque kaki.
+            val coat = skinCoat(skin, accent); val trim = skinTrim(skin, accent)
+            val src = pack.anim(name).frames
+            val z = zones.takeIf { it.has(name + "_zones") }?.anim(name + "_zones")?.frames
+            Array(src.size) { i -> if ((coat != 0 || trim != 0) && z != null) tintZones(src[i], z[i], coat, trim, exact = true) else src[i] }
+        }
+    }
+
+    /** Les réacteurs de la coque voxel [name] sur chaque image : les pixels de la zone 6. */
+    private fun voxelFlames(name: String): Array<IntArray> = voxelFlameCache.getOrPut(name) {
+        val z = voxelPacks?.second?.takeIf { it.has(name + "_zones") }?.anim(name + "_zones")?.frames ?: return@getOrPut arrayOf()
+        Array(z.size) { i ->
+            val s = z[i]; val out = ArrayList<Int>()
+            for (p in s.px.indices) if (s.px[p] != 0 && s.px[p] and 0xFFFFFF == 6) { out.add(p % s.w); out.add(p / s.w) }
+            out.toIntArray()
+        }
+    }
 
     /** Habille le vaisseau : [hullIndex] dans [HULLS], [skinIndex] dans [SKINS]. */
     fun dress(hullIndex: Int, skinIndex: Int) {
@@ -229,6 +320,18 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
         val si = skinIndex.coerceIn(0, SKINS.size - 1)
         val k = SKINS[si]
         val pack = HULLS[hull].pack
+        rolls = null; rollFlames = null
+        if (pack.startsWith(VOXEL_HULL)) {
+            val name = pack.removePrefix(VOXEL_HULL)
+            val sets = if (k.rainbow) Array(RAINBOW.size) { voxelShip(name, si, RAINBOW[it]) } else arrayOf(voxelShip(name, si, k.accent))
+            if (sets.all { it != null }) {
+                val r = Array(sets.size) { sets[it]!! }
+                rolls = r; rollFlames = voxelFlames(name)
+                frames = Array(r.size) { c -> Array(5) { r[c][r[c].size / 2] } }
+                flame = arrayOf(flame(5, k.flame), flame(3, k.flame))
+                return
+            }
+        }
         // La livrée teint la coque et le liseré ; la première garde les couleurs du pack.
         val old = HULLS[hull].sprites
         fun level(n: Int, accent: String) = if (old != null) sheet.variant(old[n], k.hull, accent, k.glass) else livery(pack, si, accent)
@@ -238,18 +341,16 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
 
     /** Une coque du pack dans la livrée [skin], son liseré de la couleur [accent]. */
     private fun livery(pack: String, skin: Int, accent: String): PxSprite {
-        val k = SKINS[skin]
-        fun tone(ramp: String) = PxPal.of(PxPal.RAMPS.getValue(ramp)[2])
         // Les dessins du pack n'ont que quelques pixels de liseré (aucun sur la coque Void) : la livrée arc-en-ciel teint toute la coque.
-        val coat = if (k.rainbow) tone(accent) else if (skin == 0) 0 else tone(k.hull)
-        val trim = if (skin == 0 && !k.rainbow) 0 else tone(accent)
+        val coat = skinCoat(skin, accent); val trim = skinTrim(skin, accent)
+        if (pack.startsWith(VOXEL_HULL)) return voxelShip(pack.removePrefix(VOXEL_HULL), skin, accent)?.let { it[it.size / 2] } ?: EMPTY
         if (pack.startsWith(VOID_HULL)) {
             // Une coque Void : le moteur, l'arme sous la coque, puis la coque ; la livrée teint la coque et le moteur.
             val (engine, gun) = pack.removePrefix(VOID_HULL).split(':')
             return voidShip(arrayOf("void_joueur_moteur_$engine", "void_joueur_arme_$gun", "void_joueur"), setOf("void_joueur_moteur_$engine", "void_joueur"),
-                coat, trim, paint = true) ?: EMPTY
+                coat, trim, paint = true, detail = skinDetail(skin)) ?: EMPTY
         }
-        return packShip(pack, coat, trim) ?: EMPTY
+        return packShip(pack, coat, trim, detail = skinDetail(skin)) ?: EMPTY
     }
 
     /** Une coque dans une livrée, à sa plus belle taille, pour la vitrine du hangar. */
@@ -491,13 +592,17 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
     class Hull(val name: SfText, val pack: String, val price: Int, val lock: Int = 0,
                /** Nos anciens dessins de la planche, un par niveau d'arme (la coque grandit avec l'arme) ; null : un dessin de pack. */
                val sprites: Array<String>? = null) {
-        /** Une coque de la version Void (Void ou ancienne) : le hangar ne la montre que dans ce style. */
-        val void: Boolean get() = pack.startsWith(VOID_HULL) || sprites != null
+        /** La collection de la coque : 0 le pack habituel, 1 la version Void (Void ou ancienne), 2 les voxels. Le hangar ne montre que celle choisie. */
+        val style: Int get() = when { pack.startsWith(VOXEL_HULL) -> STYLE_VOXEL; pack.startsWith(VOID_HULL) || sprites != null -> STYLE_VOID; else -> STYLE_CLASSIC }
     }
 
     /** Une livrée : couleurs de coque, d'accent, de verrière et de flamme, son prix en cristaux, sa condition. */
     class Skin(val name: SfText, val hull: String, val accent: String, val glass: String, val flame: String, val price: Int,
-               val lock: Int = 0, val rainbow: Boolean = false)
+               val lock: Int = 0, val rainbow: Boolean = false,
+               /** La vraie couleur de la coque et du liseré (0 : le ton moyen des dégradés [hull] et [accent], pris dans la palette du jeu). */
+               val coat: Int = 0, val trim: Int = 0,
+               /** La troisième couleur : la structure des coques du pack, le moteur des coques Void (0 : celle du dessin). */
+               val detail: Int = 0)
 
     companion object {
         val FACTIONS = arrayOf("", "_steam", "_flora", "_bio", "_hell", "_cyber")
@@ -539,13 +644,27 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
             Hull(SfText.VHULL_4, "", 5000, sprites = three("raptor")), Hull(SfText.VHULL_5, "${VOID_HULL}rafale:roquettes", 7000),
             Hull(SfText.VHULL_6, "", 8000, sprites = three("lance")),
             Hull(SfText.VHULL_7, "${VOID_HULL}turbo:gros", 11000), Hull(SfText.VHULL_8, "", 13000, sprites = three("bastion")),
-            Hull(SfText.VHULL_9, "", 16000, LOCK_CLEAR, sprites = three("saucer"))
+            Hull(SfText.VHULL_9, "", 16000, LOCK_CLEAR, sprites = three("saucer")),
+            // La collection Voxel : douze vaisseaux MagicaVoxel, qui se penchent dans les virages (26/11).
+            Hull(SfText.XHULL_1, "${VOXEL_HULL}vox_microrecon", 0), Hull(SfText.XHULL_2, "${VOXEL_HULL}vox_runner", 2500),
+            Hull(SfText.XHULL_3, "${VOXEL_HULL}vox_transtellar", 3500), Hull(SfText.XHULL_4, "${VOXEL_HULL}vox_racer", 4500),
+            Hull(SfText.XHULL_5, "${VOXEL_HULL}vox_camo", 5500), Hull(SfText.XHULL_6, "${VOXEL_HULL}vox_furtive", 6500),
+            Hull(SfText.XHULL_7, "${VOXEL_HULL}vox_trooper", 7500), Hull(SfText.XHULL_8, "${VOXEL_HULL}vox_intruder", 9000),
+            Hull(SfText.XHULL_9, "${VOXEL_HULL}vox_slicer", 10500), Hull(SfText.XHULL_10, "${VOXEL_HULL}vox_warship", 12000),
+            Hull(SfText.XHULL_11, "${VOXEL_HULL}vox_striker", 14000), Hull(SfText.XHULL_12, "${VOXEL_HULL}vox_redfighter", 16000, LOCK_CLEAR)
         )
         /** Les trois tailles d'une ancienne coque sur les cinq niveaux d'arme. */
         private fun three(n: String) = arrayOf(n + "1", n + "1", n + "2", n + "2", n + "3")
         /** Le rang de la première coque Void dans [HULLS] (offerte). */
         const val FIRST_VOID = 12
+        /** Le rang de la première coque voxel dans [HULLS] (offerte). */
+        const val FIRST_VOXEL = 21
         private const val VOID_HULL = "void:"
+        private const val VOXEL_HULL = "vox:"
+        /** Les collections de vaisseaux, choisies dans les options. */
+        const val STYLE_CLASSIC = 0; const val STYLE_VOID = 1; const val STYLE_VOXEL = 2
+        /** La première coque (offerte) de chaque collection. */
+        val FIRST_OF_STYLE = intArrayOf(0, FIRST_VOID, FIRST_VOXEL)
 
         /** Les peuples dans la version Void : trois peuples des packs, trois autres repeints ([VOID_COATS]). */
         private val VOID_PEOPLES = mapOf("" to "klaed", "_steam" to "nautolan", "_flora" to "nairan", "_bio" to "nairan", "_hell" to "klaed", "_cyber" to "nautolan")
@@ -592,19 +711,56 @@ class SfArt(val sheet: PxSheet, private val nebulaData: (String) -> ByteArray? =
 
         val SKINS = arrayOf(
             Skin(SfText.SKIN_1, "white", "blue", "teal", "hjk", 0),
-            Skin(SfText.SKIN_2, "red", "gold", "teal", "9ab", 600),
-            Skin(SfText.SKIN_3, "green", "gold", "red", "efg", 600),
-            Skin(SfText.SKIN_9, "brown", "gold", "teal", "9ab", 600),
-            Skin(SfText.SKIN_4, "purple", "teal", "gold", "nov", 2000),
-            Skin(SfText.SKIN_5, "steel", "red", "fire", "89a", 2000),
-            Skin(SfText.SKIN_10, "blue", "teal", "gold", "uvk", 2000),
-            Skin(SfText.SKIN_6, "ice", "purple", "white", "jk6", 2000),
-            Skin(SfText.SKIN_7, "moss", "green", "green", "efg", 2000),
-            Skin(SfText.SKIN_11, "rose", "purple", "gold", "mno", 2000),
-            Skin(SfText.SKIN_12, "dark", "purple", "fire", "lmn", 10000),
-            Skin(SfText.SKIN_8, "gold", "white", "blue", "abc", 10000),
-            Skin(SfText.SKIN_13, "white", "red", "teal", "k6c", 10000, LOCK_RANK, true)
+            Skin(SfText.SKIN_2, "red", "gold", "teal", "9ab", 600, detail = rgb(0x6B4A45)),
+            Skin(SfText.SKIN_3, "green", "gold", "red", "efg", 600, detail = rgb(0x4F6B5E)),
+            Skin(SfText.SKIN_9, "brown", "gold", "teal", "9ab", 600, detail = rgb(0xB8A27A)),
+            Skin(SfText.SKIN_4, "purple", "teal", "gold", "nov", 2000, detail = rgb(0x3A3550)),
+            Skin(SfText.SKIN_5, "steel", "red", "fire", "89a", 2000, detail = rgb(0x2F3238)),
+            Skin(SfText.SKIN_10, "blue", "teal", "gold", "uvk", 2000, detail = rgb(0x2E4A66)),
+            Skin(SfText.SKIN_6, "ice", "purple", "white", "jk6", 2000, detail = rgb(0xDDE8F0)),
+            Skin(SfText.SKIN_7, "moss", "green", "green", "efg", 2000, detail = rgb(0x55603F)),
+            Skin(SfText.SKIN_11, "rose", "purple", "gold", "mno", 2000, detail = rgb(0x7A5C78)),
+            Skin(SfText.SKIN_12, "dark", "purple", "fire", "lmn", 10000, detail = rgb(0x24222E)),
+            Skin(SfText.SKIN_8, "gold", "white", "blue", "abc", 10000, detail = rgb(0xE8E0C8)),
+            Skin(SfText.SKIN_13, "white", "red", "teal", "k6c", 10000, LOCK_RANK, true, detail = rgb(0xE6E6F0)),
+            // 26/11 : des couleurs franches, vives et pastel, hors de la palette du jeu (ses dégradés servent aux anciens dessins).
+            Skin(SfText.SKIN_19, "red", "sun", "ice", "9ab", 2000, coat = rgb(0xE01E37), trim = rgb(0xFFD23F), detail = rgb(0xF2EDE4)),
+            Skin(SfText.SKIN_20, "fire", "blue", "ice", "9ab", 2000, coat = rgb(0xFF7A1A), trim = rgb(0x1E9BFF), detail = rgb(0x2B2F3A)),
+            Skin(SfText.SKIN_21, "sun", "dark", "teal", "abc", 2000, coat = rgb(0xFFE14D), trim = rgb(0x2B2B38), detail = rgb(0x4A4A55)),
+            Skin(SfText.SKIN_22, "teal", "rose", "white", "uvk", 2000, coat = rgb(0x14C4D8), trim = rgb(0xFF5DA2), detail = rgb(0xF0F4F5)),
+            Skin(SfText.SKIN_23, "rose", "mint", "ice", "mno", 2000, coat = rgb(0xE52E9C), trim = rgb(0x7CFFCB), detail = rgb(0x2A2235)),
+            Skin(SfText.SKIN_14, "mint", "rose", "teal", "uvk", 2000, coat = rgb(0xA8E6CF), trim = rgb(0xF4A7B9), detail = rgb(0xF5F1E8)),
+            Skin(SfText.SKIN_15, "purple", "sun", "ice", "mno", 2000, coat = rgb(0xC3B1E1), trim = rgb(0xFFE9A0), detail = rgb(0xF2EEF8)),
+            Skin(SfText.SKIN_16, "sand", "ice", "teal", "9ab", 2000, coat = rgb(0xFFC3A0), trim = rgb(0x8FD3E8), detail = rgb(0xFFF4EA)),
+            Skin(SfText.SKIN_17, "candy", "mint", "ice", "mno", 2000, coat = rgb(0xF8B8D4), trim = rgb(0x9EE6E2), detail = rgb(0xFFFFFF)),
+            Skin(SfText.SKIN_18, "ice", "sun", "white", "jk6", 2000, coat = rgb(0xAFD8F5), trim = rgb(0xF6D27A), detail = rgb(0xFBFCFF)),
+            Skin(SfText.SKIN_24, "steel", "gold", "teal", "hjk", 600, coat = rgb(0x5A6878), trim = rgb(0xD9A441), detail = rgb(0x3A424C)),
+            Skin(SfText.SKIN_25, "brown", "bone", "teal", "89a", 600, coat = rgb(0x97452B), trim = rgb(0xD8C8A0), detail = rgb(0x5C4A3E))
         )
+        private fun rgb(c: Int) = c or (0xFF shl 24)
+
+        /** L'ordre des livrées au hangar : l'originale, les ternes, les vives, les pastel, puis les précieuses. */
+        val SKIN_ORDER = intArrayOf(0, 3, 8, 5, 23, 24, 10, 1, 2, 6, 4, 9, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 7, 11, 12)
+
+        private fun ramp(r: String) = PxPal.of(PxPal.RAMPS.getValue(r)[2])
+
+        /** La couleur de coque de la livrée [skin] (0 : celle du dessin) ; [accent] : la teinte du moment d'une livrée animée. */
+        fun skinCoat(skin: Int, accent: String = SKINS[skin].accent): Int {
+            val k = SKINS[skin]
+            return if (k.rainbow) ramp(accent) else if (skin == 0) 0 else if (k.coat != 0) k.coat else ramp(k.hull)
+        }
+
+        /** La couleur du liseré de la livrée [skin] (0 : celle du dessin). */
+        fun skinTrim(skin: Int, accent: String = SKINS[skin].accent): Int {
+            val k = SKINS[skin]
+            return if (skin == 0 && !k.rainbow) 0 else if (k.trim != 0 && !k.rainbow) k.trim else ramp(accent)
+        }
+
+        /** La troisième couleur de la livrée [skin] (0 : celle du dessin). */
+        fun skinDetail(skin: Int): Int = if (skin == 0) 0 else SKINS[skin].detail
+
+        /** Sous cette clarté, un pixel de structure est un contour ou un creux : il garde sa noirceur. */
+        private const val DARK = .23f
 
         /** Indice (0 à 15) de l'image tournée la plus proche d'une direction de déplacement. */
         fun dir16(vx: Float, vy: Float): Int = (((atan2(vx, -vy) / (PI / 8)).roundToInt() % 16) + 16) % 16

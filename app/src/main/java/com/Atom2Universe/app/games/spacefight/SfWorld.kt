@@ -61,6 +61,8 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
 
     // ── Le vaisseau ───────────────────────────────────────────────────────────────────────────
     var px = W / 2f; var py = height - 80f
+    /** Le roulis du vaisseau, de -1 (virage à gauche) à 1 (virage à droite) : il suit la vitesse sur le côté. */
+    private var roll = 0f
     var alive = true; private set
     private var respawn = 0f
     var invuln = 2f; private set
@@ -252,15 +254,17 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
 
     private fun stepPlayer(dt: Float) {
         if (!alive) {
-            moveX = 0f; moveY = 0f; bombAsked = false
+            moveX = 0f; moveY = 0f; bombAsked = false; roll = 0f
             if (status == Status.PLAYING) {
                 respawn -= dt
                 if (respawn <= 0f) { alive = true; invuln = 2.6f; px = W / 2f; py = h - 80f; optX.fill(px); optY.fill(py) }
             }
             return
         }
+        val oldX = px
         px = (px + moveX).coerceIn(9f, W - 9f); py = (py + moveY).coerceIn(44f, h - 16f)
         moveX = 0f; moveY = 0f
+        if (dt > 0f) roll += (((px - oldX) / dt / ROLL_SPEED).coerceIn(-1f, 1f) - roll) * min(1f, dt * 9f)
         invuln = max(0f, invuln - dt)
         if (bombT > 0f) stepBomb(dt)
         if (bombAsked) { bombAsked = false; if (status == Status.PLAYING) useBomb(false) }
@@ -919,11 +923,7 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
         if (weapon == W_BLADE && status == Status.PLAYING) drawBlades(s)
         if (blink) return
         val x = px.roundToInt(); val y = py.roundToInt()
-        val f = art.flame[(time * 30f).toInt() and 1]
-        val ship = art.shipAt(power, time)
-        val fy = y + (ship.h + 1) / 2 - 1
-        s.blit(f, x - 5, fy); s.blit(f, x + 3, fy)
-        s.blitC(ship, px, py)
+        art.drawShip(s, px, py, power, time, roll)
         // Le point vulnérable : tout le reste du vaisseau traverse les balles. Un rond rouge lumineux qui pulse
         // doucement (une respiration par seconde et demie), cerné de noir pour se détacher de n'importe quelle coque ;
         // au plus fort, quatre éclats autour de lui.
@@ -1070,6 +1070,8 @@ class SfWorld(val art: SfArt, private val font: PxFont, val out: SfOut, val leve
         /** Les paliers de la musique (en part de la charge habituelle), sa retombée par seconde, sa mémoire en secondes, la charge habituelle minimale. */
         const val HEAT_1 = .5f; const val HEAT_2 = 1.1f; const val HEAT_3 = 1.7f; const val HEAT_FALL = 2f; const val HEAT_MEMORY = 30f; const val HEAT_FLOOR = 3f
         const val HIT_R = 1.6f
+        /** La vitesse sur le côté (pixels par seconde) qui penche le vaisseau au plus fort. */
+        private const val ROLL_SPEED = 240f
         /** Le rouge du point vulnérable, du plus sombre au cœur presque blanc. */
         private val CORE = intArrayOf(0xFF8C1022.toInt(), 0xFFD01A30.toInt(), 0xFFFF3348.toInt(), 0xFFFF8A94.toInt(), 0xFFFFE0E3.toInt())
         const val GRAZE_R = 15f
