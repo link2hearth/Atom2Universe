@@ -66,8 +66,8 @@ object RpgGame {
             app.assets.open("${PxLibrary.ROOT}/${RpgArt.CRITTER_PACK}.txt").bufferedReader().use { it.readText() }
         }, {
             app.assets.open("${PxLibrary.ROOT}/${RpgArt.HORDE_PACK}.txt").bufferedReader().use { it.readText() }
-        }, {
-            RpgArt.SHAIA_PACKS.joinToString("\n\n") { name ->
+        }, { names ->
+            names.joinToString("\n\n") { name ->
                 app.assets.open("${PxLibrary.ROOT}/$name.txt").bufferedReader().use { it.readText() } }
         }).also { a ->
             art = a

@@ -9,6 +9,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgState
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.crypto.rpg.ui.RpgArt
 import com.Atom2Universe.app.games.pixel.PxAnim
+import com.Atom2Universe.app.games.pixel.PxPack
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -24,7 +25,7 @@ class RpgPiecesTest {
     private fun read(names: List<String>) = names.joinToString("\n\n") { File("src/main/assets/pixel/$it.txt").readText() }
 
     private fun art() = RpgArt(read(RpgArt.SHEETS), read(RpgArt.PACKS), piecesSource = read(RpgArt.NEW_PACKS),
-        shaiaSource = { read(RpgArt.SHAIA_PACKS) })
+        fineSource = { read(it) })
 
     private fun item(id: Long, slot: RpgSlot, world: Int) =
         RpgItem(id, slot, RpgRarity.ALL[(id % RpgRarity.ALL.size).toInt()], 1, 0, IntArray(0), DoubleArray(0), world = world)
@@ -180,7 +181,7 @@ class RpgPiecesTest {
         val coups = HashSet<PxAnim>()
         for (n in 0 until 400) coups += nue.slashOf(n, .5f)
         assertEquals(RpgArt.SHAIA_SLASHES.size + RpgArt.SHAIA_SPECIALS.size, coups.size)
-        for (a in listOf(nue.guard, nue.rise, nue.charm, nue.fall)) assertTrue(a != null && a.frames.isNotEmpty())
+        for (a in listOf(nue.guard, nue.rise, nue.charms.single(), nue.fall)) assertTrue(a != null && a.frames.isNotEmpty())
         // Sans spéciales, seuls les classiques sortent.
         val classiques = (0 until 200).map { nue.slashOf(it, 0f) }.toSet()
         assertEquals(RpgArt.SHAIA_SLASHES.size, classiques.size)
@@ -192,5 +193,42 @@ class RpgPiecesTest {
         assertTrue(avant.indices.any { avant[it] != apres[it] })
         val peau = 0xFFF9CCB5.toInt()
         assertTrue(avant.indices.filter { avant[it] == peau }.all { apres[it] == peau })
+    }
+
+    @Test
+    fun `chaque nouvel habit a toutes ses animations, ses zones, et suit son equipement`() {
+        val art = art()
+        for (who in 0..1) for (skin in RpgArt.FINE_SKINS[who].indices) {
+            val hero = RpgArt.fineOf(who, skin) ?: continue
+            if (hero === RpgArt.SHAIA) continue
+            val s = RpgState()
+            s.heroSkin[who] = skin
+            val nu = art.hero(s, who)
+            assertEquals(hero.key, hero.grain, nu.grain, 0f)
+            assertTrue(hero.key, nu.paced && nu.ownTrail)
+            // Chaque dessin a sa carte de zones, image par image, de la même taille.
+            val pack = PxPack(read(hero.packs))
+            val names = listOf(hero.idle, hero.key + "_run", hero.key + "_hurt", hero.key + "_fall") + hero.slashes + hero.specials +
+                listOfNotNull(hero.guard, hero.rise) + hero.charms
+            for (name in names) {
+                val a = pack.raw(name); val z = pack.raw(name + "_zones")
+                assertEquals(name, a.frames.size, z.frames.size)
+                assertTrue(name, a.w == z.w && a.h == z.h && a.ax == z.ax && a.ay == z.ay)
+            }
+            // Ses coups classiques et spéciaux sortent tous ; parade, relevée et charmes se décodent.
+            val coups = (0 until 400).map { nu.slashOf(it, .5f) }.toSet()
+            assertEquals(hero.key, hero.slashes.size + hero.specials.size, coups.size)
+            assertEquals(hero.key, hero.guard != null, nu.guard != null)
+            assertEquals(hero.key, hero.rise != null, nu.rise != null)
+            assertEquals(hero.key, hero.charms.size, nu.charms.size)
+            assertTrue(hero.key, nu.hurt.frames.size > nu.hits.max() + 1 && nu.fall != null)
+            // Une armure, une arme : il change, et son repos se reconnaît encore à sa peau.
+            s.equipped[RpgSlot.ARMOR.ordinal] = item(7, RpgSlot.ARMOR, 2)
+            s.equipped[RpgSlot.WEAPON.ordinal] = item(8, RpgSlot.WEAPON, 2)
+            val vetu = art.hero(s, who)
+            assertTrue(hero.key, !nu.matches(s) && vetu.matches(s))
+            val avant = nu.idle.frames[0].px; val apres = vetu.idle.frames[0].px
+            assertTrue(hero.key, avant.indices.any { avant[it] != apres[it] })
+        }
     }
 }

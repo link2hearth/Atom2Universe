@@ -14,6 +14,10 @@
     <string name="rpg_skin_free_knight">Wandering knight</string>
     <string name="rpg_skin_swordswoman">Swordswoman</string>
     <string name="rpg_skin_shaia">Shaia</string>
+    <string name="rpg_skin_bandit">Bandit</string>
+    <string name="rpg_skin_hero_knight">Young knight</string>
+    <string name="rpg_skin_knight_girl">Knight girl</string>
+    <string name="rpg_skin_steel_knight">Steel knight</string>
     <string name="rpg_hair_style">Hairstyle %d</string>
     <string-array name="rpg_hair_colors">
         <item>Black</item>

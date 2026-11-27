@@ -89,7 +89,7 @@ object RpgCodec {
                 "kills" -> s.kills = v.toLong(); "nextId" -> s.nextId = v.toLong(); "bagSeen" -> s.bagSeen = v.toLong()
                 "rng" -> s.rng = v.toLong().let { if (it == 0L) 1L else it }; "lastSeen" -> s.lastSeen = v.toLong()
                 "sex" -> s.sex = v.toInt().coerceIn(0, 1)
-                "heroSkin" -> ints(v, s.heroSkin, 0, 2)
+                "heroSkin" -> ints(v, s.heroSkin, 0, 9)
                 "helmShown" -> v.split(',').forEachIndexed { i, x -> if (i < s.helmShown.size) s.helmShown[i] = x != "0" }
                 "legs" -> s.legs = v.toIntOrNull()?.coerceIn(0, 2) ?: 0
                 "capeShown" -> v.split(',').forEachIndexed { i, x -> if (i < s.capeShown.size) s.capeShown[i] = x != "0" }

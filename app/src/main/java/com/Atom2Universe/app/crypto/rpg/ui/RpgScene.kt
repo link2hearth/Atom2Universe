@@ -277,7 +277,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
      * suivant.
      */
     private fun slashSpan(anim: PxAnim): Float {
-        if (look.grain <= 1f) return SLASH_TIME
+        if (!look.paced) return SLASH_TIME
         val gap = (1.0 / engine.stats.speed).toFloat() * .95f
         return ((anim.frames.size - 1) / FINE_SLASH_FPS).coerceIn(SLASH_TIME, FINE_SLASH_MAX).coerceAtMost(maxOf(SLASH_TIME, gap))
     }
@@ -615,7 +615,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 val hx = hitX(); val hy = hitY()
                 val wait = when {
                     flag == RpgEvents.TAP -> 0f
-                    look.grain > 1f -> startAct()
+                    look.paced -> startAct()
                     else -> contact(slashFor(strikes + 1))
                 }
                 when (flag) {
@@ -1216,7 +1216,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val strike = engine.sinceStrike
         return when {
             act != null && time - actStart < actSpan(act) -> time - actStart
-            look.grain <= 1f && strike < slashSpan(slashFor(strikes + if (strike < lastStrike) 1 else 0)) -> strike
+            !look.paced && strike < slashSpan(slashFor(strikes + if (strike < lastStrike) 1 else 0)) -> strike
             else -> -1f
         }
     }
@@ -1315,7 +1315,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                     anim = act; sp = act.frames[1 + ((time - actStart) * FINE_SLASH_FPS).toInt().coerceIn(0, act.frames.size - 2)]
                 }
                 // Le coup : il se fend, l'épée tendue, puis revient en garde.
-                look.grain <= 1f && phase == RpgEngine.Phase.FIGHT && strike < slashSpan(slashFor(strikes + if (strike < before) 1 else 0)) -> {
+                !look.paced && phase == RpgEngine.Phase.FIGHT && strike < slashSpan(slashFor(strikes + if (strike < before) 1 else 0)) -> {
                     // Un nouveau coup commence quand son chrono repart de zéro : on les compte pour alterner les dessins.
                     if (strike < before) strikes++
                     anim = slashFor(strikes)

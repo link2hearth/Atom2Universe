@@ -257,6 +257,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private var stillStart = 0L
     private var charmStart = -1L
     private var nextCharm = 0L
+    /** Le charme qui se joue (son rang dans [still]), tiré au sort à chaque fois. */
+    private var charmAt = 1
     private val stillRandom = java.util.Random()
     /** Le temps jusqu'au prochain charme, au hasard autour d'une minute. */
     private fun charmGap(): Long = ((CHARM_MIN + stillRandom.nextFloat() * (CHARM_MAX - CHARM_MIN)) * 1e9f).toLong()
@@ -266,10 +268,10 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             val frames = still ?: return
             if (!portrait.isAttachedToWindow) return
             val now = System.nanoTime()
-            if (charmStart < 0 && now >= nextCharm) charmStart = now
+            if (charmStart < 0 && now >= nextCharm && frames.size > 1) { charmStart = now; charmAt = 1 + stillRandom.nextInt(frames.size - 1) }
             val sprite = if (charmStart >= 0) {
                 val k = ((now - charmStart) / 1e9f * CHARM_FPS).toInt()
-                if (k < frames[1].size) frames[1][k] else { charmStart = -1L; nextCharm = now + charmGap(); frames[0][0] }
+                if (k < frames[charmAt].size) frames[charmAt][k] else { charmStart = -1L; nextCharm = now + charmGap(); frames[0][0] }
             } else frames[0][((now - stillStart) / 1e9f * IDLE_FPS).toInt() % frames[0].size]
             if (sprite !== portrait.sprite) portrait.sprite = sprite
             portrait.postDelayed(this, 1000L / 12)
@@ -475,9 +477,9 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         if (picked.isNotEmpty()) picked.retainAll(s.bag.toHashSet())
         if (shownWho != s.sex || shownLook?.matches(s) != true) {
             val look = art.hero(s, s.sex); shownLook = look; shownWho = s.sex
-            // Shaia respire dans sa fiche (son repos), et de temps en temps elle fait son charme ([stillTick]).
-            val charm = look.charm
-            still = if (charm != null) HeroPainter.frames(listOf(look.idle, charm), PORTRAIT_RATIO) else null
+            // Un habit aux dessins intacts respire dans sa fiche (son repos), et de temps en temps fait un de ses
+            // charmes, s'il en a ([stillTick]).
+            still = if (look.paced) HeroPainter.frames(listOf(look.idle) + look.charms, PORTRAIT_RATIO) else null
             portrait.removeCallbacks(stillTick)
             val hero = still?.get(0)?.get(0) ?: trim(HeroPainter.portrait(look))
             portrait.sprite = hero

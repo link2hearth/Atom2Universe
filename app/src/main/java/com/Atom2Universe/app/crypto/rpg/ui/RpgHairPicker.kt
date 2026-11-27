@@ -70,9 +70,13 @@ internal class RpgHairPicker(private val ui: RpgUi, private val engine: RpgEngin
         val swatches = ArrayList<View>()
         // Ses habits d'avant : une case chacun, après les coupes.
         val olds = ArrayList<FrameLayout>()
-        val oldSkins = if (who == 0) intArrayOf(RpgArt.SKIN_KNIGHT, RpgArt.SKIN_FREE_KNIGHT) else intArrayOf(RpgArt.SKIN_KNIGHT, RpgArt.SKIN_SHAIA)
-        val oldNames = if (who == 0) intArrayOf(R.string.rpg_skin_knight, R.string.rpg_skin_free_knight)
-            else intArrayOf(R.string.rpg_skin_swordswoman, R.string.rpg_skin_shaia)
+        // Tous au choix dès la nouvelle partie, chacun teint par ce qu'il porte.
+        val oldSkins = if (who == 0) intArrayOf(RpgArt.SKIN_KNIGHT, RpgArt.SKIN_FREE_KNIGHT, RpgArt.SKIN_BANDIT, RpgArt.SKIN_HERO_KNIGHT,
+            RpgArt.SKIN_KNIGHT_PACK)
+            else intArrayOf(RpgArt.SKIN_KNIGHT, RpgArt.SKIN_SHAIA, RpgArt.SKIN_KNIGHT_GIRL)
+        val oldNames = if (who == 0) intArrayOf(R.string.rpg_skin_knight, R.string.rpg_skin_free_knight, R.string.rpg_skin_bandit, R.string.rpg_skin_hero_knight,
+            R.string.rpg_skin_steel_knight)
+            else intArrayOf(R.string.rpg_skin_swordswoman, R.string.rpg_skin_shaia, R.string.rpg_skin_knight_girl)
         fun skin(): Int = s.heroSkin[who]
         fun paintCells() {
             for (k in olds.indices) {
