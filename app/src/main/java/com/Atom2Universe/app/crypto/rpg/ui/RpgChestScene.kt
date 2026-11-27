@@ -96,7 +96,7 @@ internal object RpgVault {
  * salle qui s'assombrit, les flammes du pack, la pluie d'éclats, et l'effet propre à la rareté ([reveal]).
  * Rien d'Android ici : le banc d'essai s'en sert aussi.
  */
-internal class RpgChestScene(private val art: RpgArt) {
+internal class RpgChestScene(private val art: RpgArt, lair: Boolean = true) {
     private val closed = art.mimic("closed").frames[0]
     /** Le couvercle et la caisse du coffre, séparés pour l'ouvrir. */
     private val lid = PxSprite(closed.w, LID, closed.px.copyOfRange(0, closed.w * LID))
@@ -117,11 +117,11 @@ internal class RpgChestScene(private val art: RpgArt) {
     var layered = false
         private set
     /** Le dragon endormi de l'antre (null : pas de fichiers de décors, sur les bancs d'essai). */
-    private val dragon = art.lairDragon()
+    private val dragon = if (lair) art.lairDragon() else null
     /** Le décor de l'antre autour du dragon (giga pack) : le vitrail au mur, l'or, les crânes ; null sur les bancs d'essai. */
-    private val window = art.lairProp("window")?.frames?.get(0)
+    private val window = if (lair) art.lairProp("window")?.frames?.get(0) else null
     /** Le sac fermé posé au sol, à droite de l'estrade. */
-    private val sack = art.lairProp("sack")?.frames?.get(0)
+    private val sack = if (lair) art.lairProp("sack")?.frames?.get(0) else null
     /**
      * La couche de dessous, deux fois plus fine, posée sous la scène quand [backed] : le caveau agrandi et le dragon
      * couché dessus. La scène reste alors transparente là où elle ne dessine rien.
@@ -144,17 +144,33 @@ internal class RpgChestScene(private val art: RpgArt) {
     private var globe: PxAnim? = null
     private var view: PxSprite? = null
 
+    /**
+     * Une découverte du bestiaire (null : un coffre ou une boule) : les images du monstre au repos, rognées à leur
+     * dessin commun, sa cadence, et si c'est un boss (il éclate en or).
+     */
+    private var beastFrames: Array<PxSprite>? = null
+    private var beastFps = 8f
+    private var beastBoss = false
+
     /** Vrai tant que le coffre (ou la boule) n'a pas fini de montrer ce qu'il contient. */
-    val busy: Boolean get() = if (globe != null) time < G_END else icon != null && time < SHOW_AT + RISE
+    val busy: Boolean get() = when {
+        beastFrames != null -> time < B_END
+        globe != null -> time < G_END
+        else -> icon != null && time < SHOW_AT + RISE
+    }
     /** Vrai dès que la roulette s'est arrêtée sur le lot : l'écran peut dire son nom. */
-    val revealed: Boolean get() = if (globe != null) time >= G_BURST + G_UNFOLD * .6f else icon != null && time >= SHOW_AT + .1f
+    val revealed: Boolean get() = when {
+        beastFrames != null -> time >= B_BURST
+        globe != null -> time >= G_BURST + G_UNFOLD * .6f
+        else -> icon != null && time >= SHOW_AT + .1f
+    }
 
     /**
      * Un coffre vient d'être acheté : il contient [icon], de rareté [rarity] (rang dans RpgRarity). [decoys] : des
      * dessins de pièces pour les autres cartes de la roulette (sans eux, le lot y revient partout).
      */
     fun show(icon: PxSprite, rarity: Int, decoys: List<PxSprite> = emptyList()) {
-        this.icon = icon; this.rarity = rarity.coerceIn(0, ramps.size - 1); time = 0f
+        this.icon = icon; this.rarity = rarity.coerceIn(0, ramps.size - 1); time = 0f; beastFrames = null
         this.decoys = decoys
         build(kotlin.random.Random(System.nanoTime()))
         vfx.clear(); revealFired = false; globe = null; view = null
@@ -188,15 +204,49 @@ internal class RpgChestScene(private val art: RpgArt) {
      * un cadre doré, sous la neige qui continue de tomber.
      */
     fun showGlobe(globe: PxAnim, view: PxSprite) {
-        icon = null; this.globe = globe; this.view = view; time = 0f
+        icon = null; this.globe = globe; this.view = view; time = 0f; beastFrames = null
         vfx.clear(); revealFired = false
+    }
+
+    /**
+     * Une découverte du bestiaire (27/11/2026) : l'ombre du monstre monte de l'estrade, tremble de plus en plus fort,
+     * éclate, et il apparaît dans ses couleurs, au repos, sous des rayons qui tournent ([boss] : tout en or).
+     * [frames] : son repos ; [fps] : sa cadence.
+     */
+    fun showBeast(frames: Array<PxSprite>, fps: Float, boss: Boolean) {
+        icon = null; globe = null; view = null
+        beastFrames = trimmed(frames); beastFps = fps; beastBoss = boss
+        time = 0f; vfx.clear(); revealFired = false
+    }
+
+    /** Les images rognées à leur rectangle commun (les dessins des packs ont de grandes marges) : il ne bouge pas d'une image à l'autre. */
+    private fun trimmed(frames: Array<PxSprite>): Array<PxSprite> {
+        var x0 = Int.MAX_VALUE; var y0 = Int.MAX_VALUE; var x1 = -1; var y1 = -1
+        for (f in frames) {
+            val px = f.px
+            for (y in 0 until f.h) for (x in 0 until f.w) if (px[y * f.w + x] ushr 24 != 0) {
+                if (x < x0) x0 = x
+                if (x > x1) x1 = x
+                if (y < y0) y0 = y
+                if (y > y1) y1 = y
+            }
+        }
+        if (x1 < 0) return frames
+        val w = x1 - x0 + 1; val h = y1 - y0 + 1
+        return Array(frames.size) { i ->
+            val f = frames[i]; val src = f.px
+            PxSprite(w, h, IntArray(w * h) { k ->
+                val sx = x0 + k % w; val sy = y0 + k / w
+                if (sx < f.w && sy < f.h) src[sy * f.w + sx] else 0
+            })
+        }
     }
 
     /** Le joueur ne veut pas attendre : le contenu est tout de suite là. */
     fun skip() {
         if (!busy) return
         // Un toucher pendant que la roulette tourne l'arrête sur le lot ; un second passe le reste.
-        time = if (globe != null) G_END else if (time < LOCK_AT) LOCK_AT else SHOW_AT + RISE
+        time = if (beastFrames != null) B_END else if (globe != null) G_END else if (time < LOCK_AT) LOCK_AT else SHOW_AT + RISE
     }
 
     /** Les effets de PxVfx sont faits pour les combats, très brefs : ici ils passent au ralenti ([VFX_PACE]), pour qu'on les voie. */
@@ -345,6 +395,7 @@ internal class RpgChestScene(private val art: RpgArt) {
         dragon?.let { lair(s, it, cx, ground) }
         roomLight(s, cx, ground)
         globe?.let { g -> view?.let { v -> drawGlobe(s, g, v, cx, ground); return } }
+        beastFrames?.let { drawBeast(s, it, cx, ground); return }
         val shown = icon
         val r = rarity
         val ramp = ramps[r]
@@ -644,6 +695,64 @@ internal class RpgChestScene(private val art: RpgArt) {
         snow(f, open)
     }
 
+    /** La découverte du bestiaire, de l'ombre qui tremble au monstre dans ses couleurs (voir [showBeast]). Sur la couche fine. */
+    private fun drawBeast(s: PxScreen, frames: Array<PxSprite>, cx: Int, ground: Int) {
+        val w = s.w; val h = s.h
+        val k = RpgArt.ZOMBIE_FINE
+        val t = time
+        s.rect(cx - 26, ground - 2, 52, 3, STAND_TOP); s.rect(cx - 26, ground - 2, 52, 1, STAND_EDGE)
+        s.rect(cx - 24, ground + 1, 48, 3, STAND_SIDE)
+        val f = fineLayer(w, h)
+        val first = frames[0]
+        // Agrandi d'un nombre entier de fois (le dessin reste intact) : à peu près les deux tiers de la scène.
+        val z = maxOf(1, minOf(f.h * 62 / 100 / first.h, f.w * 60 / 100 / first.w))
+        val foot = (ground - 2) * k
+        val mid = (ground - 2) - first.h * z / (2f * k)
+        val ramp = if (beastBoss) PxVfx.GOLD else ICE
+        if (t < B_BURST) {
+            val rise = (t / B_RISE).coerceIn(0f, 1f)
+            val k2 = ((t - B_RISE) / (B_BURST - B_RISE)).coerceIn(0f, 1f)
+            val amp = if (t < B_RISE) 0f else 1f + 5f * k2 * k2
+            val dx = (sin(t * (22f + 30f * k2)) * amp).roundToInt()
+            val sink = ((1f - rise) * (1f - rise) * first.h * z * .5f).roundToInt()
+            put(f, first, z, cx * k + dx, foot + sink, SHADOW)
+            val n = (k2 * 16f).toInt()
+            for (i in 0 until n) {
+                val a = clock * (2.2f + rnd(i, 21)) + i * 2.4f
+                val r = 18f + rnd(i, 22) * 10f + (1f - k2) * 6f
+                s.px((cx + cos(a) * r * 1.3f).roundToInt(), (mid + sin(a) * r * .8f).roundToInt(), ramp[2 + i % 4])
+            }
+            return
+        }
+        if (!revealFired) {
+            revealFired = true
+            vfx.twinkle(cx.toFloat(), mid, ramp, 1.6f)
+            vfx.impact(cx.toFloat(), mid, ramp, 2.4f, dir = 0)
+            vfx.bubbles(cx.toFloat(), mid, ramp, PxVfx.STAR, 1.2f, 14)
+            if (beastBoss) { vfx.firework(cx - 30f, mid - 20f, PxVfx.GOLD, 1.2f, .2f); vfx.firework(cx + 30f, mid - 16f, PxVfx.HOT, 1.2f, .5f) }
+        }
+        val u = t - B_BURST
+        for (i in 0 until 12) {
+            val a = i * .5236f + clock * .25f
+            s.line(cx, mid.roundToInt(), (cx + cos(a) * w).roundToInt(), (mid + sin(a) * w).roundToInt(), if (i and 1 == 0) ramp[2] else ramp[1])
+        }
+        vfx.draw(s)
+        val frame = frames[((clock * beastFps).toInt()) % frames.size]
+        put(f, frame, z, cx * k, foot, if (u < B_FLASH) PxPal.WHITE else 0)
+        PxVfx.glints(s, cx.toFloat(), mid, 80f, 56f, clock, 0x2B7E1A, ramp, 6, size = 3f, rate = .8f)
+    }
+
+    /** Pose [frame] agrandie [z] fois, centrée en [cx], les pieds en [foot] ; [solid] : tout d'une couleur (l'ombre, l'éclair). */
+    private fun put(f: PxScreen, frame: PxSprite, z: Int, cx: Int, foot: Int, solid: Int) {
+        val x0 = cx - frame.w * z / 2; val y0 = foot - frame.h * z
+        val px = frame.px
+        for (y in 0 until frame.h) for (x in 0 until frame.w) {
+            val c = px[y * frame.w + x]
+            if (c ushr 24 == 0) continue
+            f.rect(x0 + x * z, y0 + y * z, z, z, if (solid != 0) solid else c)
+        }
+    }
+
     /** Des flocons qui tombent lentement en se balançant, sur la couche fine ; [amount] de 0 à 1. */
     private fun snow(f: PxScreen, amount: Float) {
         val n = (FLAKES * amount).toInt()
@@ -919,6 +1028,12 @@ internal class RpgChestScene(private val art: RpgArt) {
         private const val G_END = G_BURST + G_UNFOLD
         private const val G_FLASH = .1f
         private const val FLAKES = 60
+        /** La découverte : son ombre monte en [B_RISE] s, tremble jusqu'à [B_BURST] s, éclate (éclair de [B_FLASH] s) ; fini à [B_END]. */
+        private const val B_RISE = .45f
+        private const val B_BURST = 1.7f
+        private const val B_FLASH = .12f
+        private const val B_END = B_BURST + .5f
+        private const val SHADOW = 0xFF120E18.toInt()
         private val ICE = com.Atom2Universe.app.games.pixel.PxRamps.ICE
         private const val FRAME_GOLD = 0xFFE8B04A.toInt()
         private const val FRAME_DARK = 0xFF3A2410.toInt()

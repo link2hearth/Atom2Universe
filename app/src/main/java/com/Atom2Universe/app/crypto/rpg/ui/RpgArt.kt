@@ -161,6 +161,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
 
     /** Le mimic, qui regarde à gauche : une de ses animations (walk, idle, reveal, bite, tongue, death, hide). */
     fun mimic(name: String): PxAnim = mimics.getOrPut(name) { pack.anim("mimic_$name") }
+    /** Le portail d'un étage bonus de la sorte [kind] ([RpgTally.YARD], [RpgTally.WOODS], [RpgTally.CAMP]) : [PORTALS_PACK]. */
+    fun portal(kind: Int): PxAnim = pieces.anim("portal_" + PORTAL_KEYS[kind.coerceIn(0, PORTAL_KEYS.size - 1)])
     private val mimics = HashMap<String, PxAnim>()
 
     /** Le mimic au combat, à la place du monstre. */
@@ -449,6 +451,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
      */
     fun beastIdle(beast: Int, drawing: Int): FoeLook {
         if (beast == RpgRules.MIMIC) return mimicLook
+        if (beast >= RpgRules.NEWCOMERS) return GH_FOES[RpgRules.NEWCOMER_WORLD][RpgRules.beastPlace(beast)].castAt(drawing)
+            .let { c -> FoeLook(pieces.fresh("ge_${c.key}_idle", null), c.lift, c.fps) }
         if (beast >= RpgRules.HORDE) return FoeLook(hordePack.fresh("hd_${hordeCast(beast - RpgRules.HORDE).key}_idle", null).flipped(), 0, HORDE_IDLE_FPS)
         if (beast >= RpgRules.CRITTER) return FoeLook(critterPack.fresh("fz_${critterCast(beast - RpgRules.CRITTER).key}_idle", null).flipped(), 0, CRITTER_IDLE_FPS)
         val world = RpgRules.beastWorld(beast)
@@ -480,6 +484,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         val worlds = RpgWorld.ALL.size * RpgRules.WORLD_BEASTS
         val world: Int; val slot: Int
         when {
+            beast >= RpgRules.NEWCOMERS -> { world = RpgRules.NEWCOMER_WORLD; slot = RpgRules.beastPlace(beast) }
+            beast >= RpgRules.CRITTER -> return -1
             beast >= RpgRules.EXTRA -> (beast - RpgRules.EXTRA).let { world = it / 2; slot = 6 + it % 2 }
             beast < worlds -> { world = beast / RpgRules.WORLD_BEASTS; slot = beast % RpgRules.WORLD_BEASTS }
             else -> return -1
@@ -582,6 +588,19 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         }
     }
 
+    /**
+     * Le monstre des mondes au rang [beast] du bestiaire, dans son dessin [drawing] (27/11/2026 : les découvertes
+     * choisissent ce dessin, [RpgEngine.comingLook]). Un monstre ordinaire change de couleurs tous les dix étages, un
+     * boss au hasard de [pick] ; [dress] : la tenue de la guerrière, quand c'est elle.
+     */
+    fun foeLook(beast: Int, drawing: Int, floor: Int, dress: Int = 0, pick: Int = 0): FoeLook {
+        val world = RpgRules.beastWorld(beast).coerceIn(0, GH_FOES.size - 1)
+        val slot = RpgRules.beastPlace(beast).coerceIn(0, GH_FOES[world].size - 1)
+        val c = GH_FOES[world][slot]
+        val tier = if (slot == 4 || slot == 5) pick ushr 8 else (floor - 1) / 10
+        return if (c.castAt(drawing).key == WARRIOR) bigWarrior(dress) else ghFoe(world, slot, tier, c, pieces, drawing)
+    }
+
     /** Une table qui ne garde que ses [keep] entrées les plus récemment demandées. */
     private class Lru<K, V>(private val keep: Int) : LinkedHashMap<K, V>(16, .75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean = size > keep
@@ -620,6 +639,67 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         val acts = Acts(a.idle2?.enlarged(3), a.walk.enlarged(3), a.run?.enlarged(3), Array(a.attacks.size) { a.attacks[it].enlarged(3) },
             a.hits, Array(a.deaths.size) { a.deaths[it].enlarged(3) }, a.walkFps, a.hurt?.enlarged(3))
         FoeLook(w.anim.enlarged(3), w.lift * 2, w.fps, 2, acts).also { bigWarriors[dress] = it }
+    }
+
+    /**
+     * Un compagnon ([RpgPals]) dans une apparence : repos, marche, geste (son repos s'il n'en a pas) ; [fine] : sa taille
+     * en quarts de son dessin ; [lift] : à combien de pixels du sol il vole (0 : il marche).
+     */
+    class PalLook(val idle: PxAnim, val run: PxAnim, val act: PxAnim, val fine: Int, val lift: Int)
+    private val palLooks = HashMap<String, PalLook>()
+
+    /** L'apparence [skin] d'un compagnon, à la taille de son dessin, qui regarde à droite. */
+    fun palLook(skin: String): PalLook = palLooks.getOrPut(skin) {
+        val p = pieces
+        fun get(vararg names: String): PxAnim? = names.firstOrNull { p.has(it) }?.let { p.anim(it) }
+        // Les anciens dessins du pack Legacy (`lg_` : le feu follet, le fantôme) sont dans [pack], sans marche.
+        if (skin.startsWith("lg_")) return@getOrPut pack.anim(skin.removePrefix("lg_")).let { PalLook(it, it, it, palFine(skin), palLift(skin)) }
+        val idle = (if (skin == "cat") get("cat_sit") else get(skin + "_idle")) ?: mimic("idle")
+        val run = (if (skin == "cat") get("cat_walk_r") else get(skin + "_run", skin + "_walk")) ?: idle
+        PalLook(idle, run, get(skin + "_act") ?: idle, palFine(skin), palLift(skin))
+    }
+
+    /**
+     * Sa taille en quarts de son dessin ([TEAM_FINE] : telle quelle). Les cowboys, les cultistes et le krampus sont d'un
+     * quart plus petits (à la taille de l'archer), les fantômes de moitié : comme avant la refonte.
+     */
+    fun palFine(skin: String): Int = when {
+        skin.startsWith("gc_cowboy") || skin.startsWith("gc_cult") || skin == "gc_krampus" -> 3
+        skin.startsWith("gc_ghost") || skin == "nw_wizard" -> 2
+        else -> TEAM_FINE
+    }
+
+    /** Ceux qui volent : la chauve-souris, les fées, les feux follets. */
+    fun palLift(skin: String): Int = when {
+        skin == "nw_bat" -> 16
+        skin.startsWith("nw_fairy") -> 10
+        skin.endsWith("wisp") -> 6
+        else -> 0
+    }
+
+    private val eggs = arrayOfNulls<PxSprite>(3)
+
+    /**
+     * L'œuf d'un compagnon, dessiné ici (aucun pack n'en a) : une coquille crème tachetée, ombrée à droite, qui se
+     * fendille en [stage] (0 : intacte, 1 et 2 : de plus en plus).
+     */
+    fun palEgg(stage: Int): PxSprite = eggs[stage.coerceIn(0, 2)] ?: run {
+        val w = 11; val h = 14
+        val px = IntArray(w * h)
+        val shell = 0xFFF1E6C8.toInt(); val shade = 0xFFC9B48A.toInt(); val line = 0xFF5A4630.toInt()
+        val spot = 0xFF8FA86A.toInt(); val crack = 0xFF3A2A1A.toInt()
+        for (y in 0 until h) for (x in 0 until w) {
+            // Plus large en bas qu'en haut, comme un œuf.
+            val fy = (y + .5f - h * .58f) / (if (y < h * .58f) h * .58f else h * .42f)
+            val fx = (x + .5f - w / 2f) / (w / 2f)
+            val d = fx * fx + fy * fy
+            if (d > 1f) continue
+            px[y * w + x] = when { d > .78f -> line; fx + fy * .4f > .35f -> shade; else -> shell }
+        }
+        for ((x, y) in listOf(3 to 5, 6 to 3, 7 to 8, 4 to 10, 2 to 8)) if (px[y * w + x] != 0) px[y * w + x] = spot
+        val cracks = listOf(listOf(4 to 3, 5 to 4, 4 to 5, 5 to 6), listOf(6 to 7, 7 to 8, 6 to 9, 7 to 10, 3 to 7, 2 to 8))
+        for (k in 0 until stage.coerceIn(0, 2)) for ((x, y) in cracks[k]) px[y * w + x] = crack
+        PxSprite(w, h, px).also { eggs[stage.coerceIn(0, 2)] = it }
     }
 
     /** La même animation, chaque pixel en faisant [k] × [k] (pour la couche fine), les pieds au même endroit. */
@@ -2056,11 +2136,21 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
          * familiers (`personnages/gandalf_compagnons`, `chat`, `apparences`, `chiens`) restent dans les fichiers, mises
          * de côté avec eux le 27/11/2026 : elles ne se lisent plus.
          */
-        val NEW_PACKS = listOf(PIECES_PACK, ENEMIES_PACK, MATTZ_PACK)
+        /** Les dessins des compagnons ([RpgPals]) : ceux d'avant la refonte, repris (lots 3 et 4 des découvertes). */
+        private val PAL_PACKS = listOf("personnages/gandalf_compagnons", "personnages/apparences", "personnages/chiens", "personnages/chat",
+            "personnages/compagnons_nouveaux")
+        val NEW_PACKS = listOf(PIECES_PACK, ENEMIES_PACK, MATTZ_PACK, NEWCOMERS_PACK, PORTALS_PACK) + PAL_PACKS
+        /** La couche de l'équipe est quatre fois plus fine que la bande : un compagnon y prend ses quarts ([palFine]). */
+        const val TEAM_FINE = 4
+        /** Les portails des étages bonus (`tools/pixel/convertir_portails.py`) : le sombre, celui de la nature, celui de feu. */
+        const val PORTALS_PACK = "objets/portails"
+        private val PORTAL_KEYS = arrayOf("yard", "woods", "camp")
+        /** Les nouveaux venus de son tri du 27/11/2026 (`tools/pixel/convertir_nouveaux_ennemis.py`), lus comme ceux de [ENEMIES_PACK]. */
+        const val NEWCOMERS_PACK = "personnages/nouveaux_ennemis"
         /** L'image où porte chaque coup et qui a « touché » : ennemis de GandalfHardcore et de Mattz ensemble. */
-        private val HITS = RpgFoeTables.HITS + RpgMattzTables.HITS
-        private val HITS2 = RpgFoeTables.HITS2 + RpgMattzTables.HITS2
-        private val HURT = RpgFoeTables.HURT + RpgMattzTables.HURT
+        private val HITS = RpgFoeTables.HITS + RpgMattzTables.HITS + RpgNewFoeTables.HITS
+        private val HITS2 = RpgFoeTables.HITS2 + RpgMattzTables.HITS2 + RpgNewFoeTables.HITS2
+        private val HURT = RpgFoeTables.HURT + RpgMattzTables.HURT + RpgNewFoeTables.HURT
         private const val OPAQUE = 0xFF shl 24
         /**
          * Combien d'ennemis décodés [ghFoes] garde : un étage en fait passer sept (six ordinaires et son boss), il faut
@@ -2133,7 +2223,16 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                 GhCast("nightmare", fps = 6f, fine = 4, big = 3), GhCast("human_bare"), GhCast("pale", alts = arrayOf(GhCast("pale_fly")))),
             arrayOf(GhCast("damnee"), GhCast("imp", lift = 10), GhCast("burning"), GhCast("demoneye", lift = 10),
                 GhCast("demon", fps = 8f, fine = 2), GhCast("dragon", fps = 8f, fine = 2, big = 3), GhCast("twisted"),
-                GhCast("succubus", alts = arrayOf(GhCast("succubus_fly")))))
+                GhCast("succubus", alts = arrayOf(GhCast("succubus_fly")))),
+            // Les nouveaux venus de son tri du 27/11 : le squelette (à sa taille), les cinq Elementals (premier boss : un
+            // tiers plus grands, leur dessin est petit), le roi liche en quatre couleurs (second boss, deux fois plus fin).
+            // Les places sans personne ne servent jamais (RpgRules.NEWCOMER_PLACES).
+            arrayOf(GhCast("nx_skeleton"), GhCast("nx_skeleton"), GhCast("nx_skeleton"), GhCast("nx_skeleton"),
+                GhCast("nx_fire", fine = 3, big = 4, alts = arrayOf(GhCast("nx_monk", fine = 3, big = 4), GhCast("nx_metal", fine = 3, big = 4),
+                    GhCast("nx_water", fine = 3, big = 4), GhCast("nx_wind", fine = 3, big = 4))),
+                GhCast("nx_lich_soul", fps = 8f, fine = 2, alts = arrayOf(GhCast("nx_lich_blood", fps = 8f, fine = 2),
+                    GhCast("nx_lich_ember", fps = 8f, fine = 2), GhCast("nx_lich_frost", fps = 8f, fine = 2))),
+                GhCast("nx_skeleton"), GhCast("nx_skeleton")))
         val PACKS = listOf("personnages/aventure_heros_et_monstres", "decors/aventure_mondes", "objets/equipement", "personnages/academie", "personnages/aventure_chevalier_zones", "personnages/heroine", "personnages/heroine_zones", "decors/village", "decors/prairie_giga", "effets/auras", "personnages/mimic", "objets/runes", "objets/parchemin", "objets/boules", "objets/feux", "objets/elements", "objets/interface_bande",
             "personnages/chevalier", "personnages/chevalier_zones", "personnages/guerriere", "personnages/guerriere_zones")
 

@@ -359,9 +359,10 @@ class RpgStats {
 /** Toute la partie : ce fichier est ce qui se sauvegarde. */
 class RpgState {
     var gold = 0.0
-    var dust = 0
+    /** Poussière et minerai montent avec la partie ([RpgRules.haul]), sans limite, comme l'or (un idle : ça monte haut). */
+    var dust = 0.0
     /** Le minerai : il forge les emplacements. */
-    var ore = 0
+    var ore = 0.0
     /**
      * Les pierres runiques, de la plus modeste à la plus belle ([RpgRules.RUNE_LEVELS] : +5 à +50 niveaux). Rares :
      * un boss, le mimic, le chef des zombies ou un coffre de la boutique en laisse parfois une.
@@ -469,6 +470,33 @@ class RpgState {
     val slainAlt = LongArray(RpgRules.BEASTS * RpgRules.ALT_STRIDE)
     val auraSlainAlt = LongArray(RpgRules.BEASTS * RpgRules.ALT_STRIDE)
 
+    /**
+     * Les découvertes ([RpgFinds]) : les dessins de monstres et de boss découverts, dans l'ordre ([RpgFinds.look]) ;
+     * ceux qui n'ont pas encore été battus ([findFresh] : « Nouveau ! » sur la bande) ; ceux battus que le bestiaire
+     * n'a pas encore révélés ([findNew]) ; combien de rendez-vous de chaque sorte ont eu lieu ([findDone]) ; les mondes
+     * ouverts, dans l'ordre (la Prairie d'abord, puis les envahisseurs).
+     */
+    val finds = LinkedHashSet<Int>()
+    val findNew = ArrayList<Int>()
+    val findFresh = ArrayList<Int>()
+    val findDone = IntArray(RpgFindKind.ALL.size)
+    val worldsOpen = ArrayList<Int>()
+
+    /**
+     * Les compagnons ([RpgPals]) : ceux qu'on a (leurs clés), leurs apparences trouvées, celle que chacun porte (choisie à la
+     * taverne), celles pas encore montrées à la taverne ([palNew]), le nombre de rendez-vous passés. [egg] : l'apparence
+     * qui couve dans l'œuf (vide : pas d'œuf), [eggKills] les monstres battus depuis qu'il est tombé ; [traveller] :
+     * l'apparence du voyageur à sauver (vide : personne).
+     */
+    val pals = LinkedHashSet<String>()
+    val palSkins = LinkedHashSet<String>()
+    val palWear = HashMap<String, String>()
+    val palNew = LinkedHashSet<String>()
+    var palDone = 0
+    var egg = ""
+    var eggKills = 0
+    var traveller = ""
+
     /** Combien de fois le dessin [drawing] du monstre [beast] a été battu (sous une aura : [aura]). */
     fun killsOf(beast: Int, drawing: Int, aura: Boolean = false): Long =
         if (drawing == 0) (if (aura) auraSlain else slain)[beast]
@@ -533,7 +561,7 @@ class RpgState {
  * ressources : [lot] vaut alors [ORE] ou [DUST] et [amount] dit combien, ou [RUNE] : une pierre runique de
  * rang [rune]. [rarity] règle la fête de l'ouverture : celle de la pièce ou de la pierre, Peu commune pour un gros lot.
  */
-class RpgChest(val item: RpgItem?, val kept: Boolean, val better: Boolean, val lot: Int, val amount: Int, val rarity: Int, val rune: Int = -1) {
+class RpgChest(val item: RpgItem?, val kept: Boolean, val better: Boolean, val lot: Int, val amount: Double, val rarity: Int, val rune: Int = -1) {
     companion object {
         const val ITEM = 0
         const val ORE = 1

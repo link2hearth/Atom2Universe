@@ -262,7 +262,7 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
             val words = when (got.lot) {
                 RpgChest.RUNE -> activity.getString(R.string.rpg_rune_name, RpgRules.RUNE_LEVELS[got.rune])
                 RpgChest.SCROLL -> activity.getString(R.string.rpg_scroll)
-                else -> activity.getString(R.string.rpg_reward, got.amount)
+                else -> activity.getString(R.string.rpg_reward, ui.format.short(got.amount))
             }
             val rare = got.lot == RpgChest.RUNE || got.lot == RpgChest.SCROLL
             found.addView(ui.label(15f, if (rare) RpgArt.rarityColor(got.rarity) else palette.text, bold = true).apply { text = words; setPadding(px(5f), 0, 0, 0) })

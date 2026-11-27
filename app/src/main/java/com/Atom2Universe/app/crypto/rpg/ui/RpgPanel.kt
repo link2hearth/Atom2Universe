@@ -30,7 +30,7 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
                private val onChanged: () -> Unit) {
     private val ui = RpgUi(activity)
     private val palette = ui.palette
-    private val pages = arrayOfNulls<RpgPage>(4)
+    private val pages = arrayOfNulls<RpgPage>(TEAM + 1)
     private val tabs = ArrayList<LinearLayout>()
     private val tabLabels = ArrayList<TextView?>()
     private val content = FrameLayout(activity)
@@ -81,8 +81,8 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         // En-tête : les onglets, rien d'autre (l'aide est dans la page de la boutique). Pas de bouton pour fermer : un toucher hors de la fenêtre suffit.
         val header = ui.row()
         // Chaque onglet porte l'image de son bouton sur la bande ; son nom s'y ajoute quand la place le permet.
-        val titles = intArrayOf(R.string.rpg_sheet_title, R.string.rpg_worlds_title, R.string.rpg_beasts_title, R.string.rpg_shop_title)
-        val icons = arrayOf("bag", "map", "skull", "chest")
+        val titles = intArrayOf(R.string.rpg_sheet_title, R.string.rpg_worlds_title, R.string.rpg_beasts_title, R.string.rpg_shop_title, R.string.rpg_tavern_title)
+        val icons = arrayOf("bag", "map", "skull", "chest", "mug")
         for (i in titles.indices) {
             val tab = ui.row(Gravity.CENTER).apply {
                 minimumHeight = ui.px(RpgUi.CHIP)
@@ -159,6 +159,7 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
             SKINS -> RpgSkinPage(ui, engine, changed) { open(SHOP) }
             SHOP -> RpgShopPage(ui, engine, inner, changed) { showHelp() }
             BEASTS -> RpgBeastPage(ui, engine)
+            TEAM -> RpgTeamPage(ui, engine, changed)
             else -> RpgHeroPage(ui, engine, inner, changed)
         }.also { pages[tab] = it }
         page.refresh()
@@ -180,6 +181,10 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
             val news = !on && when (i) {
                 HERO -> s.bag.any { it.id > s.bagSeen && it !== engine.rolling && engine.isBetter(it) }
                 SHOP -> s.globes > 0
+                // Une découverte attend sa révélation ([RpgBeastPage]).
+                BEASTS -> s.findNew.isNotEmpty()
+                // Un compagnon ou une apparence attend sa révélation ([RpgTeamPage]).
+                TEAM -> s.palNew.isNotEmpty()
                 else -> false
             }
             tabs[i].background = when {
@@ -281,6 +286,7 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         const val SKINS = 1
         const val BEASTS = 2
         const val SHOP = 3
+        const val TEAM = 4
         /** La hauteur qu'il faut à côté de la bande pour s'y poser sans la couvrir (avant l'agrandissement de la tablette). */
         private const val MIN_ROOM = 440f
         /** La lueur dorée d'un onglet qui a du nouveau : son bord, et son fond au battement. */

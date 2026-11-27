@@ -4,6 +4,9 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgAura
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEvents
 import com.Atom2Universe.app.crypto.rpg.engine.RpgFoe
+import com.Atom2Universe.app.crypto.rpg.engine.RpgPalRole
+import com.Atom2Universe.app.crypto.rpg.engine.RpgPals
+import com.Atom2Universe.app.crypto.rpg.engine.RpgFinds
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPower
 import com.Atom2Universe.app.crypto.rpg.engine.RpgReport
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
@@ -30,7 +33,8 @@ class RpgFormat(private val suffixes: Array<String>, private val decimal: Char) 
     fun short(value: Double): String {
         if (value < 1000.0) return value.toLong().coerceAtLeast(0L).toString()
         var v = value; var k = -1
-        while (v >= 1000.0) { v /= 1000.0; k++ }
+        // Garde-fou : un infini ne fait pas tourner la boucle sans fin.
+        while (v >= 1000.0 && k < 1000) { v /= 1000.0; k++ }
         // Après les suffixes nommés, des lettres : aa, ab, ac… (de quoi dépasser tout ce que le jeu peut compter).
         val suffix = if (k < suffixes.size) suffixes[k] else {
             val n = (k - suffixes.size).coerceAtMost(26 * 26 - 1)
@@ -43,6 +47,7 @@ class RpgFormat(private val suffixes: Array<String>, private val decimal: Char) 
     }
 
     fun short(value: Int): String = short(value.toDouble())
+    fun short(value: Long): String = short(value.toDouble())
 }
 
 /**
@@ -81,6 +86,15 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     var heroFined = false
         private set
     var layered = false
+        private set
+    /**
+     * La couche de l'équipe, [RpgArt.TEAM_FINE] fois plus fine que la bande, entre elle et le héros fin : les compagnons
+     * plus petits que leur dessin ([RpgArt.palFine]) s'y posent, chaque pixel en carré de leurs quarts. [crewed] dit si
+     * elle sert à cette image ([layered] l'est alors aussi).
+     */
+    var crew: PxScreen? = null
+        private set
+    var crewed = false
         private set
     /**
      * Les couches du décor sous [screen], chacune à sa finesse ([RpgDeck]) : celles du décor montré, et pendant qu'un
@@ -225,6 +239,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (x < SWITCH_W && y < SWITCH_H) { goldOnly = !goldOnly; return 0 }
         // Le coffre qui passe au bas de la bande : le toucher lance le combat contre le mimic.
         if (engine.chest >= 0f && y >= h - CHEST_TALL && x >= chestX() - CHEST_REACH && x <= chestX() + CHEST_REACH && engine.catchChest()) return 0
+        // Le portail d'un étage bonus, au loin dans le décor : le toucher y fait entrer.
+        val b = scenery
+        if (b.portalFoot > b.portalTop && x >= b.portalMid - PORTAL_REACH && x <= b.portalMid + PORTAL_REACH &&
+            y >= b.portalTop - PORTAL_MARGIN && y <= b.portalFoot + PORTAL_MARGIN && engine.enterPortal()) return 0
         helpTap()
         return 0
     }
@@ -379,6 +397,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private val drops = Array(12) { Drop() }
     /** Les noms des raretés, écrits sous une belle pièce (RpgBandView les donne, dans la langue de l'appli). */
     var rarityNames: Array<String> = emptyArray()
+    /** Le mot posé au-dessus d'un monstre qui vient d'être découvert ([RpgEngine.isNewFoe]) ; vide : rien. */
+    var newWord: String = ""
+        set(v) { if (v != field) { field = v; newLabel = null } }
+    private var newLabel: PxSprite? = null
     /** Les quatre tons de chaque rareté (du plus sombre au plus clair), pour le médaillon et ses rayons. */
     private val rarityRamps = Array(RpgArt.RARITY.size) { r -> PxPal.RAMPS.getValue(RpgArt.RARITY[r]).let { IntArray(4) { i -> PxPal.of(it[i]) } } }
     private val rarityLabels = arrayOfNulls<PxSprite>(RpgArt.RARITY.size)
@@ -510,6 +532,18 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         hud.center(sp, (x * p).roundToInt(), (y * p).roundToInt(), k)
     }
 
+    /** « Nouveau ! » en or, cerné de noir (null tant que la vue n'a pas donné le mot). */
+    private fun newTag(): PxSprite? {
+        newLabel?.let { return it }
+        if (newWord.isEmpty()) return null
+        val text = font.prepare(newWord)
+        val t = PxScreen(font.width(text) + 2, LABEL_H, LABEL_H)
+        t.clear(0)
+        for (dy in -1..1) for (dx in -1..1) if (dx != 0 || dy != 0) t.text(font, text, 1 + dx, 1 + dy, PxPal.BLACK)
+        t.text(font, text, 1, 1, PxPal.YELLOW)
+        return PxSprite(t.w, t.h, t.buf.copyOf(t.w * t.h)).also { newLabel = it }
+    }
+
     /** Le nom de la rareté [r], à sa couleur, cerné de noir. */
     private fun rarityLabel(r: Int): PxSprite? {
         rarityLabels[r]?.let { return it }
@@ -590,6 +624,25 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         fun hitX() = foeLeft + fl.restW * (HIT_EDGE + Random.nextFloat() * (1f - 2 * HIT_EDGE))
         fun hitY() = foeFeet - fl.restH * (HIT_EDGE + Random.nextFloat() * (1f - 2 * HIT_EDGE))
         for (i in 0 until e.count) when (e.kind[i]) {
+            RpgEvents.PAL_HIT -> {
+                val p = e.flag[i].coerceIn(0, RpgPals.ALL.size - 1)
+                if (RpgPals.ALL[p].role == RpgPalRole.HEAL) {
+                    if (e.value[i] > 0.0) hit("+" + format.short(e.value[i]), heroX.toFloat(), ground - 40f, PxPal.LIME)
+                    vfx.twinkle(heroX.toFloat(), ground - 20f, PxVfx.GOLD, .6f)
+                } else {
+                    val jitter = ((i * 5 + (time * 60).toInt()) % 9 - 4).toFloat()
+                    hit(format.short(e.value[i]), foeMid + jitter, foeTop - 8f, PxPal.PALE)
+                    vfx.wisp(hitX(), hitY(), PxVfx.HOT, .35f, life = .25f, speed = 1.6f)
+                }
+            }
+            RpgEvents.PAL_JOIN -> {
+                val p = e.flag[i].coerceIn(0, RpgPals.ALL.size - 1)
+                val x = (if (palX[p] > 0) palX[p] else heroX - TEAM_BEHIND).toFloat()
+                vfx.spiral(x, ground - 1f, PxVfx.GOLD, 1.4f, arms = 3, flat = .38f)
+                vfx.twinkle(x, ground - 24f, PxVfx.GOLD, 1f, delay = .3f)
+            }
+            RpgEvents.PAL_EGG -> vfx.twinkle(eggX.toFloat(), ground - 8f, PxVfx.GOLD, .8f)
+            RpgEvents.PAL_SKIN -> vfx.twinkle(heroX.toFloat() - TEAM_BEHIND, ground - 24f, PxVfx.GOLD, 1f)
             RpgEvents.HERO_HIT -> {
                 val jitter = ((i * 7 + (time * 60).toInt()) % 9 - 4).toFloat()
                 val flag = e.flag[i]
@@ -674,7 +727,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                     RpgAura.ORE -> ORE_LOOT; RpgAura.DUST -> DUST_LOOT; else -> -1
                 }
                 if (what >= 0) {
-                    gain("+" + e.value[i].toInt(), foeMid, foeTop - 12f, AURA[kind * 3 + 2], 2, 1.1f)
+                    gain("+" + format.short(e.value[i]), foeMid, foeTop - 12f, AURA[kind * 3 + 2], 2, 1.1f)
                     loot(what, foeMid, foeHeart.toFloat(), 8, 1.1f)
                 }
             }
@@ -727,7 +780,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val base = engine.state.let {
             if (engine.mimic) art.mimicLook else if (it.zombie && it.critter) art.critter(foeNow(), it.floor, it.wave)
             else if (it.zombie && it.horde) art.horde(foeNow(), it.floor, it.wave)
-            else if (it.zombie) art.zombie(foeNow(), it.floor, it.wave) else art.foe(HOME, foeNow(), it.floor, dress, pick = engine.foePick)
+            else if (it.zombie) art.zombie(foeNow(), it.floor, it.wave)
+            // Le dessin tiré par le moteur parmi les découvertes (27/11/2026).
+            else engine.comingLook().let { l -> if (l >= 0) art.foeLook(RpgFinds.beastOf(l), RpgFinds.drawingOf(l), it.floor, dress, engine.foePick)
+                else art.foe(HOME, foeNow(), it.floor, dress, pick = engine.foePick) }
         }
         introFrom = metAt
         if (!base.hasSecond || engine.mimic || engine.phase == RpgEngine.Phase.WALK || engine.foeHp > engine.foeMaxHp * .5) {
@@ -781,6 +837,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         }
         val old = shownLook!!
         val new = comingLook
+        scenery.portal = if (st.zombie) -1f else engine.portal
+        scenery.portalKind = engine.portalKind
+        incoming.portal = -1f
         carry(scenery)
         scenery.draw(s, HOME, w, h, ground, scroll, time, st.kills, special(old))
         gather(scenery)
@@ -1088,7 +1147,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // Un nouveau coup du monstre : on les compte pour alterner parade et coup encaissé.
         if (engine.sinceFoeStrike < lastFoeStrike) foeHits++
         lastFoeStrike = engine.sinceFoeStrike
-        layered = fineFoe || fineFx || fineHero
+        // Les compagnons plus petits que leur dessin (et le voyageur) ont la couche de l'équipe.
+        val st0 = engine.state
+        crewed = st0.pals.any { RpgArt.TEAM_FINE > art.palFine(wornSkin(it)) } ||
+            engine.rescuing && st0.traveller.isNotEmpty() && art.palFine(st0.traveller) < RpgArt.TEAM_FINE
+        if (crewed) layer(crew, w * RpgArt.TEAM_FINE, h * RpgArt.TEAM_FINE).also { crew = it }.clear(0)
+        layered = fineFoe || fineFx || fineHero || crewed
         var o = s
         if (layered) {
             val k = if (fineFoe) fl.fine else RpgArt.ZOMBIE_FINE
@@ -1153,6 +1217,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             // Sa vie : sous ses pieds, sur le chemin, à la même hauteur que celle du héros.
             if (phase == RpgEngine.Phase.FIGHT || phase == RpgEngine.Phase.DOWN)
                 bar(s, x + 1, ground + BAR, fl.restW - 2, (engine.foeHp / engine.foeMaxHp).toFloat(), PxPal.RED)
+            // Une découverte qui paraît pour la première fois : « Nouveau ! » au-dessus de sa tête, qui flotte un peu.
+            if (engine.isNewFoe()) newTag()?.let { tag ->
+                val top = maxOf(foot - fl.restH - 7f + sin(time * 4f) * 1.5f, HUD + 8f)
+                hud.center(tag, ((x + fl.restW / 2f) * hud.px).roundToInt(), (top * hud.px).roundToInt(), textK())
+            }
             // Le temps qu'il reste pour en finir : un filet sous sa vie, toujours face à un boss, sinon seulement
             // quand le combat traîne. Il clignote en rouge sur la fin.
             val clock = engine.fightLeft()
@@ -1163,6 +1232,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         }
         // Le héros prend la lumière du décor ; sa barre et ses repères, dessinés sans dessin du pack, non.
         carry(s)
+        team(s, phase, left.roundToInt() + fl.restW)
         overFoe = pierceFoe
         hero(s, phase)
         overFoe = null
@@ -1275,6 +1345,114 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     }
 
     /** Le héros, puis sa barre de vie et son bouclier. */
+    /** L'apparence que porte le compagnon [key] (choisie à la taverne, sinon la première trouvée). */
+    private fun wornSkin(key: String): String =
+        engine.state.palWear[key] ?: RpgPals.of(key)!!.skins.firstOrNull { it in engine.state.palSkins } ?: RpgPals.of(key)!!.skins[0]
+
+    /** Les pieds de chaque compagnon sur la bande, dans l'ordre de [RpgPals.ALL] (pour les effets). */
+    private val palX = IntArray(RpgPals.ALL.size)
+    private var eggX = 0
+
+    /**
+     * Les compagnons, en file derrière le héros (le plus récent au plus près), l'œuf qui couve, et le voyageur à sauver
+     * derrière le monstre ([foeRight] : son bord droit). Chacun marche, se tient prêt, et joue son geste quand il agit.
+     */
+    private fun team(s: PxScreen, phase: RpgEngine.Phase, foeRight: Int) {
+        val st = engine.state
+        val walking = phase == RpgEngine.Phase.WALK
+        val order = st.pals.reversed()
+        var need = 0
+        for (key in order) need += restOf(wornSkin(key)) + TEAM_GAP
+        if (st.egg.isNotEmpty()) need += EGG_ROOM
+        val start = heroX - TEAM_BEHIND
+        val room = (start - 4).coerceAtLeast(1)
+        val squeeze = if (need > room) room.toFloat() / need else 1f
+        var edge = start.toFloat()
+        if (st.egg.isNotEmpty()) {
+            eggX = (edge - EGG_ROOM * squeeze / 2f).roundToInt()
+            val stage = if (st.eggKills >= RpgPals.EGG_KILLS * 2 / 3) 2 else if (st.eggKills >= RpgPals.EGG_KILLS / 3) 1 else 0
+            val egg = art.palEgg(stage)
+            // Il tremble un peu quand il est près d'éclore.
+            val shake = if (stage == 2 && (time * 6f).toInt() % 5 == 0) 1 else 0
+            s.shade(eggX - 5, ground + 1, 10, 2, PxPal.MAROON, 2)
+            s.blit(egg, eggX - egg.w / 2 + shake, ground + 1 - egg.h)
+            edge -= EGG_ROOM * squeeze
+        }
+        for (key in order) {
+            val i = RpgPals.index(key)
+            val skin = wornSkin(key)
+            val wide = restOf(skin)
+            val x = (edge - wide * squeeze / 2f).roundToInt()
+            edge -= (wide + TEAM_GAP) * squeeze
+            palX[i] = x
+            val look = art.palLook(skin)
+            val since = engine.sincePal[i]
+            val role = RpgPals.ALL[i].role
+            val acting = phase == RpgEngine.Phase.FIGHT && since < PAL_ACT
+            val anim = if (acting) look.act else if (walking) look.run else look.idle
+            val sp = if (acting && anim !== look.idle) anim.once(since / PAL_ACT)
+                else anim.at(time + i * .17f, if (walking) 12f else if (anim.frames.size <= 2) 4f else 8f)
+            // Celui qui frappe au contact, ou une bête, fait un pas en avant.
+            val step = if (acting && (role == RpgPalRole.MELEE || role == RpgPalRole.PET)) 3 else 0
+            // Celui qui vole ondule au-dessus de son ombre.
+            val up = if (look.lift > 0) look.lift + (sin(time * 4f + i) * 2f).roundToInt() else 0
+            s.shade(x - 6, ground + 1, 12, 2, PxPal.MAROON, 2)
+            putPal(s, anim, sp, x + step, ground + 1 - up, look.fine, flip = false)
+        }
+        // Le voyageur : encerclé par le monstre, il attend derrière lui, tourné vers le héros.
+        if (engine.rescuing && st.traveller.isNotEmpty() && phase != RpgEngine.Phase.WALK) {
+            val look = art.palLook(st.traveller)
+            val x = minOf(foeRight + restOf(st.traveller) / 2 + 4, w - restOf(st.traveller) / 2 - 2)
+            s.shade(x - 6, ground + 1, 12, 2, PxPal.MAROON, 2)
+            putPal(s, look.idle, look.idle.at(time, 6f), x, ground + 1 - look.lift, look.fine, flip = true)
+            helpTag()?.let { tag ->
+                val top = maxOf(ground - restHOf(st.traveller) - 6f + sin(time * 4f) * 1.5f, HUD + 8f)
+                hud.center(tag, x * hud.px, (top * hud.px).roundToInt(), textK())
+            }
+        }
+    }
+
+    /** La largeur d'un compagnon sur la bande, à sa taille. */
+    private fun restOf(skin: String): Int = art.palLook(skin).let { maxOf(it.idle.restW, it.run.restW) * it.fine / RpgArt.TEAM_FINE }
+    private fun restHOf(skin: String): Int = art.palLook(skin).let { it.idle.restH * it.fine / RpgArt.TEAM_FINE }
+
+    /**
+     * Pose l'image [sp] de [anim], les pieds en ([x], [foot]) : sur la bande à sa taille ([fine] = [RpgArt.TEAM_FINE]),
+     * sinon sur la couche de l'équipe, chaque pixel en carré de [fine] pixels (son dessin intact).
+     */
+    private fun putPal(s: PxScreen, anim: PxAnim, sp: PxSprite, x: Int, foot: Int, fine: Int, flip: Boolean) {
+        val c = crew
+        if (fine >= RpgArt.TEAM_FINE || !crewed || c == null) {
+            if (flip) s.blit(sp, x - (sp.w - 1 - anim.ax), foot - anim.ay, flipX = true) else anim.put(s, sp, x, foot)
+            return
+        }
+        val k = RpgArt.TEAM_FINE
+        val ax = if (flip) sp.w - 1 - anim.ax else anim.ax
+        val x0 = x * k - ax * fine; val y0 = foot * k - anim.ay * fine
+        val px = sp.px
+        carry(c, k)
+        for (yy in 0 until sp.h) for (xx in 0 until sp.w) {
+            val col = px[yy * sp.w + (if (flip) sp.w - 1 - xx else xx)]
+            if (col ushr 24 != 0) c.rect(x0 + xx * fine, y0 + yy * fine, fine, fine, col)
+        }
+        douse(c)
+    }
+
+    /** Le texte au-dessus du voyageur (« À l'aide ! »), donné par l'écran ([RpgBandView]). */
+    var helpText = ""
+        set(value) { if (value != field) { field = value; helpLabel = null } }
+    private var helpLabel: PxSprite? = null
+    private fun helpTag(): PxSprite? {
+        helpLabel?.let { return it }
+        if (helpText.isEmpty()) return null
+        val text = font.prepare(helpText)
+        val t = PxScreen(font.width(text) + 2, LABEL_H, LABEL_H)
+        t.clear(0)
+        for (dy in -1..1) for (dx in -1..1) if (dx != 0 || dy != 0) t.text(font, text, 1 + dx, 1 + dy, PxPal.BLACK)
+        t.text(font, text, 1, 1, PxPal.CREAM)
+        return PxSprite(t.w, t.h, t.buf.copyOf(t.w * t.h)).also { helpLabel = it }
+    }
+
     private fun hero(s: PxScreen, phase: RpgEngine.Phase) {
         covering(s) { fighter(s, phase) }
         val left = heroX - 11; val wide = 22
@@ -1672,6 +1850,15 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val LABEL_H = 10
         /** Le coffre qui passe : jusqu'où le doigt le prend, de part et d'autre de son milieu et vers le haut. */
         private const val CHEST_REACH = 24
+        /** La file des compagnons : à tant de pixels derrière le héros, un écart entre deux, la place de l'œuf. */
+        private const val TEAM_BEHIND = 16
+        private const val TEAM_GAP = 2
+        private const val EGG_ROOM = 14
+        /** La durée du geste d'un compagnon qui agit. */
+        private const val PAL_ACT = .45f
+        /** Le portail se touche jusqu'à tant de pixels de son milieu, et un peu au-dessus et au-dessous de son dessin. */
+        private const val PORTAL_REACH = 18
+        private const val PORTAL_MARGIN = 6
         private const val CHEST_TALL = 36
         /** Durée de la morsure ou du coup de langue du mimic, en secondes. */
         private const val BITE_TIME = .7f
@@ -1707,7 +1894,21 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
  * pour chacune de ses tuiles. Les bandes sont calées sur le bas : une bande d'écran plus haute montre plus de ciel.
  */
 class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Default) {
+    /** Le portail d'un étage bonus à montrer ([RpgEngine.portal]) : de 0 (il entre) à 1 (il sort), négatif sans portail. */
+    var portal = -1f
+    var portalKind = 0
+    /** Où il est passé à la dernière image, en pixels de la bande, pour le toucher : son milieu, son haut, son pied (pied <= haut : pas de portail). */
+    var portalMid = 0
+        private set
+    var portalTop = 0
+        private set
+    var portalFoot = 0
+        private set
+
     private companion object {
+        /** Le pied du portail, au-dessus du bord du chemin (celui des villages de la Prairie), et la vitesse de son animation. */
+        const val PORTAL_LIFT = 9
+        const val PORTAL_FPS = 9f
         /** Les groupes d'un plan tiré au sort : au plus [RUN_CAP] en mémoire, [GAP] pixels entre deux, plus jusqu'à [JITTER]. */
         const val RUN_CAP = 16
         const val GAP = 24
@@ -2297,8 +2498,10 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
     /** Les bandes, les éléments posés entre elles, le chemin et la météo, en plein jour. */
     private fun scenery(s: PxScreen, look: RpgArt.WorldLook, w: Int, h: Int, ground: Int, bottom: Int, scroll: Float, time: Float) {
         val plan = planOf(look)
+        portalTop = 0; portalFoot = 0
         for (i in look.layers.indices) {
             props(look, i, w, bottom, scroll, time)
+            if (i == plan.portalBefore) drawPortal(plan.portalSeg, w, ground, time)
             val layer = look.layers[i]
             val seg = plan.layerSeg[i]
             // Sur sa couche, [k] fois plus fine que la bande : son dessin tel quel, son défilement compté [k] fois.
@@ -2326,6 +2529,7 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
             between(look, i, on, k, w, ground, scroll, time)
         }
         props(look, look.layers.size, w, bottom, scroll, time)
+        if (plan.portalBefore == look.layers.size) drawPortal(plan.portalSeg, w, ground, time)
         look.path?.let { c ->
             val seg = plan.pathSeg
             val p = on(seg)
@@ -2378,6 +2582,22 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
      * deux traces d'oscilloscope au néon dans le ciel de la ville, derrière ses tours ; les bulles lointaines des fonds
      * marins, derrière les rochers.
      */
+    /**
+     * Le portail d'un étage bonus ([portal]), sur sa couche [seg] (deux fois plus fine que la bande, son dessin intact) :
+     * il entre par la droite et sort à gauche au fil de la marche, posé au loin derrière le chemin.
+     */
+    private fun drawPortal(seg: Int, w: Int, ground: Int, time: Float) {
+        if (portal < 0f || seg !in 0 until deck.count) return
+        val a = art.portal(portalKind)
+        val sp = a.frames[(time * PORTAL_FPS).toInt() % a.frames.size]
+        val k = RpgDeck.PORTAL_GRAIN
+        val half = (sp.w + k - 1) / k / 2 + 2
+        val mid = (w + half - portal * (w + 2 * half)).roundToInt()
+        val foot = ground - PORTAL_LIFT
+        place(seg, sp, mid * k - sp.w / 2, foot * k - sp.h, RpgDeck.PORTAL_SPEED)
+        portalMid = mid; portalFoot = foot; portalTop = foot - (sp.h + k - 1) / k
+    }
+
     private fun between(look: RpgArt.WorldLook, i: Int, on: PxScreen, k: Int, w: Int, ground: Int, scroll: Float, time: Float) {
         when (look.skin) {
             "ville_neon" -> if (i == 0) {

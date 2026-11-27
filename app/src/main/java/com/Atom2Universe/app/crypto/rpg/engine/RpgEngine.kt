@@ -52,6 +52,18 @@ class RpgEvents(private val capacity: Int = 64) {
         const val GLOBE = 22
         /** Un parchemin est tombé (du mimic). */
         const val SCROLL = 23
+        /** Une découverte ([RpgFinds]) : valeur = le dessin découvert, drapeau = sa sorte ([RpgFindKind]). */
+        const val FIND = 24
+        /** Un compagnon agit : valeur = dégâts (ou vie rendue par le soigneur), drapeau = son rang dans [RpgPals.ALL]. */
+        const val PAL_HIT = 25
+        /** Un compagnon rejoint le héros : drapeau = son rang dans [RpgPals.ALL]. */
+        const val PAL_JOIN = 26
+        /** L'œuf : drapeau 0, il tombe ; 1 et 2, il se fendille. */
+        const val PAL_EGG = 27
+        /** Une autre apparence d'un compagnon : drapeau = le rang du compagnon. */
+        const val PAL_SKIN = 28
+        /** Un voyageur à sauver attend sur le chemin. */
+        const val PAL_TRAVELLER = 29
 
         const val CRIT = 1
         const val TAP = 2
@@ -101,6 +113,11 @@ class RpgEngine(val state: RpgState) {
      */
     var foePick = 0
         private set
+    /** Chaque marche a son numéro : le dessin du monstre qui arrive est tiré une fois par marche ([comingLook]). */
+    private var walkSerial = 0
+    private var lookSerial = -1; private var lookFloor = -1; private var lookWave = -1; private var lookCache = -1
+    /** Le monstre en cours est une découverte toute fraîche : la bande écrit « Nouveau ! » au-dessus de lui. */
+    private var freshFight = false
     /**
      * Le coffre qui traverse la bande : de 0 (il entre) à 1 (il sort), négatif quand il n'y en a pas. C'est à
      * l'écran de le montrer et de dire quand le joueur le touche ([catchChest]).
@@ -108,6 +125,18 @@ class RpgEngine(val state: RpgState) {
     var chest = -1f
         private set
     private var caught = false
+    /**
+     * Le portail d'un étage bonus, au loin dans le décor ([RpgRules.BONUS_ANY_FIGHT]) : de 0 (il entre) à 1 (il sort),
+     * négatif quand il n'y en a pas. Il n'avance que pendant la marche, comme le décor. C'est à l'écran de le montrer et
+     * de dire quand le joueur le touche ([enterPortal]).
+     */
+    var portal = -1f
+        private set
+    /** L'étage bonus qu'il ouvre : [RpgTally.YARD], [RpgTally.WOODS] ou [RpgTally.CAMP]. */
+    var portalKind = RpgTally.YARD
+        private set
+    /** Touché pendant un combat : l'étage bonus s'ouvre dès ce combat fini. */
+    private var portalTaken = false
     /** Vrai pendant le combat contre le mimic : il remplace le monstre en cours, qui revient ensuite. */
     var mimic = false
         private set
@@ -136,6 +165,13 @@ class RpgEngine(val state: RpgState) {
     private var carry = 0.0
     /** Le prochain monstre ordinaire arrivera à moitié mort ([RpgPower.HARVEST]). */
     private var harvest = false
+    /** Avant la prochaine action de chaque compagnon, dans l'ordre de [RpgPals.ALL]. */
+    private val palCooldown = FloatArray(RpgPals.ALL.size)
+    /** Secondes depuis la dernière action de chaque compagnon : pour son geste. */
+    val sincePal = FloatArray(RpgPals.ALL.size) { 9f }
+    /** Le combat en cours délivre le voyageur ([RpgState.traveller]) : gagné, il rejoint le héros. */
+    var rescuing = false
+        private set
 
     /** À rappeler après tout changement d'équipement ou de niveau. */
     fun refresh() {
@@ -151,15 +187,75 @@ class RpgEngine(val state: RpgState) {
 
     private fun enter(p: Phase) {
         phase = p; phaseTime = 0f
-        if (p == Phase.WALK) foePick = kotlin.random.Random.nextInt(1 shl 20)
+        if (p == Phase.WALK) { foePick = kotlin.random.Random.nextInt(1 shl 20); walkSerial++; freshFight = false }
+    }
+
+    /**
+     * Le dessin ([RpgFinds.look]) du monstre qui arrive ou qui se bat, s'il vient des mondes (-1 : zombies, critters,
+     * horde, mimic). Il est tiré parmi les dessins découverts ([RpgFinds.pool]) ; une découverte qui n'a pas encore
+     * paru sur la bande passe avant les autres.
+     */
+    fun comingLook(): Int {
+        val s = state
+        if (mimic || s.zombie) return -1
+        if (phase != Phase.WALK) return RpgFinds.look(beast, drawing)
+        if (lookSerial == walkSerial && lookFloor == s.floor && lookWave == s.wave) return lookCache
+        lookSerial = walkSerial; lookFloor = s.floor; lookWave = s.wave
+        lookCache = pickLook(s.floor, s.wave, foePick)
+        return lookCache
+    }
+
+    private fun pickLook(floor: Int, wave: Int, pick: Int): Int {
+        val s = state
+        val boss = wave >= RpgRules.WAVES
+        for (l in s.findFresh) if (RpgFinds.isBoss(l) == boss) return l
+        val pool = RpgFinds.pool(s, boss, RpgFinds.placeOf(RpgRules.foeAt(floor, wave).common))
+        if (pool.isEmpty()) return RpgFinds.look(if (boss) 4 else 0, 0)
+        return pool[Math.floorMod(pick, pool.size)]
+    }
+
+    /** Vrai tant que le monstre qui arrive ou qui se bat est une découverte pas encore battue. */
+    fun isNewFoe(): Boolean =
+        if (phase == Phase.WALK) comingLook().let { it >= 0 && it in state.findFresh } else freshFight
+
+    /** Le bestiaire a révélé la découverte [look]. */
+    fun seenFind(look: Int) { state.findNew.remove(look) }
+
+    /**
+     * Les rendez-vous du calendrier ([RpgFinds]) : à chaque monstre battu ([kill] : la chance de la fourchette), et à
+     * chaque étage gagné (la garantie, rattrapée d'un coup après une longue absence).
+     */
+    private fun discover(kill: Boolean) {
+        val s = state
+        for (kind in RpgFindKind.ALL) {
+            var guard = 0
+            while (guard++ < 64 && RpgFinds.left(s, kind)) {
+                val k = s.findDone[kind.ordinal]
+                val due = s.maxFloor >= RpgFinds.last(kind, k)
+                val lucky = !due && kill && s.floor >= RpgFinds.first(kind, k) && s.random() < RpgFinds.chance(kind)
+                if (!due && !lucky) break
+                val look = RpgFinds.draw(s, kind)
+                if (look < 0) break
+                s.findDone[kind.ordinal]++
+                // Elle attend de paraître sur la bande ; le bestiaire ne la révélera qu'une fois battue (sa remarque du 27/11).
+                s.finds += look; s.findFresh += look
+                events.add(RpgEvents.FIND, look.toDouble(), kind.ordinal)
+                if (lucky) break
+            }
+        }
     }
 
     fun step(dt: Float) {
         phaseTime += dt; sinceStrike += dt; sinceFoeStrike += dt
+        for (i in sincePal.indices) sincePal[i] += dt
         state.skinTime += dt
         state.tally.playTime += dt
         if (tapCooldown > 0f) tapCooldown -= dt
         roam(dt)
+        if (portal >= 0f && !portalTaken && phase == Phase.WALK) {
+            portal += dt / (walkTime() * RpgRules.PORTAL_WALKS)
+            if (portal >= 1f) portal = -1f
+        }
         when (phase) {
             Phase.WALK -> {
                 heroHp = min(stats.hp, heroHp + stats.hp * RpgRules.WALK_HEAL * dt / walkTime())
@@ -200,6 +296,34 @@ class RpgEngine(val state: RpgState) {
         return true
     }
 
+    /**
+     * Le joueur touche le portail : rend vrai s'il y en avait un. En marche, l'étage bonus s'ouvre tout de suite ; en
+     * plein combat, dès ce combat fini.
+     */
+    fun enterPortal(): Boolean {
+        if (portal < 0f || portalTaken || state.zombie) return false
+        portalTaken = true
+        if (phase == Phase.WALK && !mimic) openPortal()
+        return true
+    }
+
+    /** L'étage bonus du portail touché commence, à sa première vague. Rend faux si aucun portail n'attendait. */
+    private fun openPortal(): Boolean {
+        if (!portalTaken) return false
+        val s = state
+        portalTaken = false; portal = -1f
+        if (s.zombie) return false
+        s.zombie = true
+        s.critter = portalKind == RpgTally.WOODS
+        s.horde = portalKind == RpgTally.CAMP
+        s.tally.bonusMet[portalKind]++
+        s.wave = 1
+        refresh()
+        return true
+    }
+
+    private fun dropPortal() { portal = -1f; portalTaken = false }
+
     /** Le coffre était un mimic : le héros, reposé, l'affronte à la place du monstre en cours. */
     private fun ambush() {
         val s = state
@@ -222,6 +346,7 @@ class RpgEngine(val state: RpgState) {
         aura = keptAura
         heroHp = stats.hp
         enter(Phase.WALK)
+        openPortal()
     }
 
     private fun lootMimic() {
@@ -230,11 +355,11 @@ class RpgEngine(val state: RpgState) {
         s.slain[RpgRules.MIMIC]++
         val gold = RpgRules.goldFor(s.floor, RpgFoe.KING) * RpgRules.MIMIC_GOLD * (1.0 + stats.gold)
         s.gold += gold; s.tally.gold += gold
-        s.ore += share(RpgRules.MIMIC_ORE * (1.0 + stats.ore)); s.dust += RpgRules.MIMIC_DUST
+        s.ore += share(RpgRules.MIMIC_ORE * (1.0 + stats.ore) * RpgRules.haul(s.floor)); s.dust += RpgRules.hauled(RpgRules.MIMIC_DUST, s.floor)
         events.add(RpgEvents.MIMIC, gold, 1)
         receive(RpgRules.rollItem(s, s.floor, true, stats.find, catalog = catalog))
         // Le mimic vaut un boss pour les pouvoirs des pièces.
-        for (i in 0 until share(stats.power(RpgPower.GREED))) receive(RpgRules.rollItem(s, s.floor, true, stats.find, catalog = catalog))
+        for (i in 0 until share(stats.power(RpgPower.GREED)).toInt()) receive(RpgRules.rollItem(s, s.floor, true, stats.find, catalog = catalog))
         if (s.random() < RpgRules.RUNE_MIMIC) gainRune(rich = true)
         if (s.random() < RpgRules.SCROLL_MIMIC) { s.scrolls++; s.tally.scrolls++; events.add(RpgEvents.SCROLL, 0.0, 0) }
         enter(Phase.WIN)
@@ -254,18 +379,25 @@ class RpgEngine(val state: RpgState) {
     fun walkTime(): Float = (RpgRules.WALK_TIME / (1.0 + stats.power(RpgPower.HASTE))).toFloat()
 
     /** Un pouvoir qui se compte en pièces ou en minerais : chaque tranche de 100 % en donne un à coup sûr, le reste est une chance. */
-    private fun share(power: Double): Int {
-        if (power <= 0.0) return 0
-        val sure = power.toInt()
-        return if (power - sure > 0.0 && state.random() < power - sure) sure + 1 else sure
+    private fun share(power: Double): Double {
+        if (power <= 0.0) return 0.0
+        val sure = Math.floor(power)
+        return if (power - sure > 0.0 && state.random() < power - sure) sure + 1.0 else sure
     }
 
     private fun spawn() {
         val s = state
         foe = RpgRules.foeAt(s.floor, s.wave)
         if (foe.boss) aura = 0
-        beast = RpgRules.beast(s.floor, s.wave, s.zombie, s.critter, s.horde)
-        drawing = RpgRules.drawing(beast, foePick)
+        if (s.zombie) {
+            beast = RpgRules.beast(s.floor, s.wave, s.zombie, s.critter, s.horde)
+            drawing = RpgRules.drawing(beast, foePick)
+            freshFight = false
+        } else {
+            val look = pickLook(s.floor, s.wave, foePick)
+            beast = RpgFinds.beastOf(look); drawing = RpgFinds.drawingOf(look)
+            freshFight = look in s.findFresh
+        }
         // Plus costaud sous une aura.
         foeMaxHp = RpgRules.foeHp(s.floor, s.wave, foe) * (if (aura != 0) RpgRules.AURA_HP else 1.0) *
             (if (foe.boss && s.zombie) RpgRules.ZOMBIE_BOSS_HP else 1.0)
@@ -279,6 +411,9 @@ class RpgEngine(val state: RpgState) {
             events.add(RpgEvents.POWER, cut, RpgPower.OVERKILL.ordinal)
         }
         harvest = false; carry = 0.0
+        // Le voyageur attend au prochain monstre ordinaire : le battre le délivre.
+        rescuing = state.traveller.isNotEmpty() && !foe.boss && !s.zombie
+        if (rescuing) events.add(RpgEvents.PAL_TRAVELLER, 0.0, 1)
         engage(0f)
         events.add(RpgEvents.SPAWN, 0.0, foe.ordinal)
         enter(Phase.FIGHT)
@@ -292,6 +427,7 @@ class RpgEngine(val state: RpgState) {
         revived = false
         stormCooldown = wait + STORM_EVERY
         burning = false; burnCooldown = 1f
+        for (i in palCooldown.indices) palCooldown[i] = wait + RpgPals.interval(RpgPals.ALL[i].role) * (0.4f + 0.13f * i)
         face()
     }
 
@@ -316,6 +452,26 @@ class RpgEngine(val state: RpgState) {
                 strike()
                 if (phase != Phase.FIGHT) return
             }
+        }
+        // Les compagnons, chacun à son rythme.
+        if (state.pals.isNotEmpty()) for (i in palCooldown.indices) {
+            val pal = RpgPals.ALL[i]
+            if (pal.key !in state.pals) continue
+            palCooldown[i] -= dt
+            if (palCooldown[i] > 0f) continue
+            val every = RpgPals.interval(pal.role)
+            palCooldown[i] += every
+            sincePal[i] = 0f
+            if (pal.role == RpgPalRole.HEAL) {
+                val heal = min(stats.hp - heroHp, stats.hp * RpgPals.HEAL_SHARE)
+                heroHp += heal
+                events.add(RpgEvents.PAL_HIT, heal, i)
+                continue
+            }
+            val hit = heroDps(0.5) * RpgPals.SHARE * every * slay * (0.9 + 0.2 * state.random())
+            foeHp -= hit; dealt(hit)
+            events.add(RpgEvents.PAL_HIT, hit, i)
+            if (foeHp <= 0.0) { kill(); return }
         }
         // Pouvoir : la foudre, à intervalle fixe.
         if (stats.powers[RpgPower.STORM.ordinal] > 0.0) {
@@ -408,6 +564,7 @@ class RpgEngine(val state: RpgState) {
 
     /** Le héros tombe : pour les stats, une défaite (face à un boss ou non). */
     private fun down() {
+        rescuing = false
         state.tally.downs++
         if (foe.boss) state.tally.bossDowns++
         events.add(RpgEvents.HERO_DOWN)
@@ -447,6 +604,8 @@ class RpgEngine(val state: RpgState) {
         s.kills++; s.tally.kills++
         if (foe.boss) s.bossKills++
         s.addKills(beast, drawing, 1)
+        // Une découverte battue pour la première fois : le bestiaire la révèle maintenant.
+        if (!s.zombie && s.findFresh.remove(RpgFinds.look(beast, drawing))) { s.findNew += RpgFinds.look(beast, drawing); freshFight = false }
         val special = aura
         val rich = if (special != 0) RpgRules.AURA_HP else 1.0
         if (special != 0) s.addKills(beast, drawing, 1, aura = true)
@@ -454,8 +613,8 @@ class RpgEngine(val state: RpgState) {
         s.gold += gold; s.tally.gold += gold
         events.add(RpgEvents.KILL, gold, foe.ordinal)
         when (RpgAura.ALL[special]) {
-            RpgAura.ORE -> { val o = share(RpgRules.AURA_ORE * (1.0 + stats.ore)); s.ore += o; events.add(RpgEvents.AURA, o.toDouble(), special) }
-            RpgAura.DUST -> { s.dust += RpgRules.AURA_DUST; events.add(RpgEvents.AURA, RpgRules.AURA_DUST.toDouble(), special) }
+            RpgAura.ORE -> { val o = share(RpgRules.AURA_ORE * (1.0 + stats.ore) * RpgRules.haul(s.floor)); s.ore += o; events.add(RpgEvents.AURA, o.toDouble(), special) }
+            RpgAura.DUST -> { val d = RpgRules.hauled(RpgRules.AURA_DUST, s.floor); s.dust += d; events.add(RpgEvents.AURA, d.toDouble(), special) }
             RpgAura.LOOT -> {
                 events.add(RpgEvents.AURA, 0.0, special)
                 receive(RpgRules.rollItem(s, s.floor, true, stats.find, rarity = RpgRules.auraRarity(s, stats.find), catalog = catalog))
@@ -463,8 +622,8 @@ class RpgEngine(val state: RpgState) {
             RpgAura.NONE -> {}
         }
         // Le minerai des monstres : l'affixe [RpgAffix.ORE] en ajoute.
-        s.ore += share((if (foe.boss) RpgRules.BOSS_ORE.toDouble() else RpgRules.ORE_CHANCE) * (1.0 + stats.ore))
-        s.ore += share(stats.power(RpgPower.PROSPECT))
+        s.ore += share((if (foe.boss) RpgRules.BOSS_ORE.toDouble() else RpgRules.ORE_CHANCE) * (1.0 + stats.ore) * RpgRules.haul(s.floor))
+        s.ore += share(stats.power(RpgPower.PROSPECT) * RpgRules.haul(s.floor))
         // Le chef d'un étage bonus laisse toujours une pièce, un autre boss une fois sur deux ([RpgRules.BOSS_DROP]).
         val chief = foe.boss && s.zombie
         fun bossPiece(): RpgItem = RpgRules.rollItem(s, s.floor, true, stats.find, catalog = catalog)
@@ -472,14 +631,86 @@ class RpgEngine(val state: RpgState) {
         if (foe.boss) { if (chief || s.random() < RpgRules.BOSS_DROP) receive(bossPiece()) }
         else if (s.random() < RpgRules.dropChance(stats.find) * (if (s.zombie) RpgRules.ZOMBIE_DROP else 1.0))
             receive(RpgRules.rollItem(s, s.floor, false, stats.find, catalog = catalog))
-        if (foe.boss) for (i in 0 until share(stats.power(RpgPower.GREED))) receive(bossPiece())
+        if (foe.boss) for (i in 0 until share(stats.power(RpgPower.GREED)).toInt()) receive(bossPiece())
         // Le chef des zombies laisse toujours une pierre runique ; un autre boss, parfois.
         if (chief) gainRune(rich = true)
         else if (foe.boss && s.random() < RpgRules.RUNE_BOSS) gainRune(rich = false)
         rollGlobe(foe.boss)
         turnSkin()
+        discover(kill = true)
+        palKill()
         enter(Phase.WIN)
     }
+
+    /**
+     * Un monstre battu, pour les compagnons : l'œuf se fendille puis éclot, le voyageur délivré rejoint le héros, un boss
+     * montre parfois une autre apparence d'un compagnon qu'on a ; enfin le rendez-vous du calendrier ([palCheck]).
+     */
+    private fun palKill() {
+        val s = state
+        if (rescuing) {
+            rescuing = false
+            val skin = s.traveller
+            s.traveller = ""
+            join(skin)
+        }
+        if (s.egg.isNotEmpty()) {
+            s.eggKills++
+            when {
+                s.eggKills >= RpgPals.EGG_KILLS -> { val skin = s.egg; s.egg = ""; s.eggKills = 0; join(skin) }
+                s.eggKills == RpgPals.EGG_KILLS / 3 -> events.add(RpgEvents.PAL_EGG, 0.0, 1)
+                s.eggKills == RpgPals.EGG_KILLS * 2 / 3 -> events.add(RpgEvents.PAL_EGG, 0.0, 2)
+            }
+        }
+        if (foe.boss && !s.zombie && s.random() < RpgPals.SKIN_CHANCE) {
+            val left = RpgPals.skinsLeft(s)
+            if (left.isNotEmpty()) {
+                val skin = left[s.randomInt(left.size)]
+                s.palSkins += skin; s.palNew += skin
+                events.add(RpgEvents.PAL_SKIN, 0.0, RpgPals.index(RpgPals.ofSkin(skin)!!.key))
+            }
+        }
+        palCheck(kill = true)
+    }
+
+    /**
+     * Le rendez-vous des compagnons ([RpgPals]) : dû à la fin de sa fourchette, ou par chance à un monstre battu dedans.
+     * Un seul à la fois : tant qu'un œuf couve ou qu'un voyageur attend, le suivant patiente.
+     */
+    private fun palCheck(kill: Boolean) {
+        val s = state
+        if (s.egg.isNotEmpty() || s.traveller.isNotEmpty() || s.palDone >= RpgPals.ALL.size) return
+        val k = s.palDone
+        val due = s.maxFloor >= RpgPals.last(k)
+        val lucky = !due && kill && !s.zombie && s.floor >= RpgPals.first(k) && s.random() < RpgPals.CHANCE
+        if (!due && !lucky) return
+        val left = RpgPals.left(s)
+        if (left.isEmpty()) { s.palDone = RpgPals.ALL.size; return }
+        val pal = left[s.randomInt(left.size)]
+        val skin = pal.skins[s.randomInt(pal.skins.size)]
+        s.palDone++
+        if (pal.egg) { s.egg = skin; s.eggKills = 0; events.add(RpgEvents.PAL_EGG, 0.0, 0) }
+        else { s.traveller = skin; events.add(RpgEvents.PAL_TRAVELLER, 0.0, 0) }
+    }
+
+    /** Le compagnon de l'apparence [skin] rejoint le héros, dans cette apparence ; la taverne le révélera. */
+    private fun join(skin: String) {
+        val s = state
+        val pal = RpgPals.ofSkin(skin) ?: return
+        s.pals += pal.key; s.palSkins += skin; s.palWear[pal.key] = skin; s.palNew += skin
+        events.add(RpgEvents.PAL_JOIN, 0.0, RpgPals.index(pal.key))
+    }
+
+    /** À la taverne : le compagnon [key] prend l'apparence [skin], s'il l'a trouvée. */
+    fun wearPal(key: String, skin: String): Boolean {
+        val s = state
+        if (key !in s.pals || skin !in s.palSkins || RpgPals.ofSkin(skin)?.key != key) return false
+        s.palWear[key] = skin
+        return true
+    }
+
+    /** La taverne a révélé l'apparence [skin]. */
+    fun seenPal(skin: String) { state.palNew.remove(skin) }
 
     /** Très rarement, une boule à paysage, tant qu'il reste des décors à gagner pour elle ([RpgRules.GLOBE_CHANCE]). */
     private fun rollGlobe(boss: Boolean) {
@@ -554,17 +785,13 @@ class RpgEngine(val state: RpgState) {
             val record = s.floor > s.maxFloor
             if (record) s.maxFloor = s.floor
             events.add(RpgEvents.FLOOR_UP, s.floor.toDouble(), if (record) 1 else 0)
+            if (record) { discover(kill = false); palCheck(kill = false) }
+            openPortal()
             return
         }
-        // Très rarement, un monstre ordinaire battu ouvre un étage bonus : il commence à sa première vague.
-        if (!s.zombie && s.random() < RpgRules.BONUS_ANY_FIGHT) {
-            s.zombie = true
-            bonusKind()
-            s.tally.bonusMet[if (s.horde) RpgTally.CAMP else if (s.critter) RpgTally.WOODS else RpgTally.YARD]++
-            s.wave = 1
-            refresh()
-            return
-        }
+        if (openPortal()) return
+        // Très rarement, un monstre ordinaire battu fait paraître le portail d'un étage bonus, au loin.
+        if (!s.zombie && portal < 0f && s.random() < RpgRules.BONUS_ANY_FIGHT) { portal = 0f; portalKind = bonusKind() }
         if (!s.pushing && ++s.farmWaves >= RpgRules.FARM_BEFORE_RETRY) { s.pushing = true; s.farmWaves = 0 }
         s.wave++
         if (s.wave >= RpgRules.WAVES && !s.pushing) s.wave = 1
@@ -574,11 +801,13 @@ class RpgEngine(val state: RpgState) {
      * Lequel des trois étages bonus, à parts égales : cimetière, forêt des critters ou camp de la horde
      * ([RpgRules.CRITTER_SHARE], [RpgRules.HORDE_SHARE]).
      */
-    private fun bonusKind() {
-        val s = state
-        val kind = s.random()
-        s.critter = kind < RpgRules.CRITTER_SHARE
-        s.horde = !s.critter && kind < RpgRules.CRITTER_SHARE + RpgRules.HORDE_SHARE
+    private fun bonusKind(): Int {
+        val kind = state.random()
+        return when {
+            kind < RpgRules.CRITTER_SHARE -> RpgTally.WOODS
+            kind < RpgRules.CRITTER_SHARE + RpgRules.HORDE_SHARE -> RpgTally.CAMP
+            else -> RpgTally.YARD
+        }
     }
 
     /**
@@ -648,6 +877,9 @@ class RpgEngine(val state: RpgState) {
     }
 
     init {
+        if (state.finds.isEmpty()) RpgFinds.start(state)
+        // Une découverte pas encore battue n'attend pas de révélation : elle se révélera après sa première victoire.
+        state.findNew.removeAll(state.findFresh.toSet())
         tag()
         refresh()
         heroHp = stats.hp
@@ -772,7 +1004,7 @@ class RpgEngine(val state: RpgState) {
         // Un parchemin, très rare, vient seul.
         if (s.random() < RpgRules.SCROLL_CHEST) {
             s.scrolls++; s.tally.scrolls++
-            return RpgChest(null, true, false, RpgChest.SCROLL, 1, RpgRarity.LEGENDARY.ordinal)
+            return RpgChest(null, true, false, RpgChest.SCROLL, 1.0, RpgRarity.LEGENDARY.ordinal)
         }
         // Les ressources (minerai, poussière, pierres runiques) sortent de n'importe quel coffre.
         if (s.random() < RpgRules.CHEST_LOT) {
@@ -784,7 +1016,7 @@ class RpgEngine(val state: RpgState) {
             if (lot == RpgChest.RUNE) {
                 val rune = RpgRules.rollRune(s, rich = big)
                 s.runes[rune]++; s.tally.runes++
-                return RpgChest(null, true, false, lot, 1, RpgRules.runeRarity(rune), rune)
+                return RpgChest(null, true, false, lot, 1.0, RpgRules.runeRarity(rune), rune)
             }
             val amount = times * RpgRules.chestLot(s, if (lot == RpgChest.ORE) RpgRules.CHEST_ORE else RpgRules.CHEST_DUST)
             if (lot == RpgChest.ORE) s.ore += amount else s.dust += amount
@@ -798,7 +1030,7 @@ class RpgEngine(val state: RpgState) {
         val better = isBetter(item)
         val kept = receive(item, bought = true)
         if (kept) rolling = item
-        return RpgChest(item, kept, better, RpgChest.ITEM, 1, rarity.ordinal)
+        return RpgChest(item, kept, better, RpgChest.ITEM, 1.0, rarity.ordinal)
     }
 
     /** Équipe le héros d'une pièce du sac ; celle qu'elle remplace prend sa place dans le sac. */
@@ -899,7 +1131,8 @@ class RpgEngine(val state: RpgState) {
         s.zombie = false; s.critter = false; s.horde = false
         events.clear()
         aura = 0
-        mimic = false; caught = false
+        mimic = false; caught = false; rescuing = false
+        dropPortal()
         carry = 0.0; harvest = false
         refresh()
         heroHp = stats.hp
@@ -1021,10 +1254,15 @@ class RpgEngine(val state: RpgState) {
         if (seconds <= 0.0) 0.0 else if (seconds <= FURY_TIME) seconds / (2.0 * FURY_TIME) else 1.0 - FURY_TIME / (2.0 * seconds)
 
     /** Dégâts par seconde du héros, pouvoirs compris. */
-    fun teamDps(fury: Double = 0.5): Double = heroDps(fury)
+    fun teamDps(fury: Double = 0.5): Double = heroDps(fury) * (1.0 + RpgPals.SHARE * palCount(healers = false))
 
-    /** Vie rendue au héros par seconde de combat. */
-    private fun healRate(): Double = stats.hp * stats.power(RpgPower.REGROWTH)
+    /** Combien de compagnons qui frappent ([healers] faux) ou qui soignent. */
+    private fun palCount(healers: Boolean): Int =
+        RpgPals.ALL.count { it.key in state.pals && (it.role == RpgPalRole.HEAL) == healers }
+
+    /** Vie rendue au héros par seconde de combat (pouvoir de plante, soigneurs). */
+    private fun healRate(): Double = stats.hp * stats.power(RpgPower.REGROWTH) +
+        palCount(healers = true) * stats.hp * RpgPals.HEAL_SHARE / RpgPals.interval(RpgPalRole.HEAL)
 
     // ── Hors ligne ────────────────────────────────────────────────────────────────────────────
 
@@ -1099,11 +1337,12 @@ class RpgEngine(val state: RpgState) {
             val f = RpgRules.foeAt(floor, wave)
             gold += RpgRules.goldFor(floor, f) * (1.0 + stats.gold) * times
             // Le bestiaire compte aussi ce qui est battu pendant l'absence (sans aura : elles ne viennent que sous les yeux du joueur).
-            // Ses dessins sortent autant les uns que les autres : chacun en reçoit sa part.
-            val beast = RpgRules.beast(floor, wave, false)
-            val n = RpgRules.drawings(beast)
+            // Les dessins découverts qui viennent à cette vague sortent autant les uns que les autres : chacun en reçoit sa part.
+            val boss = wave >= RpgRules.WAVES
+            val pool = RpgFinds.pool(s, boss, RpgFinds.placeOf(RpgRules.foeAt(floor, wave).common), battled = true)
+            val n = pool.size
             val total = times.toLong()
-            for (d in 0 until n) s.addKills(beast, d, total / n + if (d < total % n) 1 else 0)
+            if (n > 0) for (i in 0 until n) s.addKills(RpgFinds.beastOf(pool[i]), RpgFinds.drawingOf(pool[i]), total / n + if (i < total % n) 1 else 0)
         }
         val pause = (walkTime() + WIN_TIME).toDouble()
         var guard = 0
@@ -1135,7 +1374,7 @@ class RpgEngine(val state: RpgState) {
         s.tally.awayTime += away
         s.kills += kills; s.tally.kills += kills
         s.bossKills += bosses
-        s.ore += (((kills - bosses) * RpgRules.ORE_CHANCE + bosses * RpgRules.BOSS_ORE) * (1.0 + stats.ore)).toInt() + (kills * stats.power(RpgPower.PROSPECT)).toInt()
+        s.ore += ((((kills - bosses) * RpgRules.ORE_CHANCE + bosses * RpgRules.BOSS_ORE) * (1.0 + stats.ore) + kills * stats.power(RpgPower.PROSPECT)) * RpgRules.haul(s.floor)).let { Math.floor(it) }
         // Les boules à paysage : autant qu'en laisseraient ces monstres (la part qui reste se joue aux dés).
         val globes = (kills - bosses) * RpgRules.GLOBE_CHANCE + bosses * RpgRules.GLOBE_BOSS
         val found = globes.toInt() + if (s.random() < globes % 1.0) 1 else 0
@@ -1154,14 +1393,20 @@ class RpgEngine(val state: RpgState) {
         val rest = (drops + bossPieces - rolled).toInt().coerceAtLeast(0)
         // Comptées comme tombées puis démontées.
         s.tally.items[RpgRarity.COMMON.ordinal] += rest; s.tally.scrapped += rest
-        s.ore += rest * RpgRarity.COMMON.ore
-        s.dust += rest * RpgRarity.COMMON.dust
+        s.ore += rest * RpgRules.hauled(RpgRarity.COMMON.ore, s.floor)
+        s.dust += rest * RpgRules.hauled(RpgRarity.COMMON.dust, s.floor)
+        // Les rendez-vous garantis des étages passés pendant l'absence : ils attendent le retour sur la bande.
+        discover(kill = false)
+        // Le rendez-vous des compagnons dû pendant l'absence : l'œuf ou le voyageur attendent le retour sur la bande.
+        palCheck(kill = false)
+        rescuing = false
         s.wave = 1; s.pushing = true; s.farmWaves = 0
         refresh()
         heroHp = stats.hp
         events.clear()
         aura = 0
-        mimic = false; caught = false
+        mimic = false; caught = false; rescuing = false
+        dropPortal()
         carry = 0.0; harvest = false
         enter(Phase.WALK)
         return RpgReport(min(seconds, RpgRules.OFFLINE_CAP), kills, gold, (s.floor - floor0).coerceAtLeast(0), kept, best)

@@ -20,6 +20,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
+import com.Atom2Universe.app.crypto.rpg.engine.RpgFinds
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRarity
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
@@ -162,6 +163,8 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     /** Les noms des autres dessins des places qui en ont plusieurs ([RpgArt.altName]). */
     private val altNames = ui.res.getStringArray(R.array.rpg_beasts_alt)
     private val worlds = ui.res.getStringArray(R.array.rpg_worlds)
+    /** Le nom des monstres de chaque monde quand ils envahissent la Prairie (Crypte, Forteresse…), pour leurs onglets. */
+    private val invaders = ui.res.getStringArray(R.array.rpg_invaders)
     private val slots = ui.res.getStringArray(R.array.rpg_slots)
     private val rarities = ui.res.getStringArray(R.array.rpg_rarities)
     private val list = ui.column()
@@ -214,7 +217,55 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
             append(zone)
             // Un dessin battu le reste : leur nombre suffit à dire qu'un nouveau est apparu.
             append('.').append(s.slain.count { it > 0 }).append('.').append(s.slainAlt.count { it > 0 })
+            append('.').append(s.finds.size).append('.').append(s.findNew.size)
         }
+    }
+
+    /**
+     * Un monstre est connu (en couleurs, avec son nom) dès qu'il a été battu une fois ; avant, c'est une ombre, même
+     * découvert (sa remarque du 27/11 : rien ne se révèle avant le premier combat).
+     */
+    private fun known(beast: Int, drawing: Int): Boolean = engine.state.killsOf(beast, drawing) > 0
+
+    // ── La révélation des découvertes ─────────────────────────────────────────────────────────
+
+    /**
+     * La scène de l'antre, sans son dragon, en mode découverte ([RpgChestScene.showBeast]) : en haut de la page tant
+     * qu'une découverte attend ([RpgEngine.seenFind]). Toucher la scène passe l'animation, puis montre la suivante.
+     */
+    private val findScene by lazy { RpgChestScene(art, lair = false) }
+    private var findView: RpgChestView? = null
+    private val findTitle = ui.label(15f, palette.text, bold = true).apply { gravity = Gravity.CENTER }
+    private val findName = ui.label(13f, palette.secondary, bold = true).apply { gravity = Gravity.CENTER }
+    /** Le dessin montré par la scène (-1 : aucun). */
+    private var showing = -1
+
+    private fun reveal() {
+        val look = engine.state.findNew.firstOrNull() ?: return
+        val view = findView ?: RpgChestView(activity, findScene) { findName.text = name(RpgFinds.beastOf(showing), RpgFinds.drawingOf(showing)) }
+            .also { v ->
+                findView = v
+                v.setOnClickListener {
+                    if (findScene.busy) findScene.skip()
+                    else if (showing >= 0) { engine.seenFind(showing); showing = -1; refresh() }
+                }
+            }
+        if (showing != look) {
+            showing = look
+            val beast = RpgFinds.beastOf(look)
+            val idle = art.beastIdle(beast, RpgFinds.drawingOf(look))
+            findScene.showBeast(idle.anim.frames, idle.fps, RpgFinds.isBoss(look))
+            view.arm()
+            findTitle.text = when {
+                RpgFinds.opensWorld(engine.state, look) -> activity.getString(R.string.rpg_find_invasion, invaders[RpgRules.beastWorld(beast)])
+                RpgFinds.isBoss(look) -> activity.getString(R.string.rpg_find_boss)
+                else -> activity.getString(R.string.rpg_find_monster)
+            }
+            findName.text = ""
+        }
+        list.addView(findTitle, LinearLayout.LayoutParams(fill, wrap).apply { bottomMargin = px(4f) })
+        list.addView(view, LinearLayout.LayoutParams(fill, wrap))
+        list.addView(findName, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(4f); bottomMargin = px(10f) })
     }
 
     /** Les images d'un monstre au repos (une seule, son ombre, tant qu'il n'a jamais été battu) et leur cadence. */
@@ -270,7 +321,7 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
 
     private fun cell(entry: Long): View {
         val beast = (entry ushr 8).toInt(); val drawing = (entry and 0xFF).toInt()
-        val known = engine.state.killsOf(beast, drawing) > 0
+        val known = known(beast, drawing)
         val box = ui.row().apply {
             background = ui.surface(palette.raised, 12f, palette.outline)
             setPadding(px(6f), px(5f), px(8f), px(5f))
@@ -311,7 +362,8 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     }
 
     /** Toutes les cases du monstre [beast] : une par dessin (rang du monstre × 256 + dessin). */
-    private fun entries(beast: Int): List<Long> = List(RpgRules.drawings(beast)) { (beast.toLong() shl 8) or it.toLong() }
+    private fun entries(beast: Int): List<Long> =
+        (0 until RpgRules.drawings(beast)).filter { !RpgFinds.retired(beast, it) }.map { (beast.toLong() shl 8) or it.toLong() }
 
     private fun yardSeen(): Boolean = (RpgWorld.ALL.size * RpgRules.WORLD_BEASTS until RpgRules.MIMIC).any { engine.state.slain[it] > 0 }
 
@@ -338,6 +390,7 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
             line.addView(view, LinearLayout.LayoutParams(wrap, wrap).apply { leftMargin = px(if (line.childCount == 0) 0f else 5f) })
         }
         tab(worlds[0], 0)
+        for (w in s.worldsOpen) if (w > 0) tab(invaders[w], w)
         if (yardSeen()) tab(activity.getString(R.string.rpg_graveyard), YARD)
         if (woodsSeen()) tab(activity.getString(R.string.rpg_critter_woods), WOODS)
         if (campSeen()) tab(activity.getString(R.string.rpg_horde_camp), CAMP)
@@ -368,13 +421,13 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     private fun monsters() {
         val s = engine.state
         val yard = RpgWorld.ALL.size * RpgRules.WORLD_BEASTS
-        if (zone in 1 until RpgWorld.ALL.size || zone == YARD && !yardSeen() || zone == WOODS && !woodsSeen() || zone == CAMP && !campSeen()) zone = 0
+        if (zone in 1 until RpgRules.FOE_WORLDS && zone !in s.worldsOpen || zone == YARD && !yardSeen() || zone == WOODS && !woodsSeen() || zone == CAMP && !campSeen()) zone = 0
         zones()
         val beasts = ArrayList<Int>()
         when (zone) {
-            // Tous les boss : les deux de la Prairie, les chefs des étages bonus, le mimic.
+            // Tous les boss : ceux des mondes ouverts, les chefs des étages bonus, le mimic.
             BOSSES -> {
-                beasts += 4; beasts += 5
+                for (w in s.worldsOpen) for (p in 4..5) RpgFinds.beastAt(w, p).let { if (it >= 0) beasts += it }
                 if (yardSeen()) beasts += RpgRules.MIMIC - 1
                 if (woodsSeen()) beasts += RpgRules.CRITTER_CHIEF
                 if (campSeen()) beasts += RpgRules.HORDE_CHIEF
@@ -384,8 +437,7 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
             WOODS -> for (k in RpgRules.CRITTER until RpgRules.CRITTER_CHIEF) beasts += k
             CAMP -> for (k in RpgRules.HORDE until RpgRules.HORDE_CHIEF) beasts += k
             else -> {
-                for (k in 0 until 4) beasts += zone * RpgRules.WORLD_BEASTS + k
-                for (k in 0 until 2) beasts += RpgRules.EXTRA + zone * 2 + k
+                for (p in intArrayOf(0, 1, 2, 3, 6, 7)) RpgFinds.beastAt(zone, p).let { if (it >= 0) beasts += it }
             }
         }
         grid(beasts.flatMap { entries(it) })
@@ -616,6 +668,7 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
         cells.clear()
         lines.clear()
         shape = shapeKey()
+        reveal()
         switcher()
         when (tab) { ITEMS -> collections(); STATS -> stats(); else -> monsters() }
     }

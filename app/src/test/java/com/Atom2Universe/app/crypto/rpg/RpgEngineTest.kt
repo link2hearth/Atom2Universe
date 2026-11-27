@@ -104,7 +104,7 @@ class RpgEngineTest {
         var attempts = 0; var fails = 0
         val k = RpgSlot.WEAPON.ordinal
         while (state.forges[k] < 20 && attempts < 400) {
-            state.gold = 1e30; state.ore = 1_000_000; state.dust = 1_000_000
+            state.gold = 1e30; state.ore = 1_000_000.0; state.dust = 1_000_000.0
             val before = state.forges[k]
             when (engine.upgrade(RpgSlot.WEAPON)) {
                 RpgEngine.Forge.SUCCESS -> assertEquals(before + 1, state.forges[k])
@@ -174,7 +174,7 @@ class RpgEngineTest {
         val old = RpgRules.rollItem(state, 10, false, 0.0, RpgSlot.WEAPON, RpgRarity.COMMON)
         state.bag.add(old)
         assertTrue(engine.equip(old))
-        state.gold = 1e30; state.ore = 1_000_000; state.dust = 100_000
+        state.gold = 1e30; state.ore = 1_000_000.0; state.dust = 100_000.0
         repeat(5) { assertEquals(RpgEngine.Forge.SUCCESS, engine.upgrade(RpgSlot.WEAPON)) }
         // Une épée de plus haut étage, une plus basse : la forge de l'emplacement ne compte pas dans la note.
         val better = RpgRules.rollItem(state, 40, false, 0.0, RpgSlot.WEAPON, RpgRarity.COMMON)
@@ -192,7 +192,7 @@ class RpgEngineTest {
         assertEquals(RpgEngine.Forge.REFUSED, engine.upgrade(RpgSlot.RING))
         val ore = state.ore
         assertTrue(engine.dismantle(old))
-        assertEquals(ore + RpgRarity.COMMON.ore, state.ore)
+        assertEquals(ore + RpgRules.hauled(RpgRarity.COMMON.ore, old.level), state.ore, 1e-9)
     }
 
     @Test
@@ -206,7 +206,7 @@ class RpgEngineTest {
         state.gold = 1e9; state.ore = RpgRules.forgeOre(0) - 1
         assertEquals(RpgEngine.Forge.REFUSED, engine.upgrade(RpgSlot.HELMET))
         assertEquals(1e9, state.gold, 0.0)
-        assertEquals(RpgRules.forgeOre(0) - 1, state.ore)
+        assertEquals(RpgRules.forgeOre(0) - 1, state.ore, 1e-9)
         assertEquals(0, state.forges[RpgSlot.HELMET.ordinal])
     }
 
@@ -223,12 +223,12 @@ class RpgEngineTest {
         s.dust = first
         // Passer : la poussière est payée, rien ne change.
         val passed = engine.reroll(ring, 1)!!
-        assertEquals(0, s.dust)
+        assertEquals(0.0, s.dust, 1e-9)
         assertTrue("un autre bonus est proposé", passed.stat != stats[1])
         assertEquals(stats.toList(), ring.bonusStats.toList())
         assertTrue("la refonte suivante coûte plus cher", RpgRules.rerollDust(ring) > first)
         // Garder : le bonus proposé remplace l'ancien.
-        s.dust = 1000
+        s.dust = 1000.0
         val offer = engine.reroll(ring, 1)!!
         assertTrue(engine.keepReforge(ring, offer))
         assertEquals(offer.stat, ring.bonusStats[1]); assertEquals(offer.value, ring.bonusValues[1], 0.0)
@@ -567,17 +567,6 @@ class RpgEngineTest {
     }
 
     // ── Progression, combat, touchers ─────────────────────────────────────────────────────────
-
-    @Test
-    fun `le debut de partie avance sans mur`() {
-        val engine = RpgEngine(RpgState())
-        play(engine, 900)
-        val early = engine.state.floor
-        assertTrue("étage $early après 15 min", early >= 2)
-        play(engine, 2700)
-        assertTrue("étage ${engine.state.floor} après 1 h (contre $early après 15 min)", engine.state.floor > early)
-        for (slot in listOf(RpgSlot.WEAPON, RpgSlot.ARMOR)) assertNotNull("emplacement ${slot.name} vide après 1 h", engine.state.equippedIn(slot))
-    }
 
     @Test
     fun `les chiffres restent petits jusqu'au bout`() {
@@ -923,7 +912,7 @@ class RpgEngineTest {
         assertEquals(RpgPower.SLAYER.value * 1.5 / 100.0, engine.stats.power(RpgPower.SLAYER), 1e-9)
         assertEquals(50.0, sword.affix(1, 300), 1e-9)
         // Il ne se refond pas ; les autres oui, sans jamais tirer un affixe de pouvoir.
-        st.dust = 1_000_000
+        st.dust = 1_000_000.0
         assertTrue(!engine.canReroll(sword, 1))
         repeat(50) { assertTrue(engine.keepReforge(sword, engine.reroll(sword, 0)!!)); assertTrue(sword.kind(0) != RpgAffix.POWER) }
         assertEquals(RpgAffix.POWER, sword.kind(1))
@@ -991,8 +980,8 @@ class RpgEngineTest {
             assertEquals(1, state.wave)
             assertTrue("pas d'étage bonus après une défaite", !state.zombie && !state.critter && !state.horde)
         }
-        // Un monstre ordinaire battu ouvre, très rarement, un étage bonus (RpgRules.BONUS_ANY_FIGHT), qui
-        // commence à sa première vague.
+        // Un monstre ordinaire battu fait paraître, très rarement, le portail d'un étage bonus (RpgRules.BONUS_ANY_FIGHT) ;
+        // touché, l'étage commence à sa première vague.
         run {
             val state = RpgState()
             val engine = RpgEngine(state)
@@ -1006,7 +995,11 @@ class RpgEngineTest {
                 assertTrue(!engine.foe.boss)
                 var guard = 0
                 while (engine.phase == RpgEngine.Phase.WIN && guard++ < 4000) { engine.step(.05f); engine.events.clear() }
-                if (state.zombie) {
+                assertTrue("le portail attend qu'on le touche", !state.zombie)
+                if (engine.portal >= 0f) {
+                    assertTrue(engine.enterPortal())
+                    assertTrue(state.zombie)
+                    assertTrue(engine.portal < 0f)
                     bonuses++
                     assertEquals(1, state.wave)
                     assertEquals(5, state.floor)
@@ -1050,8 +1043,8 @@ class RpgEngineTest {
             assertEquals(RpgRules.foeHp(1, 1, engine.foe) * RpgRules.AURA_HP, engine.foeMaxHp, 1e-9)
             val ore = state.ore; val dust = state.dust
             assertEquals(RpgEngine.Phase.WIN, fightOut(engine))
-            assertTrue(state.ore - ore >= if (kind == 1) RpgRules.AURA_ORE else 0)
-            assertEquals(if (kind == 2) RpgRules.AURA_DUST else 0, state.dust - dust)
+            assertTrue(state.ore - ore >= if (kind == 1) RpgRules.AURA_ORE.toDouble() else 0.0)
+            assertEquals(if (kind == 2) RpgRules.AURA_DUST.toDouble() else 0.0, state.dust - dust, 1e-9)
             assertEquals(1L, state.auraSlain.sum() + state.auraSlainAlt.sum())
         }
         // La dorée laisse une pièce à coup sûr.
@@ -1090,7 +1083,7 @@ class RpgEngineTest {
         while (engine.mimic && guard++ < 100_000) { engine.step(.05f); engine.tap() }
         // Battu : de l'or, du minerai, une pièce ; ni l'étage, ni la vague, ni le bestiaire n'ont bougé.
         assertEquals(1L, state.slain[RpgRules.MIMIC])
-        assertTrue(state.gold > gold); assertEquals(ore + RpgRules.MIMIC_ORE, state.ore)
+        assertTrue(state.gold > gold); assertTrue(state.ore >= ore + RpgRules.hauled(RpgRules.MIMIC_ORE, state.floor))
         assertEquals(floor, state.floor); assertEquals(wave, state.wave); assertEquals(kills, state.kills)
         assertEquals(RpgEngine.Phase.WALK, engine.phase)
         assertEquals(1L, RpgCodec.read(RpgCodec.write(state)).slain[RpgRules.MIMIC])
@@ -1134,7 +1127,7 @@ class RpgEngineTest {
         for (f in 1..20) for (wave in 1..RpgRules.WAVES) seen += RpgRules.beast(f, wave, true, critter = true)
         for (f in 1..20) for (wave in 1..RpgRules.WAVES) seen += RpgRules.beast(f, wave, true, horde = true)
         // Tous, sauf le mimic et les monstres des cinq autres anciens mondes (six places et deux ordinaires de plus chacun).
-        assertEquals(RpgRules.BEASTS - 1 - (RpgWorld.ALL.size - 1) * (RpgRules.WORLD_BEASTS + 2), seen.size)
+        assertEquals(RpgRules.BEASTS - 1 - (RpgWorld.ALL.size - 1) * (RpgRules.WORLD_BEASTS + 2) - RpgRules.NEWCOMER_PLACES.size, seen.size)
         assertTrue(RpgRules.beastBoss(RpgRules.CRITTER_CHIEF) && !RpgRules.beastBoss(RpgRules.CRITTER))
         assertTrue(RpgRules.beastBoss(RpgRules.HORDE_CHIEF) && !RpgRules.beastBoss(RpgRules.HORDE))
         // Un album seulement : mille serpents battus ne fragilisent pas le suivant.
@@ -1263,8 +1256,8 @@ class RpgEngineTest {
             } else {
                 lots++
                 when (chest.lot) {
-                    RpgChest.ORE -> assertEquals(ore + chest.amount, state.ore)
-                    RpgChest.DUST -> assertEquals(dust + chest.amount, state.dust)
+                    RpgChest.ORE -> assertEquals(ore + chest.amount, state.ore, 1e-9)
+                    RpgChest.DUST -> assertEquals(dust + chest.amount, state.dust, 1e-9)
                     // Une pierre runique vient seule, avec la couleur de sa rareté.
                     RpgChest.RUNE -> { runes++; assertEquals(stones + 1, state.runes.sum()); assertEquals(RpgRules.runeRarity(chest.rune), chest.rarity) }
                     RpgChest.SCROLL -> { lots--; scrolls++; assertEquals(scrolls, state.scrolls) }

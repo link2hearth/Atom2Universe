@@ -64,7 +64,7 @@ class RpgBandTest {
         repeat(24_000) { engine.step(.05f) }
         engine.events.clear()
         assertTrue(engine.state.bag.isNotEmpty())
-        engine.state.gold = 1e9; engine.state.ore = 500
+        engine.state.gold = 1e9; engine.state.ore = 500.0
         band.refresh()
 
         // Un toucher sur le sac (en haut à droite de la bande) ouvre la fiche.

@@ -135,6 +135,8 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private val finePresenter = PxPresenter()
     /** La couche d'un héros dessiné plus fin que la bande (Shaia), sous celle du monstre ([RpgScene.heroFine]). */
     private val heroPresenter = PxPresenter()
+    /** La couche de l'équipe ([RpgScene.crew]) : les compagnons plus petits que leur dessin. */
+    private val crewPresenter = PxPresenter()
     private val topPresenter = PxPresenter()
     /** Le médaillon d'une belle pièce présentée, devant tout le combat ([RpgScene.over]). */
     private val overPresenter = PxPresenter()
@@ -165,6 +167,8 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     init {
         scene.goldOnly = MainClickerPreferences.isRpgGoldOnly(context)
         scene.rarityNames = resources.getStringArray(R.array.rpg_rarities)
+        scene.newWord = resources.getString(R.string.rpg_new_foe)
+        scene.helpText = resources.getString(R.string.rpg_pal_help)
         val radius = 10f * resources.displayMetrics.density
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, radius)
@@ -208,6 +212,8 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         scene.report = report; scene.reportClock = clock
         scene.goldOnly = MainClickerPreferences.isRpgGoldOnly(context)
         scene.rarityNames = resources.getStringArray(R.array.rpg_rarities)
+        scene.newWord = resources.getString(R.string.rpg_new_foe)
+        scene.helpText = resources.getString(R.string.rpg_pal_help)
         scene.hud.px = scale
         if (width > 0 && height > 0) { scene.resize((width + scale - 1) / scale, (height + scale - 1) / scale); scene.frame(0f) }
         invalidate()
@@ -247,6 +253,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         if (coming != null) drawDeck(canvas, coming, scene.deckCut, Int.MAX_VALUE, n)
         presenter.draw(canvas, scene.screen, 0, 0, scale.toFloat())
         if (scene.layered) {
+            if (scene.crewed) scene.crew?.let { crewPresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
             if (scene.heroFined) scene.heroFine?.let { heroPresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
             scene.fine?.let { finePresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
             scene.top?.let { topPresenter.draw(canvas, it, 0, 0, scale.toFloat()) }
@@ -313,7 +320,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     override fun onDetachedFromWindow() {
         stop()
-        presenter.release(); finePresenter.release(); heroPresenter.release(); topPresenter.release(); overPresenter.release()
+        presenter.release(); finePresenter.release(); heroPresenter.release(); crewPresenter.release(); topPresenter.release(); overPresenter.release()
         for (p in deckPresenters) p.release()
         super.onDetachedFromWindow()
     }

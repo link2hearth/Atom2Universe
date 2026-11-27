@@ -130,6 +130,15 @@ class RpgDeck {
         val orderSeg: Array<IntArray>
         var pathSeg = -1
             private set
+        /**
+         * Le portail d'un étage bonus ([RpgBackdrop.portal]) : sa couche, à la finesse [PORTAL_GRAIN] et au plan de
+         * [PORTAL_SPEED], et la bande avant laquelle il se dessine (la première qui défile plus vite que lui ; le nombre de
+         * bandes s'il n'y en a pas). Elle ne coûte rien tant qu'aucun portail ne passe.
+         */
+        var portalSeg = -1
+            private set
+        var portalBefore = -1
+            private set
 
         init {
             val kl = ArrayList<Int>(); val sl = ArrayList<Float>()
@@ -162,9 +171,11 @@ class RpgDeck {
             }
             for (i in look.layers.indices) {
                 props(i)
+                if (portalBefore < 0 && look.layers[i].speed > PORTAL_SPEED) { portalBefore = i; portalSeg = step(PORTAL_GRAIN, PORTAL_SPEED) }
                 layerSeg[i] = step(look.layers[i].grain, look.layers[i].speed)
             }
             props(look.layers.size)
+            if (portalBefore < 0) { portalBefore = look.layers.size; portalSeg = step(PORTAL_GRAIN, PORTAL_SPEED) }
             if (look.path != null) { pathSeg = step(1, 1f); props(look.layers.size + 1) }
             ks = kl.toIntArray()
             speeds = sl.toFloatArray()
@@ -188,6 +199,9 @@ class RpgDeck {
          * pour les tableaux ; aucun décor n'en demande plus de huit.
          */
         const val MAX = 16
+        /** Le portail d'un étage bonus : deux fois plus fin que la bande (son dessin intact), au plan des lointains. */
+        const val PORTAL_GRAIN = 2
+        const val PORTAL_SPEED = .3f
 
         /** Pose [s] ([k] pixels par pixel de la bande) sur [out] ([ko] pixels par pixel de la bande), là où elle peint. */
         fun lay(out: IntArray, ow: Int, oh: Int, ko: Int, s: PxScreen, k: Int) {

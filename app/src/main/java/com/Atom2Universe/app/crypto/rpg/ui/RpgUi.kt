@@ -213,7 +213,7 @@ internal class RpgUi(val activity: Activity) {
 
     /** Ce qui change le détail des ressources : si c'est pareil qu'avant, inutile de le redessiner. */
     fun resourceKey(s: com.Atom2Universe.app.crypto.rpg.engine.RpgState): String =
-        "${s.gold.toLong()}|${s.dust}|${s.ore}|${s.runes.joinToString(",")}|${s.globes}"
+        "${s.gold}|${s.dust}|${s.ore}|${s.runes.joinToString(",")}|${s.globes}"
 
     companion object {
         /** Côté d'une pastille et hauteur d'un onglet, avant l'agrandissement de la tablette. */

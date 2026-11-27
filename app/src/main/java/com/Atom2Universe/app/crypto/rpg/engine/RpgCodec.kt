@@ -3,7 +3,8 @@ package com.Atom2Universe.app.crypto.rpg.engine
 /** La sauvegarde : un texte d'une ligne par valeur, une ligne par pièce. Illisible ou d'une autre version : partie neuve. */
 object RpgCodec {
     // 7 (25/11/2026) : nouveau butin, partie neuve (sa demande). 8 (27/11/2026) : un héros, un monde, partie neuve.
-    private const val VERSION = 8
+    // 9 (27/11/2026) : les découvertes (la partie commence avec trois monstres et un boss), partie neuve.
+    private const val VERSION = 9
 
     fun write(s: RpgState): String = buildString {
         line("v", VERSION)
@@ -27,6 +28,14 @@ object RpgCodec {
         line("slainAlt", s.slainAlt.indices.filter { s.slainAlt[it] > 0 }.joinToString(",") { "$it:${s.slainAlt[it]}" })
         line("auraSlainAlt", s.auraSlainAlt.indices.filter { s.auraSlainAlt[it] > 0 }.joinToString(",") { "$it:${s.auraSlainAlt[it]}" })
         line("found", s.found.joinToString(",") { w -> w.joinToString(",") { it.joinToString(",") } })
+        // Les découvertes, par leur clé ([RpgFinds.key]) : un monstre ajouté plus tard ne décale rien.
+        line("finds", s.finds.joinToString(",") { RpgFinds.key(it) })
+        line("findNew", s.findNew.joinToString(",") { RpgFinds.key(it) })
+        line("findFresh", s.findFresh.joinToString(",") { RpgFinds.key(it) })
+        line("findDone", s.findDone.joinToString(",")); line("worldsOpen", s.worldsOpen.joinToString(","))
+        line("pals", s.pals.joinToString(",")); line("palSkins", s.palSkins.joinToString(","))
+        line("palWear", s.palWear.entries.joinToString(",") { it.key + ":" + it.value }); line("palNew", s.palNew.joinToString(","))
+        line("palDone", s.palDone); line("egg", s.egg); line("eggKills", s.eggKills); line("traveller", s.traveller)
         line("chestEpic", s.chestEpic.joinToString(",")); line("chestLegend", s.chestLegend.joinToString(",")); line("chests", s.chests)
         line("chestAim", s.chestAim.joinToString(",") { if (it) "1" else "0" })
         line("chestIn", s.chestIn)
@@ -62,13 +71,13 @@ object RpgCodec {
             val key = raw.substring(0, cut); val v = raw.substring(cut + 1)
             when (key) {
                 "v" -> version = v.toInt()
-                "gold" -> s.gold = v.toDouble(); "dust" -> s.dust = v.toInt()
+                "gold" -> s.gold = v.toDouble(); "dust" -> s.dust = v.toDouble()
                 "floor" -> s.floor = v.toInt().coerceAtLeast(1); "wave" -> s.wave = v.toInt().coerceIn(1, RpgRules.WAVES)
                 "maxFloor" -> s.maxFloor = v.toInt().coerceAtLeast(1); "farm" -> s.farmWaves = v.toInt().coerceAtLeast(0)
                 "pushing" -> s.pushing = v == "1"
                 "zombie" -> s.zombie = v == "1"; "critter" -> s.critter = v == "1"; "horde" -> s.horde = v == "1"
                 "bossLost" -> s.bossLost = v.toInt().coerceAtLeast(0)
-                "ore" -> s.ore = v.toInt().coerceAtLeast(0)
+                "ore" -> s.ore = v.toDouble().coerceAtLeast(0.0)
                 "runes" -> ints(v, s.runes, 0, Int.MAX_VALUE)
                 "scrolls" -> s.scrolls = v.toInt().coerceAtLeast(0)
                 // Les décors gagnés se retrouvent par leur clé : un décor ajouté plus tard ne décale rien.
@@ -115,6 +124,23 @@ object RpgCodec {
                         if (i in into.indices) into[i] = x.substringAfter(':').toLong().coerceAtLeast(0L)
                     }
                 }
+                "finds", "findNew", "findFresh" -> {
+                    val into: MutableCollection<Int> = when (key) { "finds" -> s.finds; "findNew" -> s.findNew; else -> s.findFresh }
+                    for (x in v.split(',')) RpgFinds.parse(x).let { if (it >= 0 && it !in into) into += it }
+                }
+                "findDone" -> ints(v, s.findDone, 0, Int.MAX_VALUE)
+                "worldsOpen" -> for (x in v.split(',')) x.toIntOrNull()?.let { if (it in 0 until RpgRules.FOE_WORLDS && it !in s.worldsOpen) s.worldsOpen += it }
+                "pals" -> for (x in v.split(',')) if (RpgPals.of(x) != null) s.pals += x
+                "palSkins" -> for (x in v.split(',')) if (RpgPals.ofSkin(x) != null) s.palSkins += x
+                "palNew" -> for (x in v.split(',')) if (RpgPals.ofSkin(x) != null) s.palNew += x
+                "palWear" -> for (x in v.split(',')) {
+                    val k = x.substringBefore(':'); val skin = x.substringAfter(':', "")
+                    if (RpgPals.ofSkin(skin)?.key == k) s.palWear[k] = skin
+                }
+                "palDone" -> s.palDone = v.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                "egg" -> s.egg = if (RpgPals.ofSkin(v) != null) v else ""
+                "eggKills" -> s.eggKills = v.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                "traveller" -> s.traveller = if (RpgPals.ofSkin(v) != null) v else ""
                 "E" -> parseItem(v).let { s.equipped[it.slot.ordinal] = it }
                 "B" -> s.bag.add(parseItem(v))
             }

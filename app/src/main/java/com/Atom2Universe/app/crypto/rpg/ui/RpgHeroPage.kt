@@ -707,7 +707,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         ask.addView(ui.label(13f, palette.text).apply { text = activity.getString(R.string.rpg_reroll_ask, affixName(item.kind(i))) })
         ask.addView(RpgPixelView(activity, art.dust()), LinearLayout.LayoutParams(px(16f), px(16f)).apply { leftMargin = px(5f) })
         ask.addView(ui.label(13f, palette.text, bold = true).apply {
-            text = activity.getString(R.string.rpg_reroll_price, RpgRules.rerollDust(item).toString()); setPadding(px(2f), 0, 0, 0)
+            text = activity.getString(R.string.rpg_reroll_price, format.short(RpgRules.rerollDust(item))); setPadding(px(2f), 0, 0, 0)
         })
         // Refondre : le nouveau bonus s'affiche sous l'ancien dans la même bulle, qui demande s'il est gardé (26/11, sa demande).
         ui.add(ask, ui.button(activity.getString(R.string.rpg_reroll_yes), true, true, 13f, 13f) {
@@ -822,7 +822,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
                 setOnClickListener { confirmRune(it, item, rank) }
             }
             chip.addView(RpgPixelView(activity, art.rune(rank)), LinearLayout.LayoutParams(px(20f), px(24f)))
-            chip.addView(ui.label(13f, ink, bold = true).apply { text = activity.getString(R.string.rpg_reward, RpgRules.RUNE_LEVELS[rank]); setPadding(px(3f), 0, 0, 0) })
+            chip.addView(ui.label(13f, ink, bold = true).apply { text = activity.getString(R.string.rpg_reward, RpgRules.RUNE_LEVELS[rank].toString()); setPadding(px(3f), 0, 0, 0) })
             chip.addView(ui.label(12f, palette.secondary).apply { text = activity.getString(R.string.rpg_rune_count, s.runes[rank]); setPadding(px(4f), 0, 0, 0) })
             row.addView(chip, com.google.android.flexbox.FlexboxLayout.LayoutParams(wrap, wrap).apply { leftMargin = px(6f); topMargin = px(2f); bottomMargin = px(2f) })
         }
@@ -923,7 +923,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             }
             chip.addView(ui.label(13f, palette.text, bold = true).apply { text = activity.getString(R.string.rpg_reroll_symbol) })
             chip.addView(RpgPixelView(activity, art.dust()), LinearLayout.LayoutParams(px(16f), px(16f)).apply { leftMargin = px(4f) })
-            chip.addView(ui.label(12f, palette.text).apply { text = RpgRules.rerollDust(item).toString(); setPadding(px(2f), 0, 0, 0) })
+            chip.addView(ui.label(12f, palette.text).apply { text = format.short(RpgRules.rerollDust(item)); setPadding(px(2f), 0, 0, 0) })
             row.addView(chip, TableRow.LayoutParams(wrap, wrap).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL })
         }
         if (table.childCount > 0) box.addView(table, LinearLayout.LayoutParams(fill, wrap))

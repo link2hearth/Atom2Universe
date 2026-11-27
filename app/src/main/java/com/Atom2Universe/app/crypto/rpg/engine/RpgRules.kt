@@ -26,10 +26,14 @@ object RpgRules {
      * compteur monte. Ses monstres lâchent [ZOMBIE_DROP] fois plus souvent une pièce, son chef toujours une (tirée
      * comme celle d'un boss) ; il a [ZOMBIE_BOSS_HP] fois la vie du boss de l'étage.
      *
-     * Chance qu'un monstre ordinaire battu ouvre aussitôt un étage bonus (sa demande du 24/11/2026 : « après tous les
-     * combats, en super rare ») : 0,1 % pour chacun des trois étages bonus, soit 0,3 % en tout.
+     * Chance qu'un monstre ordinaire battu fasse paraître le portail d'un étage bonus (sa demande du 24/11/2026 : « après
+     * tous les combats, en super rare ») : 0,1 % pour chacun des trois étages bonus, soit 0,3 % en tout. Depuis le
+     * 27/11/2026 (lot 2 des découvertes), l'étage ne s'ouvre plus tout seul : le portail paraît au loin dans le décor,
+     * défile avec lui pendant [PORTAL_WALKS] marches (environ une minute de jeu), et le joueur le touche pour y entrer,
+     * comme le coffre du mimic. Pas touché, il s'en va.
      */
     const val BONUS_ANY_FIGHT = 0.003
+    const val PORTAL_WALKS = 6f
     const val ZOMBIE_DROP = 2.0
     const val ZOMBIE_BOSS_HP = 0.95
     const val MODELS = 5
@@ -124,12 +128,10 @@ object RpgRules {
     const val CHEST_RAMP = 0.2
 
     /**
-     * Un lot de ressources grandit avec la note de la sauvegarde, comme le prix du coffre : de [CHEST_LOT_GROWTH] tous
-     * les [DUMMY_FORGE_EVERY] étages de note. [base] : le lot du tout début.
+     * Un lot de ressources grandit avec la note de la sauvegarde, comme le prix du coffre : au pas de [haul]. [base] : le lot du tout début.
      */
-    fun chestLot(s: RpgState, base: Int): Int = Math.round(base * CHEST_LOT_SCALE * CHEST_LOT_GROWTH.pow(saveNote(s) / DUMMY_FORGE_EVERY)).toInt()
+    fun chestLot(s: RpgState, base: Int): Double = Math.rint(base * CHEST_LOT_SCALE * haul(saveNote(s).toInt()))
     const val CHEST_LOT_SCALE = 3.0
-    const val CHEST_LOT_GROWTH = 1.10
 
     /** La profondeur dont viennent les coffres : l'étage le plus haut atteint. */
     fun chestDepth(s: RpgState): Int = s.maxFloor
@@ -276,8 +278,18 @@ object RpgRules {
     /** Le rang du premier monstre de la horde, à la suite ; leur chef, le warg, juste après le dernier. */
     val HORDE = CRITTER_CHIEF + 1
     val HORDE_CHIEF = HORDE + HORDE_KINDS
+    /**
+     * Les nouveaux venus de son tri du 27/11/2026 (`tools/pixel/convertir_nouveaux_ennemis.py`), rangés comme un
+     * septième monde d'envahisseurs ([NEWCOMER_WORLD]) : le squelette (place 0), les cinq Elementals (premier boss, place
+     * 4), le roi liche en quatre couleurs (second boss, place 5). Un rang chacun, à la suite : rien ne bouge.
+     */
+    val NEWCOMERS = HORDE_CHIEF + 1
+    val NEWCOMER_PLACES = intArrayOf(0, 4, 5)
+    const val NEWCOMER_WORLD = 6
+    /** Les mondes de monstres : les six anciens et celui des nouveaux venus. */
+    val FOE_WORLDS = RpgWorld.ALL.size + 1
     /** Tous les monstres du bestiaire. */
-    val BEASTS = HORDE_CHIEF + 1
+    val BEASTS = NEWCOMERS + NEWCOMER_PLACES.size
     /**
      * Les paliers d'un monstre, un album seulement (le bonus de dégâts est retiré depuis le 27/11/2026) :
      * [BEAST_GOAL] fois battu, puis dix fois plus à chaque palier, sans fin ([BEAST_BOSS_GOAL] pour un boss ou le
@@ -301,6 +313,7 @@ object RpgRules {
     }
 
     fun beastBoss(beast: Int): Boolean = when {
+        beast >= NEWCOMERS -> beastPlace(beast) >= 4
         beast >= HORDE -> beast == HORDE_CHIEF
         beast >= CRITTER -> beast == CRITTER_CHIEF
         beast >= EXTRA -> false
@@ -332,13 +345,15 @@ object RpgRules {
         intArrayOf(1, 1, 1, 1, 1, 1, 4, 1),  // la Crypte : les quatre zombies
         intArrayOf(1, 1, 1, 1, 1, 1, 1, 1),
         intArrayOf(1, 1, 1, 1, 1, 1, 1, 2),  // la Forteresse : la succube pâle debout ou en vol
-        intArrayOf(1, 1, 1, 1, 1, 1, 1, 2))  // les Enfers : la succube ailée debout ou en vol
+        intArrayOf(1, 1, 1, 1, 1, 1, 1, 2),  // les Enfers : la succube ailée debout ou en vol
+        intArrayOf(1, 0, 0, 0, 5, 4, 0, 0))  // les nouveaux venus : le squelette, les cinq Elementals, la liche en quatre couleurs
 
     /** La place d'écriture des dessins d'un monstre dans [RpgState.slainAlt] : de quoi en ajouter sans rien décaler. */
     const val ALT_STRIDE = 7
 
     /** La place du monstre [beast] dans son monde (0 à 7, l'ordre de [DRAWINGS]), ou -1 hors des mondes. */
     fun beastPlace(beast: Int): Int = when {
+        beast >= NEWCOMERS -> NEWCOMER_PLACES[beast - NEWCOMERS]
         beast < RpgWorld.ALL.size * WORLD_BEASTS -> beast % WORLD_BEASTS
         beast in EXTRA until CRITTER -> 6 + (beast - EXTRA) % 2
         else -> -1
@@ -346,6 +361,7 @@ object RpgRules {
 
     /** Le monde du monstre [beast], ou -1 hors des mondes (zombies, critters, horde, mimic). */
     fun beastWorld(beast: Int): Int = when {
+        beast >= NEWCOMERS -> NEWCOMER_WORLD
         beast < RpgWorld.ALL.size * WORLD_BEASTS -> beast / WORLD_BEASTS
         beast in EXTRA until CRITTER -> (beast - EXTRA) / 2
         else -> -1
@@ -372,6 +388,14 @@ object RpgRules {
     const val ITEM_GROWTH = 1.0066
     /** L'or suit le prix de la forge. */
     const val GOLD_GROWTH = 1.01
+
+    /**
+     * Tout monte avec la partie (27/11/2026, sa demande) : le minerai et la poussière, gagnés comme dépensés, grandissent
+     * à l'étage au pas de l'or ([GOLD_GROWTH]). Combien de fois ceux de l'étage 1 valent ceux de l'étage [depth].
+     */
+    fun haul(depth: Int): Double = GOLD_GROWTH.pow(max(depth, 1) - 1)
+    /** [base] minerais ou poussières de l'étage 1, à l'étage [depth] (jamais moins de 1, sauf pour rien), arrondis. */
+    fun hauled(base: Int, depth: Int): Double = if (base <= 0) 0.0 else max(1.0, Math.rint(base * haul(depth)))
 
     /**
      * Ce que pèsent, dans la note d'ensemble du héros ([RpgStats.power]), les stats qui ne sont pas dans la force
@@ -425,16 +449,13 @@ object RpgRules {
      * La forge appartient à l'emplacement : elle reste quand le héros change de pièce, et vaut pour toute la partie.
      * [FORGE_STEP] de la stat de base par niveau, sans plafond. Elle ne coûte que du minerai (27/11/2026, sa demande :
      * « que l'on continue de farmer doucement ») : c'est elle qui fait encore monter un héros tout en Mythique bien tiré,
-     * quand plus aucune pièce ne peut le renforcer. Le prix du premier niveau ([FORGE_ORE]) est multiplié à chaque
-     * niveau par [FORGE_ORE_GROWTH] jusqu'au niveau [FORGE_KNEE] ; ensuite il ne grandit plus qu'en ligne droite
-     * ([FORGE_ORE_SPAN] niveaux pour le doubler) : chaque journée de farm rapporte toujours quelques niveaux, de plus en
-     * plus doucement, sans mur.
+     * quand plus aucune pièce ne peut le renforcer. Le premier niveau coûte [FORGE_ORE], chaque niveau [FORGE_GROWTH]
+     * fois le précédent (27/11/2026, sa demande : « TOUT doit monter avec la partie ») : le minerai montant de
+     * [GOLD_GROWTH] par étage ([haul]), la forge suit la progression ; bloqué à un étage, elle cale avec lui.
      */
     const val FORGE_STEP = 0.02
-    const val FORGE_ORE = 6.0
-    const val FORGE_ORE_GROWTH = 1.3
-    const val FORGE_KNEE = 12
-    const val FORGE_ORE_SPAN = 30.0
+    const val FORGE_ORE = 200.0
+    const val FORGE_GROWTH = 1.07
     /** Jusqu'à ce niveau la forge réussit toujours. */
     const val FORGE_SAFE = 5
     const val PITY_STEP = 10
@@ -572,9 +593,10 @@ object RpgRules {
     private val DUMMY_DPS_1 = dummyDps(1)
     private val DUMMY_GUARD_1 = dummyGuard(1)
 
+    /** La vie d'un monstre ; les fourchettes des compagnons la rehaussent peu à peu ([RpgPals.ramp]). */
     fun foeHp(floor: Int, wave: Int, foe: RpgFoe): Double =
         FOE_HP * dummyDps(floor) / DUMMY_DPS_1 * foeOver(floor) * foe.hp * (1.0 + WAVE_RISE * (wave - 1) / (WAVES - 1)) *
-            if (foe.boss) earlyBoss(floor) else COMMON_HP
+            RpgPals.ramp(floor) * if (foe.boss) earlyBoss(floor) else COMMON_HP
 
     /**
      * Les boss des [EARLY_BOSS_FLOORS] premiers étages sont plus faciles (25/11/2026) : le premier n'a que
@@ -839,16 +861,16 @@ object RpgRules {
     // ── Forge ─────────────────────────────────────────────────────────────────────────────────
 
     /** Le minerai pour faire passer un emplacement du niveau de forge [forge] au suivant (ni or ni poussière). */
-    fun forgeOre(forge: Int): Int =
-        min(1e9, FORGE_ORE * FORGE_ORE_GROWTH.pow(min(forge, FORGE_KNEE)) * (1.0 + max(forge - FORGE_KNEE, 0) / FORGE_ORE_SPAN)).let { Math.round(it).toInt() }
+    fun forgeOre(forge: Int): Double =
+        Math.rint(FORGE_ORE * FORGE_GROWTH.pow(forge))
 
     /** Chance de réussite en pourcentage, garantie [pity] comprise. */
     fun forgeChance(forge: Int, pity: Int): Int =
         if (forge < FORGE_SAFE) 100 else min(100, max(15, 90 - 8 * (forge - FORGE_SAFE)) + pity)
 
     /** Poussière pour refondre un bonus : plus chère à chaque refonte de la même pièce. */
-    fun rerollDust(item: RpgItem): Int = (3 + 2 * item.rarity.ordinal) * (1 + item.rerolls)
+    fun rerollDust(item: RpgItem): Double = hauled((3 + 2 * item.rarity.ordinal) * (1 + item.rerolls), item.level)
     /** Ce que rend une pièce démontée : le minerai et la poussière de sa rareté. */
-    fun dismantleOre(item: RpgItem): Int = item.rarity.ore
-    fun dismantleDust(item: RpgItem): Int = item.rarity.dust
+    fun dismantleOre(item: RpgItem): Double = hauled(item.rarity.ore, item.level)
+    fun dismantleDust(item: RpgItem): Double = hauled(item.rarity.dust, item.level)
 }
