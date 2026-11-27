@@ -16,8 +16,8 @@ object RpgRules {
     /**
      * Les monstres ordinaires (pas les boss) ont [COMMON_HP] fois plus de vie et frappent d'autant moins fort : leurs
      * combats durent plus longtemps sans coûter plus de vie au héros (26/11/2026, sa demande : « ils ont vraiment peu
-     * de vie […] quitte à droper plus »). Ce qu'ils laissent est multiplié d'autant : or, expérience, minerai, vivres,
-     * chance de pièce, boule à paysage, expérience des familiers. Comme la marche entre deux monstres ne s'allonge
+     * de vie […] quitte à droper plus »). Ce qu'ils laissent est multiplié d'autant : or, minerai, chance de pièce,
+     * boule à paysage. Comme la marche entre deux monstres ne s'allonge
      * pas, le butin par minute monte un peu ; les étages, eux, se montent un peu moins vite.
      */
     const val COMMON_HP = 2.0
@@ -55,26 +55,21 @@ object RpgRules {
 
     /**
      * Chance qu'un monstre ordinaire arrive avec une aura, et le poids de chacune dans l'ordre de [RpgAura] (la
-     * dorée est rare). Un monstre à aura a [AURA_HP] fois plus de vie, et rapporte d'autant plus d'or et
-     * d'expérience : le temps passé sur lui n'est pas perdu. En plus, selon sa couleur : [AURA_ORE] minerais,
-     * [AURA_DUST] poussières, [AURA_FOOD] vivres, ou une pièce tirée comme celle d'un boss [AURA_LUCK] étages plus
-     * loin ([auraRarity]).
+     * dorée est rare). Un monstre à aura a [AURA_HP] fois plus de vie, et rapporte d'autant plus d'or : le temps
+     * passé sur lui n'est pas perdu. En plus, selon sa couleur : [AURA_ORE] minerais, [AURA_DUST] poussières, ou une
+     * pièce tirée comme celle d'un boss [AURA_LUCK] étages plus loin ([auraRarity]).
      */
     const val AURA_CHANCE = 0.05
-    private val AURA_WEIGHT = doubleArrayOf(0.0, 3.0, 3.0, 3.0, 1.0)
+    private val AURA_WEIGHT = doubleArrayOf(0.0, 3.0, 3.0, 1.0)
     const val AURA_HP = 2.5
     const val AURA_ORE = 8
     const val AURA_DUST = 6
-    const val AURA_FOOD = 8
 
-    /** L'aura du prochain monstre ordinaire : le plus souvent aucune. Sans compagnon à nourrir, pas d'aura verte. */
+    /** L'aura du prochain monstre ordinaire : le plus souvent aucune. */
     fun rollAura(s: RpgState): Int {
         if (s.random() >= AURA_CHANCE) return 0
-        var total = 0.0
-        for (i in AURA_WEIGHT.indices) if (i != RpgAura.FOOD.ordinal || s.foodOpen) total += AURA_WEIGHT[i]
-        var pick = s.random() * total
+        var pick = s.random() * AURA_WEIGHT.sum()
         for (i in AURA_WEIGHT.indices) {
-            if (i == RpgAura.FOOD.ordinal && !s.foodOpen) continue
             pick -= AURA_WEIGHT[i]
             if (pick < 0.0) return i
         }
@@ -91,7 +86,7 @@ object RpgRules {
      * toutes les [MIMIC_MIN] à [MIMIC_MAX] secondes ; il met [MIMIC_CROSS] secondes à passer. Touché, c'est un
      * mimic : un combat à part, qui ne coûte rien s'il est perdu. Il a [MIMIC_HP] fois la vie du boss de l'étage
      * (c'est le joueur qui le réveille : il est là pour aider de ses touchers) et frappe comme un monstre ordinaire ; battu, il laisse [MIMIC_GOLD] fois l'or de ce boss, du minerai, de
-     * la poussière, des vivres et une pièce tirée comme celle d'un boss.
+     * la poussière et une pièce tirée comme celle d'un boss.
      */
     const val MIMIC_FIRST = 60f
     const val MIMIC_MIN = 240f
@@ -102,14 +97,13 @@ object RpgRules {
     const val MIMIC_GOLD = 6.0
     const val MIMIC_ORE = 10
     const val MIMIC_DUST = 8
-    const val MIMIC_FOOD = 8
 
     // ── Boutique : les coffres ────────────────────────────────────────────────────────────────
 
     /**
-     * Un coffre de la boutique coûte l'or de [CHEST_KILLS] monstres de l'étage le plus haut atteint dans le monde en
-     * cours. Il contient [CHEST_LOT] fois sur cent un lot de ressources ([CHEST_ORE] minerais, [CHEST_DUST]
-     * poussières, [CHEST_FOOD] vivres ou une pierre runique ; [CHEST_BIG] fois sur cent le lot est triple), sinon une
+     * Un coffre de la boutique coûte l'or de [CHEST_KILLS] monstres de l'étage le plus haut atteint. Il contient
+     * [CHEST_LOT] fois sur cent un lot de ressources ([CHEST_ORE] minerais, [CHEST_DUST] poussières ou une pierre
+     * runique ; [CHEST_BIG] fois sur cent le lot est triple), sinon une
      * pièce de cet étage pour l'un des emplacements cochés ([RpgState.chestAim]) : il n'y a plus de coffre « au hasard »
      * (25/11/2026), le prix est le même quel que soit le choix.
      *
@@ -125,40 +119,27 @@ object RpgRules {
     const val CHEST_BIG = 0.2
     const val CHEST_ORE = 15
     const val CHEST_DUST = 10
-    const val CHEST_FOOD = 15
     const val CHEST_EPIC = 10
     const val CHEST_LEGEND = 40
     const val CHEST_RAMP = 0.2
 
     /**
-     * Un lot de ressources grandit avec la note de la sauvegarde, comme le prix du coffre : de [FORGE_ORE_SLOW] tous
-     * les [DUMMY_FORGE_EVERY] étages de note, le rythme auquel la forge renchérit pour le mannequin. L'or garde ainsi
-     * de quoi acheter jusqu'au bout de la partie. [base] : le lot du tout début.
+     * Un lot de ressources grandit avec la note de la sauvegarde, comme le prix du coffre : de [CHEST_LOT_GROWTH] tous
+     * les [DUMMY_FORGE_EVERY] étages de note. [base] : le lot du tout début.
      */
-    fun chestLot(s: RpgState, base: Int): Int = Math.round(base * CHEST_LOT_SCALE * FORGE_ORE_SLOW.pow(saveNote(s) / DUMMY_FORGE_EVERY)).toInt()
+    fun chestLot(s: RpgState, base: Int): Int = Math.round(base * CHEST_LOT_SCALE * CHEST_LOT_GROWTH.pow(saveNote(s) / DUMMY_FORGE_EVERY)).toInt()
     const val CHEST_LOT_SCALE = 3.0
+    const val CHEST_LOT_GROWTH = 1.10
 
-    /** La profondeur dont viennent les coffres : l'étage le plus haut atteint dans le monde en cours. */
-    fun chestDepth(s: RpgState): Int = s.depth(s.maxFloor)
+    /** La profondeur dont viennent les coffres : l'étage le plus haut atteint. */
+    fun chestDepth(s: RpgState): Int = s.maxFloor
 
     /**
-     * La note de la sauvegarde, en étages équivalents : l'étage le plus profond atteint (tous mondes ouverts, difficulté
-     * comprise), plus [NOTE_LEVELS] par niveau des mondes et [NOTE_FORGE] par niveau de forge des deux héros. Elle
-     * grandit avec tout ce que le joueur a bâti, pas seulement avec sa profondeur : le prix d'un coffre la suit.
+     * La note de la sauvegarde, en étages équivalents : l'étage le plus haut atteint, plus [NOTE_FORGE] par niveau de
+     * forge. Elle grandit avec tout ce que le joueur a bâti, pas seulement avec sa profondeur : le prix d'un coffre la suit.
      */
-    fun saveNote(s: RpgState): Double {
-        var deepest = 1; var levels = 0L
-        for (w in RpgWorld.ALL.indices) {
-            if (!s.unlocked(w)) continue
-            deepest = max(deepest, s.maxFloors[w] + w * RpgWorld.STEP)
-            levels += s.levels[w]
-        }
-        var forged = 0L
-        for (who in 0..1) for (f in s.forgesOf(who)) forged += f
-        return deepest + NOTE_LEVELS * levels + NOTE_FORGE * forged
-    }
-    const val NOTE_LEVELS = 0.1
-    const val NOTE_FORGE = 0.5
+    fun saveNote(s: RpgState): Double = s.maxFloor + NOTE_FORGE * s.forges.sum()
+    const val NOTE_FORGE = 1.0
 
     /**
      * Le prix d'un coffre. Arrondi à deux chiffres : un prix rond se lit mieux. Il suit le nombre d'emplacements
@@ -227,16 +208,14 @@ object RpgRules {
     const val GLOBE_CHANCE = COMMON_HP / 8000.0
     const val GLOBE_BOSS = 1.0 / 800.0
     const val SKIN_TURN = 20.0 * 60.0
-    /** Dans [RpgState.skinNow] et le roulement : le décor du monde où se bat le héros. */
+    /** Dans [RpgState.skinNow] et le roulement : le décor de la Prairie, celui du départ. */
     const val SKIN_WORLD = "-"
 
-    /** Combien de décors restent à gagner. */
-    /** Les décors du monde [world] pas encore gagnés : ce que ses boules à paysage peuvent encore donner. */
-    fun skinsLeft(s: RpgState, world: Int): Int = RpgSkins.KEYS.indices.count { RpgSkins.HOME[it] == world && RpgSkins.KEYS[it] !in s.skins }
+    /** Les décors pas encore gagnés : ce que les boules à paysage peuvent encore donner. */
+    fun skinsLeft(s: RpgState): Int = RpgSkins.KEYS.count { it !in s.skins }
 
-    /** La clé du décor que montre la bande, ou null pour celui du monde. Rien n'est fabriqué : appelé à chaque image. */
-    @Suppress("UNUSED_PARAMETER")
-    fun skinShown(s: RpgState, world: Int): String? = s.skinNow.takeIf { it != SKIN_WORLD && it in s.skins }
+    /** La clé du décor que montre la bande, ou null pour celui de la Prairie. Rien n'est fabriqué : appelé à chaque image. */
+    fun skinShown(s: RpgState): String? = s.skinNow.takeIf { it != SKIN_WORLD && it in s.skins }
 
     /** La rareté dont une pierre prend la couleur (cadre, éclat) : Peu commune pour la première, Légendaire pour la dernière. */
     fun runeRarity(rune: Int): Int = rune + 1
@@ -249,12 +228,8 @@ object RpgRules {
         return 0
     }
 
-    /** Le plus haut étage atteint, tous mondes confondus (en profondeur) : aucune pièce n'est gravée plus haut. */
-    fun runeCap(s: RpgState): Int {
-        var top = 1
-        for (w in RpgWorld.ALL.indices) if (s.unlocked(w)) top = max(top, s.maxFloors[w] + w * RpgWorld.STEP)
-        return top
-    }
+    /** Le plus haut étage atteint : aucune pièce n'est gravée plus haut. */
+    fun runeCap(s: RpgState): Int = s.maxFloor
 
     /** Le niveau où une pierre de rang [rune] porterait [item] : jamais plus bas qu'avant, jamais plus haut que [runeCap]. */
     fun engraved(s: RpgState, item: RpgItem, rune: Int): Int = max(item.level, min(runeCap(s), item.level + RUNE_LEVELS[rune]))
@@ -262,35 +237,26 @@ object RpgRules {
     // ── Boss ──────────────────────────────────────────────────────────────────────────────────
 
     /**
-     * Chaque monde a deux boss. Jusqu'à l'étage [RpgWorld.GATE], ils se relaient tous les [BOSS_SPAN] étages : le
-     * premier garde les étages 1 à 10, le second 11 à 20, le premier 21 à 30… Au-delà, chacun son tour, à chaque
-     * combat de boss, même perdu puis retenté au même étage : [turn] compte ces combats (RpgState.bossTurns).
+     * La Prairie a deux boss : ils se relaient tous les [BOSS_SPAN] étages (le premier garde les étages 1 à 10, le
+     * second 11 à 20, le premier 21 à 30…).
      */
     const val BOSS_SPAN = 10
 
-    /** Vrai si le boss de l'étage [floor] est le second de son monde ([turn] : voir [BOSS_SPAN]). */
-    fun secondBoss(floor: Int, turn: Int): Boolean =
-        if (floor <= RpgWorld.GATE) (floor - 1) / BOSS_SPAN % 2 == 1 else turn % 2 == 1
+    /** Vrai si le boss de l'étage [floor] est le second de la Prairie. */
+    fun secondBoss(floor: Int): Boolean = (floor - 1) / BOSS_SPAN % 2 == 1
 
-    // ── Collections d'objets, sac ─────────────────────────────────────────────────────────────
+    // ── Dessins des pièces, sac ───────────────────────────────────────────────────────────────
 
-    /**
-     * Chaque collection terminée (tous les dessins d'un emplacement dans un monde, trouvés dans une même rareté)
-     * donne [COLLECT_STEP] pour cent à toutes les stats de la pièce portée à cet emplacement, bonus secondaires
-     * compris, pour les deux héros. Réglé au banc : les collections communes d'un monde se finissent en quelques
-     * heures, les rares en quelques jours, les autres en semaines ; un emplacement en a trente-six.
-     */
-    const val COLLECT_STEP = 2.0
-
-    /** Ce que ses collections terminées donnent à la pièce portée à un emplacement, en points de pourcentage. */
-    fun collectBonus(s: RpgState, slot: Int): Double = COLLECT_STEP * s.complete[slot]
+    /** Les dessins que prend une pièce tombée à l'étage [floor] : ceux de l'ancien monde de sa tranche, le dernier au-delà. */
+    fun designWorld(floor: Int): Int = ((floor - 1) / RpgWorld.STEP).coerceIn(0, RpgWorld.ALL.size - 1)
 
     /**
-     * Le sac : [BAG_BASE] places au début, [BAG_STEP] de plus par monde ouvert ([BAG_BASE] + 5 × [BAG_STEP] au bout).
-     * Plein, il démonte tout seul la pièce la moins utile à chaque nouvelle pièce.
+     * Le sac : [BAG_BASE] places au début, [BAG_STEP] de plus tous les [RpgWorld.STEP] étages atteints, [BAG_STEPS]
+     * fois au plus. Plein, il démonte tout seul la pièce de plus basse note à chaque nouvelle pièce.
      */
     const val BAG_BASE = 50
     const val BAG_STEP = 40
+    const val BAG_STEPS = 5
 
     // ── Bestiaire ─────────────────────────────────────────────────────────────────────────────
 
@@ -313,22 +279,25 @@ object RpgRules {
     /** Tous les monstres du bestiaire. */
     val BEASTS = HORDE_CHIEF + 1
     /**
-     * Les paliers d'un monstre : [BEAST_GOAL] fois battu, puis dix fois plus à chaque palier, sans fin ([BEAST_BOSS_GOAL]
-     * pour un boss ou le mimic, qu'on croise bien moins). Chaque palier donne [BEAST_STEP] pour cent de dégâts contre lui.
+     * Les paliers d'un monstre, un album seulement (le bonus de dégâts est retiré depuis le 27/11/2026) :
+     * [BEAST_GOAL] fois battu, puis dix fois plus à chaque palier, sans fin ([BEAST_BOSS_GOAL] pour un boss ou le
+     * mimic, qu'on croise bien moins).
      */
     const val BEAST_GOAL = 100L
     const val BEAST_BOSS_GOAL = 10L
-    const val BEAST_STEP = 2.0
 
-    /** Le rang, dans le bestiaire, du monstre de la vague [wave] de l'étage [floor] du monde [world] ([turn] : voir [BOSS_SPAN]). */
-    fun beast(world: Int, floor: Int, wave: Int, zombie: Boolean, turn: Int = 0, critter: Boolean = false, horde: Boolean = false): Int {
+    /**
+     * Le rang, dans le bestiaire, du monstre de la vague [wave] de l'étage [floor] : un monstre de la Prairie, ou d'un
+     * étage bonus. Les monstres des autres mondes gardent leur rang, mais ne viennent plus.
+     */
+    fun beast(floor: Int, wave: Int, zombie: Boolean, critter: Boolean = false, horde: Boolean = false): Int {
         val boss = wave >= WAVES
         if (zombie && horde) return if (boss) HORDE_CHIEF else HORDE + hordeKind(floor, wave)
         if (zombie && critter) return if (boss) CRITTER_CHIEF else CRITTER + critterKind(floor, wave)
         if (zombie) return RpgWorld.ALL.size * WORLD_BEASTS + if (boss) ZOMBIE_KINDS else zombieKind(floor, wave)
-        if (boss) return world * WORLD_BEASTS + if (secondBoss(floor, turn)) 5 else 4
+        if (boss) return if (secondBoss(floor)) 5 else 4
         val c = foeAt(floor, wave).common
-        return if (c < 4) world * WORLD_BEASTS + c else EXTRA + world * 2 + c - 4
+        return if (c < 4) c else EXTRA + c - 4
     }
 
     fun beastBoss(beast: Int): Boolean = when {
@@ -351,17 +320,6 @@ object RpgRules {
         var tier = 0
         while (tier < 15 && kills >= beastGoal(beast, tier)) tier++
         return tier
-    }
-
-    /** Les dégâts en plus contre le dessin [drawing] de ce monstre, en points de pourcentage. */
-    fun beastBonus(s: RpgState, beast: Int, drawing: Int): Double = BEAST_STEP * beastTier(beast, s.killsOf(beast, drawing))
-
-    /** La moyenne de ses dessins, qui sortent autant les uns que les autres (le calcul de l'absence). */
-    fun beastBonus(s: RpgState, beast: Int): Double {
-        val n = drawings(beast)
-        var sum = 0.0
-        for (d in 0 until n) sum += beastBonus(s, beast, d)
-        return sum / n
     }
 
     /**
@@ -401,76 +359,48 @@ object RpgRules {
 
     /**
      * Les monstres sont taillés d'après le butin (22/11) : à chaque étage, leur vie suit les dégâts et leur attaque
-     * suit l'endurance d'un mannequin ([dummyDps], [dummyGuard]), un héros habillé de pièces de cet étage. Ils sont
-     * toujours un peu plus durs que ce qu'ils lâchent ([foeOver]) : une fois de plus tous les [FOE_GAP] étages, et
-     * [FOE_OVER] de plus par étage. Cet écart, ce sont la rareté, les bons bonus, la forge, les collections, les
-     * niveaux, les compagnons et les familiers qui le comblent, de plus en plus lentement, et les touchers du joueur
-     * sur un boss. Rien de tout cela ne grandit aussi vite que l'écart : le jeu cale tout seul, sans mur, et les
-     * chiffres restent petits.
-     *
-     * Réglé au banc (30 profils sur 180 jours, plus un joueur « au maximum » sur un an : toutes les collections
-     * finies dès le départ, le bon élément partout, douze heures par jour à dix touchers par seconde). Sans la part
-     * [FOE_OVER] ce joueur-là repart en flèche après la profondeur 1000 ; avec un mannequin moins bien habillé
-     * (pièces Rares, sans forge ni collections) aussi. Attention à tout pouvoir qui se mesure à l'attaque du monstre
-     * (les Épines d'avant) : elle suit l'endurance du héros et grandit plus vite que la vie du monstre.
+     * suit l'endurance d'un mannequin ([dummyDps], [dummyGuard]), un héros habillé de pièces de cet étage. Depuis le
+     * 27/11/2026 rien d'autre que l'équipement ne rend le héros plus fort (plus de niveaux, de compagnons, de
+     * familiers, de collections ni de bestiaire) : le joueur se mesure au mannequin, et à lui seul. [foeOver] garde un
+     * petit écart qui grandit avec l'étage ([FOE_GAP], [FOE_OVER]) : ce sont la rareté, les bons tirages, la forge,
+     * les pierres runiques et les touchers du joueur qui le comblent. Réglé au banc.
      */
-    /** 150 jusqu'au 25/11/2026 ; 65 avec le nouveau butin (banc : Forêt au jour 5 pour un joueur de 6 h par jour). */
-    const val FOE_GAP = 65.0
-    const val FOE_OVER = 1.0015
+    const val FOE_GAP = 50.0
+    const val FOE_OVER = 1.0005
     fun foeOver(depth: Int): Double = (1.0 + (depth - 1) / FOE_GAP) * FOE_OVER.pow(depth - 1)
-    /** En plus, leur vie seule prend 1 % tous les dix étages : ce que les collections d'objets donnent aux héros. */
-    const val FOE_TOUGH = 0.001
-    /** La stat de base d'une pièce, par étage ; ses affixes suivent [AFFIX_GROWTH]. Réglés ensemble au banc (22/11). */
+    /** La stat de base d'une pièce, par étage, et ses affixes en points ([affixGrowth]). */
     const val ITEM_GROWTH = 1.0066
     /** L'or suit le prix de la forge. */
     const val GOLD_GROWTH = 1.01
-    /**
-     * L'expérience d'un monde ne dépend que de l'étage qu'on y a atteint, et elle grimpe vite : monter d'étage est
-     * ce qui paie. C'est là que le joueur présent gagne du temps, en aidant le héros à passer les boss. Elle ne
-     * s'affiche jamais en chiffres, seulement en barre.
-     */
-    const val XP_GROWTH = 1.03
-    /** Un monde plus lointain paie comme [XP_SHIFT] étages de plus : ses premiers niveaux tombent vite, il rattrape les autres. */
-    const val XP_SHIFT = 40
-    /**
-     * Coût d'un niveau de monde : il grimpe vite jusqu'au niveau [XP_KNEE] (les premiers niveaux d'un monde
-     * filent, puis le mur arrive), ensuite au rythme [XP_CURVE].
-     */
-    const val XP_BASE = 30.0
-    const val XP_EARLY = 1.3
-    const val XP_KNEE = 20
-    const val XP_CURVE = 1.03
 
     /**
      * Ce que pèsent, dans la note d'ensemble du héros ([RpgStats.power]), les stats qui ne sont pas dans la force
      * de combat : l'or et la trouvaille (exposant) et le vol de vie (exposant). Les pouvoirs n'y comptent pas.
-     * Depuis qu'ils sont deux, un bonus d'attaque ou de vie ne sert qu'à celui qui porte la pièce (la moitié de
-     * l'équipe) alors que l'or et la trouvaille servent à tous : leur poids est divisé par deux pour qu'un bonus
-     * moyen de chaque sorte pèse toujours à peu près pareil.
      */
     const val SCORE_ECONOMY = 0.0625
     const val SCORE_LIFESTEAL = 1.5
 
     const val HERO_HP = 80.0
     const val HERO_ATK = 8.0
-    /** Ce que vaut chacun des deux héros, en part d'un héros seul : la vie et l'attaque de chacun sont multipliées par cela. */
-    const val DUO_SHARE = 0.6
     /** La vie de base des monstres (boss, aura et mimic compris) : 28, puis × 1,5 le 23/11/2026 (sa demande). */
     const val FOE_HP = 42.0
-    const val FOE_ATK = 5.0
-    const val DEF_SCALE = 25.0
+    const val FOE_ATK = 7.0
+    /** Les points de défense qui valent une vie de plus à l'étage 1 ([defScale]). */
+    const val DEF_SCALE = 10.0
 
     /** Marche entre deux monstres, en secondes ; le héros y reprend [WALK_HEAL] de sa vie. */
     const val WALK_TIME = 1.1f
     const val WALK_HEAL = 0.25
     /**
-     * Un toucher sur la bande : un coup en plus, qui vaut cette part des dégâts par seconde de toute l'équipe.
-     * Un toucher ne frappe pas plus fort, mais tous ceux d'une main rapide comptent : [TAP_DELAY] ne retient
-     * qu'une quinzaine de touchers par seconde, ce qu'aucun doigt ne dépasse. À deux doigts (dix touchers par
-     * seconde), l'équipe frappe deux à trois fois plus fort.
+     * Un toucher sur la bande : un coup en plus, qui vaut [TAP_SHARE] de l'attaque du héros, plus ses points de
+     * toucher ([RpgAffix.TAP_POINTS]), le tout grandi de ses pour cent de toucher ([RpgAffix.TAP]). Faible au départ
+     * (27/11/2026, sa demande : « on va les réduire de base, pour que le bonus qui le boost soit bien ») : seuls
+     * [TAP_RATE] touchers par seconde comptent, chaque ligne de cadence ([RpgAffix.TAP_RATE]) en ajoute, jusqu'à
+     * [TAP_RATE_MAX], ce qu'aucun doigt ne dépasse.
      */
-    const val TAP_SHARE = 0.16
-    const val TAP_DELAY = 0.06f
+    const val TAP_SHARE = 0.15
+    const val TAP_RATE = 3.0
+    const val TAP_RATE_MAX = 16.0
     /**
      * Un combat ne dure jamais plus longtemps : passé ce délai, le héros est à bout et tombe. Encaisser ne suffit
      * donc pas, il faut aussi frapper assez fort ; et c'est sur un boss, contre la montre, qu'un coup de main
@@ -488,52 +418,26 @@ object RpgRules {
      */
     const val DROP_CHANCE = 0.03 * COMMON_HP
     const val BOSS_DROP = 0.5
-    /** Chance qu'un monstre ordinaire laisse un minerai, des vivres ; un boss en donne toujours [BOSS_ORE], [BOSS_FOOD]. */
+    /** Chance qu'un monstre ordinaire laisse un minerai ; un boss en donne toujours [BOSS_ORE]. */
     const val ORE_CHANCE = 0.35 * COMMON_HP
-    const val FOOD_CHANCE = 0.35 * COMMON_HP
     const val BOSS_ORE = 5
-    const val BOSS_FOOD = 5
     /**
      * La forge appartient à l'emplacement : elle reste quand le héros change de pièce, et vaut pour toute la partie.
-     * [FORGE_STEP] de la stat de base par niveau, sans plafond : on forge toute la partie, de plus en plus
-     * doucement. Le prix du premier niveau ([FORGE_GOLD], [FORGE_ORE]) est multiplié à chaque niveau
-     * ([FORGE_GOLD_GROWTH], [FORGE_ORE_GROWTH]) jusqu'au niveau [FORGE_KNEE] : ceux-là se prennent en quelques
-     * jours. Ensuite il ne grimpe plus que de [FORGE_GOLD_SLOW], [FORGE_ORE_SLOW] par niveau : un niveau de temps
-     * en temps, sans jamais s'arrêter.
+     * [FORGE_STEP] de la stat de base par niveau, sans plafond. Elle ne coûte que du minerai (27/11/2026, sa demande :
+     * « que l'on continue de farmer doucement ») : c'est elle qui fait encore monter un héros tout en Mythique bien tiré,
+     * quand plus aucune pièce ne peut le renforcer. Le prix du premier niveau ([FORGE_ORE]) est multiplié à chaque
+     * niveau par [FORGE_ORE_GROWTH] jusqu'au niveau [FORGE_KNEE] ; ensuite il ne grandit plus qu'en ligne droite
+     * ([FORGE_ORE_SPAN] niveaux pour le doubler) : chaque journée de farm rapporte toujours quelques niveaux, de plus en
+     * plus doucement, sans mur.
      */
     const val FORGE_STEP = 0.02
-    const val FORGE_GOLD = 9.0
-    const val FORGE_GOLD_GROWTH = 2.0
-    const val FORGE_GOLD_SLOW = 1.5
     const val FORGE_ORE = 6.0
-    const val FORGE_ORE_GROWTH = 1.75
-    const val FORGE_ORE_SLOW = 1.10
+    const val FORGE_ORE_GROWTH = 1.3
     const val FORGE_KNEE = 12
+    const val FORGE_ORE_SPAN = 30.0
     /** Jusqu'à ce niveau la forge réussit toujours. */
     const val FORGE_SAFE = 5
     const val PITY_STEP = 10
-
-    /**
-     * Force gagnée par un compagnon à chaque niveau (le prêtre, qui soigne, en gagne la moitié : sinon le héros ne
-     * tomberait plus). L'entraînement ne coûte que des vivres, [TRAIN_FOOD] fois le carré du niveau (500, 2 000, 4 500, 8 000…), et les vivres
-     * laissés grandissent avec la profondeur ([FOOD_GROWTH]) : les niveaux ralentissent sans jamais s'arrêter
-     * (sa demande du 23/11 : « une progression lente et qui consomme les gigots tout le long de la partie »).
-     */
-    const val ALLY_STEP = 0.10
-    const val TRAIN_FOOD = 500L
-    /** Les vivres laissés par les monstres grandissent avec la profondeur, comme l'or : l'entraînement ne bloque jamais. */
-    const val FOOD_GROWTH = 1.008
-    /** Le voleur recruté : bonus d'or en points de pourcentage, plus un par niveau. */
-    const val THIEF_GOLD = 15.0
-    /** L'expérience d'un familier : il grandit en regardant le héros combattre dans son monde. */
-    const val PET_KILLS_BASE = 6.0
-    const val PET_KILLS_STEP = 0.6
-    const val PET_BOSS_KILLS = 3.0
-    /** Chance qu'un boss lâche le familier de son monde ; à partir de l'étage [PET_FLOOR] il le donne à coup sûr. */
-    const val PET_CHANCE = 0.02
-    const val PET_FLOOR = 50
-    /** Un compagnon se paie au prix de l'étage [RECRUIT_FLOOR] de son monde. */
-    const val RECRUIT_FLOOR = 20
 
     const val OFFLINE_CAP = 12 * 3600L
     const val OFFLINE_RATE = 0.6
@@ -545,28 +449,46 @@ object RpgRules {
 
     fun itemBase(slot: RpgSlot, level: Int): Double = slot.base * ITEM_GROWTH.pow(level - 1)
 
+    // ── La note des pièces ────────────────────────────────────────────────────────────────────
+
     /**
-     * Les bonus secondaires d'une pièce grandissent avec son niveau, moins vite que sa stat de base : une pièce tombée
-     * plus haut, ou gravée d'une pierre runique, a de meilleurs affixes. La valeur tirée à la chute est celle d'une
-     * pièce de l'étage 1 ; elle compte multipliée par [affixScale] (× 1,35 à l'étage 100, × 5 au bout du sixième
-     * monde). Une rune +10 fait gagner 3 % aux affixes et 3,5 % à la stat de base, une +50 environ 16 et 19 %.
+     * La note d'une pièce (27/11/2026, sa demande : « ça ne prend pas en compte la fourchette ») : fixe, elle ne dépend
+     * que de la pièce, jamais de ce que porte le héros, si bien qu'elle se lit et se compare d'un coup d'œil. C'est la
+     * force de son étage ([ITEM_GROWTH], comme sa stat de base) multipliée par ce qu'elle porte, compté en lignes :
+     * sa stat de base vaut [NOTE_BASE] lignes à la rareté Commune et grandit avec la rareté ([RpgRarity.mult]) ; chaque
+     * ligne compte selon sa place dans la fourchette (1 au maximum, [RpgAffix.low] / [RpgAffix.high] au minimum),
+     * multipliée par son poids ([RpgAffix.weight] : une demi-ligne pour la trouvaille, l'or et le minerai). Les
+     * pouvoirs n'y entrent pas (sa demande du 24/11/2026). [level] : à un autre niveau (le potentiel des runes).
      */
-    const val AFFIX_GROWTH = 1.003
-    fun affixScale(level: Int): Double = AFFIX_GROWTH.pow(level - 1)
+    fun note(item: RpgItem, level: Int = item.level): Double {
+        var lines = NOTE_BASE * item.rarity.mult
+        for (i in item.bonusStats.indices) {
+            val kind = item.kind(i)
+            lines += kind.weight * item.bonusValues[i] / kind.high
+        }
+        return NOTE_SCALE * ITEM_GROWTH.pow(level - 1) * lines
+    }
+    const val NOTE_BASE = 4.0
+    const val NOTE_SCALE = 10.0
 
-    /** La stat de base qui sert de référence à un affixe en points : celle de l'arme, de l'armure, du casque. */
+    /** La note telle que la fiche la montre, arrondie à l'unité : c'est elle qui compare deux pièces. */
+    fun shownNote(item: RpgItem): Long = Math.round(note(item))
+
+    /** La stat qui sert de référence à un affixe en points, à l'étage 1 : 1 % de ligne en points vaut 1 % de cela. */
     fun flatRef(stat: RpgStat): Double = when (stat) {
-        RpgStat.ATTACK -> RpgSlot.WEAPON.base
-        RpgStat.HEALTH -> RpgSlot.ARMOR.base
-        else -> RpgSlot.HELMET.base
+        RpgStat.ATTACK -> 3.5
+        RpgStat.HEALTH -> 40.0
+        else -> 2.5
     }
 
-    /** Par quoi se multiplie la valeur tirée d'un affixe [kind] sur une pièce de niveau [level]. */
-    fun affixGrowth(kind: RpgAffix, level: Int): Double = when {
-        kind == RpgAffix.POWER -> 1.0
-        kind.flat -> flatRef(kind.stat!!) * ITEM_GROWTH.pow(level - 1) / 100.0
-        else -> affixScale(level)
-    }
+    /**
+     * Par quoi se multiplie la valeur tirée d'un affixe [kind] sur une pièce de niveau [level]. Depuis le 27/11/2026 un
+     * pourcentage ne grandit plus avec le niveau de la pièce (« +5 % d'attaque » vaut pareil à tous les étages ; avant,
+     * il prenait × 6 à l'étage 600 et les points valaient deux fois plus qu'un pourcentage au début, deux fois moins à
+     * la fin) : seuls la stat de base et les points suivent l'étage, comme une pierre runique.
+     */
+    fun affixGrowth(kind: RpgAffix, level: Int): Double =
+        if (kind.flat) flatRef(kind.stat ?: RpgStat.ATTACK) * ITEM_GROWTH.pow(level - 1) / 100.0 else 1.0
 
     /** Chance qu'une Légendaire, une Mythique porte l'affixe de pouvoir ([RpgAffix.POWER]). */
     const val POWER_BOOST_LEGEND = 0.10
@@ -580,9 +502,7 @@ object RpgRules {
      * cet étage, dans la rareté qu'un joueur attentif y porte ([dummyRarity]), avec tous leurs bonus, dont
      * [DUMMY_USEFUL] servent au combat. Ses emplacements sont forgés comme ceux d'un joueur soigneux ([DUMMY_FORGE]
      * niveaux pris pendant les [DUMMY_FULL] premiers étages, puis un tous les [DUMMY_FORGE_EVERY]
-     * étages) et ses collections se remplissent avec les mondes : toutes finies au dernier boss. Ni niveaux, ni
-     * compagnons, ni familiers : c'est l'écart ([foeOver]) qui les couvre. Mêmes formules que [fighter] : si le
-     * butin change, les monstres suivent.
+     * étages). Mêmes formules que [fighter] : si le butin change, les monstres suivent.
      */
     const val DUMMY_FULL = 100
     /**
@@ -605,26 +525,23 @@ object RpgRules {
     }
     /** La part de ses affixes qu'un joueur attentif garde utiles (le reste : refontes à venir, compromis). */
     const val DUMMY_USEFUL = 0.9
-    const val DUMMY_SETS_FULL = 2.0
     const val DUMMY_FORGE = 12.0
     const val DUMMY_FORGE_EVERY = 40.0
-    private val DUMMY_END = (RpgWorld.ALL.size - 1) * RpgWorld.STEP + RpgWorld.GATE
-    private val DUMMY_SETS = RpgWorld.ALL.size * RpgRarity.ALL.size
     private val DUMMY_ATK = RpgSlot.ALL.filter { it.stat == RpgStat.ATTACK }.sumOf { it.base }
     private val DUMMY_HP = RpgSlot.ALL.filter { it.stat == RpgStat.HEALTH }.sumOf { it.base }
     private val DUMMY_DEF = RpgSlot.ALL.filter { it.stat == RpgStat.DEFENSE }.sumOf { it.base }
     /** Les sortes d'affixes utiles au combat (six en pourcentage, trois en points) : ce sont celles qu'il garde. */
     private val DUMMY_KINDS = 9.0
-    private fun mid(kind: RpgAffix): Double = (kind.low + kind.high) / 2.0
+    /** Le tirage moyen de [kind] dans la rareté qu'il porte à l'étage [depth] : le milieu de sa fenêtre de tirage ([RpgRarity.rollLow]). */
+    private fun mid(kind: RpgAffix, depth: Int): Double =
+        kind.low + (kind.high - kind.low) * between(dummyRarity(depth)) { (it.rollLow + it.rollHigh) / 2.0 }
 
-    /** Ce que ses collections donnent à ses pièces (1 : rien). */
-    private fun dummySets(depth: Int): Double = 1.0 + COLLECT_STEP * DUMMY_SETS / 100.0 * min(1.0, depth / (DUMMY_SETS_FULL * DUMMY_END))
     /** Par combien se multiplie la stat de base de ses pièces : rareté, forge, collections, étage. */
     private fun dummyGear(depth: Int): Double {
         val t = min(1.0, (depth - 1.0) / DUMMY_FULL)
         val rarity = between(dummyRarity(depth)) { it.mult }
         val forge = 1.0 + FORGE_STEP * (DUMMY_FORGE * t + depth / DUMMY_FORGE_EVERY)
-        return rarity * forge * dummySets(depth) * ITEM_GROWTH.pow(depth - 1)
+        return rarity * forge * ITEM_GROWTH.pow(depth - 1)
     }
     /** Combien il porte d'affixes de chaque sorte utile au combat ([DUMMY_KINDS]) : un joueur attentif garde et refond pour elles. */
     private fun dummyCount(depth: Int): Double {
@@ -632,31 +549,31 @@ object RpgRules {
         return (RpgSlot.ALL.size * bonuses + RpgSlot.ALL.sumOf { it.extra }) * DUMMY_USEFUL / DUMMY_KINDS
     }
     /** Ses bonus en pourcentage de chaque sorte, en fraction, par point de pourcentage tiré. */
-    private fun dummyAffix(depth: Int): Double = dummyCount(depth) * affixScale(depth) * dummySets(depth) / 100.0
+    private fun dummyAffix(depth: Int): Double = dummyCount(depth) / 100.0
     /** Ce que ses affixes en points de la sorte [kind] lui ajoutent. */
     private fun dummyFlat(depth: Int, kind: RpgAffix): Double =
-        dummyCount(depth) * mid(kind) * affixGrowth(kind, depth) * dummySets(depth)
+        dummyCount(depth) * mid(kind, depth) * affixGrowth(kind, depth)
 
     /** Les dégâts par seconde du mannequin de l'étage [depth]. */
     fun dummyDps(depth: Int): Double {
         val gear = dummyGear(depth); val a = dummyAffix(depth)
-        val crit = 0.05 + soft(a * mid(RpgAffix.CRIT), CRIT_SOFT)
-        return (HERO_ATK + DUMMY_ATK * gear + dummyFlat(depth, RpgAffix.ATTACK_POINTS)) * (1.0 + a * mid(RpgAffix.ATTACK)) * (1.0 + a * mid(RpgAffix.SPEED)) *
-            (1.0 + crit * (CRIT_BASE - 1.0 + a * mid(RpgAffix.CRIT_DAMAGE)))
+        val crit = 0.05 + soft(a * mid(RpgAffix.CRIT, depth), CRIT_SOFT)
+        return (HERO_ATK + DUMMY_ATK * gear + dummyFlat(depth, RpgAffix.ATTACK_POINTS)) * (1.0 + a * mid(RpgAffix.ATTACK, depth)) * (1.0 + a * mid(RpgAffix.SPEED, depth)) *
+            (1.0 + crit * (CRIT_BASE - 1.0 + a * mid(RpgAffix.CRIT_DAMAGE, depth)))
     }
 
     /** Son endurance : sa vie, comptée avec ce que sa défense lui épargne. */
     fun dummyGuard(depth: Int): Double {
         val gear = dummyGear(depth); val a = dummyAffix(depth)
-        return (HERO_HP + DUMMY_HP * gear + dummyFlat(depth, RpgAffix.HEALTH_POINTS)) * (1.0 + a * mid(RpgAffix.HEALTH)) *
-            (1.0 + (DUMMY_DEF * gear + dummyFlat(depth, RpgAffix.DEFENSE_POINTS)) * (1.0 + a * mid(RpgAffix.DEFENSE)) / DEF_SCALE)
+        return (HERO_HP + DUMMY_HP * gear + dummyFlat(depth, RpgAffix.HEALTH_POINTS)) * (1.0 + a * mid(RpgAffix.HEALTH, depth)) *
+            (1.0 + (DUMMY_DEF * gear + dummyFlat(depth, RpgAffix.DEFENSE_POINTS)) * (1.0 + a * mid(RpgAffix.DEFENSE, depth)) / defScale(depth))
     }
 
     private val DUMMY_DPS_1 = dummyDps(1)
     private val DUMMY_GUARD_1 = dummyGuard(1)
 
     fun foeHp(floor: Int, wave: Int, foe: RpgFoe): Double =
-        FOE_HP * dummyDps(floor) / DUMMY_DPS_1 * foeOver(floor) * (1.0 + FOE_TOUGH * (floor - 1)) * foe.hp * (1.0 + WAVE_RISE * (wave - 1) / (WAVES - 1)) *
+        FOE_HP * dummyDps(floor) / DUMMY_DPS_1 * foeOver(floor) * foe.hp * (1.0 + WAVE_RISE * (wave - 1) / (WAVES - 1)) *
             if (foe.boss) earlyBoss(floor) else COMMON_HP
 
     /**
@@ -674,96 +591,59 @@ object RpgRules {
             if (foe.boss) 1.0 else COMMON_HP
 
     /**
-     * Dégâts reçus : chaque tranche de [DEF_SCALE] points de défense vaut une vie de plus (25 points : moitié
-     * moins de dégâts, 50 : trois fois moins…). Rien à voir avec l'attaque du monstre : un point de défense sert
-     * autant au sixième monde qu'au premier.
+     * Dégâts reçus : chaque tranche de [defScale] points de défense vaut une vie de plus (à l'étage 1, 10 points :
+     * moitié moins de dégâts, 20 : trois fois moins…).
      */
-    fun damageTaken(attack: Double, defense: Double): Double = attack / (1.0 + defense / DEF_SCALE)
+    fun damageTaken(attack: Double, defense: Double, floor: Int): Double = attack / (1.0 + defense / defScale(floor))
 
-    /** L'or dépend de la profondeur : à difficulté égale, tous les mondes paient pareil. */
+    /**
+     * Les points de défense qui valent une vie de plus à l'étage [floor] (27/11/2026) : ils suivent la défense des pièces
+     * de l'étage ([ITEM_GROWTH]), si bien qu'un pour cent de défense compte autant au début qu'à l'étage 600 (avant,
+     * avec une échelle fixe, il ne valait presque rien au début).
+     */
+    fun defScale(floor: Int): Double = DEF_SCALE * ITEM_GROWTH.pow(floor - 1)
+
+    /** L'or dépend de l'étage. */
     fun goldFor(depth: Int, foe: RpgFoe): Double = 4.0 * GOLD_GROWTH.pow(depth - 1) * if (foe.boss) 8.0 else foe.hp * COMMON_HP
-    /** L'expérience dépend de l'étage dans le monde, pas de la profondeur : chaque monde se monte depuis le début. */
-    fun xpFor(world: Int, floor: Int, foe: RpgFoe): Double = 5.0 * XP_GROWTH.pow(floor - 1 + XP_SHIFT * world) * if (foe.boss) 5.0 else foe.hp * COMMON_HP
-    /** Expérience pour passer du niveau [level] d'un monde au suivant. */
-    fun xpToNext(level: Int): Double = XP_BASE * XP_EARLY.pow(min(level, XP_KNEE)) * XP_CURVE.pow(max(level - XP_KNEE, 0))
-    /** Ce que le niveau [level] d'un monde donne à sa stat : des points ([RpgWorld.flat]) ou des points de pourcentage. */
-    fun worldBonus(world: RpgWorld, level: Int): Double = world.step * level
-
-    private val pairA = RpgStats()
-    private val pairB = RpgStats()
 
     /**
-     * Calcule les stats des deux héros réunis : celles que montre la fiche et qui notent une pièce. [with] remplace
-     * la pièce portée par le héros [who] au même emplacement (pour comparer). La forge étant celle de
-     * l'emplacement, les deux pièces sont comparées à forge égale.
+     * Les stats du héros, d'après son équipement : celles que montre la fiche. [with] remplace la pièce portée au même
+     * emplacement (pour comparer) ; la forge étant celle de l'emplacement, les deux pièces sont comparées à forge égale.
      */
-    fun stats(s: RpgState, out: RpgStats, with: RpgItem? = null, who: Int = 0): RpgStats {
-        fighter(s, pairA, 0, if (who == 0) with else null)
-        fighter(s, pairB, 1, if (who == 1) with else null)
-        return combine(pairA, pairB, out)
-    }
-
-    /**
-     * Les deux héros réunis : leurs vies s'ajoutent en une seule barre, leurs coups s'ajoutent, l'or, la trouvaille
-     * et les pouvoirs de leurs pièces aussi. Le reste (défense, vitesse, critiques, vol de vie) est leur moyenne :
-     * au combat chacun garde les siens.
-     */
-    fun combine(a: RpgStats, b: RpgStats, out: RpgStats): RpgStats {
-        out.hp = a.hp + b.hp
-        out.attack = a.attack + b.attack
-        out.defense = (a.defense + b.defense) / 2.0
-        out.speed = (a.speed + b.speed) / 2.0
-        out.crit = (a.crit + b.crit) / 2.0
-        out.critDamage = (a.critDamage + b.critDamage) / 2.0
-        out.lifesteal = (a.lifesteal + b.lifesteal) / 2.0
-        out.find = a.find + b.find
-        out.gold = a.gold + b.gold
-        out.tap = a.tap + b.tap
-        out.ore = a.ore + b.ore
-        for (i in out.powers.indices) out.powers[i] = a.powers[i] + b.powers[i]
-        out.dpsSum = a.dps() + b.dps()
-        return score(out)
-    }
+    fun stats(s: RpgState, out: RpgStats, with: RpgItem? = null): RpgStats = fighter(s, out, with)
 
     /** La note d'ensemble de [out] : le combat, puis ce qui ne se voit pas dans un combat mais fait avancer la partie. */
-    private fun score(out: RpgStats): RpgStats {
-        out.combat = sqrt(out.dps() * out.hp * (1.0 + out.defense / DEF_SCALE))
-        // Les poids sont réglés pour qu'un bonus moyen de chaque sorte pèse à peu près pareil (environ 1 %).
+    private fun score(out: RpgStats, floor: Int): RpgStats {
+        out.combat = sqrt(out.dps() * out.hp * (1.0 + out.defense / defScale(floor)))
         // Les pouvoirs des pièces n'y entrent pas : ils ne se comparent pas à des stats (sa demande du 24/11/2026).
         out.fight = out.combat * (1.0 + out.lifesteal).pow(SCORE_LIFESTEAL)
         out.power = out.fight * ((1.0 + out.gold) * (1.0 + out.find) * (1.0 + out.ore) * (1.0 + out.tap)).pow(SCORE_ECONOMY)
         return out
     }
 
-    /**
-     * Les stats du héros [who] seul (0 lui, 1 elle), d'après son équipement. Chacun vaut [DUO_SHARE] d'un héros
-     * d'avant : à deux, tout équipés, ils font un peu mieux que l'ancien héros et sa bretteuse. Les familiers et
-     * les niveaux des mondes servent aux deux ; ce qu'ils donnent en or et en trouvaille n'est compté qu'une fois.
-     */
-    fun fighter(s: RpgState, out: RpgStats, who: Int, with: RpgItem? = null): RpgStats {
-        val gear = s.gear(who)
-        val once = who == 0
+    /** Les stats du héros : rien d'autre que son équipement et la forge de ses emplacements (27/11/2026). */
+    fun fighter(s: RpgState, out: RpgStats, with: RpgItem? = null): RpgStats {
+        val gear = s.equipped
         var hp = HERO_HP; var atk = HERO_ATK; var def = 0.0
         var pAtk = 0.0; var pHp = 0.0; var pDef = 0.0; var pSpeed = 0.0; var pCrit = 0.0
         var pCritDamage = 0.0; var pSteal = 0.0; var pFind = 0.0; var pGold = 0.0; var pTap = 0.0; var pOre = 0.0
+        var tapPoints = 0.0; var tapRate = TAP_RATE
         java.util.Arrays.fill(out.powers, 0.0)
         for (slot in RpgSlot.ALL) {
             val item = (if (with != null && with.slot == slot) with else gear[slot.ordinal]) ?: continue
-            // Un pouvoir ne compte qu'une fois par héros, quel que soit le nombre de pièces qui le portent : la plus
-            // forte (affixe de pouvoir compris) compte.
+            // Un pouvoir ne compte qu'une fois, quel que soit le nombre de pièces qui le portent : la plus forte
+            // (affixe de pouvoir compris) compte.
             val strength = 1.0 + item.powerBoost()
             if (item.power >= 0) out.powers[item.power] = max(out.powers[item.power], strength)
             if (item.power2 >= 0) out.powers[item.power2] = max(out.powers[item.power2], strength)
-            // Les collections terminées de l'emplacement renforcent toute la pièce : sa stat de base et ses bonus.
-            val set = 1.0 + collectBonus(s, slot.ordinal) / 100.0
-            val base = item.base(s.forgesOf(who)[slot.ordinal]) * set
+            val base = item.base(s.forges[slot.ordinal])
             when (slot.stat) {
                 RpgStat.ATTACK -> atk += base
                 RpgStat.HEALTH -> hp += base
                 else -> def += base
             }
             for (i in item.bonusStats.indices) {
-                val v = item.affix(i) * set
+                val v = item.affix(i)
                 when (item.kind(i)) {
                     RpgAffix.ATTACK -> pAtk += v; RpgAffix.HEALTH -> pHp += v; RpgAffix.DEFENSE -> pDef += v
                     RpgAffix.SPEED -> pSpeed += v; RpgAffix.CRIT -> pCrit += v; RpgAffix.CRIT_DAMAGE -> pCritDamage += v
@@ -771,46 +651,27 @@ object RpgRules {
                     // Les points s'ajoutent à la stat de base, avant les pourcentages.
                     RpgAffix.ATTACK_POINTS -> atk += v; RpgAffix.HEALTH_POINTS -> hp += v; RpgAffix.DEFENSE_POINTS -> def += v
                     RpgAffix.TAP -> pTap += v; RpgAffix.ORE -> pOre += v
+                    RpgAffix.TAP_POINTS -> tapPoints += v; RpgAffix.TAP_RATE -> tapRate += v
                     RpgAffix.POWER -> {}
                 }
             }
         }
-        // Tous les familiers trouvés, puis le voleur s'il est recruté.
-        for (pet in RpgPet.ALL) {
-            if (s.pets[pet.ordinal] <= 0) continue
-            val v = petBonus(pet, s.pets[pet.ordinal])
-            when (pet.stat) {
-                RpgStat.ATTACK -> pAtk += v; RpgStat.HEALTH -> pHp += v; RpgStat.DEFENSE -> pDef += v
-                RpgStat.SPEED -> pSpeed += v; RpgStat.CRIT -> pCrit += v; RpgStat.CRIT_DAMAGE -> pCritDamage += v
-                RpgStat.LIFESTEAL -> pSteal += v; RpgStat.FIND -> if (once) pFind += v; RpgStat.GOLD -> if (once) pGold += v
-            }
-        }
-        if (once && s.allies[RpgAlly.THIEF.ordinal] > 0) pGold += THIEF_GOLD + s.allies[RpgAlly.THIEF.ordinal]
-        // Ce que chaque monde a appris au héros : des points de vie, d'attaque et de défense, ajoutés à ceux de ses
-        // pièces (rien ne se multiplie), des points de pourcentage pour le reste.
-        for (world in RpgWorld.ALL) {
-            val v = worldBonus(world, s.levels[world.ordinal])
-            when (world.stat) {
-                RpgStat.ATTACK -> atk += v; RpgStat.HEALTH -> hp += v; RpgStat.DEFENSE -> def += v
-                RpgStat.SPEED -> pSpeed += v; RpgStat.CRIT -> pCrit += v; RpgStat.CRIT_DAMAGE -> pCritDamage += v
-                RpgStat.LIFESTEAL -> pSteal += v; RpgStat.FIND -> if (once) pFind += v; RpgStat.GOLD -> if (once) pGold += v
-            }
-        }
-        out.dpsSum = -1.0
-        out.hp = hp * (1.0 + pHp / 100.0) * DUO_SHARE
-        out.attack = atk * (1.0 + pAtk / 100.0) * DUO_SHARE
+        out.hp = hp * (1.0 + pHp / 100.0)
+        out.attack = atk * (1.0 + pAtk / 100.0)
         out.defense = def * (1.0 + pDef / 100.0)
         out.speed = 1.0 + pSpeed / 100.0
         // Pas de mur : la chance de critique et le vol de vie montent toujours, de moins en moins vite
         // (jamais au-delà de 5 % + [CRIT_SOFT], de [STEAL_SOFT]). Ce qui s'affiche est ce qui compte.
-        out.crit = 0.05 + soft(pCrit / 100.0, CRIT_SOFT)
+        out.crit = 0.05 + soft(pCrit / 100.0 + out.power(RpgPower.FORESIGHT), CRIT_SOFT)
         out.critDamage = CRIT_BASE + pCritDamage / 100.0
         out.lifesteal = soft(pSteal / 100.0, STEAL_SOFT)
         out.find = pFind / 100.0
         out.gold = pGold / 100.0
         out.tap = pTap / 100.0
         out.ore = pOre / 100.0
-        return score(out)
+        out.tapPoints = tapPoints
+        out.tapRate = min(tapRate, TAP_RATE_MAX)
+        return score(out, s.floor)
     }
 
     const val CRIT_SOFT = 0.9
@@ -891,7 +752,7 @@ object RpgRules {
 
     fun rollItem(s: RpgState, floor: Int, boss: Boolean, find: Double,
                  slot: RpgSlot = RpgSlot.ALL[s.randomInt(RpgSlot.ALL.size)],
-                 rarity: RpgRarity = rollRarity(s, luck(s), boss, find), world: Int = s.world,
+                 rarity: RpgRarity = rollRarity(s, luck(s), boss, find), world: Int = designWorld(floor),
                  catalog: RpgCatalog = RpgCatalog.Plain): RpgItem {
         val n = rarity.bonuses + slot.extra
         // L'affixe de pouvoir, rare : une ligne de plus, la dernière.
@@ -903,9 +764,9 @@ object RpgRules {
             var pick: Int
             do { pick = s.randomInt(RpgAffix.DRAWN) } while ((0 until i).any { stats[it] == pick })
             stats[i] = pick
-            values[i] = rollBonus(s, RpgAffix.ALL[pick])
+            values[i] = rollBonus(s, RpgAffix.ALL[pick], rarity)
         }
-        if (boosted) { stats[n] = RpgAffix.POWER.ordinal; values[n] = rollBonus(s, RpgAffix.POWER) }
+        if (boosted) { stats[n] = RpgAffix.POWER.ordinal; values[n] = rollBonus(s, RpgAffix.POWER, rarity) }
         val model = ((floor - 1) / 30 + rarity.ordinal / 2).coerceIn(0, MODELS - 1)
         val item = RpgItem(s.nextId++, slot, rarity, floor, model, stats, values, world = world)
         // Son élément et son pouvoir sont ceux de son dessin.
@@ -950,7 +811,8 @@ object RpgRules {
     }
 
     /** La valeur d'un bonus secondaire, arrondie au dixième : ce qui s'affiche est exactement ce qui compte. */
-    fun rollBonus(s: RpgState, kind: RpgAffix): Double = bonusAt(kind, s.random())
+    fun rollBonus(s: RpgState, kind: RpgAffix, rarity: RpgRarity): Double =
+        bonusAt(kind, rarity.rollLow + (rarity.rollHigh - rarity.rollLow) * s.random())
 
     /** La valeur de [kind] à la place [share] de sa fourchette (0 au plus bas, 1 au plus haut), arrondie au dixième. */
     fun bonusAt(kind: RpgAffix, share: Double): Double = Math.round((kind.low + (kind.high - kind.low) * share) * 10.0) / 10.0
@@ -963,44 +825,22 @@ object RpgRules {
      * actuelle et le maximum, et toujours d'un dixième de plus au moins. En moyenne, chaque parchemin mange la moitié du
      * chemin qui reste.
      */
-    fun scrolled(kind: RpgAffix, value: Double, roll: Double): Double {
+    fun scrolled(kind: RpgAffix, value: Double, roll: Double, rarity: RpgRarity): Double {
         val share = bonusShare(kind, value)
-        val drawn = bonusAt(kind, share + (1.0 - share) * roll)
+        val top = rarity.rollHigh
+        val drawn = bonusAt(kind, share + (top - share).coerceAtLeast(0.0) * roll)
         val step = Math.round((value + 0.1) * 10.0) / 10.0
-        return maxOf(drawn, step).coerceAtMost(kind.high)
+        return maxOf(drawn, step).coerceAtMost(rollTop(kind, rarity))
     }
 
-    // ── Compagnons et familiers ───────────────────────────────────────────────────────────────
-
-    fun allyScale(ally: RpgAlly, level: Int): Double = 1.0 + (if (ally.heals) ALLY_STEP / 2 else ALLY_STEP) * (level - 1)
-
-    /** Prix d'un compagnon : une soixantaine de monstres de l'étage [RECRUIT_FLOOR] de son monde. */
-    fun recruitGold(ally: RpgAlly): Double = 60.0 / COMMON_HP * goldFor(ally.world * RpgWorld.STEP + RECRUIT_FLOOR, RpgFoe.SLIME)
-    fun recruitFood(ally: RpgAlly): Int = 40
-    /** Les vivres pour faire passer un compagnon du niveau [level] au suivant : de plus en plus à chaque niveau. */
-    fun trainFood(level: Int): Int = min(TRAIN_FOOD * level * level, Int.MAX_VALUE.toLong()).toInt()
-
-    /** [base] vivres, multipliés par la profondeur du monde en cours ; le reste à virgule se tire au sort. */
-    fun foodLot(s: RpgState, base: Double): Int {
-        val v = base * FOOD_GROWTH.pow(s.depth() - 1)
-        val whole = v.toInt()
-        return whole + if (s.random() < v - whole) 1 else 0
-    }
-
-    /** Bonus d'un familier, en points de pourcentage. */
-    fun petBonus(pet: RpgPet, level: Int): Double = pet.base + pet.step * ln(level.coerceAtLeast(1).toDouble())
-    /** Monstres battus dans son monde pour que le familier passe du niveau [level] au suivant (un boss en compte [PET_BOSS_KILLS]). */
-    fun petKills(level: Int): Double = PET_KILLS_BASE + PET_KILLS_STEP * level
-    /** Un familier ne dépasse jamais le niveau de son monde (comme les compagnons) : pour le faire grandir, on y retourne. */
-    fun petCap(s: RpgState, pet: Int): Int = max(1, s.levels[pet])
+    /** Le plus haut tirage qu'une pièce de rareté [rarity] peut avoir pour [kind] : le maximum seulement pour une Mythique. */
+    fun rollTop(kind: RpgAffix, rarity: RpgRarity): Double = bonusAt(kind, rarity.rollHigh)
 
     // ── Forge ─────────────────────────────────────────────────────────────────────────────────
 
-    /** Or et minerai pour faire passer un emplacement du niveau de forge [forge] au suivant (plus de poussière depuis le 22/11 : elle ne sert qu'à la refonte). */
-    fun forgeGold(forge: Int): Double =
-        Math.round(FORGE_GOLD * FORGE_GOLD_GROWTH.pow(min(forge, FORGE_KNEE)) * FORGE_GOLD_SLOW.pow(max(forge - FORGE_KNEE, 0))).toDouble()
+    /** Le minerai pour faire passer un emplacement du niveau de forge [forge] au suivant (ni or ni poussière). */
     fun forgeOre(forge: Int): Int =
-        min(1e9, FORGE_ORE * FORGE_ORE_GROWTH.pow(min(forge, FORGE_KNEE)) * FORGE_ORE_SLOW.pow(max(forge - FORGE_KNEE, 0))).let { Math.round(it).toInt() }
+        min(1e9, FORGE_ORE * FORGE_ORE_GROWTH.pow(min(forge, FORGE_KNEE)) * (1.0 + max(forge - FORGE_KNEE, 0) / FORGE_ORE_SPAN)).let { Math.round(it).toInt() }
 
     /** Chance de réussite en pourcentage, garantie [pity] comprise. */
     fun forgeChance(forge: Int, pity: Int): Int =

@@ -40,8 +40,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
     val sheet = PxSheet(source)
     val pack = PxPack(packSource)
     /**
-     * Les planches du pack GandalfHardcore ([NEW_PACKS]) : les héros en pièces de personnage empilées ([heroPieces]),
-     * les compagnons, les familiers et les ennemis.
+     * Les planches du pack GandalfHardcore ([NEW_PACKS]) : les héros en pièces de personnage empilées ([heroPieces])
+     * et les ennemis.
      */
     val pieces: PxPack = PxPack(piecesSource)
     /**
@@ -247,10 +247,10 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
 
     private val skinLooks = HashMap<String, WorldLook>()
 
-    /** Le décor que la bande montre dans le monde [world] (voir [RpgRules.skinShown]) ; null : celui de base ([WORLDS]). */
-    fun skinLook(s: RpgState, world: Int): WorldLook? {
+    /** Le décor que la bande montre (voir [RpgRules.skinShown]) ; null : celui de base, la Prairie ([WORLDS]). */
+    fun skinLook(s: RpgState): WorldLook? {
         if (skinSource == null) return null
-        val key = RpgRules.skinShown(s, world) ?: return null
+        val key = RpgRules.skinShown(s) ?: return null
         return skinLooks[key] ?: skinTable(key)?.also { skinLooks[key] = it }
     }
 
@@ -554,15 +554,15 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
 
     /**
      * Le monstre [foe] du monde [world]. Sa couleur change tous les dix étages (un boss : au hasard de [pick]) ; les deux boss du monde se
-     * relaient ([RpgRules.secondBoss], [turn] : les combats de boss livrés au-delà de l'étage 100). [dress] : la
+     * relaient tous les dix étages ([RpgRules.secondBoss]). [dress] : la
      * tenue de la guerrière, quand c'est elle (0 : celle du dessin ; voir [nextDress]). [small] : son repos à la
      * taille de la bande (la carte des mondes). [pick] : le tirage du
      * combat, pour les places à plusieurs dessins ([GhCast.alts]).
      */
-    fun foe(world: Int, foe: RpgFoe, floor: Int, dress: Int = 0, small: Boolean = false, pick: Int = 0, turn: Int = 0): FoeLook {
+    fun foe(world: Int, foe: RpgFoe, floor: Int, dress: Int = 0, small: Boolean = false, pick: Int = 0): FoeLook {
         // Les places d'un monde : ses quatre premiers ordinaires, ses deux boss, puis ses deux autres ordinaires.
         val slot = when {
-            foe.boss -> if (RpgRules.secondBoss(floor, turn)) 5 else 4
+            foe.boss -> if (RpgRules.secondBoss(floor)) 5 else 4
             foe.common < 4 -> foe.common
             else -> foe.common + 2
         }
@@ -655,12 +655,10 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         }, w - 1 - raw.ax, raw.ay, raw.restW, raw.restH, raw.base)
     }
 
-    /** Le minerai (il forge les emplacements) et les vivres (ils paient les compagnons). */
     /** Les ressources : les mêmes icônes des packs sur la bande et dans les fiches (`objets/interface_bande`). */
     fun coin(): PxSprite = ui("coin")
     fun ore(): PxSprite = ui("ore")
     fun dust(): PxSprite = ui("dust")
-    fun food(): PxSprite = ui("food")
 
     /**
      * Une pierre runique (0 : +5 niveaux … 3 : +50), toujours en taille réelle : sur la bande et dans la scène des
@@ -670,239 +668,6 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
 
     /** Un parchemin, qui monte le tirage d'un affixe (le n° 96 de la planche des parchemins, étoilé), en taille réelle. */
     fun scroll(): PxSprite = icon("scroll_star")
-
-    /** Un compagnon : au repos, en marche, en action. Il regarde à droite. */
-    class AllyLook(val idle: PxAnim, val run: PxAnim, val act: PxAnim, val idleFps: Float)
-
-    /** Un compagnon du pack GandalfHardcore ([NEW_ALLIES]) ; le premier est la villageoise, avec ou sans sa lanterne. */
-    fun ally(ally: Int): AllyLook = newAlly(ally, ally == LADY && lanternLit)
-
-    /** Sa lanterne est allumée : à tenir à jour par l'écran ([RpgState.lantern]), c'est ce qui choisit sa tenue. */
-    var lanternLit = true
-    private val newAllies = arrayOfNulls<AllyLook>(NEW_ALLIES.size + 1)
-
-    /** Qui n'a pas de geste dans le pack garde son repos : la villageoise ne frappe pas, elle soigne. */
-    private fun newAlly(ally: Int, lit: Boolean): AllyLook {
-        val at = if (lit) NEW_ALLIES.size else ally
-        return newAllies[at] ?: pieces.let { p ->
-            val a = NEW_ALLIES[ally]
-            val key = "gc_" + if (lit) "ladylit" else a.looks[allyLooks[ally]]
-            val idle = p.anim(key + "_idle")
-            AllyLook(idle, if (a.run) p.anim(key + "_run") else idle, if (a.act) p.anim(key + "_act") else idle, a.fps)
-        }.also { newAllies[at] = it }
-    }
-
-    /**
-     * Un compagnon du style « Nouveaux dessins » : ses dessins `gc_<key>_…`, s'il a une course et un geste, la cadence
-     * de son repos, s'il frappe au contact ([melee]) et ce qu'il envoie sur le monstre ([shot] : un dessin du pack des
-     * compagnons s'il commence par `gc_`, sinon un effet du jeu ; vide : rien).
-     */
-    private class NewAlly(val key: String, val run: Boolean, val act: Boolean, val fps: Float, val melee: Boolean = false, val shot: String = "",
-                          /** Ses apparences à choisir à la taverne (clés de ses dessins) ; la première est [key]. */
-                          val looks: Array<String> = arrayOf(key),
-                          /** Ce qu'envoient ses apparences qui ne tirent pas comme lui (clé de l'apparence → dessin ; vide : rien). */
-                          val lookShots: Map<String, String> = emptyMap(),
-                          /**
-                           * Ses apparences trop grandes pour la bande, et leur taille en quarts de leur dessin : elles se
-                           * posent sur la couche de l'équipe ([TEAM_FINE] fois plus fine), chaque pixel du dessin en carré
-                           * de ce nombre de pixels. Absente : à sa taille, sur la bande.
-                           */
-                          val lookFine: Map<String, Int> = emptyMap())
-
-    /** L'apparence portée par chaque compagnon (rang dans RpgAlly) : à tenir à jour par l'écran ([syncAllyLooks]). */
-    private val allyLooks = IntArray(NEW_ALLIES.size)
-
-    /** Reprend les apparences choisies à la taverne ([RpgState.allyLook]) : une apparence changée oublie les dessins de l'ancienne. */
-    fun syncAllyLooks(chosen: IntArray) {
-        for (ally in allyLooks.indices) {
-            val c = chosen.getOrElse(ally) { 0 }.coerceIn(0, allyLookCount(ally) - 1)
-            if (c == allyLooks[ally]) continue
-            allyLooks[ally] = c
-            newAllies[ally] = null
-            alliesOn[ally] = null
-        }
-    }
-
-    /** Combien d'apparences le compagnon [ally] a à la taverne (1 : rien à choisir). */
-    fun allyLookCount(ally: Int): Int = NEW_ALLIES[ally].looks.size
-
-    /** La clé de l'apparence portée par le compagnon [ally] (« wizardblue », « cult2 »…). */
-    fun allyLookKey(ally: Int): String = NEW_ALLIES[ally].looks[allyLooks[ally]]
-
-    /**
-     * Sa taille en quarts de son dessin : [TEAM_FINE] (sa taille, sur la bande) ou moins (sur la couche de l'équipe,
-     * [allyOn]). Les cowboys sont d'un quart plus petits que leur dessin : à la taille de l'archer.
-     */
-    fun allyFine(ally: Int): Int = NEW_ALLIES[ally].lookFine[allyLookKey(ally)] ?: TEAM_FINE
-
-    private val alliesOn = arrayOfNulls<AllyLook>(NEW_ALLIES.size)
-
-    /** Le compagnon [ally] pour la couche de l'équipe : chaque pixel de son dessin y fait [allyFine] pixels. */
-    fun allyOn(ally: Int): AllyLook = alliesOn[ally] ?: ally(ally).let { a ->
-        val k = allyFine(ally)
-        AllyLook(a.idle.enlarged(k), a.run.enlarged(k), a.act.enlarged(k), a.idleFps)
-    }.also { alliesOn[ally] = it }
-
-    /** Le compagnon [ally] au repos dans l'apparence [look], pour le choix de la taverne. */
-    fun allyLookIdle(ally: Int, look: Int): PxAnim = pieces.anim("gc_" + NEW_ALLIES[ally].looks[look] + "_idle")
-
-    /** Ce que le compagnon [ally] envoie sur le monstre quand il agit, ou null (il frappe au contact, ou il soigne). */
-    fun allyShot(ally: Int): PxSprite? =
-        NEW_ALLIES[ally].let { a -> a.lookShots[allyLookKey(ally)] ?: a.shot }.let { if (it.isEmpty()) null else if (it.startsWith("gc_")) pieces.anim(it).frames[0] else anim(it).frames[0] }
-
-    /** Vrai si le compagnon [ally] lance un sort, qui éclate sur le monstre : le sorcier. */
-    fun allySpell(ally: Int): Boolean = NEW_ALLIES[ally].shot == "fx_orb"
-
-    /** Vrai s'il avance d'un pas pour frapper. */
-    fun allyMelee(ally: Int): Boolean = NEW_ALLIES[ally].melee
-
-    /** Un familier, qui regarde à droite : sa marche. */
-    fun pet(pet: Int): PxAnim = if (pet == CAT) cat(RpgCat.WALK_ANIM + RpgCat.R) else newPet(pet).run
-
-    /** Le même au repos, pendant le combat. */
-    fun petIdle(pet: Int): PxAnim = if (pet == CAT) catSitting(catCoat) else newPet(pet).idle
-
-    /**
-     * La robe du chat montrée sur la bande et à la taverne (rang dans [CAT_COATS]) : à tenir à jour par l'écran
-     * ([RpgState.catCoat]). En changer oublie les dessins de l'ancienne robe déjà repeints.
-     */
-    var catCoat = 0
-        set(value) {
-            val c = value.coerceIn(0, CAT_COATS.size - 1)
-            if (c != field) { field = c; java.util.Arrays.fill(catAnims, null) }
-        }
-    private val catAnims = arrayOfNulls<PxAnim>(RpgCat.NAMES.size)
-    private val catSits = arrayOfNulls<PxAnim>(CAT_COATS.size)
-
-    /** Le dessin [id] du chat ([RpgCat.NAMES]) dans sa robe : le demander à chaque image ne fabrique rien. */
-    fun cat(id: Int): PxAnim = catAnims[id] ?: catIn(id, catCoat).also { catAnims[id] = it }
-
-    /** Le même dans la robe [coat] (la liste des robes de la taverne). */
-    fun catIn(id: Int, coat: Int): PxAnim = pieces.anim("cat_" + RpgCat.NAMES[id], "coat$coat", CAT_RECOLOR[coat])
-
-    /** Le chat assis de face, une seule image, dans la robe [coat] : son portrait. */
-    fun catSitting(coat: Int): PxAnim = catSits[coat] ?: catIn(RpgCat.SIT_POSE, coat).pick(0).also { catSits[coat] = it }
-
-    /** Un familier du pack GandalfHardcore ([NEW_PETS]) : son repos et sa marche. */
-    class PetLook(val idle: PxAnim, val run: PxAnim)
-    private val newPets = arrayOfNulls<PetLook>(NEW_PETS.size)
-
-    private fun newPet(pet: Int): PetLook = newPets[pet] ?: petIn(pet, coats[pet]).also { newPets[pet] = it }
-
-    /**
-     * Le familier [pet] dans sa robe [coat] (sa tenue, pour la sorcière) : ses couleurs repeintes d'après [PET_COATS],
-     * ou un autre dessin du pack ([WITCH_LOOKS]).
-     */
-    fun petIn(pet: Int, coat: Int): PetLook = pieces.let { p ->
-        val looks = PET_LOOKS[pet]
-        if (looks != null) {
-            // Les fantômes : [coat] = dessin + 8 × teinte de leur corps ([GHOST_TINTS]).
-            val c = coat.coerceAtLeast(0)
-            val tint = if (pet == GHOST) (c / looks.size).coerceIn(0, GHOST_TINTS.size - 1) else 0
-            val key = "gc_" + looks[(if (pet == GHOST) c % looks.size else c).coerceIn(0, looks.size - 1)]
-            val paint = GHOST_RECOLOR[tint]
-            fun get(name: String) = if (paint == null) p.anim(name) else p.anim(name, "tint$tint", paint)
-            val idle = get(key + "_idle")
-            return@let PetLook(idle, if (p.has(key + "_run")) get(key + "_run") else idle)
-        }
-        if (pet == DOG && coat >= DOG_COATS.size) {
-            // Les races du chien : [coat] = robe + 12 × race (la race 0 est le chien d'origine, plus bas).
-            val c = coat.coerceIn(0, coatCount(DOG) - 1)
-            val b = c / DOG_COATS.size - 1
-            val k = c % DOG_COATS.size
-            val key = "dg_" + DOG_BREEDS[b].key
-            val paint = BREED_RECOLOR[b][k]
-            fun get(act: String) = if (paint == null) p.anim("${key}_$act") else p.anim("${key}_$act", "coat$k", paint)
-            return@let PetLook(get("idle"), get("walk"))
-        }
-        val c = NEW_PETS[pet]
-        val paint = PET_COATS[pet]?.let { it.recolor[coat.coerceIn(0, it.size - 1)] }
-        fun get(act: String) = if (paint == null) p.anim("gc_${c.key}_$act") else p.anim("gc_${c.key}_$act", "coat$coat", paint)
-        val idle = get("idle")
-        PetLook(idle, if (c.run) get("run") else idle)
-    }
-
-    /** La robe portée par chaque familier (rang dans RpgPet) : à tenir à jour par l'écran ([syncCoats]). */
-    private val coats = IntArray(NEW_PETS.size)
-
-    /** Reprend les robes choisies à la taverne ([RpgState.petCoat]) : une robe changée oublie les dessins de l'ancienne. */
-    fun syncCoats(chosen: IntArray) {
-        for (pet in coats.indices) {
-            val c = chosen.getOrElse(pet) { 0 }.coerceIn(0, maxOf(0, coatCount(pet) - 1))
-            if (c == coats[pet]) continue
-            coats[pet] = c
-            if (pet == CAT) catCoat = c
-            newPets[pet] = null
-            petsOn.keys.removeAll { it / 64 == pet }
-        }
-    }
-
-    /** Combien de robes (ou de tenues) le familier [pet] peut porter ; 0 : il n'en change pas. */
-    fun coatCount(pet: Int): Int = when {
-        pet == CAT -> CAT_COATS.size
-        pet == GHOST -> GHOST_LOOKS * GHOST_TINTS.size
-        pet == DOG -> DOG_COATS.size * dogBreeds
-        pet in PET_LOOKS -> PET_LOOKS.getValue(pet).size
-        else -> PET_COATS.getOrNull(pet)?.size ?: 0
-    }
-
-    /** Combien de races de chien, le chien d'origine compris (`rpg_dog_breeds`) ; sa robe vaut couleur + [dogColors] × race. */
-    val dogBreeds get() = 1 + DOG_BREEDS.size
-
-    /** Combien de couleurs pour chaque race (`rpg_dog_coats`). */
-    val dogColors get() = DOG_COATS.size
-
-    /** La bille de la couleur [color] du chien de la race [breed] : la robe naturelle d'une race montre ses propres tons. */
-    fun dogRamp(breed: Int, color: Int): IntArray =
-        if (breed > 0 && color == 0) breedBall(breed - 1) else DOG_COATS.ramp(color)
-
-    /** Combien de teintes pour le corps des fantômes (`rpg_ghost_tints`). */
-    val ghostTints get() = GHOST_TINTS.size
-
-    /** Les quatre tons de la teinte [tint] du corps des fantômes, du sombre au clair : sa bille. */
-    fun ghostTintRamp(tint: Int): IntArray = IntArray(4) { ghostTint(GHOST_BALL[it] or OPAQUE, tint) }
-
-    /** Le familier [pet] en grand dans la robe [coat], pour le choix de la taverne : le chat fait sa toilette, les autres se reposent. */
-    fun coatLook(pet: Int, coat: Int): PxAnim = if (pet == CAT) catIn(RpgCat.WASH_SIT, coat) else petIn(pet, coat).idle
-
-    /** Les quatre tons d'une robe, du sombre au clair : la couleur de sa bille ; null pour la sorcière (on montre ses tenues). */
-    fun coatRamp(pet: Int, coat: Int): IntArray? = when (pet) {
-        CAT -> CAT_COATS[coat].let { intArrayOf(it.shade or OPAQUE, it.main or OPAQUE, it.main or OPAQUE, it.light or OPAQUE) }
-        WITCH, GHOST -> null
-        DOG -> dogRamp(coat / DOG_COATS.size, coat % DOG_COATS.size)
-        else -> PET_COATS[pet]?.ramp(coat)
-    }
-
-    /** À quelle hauteur vole le familier [pet] ; 0 : il marche. */
-    fun petLift(pet: Int): Int = NEW_PETS[pet].lift
-
-    /** Combien de fois son dessin est plus fin que la bande : 2, il se pose sur la couche fine, à moitié de sa taille. */
-    fun petFine(pet: Int): Int = NEW_PETS[pet].fine
-
-    /** Sa cadence en marche ou au repos ; 0 : celle que la bande lui donne. */
-    fun petFps(pet: Int, walking: Boolean): Float = when {
-        // La sorcière volante n'a que deux images : elle flotte lentement.
-        pet == WITCH && WITCH_LOOKS[coats[pet]] == "witch" -> 3f
-        // Les races du chien : dix images de repos, huit de marche (pas de course).
-        pet == DOG && coats[pet] >= DOG_COATS.size -> if (walking) 11f else 8f
-        else -> NEW_PETS[pet].let { if (walking) it.runFps else it.idleFps }
-    }
-
-    /** Sa taille au repos, en pixels de la bande. */
-    fun petW(pet: Int): Int = petIdle(pet).restW / petFine(pet)
-    fun petH(pet: Int): Int = petIdle(pet).restH / petFine(pet)
-
-    private val petsOn = HashMap<Int, PxAnim>()
-
-    /**
-     * Le familier [pet] en marche ou au repos, pour une couche [k] fois plus fine que la bande : chaque pixel de son
-     * dessin y fait [k] / [petFine] pixels (la couche est quatre fois plus fine face au crâne de feu ou au cauchemar).
-     */
-    fun petOn(pet: Int, walking: Boolean, k: Int): PxAnim {
-        val a = if (walking) pet(pet) else petIdle(pet)
-        val big = k / petFine(pet)
-        return if (big <= 1) a else petsOn.getOrPut(pet * 64 + k * 2 + if (walking) 1 else 0) { a.enlarged(big) }
-    }
 
     /**
      * Une pose de repos tirée d'une seule image d'une marche : debout, puis le haut du corps un pixel plus bas
@@ -1301,8 +1066,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
     }
 
     /** Un effet de coup d'épée ([name] : `fx_slash`, `fx_slash_up`, l'éclat d'impact `fx_hit`) à la couleur de l'arme portée. */
-    fun slashFx(name: String, state: RpgState, who: Int = 0): PxAnim {
-        val weapon = state.equippedIn(RpgSlot.WEAPON, who) ?: return pack.anim(name)
+    fun slashFx(name: String, state: RpgState): PxAnim {
+        val weapon = state.equippedIn(RpgSlot.WEAPON) ?: return pack.anim(name)
         val c = blade(weapon)
         // Gardés pour les armes portées seulement : chaque nouvelle couleur d'arme n'empile plus trois effets pour toujours.
         return slashes.getOrPut(name + '|' + (c and 0xFFFFFF)) {
@@ -1383,7 +1148,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
      * deux nuances d'une même pièce, la franche sur la tunique, la principale sur le corps.
      */
     private fun herColors(state: RpgState): IntArray = IntArray(HER_SLOTS.size) { z ->
-        val item = state.equippedIn(HER_SLOTS[z], 1)
+        val item = state.equippedIn(HER_SLOTS[z])
         if (item == null) 0 else if (z < 2) dye(item) else blade(item)
     }
 
@@ -1595,7 +1360,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
      * casque d'acier gris lui laisse son blond.
      */
     private fun shaiaColors(state: RpgState): IntArray = IntArray(SHAIA_SLOTS.size) { z ->
-        val item = state.equippedIn(SHAIA_SLOTS[z], 1) ?: return@IntArray 0
+        val item = state.equippedIn(SHAIA_SLOTS[z]) ?: return@IntArray 0
         if (z != SH_HAIR) return@IntArray blade(item)
         val parts = helmParts(item)
         val c = if (parts[1] != 0) parts[1] else parts[0]
@@ -1681,7 +1446,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
      */
     private fun heroPieces(state: RpgState, who: Int, bare: Boolean = false, style: Int = state.hair[who], tint: Int = state.hairColor[who]): List<Piece> {
         val g = if (who == 1) "f_" else "m_"
-        fun item(slot: RpgSlot) = state.equippedIn(slot, who)
+        fun item(slot: RpgSlot) = state.equippedIn(slot)
         val out = ArrayList<Piece>(11)
         val armor = item(RpgSlot.ARMOR)
         val cloth = armor?.let { dye(it) } ?: 0
@@ -1723,7 +1488,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
 
     /** Le bouton du bas d'elle (page Héros) : sa jupe ([RpgState.legs] 0 ou 2) à sa couleur, de profil, recadrée. */
     fun skirtIcon(state: RpgState): PxSprite {
-        val boots = state.equippedIn(RpgSlot.BOOTS, 1)
+        val boots = state.equippedIn(RpgSlot.BOOTS)
         val part = Piece(skirtLayer(state.legs), legsColor(boots), false)
         return skirtIcons.getOrPut((part.color.toLong() and 0xFFFFFFFFL) * 3 + state.legs) {
             val f = pieces.fresh("gh_${part.layer}_idle", tintOf(part)).frames[0]
@@ -1843,7 +1608,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
      */
     fun capeIcon(state: RpgState, who: Int): PxSprite? {
         val pk = pieces
-        val armor = state.equippedIn(RpgSlot.ARMOR, who) ?: return null
+        val armor = state.equippedIn(RpgSlot.ARMOR) ?: return null
         val cloth = dye(armor)
         return capeIcons.getOrPut(cloth) {
             val f = pk.fresh("gh_cape_idle", tintOf(Piece("cape", cloth, false))).frames[0]
@@ -2174,299 +1939,18 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         const val PIECES_PACK = "personnages/gandalf_heros"
         /** Les ennemis du pack GandalfHardcore du style « Nouveaux dessins » (`tools/pixel/convertir_gandalf_ennemis.py --jeu`). */
         const val ENEMIES_PACK = "personnages/gandalf_ennemis"
-        /** Ce que lit le style « Nouveaux dessins », en une seule planche ([pieces]). */
-        /** Les compagnons du pack GandalfHardcore du style « Nouveaux dessins » (`tools/pixel/convertir_gandalf_compagnons.py`). */
-        const val COMPANIONS_PACK = "personnages/gandalf_compagnons"
-        /** Le chat, troisième familier de ce style (`tools/rpg/convertir_chat.py`, [RpgCat]). */
-        const val CAT_PACK = "personnages/chat"
-        /** Les autres apparences des compagnons, magicien et archer (`tools/pixel/convertir_apparences.py`). */
-        const val LOOKS_PACK = "personnages/apparences"
-        /** Les races du chien (Pet Dogs Pack : `tools/rpg/convertir_chiens.py`, [DOG_BREEDS]). */
-        const val DOGS_PACK = "personnages/chiens"
         /** Les ennemis du pack Mattz, la Prairie (`tools/pixel/convertir_mattz.py`), lus comme ceux de [ENEMIES_PACK]. */
         const val MATTZ_PACK = "personnages/mattz_ennemis"
-        val NEW_PACKS = listOf(PIECES_PACK, ENEMIES_PACK, MATTZ_PACK, COMPANIONS_PACK, CAT_PACK, LOOKS_PACK, DOGS_PACK)
+        /**
+         * Ce que lit le style « Nouveaux dessins », en une seule planche ([pieces]). Les planches des compagnons et des
+         * familiers (`personnages/gandalf_compagnons`, `chat`, `apparences`, `chiens`) restent dans les fichiers, mises
+         * de côté avec eux le 27/11/2026 : elles ne se lisent plus.
+         */
+        val NEW_PACKS = listOf(PIECES_PACK, ENEMIES_PACK, MATTZ_PACK)
         /** L'image où porte chaque coup et qui a « touché » : ennemis de GandalfHardcore et de Mattz ensemble. */
         private val HITS = RpgFoeTables.HITS + RpgMattzTables.HITS
         private val HITS2 = RpgFoeTables.HITS2 + RpgMattzTables.HITS2
         private val HURT = RpgFoeTables.HURT + RpgMattzTables.HURT
-        /** Le compagnon que la villageoise remplace dans ce style : le premier. */
-        const val LADY = 0
-        /** Dans l'ordre de RpgAlly : la villageoise (elle soigne), le guerrier, la servante d'armes, le magicien, l'archer. */
-        private val NEW_ALLIES = arrayOf(NewAlly("lady", run = true, act = false, fps = 6f),
-            NewAlly("warrior", run = true, act = true, fps = 6f, melee = true),
-            NewAlly("maid", run = true, act = true, fps = 6f, melee = true),
-            // Ses robes du pack GandalfHardcore puis les cultistes du giga pack (pack 007) : tools/pixel/convertir_apparences.py.
-            NewAlly("wizard", run = true, act = true, fps = 6f, shot = "fx_orb", looks = arrayOf("wizard", "wizardblue", "wizardbrown",
-                "wizardgreen", "wizardpurple", "wizardred", "wizardwhite", "wizardyellow", "cult1", "cult2", "cult3", "cult4")),
-            // Et les six cowboys du giga pack (pack 177), qui tirent une balle ; le vieux (cowboy4) frappe de sa canne.
-            NewAlly("archer", run = true, act = true, fps = 6f, shot = "gc_arrow", looks = arrayOf("archer", "cowboy1", "cowboy2",
-                "cowboy3", "cowboy4", "cowboy5", "cowboy6"), lookShots = mapOf("cowboy1" to "gc_bullet", "cowboy2" to "gc_bullet",
-                "cowboy3" to "gc_bullet", "cowboy4" to "", "cowboy5" to "gc_bullet", "cowboy6" to "gc_bullet"),
-                lookFine = (1..6).associate { "cowboy$it" to 3 }))
-
-        /**
-         * Un familier du style « Nouveaux dessins » : ses dessins `gc_<key>_…` ; [run] : il a une marche (sinon son
-         * repos sert aussi en marche) ; ses cadences ; [lift] : à quelle hauteur il vole (0 : il marche) ; [fine] = 2 :
-         * trop grand pour la bande, il passe sur la couche deux fois plus fine, à moitié de sa taille.
-         */
-        private class NewPet(val key: String, val run: Boolean, val idleFps: Float, val runFps: Float, val lift: Int = 0, val fine: Int = 1)
-
-        /**
-         * Dans l'ordre de RpgPet (un par monde) : le chien, le renard, le chat (il vit sa vie dans son coin : [RpgCat] ;
-         * il a pris la place de la dame vampire le 23/11/2026), le feu follet (il plane au-dessus du renard), la
-         * sorcière volante (au-dessus du chien), les fantômes.
-         */
-        private val NEW_PETS = arrayOf(
-            NewPet("dog", run = true, idleFps = 6f, runFps = 12f),
-            NewPet("fox", run = true, idleFps = 6f, runFps = 12f),
-            NewPet("cat", run = true, idleFps = 1f, runFps = 11f),
-            NewPet("wisp", run = false, idleFps = 8f, runFps = 8f, lift = 22),
-            NewPet("witch", run = false, idleFps = 8f, runFps = 8f, lift = 22, fine = 2),
-            // Les fantômes du giga pack (pack 108, tools/pixel/convertir_apparences.py), à la place du Krampus (sa demande
-            // du 23/11/2026) : à moitié de leur dessin, sur la couche de l'équipe, et ils flottent un peu.
-            NewPet("ghost", run = true, idleFps = 10f, runFps = 12f, lift = 6, fine = 2))
-        /** Le rang du chat dans RpgPet (style « Nouveaux dessins »). */
-        const val CAT = 2
-        /** Les rangs du chien, du renard, du feu follet et de la sorcière dans RpgPet (style « Nouveaux dessins »). */
-        const val DOG = 0
-        const val FOX = 1
-        const val WISP = 3
-        const val WITCH = 4
-        const val GHOST = 5
-
-        /** Les tenues de la sorcière, dans l'ordre de `rpg_witch_looks` : au balai, au balai dénudée, volante (l'alternative). */
-        private val WITCH_LOOKS = arrayOf("witchb", "witchbare", "witch")
-        /** Les familiers qui changent de dessin plutôt que de couleurs : la sorcière, et les huit fantômes (`rpg_ghost_looks`). */
-        private val PET_LOOKS = mapOf(WITCH to WITCH_LOOKS, GHOST to Array(8) { "ghost${it + 1}" })
-        /** Combien de fantômes ; leur robe vaut dessin + [GHOST_LOOKS] × teinte. */
-        const val GHOST_LOOKS = 8
-
-        /**
-         * Les teintes du corps des fantômes, dans l'ordre de `rpg_ghost_tints` (sa demande du 23/11/2026) : la teinte
-         * (en degrés) et un facteur de saturation, pastel délavé comme le bleu d'origine (la première, inchangée).
-         * Seul le corps change : les tons bleu-vert clairs du dessin ; habits, chapeau, couronne, bâton restent.
-         */
-        private val GHOST_TINTS = arrayOf(floatArrayOf(-1f, 1f), floatArrayOf(135f, 1f), floatArrayOf(330f, 1f),
-            floatArrayOf(25f, .95f), floatArrayOf(268f, 1f), floatArrayOf(52f, .95f), floatArrayOf(225f, 1f), floatArrayOf(0f, 0f))
-        private val GHOST_RECOLOR: Array<((Int) -> Int)?> = Array(GHOST_TINTS.size) { t ->
-            if (t == 0) null else { color: Int -> ghostTint(color, t) }
-        }
-        /** Quatre tons du corps du dessin, du sombre au clair : la bille d'une teinte. */
-        private val GHOST_BALL = intArrayOf(0x78a0a8, 0x8eb2b8, 0xa1cacf, 0xcaefed)
-
-        /** [color] repeinte dans la teinte [t] si c'est le corps du fantôme (bleu-vert, clair, un peu saturé). */
-        private fun ghostTint(color: Int, t: Int): Int {
-            val g = GHOST_TINTS[t]
-            if (g[0] < 0f) return color
-            val hsl = toHsl(color)
-            if (hsl[0] < 165f || hsl[0] > 215f || hsl[1] < .12f || hsl[2] < .45f) return color
-            hsl[0] = g[0]; hsl[1] = minOf(1f, hsl[1] * g[1])
-            return (color and OPAQUE) or fromHsl(hsl)
-        }
-
-        /**
-         * Teinte (degrés), saturation et clarté de [color] : les mêmes calculs que ColorUtils d'AndroidX, mais sans
-         * android.graphics.Color, pour que les tests sur PC repeignent aussi les fantômes.
-         */
-        private fun toHsl(color: Int): FloatArray {
-            val r = (color shr 16 and 255) / 255f; val g = (color shr 8 and 255) / 255f; val b = (color and 255) / 255f
-            val max = maxOf(r, g, b); val min = minOf(r, g, b); val delta = max - min
-            val l = (max + min) / 2f
-            var h: Float; val s: Float
-            if (max == min) { h = 0f; s = 0f } else {
-                h = when (max) { r -> ((g - b) / delta) % 6f; g -> (b - r) / delta + 2f; else -> (r - g) / delta + 4f }
-                s = delta / (1f - Math.abs(2f * l - 1f))
-            }
-            h = (h * 60f) % 360f
-            if (h < 0f) h += 360f
-            return floatArrayOf(h, s.coerceIn(0f, 1f), l.coerceIn(0f, 1f))
-        }
-
-        /** L'inverse de [toHsl] : la couleur, sans son opacité. */
-        private fun fromHsl(hsl: FloatArray): Int {
-            val (h, s, l) = hsl
-            val c = (1f - Math.abs(2f * l - 1f)) * s
-            val m = l - .5f * c
-            val x = c * (1f - Math.abs((h / 60f % 2f) - 1f))
-            val (r, g, b) = when ((h / 60f).toInt()) {
-                0 -> Triple(c, x, 0f); 1 -> Triple(x, c, 0f); 2 -> Triple(0f, c, x)
-                3 -> Triple(0f, x, c); 4 -> Triple(x, 0f, c); else -> Triple(c, 0f, x)
-            }
-            fun ch(v: Float) = Math.round(255f * (v + m)).coerceIn(0, 255)
-            return ch(r) shl 16 or (ch(g) shl 8) or ch(b)
-        }
-
-        /**
-         * Les robes d'un familier du pack : [keys], les couleurs de son dessin que les robes repeignent ; [coats], les
-         * robes dans l'ordre de leur liste à la taverne, chacune aux places de [keys] ; [ball], les quatre places qui
-         * font sa bille, du sombre au clair. Contours et yeux ne changent jamais.
-         */
-        class PetCoats(private val keys: IntArray, private val coats: Array<IntArray>, private val ball: IntArray) {
-            val size get() = coats.size
-            val recolor: Array<(Int) -> Int> = Array(coats.size) { k ->
-                val to = coats[k]
-                val fn: (Int) -> Int = { color -> keys.indexOf(color and 0xFFFFFF).let { if (it < 0) color else to[it] or OPAQUE } }
-                fn
-            }
-            fun ramp(coat: Int): IntArray = IntArray(4) { coats[coat][ball[it]] or OPAQUE }
-            fun coat(k: Int): IntArray = coats[k]
-        }
-
-        /**
-         * Le chien (noms : `rpg_dog_coats`). Places : son pelage du plus clair au plus sombre (six), ses oreilles et
-         * taches (trois), sa truffe. Les cinq robes du pack (fauve, gris bleu, crème, sable, noir ; « doggy sheet »,
-         * 2 à 5), puis les nôtres : roux, chocolat, blanc, doré, et trois fantaisie (rose, menthe, lilas).
-         */
-        private val DOG_KEYS = intArrayOf(0xd9c69a, 0xbd9d66, 0xa98454, 0x966544, 0x804932, 0x5c2d1e,
-            0x645759, 0x514347, 0x2f2e30, 0x2b2520)
-        val DOG_COATS = PetCoats(DOG_KEYS, arrayOf(
-            DOG_KEYS,
-            intArrayOf(0x898996, 0x767794, 0x585867, 0x616280, 0x43434f, 0x2a2c39, 0x767794, 0x585867, 0x2a2c39, 0x0f0c0b),
-            intArrayOf(0xd9c69a, 0xd4c4a9, 0xb09b82, 0x8c7762, 0x7a6651, 0x4d3d2f, 0x645759, 0x514347, 0x2f2e30, 0x2b2520),
-            // Sable : un pelage blond chaud, à lui (il ne différait de la crème que par les oreilles).
-            intArrayOf(0xf0dca0, 0xe2c27e, 0xd0a862, 0xb88c4a, 0x9a7038, 0x6a4a24, 0xe2c27e, 0xc4a06a, 0x2f2e30, 0x2b2520),
-            intArrayOf(0x78686b, 0x645759, 0x514347, 0x2f2e30, 0x2f2e30, 0x232220, 0x645759, 0x514347, 0x2f2e30, 0x0f0c0b),
-            intArrayOf(0xf0b070, 0xd98a45, 0xc47538, 0xb0602c, 0x8f4422, 0x5f2a18, 0xa0522a, 0x7d3a1e, 0x4a2214, 0x2b2520),
-            intArrayOf(0xb08a70, 0x8e6550, 0x7c5543, 0x6a4535, 0x553328, 0x3a2018, 0x4a3028, 0x3a2420, 0x241612, 0x1c1412),
-            intArrayOf(0xffffff, 0xeceaf0, 0xdcd8e2, 0xccc6d4, 0xada6ba, 0x857e94, 0xc9c2d2, 0xa9a1b8, 0x6e6780, 0x2b2520),
-            intArrayOf(0xf5dc8a, 0xe8c060, 0xd9ac4c, 0xc9963c, 0xa8772c, 0x7a521e, 0xc9963c, 0xa8772c, 0x6b4a1c, 0x2b2520),
-            intArrayOf(0xf8d4e4, 0xeeaccb, 0xe59ac0, 0xd88ab3, 0xc2739d, 0x8f4f73, 0xca719f, 0xa85a85, 0x6e3a58, 0x2b2520),
-            intArrayOf(0xd4f2e2, 0xb2e5cc, 0x99d8bb, 0x7fc9a9, 0x5a9f84, 0x3d705c, 0x5a9f84, 0x4a8670, 0x2f5a4a, 0x2b2520),
-            intArrayOf(0xe2d8f6, 0xc8b8ea, 0xb6a3dd, 0xa58fcf, 0x7f6aab, 0x5a4a80, 0x7f6aab, 0x6a5794, 0x453a63, 0x2b2520)),
-            intArrayOf(5, 3, 2, 1))
-
-        /**
-         * Une race du chien (Pet Dogs Pack, CC0 : `tools/rpg/convertir_chiens.py`, dessins `dg_<key>_idle` et
-         * `dg_<key>_walk`) : [fur], les couleurs de son pelage que les robes repeignent (taches blanches, truffe et
-         * yeux ne changent jamais).
-         */
-        private class DogBreed(val key: String, val fur: IntArray)
-
-        /** Les races, après le chien d'origine (noms : `rpg_dog_breeds`). */
-        private val DOG_BREEDS = arrayOf(
-            DogBreed("golden", intArrayOf(0xb27231, 0xa46627, 0x945d25, 0x845321, 0x704518)),
-            DogBreed("akita", intArrayOf(0xce9254, 0x986838)),
-            DogBreed("dane", intArrayOf(0xb7bdc0, 0xa9adae, 0x6b7476, 0x626b6b, 0x494f4f)),
-            DogBreed("schnauzer", intArrayOf(0x7c8094, 0x676a7c, 0x53576a, 0x515362)),
-            DogBreed("bernard", intArrayOf(0xcd6a41, 0xb6603c, 0x9f5434, 0x904728, 0x7a3e25)),
-            DogBreed("husky", intArrayOf(0x6d7474, 0x4a5454, 0x2a2b2b, 0x191a1a)))
-
-        private fun luma(c: Int): Float = .299f * (c shr 16 and 255) + .587f * (c shr 8 and 255) + .114f * (c and 255)
-
-        private fun mix(a: Int, b: Int, t: Float): Int {
-            fun ch(s: Int) = ((a shr s and 255) * (1 - t) + (b shr s and 255) * t).toInt().coerceIn(0, 255) shl s
-            return ch(16) or ch(8) or ch(0)
-        }
-
-        /**
-         * Ce que la robe [k] des [DOG_COATS] fait du pelage de la race [b] (rang dans [DOG_BREEDS]) ; null : sa robe
-         * à elle (0). Chaque ton du pelage prend la place de la robe qui a la même clarté relative, du deuxième au
-         * cinquième ton de son pelage : les reliefs de la race restent.
-         */
-        private val BREED_RECOLOR: Array<Array<((Int) -> Int)?>> = Array(DOG_BREEDS.size) { b ->
-            val fur = DOG_BREEDS[b].fur
-            val lum = FloatArray(fur.size) { luma(fur[it]) }
-            val hi = lum.max(); val lo = lum.min()
-            Array(DOG_COATS.size) { k ->
-                if (k == 0) null else {
-                    val ramp = DOG_COATS.coat(k)
-                    val to = IntArray(fur.size) { i ->
-                        val pos = if (hi - lo < 1f) 2.5f else 1f + 3f * (hi - lum[i]) / (hi - lo)
-                        val a = pos.toInt().coerceIn(0, 4)
-                        mix(ramp[a], ramp[a + 1], pos - a) or OPAQUE
-                    }
-                    val fn: (Int) -> Int = { color -> fur.indexOf(color and 0xFFFFFF).let { if (it < 0) color else to[it] } }
-                    fn
-                }
-            }
-        }
-
-        /** La bille de la robe naturelle de la race [b] : quatre tons de son pelage, du sombre au clair. */
-        private fun breedBall(b: Int): IntArray {
-            val fur = DOG_BREEDS[b].fur.sortedBy { luma(it) }
-            return IntArray(4) { fur[Math.round(it * (fur.size - 1) / 3f)] or OPAQUE }
-        }
-
-        /**
-         * Le renard (noms : `rpg_fox_coats`). Places : l'orangé de son pelage du plus clair au plus sombre (quatre),
-         * puis le crème de sa gorge et du bout de sa queue (quatre). Celui du pack, cinq nuances de vrais renards
-         * (rouge sang, argenté, polaire, fennec, charbon), puis six fantaisie (bleu nuit, rose, violet, menthe, feu, givre).
-         */
-        private val FOX_KEYS = intArrayOf(0xfc6a22, 0xc74812, 0x9c3208, 0x6b1801, 0xfff6b1, 0xd9c69a, 0xb7ac7f, 0x90856e)
-        val FOX_COATS = PetCoats(FOX_KEYS, arrayOf(
-            FOX_KEYS,
-            intArrayOf(0xe0403a, 0xb02a2a, 0x801c22, 0x4e1018, 0xfff6b1, 0xd9c69a, 0xb7ac7f, 0x90856e),
-            intArrayOf(0x9a9aa8, 0x6e6e7e, 0x4a4a58, 0x2a2a36, 0xe8e8f0, 0xc8c8d4, 0xa4a4b4, 0x7c7c8c),
-            intArrayOf(0xf4f6fa, 0xd8dde8, 0xb4bccc, 0x8a94a8, 0xffffff, 0xf0f2f6, 0xd8dde8, 0xb4bccc),
-            intArrayOf(0xf0c070, 0xd4a050, 0xb07a38, 0x7a5024, 0xfff6b1, 0xd9c69a, 0xb7ac7f, 0x90856e),
-            intArrayOf(0x4a4450, 0x34303a, 0x24202a, 0x141218, 0xece6dc, 0xc8c0b4, 0xa49a8c, 0x7c7468),
-            intArrayOf(0x4a8cf0, 0x2e64c8, 0x1e4296, 0x102660, 0xd8ecff, 0xb0d0f4, 0x88acd8, 0x6484b0),
-            intArrayOf(0xff8ec8, 0xe0609e, 0xb04078, 0x7a2652, 0xfff0f8, 0xf8d0e4, 0xdcacc4, 0xb088a0),
-            intArrayOf(0xb070f0, 0x8a48d0, 0x6430a0, 0x3e1a6a, 0xf4e8ff, 0xdcc8f4, 0xbca4dc, 0x9480b8),
-            intArrayOf(0x60e0a8, 0x38b880, 0x248a5c, 0x145a3c, 0xeefff4, 0xcff0dc, 0xa8d4bc, 0x84ac98),
-            intArrayOf(0xffd040, 0xff8a20, 0xd84a10, 0x8a1c08, 0xfff6b1, 0xffe070, 0xf0b040, 0xc08030),
-            intArrayOf(0x70e8f0, 0x40c0d8, 0x2890a8, 0x145c70, 0xf0ffff, 0xd0f4f8, 0xa8dce4, 0x80b4c0)),
-            intArrayOf(3, 2, 1, 0))
-
-        /**
-         * Le feu follet (noms : `rpg_wisp_coats`). Places : son cœur blanc puis sa flamme du plus clair au plus sombre
-         * (quatre). Bleu (celui du pack), vert, rose, violet, or, feu, turquoise, spectral, ombre, acide.
-         */
-        private val WISP_KEYS = intArrayOf(0xffffff, 0x00f7ff, 0x00d6ff, 0x009aff, 0x0055bc)
-        val WISP_COATS = PetCoats(WISP_KEYS, arrayOf(
-            WISP_KEYS,
-            intArrayOf(0xffffff, 0xa0ff80, 0x60f040, 0x30c030, 0x108020),
-            intArrayOf(0xffffff, 0xffb0f0, 0xff70d8, 0xe040b0, 0x902080),
-            intArrayOf(0xffffff, 0xe0b0ff, 0xb878ff, 0x8840e8, 0x5020a0),
-            intArrayOf(0xffffff, 0xfff080, 0xffd030, 0xf0a010, 0xa06008),
-            intArrayOf(0xffffff, 0xffd060, 0xff8020, 0xe83010, 0x901008),
-            intArrayOf(0xffffff, 0xa0fff0, 0x40f0d0, 0x10c0a8, 0x087068),
-            intArrayOf(0xffffff, 0xf0f4ff, 0xd0dcf0, 0xa8b8d8, 0x7080a8),
-            intArrayOf(0xe0d0ff, 0x9a80d0, 0x6a50a8, 0x402a78, 0x201040),
-            intArrayOf(0xffffff, 0xf0ff90, 0xd0ff40, 0x98e010, 0x509008)),
-            intArrayOf(4, 3, 2, 1))
-
-        /** Les robes par familier (rang dans RpgPet) ; le chat a les siennes ([CAT_COATS]), la sorcière ses tenues. */
-        private val PET_COATS: Array<PetCoats?> = arrayOf(DOG_COATS, FOX_COATS, null, WISP_COATS, null, null)
-
-        /**
-         * Une robe du chat : son pelage, l'ombre du pelage, le reflet sur son dos et l'intérieur de ses oreilles. Le
-         * dessin est le chat gris du pack ; ses contours, son nez, ses yeux et sa langue ne changent jamais.
-         */
-        class CatCoat(val main: Int, val shade: Int, val light: Int, val ear: Int)
-
-        /**
-         * Les robes, dans l'ordre de la liste de la taverne (noms : `rpg_cat_coats`) : les trois du pack (gris, roux,
-         * blanc), puis les nôtres : noir, crème, chocolat, bleu, doré, et trois fantaisie (rose, menthe, lilas).
-         */
-        val CAT_COATS = arrayOf(
-            CatCoat(0x626773, 0x414752, 0x868d9b, 0x9a877e),
-            CatCoat(0xab572c, 0x8f3622, 0xcc7f3f, 0xc2b1a9),
-            CatCoat(0xe1dee7, 0xbdb5c8, 0xe1dee7, 0x9a877e),
-            CatCoat(0x2f2b38, 0x231f2b, 0x4a4558, 0x6b4a57),
-            CatCoat(0xd9bf96, 0xb8956c, 0xefdcb9, 0xd1949c),
-            CatCoat(0x6f4b3c, 0x52352b, 0x8e6752, 0xa87d7b),
-            CatCoat(0x6d7c99, 0x4f5b77, 0x909dba, 0x9a877e),
-            CatCoat(0xd6a23f, 0xad7a2a, 0xefc867, 0xe09b98),
-            CatCoat(0xe59ac0, 0xc2739d, 0xf5c6dc, 0xca719f),
-            CatCoat(0x7fc9a9, 0x5a9f84, 0xb2e5cc, 0xd1949c),
-            CatCoat(0xa58fcf, 0x7f6aab, 0xc8b8ea, 0xd1949c))
-
-        /** Ce que chaque robe fait des couleurs du chat gris. */
-        private val CAT_RECOLOR: Array<(Int) -> Int> = Array(CAT_COATS.size) { k ->
-            val c = CAT_COATS[k]
-            val fn: (Int) -> Int = { color ->
-                when (color and 0xFFFFFF) {
-                    0x626773 -> c.main or OPAQUE
-                    0x414752 -> c.shade or OPAQUE
-                    0x868d9b -> c.light or OPAQUE
-                    0x9a877e -> c.ear or OPAQUE
-                    else -> color
-                }
-            }
-            fn
-        }
         private const val OPAQUE = 0xFF shl 24
         /**
          * Combien d'ennemis décodés [ghFoes] garde : un étage en fait passer sept (six ordinaires et son boss), il faut
@@ -2476,7 +1960,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         /** Les monstres du style actuel décodés gardés ([foes]) : ceux d'un étage et quelques retours. */
         /** Les repos d'une image gardés ([ghRests]) : toute la carte des mondes y tient. */
         private const val RESTS_KEPT = 96
-        /** Les icônes de pièces gardées ([icons]) : un sac plein (250), l'équipement des deux héros, un album. */
+        /** Les icônes de pièces gardées ([icons]) : un sac plein (250), l'équipement du héros, un album. */
         private const val ICONS_KEPT = 320
 
         /**
@@ -2699,11 +2183,10 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         private val NEAR_X = intArrayOf(1, -1, 0, 0)
         private val NEAR_Y = intArrayOf(0, 0, 1, -1)
 
-        /** Les trois tons de chaque aura (sombre, franc, clair), dans l'ordre de RpgAura : aucune, rouge braise, bleue, verte, dorée. */
+        /** Les trois tons de chaque aura (sombre, franc, clair), dans l'ordre de RpgAura : aucune, rouge braise, bleue, dorée. */
         val AURA = intArrayOf(0, 0, 0,
             0xFFB3261E.toInt(), 0xFFFF5A2A.toInt(), 0xFFFFC27A.toInt(),
             0xFF1F4FC4.toInt(), 0xFF3F9BFF.toInt(), 0xFFBFE6FF.toInt(),
-            0xFF1E8A3C.toInt(), 0xFF4FD964.toInt(), 0xFFCFFFB8.toInt(),
             0xFFC47A10.toInt(), 0xFFFFC62E.toInt(), 0xFFFFF6B8.toInt())
         /** La flamme de `effets/auras.txt` autour des coffres de la boutique ([flame]), et sa cadence. */
         private const val FLAME = "aura_flame"
@@ -2784,11 +2267,6 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         private val HORDE_CHIEF = HordeCast("warg")
         private const val HORDE_IDLE_FPS = 9f
         const val ZOMBIE_FINE = 2
-        /**
-         * La couche de l'équipe : quatre fois plus fine que la bande, entre elle et celle du monstre. S'y posent les
-         * compagnons et les familiers trop grands pour la bande, réduits d'un quart ou de moitié sans perdre de pixel.
-         */
-        const val TEAM_FINE = 4
         private const val ZOMBIE_IDLE_FPS = 7f
 
         private fun shift(h: Float = 0f, s: Float = 1f, v: Float = 1f): (Int) -> Int =

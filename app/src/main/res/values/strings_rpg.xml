@@ -43,13 +43,12 @@
     <string name="rpg_clock_minutes">%1$d min</string>
 
     <string name="rpg_sheet_title">Hero</string>
-    <string name="rpg_floor">Floor %1$d</string>
-    <string name="rpg_power">Power</string>
     <string name="rpg_bag_count">%1$d / %2$d</string>
     <string name="rpg_join2">%1$s  ·  %2$s</string>
-    <string name="rpg_join3">%1$s  ·  %2$s  ·  %3$s</string>
     <string name="rpg_stat_line">%1$s  %2$s</string>
     <string name="rpg_item_level">Lv. %1$d</string>
+    <string name="rpg_note">Score</string>
+    <string name="rpg_rate">%1$s /s</string>
     <string name="rpg_item_forge">+%1$d</string>
     <string name="rpg_item_title">%1$s +%2$d</string>
     <string name="rpg_percent">%1$s%%</string>
@@ -74,84 +73,23 @@
         <item>Shield</item><item>Gloves</item><item>Ring</item><item>Amulet</item>
     </string-array>
     <string-array name="rpg_affix_extra">
-        <item>Tap damage</item><item>Ore found</item><item>Power</item>
+        <item>Tap damage</item><item>Tap damage</item><item>Taps per second</item><item>Ore found</item><item>Power</item>
     </string-array>
     <!-- Les mêmes, en court, en face du portrait (puissance, stats, touchers, minerai). -->
     <string-array name="rpg_figures_short">
-        <item>Pow</item><item>Atk</item><item>HP</item><item>Def</item><item>Spd</item><item>Crit</item>
-        <item>CDmg</item><item>Steal</item><item>Find</item><item>Gold</item><item>Tap</item><item>Ore</item>
+        <item>Score</item><item>Atk</item><item>HP</item><item>Def</item><item>Spd</item><item>Crit</item>
+        <item>CDmg</item><item>Steal</item><item>Find</item><item>Gold</item><item>Tap</item><item>Rate</item><item>Ore</item>
     </string-array>
     <string-array name="rpg_stats">
         <item>Attack</item><item>Health</item><item>Defense</item><item>Speed</item><item>Critical</item>
         <item>Critical damage</item><item>Life steal</item><item>Loot find</item><item>Gold</item>
     </string-array>
-    <string name="rpg_worlds_title">Worlds</string>
+    <string name="rpg_worlds_title">Landscapes</string>
     <string-array name="rpg_worlds">
         <item>Meadow</item><item>Forest</item><item>Cave</item><item>Desert</item><item>Ice</item><item>Volcano</item>
     </string-array>
-    <string name="rpg_tavern_title">Tavern</string>
-    <string name="rpg_companions">Companions</string>
-    <string name="rpg_familiars">Familiars</string>
-    <string name="rpg_recruit">Recruit</string>
-    <string name="rpg_train">Train</string>
-    <string name="rpg_ally_level">Lv. %1$d / %2$d</string>
-    <string name="rpg_ally_hit">Hit</string>
-    <string name="rpg_ally_heal">Heal</string>
-    <string name="rpg_ally_dps">Per second</string>
-    <string name="rpg_ally_every">Acts every</string>
-    <string name="rpg_ally_seconds">%1$s s</string>
-    <string name="rpg_ally_gold">Gold</string>
-    <string name="rpg_ally_percent">+%1$s %%</string>
-    <string name="rpg_ally_next">→ %1$s</string>
     <string name="rpg_crew_hide">Hide on the band</string>
     <string name="rpg_crew_show">Show on the band</string>
-    <string name="rpg_arrange">Rearrange</string>
-    <string-array name="rpg_allies">
-        <item>Villager</item><item>Warrior</item><item>Maid-at-arms</item><item>Wizard</item><item>Archer</item>
-    </string-array>
-    <string-array name="rpg_ally_roles">
-        <item>Heals the heroes</item><item>Mighty sword blows</item><item>Fast sword strikes</item><item>Quick spells, more gold</item><item>Powerful arrows</item>
-    </string-array>
-    <string-array name="rpg_pets">
-        <item>Dog</item><item>Fox</item><item>Cat</item><item>Wisp</item><item>Flying witch</item><item>Ghost</item>
-    </string-array>
-    <string-array name="rpg_cat_coats">
-        <item>Grey</item><item>Ginger</item><item>White</item><item>Black</item><item>Cream</item><item>Chocolate</item>
-        <item>Blue</item><item>Golden</item><item>Pink</item><item>Mint</item><item>Lilac</item>
-    </string-array>
-    <string-array name="rpg_dog_breeds">
-        <item>Mutt</item><item>Golden Retriever</item><item>Akita</item><item>Great Dane</item><item>Schnauzer</item><item>Saint Bernard</item><item>Husky</item>
-    </string-array>
-    <string-array name="rpg_dog_coats">
-        <item>Natural</item><item>Blue grey</item><item>Cream</item><item>Sand</item><item>Black</item><item>Red</item>
-        <item>Chocolate</item><item>White</item><item>Golden</item><item>Pink</item><item>Mint</item><item>Lilac</item>
-    </string-array>
-    <string-array name="rpg_fox_coats">
-        <item>Red</item><item>Blood red</item><item>Silver</item><item>Arctic</item><item>Fennec</item><item>Charcoal</item><item>Midnight blue</item><item>Pink</item><item>Purple</item><item>Mint</item><item>Fire</item><item>Frost</item>
-    </string-array>
-    <string-array name="rpg_wisp_coats">
-        <item>Blue</item><item>Green</item><item>Pink</item><item>Purple</item><item>Gold</item><item>Fire</item><item>Turquoise</item><item>Ghostly</item><item>Shadow</item><item>Acid</item>
-    </string-array>
-    <string-array name="rpg_wizard_looks">
-        <item>Black robe</item><item>Blue robe</item><item>Brown robe</item><item>Green robe</item><item>Purple robe</item>
-        <item>Red robe</item><item>White robe</item><item>Yellow robe</item>
-        <item>Pale cultist</item><item>Crimson cultist</item><item>Violet cultist</item><item>Shadow cultist</item>
-    </string-array>
-    <string-array name="rpg_archer_looks">
-        <item>Archer</item><item>Bandana kid</item><item>Man in black</item><item>Ranch hand</item><item>Old prospector</item>
-        <item>Red hat</item><item>Masked outlaw</item>
-    </string-array>
-    <string-array name="rpg_ghost_looks">
-        <item>Gentleman</item><item>Lady with parasol</item><item>Boy</item><item>Old man</item><item>Knight</item>
-        <item>King</item><item>Milkmaid</item><item>Monk</item>
-    </string-array>
-    <string-array name="rpg_ghost_tints">
-        <item>Spectral blue</item><item>Mint</item><item>Pink</item><item>Peach</item><item>Lilac</item>
-        <item>Lemon</item><item>Periwinkle</item><item>Pearl</item>
-    </string-array>
-    <string-array name="rpg_witch_looks">
-        <item>On her broom</item><item>On her broom, bare</item><item>Flying</item>
-    </string-array>
     <string name="rpg_symbol_him">♂︎</string>
     <string name="rpg_symbol_her">♀︎</string>
     <string name="rpg_switch_hero">Switch hero</string>
@@ -191,23 +129,22 @@
     <string name="rpg_book">Book</string>
     <!-- Item powers. [[id|word]]: an underlined word that opens the rpg_tip_id bubble (RpgHeroPage.TIPS). -->
     <string-array name="rpg_powers">
-        <item>%1$s%% chance to [[double|strike twice]]</item><item>[[barrier|Shield]] worth %1$s%% of health each fight</item><item>[[thorns|Thorns]]: %1$s%% of attack on each blow taken</item><item>+%1$s%% damage to [[weakened|weakened]] monsters</item><item>+%1$s%% [[team|team]] damage to [[boss|bosses]]</item><item>%1$s%% chance of one more piece per [[boss|boss]]</item><item>[[phoenix|Gets back up]] once per fight with %1$s%% of health</item><item>[[storm|Lightning]] every 4 seconds: %1$s%% of attack</item><item>Runs to the next monster %1$s%% faster</item><item>[[fury|Fury]]: up to +%1$s%% damage</item><item>%1$s%% of the [[overkill|excess damage]] carries to the next monster</item><item>+%1$s%% damage below [[berserk|half health]]</item><item>%1$s%% chance to [[dodge|dodge]] a blow</item><item>Each monster beaten restores %1$s%% of health</item><item>%1$s%% chance of one more ore per monster</item><item>+%1$s%% experience</item><item>+%1$s%% [[allies|companion]] damage</item><item>The monster [[burn|burns]]: %1$s%% of attack each second</item><item>A [[crit|critical hit]] adds %1$s%% of attack</item><item>%1$s%% less damage taken</item><item>The monster strikes %1$s%% less often</item><item>Restores %1$s%% of health each second of fighting</item><item>%1$s%% chance the next monster arrives [[harvest|half dead]]</item>
+        <item>%1$s%% chance to [[double|strike twice]]</item><item>[[barrier|Shield]] worth %1$s%% of health each fight</item><item>[[thorns|Thorns]]: %1$s%% of attack on each blow taken</item><item>+%1$s%% damage to [[weakened|weakened]] monsters</item><item>+%1$s%% damage to [[boss|bosses]]</item><item>%1$s%% chance of one more piece per [[boss|boss]]</item><item>[[phoenix|Gets back up]] once per fight with %1$s%% of health</item><item>[[storm|Lightning]] every 4 seconds: %1$s%% of attack</item><item>Runs to the next monster %1$s%% faster</item><item>[[fury|Fury]]: up to +%1$s%% damage</item><item>%1$s%% of the [[overkill|excess damage]] carries to the next monster</item><item>+%1$s%% damage below [[berserk|half health]]</item><item>%1$s%% chance to [[dodge|dodge]] a blow</item><item>Each monster beaten restores %1$s%% of health</item><item>%1$s%% chance of one more ore per monster</item><item>+%1$s%% [[crit|critical hit]] chance</item><item>Your [[taps|taps]] hit %1$s%% harder</item><item>The monster [[burn|burns]]: %1$s%% of attack each second</item><item>A [[crit|critical hit]] adds %1$s%% of attack</item><item>%1$s%% less damage taken</item><item>The monster strikes %1$s%% less often</item><item>Restores %1$s%% of health each second of fighting</item><item>%1$s%% chance the next monster arrives [[harvest|half dead]]</item>
     </string-array>
     <string name="rpg_tip_stack">Another worn piece already gives this power. They do not add up: only the strongest counts.</string>
-    <string name="rpg_tip_double">The blow is followed at once by a second one, just as strong. Works for both heroes.</string>
+    <string name="rpg_tip_double">The blow is followed at once by a second one, just as strong.</string>
     <string name="rpg_tip_barrier">It soaks up blows before health does. Whatever is left fades when the fight ends.</string>
     <string name="rpg_tip_thorns">The monster pricks itself with every blow it lands. A dodged blow does not prick.</string>
     <string name="rpg_tip_weakened" formatted="false">A monster is weakened when it has less than 30% of its health left.</string>
-    <string name="rpg_tip_team">Both heroes, their companions, lightning, fire and your taps.</string>
+    <string name="rpg_tip_taps">Your taps on the strip, on top of their percent lines.</string>
     <string name="rpg_tip_boss">The last monster of each floor. The mimic counts too.</string>
-    <string name="rpg_tip_phoenix">When health drops to zero, the heroes get back up instead of losing. Once per monster.</string>
-    <string name="rpg_tip_storm">It strikes the monster at a steady pace, even between the heroes\' blows.</string>
+    <string name="rpg_tip_phoenix">When health drops to zero, the hero gets back up instead of losing. Once per monster.</string>
+    <string name="rpg_tip_storm">It strikes the monster at a steady pace, even between the hero\'s blows.</string>
     <string name="rpg_tip_fury">Builds from zero to full over 10 seconds of fighting, then starts over at the next monster.</string>
     <string name="rpg_tip_overkill">What the killing blow deals beyond the monster\'s health. The next one never loses more than half its health this way.</string>
-    <string name="rpg_tip_berserk" formatted="false">The heroes\' health, not the monster\'s: it must be below 50%.</string>
+    <string name="rpg_tip_berserk" formatted="false">The hero\'s health, not the monster\'s: it must be below 50%.</string>
     <string name="rpg_tip_dodge">The monster\'s blow does nothing: no damage, no thorns.</string>
-    <string name="rpg_tip_allies">Companions who strike. The villager heals, so she gets nothing from it.</string>
-    <string name="rpg_tip_burn">The fire catches on the heroes\' first blow and lasts the whole fight.</string>
+    <string name="rpg_tip_burn">The fire catches on the hero\'s first blow and lasts the whole fight.</string>
     <string name="rpg_tip_crit">A blow much stronger than the others. Its chance is the Critical stat.</string>
     <string name="rpg_tip_harvest">It arrives with half its health. Never a boss.</string>
     <string-array name="rpg_sorts">
@@ -226,9 +163,9 @@
     <string name="rpg_beasts_title">Bestiary</string>
     <string name="rpg_beasts_monsters">Monsters</string>
     <string name="rpg_beasts_items">Items</string>
-    <string name="rpg_plus_percent">+%1$d%%</string>
+    <string name="rpg_floor_range">Floors %1$d to %2$d</string>
+    <string name="rpg_floor_range_open">Floors %1$d and up</string>
     <string name="rpg_bosses">Bosses</string>
-    <string name="rpg_damage">Damage</string>
     <string name="rpg_graveyard">Graveyard</string>
     <string name="rpg_critter_woods">Mystic woods</string>
     <string name="rpg_horde_camp">War camp</string>
@@ -256,7 +193,6 @@
     <string name="rpg_skin_turns">In rotation</string>
     <string name="rpg_skin_all">Tick all</string>
     <string name="rpg_skin_none">Untick all</string>
-    <string name="rpg_skin_world">World: %1$s</string>
     <string name="rpg_skin_hidden">\? \? \?</string>
     <string name="rpg_skin_show">Show</string>
     <string name="rpg_globe_shake">Shake</string>
@@ -368,13 +304,12 @@
     </string-array>
     <string name="rpg_shop_title">Lair</string>
     <string name="rpg_shop_open">Open</string>
-    <string name="rpg_help_text">Your two heroes fight on their own, even while you are away (up to 12 hours). They share one health bar and one bag, but each has their own gear and forge: on the sheet, the symbol on the portrait switches from one to the other, and the one you pick walks in front.\n\nEach floor has 25 waves; the last one is a boss. A fight lasts 30 seconds at most: after that the hero is worn out. A beaten hero is never punished: he trains on easier waves, then tries again.\n\nMonsters drop gear. A piece is stronger when it comes from a higher floor, and rarer pieces carry bonuses. A green arrow marks a piece better than the one you wear.\n\nBeating the floor 100 boss of a world opens the next one: the map on the band takes you there. Each world keeps its own floor and has its own companion and familiar.\n\nEach world also trains one of the hero\'s strengths: the Meadow his health, the Forest his attack, the Cave his defense, the Desert his gold, the Ice his loot find, the Volcano his critical hits. Experience earned in a world raises that world\'s level, and it comes faster the higher you have climbed there. When a world gets too hard, another one unlocks the way forward: the map shows the level of each.\n\nThe tavern (the mug on the band) hires companions, one per world from the second on. All those you have hired fight behind your hero and never fall. Rearrange lets you drag each of them anywhere behind your heroes; drag the two heroes to move the edge of their area; the tick on the strip confirms. A companion is hired with gold and food, then trained with food alone: each level makes him hit harder (or heal more) and costs more food than the last, and monsters drop more food the deeper you go. He never outgrows the level of his world. Tap a recruited companion to open his sheet.\n\nA world\'s bosses can drop its familiar; from floor 50 on they always do. All your familiars follow you and give their bonus; each grows by itself as the hero beats monsters in its world, up to the level of that world.\n\nThe forge belongs to the slot, not to the piece: a +7 weapon stays +7 when you swap swords. Open the piece you wear to upgrade it. It costs gold and ore. A failed upgrade loses nothing, and each failure raises the next chance. Monsters in every world leave ore, and food once the first companion can be hired.\n\nTap a slot to see only the bag pieces that fit it, and to open the piece you wear. Tap a bag piece to compare it: the one on the hero on the left, the bag piece on the right. The bag has 50 slots, and 40 more for each world opened (250 in the end); when full, it dismantles the least useful piece by itself for each new one. To empty it, tap Dismantle… (or press and hold a piece), tick the pieces one by one or pick a rarity under Tick, then Dismantle; the automatic dismantling setting can also scrap the common loot for you.\n\nOn a worn piece, the ↻ next to a bonus reforges it into another one for star dust; the price rises with each reforge of the same piece. The deeper you have ever gone, the more often the rarest pieces drop. Legendary and Mythic pieces carry a power, and rings and amulets always have one more bonus.\n\nDismantling gives ore and star dust. A piece better than yours is never dismantled automatically.\n\nNow and then a monster arrives surrounded by sparkles: it is tougher and leaves more. Red sparkles: ore; blue: star dust; green: food; golden, the rarest: a fine piece. Falling to it costs nothing.\n\nSometimes a chest walks across the bottom of the band. Tap it: it is a mimic, which takes you to its vault for a fight of its own. Beaten before time runs out, it leaves a lot of gold, ore, dust and a fine piece; otherwise it snaps shut and nothing is lost. It has its own page in the bestiary.\n\nThe bestiary (the skull in the panel) counts the monsters you beat. At 100, 1,000, 10,000… each tier gives 2% more damage against that monster, forever; for a boss: 10, 100, 1,000…\n\nThe second half of the bestiary files the items. Each world has its own piece designs, about twenty per slot. The egg at the top of the band, next to the floor, is the one of the world you are in; on a piece, it tells which world it comes from. A collection is every design of one slot in one world, found in the same rarity (even if dismantled later): the common boots of the Meadow, the rare swords of the Forest… Each finished collection gives 2% to every stat of the piece worn in that slot, bonuses included, for both heroes.\n\nTapping the band lands an extra hit: it matters most against a boss, racing the clock.\n\nThe lair (the chest in the panel) sells chests for gold; their price follows the highest floor reached in the world you are in. A chest holds a piece from that floor, often finer than a monster\'s, or sometimes a batch of ore, stardust or food. Tick the slots you want: the piece is always for one of them. Touch the scene to skip the animation.\n\nRune stones are rare: a boss sometimes drops one, the mimic too, the zombie chief always, and a lair chest may hold one. Engraved on a piece (open it, then tap the stone), a rune raises its level by 5, 10, 25 or 50 depending on the stone, as if it had dropped higher up: never above the highest floor you have reached. Its bonuses stay the same, so a fine piece can be kept for a long time.\n\nThe power of a Legendary piece is the one of its design: the same sword always carries the same power. A Mythic piece has a second one. A power counts once per hero, so wearing the same one twice on a hero is useless; the powers of both heroes add up and serve the whole team. Each slot has its own powers, and some, like the lightning of Thor\'s Blade, only appear on pieces whose name calls for them.\n\nVery rarely, any monster drops a landscape globe (a boss more often). Shake it in the Lair: it gives a landscape you do not have yet. In Landscapes, tap a tile to show it on the band right away; ticked landscapes take turns on the band. Landscapes change nothing in the fights.</string>
+    <string name="rpg_help_text">Your hero fights on their own, even while you are away (up to 12 hours). The ♂/♀ symbol on their portrait only changes how they look.\n\nEach floor has 25 waves; the last one is a boss. A fight lasts 30 seconds at most: after that, the hero is worn out. A beaten hero is never punished: they train on easier waves, then try again. The floors never end.\n\nAll of the hero\'s strength comes from their gear. A piece is stronger when it comes from a higher floor. The rarer it is, the more lines it has, and the better they roll: only a Mythic can have a line at the maximum. The dot in front of each line shows where its roll falls in its range, from black (the minimum) to rainbow (the maximum). Legendary and Mythic pieces also have a power.\n\nA piece\'s score sums all this up: the strength of its floor, its rarity and each of its lines according to its dot (find, gold and ore count for half). It depends only on the piece. The green arrow, the Auto button, the “By score” sort and the full bag all use it.\n\nTapping the strip deals an extra blow. Only a few taps per second count at first: three lines boost them (damage in percent, damage in points, taps per second). It matters most against a boss, racing the clock.\n\nThe forge belongs to the slot, not to the piece: a +7 weapon stays +7 when you change swords. Open the piece you wear to upgrade it. It costs ore only. A failure loses nothing, and each failure raises the next chance.\n\nTap a slot to see only the bag pieces that fit it, and open the piece you wear. Tap a bag piece to compare it: the hero\'s on the left, the bag piece on the right. The bag has 50 spaces, and 40 more every 100 floors reached (250 at most); when full, it dismantles the lowest-scored piece by itself. To empty it, tap Dismantle… (or long-press a piece), tick pieces one by one or pick a rarity in Tick, then Dismantle; auto-dismantle can also dismantle ordinary loot for you. A piece better than yours is never dismantled by itself.\n\nOn a worn piece, the ↻ next to a line rerolls it into another for stardust; it keeps its roll\'s place in the range. Tapping a line\'s dot offers a scroll, which raises its roll without going past what the rarity allows. The higher you have climbed, the more often fine rarities drop.\n\nNow and then a monster arrives wrapped in sparks: it is tougher and leaves more. Red: ore; blue: stardust; gold, the rarest: a fine piece. Falling to it costs nothing.\n\nSometimes a chest crosses the bottom of the strip. Tap it: it is a mimic, which takes you to its vault for a separate fight. Beaten before time runs out, it leaves lots of gold, ore, dust and a fine piece; otherwise it closes and nothing is lost.\n\nThe bestiary (the skull of the panel) is an album: it counts beaten monsters and keeps the piece designs you have found. Each band of 100 floors has its own designs; a collection is every design of one slot in one band, found in the same rarity.\n\nThe lair (the chest of the panel) sells chests for gold; their price follows the highest floor reached. A chest holds a piece from that floor, often finer than a monster\'s, or sometimes a batch of ore or stardust. Tick the slots you want: the piece is always for one of them. Tap the scene to skip the animation.\n\nRunestones are rare: a boss sometimes leaves one, the mimic too, the zombie chief always, and a lair chest may hold one. Engraved on a piece (open it, then tap the stone), a rune raises its level by 5, 10, 25 or 50 depending on the stone, as if it had dropped higher: never beyond the highest floor you have reached.\n\nA Legendary piece\'s power is that of its design: the same sword always carries the same one. A Mythic has a second one. A power only counts once: wearing the same one twice does nothing. Some, like the lightning of Thor\'s Blade, only appear on pieces whose name calls them up.\n\nVery rarely, any monster leaves a snow globe (a boss more often). Shake it in the lair: it gives a landscape you do not have yet. In Landscapes, tap a tile to show it on the strip right away; ticked landscapes take turns on the strip. The landscape changes nothing in fights.</string>
     <string name="rpg_options">Options</string>
     <string name="rpg_damage_numbers">Damage and heal numbers</string>
     <string name="rpg_loot_numbers">Loot numbers</string>
     <string name="rpg_climb_low">Floor gauge at the bottom left</string>
     <string name="rpg_one_icon">Bag button only</string>
-    <string name="rpg_one_hero">Only one hero</string>
     <string name="rpg_tap_colors">Tap colors</string>
     <string name="rpg_descend">Down %1$d floors</string>
     <string name="rpg_descend_confirm">Go back to floor %1$d?</string>
@@ -413,21 +348,15 @@
     <string name="rpg_stat_chests">Lair chests</string>
     <string name="rpg_stat_runes">Rune stones found</string>
     <string name="rpg_stat_scrolls">Scrolls found</string>
-    <string name="rpg_stat_level">Hero level</string>
-    <string name="rpg_stat_worlds">Worlds opened</string>
     <string name="rpg_stat_forged">Successful forges</string>
     <string name="rpg_stat_forge_fails">Failed forges</string>
     <string name="rpg_stat_rerolls">Reforges</string>
     <string name="rpg_stat_engraved">Runes engraved</string>
-    <string name="rpg_stat_allies">Companions</string>
-    <string name="rpg_stat_pets">Familiars</string>
     <string name="rpg_stat_skins">Landscapes</string>
     <string name="rpg_stat_known">Monsters known</string>
     <string name="rpg_stat_tiers">Bestiary tiers</string>
     <string name="rpg_stat_floor">Current floor</string>
     <string name="rpg_stat_record">Highest floor</string>
-    <string name="rpg_stat_world_level">World level</string>
-    <string name="rpg_stat_world_time">Time spent</string>
     <string name="rpg_stat_met">Times encountered</string>
     <string name="rpg_stat_days">%1$d d %2$d h</string>
     <string name="rpg_stat_share">%1$s (%2$s)</string>

@@ -120,46 +120,27 @@ class RpgBandTest {
         shown(R.string.rpg_dismantle).performClick()
         assertEquals(full - 1, engine.state.bag.size)
 
-        // Les onglets passent d'une page à l'autre sans refermer : sur la carte, toucher un monde ouvert y envoie le héros.
-        engine.state.maxFloors[0] = com.Atom2Universe.app.crypto.rpg.engine.RpgWorld.GATE + 1
+        // Les onglets passent d'une page à l'autre sans refermer : les décors (la Prairie y est toujours), le bestiaire.
         fun tab(window: android.app.Dialog, textRes: Int) = tree(window).first { it.contentDescription == activity.getString(textRes) && it.hasOnClickListeners() }
+        fun skins(window: android.app.Dialog) = tree(window).count { it.javaClass.simpleName == "RpgSkinTile" }
         tab(second, R.string.rpg_worlds_title).performClick()
-        fun clickRow(window: android.app.Dialog, text: String) {
-            var v: View = tree(window).filterIsInstance<TextView>().first { it.text.toString() == text }
-            while (!v.hasOnClickListeners()) v = v.parent as View
-            v.performClick()
-        }
-        val worlds = activity.resources.getStringArray(R.array.rpg_worlds)
-        clickRow(second, worlds[1])
-        assertEquals(1, engine.state.world)
-        assertTrue(!second.isShowing)
+        assertTrue(second.isShowing)
+        assertTrue("les tuiles des décors", skins(second) > 0)
+        tab(second, R.string.rpg_beasts_title).performClick()
+        assertTrue(second.isShowing)
+        second.dismiss()
 
-        // La carte de la bande, sous le sac dans la colonne de droite, ouvre le panneau sur les mondes : retour à la Prairie.
+        // Sous le sac, dans la colonne de droite : la carte ouvre le panneau sur les décors, le coffre sur l'antre.
         band.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 1180f, 110f, 0))
         val map = ShadowDialog.getLatestDialog()
         assertTrue(map !== second && map.isShowing)
-        clickRow(map, worlds[0])
-        assertEquals(0, engine.state.world)
-        assertTrue(!map.isShowing)
-        engine.travel(1)
-
-        // La taverne, sous la carte : recruter le premier compagnon (celui de la Forêt, une fois ouverte), puis un familier qui grandit seul.
-        engine.state.gold = 1e9; engine.state.food = 100
-        engine.state.maxFloors[0] = com.Atom2Universe.app.crypto.rpg.engine.RpgWorld.GATE + 1
-        engine.state.pets[0] = 1
+        assertTrue(skins(map) > 0)
+        map.dismiss()
         band.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 1180f, 190f, 0))
-        val tavern = ShadowDialog.getLatestDialog()
-        assertTrue(tavern !== map && tavern.isShowing)
-        // Le compagnon se touche dans la grille : sa fiche s'ouvre, avec le bouton pour le recruter.
-        val firstAlly = setOf(activity.resources.getStringArray(R.array.rpg_allies)[0])
-        tree(tavern).first { it.contentDescription in firstAlly && it.hasOnClickListeners() }.performClick()
-        val allyWindow = ShadowDialog.getLatestDialog()
-        assertTrue(allyWindow !== tavern && allyWindow.isShowing)
-        tree(allyWindow).filterIsInstance<TextView>()
-            .first { it.text.toString() == activity.getString(R.string.rpg_recruit) && it.alpha == 1f }.performClick()
-        assertEquals(1, engine.state.allies[0])
-        allyWindow.dismiss()
-        tavern.dismiss()
+        val lair = ShadowDialog.getLatestDialog()
+        assertTrue(lair !== map && lair.isShowing)
+        assertTrue("l'antre n'est pas la page des décors", skins(lair) == 0)
+        lair.dismiss()
         band.refresh()
         band.draw(Canvas(Bitmap.createBitmap(1200, 320, Bitmap.Config.ARGB_8888)))
     }

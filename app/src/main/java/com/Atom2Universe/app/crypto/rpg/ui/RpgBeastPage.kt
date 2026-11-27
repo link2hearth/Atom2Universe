@@ -19,9 +19,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.Atom2Universe.app.R
-import com.Atom2Universe.app.crypto.rpg.engine.RpgAlly
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
-import com.Atom2Universe.app.crypto.rpg.engine.RpgPet
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRarity
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
@@ -166,15 +164,15 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     private val worlds = ui.res.getStringArray(R.array.rpg_worlds)
     private val slots = ui.res.getStringArray(R.array.rpg_slots)
     private val rarities = ui.res.getStringArray(R.array.rpg_rarities)
-    private val damage = activity.getString(R.string.rpg_damage)
     private val list = ui.column()
     override val view = ScrollView(activity).apply { addView(list); isVerticalScrollBarEnabled = false }
 
     /** Le volet montré ([MONSTERS], [ITEMS] ou [STATS]) ; et, pour les objets, le monde, l'emplacement et la rareté choisis. */
     private var tab = MONSTERS
-    /** La zone montrée dans le volet des monstres : un monde, le cimetière ([YARD]) ou les boss ([BOSSES]). */
-    private var zone = engine.state.world
-    private var world = engine.state.world
+    /** La zone montrée dans le volet des monstres : la Prairie (0), le cimetière ([YARD]) ou les boss ([BOSSES]). */
+    private var zone = 0
+    /** La tranche d'étages dont on regarde les dessins de pièces (0 : étages 1 à 100…). */
+    private var world = 0
     private var slot = 0
     private var rarity = 0
 
@@ -185,7 +183,6 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     /** Une case et ce qui y change pendant le combat. */
     private inner class Cell(val beast: Int, val drawing: Int) {
         val count = ui.label(12f, palette.secondary).apply { maxLines = 1 }
-        val bonus = ui.label(13f, palette.accent, bold = true).apply { maxLines = 1 }
         val gauge = RpgGauge(activity, palette)
         var shown = -1L
 
@@ -199,22 +196,22 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
             val from = if (tier == 0) 0L else RpgRules.beastGoal(beast, tier - 1)
             count.text = activity.getString(R.string.rpg_progress, ui.format.short(kills.toDouble()), ui.format.short(goal.toDouble()))
             gauge.fraction = (kills - from).toFloat() / (goal - from)
-            bonus.text = if (tier == 0) "" else activity.getString(R.string.rpg_bonus_line,
-                String.format(Locale.getDefault(), "%.0f", RpgRules.BEAST_STEP * tier), damage)
         }
     }
 
     private val cells = ArrayList<Cell>()
     private var shape = ""
 
-    /** Ce qui change la forme de la page : le volet, les mondes ouverts et les monstres déjà rencontrés, ou les dessins trouvés. */
+    /** Les tranches d'étages déjà atteintes : chacune a les dessins de pièces d'un ancien monde. */
+    private fun reached(): List<Int> = RpgWorld.ALL.indices.filter { engine.state.maxFloor > it * RpgWorld.STEP }
+
+    /** Ce qui change la forme de la page : le volet, les monstres déjà rencontrés, ou les dessins trouvés. */
     private fun shapeKey(): String {
         val s = engine.state
-        if (tab == STATS) return "t" + RpgWorld.ALL.indices.count { s.unlocked(it) } + (0..2).joinToString("") { if (bonusSeen(it)) "1" else "0" }
-        if (tab == ITEMS) return "i$world.$slot.$rarity." + s.found[world][slot].joinToString(",") + RpgWorld.ALL.indices.count { s.unlocked(it) }
+        if (tab == STATS) return "t" + (0..2).joinToString("") { if (bonusSeen(it)) "1" else "0" }
+        if (tab == ITEMS) return "i$world.$slot.$rarity." + s.found[world][slot].joinToString(",") + reached().size
         return buildString {
             append(zone)
-            for (w in RpgWorld.ALL.indices) append(if (s.unlocked(w)) '1' else '0')
             // Un dessin battu le reste : leur nombre suffit à dire qu'un nouveau est apparu.
             append('.').append(s.slain.count { it > 0 }).append('.').append(s.slainAlt.count { it > 0 })
         }
@@ -289,7 +286,6 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
             val c = Cell(beast, drawing)
             val line = ui.row()
             line.addView(c.count, LinearLayout.LayoutParams(0, wrap, 1f))
-            line.addView(c.bonus.apply { setPadding(px(8f), 0, 0, 0) })
             text.addView(line)
             text.addView(c.gauge, LinearLayout.LayoutParams(fill, px(3f)).apply { topMargin = px(3f) })
             c.bind()
@@ -325,7 +321,7 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     /** Le camp de la horde a été vu : un de ses monstres (ou leur chef) a été battu. */
     private fun campSeen(): Boolean = (RpgRules.HORDE..RpgRules.HORDE_CHIEF).any { engine.state.slain[it] > 0 }
 
-    /** Les onglets des zones : les mondes ouverts, le cimetière s'il a été vu, les boss. Ils défilent de côté si la place manque. */
+    /** Les onglets des zones : la Prairie, les étages bonus déjà vus, les boss. Ils défilent de côté si la place manque. */
     private fun zones() {
         val s = engine.state
         val line = ui.row()
@@ -341,7 +337,7 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
             if (on) chosen = view
             line.addView(view, LinearLayout.LayoutParams(wrap, wrap).apply { leftMargin = px(if (line.childCount == 0) 0f else 5f) })
         }
-        for (w in RpgWorld.ALL.indices) if (s.unlocked(w)) tab(worlds[w], w)
+        tab(worlds[0], 0)
         if (yardSeen()) tab(activity.getString(R.string.rpg_graveyard), YARD)
         if (woodsSeen()) tab(activity.getString(R.string.rpg_critter_woods), WOODS)
         if (campSeen()) tab(activity.getString(R.string.rpg_horde_camp), CAMP)
@@ -372,13 +368,13 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     private fun monsters() {
         val s = engine.state
         val yard = RpgWorld.ALL.size * RpgRules.WORLD_BEASTS
-        if (zone < RpgWorld.ALL.size && !s.unlocked(zone) || zone == YARD && !yardSeen() || zone == WOODS && !woodsSeen() || zone == CAMP && !campSeen()) zone = s.world
+        if (zone in 1 until RpgWorld.ALL.size || zone == YARD && !yardSeen() || zone == WOODS && !woodsSeen() || zone == CAMP && !campSeen()) zone = 0
         zones()
         val beasts = ArrayList<Int>()
         when (zone) {
-            // Tous les boss : les deux de chaque monde ouvert, le chef des zombies, le mimic.
+            // Tous les boss : les deux de la Prairie, les chefs des étages bonus, le mimic.
             BOSSES -> {
-                for (w in RpgWorld.ALL.indices) if (s.unlocked(w)) { beasts += w * RpgRules.WORLD_BEASTS + 4; beasts += w * RpgRules.WORLD_BEASTS + 5 }
+                beasts += 4; beasts += 5
                 if (yardSeen()) beasts += RpgRules.MIMIC - 1
                 if (woodsSeen()) beasts += RpgRules.CRITTER_CHIEF
                 if (campSeen()) beasts += RpgRules.HORDE_CHIEF
@@ -395,22 +391,16 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
         grid(beasts.flatMap { entries(it) })
     }
 
-    /** Les collections du monde et de l'emplacement choisis : une ligne par rareté, puis l'album de celle qui est choisie. */
+    /** Les collections de la tranche d'étages et de l'emplacement choisis : une ligne par rareté, puis l'album de celle qui est choisie. */
     private fun collections() {
         val s = engine.state
         val piece = RpgSlot.ALL[slot]
         val head = ui.row().apply { setPadding(0, px(8f), 0, px(2f)) }
-        // Un bouton pour le monde (ceux qui sont ouverts), un pour l'emplacement : chacun montre le choix et déroule les autres.
-        val open = RpgWorld.ALL.indices.filter { s.unlocked(it) }
+        // Un bouton pour la tranche d'étages (celles déjà atteintes ; la dernière va sans fin), un pour l'emplacement.
+        val open = reached()
         if (world !in open) world = open.last()
-        head.addView(KitDropdown.create(activity, palette, open.map { worlds[it] }, { open.indexOf(world) }) { world = open[it]; refresh() })
+        head.addView(KitDropdown.create(activity, palette, open.map { floorRange(it) }, { open.indexOf(world) }) { world = open[it]; refresh() })
         ui.add(head, KitDropdown.create(activity, palette, slots.toList(), { slot }) { slot = it; refresh() }, 6f)
-        // Ce que toutes les collections terminées de cet emplacement donnent à la pièce qu'on y porte.
-        val total = RpgRules.collectBonus(s, slot)
-        head.addView(ui.label(13f, palette.accent, bold = true).apply {
-            text = if (total <= 0.0) "" else activity.getString(R.string.rpg_plus_percent, total.toInt())
-            gravity = Gravity.END; maxLines = 1
-        }, LinearLayout.LayoutParams(0, wrap, 1f))
         list.addView(head)
         val designs = art.zone(piece, world)
         for (r in RpgRarity.ALL.indices) {
@@ -429,12 +419,11 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
             line.addView(ui.label(12f, palette.secondary).apply {
                 text = activity.getString(R.string.rpg_progress, count.toString(), designs.size.toString()); maxLines = 1
             })
-            // Terminée : ce qu'elle donne, et sa coche.
+            // Terminée : sa coche.
             line.addView(ui.label(13f, palette.accent, bold = true).apply {
-                text = if (!done) "" else activity.getString(R.string.rpg_join2, activity.getString(R.string.rpg_plus_percent, RpgRules.COLLECT_STEP.toInt()),
-                    activity.getString(R.string.rpg_done_symbol))
+                text = if (!done) "" else activity.getString(R.string.rpg_done_symbol)
                 gravity = Gravity.END; maxLines = 1
-            }, LinearLayout.LayoutParams(px(74f), wrap))
+            }, LinearLayout.LayoutParams(px(28f), wrap))
             box.addView(line)
             box.addView(RpgGauge(activity, palette).apply { fraction = count.toFloat() / designs.size.coerceAtLeast(1) },
                 LinearLayout.LayoutParams(fill, px(3f)).apply { topMargin = px(4f) })
@@ -511,8 +500,12 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
         return sum
     }
 
-    /** Les monstres du monde [world] : ses ordinaires et ses deux boss. */
-    private fun worldBeasts(world: Int): List<Int> = (0 until RpgRules.BEASTS).filter { RpgRules.beastWorld(it) == world }
+    /** Le nom d'une tranche d'étages : « Étages 101 à 200 », la dernière « Étages 501 et plus ». */
+    private fun floorRange(world: Int): String {
+        val from = world * RpgWorld.STEP + 1
+        return if (world == RpgWorld.ALL.size - 1) activity.getString(R.string.rpg_floor_range_open, from)
+        else activity.getString(R.string.rpg_floor_range, from, from + RpgWorld.STEP - 1)
+    }
 
     /** La zone bonus [kind] ([RpgTally.YARD]…) a été vue : rencontrée, ou un de ses monstres battu. */
     private fun bonusSeen(kind: Int): Boolean = engine.state.tally.bonusMet[kind] > 0 || when (kind) {
@@ -521,11 +514,10 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
         else -> campSeen()
     }
 
-    /** Les encadrés : un par sujet, puis un par monde ouvert ; deux par rangée quand la page est large. */
+    /** Les encadrés : un par sujet ; deux par rangée quand la page est large. */
     private fun stats() {
         val s = engine.state
         val t = s.tally
-        val open = RpgWorld.ALL.indices.filter { s.unlocked(it) }
         val sections = ArrayList<View>()
         fun section(title: String, fill: Section.() -> Unit) { sections += Section(title).apply(fill).box }
         fun section(title: Int, fill: Section.() -> Unit) = section(activity.getString(title), fill)
@@ -564,10 +556,8 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
             line(R.string.rpg_stat_scrolls) { n(t.scrolls) }
         }
         section(R.string.rpg_stat_progress) {
-            line(R.string.rpg_stat_level) { n(s.level) }
-            line(R.string.rpg_stat_worlds) { of(open.size, RpgWorld.ALL.size) }
-            line(R.string.rpg_stat_allies) { of(s.allies.count { it > 0 }, RpgAlly.ALL.size) }
-            line(R.string.rpg_stat_pets) { of(s.pets.count { it > 0 }, RpgPet.ALL.size) }
+            line(R.string.rpg_stat_floor) { n(s.floor) }
+            line(R.string.rpg_stat_record) { n(s.maxFloor) }
             line(R.string.rpg_stat_skins) { of(s.skins.size, RpgSkins.KEYS.size) }
             line(R.string.rpg_stat_known) {
                 var known = 0; var all = 0
@@ -599,17 +589,11 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
                 line(R.string.rpg_stat_kills) { n(killsIn(beasts)) }
             }
         }
-        // Chaque monde : sa montée, puis ses collections (les cases de ses albums remplies, et celles terminées).
-        for (w in open) section(worlds[w]) {
-            val beasts = worldBeasts(w)
-            line(R.string.rpg_stat_floor) { n(s.floors[w]) }
-            line(R.string.rpg_stat_record) { n(s.maxFloors[w]) }
-            line(R.string.rpg_stat_world_level) { n(s.levels[w]) }
-            line(R.string.rpg_stat_kills) { n(killsIn(beasts)) }
-            line(R.string.rpg_stat_world_time) { duration(t.worldTime[w]) }
+        // Les collections : les cases des albums remplies, et celles terminées, toutes tranches d'étages confondues.
+        section(R.string.rpg_beasts_items) {
             line(R.string.rpg_stat_designs) {
                 var found = 0L; var all = 0L
-                for (slot in RpgSlot.ALL) {
+                for (w in reached()) for (slot in RpgSlot.ALL) {
                     val size = art.catalog.size(slot, w)
                     for (r in RpgRarity.ALL.indices) { all += size; found += java.lang.Long.bitCount(s.found[w][slot.ordinal][r]) }
                 }
@@ -617,8 +601,8 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
             }
             line(R.string.rpg_stat_collections) {
                 var done = 0
-                for (slot in RpgSlot.ALL) for (r in RpgRarity.ALL.indices) if (engine.collectionDone(w, slot, r)) done++
-                of(done, RpgSlot.ALL.size * RpgRarity.ALL.size)
+                for (w in reached()) for (slot in RpgSlot.ALL) for (r in RpgRarity.ALL.indices) if (engine.collectionDone(w, slot, r)) done++
+                of(done, reached().size * RpgSlot.ALL.size * RpgRarity.ALL.size)
             }
         }
 

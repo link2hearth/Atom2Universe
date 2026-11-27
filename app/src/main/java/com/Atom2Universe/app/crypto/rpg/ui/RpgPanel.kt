@@ -12,7 +12,6 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.Atom2Universe.app.R
-import com.Atom2Universe.app.crypto.rpg.engine.RpgAlly
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
@@ -22,16 +21,16 @@ import com.Atom2Universe.app.util.ImmersiveAlertDialogBuilder
 import com.Atom2Universe.app.util.ImmersiveDialog
 
 /**
- * Le panneau de l'Aventure : cinq onglets (héros et sac, taverne, mondes et paysages, bestiaire, antre) dans une seule fenêtre, pour passer
- * de l'un à l'autre sans la refermer. La fenêtre prend la hauteur de ce qu'elle montre, pas plus, et se pose
+ * Le panneau de l'Aventure : quatre onglets (héros et sac, décors, bestiaire, antre) dans une seule fenêtre, pour
+ * passer de l'un à l'autre sans la refermer. La fenêtre prend la hauteur de ce qu'elle montre, pas plus, et se pose
  * sous la bande [band] (ou au-dessus) quand la place le permet : le combat reste visible. [onChanged] prévient
- * la bande quand quelque chose a changé ; [onArrange] lui demande de laisser le joueur ranger son équipe.
+ * la bande quand quelque chose a changé.
  */
 class RpgPanel(private val activity: Activity, private val engine: RpgEngine, private val band: View? = null,
-               private val onArrange: (() -> Unit)? = null, private val onChanged: () -> Unit) {
+               private val onChanged: () -> Unit) {
     private val ui = RpgUi(activity)
     private val palette = ui.palette
-    private val pages = arrayOfNulls<RpgPage>(5)
+    private val pages = arrayOfNulls<RpgPage>(4)
     private val tabs = ArrayList<LinearLayout>()
     private val tabLabels = ArrayList<TextView?>()
     private val content = FrameLayout(activity)
@@ -82,8 +81,8 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         // En-tête : les onglets, rien d'autre (l'aide est dans la page de la boutique). Pas de bouton pour fermer : un toucher hors de la fenêtre suffit.
         val header = ui.row()
         // Chaque onglet porte l'image de son bouton sur la bande ; son nom s'y ajoute quand la place le permet.
-        val titles = intArrayOf(R.string.rpg_sheet_title, R.string.rpg_tavern_title, R.string.rpg_worlds_title, R.string.rpg_beasts_title, R.string.rpg_shop_title)
-        val icons = arrayOf("bag", "mug", "map", "skull", "chest")
+        val titles = intArrayOf(R.string.rpg_sheet_title, R.string.rpg_worlds_title, R.string.rpg_beasts_title, R.string.rpg_shop_title)
+        val icons = arrayOf("bag", "map", "skull", "chest")
         for (i in titles.indices) {
             val tab = ui.row(Gravity.CENTER).apply {
                 minimumHeight = ui.px(RpgUi.CHIP)
@@ -150,15 +149,14 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         current = tab
         for (i in tabs.indices) {
             val on = i == tab
-            // Cinq onglets : seul celui qui est ouvert écrit son nom, et il prend la place de deux.
+            // Seul l'onglet ouvert écrit son nom, et il prend la place de deux.
             tabLabels[i]?.let { it.setTextColor(palette.text); it.visibility = if (on) View.VISIBLE else View.GONE }
             (tabs[i].layoutParams as? LinearLayout.LayoutParams)?.let { lp -> lp.weight = if (on && tabLabels[i] != null) 2.4f else 1f; tabs[i].layoutParams = lp }
             tabs[i].isSelected = on
         }
         paintTabs()
         val page = pages[tab] ?: when (tab) {
-            TAVERN -> RpgTeamPage(ui, engine, changed, onArrange?.let { go -> { dialog.dismiss(); go() } })
-            WORLDS -> RpgMapPage(ui, engine, changed, { dialog.dismiss() }) { open(SHOP) }
+            SKINS -> RpgSkinPage(ui, engine, changed) { open(SHOP) }
             SHOP -> RpgShopPage(ui, engine, inner, changed) { showHelp() }
             BEASTS -> RpgBeastPage(ui, engine)
             else -> RpgHeroPage(ui, engine, inner, changed)
@@ -173,7 +171,7 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
 
     /**
      * Le fond de chaque onglet : celui qui est ouvert à la couleur d'accent ; un autre qui a du nouveau (une meilleure
-     * pièce, un monde neuf, un compagnon à recruter, une boule à paysage à secouer) bat doucement d'une lueur dorée.
+     * pièce, une boule à paysage à secouer) bat doucement d'une lueur dorée.
      */
     private fun paintTabs() {
         val s = engine.state
@@ -181,8 +179,6 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
             val on = i == current
             val news = !on && when (i) {
                 HERO -> s.bag.any { it.id > s.bagSeen && it !== engine.rolling && engine.isBetter(it) }
-                WORLDS -> s.maxFloors.indices.any { it != s.world && s.unlocked(it) && s.maxFloors[it] == 1 }
-                TAVERN -> RpgAlly.ALL.any { engine.canRecruit(it) }
                 SHOP -> s.globes > 0
                 else -> false
             }
@@ -205,7 +201,7 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
             for (k in RpgTapColors.RAMPS.indices) {
                 val on = s.tapColors and (1L shl k) != 0L
                 // La première : la couleur de l'arme du héros, avec son dessin dessus.
-                val weapon = s.equippedIn(RpgSlot.WEAPON, s.lead)
+                val weapon = s.equippedIn(RpgSlot.WEAPON)
                 val ramp = RpgTapColors.RAMPS[k] ?: weapon?.let { PxVfx.tint(art.blade(it)) } ?: PxRamps.STEEL
                 val cell = FrameLayout(activity).apply {
                     background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
@@ -241,20 +237,18 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         ImmersiveAlertDialogBuilder(activity)
             .setTitle(R.string.rpg_options)
             .setMultiChoiceItems(arrayOf(activity.getString(R.string.rpg_damage_numbers), activity.getString(R.string.rpg_loot_numbers),
-                activity.getString(R.string.rpg_climb_low), activity.getString(R.string.rpg_one_icon),
-                activity.getString(R.string.rpg_one_hero)),
-                booleanArrayOf(s.damageText, s.lootText, s.climbLow, s.oneIcon, s.oneHero)) { _, which, on ->
+                activity.getString(R.string.rpg_climb_low), activity.getString(R.string.rpg_one_icon)),
+                booleanArrayOf(s.damageText, s.lootText, s.climbLow, s.oneIcon)) { _, which, on ->
                 when (which) {
                     0 -> s.damageText = on
                     1 -> s.lootText = on
                     2 -> s.climbLow = on
-                    3 -> s.oneIcon = on
-                    else -> s.oneHero = on
+                    else -> s.oneIcon = on
                 }
                 changed()
             }
             .setNeutralButton(R.string.rpg_tap_colors) { _, _ -> showTapColors() }
-            // Redescendre de dix étages dans le monde en cours, gratuitement ; absent à l'étage 1.
+            // Redescendre de dix étages, gratuitement ; absent à l'étage 1.
             .apply {
                 if (s.floor > 1) setNegativeButton(activity.getString(R.string.rpg_descend, RpgRules.DESCEND)) { _, _ ->
                     confirmDescend()
@@ -284,10 +278,9 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
 
     companion object {
         const val HERO = 0
-        const val TAVERN = 1
-        const val WORLDS = 2
-        const val BEASTS = 3
-        const val SHOP = 4
+        const val SKINS = 1
+        const val BEASTS = 2
+        const val SHOP = 3
         /** La hauteur qu'il faut à côté de la bande pour s'y poser sans la couvrir (avant l'agrandissement de la tablette). */
         private const val MIN_ROOM = 440f
         /** La lueur dorée d'un onglet qui a du nouveau : son bord, et son fond au battement. */

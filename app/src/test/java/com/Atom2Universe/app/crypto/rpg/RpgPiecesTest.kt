@@ -2,24 +2,22 @@ package com.Atom2Universe.app.crypto.rpg
 
 import com.Atom2Universe.app.crypto.rpg.engine.RpgFoe
 import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
-import com.Atom2Universe.app.crypto.rpg.engine.RpgPet
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRarity
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
 import com.Atom2Universe.app.crypto.rpg.engine.RpgState
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.crypto.rpg.ui.RpgArt
-import com.Atom2Universe.app.crypto.rpg.ui.RpgCat
 import com.Atom2Universe.app.games.pixel.PxAnim
-import com.Atom2Universe.app.games.pixel.PxScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 /**
- * Le style « Nouveaux dessins » : les deux héros s'habillent en pièces de personnage avec toutes sortes de pièces
- * (tous les mondes, donc tous les casques et toutes les armures de la table), casque montré ou caché.
+ * Le style « Nouveaux dessins » : le héros, lui comme elle, s'habille en pièces de personnage avec toutes sortes de
+ * pièces (toutes les tranches d'étages, donc tous les casques et toutes les armures de la table), casque montré ou caché.
+ * Un seul équipement depuis le 27/11/2026 : le bouton ♂/♀ ne change que l'apparence.
  */
 class RpgPiecesTest {
 
@@ -34,11 +32,12 @@ class RpgPiecesTest {
     private fun opaque(look: RpgArt.HeroLook): Int = look.idle.frames[0].px.count { it != 0 }
 
     @Test
-    fun `les deux heros s habillent avec toutes sortes de pieces`() {
+    fun `le heros s habille avec toutes sortes de pieces, lui comme elle`() {
         val art = art()
         val state = RpgState()
         for (who in 0..1) {
-            val gear = if (who == 0) state.equipped else state.equippedHer
+            val gear = state.equipped
+            java.util.Arrays.fill(gear, null)
             val bare = opaque(art.hero(state, who))
             assertTrue("le héros nu se dessine", bare > 100)
             for (world in RpgWorld.ALL.indices) for (n in 1..6) {
@@ -98,87 +97,6 @@ class RpgPiecesTest {
                 }
                 assertEquals("chaque teinte change la coupe $style de $who", art.hairColors, shades.size)
             }
-        }
-    }
-
-    @Test
-    fun `les six familiers du pack tiennent dans la bande`() {
-        val art = art()
-        for (p in RpgPet.ALL.indices) {
-            assertTrue("familier $p", art.petIdle(p).frames.isNotEmpty() && art.pet(p).frames.isNotEmpty())
-            // Au-dessus du chemin (12 pixels sous lui), sa tête reste dans la bande de 76 pixels.
-            assertTrue("familier $p trop grand : ${art.petH(p)} + ${art.petLift(p)}", art.petH(p) + art.petLift(p) <= 62)
-            // Sur la couche quatre fois plus fine (face au crâne de feu), le même dessin, deux fois plus grand.
-            val on = art.petOn(p, false, 4)
-            assertEquals(art.petIdle(p).frames[0].w * 4 / art.petFine(p), on.frames[0].w)
-        }
-        // La sorcière et les fantômes (à la place du Krampus, 23/11) passent sur la couche fine ; les fantômes ont leur
-        // vraie marche, distincte de leur repos.
-        assertEquals(2, art.petFine(RpgPet.PENGUIN.ordinal))
-        assertEquals(RpgPet.DRAGONET.ordinal, RpgArt.GHOST)
-        assertEquals(2, art.petFine(RpgArt.GHOST))
-        assertTrue(art.pet(RpgArt.GHOST) !== art.petIdle(RpgArt.GHOST))
-        // Le chat est le troisième, à la taille de la bande.
-        assertEquals(RpgPet.BAT.ordinal, RpgArt.CAT)
-        assertEquals(1, art.petFine(RpgArt.CAT))
-    }
-
-    @Test
-    fun `les familiers ont leur repos et leur marche dans toutes leurs robes`() {
-        val art = art()
-        val chosen = IntArray(RpgPet.ALL.size)
-        // Le chien fauve, le renard roux et le feu follet bleu : la couleur principale disparaît dans les autres robes.
-        val base = mapOf(RpgArt.DOG to 0x966544, RpgArt.FOX to 0xfc6a22, RpgArt.WISP to 0x00d6ff)
-        for (pet in RpgPet.ALL.indices) {
-            if (pet == RpgArt.CAT) continue
-            for (coat in 0 until art.coatCount(pet)) {
-                chosen[pet] = coat
-                art.syncCoats(chosen)
-                val idle = art.petIdle(pet); val run = art.pet(pet)
-                assertTrue("$pet robe $coat", idle.frames.isNotEmpty() && run.frames.isNotEmpty())
-                assertTrue("$pet robe $coat", art.coatLook(pet, coat).frames.isNotEmpty())
-                val main = base[pet]?.let { it or (0xFF shl 24) } ?: continue
-                if (coat > 0) assertTrue("$pet robe $coat", run.frames.all { f -> f.px.none { it == main } })
-                // Le golden retriever (race 1) : son roux disparaît dans les autres couleurs.
-                if (pet == RpgArt.DOG && coat / art.dogColors == 1 && coat % art.dogColors > 0)
-                    assertTrue("chien robe $coat", run.frames.all { f -> f.px.none { it == (0x945d25 or (0xFF shl 24)) } })
-            }
-        }
-        // Les huit fantômes au choix (rpg_ghost_looks).
-        assertEquals(8 * art.ghostTints, art.coatCount(RpgArt.GHOST))
-        assertEquals(3, art.coatCount(RpgArt.WITCH))
-        // Le chien : 7 races (l'origine et les 6 du Pet Dogs Pack) × 12 couleurs.
-        assertEquals(7 * 12, art.coatCount(RpgArt.DOG))
-    }
-
-    @Test
-    fun `le chat a tous ses dessins dans toutes ses robes et vit sa vie sans sortir de son coin`() {
-        val art = art()
-        val grey = RpgArt.CAT_COATS[0].main or (0xFF shl 24)
-        for (coat in RpgArt.CAT_COATS.indices) {
-            art.syncCoats(IntArray(RpgPet.ALL.size).also { it[RpgArt.CAT] = coat })
-            for (id in RpgCat.NAMES.indices) assertTrue("cat_${RpgCat.NAMES[id]}", art.cat(id).frames.isNotEmpty())
-            // La robe repeint le pelage du chat gris : plus aucun pixel de ce gris dans les autres robes.
-            val px = art.cat(RpgCat.WALK_ANIM + RpgCat.R).frames[0].px
-            if (coat > 0) assertTrue("robe $coat", px.none { it == grey })
-        }
-        // Dix minutes de bande : l'équipe marche une seconde sur cinq, un boss de temps en temps, on le touche parfois.
-        val cat = RpgCat(art)
-        val screen = PxScreen(240, 76, 76)
-        val random = java.util.Random(7)
-        var walking = false
-        var clock = 0f
-        repeat(36_000) { k ->
-            val dt = 1f / 60f
-            clock += dt
-            if (clock > (if (walking) 1.1f else 2f + random.nextFloat() * 8f)) { walking = !walking; clock = 0f }
-            cat.step(dt, walking, random.nextInt(4) == 0)
-            if (k % 900 == 0) cat.poke()
-            screen.clear(0)
-            cat.draw(screen, 120, 66, true, k * dt)
-            // Ni son corps ni son papillon ne sortent de son coin de plus de quelques pixels.
-            for (y in 0 until 76) for (x in 0 until 240) if (screen.buf[y * 240 + x] != 0)
-                assertTrue("pixel en $x hors du coin", x in 120 - RpgCat.ZONE_W / 2 - 40..120 + RpgCat.ZONE_W / 2 + 40)
         }
     }
 
@@ -267,7 +185,7 @@ class RpgPiecesTest {
         val classiques = (0 until 200).map { nue.slashOf(it, 0f) }.toSet()
         assertEquals(RpgArt.SHAIA_SLASHES.size, classiques.size)
         // Une armure change son maillot, mais pas sa peau.
-        s.equippedHer[RpgSlot.ARMOR.ordinal] = item(7, RpgSlot.ARMOR, 2)
+        s.equipped[RpgSlot.ARMOR.ordinal] = item(7, RpgSlot.ARMOR, 2)
         val vetue = art.hero(s, 1)
         assertTrue(!vetue.matches(RpgState().also { it.heroSkin[1] = RpgArt.SKIN_SHAIA }))
         val avant = nue.idle.frames[0].px; val apres = vetue.idle.frames[0].px

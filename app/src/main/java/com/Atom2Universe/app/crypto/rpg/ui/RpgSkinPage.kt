@@ -158,15 +158,12 @@ internal class RpgSkinTile(context: Context, private val ui: RpgUi, val key: Str
  * un filtre (tous, gagnés, au roulement, ou un monde).
  */
 internal class RpgSkinPage(private val ui: RpgUi, private val engine: RpgEngine, private val onChanged: () -> Unit,
-                           private val openLair: () -> Unit,
-                           /** Faux sous les tuiles des mondes ([RpgMapPage]) : le décor du monde se coche sur sa tuile, pas ici. */
-                           private val worldTile: Boolean = true) : RpgPage {
+                           private val openLair: () -> Unit) : RpgPage {
     private val activity = ui.activity
     private val palette = ui.palette
     private val art = ui.art
     private val names = ui.res.getStringArray(R.array.rpg_skins)
     private val worlds = ui.res.getStringArray(R.array.rpg_worlds)
-    /** Les paysages ; la page des mondes ([RpgMapPage]) les pose sous les tuiles des mondes. */
     val list = ui.column()
     override val view by lazy { ScrollView(activity).apply { addView(list); isVerticalScrollBarEnabled = false } }
     private val tiles = ArrayList<RpgSkinTile>()
@@ -180,7 +177,7 @@ internal class RpgSkinPage(private val ui: RpgUi, private val engine: RpgEngine,
     private val fill = ViewGroup.LayoutParams.MATCH_PARENT
 
     /** Ce qui change la page elle-même (les tuiles à montrer) ; le reste ne fait que repeindre les tuiles. */
-    private fun shapeOf(): String = "${engine.state.skins.size}|${engine.state.globes}|$filter|$filterWorld|${engine.state.world}|" +
+    private fun shapeOf(): String = "${engine.state.skins.size}|${engine.state.globes}|$filter|$filterWorld|" +
         if (filter == TURNS) engine.state.skinTurns.joinToString(",") else ""
 
     private fun pick(key: String) {
@@ -209,7 +206,7 @@ internal class RpgSkinPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     private fun tile(key: String, name: String): RpgSkinTile = RpgSkinTile(activity, ui, key, name, ::pick, ::check).also {
         it.owned = owned(key)
-        if (key == RpgRules.SKIN_WORLD) it.thumbKey = RpgSkinThumbs.world(engine.state.world)
+        if (key == RpgRules.SKIN_WORLD) it.thumbKey = RpgSkinThumbs.world(RpgWorld.PRAIRIE.ordinal)
         it.contentDescription = if (it.owned) name else activity.getString(R.string.rpg_skin_hidden)
         tiles += it
     }
@@ -280,8 +277,8 @@ internal class RpgSkinPage(private val ui: RpgUi, private val engine: RpgEngine,
         list.addView(top)
 
         fun shown(key: String) = owned(key) && (filter != TURNS || key in s.skinTurns)
-        // En tête, le décor du monde où l'on se bat (sauf si l'on ne regarde qu'un autre monde).
-        if (worldTile && filter != WORLD && shown(RpgRules.SKIN_WORLD)) grid(listOf(RpgRules.SKIN_WORLD to activity.getString(R.string.rpg_skin_world, worlds[s.world])))
+        // En tête, le décor du départ, la Prairie (sauf si l'on ne regarde qu'un thème).
+        if (filter != WORLD && shown(RpgRules.SKIN_WORLD)) grid(listOf(RpgRules.SKIN_WORLD to worlds[RpgWorld.PRAIRIE.ordinal]))
         for (world in RpgWorld.ALL.indices) {
             if (filter == WORLD && world != filterWorld) continue
             val all = RpgSkins.KEYS.indices.filter { RpgSkins.HOME[it] == world }

@@ -43,13 +43,12 @@
     <string name="rpg_clock_minutes">%1$d min</string>
 
     <string name="rpg_sheet_title">Héros</string>
-    <string name="rpg_floor">Étage %1$d</string>
-    <string name="rpg_power">Puissance</string>
     <string name="rpg_bag_count">%1$d / %2$d</string>
     <string name="rpg_join2">%1$s  ·  %2$s</string>
-    <string name="rpg_join3">%1$s  ·  %2$s  ·  %3$s</string>
     <string name="rpg_stat_line">%1$s  %2$s</string>
     <string name="rpg_item_level">Niv. %1$d</string>
+    <string name="rpg_note">Note</string>
+    <string name="rpg_rate">%1$s /s</string>
     <string name="rpg_item_forge">+%1$d</string>
     <string name="rpg_item_title">%1$s +%2$d</string>
     <string name="rpg_percent">%1$s %%</string>
@@ -71,84 +70,23 @@
         <item>Bouclier</item><item>Gants</item><item>Anneau</item><item>Amulette</item>
     </string-array>
     <string-array name="rpg_affix_extra">
-        <item>Dégâts des touchers</item><item>Minerai trouvé</item><item>Pouvoir</item>
+        <item>Dégâts des touchers</item><item>Dégâts des touchers</item><item>Touchers par seconde</item><item>Minerai trouvé</item><item>Pouvoir</item>
     </string-array>
     <!-- Les mêmes, en court, en face du portrait (puissance, stats, touchers, minerai). -->
     <string-array name="rpg_figures_short">
-        <item>Puis</item><item>Atq</item><item>PV</item><item>Déf</item><item>Vit</item><item>Crit</item>
-        <item>DCrit</item><item>Vol</item><item>Trouv</item><item>Or</item><item>Touch</item><item>Min</item>
+        <item>Note</item><item>Atq</item><item>PV</item><item>Déf</item><item>Vit</item><item>Crit</item>
+        <item>DCrit</item><item>Vol</item><item>Trouv</item><item>Or</item><item>Touch</item><item>Cad</item><item>Min</item>
     </string-array>
     <string-array name="rpg_stats">
         <item>Attaque</item><item>Vie</item><item>Défense</item><item>Vitesse</item><item>Critique</item>
         <item>Dégâts critiques</item><item>Vol de vie</item><item>Trouvaille</item><item>Or</item>
     </string-array>
-    <string name="rpg_worlds_title">Mondes</string>
+    <string name="rpg_worlds_title">Décors</string>
     <string-array name="rpg_worlds">
         <item>Prairie</item><item>Forêt</item><item>Grotte</item><item>Désert</item><item>Glace</item><item>Volcan</item>
     </string-array>
-    <string name="rpg_tavern_title">Taverne</string>
-    <string name="rpg_companions">Compagnons</string>
-    <string name="rpg_familiars">Familiers</string>
-    <string name="rpg_recruit">Recruter</string>
-    <string name="rpg_train">Entraîner</string>
-    <string name="rpg_ally_level">Niv. %1$d / %2$d</string>
-    <string name="rpg_ally_hit">Coup</string>
-    <string name="rpg_ally_heal">Soin</string>
-    <string name="rpg_ally_dps">Par seconde</string>
-    <string name="rpg_ally_every">Agit toutes les</string>
-    <string name="rpg_ally_seconds">%1$s s</string>
-    <string name="rpg_ally_gold">Or</string>
-    <string name="rpg_ally_percent">+%1$s %%</string>
-    <string name="rpg_ally_next">→ %1$s</string>
     <string name="rpg_crew_hide">Cacher dans la bande</string>
     <string name="rpg_crew_show">Montrer dans la bande</string>
-    <string name="rpg_arrange">Réarranger</string>
-    <string-array name="rpg_allies">
-        <item>Villageoise</item><item>Guerrier</item><item>Servante d\'armes</item><item>Magicien</item><item>Archer</item>
-    </string-array>
-    <string-array name="rpg_ally_roles">
-        <item>Soigne les héros</item><item>Grands coups d\'épée</item><item>Coups d\'épée rapides</item><item>Sorts vifs, plus d\'or</item><item>Flèches puissantes</item>
-    </string-array>
-    <string-array name="rpg_pets">
-        <item>Chien</item><item>Renard</item><item>Chat</item><item>Feu follet</item><item>Sorcière volante</item><item>Fantôme</item>
-    </string-array>
-    <string-array name="rpg_cat_coats">
-        <item>Gris</item><item>Roux</item><item>Blanc</item><item>Noir</item><item>Crème</item><item>Chocolat</item>
-        <item>Bleu</item><item>Doré</item><item>Rose</item><item>Menthe</item><item>Lilas</item>
-    </string-array>
-    <string-array name="rpg_dog_breeds">
-        <item>Corniaud</item><item>Golden retriever</item><item>Akita</item><item>Dogue allemand</item><item>Schnauzer</item><item>Saint-bernard</item><item>Husky</item>
-    </string-array>
-    <string-array name="rpg_dog_coats">
-        <item>Naturel</item><item>Gris bleu</item><item>Crème</item><item>Sable</item><item>Noir</item><item>Roux</item>
-        <item>Chocolat</item><item>Blanc</item><item>Doré</item><item>Rose</item><item>Menthe</item><item>Lilas</item>
-    </string-array>
-    <string-array name="rpg_fox_coats">
-        <item>Roux</item><item>Rouge sang</item><item>Argenté</item><item>Polaire</item><item>Fennec</item><item>Charbon</item><item>Bleu nuit</item><item>Rose</item><item>Violet</item><item>Menthe</item><item>Feu</item><item>Givre</item>
-    </string-array>
-    <string-array name="rpg_wisp_coats">
-        <item>Bleu</item><item>Vert</item><item>Rose</item><item>Violet</item><item>Or</item><item>Feu</item><item>Turquoise</item><item>Spectral</item><item>Ombre</item><item>Acide</item>
-    </string-array>
-    <string-array name="rpg_wizard_looks">
-        <item>Robe noire</item><item>Robe bleue</item><item>Robe brune</item><item>Robe verte</item><item>Robe violette</item>
-        <item>Robe rouge</item><item>Robe blanche</item><item>Robe jaune</item>
-        <item>Cultiste pâle</item><item>Cultiste pourpre</item><item>Cultiste violet</item><item>Cultiste d\'ombre</item>
-    </string-array>
-    <string-array name="rpg_archer_looks">
-        <item>Archer</item><item>Gamin au foulard</item><item>Homme en noir</item><item>Vacher</item><item>Vieux prospecteur</item>
-        <item>Chapeau rouge</item><item>Hors-la-loi masqué</item>
-    </string-array>
-    <string-array name="rpg_ghost_looks">
-        <item>Gentleman</item><item>Dame à l\'ombrelle</item><item>Garçon</item><item>Vieillard</item><item>Chevalier</item>
-        <item>Roi</item><item>Laitière</item><item>Moine</item>
-    </string-array>
-    <string-array name="rpg_ghost_tints">
-        <item>Bleu spectral</item><item>Menthe</item><item>Rose</item><item>Pêche</item><item>Lilas</item>
-        <item>Citron</item><item>Pervenche</item><item>Perle</item>
-    </string-array>
-    <string-array name="rpg_witch_looks">
-        <item>Au balai</item><item>Au balai, nue</item><item>Volante</item>
-    </string-array>
     <string name="rpg_symbol_him">♂︎</string>
     <string name="rpg_symbol_her">♀︎</string>
     <string name="rpg_switch_hero">Changer de héros</string>
@@ -188,27 +126,26 @@
     <string name="rpg_book">Livre</string>
     <!-- Les pouvoirs des pièces. [[id|mot]] : un mot souligné qui ouvre la bulle rpg_tip_id (RpgHeroPage.TIPS). -->
     <string-array name="rpg_powers">
-        <item>%1$s %% de chance de [[double|frapper deux fois]]</item><item>[[barrier|Bouclier]] de %1$s %% de la vie à chaque combat</item><item>[[thorns|Épines]] : %1$s %% de l\'attaque à chaque coup reçu</item><item>+%1$s %% de dégâts aux monstres [[weakened|affaiblis]]</item><item>+%1$s %% de dégâts de l\'[[team|équipe]] aux [[boss|boss]]</item><item>%1$s %% de chance d\'une pièce de plus par [[boss|boss]]</item><item>[[phoenix|Se relève]] une fois par combat avec %1$s %% de la vie</item><item>[[storm|Foudre]] toutes les 4 secondes : %1$s %% de l\'attaque</item><item>Court %1$s %% plus vite vers le monstre suivant</item><item>[[fury|Fureur]] : jusqu\'à +%1$s %% de dégâts</item><item>%1$s %% des [[overkill|dégâts en trop]] passent au monstre suivant</item><item>+%1$s %% de dégâts sous la [[berserk|moitié de la vie]]</item><item>%1$s %% de chance d\'[[dodge|esquiver]] un coup</item><item>Chaque monstre battu rend %1$s %% de la vie</item><item>%1$s %% de chance d\'un minerai de plus par monstre</item><item>+%1$s %% d\'expérience</item><item>+%1$s %% de dégâts des [[allies|compagnons]]</item><item>Le monstre [[burn|brûle]] : %1$s %% de l\'attaque par seconde</item><item>Un [[crit|coup critique]] ajoute %1$s %% de l\'attaque</item><item>%1$s %% de dégâts reçus en moins</item><item>Le monstre frappe %1$s %% moins souvent</item><item>Rend %1$s %% de la vie par seconde de combat</item><item>%1$s %% de chance que le monstre suivant arrive [[harvest|à moitié mort]]</item>
+        <item>%1$s %% de chance de [[double|frapper deux fois]]</item><item>[[barrier|Bouclier]] de %1$s %% de la vie à chaque combat</item><item>[[thorns|Épines]] : %1$s %% de l\'attaque à chaque coup reçu</item><item>+%1$s %% de dégâts aux monstres [[weakened|affaiblis]]</item><item>+%1$s %% de dégâts aux [[boss|boss]]</item><item>%1$s %% de chance d\'une pièce de plus par [[boss|boss]]</item><item>[[phoenix|Se relève]] une fois par combat avec %1$s %% de la vie</item><item>[[storm|Foudre]] toutes les 4 secondes : %1$s %% de l\'attaque</item><item>Court %1$s %% plus vite vers le monstre suivant</item><item>[[fury|Fureur]] : jusqu\'à +%1$s %% de dégâts</item><item>%1$s %% des [[overkill|dégâts en trop]] passent au monstre suivant</item><item>+%1$s %% de dégâts sous la [[berserk|moitié de la vie]]</item><item>%1$s %% de chance d\'[[dodge|esquiver]] un coup</item><item>Chaque monstre battu rend %1$s %% de la vie</item><item>%1$s %% de chance d\'un minerai de plus par monstre</item><item>+%1$s %% de chance de [[crit|coup critique]]</item><item>Tes [[taps|touchers]] frappent %1$s %% plus fort</item><item>Le monstre [[burn|brûle]] : %1$s %% de l\'attaque par seconde</item><item>Un [[crit|coup critique]] ajoute %1$s %% de l\'attaque</item><item>%1$s %% de dégâts reçus en moins</item><item>Le monstre frappe %1$s %% moins souvent</item><item>Rend %1$s %% de la vie par seconde de combat</item><item>%1$s %% de chance que le monstre suivant arrive [[harvest|à moitié mort]]</item>
     </string-array>
     <string name="rpg_tip_stack">Une autre pièce portée donne déjà ce pouvoir. Ils ne s\'additionnent pas : seul le plus fort compte.</string>
-    <string name="rpg_tip_double">Le coup est aussitôt suivi d\'un second, aussi fort. Vaut pour les deux héros.</string>
+    <string name="rpg_tip_double">Le coup est aussitôt suivi d\'un second, aussi fort.</string>
     <string name="rpg_tip_barrier">Il encaisse les coups avant la vie. Ce qu\'il en reste se perd à la fin du combat.</string>
     <string name="rpg_tip_thorns">Le monstre se pique à chaque coup qu\'il porte. Un coup esquivé ne pique pas.</string>
     <string name="rpg_tip_weakened" formatted="false">Un monstre est affaibli quand il lui reste moins de 30 % de sa vie.</string>
-    <string name="rpg_tip_team">Les deux héros, leurs compagnons, la foudre, le feu et tes touchers.</string>
+    <string name="rpg_tip_taps">Tes touchers sur la bande, en plus de leurs lignes en pour cent.</string>
     <string name="rpg_tip_boss">Le dernier monstre de chaque étage. Le mimic compte aussi.</string>
-    <string name="rpg_tip_phoenix">Quand la vie tombe à zéro, les héros se relèvent au lieu de perdre. Une fois par monstre.</string>
-    <string name="rpg_tip_storm">Elle tombe sur le monstre à intervalle fixe, même entre les coups des héros.</string>
+    <string name="rpg_tip_phoenix">Quand la vie tombe à zéro, le héros se relève au lieu de perdre. Une fois par monstre.</string>
+    <string name="rpg_tip_storm">Elle tombe sur le monstre à intervalle fixe, même entre les coups du héros.</string>
     <string name="rpg_tip_fury">Monte de zéro au maximum en 10 secondes de combat, puis repart de zéro au monstre suivant.</string>
     <string name="rpg_tip_overkill">Ce que le coup fatal enlève au-delà de la vie du monstre. Le suivant n\'en perd pas plus de la moitié de sa vie.</string>
-    <string name="rpg_tip_berserk" formatted="false">La vie des héros, pas celle du monstre : il faut qu\'elle soit sous 50 %.</string>
+    <string name="rpg_tip_berserk" formatted="false">La vie du héros, pas celle du monstre : il faut qu\'elle soit sous 50 %.</string>
     <string name="rpg_tip_dodge">Le coup du monstre ne fait rien : ni dégâts, ni épines.</string>
-    <string name="rpg_tip_allies">Les compagnons qui frappent. La villageoise soigne : elle n\'en profite pas.</string>
-    <string name="rpg_tip_burn">Le feu prend au premier coup des héros et dure tout le combat.</string>
+    <string name="rpg_tip_burn">Le feu prend au premier coup du héros et dure tout le combat.</string>
     <string name="rpg_tip_crit">Un coup bien plus fort que les autres. Sa chance est la stat Critique.</string>
     <string name="rpg_tip_harvest">Il arrive avec la moitié de sa vie. Jamais un boss.</string>
     <string-array name="rpg_sorts">
-        <item>Par rareté</item><item>Plus récentes</item><item>Par score</item><item>Par potentiel</item>
+        <item>Par rareté</item><item>Plus récentes</item><item>Par note</item><item>Par potentiel</item>
     </string-array>
     <string-array name="rpg_auto_dismantle">
         <item>Tout garder</item><item>Démonter : Commune</item><item>Démonter : jusqu\'à Peu commune</item><item>Démonter : jusqu\'à Rare</item>
@@ -223,9 +160,9 @@
     <string name="rpg_beasts_title">Bestiaire</string>
     <string name="rpg_beasts_monsters">Monstres</string>
     <string name="rpg_beasts_items">Objets</string>
-    <string name="rpg_plus_percent">+%1$d %%</string>
+    <string name="rpg_floor_range">Étages %1$d à %2$d</string>
+    <string name="rpg_floor_range_open">Étages %1$d et plus</string>
     <string name="rpg_bosses">Boss</string>
-    <string name="rpg_damage">Dégâts</string>
     <string name="rpg_graveyard">Cimetière</string>
     <string name="rpg_critter_woods">Bois mystérieux</string>
     <string name="rpg_horde_camp">Camp de guerre</string>
@@ -253,7 +190,6 @@
     <string name="rpg_skin_turns">Au roulement</string>
     <string name="rpg_skin_all">Tout cocher</string>
     <string name="rpg_skin_none">Tout décocher</string>
-    <string name="rpg_skin_world">Monde : %1$s</string>
     <string name="rpg_skin_hidden">\? \? \?</string>
     <string name="rpg_skin_show">Montrer</string>
     <string name="rpg_globe_shake">Secouer</string>
@@ -364,13 +300,12 @@
     </string-array>
     <string name="rpg_shop_title">Antre</string>
     <string name="rpg_shop_open">Ouvrir</string>
-    <string name="rpg_help_text">Tes deux héros se battent tout seuls, même en ton absence (jusqu\'à 12 heures). Ils partagent une seule barre de vie et le même sac, mais chacun a son équipement et sa forge : sur la fiche, le symbole posé sur le portrait passe de l\'un à l\'autre, et celui que tu choisis marche devant.\n\nChaque étage compte 25 vagues ; la dernière est un boss. Un combat dure 30 secondes au plus : passé ce délai, le héros est à bout. Un héros battu n\'est jamais puni : il s\'entraîne sur des vagues plus faciles, puis réessaie.\n\nLes monstres lâchent des pièces d\'équipement. Une pièce est plus forte quand elle vient d\'un étage plus haut, et les plus rares portent des bonus. Une flèche verte signale une pièce meilleure que celle que tu portes.\n\nBattre le boss de l\'étage 100 d\'un monde ouvre le suivant : la carte de la bande t\'y emmène. Chaque monde garde son étage et a son compagnon et son familier.\n\nChaque monde entraîne aussi une qualité du héros : la Prairie sa vie, la Forêt son attaque, la Grotte sa défense, le Désert son or, la Glace sa trouvaille, le Volcan ses coups critiques. L\'expérience gagnée dans un monde fait monter le niveau de ce monde, et elle vient d\'autant plus vite qu\'on y est monté haut. Quand un monde devient trop dur, c\'est un autre qui débloque la suite : la carte montre le niveau de chacun.\n\nLa taverne (la chope sur la bande) recrute les compagnons, un par monde à partir du deuxième. Tous ceux que tu as recrutés se battent derrière ton héros et ne tombent jamais. Réarranger te laisse tirer chacun où tu veux derrière tes héros ; tire les deux héros pour déplacer le bord de leur zone ; la coche de la bande valide. Un compagnon se recrute avec de l\'or et des vivres, puis s\'entraîne avec des vivres seulement : chaque niveau le rend plus fort (ou soigne mieux) et coûte plus de vivres que le précédent, et les monstres en laissent davantage plus on descend. Il ne dépasse jamais le niveau de son monde. Touche un compagnon recruté pour ouvrir sa fiche.\n\nLes boss d\'un monde peuvent lâcher son familier ; à partir de l\'étage 50 ils le donnent toujours. Tous tes familiers te suivent et donnent leur bonus ; chacun grandit tout seul quand le héros bat des monstres dans son monde, jusqu\'au niveau de ce monde.\n\nLa forge appartient à l\'emplacement, pas à la pièce : une arme +7 reste +7 quand tu changes d\'épée. Ouvre la pièce que tu portes pour l\'améliorer. Cela coûte de l\'or et du minerai. Un échec ne fait rien perdre, et chaque échec augmente la chance suivante. Les monstres de tous les mondes laissent du minerai, et des vivres dès que le premier compagnon peut être recruté.\n\nTouche un emplacement pour ne voir que les pièces du sac qui y vont, et ouvrir la pièce que tu portes. Touche une pièce du sac pour la comparer : celle du héros à gauche, la pièce du sac à droite. Le sac a 50 places, et 40 de plus à chaque monde ouvert (250 au bout) ; plein, il démonte tout seul la pièce la moins utile à chaque nouvelle pièce. Pour le vider, touche Démonter… (ou fais un appui long sur une pièce), coche les pièces une à une ou choisis une rareté dans Cocher, puis Démonter ; le réglage de démontage automatique peut aussi démonter pour toi le butin ordinaire.\n\nSur une pièce portée, le ↻ à côté d\'un bonus le refond en un autre contre de la poussière d\'étoile ; le prix monte à chaque refonte de la même pièce. Plus tu es descendu profond, plus les belles raretés tombent souvent. Les pièces Légendaires et Mythiques portent un pouvoir, et les anneaux et amulettes ont toujours un bonus de plus.\n\nDémonter donne du minerai et de la poussière d\'étoile. Une pièce meilleure que la tienne n\'est jamais démontée toute seule.\n\nDe temps en temps, un monstre arrive entouré d\'étincelles : il est plus costaud et laisse davantage. Étincelles rouges : du minerai ; bleues : de la poussière d\'étoile ; vertes : des vivres ; dorées, les plus rares : une belle pièce. Tomber devant lui ne coûte rien.\n\nParfois un coffre traverse le bas de la bande. Touche-le : c\'est un mimic, qui t\'emmène dans son caveau pour un combat à part. Battu avant la fin du temps, il laisse beaucoup d\'or, du minerai, de la poussière et une belle pièce ; sinon il se referme et rien n\'est perdu. Il a sa case au bestiaire.\n\nLe bestiaire (le crâne du panneau) compte les monstres battus. À 100, 1 000, 10 000… fois, chaque palier donne 2 % de dégâts en plus contre ce monstre, pour toujours ; pour un boss : 10, 100, 1 000…\n\nLe second volet du bestiaire range les objets. Chaque monde a ses propres dessins de pièces, une vingtaine par emplacement. L\'œuf posé en haut de la bande, à côté de l\'étage, est celui du monde où tu te trouves ; sur une pièce, il dit de quel monde elle vient. Une collection, ce sont tous les dessins d\'un emplacement dans un monde, trouvés dans une même rareté (même démontés ensuite) : les bottes communes de la Prairie, les épées rares de la Forêt… Chaque collection terminée donne 2 % à toutes les stats de la pièce portée à cet emplacement, bonus compris, pour les deux héros.\n\nToucher la bande donne un coup en plus : c\'est face à un boss, contre la montre, que ça compte le plus.\n\nL\'antre (le coffre du panneau) vend des coffres contre de l\'or ; leur prix suit l\'étage le plus haut atteint dans le monde où tu te trouves. Un coffre contient une pièce de cet étage, souvent plus belle que celle d\'un monstre, ou parfois un lot de minerai, de poussière d\'étoile ou de vivres. Coche les emplacements voulus : la pièce est toujours pour l\'un d\'eux. Touche la scène pour passer l\'animation.\n\nLes pierres runiques sont rares : un boss en laisse parfois une, le mimic aussi, le chef des zombies toujours, et un coffre de l\'antre peut en contenir une. Gravée sur une pièce (ouvre-la, puis touche la pierre), une rune fait monter son niveau de 5, 10, 25 ou 50 selon la pierre, comme si elle était tombée plus haut : jamais au-delà de l\'étage le plus haut que tu as atteint. Ses bonus ne changent pas : une belle pièce se garde ainsi longtemps.\n\nLe pouvoir d\'une pièce Légendaire est celui de son dessin : la même épée porte toujours le même. Une Mythique en a un second. Un pouvoir ne compte qu\'une fois par héros : porter deux fois le même sur un héros ne sert à rien ; ceux des deux héros s\'ajoutent et servent à toute l\'équipe. Chaque emplacement a ses pouvoirs, et certains, comme la foudre de la Lame de Thor, ne sortent que sur les pièces dont le nom les évoque.\n\nTrès rarement, n\'importe quel monstre laisse une boule à paysage (un boss plus souvent). Secoue-la dans l\'Antre : elle donne un paysage que tu n\'as pas encore. Dans Paysages, touche une tuile pour la montrer tout de suite sur la bande ; les paysages cochés passent sur la bande à tour de rôle. Le paysage ne change rien aux combats.</string>
+    <string name="rpg_help_text">Ton héros se bat tout seul, même en ton absence (jusqu\'à 12 heures). Le symbole ♂/♀ posé sur son portrait ne change que son apparence.\n\nChaque étage compte 25 vagues ; la dernière est un boss. Un combat dure 30 secondes au plus : passé ce délai, le héros est à bout. Un héros battu n\'est jamais puni : il s\'entraîne sur des vagues plus faciles, puis réessaie. Les étages n\'ont pas de fin.\n\nToute sa force vient de son équipement. Une pièce est plus forte quand elle vient d\'un étage plus haut. Plus elle est rare, plus elle a de lignes, et mieux elles sont tirées : seule une Mythique peut avoir une ligne au maximum. La pastille devant chaque ligne dit où son tirage tombe dans sa fourchette, du noir (le minimum) à l\'arc-en-ciel (le maximum). Les Légendaires et les Mythiques ont en plus un pouvoir.\n\nLa note d\'une pièce résume tout cela : la force de son étage, sa rareté et chacune de ses lignes selon sa pastille (trouvaille, or et minerai comptent pour moitié). Elle ne dépend que de la pièce. La flèche verte, le bouton Auto, le tri « Par note » et le sac plein s\'en servent.\n\nToucher la bande donne un coup en plus. Seuls quelques touchers par seconde comptent au départ : trois lignes les renforcent (dégâts en pour cent, dégâts en points, touchers par seconde). C\'est face à un boss, contre la montre, que ça compte le plus.\n\nLa forge appartient à l\'emplacement, pas à la pièce : une arme +7 reste +7 quand tu changes d\'épée. Ouvre la pièce que tu portes pour l\'améliorer. Cela ne coûte que du minerai. Un échec ne fait rien perdre, et chaque échec augmente la chance suivante.\n\nTouche un emplacement pour ne voir que les pièces du sac qui y vont, et ouvrir la pièce que tu portes. Touche une pièce du sac pour la comparer : celle du héros à gauche, la pièce du sac à droite. Le sac a 50 places, et 40 de plus tous les 100 étages atteints (250 au bout) ; plein, il démonte tout seul la pièce de plus basse note. Pour le vider, touche Démonter… (ou fais un appui long sur une pièce), coche les pièces une à une ou choisis une rareté dans Cocher, puis Démonter ; le démontage automatique peut aussi démonter pour toi le butin ordinaire. Une pièce meilleure que la tienne n\'est jamais démontée toute seule.\n\nSur une pièce portée, le ↻ à côté d\'une ligne la refond en une autre contre de la poussière d\'étoile ; elle garde la place de son tirage dans la fourchette. Toucher la pastille d\'une ligne propose un parchemin, qui monte son tirage sans dépasser ce que permet la rareté. Plus tu es monté haut, plus les belles raretés tombent souvent.\n\nDe temps en temps, un monstre arrive entouré d\'étincelles : il est plus costaud et laisse davantage. Rouges : du minerai ; bleues : de la poussière d\'étoile ; dorées, les plus rares : une belle pièce. Tomber devant lui ne coûte rien.\n\nParfois un coffre traverse le bas de la bande. Touche-le : c\'est un mimic, qui t\'emmène dans son caveau pour un combat à part. Battu avant la fin du temps, il laisse beaucoup d\'or, du minerai, de la poussière et une belle pièce ; sinon il se referme et rien n\'est perdu.\n\nLe bestiaire (le crâne du panneau) est un album : il compte les monstres battus, et range les dessins de pièces trouvés. Chaque tranche de 100 étages a ses dessins ; une collection, ce sont tous les dessins d\'un emplacement d\'une tranche, trouvés dans une même rareté.\n\nL\'antre (le coffre du panneau) vend des coffres contre de l\'or ; leur prix suit l\'étage le plus haut atteint. Un coffre contient une pièce de cet étage, souvent plus belle que celle d\'un monstre, ou parfois un lot de minerai ou de poussière d\'étoile. Coche les emplacements voulus : la pièce est toujours pour l\'un d\'eux. Touche la scène pour passer l\'animation.\n\nLes pierres runiques sont rares : un boss en laisse parfois une, le mimic aussi, le chef des zombies toujours, et un coffre de l\'antre peut en contenir une. Gravée sur une pièce (ouvre-la, puis touche la pierre), une rune fait monter son niveau de 5, 10, 25 ou 50 selon la pierre, comme si elle était tombée plus haut : jamais au-delà de l\'étage le plus haut que tu as atteint.\n\nLe pouvoir d\'une pièce Légendaire est celui de son dessin : la même épée porte toujours le même. Une Mythique en a un second. Un pouvoir ne compte qu\'une fois : porter deux fois le même ne sert à rien. Certains, comme la foudre de la Lame de Thor, ne sortent que sur les pièces dont le nom les évoque.\n\nTrès rarement, n\'importe quel monstre laisse une boule à paysage (un boss plus souvent). Secoue-la dans l\'antre : elle donne un décor que tu n\'as pas encore. Dans Décors, touche une tuile pour la montrer tout de suite sur la bande ; les décors cochés passent sur la bande à tour de rôle. Le décor ne change rien aux combats.</string>
     <string name="rpg_options">Options</string>
     <string name="rpg_damage_numbers">Chiffres des dégâts et des soins</string>
     <string name="rpg_loot_numbers">Chiffres du butin</string>
     <string name="rpg_climb_low">Jauge des étages en bas à gauche</string>
     <string name="rpg_one_icon">Une seule icône (le sac)</string>
-    <string name="rpg_one_hero">Un seul héros</string>
     <string name="rpg_tap_colors">Couleurs du toucher</string>
     <string name="rpg_descend">Descendre de %1$d étages</string>
     <string name="rpg_descend_confirm">Redescendre à l\'étage %1$d ?</string>
@@ -409,21 +344,15 @@
     <string name="rpg_stat_chests">Coffres de l\'antre</string>
     <string name="rpg_stat_runes">Pierres runiques trouvées</string>
     <string name="rpg_stat_scrolls">Parchemins trouvés</string>
-    <string name="rpg_stat_level">Niveau du héros</string>
-    <string name="rpg_stat_worlds">Mondes ouverts</string>
     <string name="rpg_stat_forged">Forges réussies</string>
     <string name="rpg_stat_forge_fails">Forges ratées</string>
     <string name="rpg_stat_rerolls">Refontes</string>
     <string name="rpg_stat_engraved">Runes gravées</string>
-    <string name="rpg_stat_allies">Compagnons</string>
-    <string name="rpg_stat_pets">Familiers</string>
     <string name="rpg_stat_skins">Décors</string>
     <string name="rpg_stat_known">Monstres connus</string>
     <string name="rpg_stat_tiers">Paliers du bestiaire</string>
     <string name="rpg_stat_floor">Étage actuel</string>
     <string name="rpg_stat_record">Étage maxi</string>
-    <string name="rpg_stat_world_level">Niveau du monde</string>
-    <string name="rpg_stat_world_time">Temps passé</string>
     <string name="rpg_stat_met">Fois rencontré</string>
     <string name="rpg_stat_days">%1$d j %2$d h</string>
     <string name="rpg_stat_share">%1$s (%2$s)</string>

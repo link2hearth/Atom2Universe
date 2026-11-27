@@ -180,7 +180,7 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
             val on = s.chestAim[slot.ordinal]
             val cell = ui.column().apply { gravity = Gravity.CENTER_HORIZONTAL }
             cell.addView(RpgTile(activity, ui).apply {
-                bind(s.equippedIn(slot, s.lead), false, false, picked = on)
+                bind(s.equippedIn(slot), false, false, picked = on)
                 contentDescription = slots[slot.ordinal]
                 setOnClickListener { if (engine.aimChest(slot, !on)) { buildAims(); price() } }
             }, LinearLayout.LayoutParams(tileSize, tileSize))
@@ -221,16 +221,15 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         if (hidden) return
         val got = engine.openChest() ?: return
         chest = got; hidden = true; won = -1
-        // La roulette mêle au lot des pièces du monde où l'on se bat, d'emplacements au hasard.
-        val world = got.item?.world ?: engine.state.world
+        // La roulette mêle au lot des pièces de la tranche d'étages du coffre, d'emplacements au hasard.
+        val world = got.item?.world ?: RpgRules.designWorld(RpgRules.chestDepth(engine.state))
         val decoys = List(DECOYS) { art.designIcon(RpgSlot.ALL[Random.nextInt(RpgSlot.ALL.size)], world, Random.nextInt(1000)) }
         val icon = when (got.lot) {
             RpgChest.ITEM -> art.icon(got.item!!)
             RpgChest.RUNE -> art.rune(got.rune)
             RpgChest.SCROLL -> art.scroll()
             RpgChest.ORE -> art.ore()
-            RpgChest.DUST -> art.dust()
-            else -> art.food()
+            else -> art.dust()
         }
         scene.scene.show(icon, got.rarity, decoys)
         scene.arm()
@@ -256,7 +255,7 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         val item = got.item
         if (item == null) {
             val icon = when (got.lot) {
-                RpgChest.ORE -> art.ore(); RpgChest.DUST -> art.dust(); RpgChest.RUNE -> art.rune(got.rune); RpgChest.SCROLL -> art.scroll(); else -> art.food()
+                RpgChest.ORE -> art.ore(); RpgChest.RUNE -> art.rune(got.rune); RpgChest.SCROLL -> art.scroll(); else -> art.dust()
             }
             found.addView(RpgPixelView(activity, icon), LinearLayout.LayoutParams(px(22f), px(22f)))
             // Une pierre runique se nomme par ce qu'elle donne (« Rune +10 »), un parchemin par son nom, un lot par sa quantité.

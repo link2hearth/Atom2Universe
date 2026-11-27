@@ -1,16 +1,15 @@
 package com.Atom2Universe.app.crypto.rpg.ui
 
-import com.Atom2Universe.app.crypto.rpg.engine.RpgAlly
 import com.Atom2Universe.app.crypto.rpg.engine.RpgAura
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEvents
 import com.Atom2Universe.app.crypto.rpg.engine.RpgFoe
-import com.Atom2Universe.app.crypto.rpg.engine.RpgPet
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPower
 import com.Atom2Universe.app.crypto.rpg.engine.RpgReport
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
+import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.games.pixel.PxAnim
 import com.Atom2Universe.app.games.pixel.PxColor
 import com.Atom2Universe.app.games.pixel.PxDither
@@ -66,7 +65,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     var top: PxScreen? = null
         private set
     /**
-     * Par-dessus tout le combat (équipe, monstre, effets), sous l'interface, [OVER_FINE] fois plus fine que la bande :
+     * Par-dessus tout le combat (héros, monstre, effets), sous l'interface, [OVER_FINE] fois plus fine que la bande :
      * le médaillon d'une belle pièce présentée ([halo]). Seulement tant qu'il y en a une ([overed]).
      */
     var over: PxScreen? = null
@@ -74,17 +73,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     var overed = false
         private set
     /**
-     * Entre la bande et la couche du monstre, [RpgArt.TEAM_FINE] fois plus fine que la bande : les compagnons et les
-     * familiers trop grands pour elle, réduits (un cowboy d'un quart, la sorcière et les fantômes de moitié). Elle
-     * prend la lumière de l'équipe comme la bande ; ce qui est devant (effets, nombres, compteurs) va sur [top].
-     * [crewed] dit si elle sert à cette image ([layered] l'est alors aussi).
-     */
-    var crew: PxScreen? = null
-        private set
-    var crewed = false
-        private set
-    /**
-     * Sous la couche de l'équipe, [RpgArt.SHAIA_GRAIN] fois plus fine que la bande : un héros dessiné plus fin qu'elle
+     * Sous la couche du monstre, [RpgArt.SHAIA_GRAIN] fois plus fine que la bande : un héros dessiné plus fin qu'elle
      * (Shaia), à sa taille, jamais réduit. [heroFined] dit si elle sert à cette image ([layered] l'est alors aussi).
      */
     var heroFine: PxScreen? = null
@@ -111,17 +100,21 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     val hud = RpgHud()
     private var ground = 72
     private var heroX = 60
-    /** Les deux héros, lui (0) et elle (1). Celui que le joueur a choisi se tient en [heroX], l'autre [PAIR_GAP] pixels derrière (avec « Un seul héros », on ne voit que le premier). */
-    private val looks = arrayOf(art.hero(engine.state, 0), art.hero(engine.state, 1))
-    /** Pour chacun : combien de coups il a donnés, et le chrono de son coup à l'image d'avant. */
-    private val strikes = IntArray(2)
-    private val lastStrike = FloatArray(2)
+    /**
+     * Le héros, seul depuis le 27/11/2026 : lui ou elle selon le bouton ♂/♀ ([RpgState.sex], [lookSex]), qui ne change
+     * que son apparence. Il se tient en [heroX].
+     */
+    private var lookSex = engine.state.sex
+    private var look = art.hero(engine.state, lookSex)
+    /** Combien de coups il a donnés, et le chrono de son coup à l'image d'avant. */
+    private var strikes = 0
+    private var lastStrike = 0f
     /** Le dessin tiré pour un coup ([slashFor]) : le même pour l'impact et pour le geste. */
-    private val chosenN = IntArray(2) { Int.MIN_VALUE }
+    private var chosenN = Int.MIN_VALUE
+    private var chosen: PxAnim? = null
     /** Le coup que Shaia est en train de jouer, et quand il a commencé ([startAct]). */
-    private val actAnim = arrayOfNulls<PxAnim>(2)
-    private val actStart = FloatArray(2)
-    private val chosen = arrayOfNulls<PxAnim>(2)
+    private var actAnim: PxAnim? = null
+    private var actStart = 0f
     /** Le dernier toucher du joueur (temps de la bande) : juste après, les gros coups arrivent plus souvent. */
     private var lastTap = -99f
     /** Les coups du monstre vus jusqu'ici, et son chrono à l'image d'avant : pour alterner parade et coup encaissé. */
@@ -157,22 +150,16 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private val vfx = PxVfx(18)
     private val vfxLight = IntArray(4)
     private var levelGlow = 0f
-    /** La lueur du soin : ce qu'il lui reste à vivre, et autour de quel compagnon. */
-    private var healGlow = 0f
-    private var healer = 0
     private var hasBetter = false
     /** Une Mythique arrivée depuis la dernière visite du sac : le bouton du sac brûle d'un halo rouge (à la place de la flèche). */
     private var newMythic = false
     private var mythicSpark = 0f
-    private var newWorld = false
-    private var teamNews = false
-    private var newsClock = 0f
 
     /** Le résumé du retour, montré jusqu'au premier toucher ; [reportClock] est la durée déjà mise en mots. */
     var report: RpgReport? = null
     var reportClock = ""
 
-    /** Le décor du monde montré ; [incoming], celui qui arrive par la droite ; [aside], le caveau et le cimetière. */
+    /** Le décor montré ; [incoming], celui qui arrive par la droite ; [aside], le caveau et le cimetière. */
     private var scenery = RpgBackdrop(art)
     private var incoming = RpgBackdrop(art)
     private val aside = RpgBackdrop(art)
@@ -184,10 +171,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private var castAfter = 0
     private var castFrom = 0
     private var castSpan = 0
-    /** Le décor du monde montré (son monde, son allure) ; celui qui arrive, null s'il n'y en a pas, et où passe la jonction (en pixels du chemin). */
-    private var shownWorld = 0
+    /** Le décor montré (son allure) ; celui qui arrive, null s'il n'y en a pas, et où passe la jonction (en pixels du chemin). */
     private var shownLook: RpgArt.WorldLook? = null
-    private var comingWorld = 0
     private var comingLook: RpgArt.WorldLook? = null
     private var seamAt = 0f
     /** Le décor qui arrive, dessiné à part avant d'être raccordé (sa bande ; ses couches dessous restent les siennes). */
@@ -203,161 +188,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         layout()
     }
 
-    /** Où se tient chaque compagnon et chaque familier (le milieu de ses pieds), dans l'ordre de leurs listes. */
-    private val allyX = IntArray(RpgAlly.ALL.size)
-    private val petX = IntArray(RpgPet.ALL.size)
-
-    /** La file au sol, du plus proche du héros au plus éloigné : qui (voir [FILE]) et sa largeur. */
-    private val fileWho = IntArray(FILE.size)
-    private val fileWide = IntArray(fileWho.size)
-
-    /**
-     * Le héros se bat aux deux tiers de la bande : son équipe est nombreuse, le monstre est seul. Derrière lui,
-     * chacun a sa place sur le chemin, large comme son dessin, pour que personne ne se chevauche : la bretteuse
-     * à son côté, les familiers qui trottent glissés entre les compagnons, le loup-garou tout au fond.
-     * Les familiers qui volent planent au-dessus des plus petits : l'oiseau blanc sur le héros et la bretteuse,
-     * le corbeau sur le loup, le diablotin sur le lézard. Sur un écran trop étroit, la file se resserre.
-     */
+    /** Le héros se bat aux deux tiers de la bande, comme avant : le monstre arrive de la droite. */
     private fun layout() {
-        val st = engine.state
-        heroX = heroHome() + st.heroShift
-        // Déplacés par le joueur, les héros restent entre le bord gauche et la place du monstre.
-        if (st.heroShift != 0) heroX = heroX.coerceIn(minOf(HERO_MIN, heroHome()), maxOf(w - FOE_MIN, heroHome()))
-        val file = FILE
-        val perch = PERCH
-        var n = 0; var need = 0
-        for (who in file) {
-            // Un compagnon prend la place de sa plus large allure : le loup-garou s'allonge quand il court.
-            val wide = if (who >= 0) { if (!seenAlly(who)) continue; art.ally(who).let { maxOf(it.idle.restW, it.run.restW) * art.allyFine(who) / RpgArt.TEAM_FINE } }
-                else {
-                    val pet = -who - 1
-                    // Celui qui porte un volant au-dessus de lui lui laisse aussi sa largeur ; s'il n'est pas encore
-                    // là, le volant garde quand même sa place.
-                    val rider = perch[pet]
-                    val flies = rider >= 0 && hasPet(rider)
-                    if (!hasPet(pet) && !flies) continue
-                    // Le chat prend tout son coin, où il se promène.
-                    val own = if (!hasPet(pet)) 0 else if (isCat(pet)) RpgCat.ZONE_W else art.petW(pet)
-                    if (flies) maxOf(own, art.pet(rider).w / art.petFine(rider) + 2) else own
-                }
-            fileWho[n] = who; fileWide[n] = wide; n++
-            need += wide + GAP
-        }
-        val start = heroX - pair() - BEHIND
-        val room = (start - 2).coerceAtLeast(1)
-        val k = if (need > room) room.toFloat() / need else 1f
-        var edge = start.toFloat()
-        for (i in 0 until n) {
-            val x = (edge - fileWide[i] * k / 2f).roundToInt()
-            if (fileWho[i] >= 0) allyX[fileWho[i]] = x else petX[-fileWho[i] - 1] = x
-            edge -= (fileWide[i] + GAP) * k
-        }
-        for (p in perch.indices) if (perch[p] >= 0) petX[perch[p]] = petX[p]
-        // Les pieds de chacun : sa place dans la file, ou celle où le joueur l'a posé (gardée dans la zone de l'équipe).
-        for (i in spotX.indices) {
-            if (st.spotSet[i]) {
-                spotX[i] = (zoneRight() - st.spotBack[i]).coerceIn(ZONE_LEFT, zoneRight())
-                spotY[i] = (ground + 1 - st.spotUp[i]).coerceIn(ZONE_TOP, h - 1)
-            } else if (i < ALLIES) { spotX[i] = allyX[i]; spotY[i] = ground + 1 }
-            else { spotX[i] = petX[i - ALLIES]; spotY[i] = ground + 1 + if (isCat(i - ALLIES)) RpgCat.BELOW else -art.petLift(i - ALLIES) }
-        }
+        heroX = minOf((w * HERO_AT).roundToInt(), w - FOE_ROOM).coerceAtLeast(40)
     }
-
-    /** Le chat : il vit sa vie dans son coin ([RpgCat]) ; son « pied » est le milieu du bord de devant de ce coin. */
-    private val cat = RpgCat(art)
-
-    private fun isCat(pet: Int): Boolean = pet == RpgArt.CAT
-
-    /** Le familier [pet] est là : trouvé, il suit les héros (sauf caché de la bande à la taverne : il compte, sans se voir). */
-    private fun hasPet(pet: Int): Boolean = engine.state.pets[pet] > 0 && !engine.state.petHidden[pet]
-
-    /** Le compagnon [ally] se voit dans la bande : recruté, et pas caché à la taverne (caché, ses coups portent quand même). */
-    private fun seenAlly(ally: Int): Boolean = engine.state.allies[ally] > 0 && !engine.state.allyHidden[ally]
-
-    // ── Réarranger l'équipe ───────────────────────────────────────────────────────────────────
-
-    /** Les pieds de chaque compagnon puis de chaque familier (dans l'ordre de [RpgState.spotOrder] pour le dessin). */
-    private val spotX = IntArray(ALLIES + RpgPet.ALL.size)
-    private val spotY = IntArray(spotX.size)
-
-    /**
-     * Le joueur range son équipe : chaque compagnon et chaque familier se tire au doigt n'importe où derrière les
-     * héros ([grab], [drag], [drop]). Le dernier déplacé passe par-dessus les autres. Les deux héros se tirent aussi,
-     * ensemble : c'est le bord de la zone. Le combat continue.
-     */
-    var arranging = false
-        set(v) { field = v; held = -1 }
-    private var held = -1
-    private var holdX = 0f
-    private var holdY = 0f
-
-    /** Où se tiennent les héros tant que le joueur ne les a pas déplacés. */
-    private fun heroHome(): Int = minOf((w * HERO_AT).roundToInt(), w - FOE_ROOM).coerceAtLeast(40)
-
-    /** Le bord droit de la zone de l'équipe : juste derrière le second héros. */
-    private fun zoneRight(): Int = (heroX - pair() - ZONE_GAP).coerceAtLeast(ZONE_LEFT)
-
-    private fun present(i: Int): Boolean = if (i < ALLIES) seenAlly(i) else hasPet(i - ALLIES)
-
-    /** Sa taille au repos, en pixels de la bande (un familier de la couche fine en a deux fois moins que son dessin ; le chat, son coin). */
-    private fun restW(i: Int): Int = if (i < ALLIES) art.ally(i).idle.restW * art.allyFine(i) / RpgArt.TEAM_FINE else if (isCat(i - ALLIES)) RpgCat.ZONE_W else art.petW(i - ALLIES)
-    private fun restH(i: Int): Int = if (i < ALLIES) art.ally(i).idle.restH * art.allyFine(i) / RpgArt.TEAM_FINE else if (isCat(i - ALLIES)) RpgCat.ZONE_H else art.petH(i - ALLIES)
-
-    /** Le doigt se pose : il prend celui qui est dessous, le plus en avant d'abord. Rend vrai s'il en tient un. */
-    fun grab(x: Float, y: Float): Boolean {
-        val st = engine.state
-        held = -1
-        val heroesHit = x >= heroX - pair() - 14 && x <= heroX + 16 && y >= ground - 46 && y <= ground + 10
-        // Du dessus vers le dessous, dans l'ordre du dessin : les héros passent à leur rang ([RpgState.heroAfter]).
-        for (k in st.spotOrder.indices.reversed()) {
-            if (k < st.heroAfter && heroesHit) break
-            val i = st.spotOrder[k]
-            if (!present(i)) continue
-            val rw = restW(i); val rh = restH(i)
-            // Une marge autour du dessin, pour le doigt.
-            if (x < spotX[i] - rw / 2f - REACH || x > spotX[i] + rw / 2f + REACH || y < spotY[i] - rh - REACH || y > spotY[i] + REACH) continue
-            held = i; holdX = spotX[i] - x; holdY = spotY[i] - y
-            // Le dernier touché se dessine en dernier, par-dessus les héros aussi.
-            for (j in k until st.spotOrder.size - 1) st.spotOrder[j] = st.spotOrder[j + 1]
-            st.spotOrder[st.spotOrder.size - 1] = i
-            if (k < st.heroAfter) st.heroAfter--
-            drag(x, y)
-            return true
-        }
-        // Les deux héros se tirent ensemble, de gauche à droite, et la zone suit ; touchés, ils repassent devant tout le monde.
-        if (heroesHit) {
-            held = HEROES; holdX = heroX - x
-            st.heroAfter = st.spotOrder.size
-            return true
-        }
-        return false
-    }
-
-    fun drag(x: Float, y: Float) {
-        val i = held
-        val st = engine.state
-        if (i == HEROES) {
-            val before = zoneRight()
-            st.heroShift = (x + holdX).roundToInt() - heroHome()
-            // Zéro veut dire « à leur place d'origine » : un déplacement garde toujours au moins un pixel d'écart.
-            if (st.heroShift == 0) st.heroShift = 1
-            layout()
-            // Ceux qui sont déjà posés ne bougent pas avec les héros (sauf si la zone se referme sur eux).
-            val moved = zoneRight() - before
-            for (k in st.spotSet.indices) if (st.spotSet[k]) st.spotBack[k] += moved
-            st.heroShift = heroX - heroHome()
-            layout()
-            return
-        }
-        if (i < 0) return
-        st.spotSet[i] = true
-        st.spotBack[i] = zoneRight() - (x + holdX).roundToInt().coerceIn(ZONE_LEFT, zoneRight())
-        st.spotUp[i] = ground + 1 - (y + holdY).roundToInt().coerceIn(ZONE_TOP, h - 1)
-        layout()
-    }
-
-    /** Le doigt se lève ; rend vrai s'il tenait quelqu'un (ou les héros). */
-    fun drop(): Boolean = (held != -1).also { held = -1 }
 
     /** À rappeler quand le sac ou l'équipement a changé hors de la bande (fiches). */
     fun refreshBag() {
@@ -366,54 +200,34 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // La pièce encore dans la roulette de l'antre attend d'en être sortie.
         hasBetter = st.bag.any { it.id > st.bagSeen && it !== engine.rolling && engine.isBetter(it) }
         newMythic = st.bag.any { it.id > st.bagSeen && it !== engine.rolling && it.rarity.ordinal >= MYTHIC }
-        // Un monde ouvert où il n'a encore rien fait : la carte le signale.
-        newWorld = st.maxFloors.indices.any { it != st.world && st.unlocked(it) && st.maxFloors[it] == 1 }
-        teamNews = RpgAlly.ALL.any { engine.canRecruit(it) }
-        for (who in 0..1) if (!looks[who].matches(engine.state)) {
-            looks[who] = art.hero(engine.state, who)
-            // Les dessins d'avant ne servent plus : rien ne doit les retenir (ceux de Shaia pèsent lourd).
-            contacts.clear()
-            chosen[who] = null; chosenN[who] = Int.MIN_VALUE; actAnim[who] = null
-        }
+        refreshLook()
     }
 
-    /** Un toucher, en pixels du jeu. Rend [BAG], [MAP], [TEAM] ou [SHOP] (dans l'ordre de la colonne) s'il vise un bouton : c'est alors à l'écran d'ouvrir la fiche. */
+    /** Le héros change d'habit, de tenue ou d'apparence (le bouton ♂/♀) : son dessin est refait. */
+    private fun refreshLook() {
+        val st = engine.state
+        if (lookSex == st.sex && look.matches(st)) return
+        lookSex = st.sex
+        look = art.hero(st, lookSex)
+        // Les dessins d'avant ne servent plus : rien ne doit les retenir (ceux de Shaia pèsent lourd).
+        contacts.clear()
+        chosen = null; chosenN = Int.MIN_VALUE; actAnim = null
+    }
+
+    /** Un toucher, en pixels du jeu. Rend [BAG], [MAP] ou [SHOP] (dans l'ordre de la colonne) s'il vise un bouton : c'est alors à l'écran d'ouvrir la fiche. */
     fun tap(x: Float, y: Float): Int {
         if (report != null) { report = null; return 0 }
-        // L'équipe se range : un seul bouton, qui valide ; le reste de la bande sert à tirer les personnages.
-        if (arranging) {
-            if (x >= w - BUTTONS && y < 1 + buttonStep()) { arranging = false; return DONE }
-            return 0
-        }
-        // Les quatre boutons, en colonne le long du bord droit : la zone de toucher déborde un peu de leur image, pour le doigt.
+        // Les trois boutons, en colonne le long du bord droit : la zone de toucher déborde un peu de leur image, pour le doigt.
         // Avec un seul bouton (options), seul le sac reste.
-        val buttons = if (engine.state.oneIcon) 1 else 4
+        val buttons = if (engine.state.oneIcon) 1 else 3
         if (x >= w - BUTTONS && y < 1 + buttons * buttonStep()) return (1 + (y / buttonStep()).toInt().coerceIn(0, buttons - 1))
         // Le bouton invisible du coin haut gauche : la ligne des ressources passe de l'or seul au détail complet, et inversement.
         if (x < SWITCH_W && y < SWITCH_H) { goldOnly = !goldOnly; return 0 }
         // Le coffre qui passe au bas de la bande : le toucher lance le combat contre le mimic.
         if (engine.chest >= 0f && y >= h - CHEST_TALL && x >= chestX() - CHEST_REACH && x <= chestX() + CHEST_REACH && engine.catchChest()) return 0
-        // Un compagnon touché (celui du dessus s'ils se chevauchent ; le toucher compte aussi comme un coup de main) :
-        // la villageoise allume ou range sa lanterne, les autres jouent ou non leur geste d'attaque.
-        for (i in engine.state.spotOrder.reversed()) {
-            if (i >= ALLIES || !seenAlly(i)) continue
-            val rw = restW(i); val rh = restH(i); val lx = spotX[i]; val ly = spotY[i]
-            if (x < lx - rw / 2f - REACH || x > lx + rw / 2f + REACH || y < ly - rh - REACH || y > ly + REACH) continue
-            if (i == RpgArt.LADY) {
-                engine.state.lantern = !engine.state.lantern
-                art.lanternLit = engine.state.lantern
-            } else engine.state.allyActShown[i] = !engine.state.allyActShown[i]
-            break
-        }
-        // Le chat : le toucher le fait miauler (ou le réveille).
-        val ci = ALLIES + RpgArt.CAT
-        if (isCat(RpgArt.CAT) && hasPet(RpgArt.CAT) && cat.hit(x, y, spotX[ci], spotY[ci])) cat.poke()
         helpTap()
         return 0
     }
-
-    /** Vrai si la villageoise est là, lanterne allumée. */
-    private fun ladyLit(): Boolean = engine.state.lantern && seenAlly(RpgArt.LADY)
 
     /** Un coup de main au combat (un toucher n'importe où sur la page). */
     fun helpTap() {
@@ -424,7 +238,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
      * Le moment où l'épée touche, en secondes depuis le début du coup [anim] : l'image où le dessin s'étend le plus loin
      * vers le monstre (à droite), dans l'ordre où [fighter] montre les images sur [SLASH_TIME]. Compté une fois par dessin.
      */
-    private fun contact(anim: PxAnim, who: Int): Float = reach(anim) * slashSpan(anim, who)
+    private fun contact(anim: PxAnim): Float = reach(anim) * slashSpan(anim)
 
     /** Où en est le coup [anim] quand l'épée touche, de 0 (début) à 1 (fin). */
     private fun reach(anim: PxAnim): Float = contacts.getOrPut(anim) {
@@ -445,12 +259,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
      * fini, il va au bout et ce coup-ci n'a que son impact (tout de suite) ; sinon un nouveau dessin est tiré.
      * Rend le temps jusqu'à l'impact.
      */
-    private fun startAct(who: Int): Float {
-        val now = actAnim[who]
-        if (now != null && time - actStart[who] < actSpan(now)) return 0f
-        strikes[who]++
-        val a = slashFor(who, strikes[who])
-        actAnim[who] = a; actStart[who] = time
+    private fun startAct(): Float {
+        val now = actAnim
+        if (now != null && time - actStart < actSpan(now)) return 0f
+        strikes++
+        val a = slashFor(strikes)
+        actAnim = a; actStart = time
         return reach(a) * actSpan(a)
     }
 
@@ -458,22 +272,22 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun actSpan(anim: PxAnim): Float = (anim.frames.size - 1) / FINE_SLASH_FPS
 
     /**
-     * Combien de temps dure le coup [anim] du héros [who] : [SLASH_TIME] pour les héros de la bande ; pour un dessin
-     * plus fin (Shaia, dont certains coups ont dix-huit images), le temps de ses images, borné, et toujours fini avant
-     * le coup suivant.
+     * Combien de temps dure le coup [anim] du héros : [SLASH_TIME] pour un héros de la bande ; pour un dessin plus fin
+     * (Shaia, dont certains coups ont dix-huit images), le temps de ses images, borné, et toujours fini avant le coup
+     * suivant.
      */
-    private fun slashSpan(anim: PxAnim, who: Int): Float {
-        if (looks[who].grain <= 1f) return SLASH_TIME
-        val gap = (1.0 / engine.duo[who].speed).toFloat() * .95f
+    private fun slashSpan(anim: PxAnim): Float {
+        if (look.grain <= 1f) return SLASH_TIME
+        val gap = (1.0 / engine.stats.speed).toFloat() * .95f
         return ((anim.frames.size - 1) / FINE_SLASH_FPS).coerceIn(SLASH_TIME, FINE_SLASH_MAX).coerceAtMost(maxOf(SLASH_TIME, gap))
     }
 
     /**
-     * Le dessin du coup [n] du héros [who], tiré une fois pour toutes. Chez Shaia, les coups spéciaux viennent une fois
-     * sur cinq, plus souvent face à un boss, et plus encore juste après que le joueur a touché la bande pour aider.
+     * Le dessin du coup [n] du héros, tiré une fois pour toutes. Chez Shaia, les coups spéciaux viennent une fois sur
+     * cinq, plus souvent face à un boss, et plus encore juste après que le joueur a touché la bande pour aider.
      */
-    private fun slashFor(who: Int, n: Int): PxAnim {
-        if (chosenN[who] == n) chosen[who]?.let { return it }
+    private fun slashFor(n: Int): PxAnim {
+        if (chosenN == n) chosen?.let { return it }
         val boss = engine.foe.boss || engine.mimic
         val helped = time - lastTap < TAP_BOOST_TIME
         val special = when {
@@ -482,25 +296,22 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             boss -> SPECIAL_BOSS
             else -> SPECIAL_BASE
         }
-        return looks[who].slashOf(n, special).also { chosenN[who] = n; chosen[who] = it }
+        return look.slashOf(n, special).also { chosenN = n; chosen = it }
     }
     private val contacts = java.util.IdentityHashMap<PxAnim, Float>()
 
     /** Le rang du prochain coup au toucher dans les couleurs choisies ([RpgTapColors]). */
     private var tapTurn = 0
 
-    /** La ligne des ressources en haut à gauche : l'or seul, ou le détail complet (le minerai de chaque monde, la poussière). */
+    /** La ligne des ressources en haut à gauche : l'or seul, ou le détail complet (le minerai, la poussière). */
     var goldOnly = false
 
     fun frame(dt: Float) {
         time += dt
         engine.step(dt)
         layout()
-        newsClock -= dt
-        if (newsClock <= 0f) {
-            newsClock = 1.5f
-            teamNews = RpgAlly.ALL.any { engine.canRecruit(it) }
-        }
+        // Le bouton ♂/♀ : l'autre apparence, tout de suite (l'habit et la tenue, eux, passent par [refreshBag]).
+        if (engine.state.sex != lookSex) refreshLook()
         // Le décor et le monstre avancent d'un seul tenant : le monstre est posé sur le chemin, il ne glisse jamais dessus.
         if (engine.phase == RpgEngine.Phase.WALK) {
             val done = walkTotal() * walkShare((engine.phaseTime / engine.walkTime()).coerceIn(0f, 1f))
@@ -516,14 +327,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val arriving = engine.phase == RpgEngine.Phase.WALK
         if (!arriving && foeArriving) metAt = time
         foeArriving = arriving
-        // Les familiers, dans les robes choisies à la taverne.
-        art.syncCoats(engine.state.petCoat)
-        // Les compagnons, dans les apparences choisies à la taverne.
-        art.syncAllyLooks(engine.state.allyLook)
-        // Le chat vit sa vie, dans la robe choisie à la taverne, sans suivre la marche de l'équipe.
-        if (hasPet(RpgArt.CAT)) {
-            cat.step(dt, arriving, !arriving && !engine.mimic && engine.foe.boss)
-        }
         foeHurt += dt
         consume()
         for (f in fx) if (f.life > 0f) { f.life -= dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += f.gravity * dt }
@@ -531,7 +334,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         vfx.update(dt)
         stepDrops(dt)
         if (levelGlow > 0f) levelGlow -= dt
-        if (healGlow > 0f) healGlow -= dt
         draw()
     }
 
@@ -774,32 +576,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         best.anim = anim; best.x = x; best.y = y; best.t = 0f; best.span = span; best.foot = foot
     }
 
-    /**
-     * Le sort du magicien qui éclate sur le monstre en ([x], [y]), selon l'apparence choisie à la taverne ([look]) :
-     * dans ses robes, l'explosion de toujours à la couleur de la robe, semée d'étincelles ; les cultistes ont chacun
-     * leur malédiction (os qui s'entrechoquent, crânes qui s'évaporent, bulles de poison, nova d'ombre).
-     */
-    private fun spell(look: String, x: Float, y: Float, delay: Float) {
-        when (look) {
-            "cult1" -> vfx.bones(x, y, PxVfx.BONE, delay = delay)
-            "cult2" -> vfx.skulls(x, y, PxVfx.BLOOD, count = 3, delay = delay)
-            "cult3" -> {
-                vfx.splatter(x, y, PxRamps.JADE, .7f, delay = delay)
-                vfx.bubbles(x, y, PxRamps.JADE, PxVfx.CIRCLE, .9f, 7, delay = delay)
-                vfx.bubbles(x, y, PxRamps.ARCANE, PxVfx.CIRCLE, .8f, 4, delay = delay + .12f)
-            }
-            "cult4" -> {
-                vfx.nova(x, y, PxVfx.SHADOW, .8f, delay = delay)
-                vfx.spiral(x, y, PxVfx.SHADOW, .7f, arms = 2, turn = -1, delay = delay)
-            }
-            else -> {
-                val ramp = ROBES[look] ?: PxVfx.HOT
-                vfx.blast(x, y, ramp, delay = delay)
-                vfx.twinkle(x, y, ramp, .8f, delay = delay + .1f)
-            }
-        }
-    }
-
     private fun consume() {
         val e = engine.events
         if (e.count == 0) return
@@ -816,9 +592,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         for (i in 0 until e.count) when (e.kind[i]) {
             RpgEvents.HERO_HIT -> {
                 val jitter = ((i * 7 + (time * 60).toInt()) % 9 - 4).toFloat()
-                val who = if (e.flag[i] and RpgEvents.HER != 0) 1 else 0
-                val flag = e.flag[i] and RpgEvents.HER.inv()
-                val from = standX(who)
+                val flag = e.flag[i]
+                val from = heroX
                 // Un coup au toucher prend la couleur suivante parmi celles choisies dans les options (null : celle de l'arme).
                 val tapRamp = if (flag == RpgEvents.TAP) RpgTapColors.picked(engine.state.tapColors).let { k ->
                     RpgTapColors.RAMPS[k[tapTurn++ % k.size]] } else null
@@ -831,28 +606,25 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 }
                 // Le coup d'épée laisse une traînée devant le héros (plus haute sur un coup critique), puis l'impact.
                 // Le second habit du héros a déjà sa traînée dans le dessin du coup.
-                // Celui de derrière ne joue pas son coup (voir [fighter]) : pas de traînée non plus, seulement l'impact.
-                if (looks[who].ownTrail || who != engine.state.lead) Unit
-                else if (flag == RpgEvents.CRIT) burst(art.slashFx("fx_slash_up", engine.state, who), from + 38, ground - 20, .25f)
-                else if (flag != RpgEvents.TAP) burst(art.slashFx("fx_slash", engine.state, who), from + 51, ground - 20, .25f)
+                if (look.ownTrail) Unit
+                else if (flag == RpgEvents.CRIT) burst(art.slashFx("fx_slash_up", engine.state), from + 38, ground - 20, .25f)
+                else if (flag != RpgEvents.TAP) burst(art.slashFx("fx_slash", engine.state), from + 51, ground - 20, .25f)
                 // L'impact, dessiné en code à la couleur de l'arme : une étoile d'or sur un coup critique, plus petit sur un toucher.
-                // Celui de devant : l'impact attend que l'épée arrive au bout de son geste ([contact]). Celui de derrière ne
-                // bouge pas : pas d'impact, il éclaterait sans geste (seul son chiffre s'écrit).
-                val ramp = engine.state.equippedIn(RpgSlot.WEAPON, who)?.let { PxVfx.tint(art.blade(it)) } ?: PxRamps.STEEL
+                // Il attend que l'épée arrive au bout de son geste ([contact]).
+                val ramp = engine.state.equippedIn(RpgSlot.WEAPON)?.let { PxVfx.tint(art.blade(it)) } ?: PxRamps.STEEL
                 val hx = hitX(); val hy = hitY()
                 val wait = when {
                     flag == RpgEvents.TAP -> 0f
-                    looks[who].grain > 1f -> if (who == engine.state.lead) startAct(who) else 0f
-                    else -> contact(slashFor(who, strikes[who] + 1), who)
+                    look.grain > 1f -> startAct()
+                    else -> contact(slashFor(strikes + 1))
                 }
-                when {
-                    flag == RpgEvents.TAP -> vfx.impact(hx, hy, tapRamp ?: ramp, .7f)
-                    who != engine.state.lead -> Unit
-                    flag == RpgEvents.CRIT -> vfx.crit(hx, hy, ramp, delay = wait)
+                when (flag) {
+                    RpgEvents.TAP -> vfx.impact(hx, hy, tapRamp ?: ramp, .7f)
+                    RpgEvents.CRIT -> vfx.crit(hx, hy, ramp, delay = wait)
                     else -> vfx.impact(hx, hy, ramp, delay = wait)
                 }
             }
-            RpgEvents.FOE_HIT -> hit(format.short(e.value[i]), standX(e.flag[i]).toFloat(), ground - 56f, PxPal.FLAME)
+            RpgEvents.FOE_HIT -> hit(format.short(e.value[i]), heroX.toFloat(), ground - 56f, PxPal.FLAME)
             RpgEvents.KILL -> {
                 gain("+" + format.short(e.value[i]), foeMid, foeTop + 2f, PxPal.YELLOW, 1, 1f)
                 loot(GOLD_LOOT, foeMid, foeHeart.toFloat(), 3, .8f)
@@ -873,51 +645,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             RpgEvents.SCRAP -> engine.scrapped(e.value[i].toLong()).takeIf { e.value[i] > 0.0 }
                 ?.let { drop(art.icon(it), e.flag[i], foeMid, foeTop + 6f, scrap = true) }
                 ?: loot(ORE_LOOT, foeMid, foeTop, 3)
-            RpgEvents.LEVEL_UP -> { levelGlow = 1f; refreshBag() }
-            RpgEvents.WORLD_OPEN -> newWorld = true
-            RpgEvents.ALLY_HIT -> {
-                val ally = e.flag[i]
-                val slot = ally % 3
-                val x = spotX[ally] + 10f
-                val feet = spotY[ally].toFloat()
-                // La balle ou le sort part du compagnon, où qu'il soit posé ; les autres frappent au contact.
-                // Style « Nouveaux dessins » : chacun envoie ce que dit son dessin (éclat de lumière, sort, flèche) ou frappe au contact.
-                // Son geste caché d'un toucher ([RpgState.allyActShown]) : ni tir ni sort, seulement ses dégâts.
-                // Caché de la bande à la taverne : rien ne part de lui, seuls ses dégâts s'affichent.
-                val seen = seenAlly(ally)
-                val shown = seen && engine.state.allyActShown[ally]
-                val tx = hitX(); val ty = hitY()
-                // Les cultistes (apparences du magicien) ne lancent rien : leur malédiction naît sur le monstre.
-                val look = art.allyLookKey(ally)
-                val cult = look.startsWith("cult")
-                if (shown && !cult) art.allyShot(ally)?.let { fly(it, x + 8f, feet - 23f, tx, ty, .1f, 0f) }
-                // Les cowboys (apparences de l'archer) : la balle fait jaillir une petite étincelle ; le vieux, qui
-                // frappe de sa canne, soulève un peu de poussière.
-                if (shown && look.startsWith("cowboy")) {
-                    if (look == "cowboy4") vfx.puff(tx, ty, PxRamps.TAN, .6f, delay = .1f) else vfx.impact(tx, ty, PxVfx.GOLD, .5f, delay = .1f)
-                }
-                // Le sort éclate là où il touche le monstre, selon l'apparence du magicien.
-                if (shown && art.allySpell(ally)) spell(look, tx, ty, .1f)
-                hit(format.short(e.value[i]), foeMid + 6f + slot * 5, foeTop - 6f - slot * 6, if (ally == RpgAlly.MAGE.ordinal) PxPal.PINK else PxPal.LIME)
-            }
-            RpgEvents.ALLY_HEAL -> {
-                // Dessiné en code, autour de celle qui soigne puis des deux héros : une ellipse au sol, des lueurs qui
-                // montent en spirale, des traits de lumière, de petites croix. Sa lueur verte éclaire autour d'elle.
-                // Cachée de la bande, celle qui soigne ne luit pas : seuls les héros reçoivent le soin.
-                if (seenAlly(e.flag[i])) {
-                    healGlow = HEAL_GLOW; healer = e.flag[i]
-                    val body = art.ally(healer).idle
-                    vfx.heal(spotX[healer].toFloat(), spotY[healer].toFloat(), PxRamps.JADE, body.restW + 6f, body.restH.toFloat())
-                }
-                vfx.heal(heroX - pair() / 2f, ground.toFloat(), PxRamps.JADE, pair() + 22f, HEAL_HIGH, delay = HEAL_DELAY)
-                hit("+" + format.short(e.value[i]), heroX.toFloat(), ground - 58f, PxPal.LIME)
-            }
-            RpgEvents.PET_FOUND -> {
-                teamNews = true
-                // Des cœurs montent du nouveau venu, déjà à sa place dans l'équipe.
-                val at = ALLIES + e.flag[i]
-                if (at < spotX.size) vfx.bubbles(spotX[at].toFloat(), spotY[at] - restH(at) * .6f, PxRamps.ROSE, PxVfx.HEART, 1.1f, 9)
-            }
             RpgEvents.STORM -> {
                 // La foudre du pouvoir Tempête : des éclairs autour du monstre.
                 burst(art.anim("fx_shock"), foeMid.toInt(), ground + 1 - fl.lift, .45f, foot = true)
@@ -936,15 +663,15 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 else -> hit(format.short(e.value[i]), foeMid, foeTop - 22f, PxPal.VIOLET, 1, .9f)
             }
             RpgEvents.COLLECTED -> {
-                // Une collection complète : une gerbe de petites formes (ronds, triangles, carrés, losanges, étoiles) monte des héros.
-                vfx.bubbles(heroX - pair() / 2f, ground - 22f, PxRamps.TEAL, PxVfx.MIXED, 1.1f, 12)
+                // Une collection complète : une gerbe de petites formes (ronds, triangles, carrés, losanges, étoiles) monte du héros.
+                vfx.bubbles(heroX.toFloat(), ground - 22f, PxRamps.TEAL, PxVfx.MIXED, 1.1f, 12)
             }
             RpgEvents.AURA -> {
                 // Le butin d'un monstre à aura : il jaillit en gerbe vers son compteur, chacun avec sa forme (éclats de
-                // roche, étoiles, gigots). La belle pièce, elle, tombe comme les autres pièces (LOOT).
+                // roche, étoiles). La belle pièce, elle, tombe comme les autres pièces (LOOT).
                 val kind = e.flag[i]
                 val what = when (RpgAura.ALL[kind]) {
-                    RpgAura.ORE -> ORE_LOOT; RpgAura.DUST -> DUST_LOOT; RpgAura.FOOD -> FOOD_LOOT; else -> -1
+                    RpgAura.ORE -> ORE_LOOT; RpgAura.DUST -> DUST_LOOT; else -> -1
                 }
                 if (what >= 0) {
                     gain("+" + e.value[i].toInt(), foeMid, foeTop - 12f, AURA[kind * 3 + 2], 2, 1.1f)
@@ -953,9 +680,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             }
             RpgEvents.REVIVED -> {
                 levelGlow = 1f
-                // Le phénix : une spirale d'or qui ondule et tourne au sol autour des héros, puis des étoiles au-dessus d'eux.
-                vfx.spiral(heroX - pair() / 2f, ground - 1f, PxVfx.GOLD, 1.4f, arms = 3, flat = .38f)
-                vfx.twinkle(heroX - pair() / 2f, ground - 30f, PxVfx.GOLD, 1f, delay = .35f)
+                // Le phénix : une spirale d'or qui ondule et tourne au sol autour du héros, puis des étoiles au-dessus de lui.
+                vfx.spiral(heroX.toFloat(), ground - 1f, PxVfx.GOLD, 1.4f, arms = 3, flat = .38f)
+                vfx.twinkle(heroX.toFloat(), ground - 30f, PxVfx.GOLD, 1f, delay = .35f)
             }
             RpgEvents.RUNE -> {
                 // Une pierre runique : un éclat à la couleur de sa rareté, et elle vole vers le sac, dessinée fin.
@@ -971,7 +698,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 // Une boule à paysage : un éclair turquoise, des flocons, et elle vole vers le coffre de l'antre, où elle se secoue.
                 vfx.twinkle(foeMid, foeTop - 6f, PxRamps.ICE, 1.1f)
                 // Un seul bouton sur la bande (options) : elle vole vers le sac.
-                fly(art.globe().frames[0], foeMid, foeTop, w - 10f, 1f + buttonStep() * (if (engine.state.oneIcon) .5f else 3.5f), 1.3f, fine = true)
+                fly(art.globe().frames[0], foeMid, foeTop, w - 10f, 1f + buttonStep() * (if (engine.state.oneIcon) .5f else 2.5f), 1.3f, fine = true)
             }
             RpgEvents.MIMIC -> when (e.flag[i]) {
                 // Attrapé : une spirale violette s'ouvre là où il se montre, au fond de son caveau.
@@ -1000,7 +727,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val base = engine.state.let {
             if (engine.mimic) art.mimicLook else if (it.zombie && it.critter) art.critter(foeNow(), it.floor, it.wave)
             else if (it.zombie && it.horde) art.horde(foeNow(), it.floor, it.wave)
-            else if (it.zombie) art.zombie(foeNow(), it.floor, it.wave) else art.foe(it.world, foeNow(), it.floor, dress, pick = engine.foePick, turn = it.bossTurn)
+            else if (it.zombie) art.zombie(foeNow(), it.floor, it.wave) else art.foe(HOME, foeNow(), it.floor, dress, pick = engine.foePick)
         }
         introFrom = metAt
         if (!base.hasSecond || engine.mimic || engine.phase == RpgEngine.Phase.WALK || engine.foeHp > engine.foeMaxHp * .5) {
@@ -1029,40 +756,40 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun layer(old: PxScreen?, cw: Int, ch: Int): PxScreen =
         (old?.takeIf { it.w == cw && it.maxH >= ch } ?: PxScreen(cw, ch, ch)).also { it.resize(ch) }
 
-    /** Le décor à passer à [RpgBackdrop.draw] : null pour celui de base du monde (avec son soleil et son orage). */
-    private fun special(look: RpgArt.WorldLook, world: Int): RpgArt.WorldLook? = if (look === RpgArt.WORLDS[world]) null else look
+    /** Le décor à passer à [RpgBackdrop.draw] : null pour celui de base, la Prairie (avec son soleil et son orage). */
+    private fun special(look: RpgArt.WorldLook): RpgArt.WorldLook? = if (look === RpgArt.WORLDS[HOME]) null else look
 
     /**
-     * Le décor du monde : celui de base, ou un décor gagné (choisi, ou à son tour). Quand il change (un autre décor à
-     * son tour ou choisi, un autre monde), le nouveau arrive par la droite, au pas du chemin, avec le monstre suivant ;
+     * Le décor : celui de base (la Prairie), ou un décor gagné (choisi, ou à son tour). Quand il change (un autre décor
+     * à son tour ou choisi), le nouveau arrive par la droite, au pas du chemin, avec le monstre suivant ;
      * l'ancien s'en va à gauche. La jonction est tramée sur [SEAM] pixels de chaque côté ([RpgSeam]). Pendant un combat
      * la bande ne défile pas : le nouveau attend au bord, et entre à la marche suivante.
      */
     private fun worldScenery(s: PxScreen) {
         val st = engine.state
-        val target = art.skinLook(st, st.world) ?: RpgArt.WORLDS[st.world]
-        if (shownLook == null) { shownLook = target; shownWorld = st.world }
+        val target = art.skinLook(st) ?: RpgArt.WORLDS[HOME]
+        if (shownLook == null) shownLook = target
         if (target === shownLook) comingLook = null
         else if (target !== comingLook) {
             if (comingLook == null) seamAt = scroll + w + SEAM
-            comingLook = target; comingWorld = st.world
+            comingLook = target
         }
         // La jonction est sortie à gauche : le nouveau décor est le décor montré, son dessinateur garde ses tirages.
         if (comingLook != null && seamAt - scroll + SEAM <= 0f) {
-            shownLook = comingLook; shownWorld = comingWorld; comingLook = null
+            shownLook = comingLook; comingLook = null
             val t = scenery; scenery = incoming; incoming = t
         }
         val old = shownLook!!
         val new = comingLook
         carry(scenery)
-        scenery.draw(s, shownWorld, w, h, ground, scroll, time, st.kills, special(old, shownWorld))
+        scenery.draw(s, HOME, w, h, ground, scroll, time, st.kills, special(old))
         gather(scenery)
         castNow = scenery.cast
         deckShown = scenery.deck.takeIf { it.count > 0 }
         if (new == null) return
         val m = layer(mix, w, h).also { mix = it }
         carry(incoming)
-        incoming.draw(m, comingWorld, w, h, ground, scroll, time, st.kills, special(new, comingWorld))
+        incoming.draw(m, HOME, w, h, ground, scroll, time, st.kills, special(new))
         gather(incoming)
         val cut = (seamAt - scroll).toInt()
         // Chacun prend la lumière du décor où il se tient : de part et d'autre de la jonction, tramée comme elle.
@@ -1080,7 +807,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** La couche fine du monstre, quand c'est le héros qui frappe : il y perce sa place, son coup passe devant. */
     private var overFoe: PxScreen? = null
 
-    /** Le mimic au combat : il se montre, mord celui de devant ou tire la langue jusqu'à celui de derrière, tombe ou se referme. */
+    /** Le mimic au combat : il se montre, mord le héros, tombe ou se referme. */
     private fun mimicPose(phase: RpgEngine.Phase): PxAnim {
         val t = engine.phaseTime
         poseAt = -1f
@@ -1091,12 +818,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             phase == RpgEngine.Phase.FIGHT && engine.foeCooldown <= BITE_LEAD -> {
                 poseAt = (BITE_LEAD - engine.foeCooldown) / BITE_TIME
                 foeAge = BITE_LEAD - engine.foeCooldown
-                art.mimic(if (1 - engine.foeTarget == engine.state.lead) "bite" else "tongue")
+                art.mimic("bite")
             }
             phase == RpgEngine.Phase.FIGHT && engine.sinceFoeStrike < BITE_TIME - BITE_LEAD -> {
                 poseAt = (BITE_LEAD + engine.sinceFoeStrike) / BITE_TIME
                 foeAge = BITE_LEAD + engine.sinceFoeStrike
-                art.mimic(if (engine.foeTarget == engine.state.lead) "bite" else "tongue")
+                art.mimic("bite")
             }
             else -> art.mimic("idle")
         }
@@ -1129,9 +856,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                     val t = time - introFrom
                     if (t >= 0f && t < span) { poseAt = t / span; return intro }
                 }
-                // Le coup qui vient vise l'autre héros : c'est lui qui choisit le dessin, avant comme après l'impact.
-                val next = (1 - engine.foeTarget) % acts.attacks.size
-                val last = engine.foeTarget % acts.attacks.size
+                // Ses coups alternent leurs dessins, un coup sur deux : le prochain, et celui qui vient de porter ([foeHits]).
+                val next = (foeHits + 1) % acts.attacks.size
+                val last = foeHits % acts.attacks.size
                 // Un coup de quelques images ne s'étire pas : un dixième de seconde par image, au plus.
                 val span = minOf(ATTACK_TIME, engine.foe.interval * .8f, acts.attacks[next].frames.size * .1f)
                 val lead = span * acts.hits[next]
@@ -1174,8 +901,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     }
 
     /**
-     * Les lumières du premier plan de l'image, en pixels de la bande : pour chacune x, y, rayon, couleur. La lanterne,
-     * l'aura du monstre, les coups, les sorts et les éclairs : elles éclairent le chemin et ce qui défile avec lui
+     * Les lumières du premier plan de l'image, en pixels de la bande : pour chacune x, y, rayon, couleur. L'aura du
+     * monstre, les coups, les sorts et les éclairs : elles éclairent le chemin et ce qui défile avec lui
      * ([RpgBackdrop.lamp]), et tous ceux qui s'y tiennent, sur chaque couche ([carry]) ; jamais le lointain.
      */
     private val carried = IntArray(CARRIED * 4)
@@ -1190,8 +917,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun carriedLights() {
         carriedCount = 0
         val flicker = (time * 6f).toInt() and 1
-        // La lanterne de la villageoise, allumée : sa flamme, un peu devant elle.
-        if (ladyLit()) carriedLight(spotX[RpgArt.LADY] + LADY_LAMP_X, spotY[RpgArt.LADY] - LADY_LAMP_UP, LADY_LIGHT + flicker, PxLight.LANTERN)
         val phase = engine.phase
         // Un monstre à aura luit de sa couleur, autour de lui.
         val aura = engine.aura
@@ -1200,8 +925,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             val cx = (foeLeft() + fl.restW / 2f).roundToInt(); val cy = ground + 1 - fl.lift - fl.restH / 2
             carriedLight(cx, cy, maxOf(fl.restW, fl.restH) / 2 + AURA_LIGHT + flicker * 2, vivid(RpgArt.AURA[aura * 3 + 1]))
         }
-        // Le soin : une lueur verte autour de celle qui soigne ; la montée de niveau : une lueur dorée sur le héros.
-        if (healGlow > 0f) carriedLight(spotX[healer], spotY[healer] - 14, (HEAL_LIGHT * healGlow / HEAL_GLOW).toInt(), HEAL_COLOR)
+        // Le phénix qui relève le héros : une lueur dorée sur lui.
         if (levelGlow > 0f) carriedLight(heroX, ground - 20, (LEVEL_LIGHT * levelGlow).toInt(), LEVEL_COLOR)
         // Les effets qui brillent : coups d'épée, impacts, éclairs, explosions, du plus récent au plus ancien.
         for (b in bursts) {
@@ -1321,7 +1045,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun draw() {
         val s = screen
         val zombie = engine.state.zombie
-        art.lanternLit = engine.state.lantern
         carriedLights()
         deckShown = null; deckComing = null
         castNow = 0; castAfter = 0; castSpan = 0
@@ -1334,7 +1057,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             val look = vault ?: (if (engine.state.critter) art.critterLook() else if (engine.state.horde) art.hordeLook() else null) ?: RpgArt.GRAVEYARD
             val shift = if (vault != null) (RpgSkins.VAULT_W - w).toFloat() else scroll
             carry(aside)
-            aside.draw(s, engine.state.world, w, h, ground, shift, time, engine.state.kills, look)
+            aside.draw(s, HOME, w, h, ground, shift, time, engine.state.kills, look)
             gather(aside)
             castNow = aside.cast
             deckShown = aside.deck.takeIf { it.count > 0 }
@@ -1354,25 +1077,18 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // Une belle pièce présentée au milieu de la bande : son médaillon et ses rayons ont leur couche, devant tout.
         overed = drops.any { it.sprite != null && it.hold > 0f && it.t >= SHOW_POP && it.t < SHOW_POP + it.hold }
         if (overed) layer(over, w * OVER_FINE, h * OVER_FINE).also { over = it }.clear(0)
-        // Les compagnons et familiers trop grands pour la bande (un cowboy, la sorcière, un fantôme) ont la leur.
-        var fineCrew = false
-        for (p in engine.state.pets.indices) if (hasPet(p) && art.petFine(p) > 1) fineCrew = true
-        for (a in engine.state.allies.indices) if (seenAlly(a) && art.allyFine(a) < RpgArt.TEAM_FINE) fineCrew = true
-        crewed = fineCrew
-        if (fineCrew) layer(crew, w * RpgArt.TEAM_FINE, h * RpgArt.TEAM_FINE).also { crew = it }.clear(0)
-        // Un héros dessiné plus fin que la bande (Shaia) a la sienne, sous celle de l'équipe.
-        val lead = engine.state.lead
-        val fineHero = looks[lead].grain > 1f || !engine.state.oneHero && looks[1 - lead].grain > 1f
+        // Un héros dessiné plus fin que la bande (Shaia) a la sienne.
+        val fineHero = look.grain > 1f
         heroFined = fineHero
         if (fineHero) {
-            val k = maxOf(looks[0].grain, looks[1].grain)
+            val k = look.grain
             layer(heroFine, (w * k).roundToInt(), (h * k).roundToInt()).also { heroFine = it }.clear(0)
         }
         heroBelow = false
         // Un nouveau coup du monstre : on les compte pour alterner parade et coup encaissé.
         if (engine.sinceFoeStrike < lastFoeStrike) foeHits++
         lastFoeStrike = engine.sinceFoeStrike
-        layered = fineFoe || fineFx || fineCrew || fineHero
+        layered = fineFoe || fineFx || fineHero
         var o = s
         if (layered) {
             val k = if (fineFoe) fl.fine else RpgArt.ZOMBIE_FINE
@@ -1393,8 +1109,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             RpgEngine.Phase.FIGHT, RpgEngine.Phase.DOWN -> {
                 // Un zombie a son propre coup, dessiné : pas de bond en plus.
                 if (engine.sinceFoeStrike < .12f && acts == null) left -= 4f
-                // Seuls les coups d'épée du héros de devant le font reculer (il garde ses couleurs : l'effet du coup suffit).
-                if (engine.sinceStrike[engine.state.lead] < .07f) left += 2f
+                // Les coups d'épée du héros le font reculer (il garde ses couleurs : l'effet du coup suffit).
+                if (engine.sinceStrike < .07f) left += 2f
             }
             // Vaincu : il reste un instant, puis le nuage de l'effet prend sa place. Un zombie joue sa mort ;
             // ce qu'il en reste à terre clignote avant de disparaître.
@@ -1406,8 +1122,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val flying = fl.lift >= FLY
         val foot = ground + 1 - fl.lift - if (flying) (sin(time * 5f) * 2f).roundToInt() else 0
         // Celui qui frappe passe devant l'autre, pour que son coup se voie (s'ils frappent ensemble : le dernier parti).
-        // Un monstre de la bande se dessine alors après les héros ; sur sa couche fine (au-dessus d'eux), ce sont les
-        // héros qui y percent leur place.
+        // Un monstre de la bande se dessine alors après le héros ; sur sa couche fine (au-dessus de lui), c'est le héros
+        // qui y perce sa place.
         val heroAge = heroSwing(phase)
         var foeLate: PxAnim? = null
         var lateSp: PxSprite? = null
@@ -1445,18 +1161,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 under(s, x + 1, fl.restW - 2, if (!late || (time * 8f).toInt() and 1 == 0) clock else 0f, if (late) PxPal.RED else PxPal.YELLOW)
             }
         }
-        // L'équipe et les héros prennent la même lumière ; leurs barres et leurs repères, dessinés sans dessin du pack, non.
+        // Le héros prend la lumière du décor ; sa barre et ses repères, dessinés sans dessin du pack, non.
         carry(s)
-        // Ceux que le joueur a posés par-dessus les héros se dessinent après eux.
-        val after = engine.state.heroAfter.coerceIn(0, engine.state.spotOrder.size)
-        crewBelow = false
-        team(s, phase, 0, after)
         overFoe = pierceFoe
         hero(s, phase)
         overFoe = null
-        team(s, phase, after, engine.state.spotOrder.size)
         douse(s)
-        // Le monstre de la bande qui frappe : par-dessus l'équipe et les héros, jusque sur leurs couches fines.
+        // Le monstre de la bande qui frappe : par-dessus le héros, jusque sur sa couche fine.
         val late = foeLate; val lateS = lateSp
         if (late != null && lateS != null) {
             val cx = left.roundToInt() + fl.restW / 2
@@ -1481,8 +1192,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 o.text(font, f.text, f.x.roundToInt(), f.y.roundToInt(), f.color, 1, f.scale, PxPal.BLACK)
         }
         hudLayer(o)
-        // Le coffre qui passe au bas de la bande : sur la couche du dessus, par-dessus tout (familiers et monstres fins,
-        // effets, boutons), pour qu'on le voie et qu'on le touche. Il prend la lumière de l'équipe, et la lanterne.
+        // Le coffre qui passe au bas de la bande : sur la couche du dessus, par-dessus tout (monstres fins, effets,
+        // boutons), pour qu'on le voie et qu'on le touche. Il prend la lumière du héros.
         if (engine.chest >= 0f) art.mimic("walk").let { carry(o); it.put(o, it.at(time, 10f), chestX(), h - 1); douse(o) }
         report?.let { hud.clear(); summary(o, it) }
     }
@@ -1496,25 +1207,18 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     }
 
     /**
-     * Depuis combien de temps un des héros a lancé le coup qu'on voit, en secondes (le plus récent) ; négatif : aucun ne
-     * frappe. Les mêmes conditions que dans [fighter], sans rien compter.
+     * Depuis combien de temps le héros a lancé le coup qu'on voit, en secondes ; négatif : il ne frappe pas. Les mêmes
+     * conditions que dans [fighter], sans rien compter.
      */
     private fun heroSwing(phase: RpgEngine.Phase): Float {
         if (phase != RpgEngine.Phase.FIGHT) return -1f
-        var best = -1f
-        for (who in 0..1) {
-            if (engine.state.oneHero && who != engine.state.lead) continue
-            val act = actAnim[who]
-            val strike = engine.sinceStrike[who]
-            val age = when {
-                act != null && time - actStart[who] < actSpan(act) -> time - actStart[who]
-                looks[who].grain <= 1f && who == engine.state.lead &&
-                    strike < slashSpan(slashFor(who, strikes[who] + if (strike < lastStrike[who]) 1 else 0), who) -> strike
-                else -> -1f
-            }
-            if (age >= 0f && (best < 0f || age < best)) best = age
+        val act = actAnim
+        val strike = engine.sinceStrike
+        return when {
+            act != null && time - actStart < actSpan(act) -> time - actStart
+            look.grain <= 1f && strike < slashSpan(slashFor(strikes + if (strike < lastStrike) 1 else 0)) -> strike
+            else -> -1f
         }
-        return best
     }
 
     /**
@@ -1535,90 +1239,19 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         }
     }
 
-    /** Toute l'équipe derrière le héros : les compagnons recrutés, puis les familiers trouvés. */
-    private fun team(s: PxScreen, phase: RpgEngine.Phase, from: Int, end: Int) {
-        val st = engine.state
-        val walking = phase == RpgEngine.Phase.WALK
-        if (arranging && from == 0) zone(s)
-        // Dans l'ordre choisi (les rangs [from] à [end] exclu de [RpgState.spotOrder]) : le dernier déplacé se dessine en dernier, par-dessus.
-        for (k in from until end) {
-            val i = st.spotOrder[k]
-            if (!present(i)) continue
-            var x = spotX[i]
-            val y = spotY[i]
-            // Une ombre seulement pour qui a les pieds près du chemin : posé en l'air, il n'en a pas.
-            val grounded = y >= ground + 1 - SHADOW_UP
-            if (i < ALLIES) {
-                val look = art.ally(i)
-                val since = engine.sinceAlly[i]
-                val anim: PxAnim; val sp: PxSprite
-                // Tenu au doigt, il ne joue pas son coup : il sauterait de côté sous le doigt. Son geste caché d'un
-                // toucher ([RpgState.allyActShown]) : il reste au repos, ses coups portent quand même.
-                if (phase == RpgEngine.Phase.FIGHT && since < ACT_TIME && i != held && st.allyActShown[i]) {
-                    anim = look.act; sp = anim.once(since / ACT_TIME)
-                    if (art.allyMelee(i)) x += 4
-                } else if (walking) { anim = look.run; sp = anim.at(time + i * .13f, 12f) }
-                else { anim = look.idle; sp = anim.at(time + i * .21f, if (anim.frames.size <= 2) BREATH else look.idleFps) }
-                if (grounded) s.shade(x - 7, y, 14, 2, PxPal.MAROON, 2)
-                val c = crew
-                if (crewed && c != null && art.allyFine(i) < RpgArt.TEAM_FINE) {
-                    // Trop grand pour la bande : réduit, sur la couche de l'équipe, à la lumière de l'équipe.
-                    val k = RpgArt.TEAM_FINE
-                    val big = art.allyOn(i).let { if (anim === look.act) it.act else if (anim === look.run) it.run else it.idle }
-                    carry(c, k)
-                    big.put(c, big.frames[anim.frames.indexOf(sp)], x * k, y * k)
-                    douse(c)
-                    crewBelow = true
-                } else covering(s) { anim.put(s, sp, x, y) }
-            } else if (isCat(i - ALLIES)) {
-                // Le chat dans son coin ; pendant qu'on range l'équipe, le coin se voit.
-                if (arranging) catZone(s, x, y)
-                covering(s) { cat.draw(s, x, y, y - RpgCat.BELOW >= ground + 1 - SHADOW_UP, time) }
-            } else {
-                val p = i - ALLIES
-                val flying = art.petLift(p) > 0
-                // En marche il trotte ; au combat il se tient debout et respire. Celui qui vole bat toujours des ailes
-                // (deux images seulement : un battement lent) et ondule. Ceux du pack GandalfHardcore ont leurs cadences.
-                val anim = if (walking) art.pet(p) else art.petIdle(p)
-                val fps = art.petFps(p, walking).takeIf { it > 0f } ?: if (!flying && !walking) BREATH else if (anim.frames.size <= 2) 5f else 10f
-                val up = if (flying) (sin(time * 4f + p) * 2f).roundToInt() else 0
-                if (!flying && grounded) s.shade(x - 6, y, 12, 2, PxPal.MAROON, 2)
-                val f = crew
-                if (art.petFine(p) > 1 && crewed && f != null) {
-                    // Trop grand pour la bande : réduit, sur la couche de l'équipe, à la lumière de l'équipe.
-                    val k = RpgArt.TEAM_FINE
-                    val a = art.petOn(p, walking, k)
-                    carry(f, k)
-                    a.put(f, a.at(time + p * .37f, fps), x * k, (y - up) * k)
-                    douse(f)
-                    crewBelow = true
-                } else covering(s) { anim.put(s, anim.at(time + p * .37f, fps), x, y - up) }
-            }
-            if (i == held) corners(s, x - restW(i) / 2 - 2, y - restH(i) - 2, restW(i) + 4, restH(i) + 5)
-        }
-    }
-
-    /**
-     * Vrai dès qu'un grand de l'équipe est posé sur [crew] dans cette image : cette couche passe par-dessus la bande,
-     * il faut alors y percer la place de ce qui se dessine après lui sur la bande ([covering]).
-     */
-    private var crewBelow = false
     /** Vrai dès qu'un héros est posé sur [heroFine] dans cette image : ce qui se dessine après lui sur la bande la perce. */
     private var heroBelow = false
     private var snap = IntArray(0)
 
     /**
-     * Dessine [draw] sur la bande [s] ; si un grand de l'équipe se tient déjà sur [crew] (il vient avant dans l'ordre
-     * choisi), les pixels que [draw] a changés sont percés dans [crew] : celui qui vient après passe devant lui, comme
-     * sur la bande.
+     * Dessine [draw] sur la bande [s] ; si le héros se tient déjà sur sa couche fine ([heroFine]), les pixels que
+     * [draw] a changés y sont percés : ce qui vient après passe devant lui, comme sur la bande.
      */
     private inline fun covering(s: PxScreen, draw: () -> Unit) {
-        val c = if (crewed && crewBelow) crew else null
-        // Un héros déjà posé sur sa couche fine (avant, dans l'ordre) : ce qui se dessine ensuite sur la bande la perce aussi.
         val f = if (heroFined && heroBelow) heroFine else null
         // Un héros qui frappe un monstre fin perce aussi sa couche ([overFoe]).
         val m = overFoe
-        if (c == null && f == null && m == null) { draw(); return }
+        if (f == null && m == null) { draw(); return }
         val n = s.w * s.h
         if (snap.size < n) snap = IntArray(n)
         System.arraycopy(s.buf, 0, snap, 0, n)
@@ -1626,7 +1259,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val buf = s.buf
         for (i in 0 until n) {
             if (buf[i] == snap[i]) continue
-            if (c != null) pierce(c, s, i)
             if (f != null) pierce(f, s, i)
             if (m != null) pierce(m, s, i)
         }
@@ -1642,63 +1274,26 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         for (y in y0 until y1) java.util.Arrays.fill(c.buf, y * c.w + x0, y * c.w + x1, 0)
     }
 
-    /** Pendant qu'on range l'équipe : le contour de la zone où on peut la poser, en pointillés qui tournent. */
-    private fun zone(s: PxScreen) {
-        val x1 = zoneRight() + ZONE_GAP / 2; val y1 = h - 2
-        val t = (time * 6f).toInt()
-        for (x in 1..x1) { if ((x + t) and 3 < 2) s.px(x, 1, PxPal.WHITE); if ((x - t) and 3 < 2) s.px(x, y1, PxPal.WHITE) }
-        for (y in 1..y1) { if ((y - t) and 3 < 2) s.px(1, y, PxPal.WHITE); if ((y + t) and 3 < 2) s.px(x1, y, PxPal.WHITE) }
-    }
-
-    /** Le coin du chat, quand on range l'équipe : un cadre de points, plus discret que celui de toute la zone. */
-    private fun catZone(s: PxScreen, cx: Int, bottom: Int) {
-        val x0 = cx - RpgCat.ZONE_W / 2; val x1 = x0 + RpgCat.ZONE_W - 1
-        val y1 = bottom + 1; val y0 = y1 - RpgCat.ZONE_H
-        for (x in x0..x1) if (x and 3 == 0) { s.px(x, y0, PxPal.PALE); s.px(x, y1, PxPal.PALE) }
-        for (y in y0..y1) if (y and 3 == 0) { s.px(x0, y, PxPal.PALE); s.px(x1, y, PxPal.PALE) }
-    }
-
-    /** Quatre coins jaunes autour de celui que le doigt tient. */
-    private fun corners(s: PxScreen, x: Int, y: Int, bw: Int, bh: Int) {
-        val c = PxPal.YELLOW; val x1 = x + bw - 1; val y1 = y + bh - 1
-        s.rect(x, y, 3, 1, c); s.rect(x, y, 1, 3, c); s.rect(x1 - 2, y, 3, 1, c); s.rect(x1, y, 1, 3, c)
-        s.rect(x, y1, 3, 1, c); s.rect(x, y1 - 2, 1, 3, c); s.rect(x1 - 2, y1, 3, 1, c); s.rect(x1, y1 - 2, 1, 3, c)
-    }
-
-    /** L'écart entre les deux héros ; zéro quand un seul se montre ([RpgState.oneHero]) : l'équipe se resserre derrière lui. */
-    private fun pair(): Int = if (engine.state.oneHero) 0 else PAIR_GAP
-
-    /** Où se tient le héros [who] : celui que le joueur a choisi devant, l'autre juste derrière. */
-    private fun standX(who: Int): Int = if (who == engine.state.lead) heroX else heroX - pair()
-
-    /** Les deux héros, celui de derrière d'abord, puis ce qu'ils partagent : la barre de vie, le bouclier, le niveau. */
+    /** Le héros, puis sa barre de vie et son bouclier. */
     private fun hero(s: PxScreen, phase: RpgEngine.Phase) {
-        val lead = engine.state.lead
-        // Chacun dans son propre [covering] : celui de devant, dessiné sur la bande, perce ce que celui de derrière a
-        // posé sur la couche fine ; l'inverse ne doit pas arriver.
-        // « Un seul héros » : celui de derrière se bat toujours, on ne le voit plus.
-        if (!engine.state.oneHero) covering(s) { fighter(s, phase, 1 - lead) }
-        covering(s) { fighter(s, phase, lead) }
-        if (held == HEROES) corners(s, heroX - pair() - 13, ground - 44, pair() + 28, 48)
-        val x = heroX
-        val left = heroX - pair() - 11; val wide = pair() + 22
+        covering(s) { fighter(s, phase) }
+        val left = heroX - 11; val wide = 22
         if (phase != RpgEngine.Phase.DOWN) bar(s, left, ground + BAR, wide, (engine.heroHp / engine.stats.hp).toFloat(), PxPal.GREEN)
-        // Le bouclier du pouvoir Barrière : sa jauge sous la barre de vie, sans bulle sur les héros.
+        // Le bouclier du pouvoir Barrière : sa jauge sous la barre de vie, sans bulle sur le héros.
         if (phase == RpgEngine.Phase.FIGHT && engine.barrier > 0.0) {
             val full = engine.stats.hp * engine.stats.power(RpgPower.BARRIER)
             if (full > 0.0) under(s, left, wide, (engine.barrier / full).toFloat(), PxPal.CYAN)
         }
     }
 
-    /** Un des deux héros : il marche, frappe à son rythme, encaisse quand c'est lui que le monstre vise. */
-    private fun fighter(s: PxScreen, phase: RpgEngine.Phase, who: Int) {
-        val look = looks[who]
-        val strike = engine.sinceStrike[who]
-        val hit = engine.foeTarget == who
-        var x = standX(who)
-        if (phase == RpgEngine.Phase.FIGHT && hit && engine.sinceFoeStrike < .1f) x -= 2
-        val before = lastStrike[who]
-        lastStrike[who] = strike
+    /** Le héros : il marche, frappe à son rythme, encaisse les coups du monstre. */
+    private fun fighter(s: PxScreen, phase: RpgEngine.Phase) {
+        val look = look
+        val strike = engine.sinceStrike
+        var x = heroX
+        if (phase == RpgEngine.Phase.FIGHT && engine.sinceFoeStrike < .1f) x -= 2
+        val before = lastStrike
+        lastStrike = strike
         if (phase == RpgEngine.Phase.DOWN) {
             // À terre : il se recroqueville sous sa cape et clignote avant de se relever.
             // L'habit qui a une chute la joue d'abord, une fois ; celui qui sait se relever le fait au lieu de clignoter.
@@ -1711,24 +1306,23 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 heroPut(s, look, look.hurt, look.hurt.frames[look.hurt.frames.size - 1], x)
         } else {
             val anim: PxAnim; val sp: PxSprite
-            if (phase != RpgEngine.Phase.FIGHT) actAnim[who] = null
-            val act = actAnim[who]
+            if (phase != RpgEngine.Phase.FIGHT) actAnim = null
+            val act = actAnim
             when {
                 phase == RpgEngine.Phase.WALK -> { anim = look.run; sp = anim.at(time, 16f) }
                 // Shaia : son coup, à sa vitesse ([startAct]).
-                act != null && time - actStart[who] < actSpan(act) -> {
-                    anim = act; sp = act.frames[1 + ((time - actStart[who]) * FINE_SLASH_FPS).toInt().coerceIn(0, act.frames.size - 2)]
+                act != null && time - actStart < actSpan(act) -> {
+                    anim = act; sp = act.frames[1 + ((time - actStart) * FINE_SLASH_FPS).toInt().coerceIn(0, act.frames.size - 2)]
                 }
-                // Le coup : il se fend, l'épée tendue, puis revient en garde. Seul celui de devant le joue : derrière,
-                // le grand geste passait à travers l'autre héros. Ses coups comptent toujours, on n'en voit que l'impact.
-                look.grain <= 1f && phase == RpgEngine.Phase.FIGHT && who == engine.state.lead && strike < slashSpan(slashFor(who, strikes[who] + if (strike < before) 1 else 0), who) -> {
+                // Le coup : il se fend, l'épée tendue, puis revient en garde.
+                look.grain <= 1f && phase == RpgEngine.Phase.FIGHT && strike < slashSpan(slashFor(strikes + if (strike < before) 1 else 0)) -> {
                     // Un nouveau coup commence quand son chrono repart de zéro : on les compte pour alterner les dessins.
-                    if (strike < before) strikes[who]++
-                    anim = slashFor(who, strikes[who])
-                    val span = slashSpan(anim, who)
+                    if (strike < before) strikes++
+                    anim = slashFor(strikes)
+                    val span = slashSpan(anim)
                     sp = anim.frames[1 + (strike / span * (anim.frames.size - 1)).toInt().coerceAtMost(anim.frames.size - 2)]
                 }
-                phase == RpgEngine.Phase.FIGHT && hit && engine.sinceFoeStrike < HIT_SHOWN -> {
+                phase == RpgEngine.Phase.FIGHT && engine.sinceFoeStrike < HIT_SHOWN -> {
                     // Celui qui a un bouclier pare un coup sur deux (au hasard) ; les autres poses alternent.
                     val guard = look.guard
                     if (guard != null && RpgArt.HeroLook.mix(foeHits, 3) < GUARD_SHARE) {
@@ -1744,8 +1338,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
 
     /**
      * Pose l'image [sp] du héros, les pieds en ([x], sol) : sur la bande, ou sur sa couche fine ([heroFine]) quand il
-     * est dessiné plus fin qu'elle. Là, il perce la couche de l'équipe (posée par-dessus) où il se trouve : ceux qui
-     * se sont dessinés avant lui sont derrière lui.
+     * est dessiné plus fin qu'elle.
      */
     private fun heroPut(s: PxScreen, look: RpgArt.HeroLook, anim: PxAnim, sp: PxSprite, x: Int) {
         val f = heroFine
@@ -1757,17 +1350,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         douse(f)
         // Il frappe un monstre fin : sa place percée dans la couche du monstre, son coup passe devant.
         overFoe?.let { pierceSprite(it, s, sp, fx - anim.ax, fy - anim.ay, k) }
-        val c = crew
-        if (crewed && crewBelow && c != null) {
-            // Ses pixels, ramenés à la finesse de l'équipe, effacés de sa couche.
-            val kc = c.w.toFloat() / s.w / k
-            val left = fx - anim.ax; val topY = fy - anim.ay
-            for (yy in 0 until sp.h) for (xx in 0 until sp.w) {
-                if (sp.px[yy * sp.w + xx] ushr 24 == 0) continue
-                val cx = ((left + xx) * kc).toInt(); val cy = ((topY + yy) * kc).toInt()
-                if (cx in 0 until c.w && cy in 0 until c.h) c.buf[cy * c.w + cx] = 0
-            }
-        }
         heroBelow = true
     }
 
@@ -1789,18 +1371,18 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun buttonStep(): Int = ((h - 4) / 4).coerceIn(16, 20)
 
     /**
-     * Où sont dessinés l'or, le minerai, la poussière et les vivres dans la ligne du haut (x puis y, en pixels de la
-     * bande) : c'est là que file le butin d'un monstre ([loot]).
+     * Où sont dessinés l'or, le minerai et la poussière dans la ligne du haut (x puis y, en pixels de la bande) : c'est
+     * là que file le butin d'un monstre ([loot]).
      */
-    private val lootAt = intArrayOf(LEFT + 3, TOP + 3, LEFT + 3, TOP + 3, LEFT + 3, TOP + 3, LEFT + 3, TOP + 3)
+    private val lootAt = intArrayOf(LEFT + 3, TOP + 3, LEFT + 3, TOP + 3, LEFT + 3, TOP + 3)
 
     /**
      * Le butin [what] ([GOLD_LOOT]…) qui jaillit de ([x], [y]) et file vers son compteur, en [count] formes dessinées
-     * en code : des pièces d'or qui tournent, des éclats de roche, des étoiles, des gigots qui culbutent.
+     * en code : des pièces d'or qui tournent, des éclats de roche, des étoiles.
      */
     private fun loot(what: Int, x: Float, y: Float, count: Int, size: Float = 1f, delay: Float = 0f) {
-        val ramp = when (what) { GOLD_LOOT -> RpgAuraFx.COINS; ORE_LOOT -> RpgAuraFx.ROCK; DUST_LOOT -> RpgAuraFx.STARRY; else -> RpgAuraFx.MEAT }
-        val shape = when (what) { GOLD_LOOT -> PxVfx.COIN; ORE_LOOT -> PxVfx.SHARD; DUST_LOOT -> PxVfx.STAR; else -> PxVfx.MEAT }
+        val ramp = when (what) { GOLD_LOOT -> RpgAuraFx.COINS; ORE_LOOT -> RpgAuraFx.ROCK; else -> RpgAuraFx.STARRY }
+        val shape = when (what) { GOLD_LOOT -> PxVfx.COIN; ORE_LOOT -> PxVfx.SHARD; else -> PxVfx.STAR }
         vfx.collect(x, y, lootAt[what * 2].toFloat(), lootAt[what * 2 + 1].toFloat(), ramp, shape, count, size, delay)
     }
 
@@ -1811,8 +1393,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
 
     /**
      * L'interface de la bande, posée sur sa couche fine ([hud], à la finesse de l'écran) : en haut à gauche la ligne
-     * des ressources (l'or, le minerai, la poussière, les vivres), qui continue dessous si la place manque ; en haut au
-     * milieu (jamais sous la colonne des boutons) l'œuf du monde, l'étage, les vagues jusqu'au boss et son crâne ; le
+     * des ressources (l'or, le minerai, la poussière), qui continue dessous si la place manque ; en haut au milieu
+     * (jamais sous la colonne des boutons) l'œuf de la Prairie, l'étage, les vagues jusqu'au boss et son crâne ; le
      * long du bord droit la colonne des boutons. Les icônes viennent des packs (`objets/interface_bande`), cernées d'un
      * trait noir d'un de leurs points ; les chiffres sont ceux de la police de la bande, en points plus petits que ses
      * pixels. La mise en page se compte en pixels de la bande ; seule la jauge des vagues est dessinée sur la bande.
@@ -1821,40 +1403,34 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val st = engine.state
         val p = hud.px
         val blink = (time * 3f).toInt() and 1 == 0
-        // La colonne : le sac, la carte des mondes, la chope de la taverne, le coffre de la boutique. Un bouton qui a
-        // du nouveau clignote en jaune.
+        // La colonne : le sac, la carte des décors, le coffre de la boutique. Un bouton qui a du nouveau clignote en jaune.
         val step = buttonStep()
         val mid = w - 3 - COLUMN / 2
         fun button(k: Int, name: String, news: Boolean) {
             val sp = icon(name, if (news && blink) PxPal.YELLOW else 0)
             hud.center(sp, mid * p, (2 + k * step + 7) * p, RpgHud.fit(sp, BUTTON_ICON * p))
         }
-        // L'équipe se range : la colonne laisse la place à un seul bouton, la coche qui valide.
-        if (arranging) art.sprite("check", 2).let { ink(s, it, mid - it.w / 2, 2 + (14 - it.h) / 2) }
+        // Une nouvelle Mythique : derrière le sac, un halo rouge qui bat comme un cœur ; des étincelles rouges en
+        // jaillissent (couche des effets). Le clignotement de la meilleure pièce s'efface devant lui.
+        if (newMythic) {
+            val bag = icon("bag")
+            val k = RpgHud.fit(bag, BUTTON_ICON * p)
+            val beat = sin(time * 5f).let { it * it }
+            hud.center(redHalo(bag), mid * p, (2 + 7) * p, k * (1.08f + .12f * beat))
+        }
+        // Une meilleure pièce dans le sac : il clignote comme les autres boutons (une nouvelle Mythique a son halo rouge).
+        // Seul sur la bande (options), il clignote aussi pour une boule à paysage à secouer.
+        if (st.oneIcon) button(0, "bag", (hasBetter || st.globes > 0) && !newMythic)
         else {
-            // Une nouvelle Mythique : derrière le sac, un halo rouge qui bat comme un cœur ; des étincelles rouges en
-            // jaillissent (couche des effets). Le clignotement de la meilleure pièce s'efface devant lui.
-            if (newMythic) {
-                val bag = icon("bag")
-                val k = RpgHud.fit(bag, BUTTON_ICON * p)
-                val beat = sin(time * 5f).let { it * it }
-                hud.center(redHalo(bag), mid * p, (2 + 7) * p, k * (1.08f + .12f * beat))
-            }
-            // Une meilleure pièce dans le sac : il clignote comme les autres boutons (une nouvelle Mythique a son halo rouge).
-            // Seul sur la bande (options), il clignote aussi pour les nouvelles des trois autres.
-            if (st.oneIcon) button(0, "bag", (hasBetter || newWorld || teamNews || st.globes > 0) && !newMythic)
-            else {
-                button(0, "bag", hasBetter && !newMythic)
-                button(1, "map", newWorld)
-                button(2, "mug", teamNews)
-                // Le coffre clignote tant qu'une boule à paysage attend d'être secouée dans l'antre.
-                button(3, "chest", st.globes > 0)
-            }
+            button(0, "bag", hasBetter && !newMythic)
+            button(1, "map", false)
+            // Le coffre clignote tant qu'une boule à paysage attend d'être secouée dans l'antre.
+            button(2, "chest", st.globes > 0)
         }
         val edge = w - BUTTONS - 3
         // Le milieu d'une ligne du haut, en pixels de l'écran.
         val rowMid = (TOP * 2 + 7) * p / 2
-        val egg = outlined(art.zoneIcon(st.world))
+        val egg = outlined(art.zoneIcon(HOME))
         val eggK = maxOf(1, minOf(ZONE_W * p / egg.w, ZONE_H * p / egg.h))
         val floor = label(FLOOR, st.floor.toDouble())
         val floorW = ceilDiv(floor.w * p, p)
@@ -1883,15 +1459,14 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             if (i % 5 == 0 && i < RpgRules.WAVES - 1) x += 1
         }
         hud.center(skull, (x + 2) * p + skull.w * skullK / 2, climbMid, skullK)
-        // À gauche : l'or, le minerai, la poussière, les vivres. La première ligne s'arrête avant l'étage (s'il est en haut).
+        // À gauche : l'or, le minerai, la poussière. La première ligne s'arrête avant l'étage (s'il est en haut).
         penX = LEFT; penY = TOP; penEnd = if (low) edge else climbAt - SPACE
         val coinAt = resource("coin", 0, st.gold, edge)
         // Or seul : tout le butin va se ranger avec l'or (le détail complet est en haut du panneau).
-        for (k in 0 until 4) { lootAt[k * 2] = coinAt; lootAt[k * 2 + 1] = TOP + 3 }
+        for (k in 0 until 3) { lootAt[k * 2] = coinAt; lootAt[k * 2 + 1] = TOP + 3 }
         if (!goldOnly) {
             lootAt[ORE_LOOT * 2] = resource("ore", 1, st.ore.toDouble(), edge); lootAt[ORE_LOOT * 2 + 1] = penY + 3
             lootAt[DUST_LOOT * 2] = resource("dust", 2, st.dust.toDouble(), edge); lootAt[DUST_LOOT * 2 + 1] = penY + 3
-            if (st.foodOpen) { lootAt[FOOD_LOOT * 2] = resource("food", 3, st.food.toDouble(), edge); lootAt[FOOD_LOOT * 2 + 1] = penY + 3 }
         }
     }
 
@@ -1926,8 +1501,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
      * change (à chaque image, cela ferait un texte par compteur), puis posé d'un bloc, agrandi, sur la couche fine.
      */
     private class Label { var value = Double.NaN; var sprite: PxSprite? = null }
-    /** L'or, le minerai, la poussière, les vivres, puis l'étage ([FLOOR]). */
-    private val labels = Array(5) { Label() }
+    /** L'or, le minerai, la poussière, puis l'étage ([FLOOR]). */
+    private val labels = Array(4) { Label() }
 
     private fun label(k: Int, value: Double): PxSprite {
         val l = labels[k]
@@ -1971,22 +1546,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         PxSprite(t.w, t.h, t.buf.copyOf(t.w * t.h))
     }
 
-    /** Les icônes de la bande déjà cernées de noir (la coche du rangement) : dessinées une fois avec leur trait, puis posées d'un bloc. */
-    private val inked = java.util.IdentityHashMap<PxSprite, PxSprite>()
-
-    /** Une icône de la bande cernée d'un large trait noir. */
-    private fun ink(s: PxScreen, sp: PxSprite, x: Int, y: Int) {
-        val done = inked[sp] ?: run {
-            val t = PxScreen(sp.w + 2 * INK, sp.h + 2 * INK, sp.h + 2 * INK)
-            t.clear(0)
-            var i = 0
-            while (i < HALO.size) { t.blit(sp, INK + HALO[i], INK + HALO[i + 1], PxPal.BLACK); i += 2 }
-            t.blit(sp, INK, INK)
-            PxSprite(t.w, t.h, t.buf.copyOf(t.w * t.h)).also { inked[sp] = it }
-        }
-        s.blit(done, x - INK, y - INK)
-    }
-
     private fun summary(s: PxScreen, r: RpgReport) {
         val pw = 150.coerceAtMost(w - 8); val ph = 44.coerceAtMost(h - 4)
         val x = (w - pw) / 2; val y = (h - ph) / 2
@@ -2009,7 +1568,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         cell("coin", "+" + format.short(r.gold), PxPal.YELLOW)
         cell("bag", "+" + r.items, if (r.bestRarity >= 0) RpgArt.rarityColor(r.bestRarity) else PxPal.WHITE)
         if (r.floors > 0) cell("stairs", "+" + r.floors)
-        if (r.levels > 0) cell("level", "+" + r.levels, PxPal.CYAN)
     }
 
     companion object {
@@ -2018,53 +1576,21 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         /** Ce que rend [tap] quand le toucher vise un bouton de la bande. */
         const val BAG = 1
         const val MAP = 2
-        const val TEAM = 3
-        const val SHOP = 4
-        /** Ce que rend [tap] quand le joueur valide le rangement de son équipe. */
-        const val DONE = 5
-        private val ALLIES = RpgAlly.ALL.size
-        /** Ce que tient le doigt quand il tire les deux héros ; où ils peuvent aller : pas plus à gauche, et la place laissée au monstre. */
-        private const val HEROES = -2
-        private const val HERO_MIN = 70
-        private const val FOE_MIN = 100
-        /** La zone de l'équipe : l'écart gardé avec le second héros, le bord gauche et le plus haut où poser des pieds. */
-        private const val ZONE_GAP = 12
-        private const val ZONE_LEFT = 6
-        private const val ZONE_TOP = 14
-        /** La marge autour d'un dessin où le doigt le prend encore, en pixels du jeu. */
-        private const val REACH = 3f
-        /** Jusqu'à cette hauteur au-dessus du chemin, un personnage posé a encore son ombre. */
-        private const val SHADOW_UP = 16
-        /** La cadence d'un repos à deux images : une respiration. */
-        private const val BREATH = 1.6f
+        const val SHOP = 3
+        /** Le seul monde où l'on se bat : la Prairie (son décor de base, ses monstres, son œuf). */
+        private val HOME = RpgWorld.PRAIRIE.ordinal
         /** Le bouton invisible du coin haut gauche, en pixels du jeu. */
         private const val SWITCH_W = 40
         private const val SWITCH_H = 16
-        /** Le jour entre deux voisins de la file (leurs dessins ont déjà une marge), et la place laissée derrière le héros pour sa cape. */
-        private const val GAP = 0
-        private const val BEHIND = 24
-        /** L'écart entre les deux héros. */
-        private const val PAIR_GAP = 26
         /** Où se tient le héros, en part de la largeur. */
         private const val HERO_AT = .7f
         /** La place gardée à droite du héros pour le monstre, même sur un écran étroit (le plus gros boss fait 100 pixels). */
         private const val FOE_ROOM = 130
-        /**
-         * La file au sol, du plus proche du héros au plus éloigné. Un nombre positif est un compagnon (son rang dans
-         * RpgAlly), un nombre négatif un familier qui trotte (moins son rang dans RpgPet, moins un).
-         */
-        // (RpgArt.NEW_PETS) Au sol le chien, le renard, les fantômes, et le coin du chat là où se tenait la dame
-        // vampire ; le feu follet plane au-dessus du renard, la sorcière volante au-dessus du chien ([PERCH]).
-        private val FILE = intArrayOf(-RpgPet.SLIMELET.ordinal - 1, RpgAlly.THIEF.ordinal,
-            -RpgPet.FOX.ordinal - 1, RpgAlly.ARCHER.ordinal, -RpgPet.DRAGONET.ordinal - 1, RpgAlly.MAGE.ordinal,
-            RpgAlly.PRIEST.ordinal, -RpgPet.BAT.ordinal - 1, RpgAlly.BERSERKER.ordinal)
-        /** Quel familier volant plane au-dessus de chaque familier (rang dans RpgPet), ou -1. */
-        private val PERCH = intArrayOf(RpgPet.PENGUIN.ordinal, RpgPet.SCARAB.ordinal, -1, -1, -1, -1)
         /** La marche : le décor garde sa vitesse sur ce début de la durée, puis ralentit jusqu'à l'arrêt, en même temps que le monstre arrive. */
         private const val WALK_CRUISE = .35f
         /** La durée d'une image de l'entrée en scène d'un monstre ([RpgArt.Acts.intro]), en secondes. */
         private const val INTRO_FRAME = .08f
-        /** Durée du coup d'épée du héros et de l'action d'un compagnon, en secondes. */
+        /** Durée du coup d'épée du héros, en secondes. */
         private const val SLASH_TIME = .34f
         /** La durée de la chute d'un héros qui en a une, au début de la phase à terre. */
         private const val FALL_TIME = .6f
@@ -2083,13 +1609,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         /** Le temps qu'un héros montre qu'il encaisse un coup, et la part des coups qu'il pare quand il a un bouclier. */
         private const val HIT_SHOWN = .25f
         private const val GUARD_SHARE = .5f
-        private const val ACT_TIME = .4f
         /** La part de la silhouette du monstre, de chaque bord, où aucun coup ne porte (le vide autour de son dessin). */
         private const val HIT_EDGE = .18f
-        /** La couleur du sort du magicien selon sa robe (clé de son apparence) ; ce qui n'y est pas garde le feu. */
-        private val ROBES = mapOf("wizard" to PxVfx.SHADOW, "wizardblue" to PxRamps.ICE, "wizardbrown" to PxRamps.COPPER,
-            "wizardgreen" to PxRamps.JADE, "wizardpurple" to PxRamps.ARCANE, "wizardred" to PxVfx.HOT,
-            "wizardwhite" to PxRamps.STEEL, "wizardyellow" to PxVfx.GOLD)
         /** À partir de cette hauteur, un monstre vole : il ondule et n'a pas d'ombre au sol. */
         private const val FLY = 20
         /** La hauteur de la ligne des compteurs : les nombres qui sautent du monstre ne partent pas de plus haut. */
@@ -2116,7 +1637,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val GOLD_LOOT = 0
         private const val ORE_LOOT = 1
         private const val DUST_LOOT = 2
-        private const val FOOD_LOOT = 3
         /**
          * Le butin ([Drop]) : sa taille en vol et en présentation (pixels de la bande), le temps de sa sortie, de son
          * vol vers le sac, de son arrivée au milieu ; de combien il monte en sortant ; l'écart entre deux pièces
@@ -2143,17 +1663,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val ROW = 11
         /** La hauteur des chiffres de l'interface cernés de noir, en points de la police ; le rang de l'étage dans les compteurs. */
         private const val TEXT_H = 9
-        private const val FLOOR = 4
-        /** Le large trait noir autour des compteurs : tous les décalages à deux pixels au plus (dx, dy, dx, dy…). */
-        private val HALO = ArrayList<Int>().also {
-            for (dy in -2..2) for (dx in -2..2) if ((dx != 0 || dy != 0) && dx * dx + dy * dy <= 5) { it += dx; it += dy }
-        }.toIntArray()
+        private const val FLOOR = 3
         /** La largeur de la colonne des boutons, le long du bord droit, et celle de sa zone de toucher. */
         private const val COLUMN = 14
         const val BUTTONS = COLUMN + 5
         private val AURA = RpgArt.AURA
-        /** L'épaisseur du trait noir des compteurs, et la hauteur d'un compteur dessiné avec son trait. */
-        private const val INK = 2
+        /** La hauteur d'un compteur dessiné avec son trait noir. */
         private const val LABEL_H = 10
         /** Le coffre qui passe : jusqu'où le doigt le prend, de part et d'autre de son milieu et vers le haut. */
         private const val CHEST_REACH = 24
@@ -2169,21 +1684,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
          */
         /** Un zombie : la durée de son coup (au plus), la cadence de sa course, et tous les combien de secondes son repos peut changer. */
         private const val ATTACK_TIME = .85f
-        /**
-         * La lanterne de la villageoise : sa flamme par rapport à ses pieds (donnée par
-         * `tools/pixel/convertir_gandalf_compagnons.py`) et jusqu'où elle éclaire, plus loin que le feu de camp
-         * (toute la lumière jusqu'à mi-rayon).
-         */
-        private const val LADY_LAMP_X = 7
-        private const val LADY_LAMP_UP = 13
-        private const val LADY_LIGHT = 150
-        /** Le plus de lumières du premier plan à la fois (lanternes, aura, soin, coups, sorts). */
+        /** Le plus de lumières du premier plan à la fois (aura, phénix, coups, sorts). */
         private const val CARRIED = 10
         /** La lueur d'un monstre à aura, au-delà de sa moitié de taille, en pixels de la bande. */
         private const val AURA_LIGHT = 26
-        /** Les lueurs du soin et de la montée de niveau : portée et couleur. */
-        private const val HEAL_LIGHT = 46
-        private const val HEAL_COLOR = 0x9CFF8C
+        /** La lueur du phénix : portée et couleur. */
         private const val LEVEL_LIGHT = 56
         private const val LEVEL_COLOR = 0xFFE070
         /** La lueur d'un effet qui brille, au-delà de sa taille, et celle d'un sort qui vole. */
@@ -2191,11 +1696,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val SHOT_LIGHT = 22
         /** Le moins de pixels clairs pour qu'un effet brille. */
         private const val BRIGHT_MIN = 4
-        /** La durée de la lueur verte autour de celle qui soigne. */
-        private const val HEAL_GLOW = .7f
-        /** Le soin sur les deux héros : sa hauteur, et son retard sur celui de la soigneuse. */
-        private const val HEAL_HIGH = 40f
-        private const val HEAL_DELAY = .15f
         private const val RUN_FPS = 14f
         private const val IDLE_TURN = 2.5f
     }

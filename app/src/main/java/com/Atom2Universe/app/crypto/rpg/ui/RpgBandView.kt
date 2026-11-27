@@ -133,9 +133,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private val presenter = PxPresenter()
     /** Les deux couches d'un monstre dessiné plus fin que la bande (voir [RpgScene.fine]). */
     private val finePresenter = PxPresenter()
-    /** La couche de l'équipe, entre la bande et celle du monstre ([RpgScene.crew]). */
-    private val crewPresenter = PxPresenter()
-    /** La couche d'un héros dessiné plus fin que la bande (Shaia), sous celle de l'équipe ([RpgScene.heroFine]). */
+    /** La couche d'un héros dessiné plus fin que la bande (Shaia), sous celle du monstre ([RpgScene.heroFine]). */
     private val heroPresenter = PxPresenter()
     private val topPresenter = PxPresenter()
     /** Le médaillon d'une belle pièce présentée, devant tout le combat ([RpgScene.over]). */
@@ -159,16 +157,10 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private var lastFrame = 0L
     private var lastSave = 0L
 
-    /** Le joueur a touché le sac, la carte des mondes, la chope de la taverne ou le coffre de la boutique. */
+    /** Le joueur a touché le sac, la carte des décors ou le coffre de la boutique. */
     var onOpenBag: (() -> Unit)? = null
     var onOpenMap: (() -> Unit)? = null
-    var onOpenTeam: (() -> Unit)? = null
     var onOpenShop: (() -> Unit)? = null
-
-    /** Le joueur range son équipe : compagnons et familiers se tirent au doigt, jusqu'à la coche de la bande. */
-    fun arrange() { scene.arranging = true; redraw() }
-
-    private fun redraw() { if (!running) { scene.frame(0f); invalidate() } }
 
     init {
         scene.goldOnly = MainClickerPreferences.isRpgGoldOnly(context)
@@ -197,7 +189,6 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     }
 
     fun stop() {
-        scene.drop()
         if (!running) return
         running = false
         Choreographer.getInstance().removeFrameCallback(this)
@@ -210,13 +201,11 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         rebuild()
     }
 
-    /** Refait la scène (nouveaux dessins ou nouvelle partie) en gardant le résumé et le rangement en cours. */
+    /** Refait la scène (nouveaux dessins ou nouvelle partie) en gardant le résumé en cours. */
     private fun rebuild() {
         val report = scene.report; val clock = scene.reportClock
-        val arranging = scene.arranging
         scene = RpgScene(RpgGame.art(context), PxFont.load(context.assets), engine, RpgGame.format(context))
         scene.report = report; scene.reportClock = clock
-        scene.arranging = arranging
         scene.goldOnly = MainClickerPreferences.isRpgGoldOnly(context)
         scene.rarityNames = resources.getStringArray(R.array.rpg_rarities)
         scene.hud.px = scale
@@ -259,7 +248,6 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         presenter.draw(canvas, scene.screen, 0, 0, scale.toFloat())
         if (scene.layered) {
             if (scene.heroFined) scene.heroFine?.let { heroPresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
-            if (scene.crewed) scene.crew?.let { crewPresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
             scene.fine?.let { finePresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
             scene.top?.let { topPresenter.draw(canvas, it, 0, 0, scale.toFloat()) }
         }
@@ -304,21 +292,6 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        // L'équipe se range : un seul doigt, qui prend un personnage, le tire et le pose ; la coche valide.
-        if (scene.arranging && scene.report == null) {
-            val x = event.x / scale; val y = event.y / scale
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    if (scene.tap(x, y) == RpgScene.DONE) RpgGame.save(context)
-                    else if (scene.grab(x, y)) parent?.requestDisallowInterceptTouchEvent(true)
-                }
-                MotionEvent.ACTION_MOVE -> scene.drag(x, y)
-                // Rien n'est écrit quand le doigt n'avait pris personne.
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (scene.drop()) RpgGame.save(context)
-            }
-            redraw()
-            return true
-        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = event.actionIndex
@@ -326,7 +299,6 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 when (scene.tap(event.getX(i) / scale, event.getY(i) / scale)) {
                     RpgScene.BAG -> onOpenBag?.invoke()
                     RpgScene.MAP -> onOpenMap?.invoke()
-                    RpgScene.TEAM -> onOpenTeam?.invoke()
                     RpgScene.SHOP -> onOpenShop?.invoke()
                 }
                 // Le bouton invisible du coin haut gauche : on retient le choix.
@@ -341,7 +313,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     override fun onDetachedFromWindow() {
         stop()
-        presenter.release(); finePresenter.release(); crewPresenter.release(); heroPresenter.release(); topPresenter.release(); overPresenter.release()
+        presenter.release(); finePresenter.release(); heroPresenter.release(); topPresenter.release(); overPresenter.release()
         for (p in deckPresenters) p.release()
         super.onDetachedFromWindow()
     }

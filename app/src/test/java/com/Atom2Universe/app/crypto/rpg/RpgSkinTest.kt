@@ -5,7 +5,6 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
 import com.Atom2Universe.app.crypto.rpg.engine.RpgState
-import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.crypto.rpg.ui.RpgArt
 import com.Atom2Universe.app.crypto.rpg.ui.RpgBackdrop
 import com.Atom2Universe.app.crypto.rpg.ui.RpgDeck
@@ -35,7 +34,7 @@ class RpgSkinTest {
         val art = art()
         for (key in RpgSkins.KEYS) {
             val pack = PxPack(skinText(key))
-            val look = art.skinLook(RpgState().apply { skins += key; skinNow = key }, 0)
+            val look = art.skinLook(RpgState().apply { skins += key; skinNow = key })
             assertNotNull(key, look)
             look!!
             assertEquals(key, look.skin)
@@ -66,24 +65,25 @@ class RpgSkinTest {
     fun `boules a paysage choix et roulement des decors`() {
         val engine = RpgEngine(RpgState())
         val s = engine.state
-        // Rien de gagné : le décor du monde partout, et pas de boule à secouer.
-        for (w in RpgWorld.ALL.indices) assertNull(RpgRules.skinShown(s, w))
+        // Rien de gagné : le décor de la Prairie, et pas de boule à secouer.
+        assertNull(RpgRules.skinShown(s))
         assertEquals(-1, engine.shakeGlobe())
-        // Une boule donne un décor pas encore gagné de son monde, qui entre dans le roulement ; jamais deux fois le même.
-        // Celle du monde où l'on se bat d'abord.
-        s.globesIn[0] = 2; s.globesIn[3] = 1
+        // Une boule donne un décor pas encore gagné, de n'importe quel thème, qui entre dans le roulement ; jamais deux
+        // fois le même.
+        s.globes = 3
         val won = (0 until 3).map { engine.shakeGlobe() }
         assertEquals(0, s.globes)
         assertEquals(3, won.toSet().size)
-        assertEquals(listOf(0, 0, 3), won.map { RpgSkins.HOME[it] })
+        assertTrue(won.all { it in RpgSkins.KEYS.indices })
+        assertEquals(RpgSkins.KEYS.size - 3, RpgRules.skinsLeft(s))
         val keys = won.map { RpgSkins.KEYS[it] }
         assertEquals(keys.toSet(), s.skins)
         assertTrue(s.skinTurns.containsAll(keys))
-        // Un décor gagné se montre tout de suite, même hors de son monde ; un décor pas gagné, non.
+        // Un décor gagné se montre tout de suite ; un décor pas gagné, non.
         assertTrue(engine.showSkin(keys[1]))
-        assertEquals(keys[1], RpgRules.skinShown(s, 3))
+        assertEquals(keys[1], RpgRules.skinShown(s))
         assertTrue(!engine.showSkin(RpgSkins.KEYS.first { it !in s.skins }))
-        // Le roulement passe au suivant dans l'ordre de la liste, et reboucle sur le décor du monde.
+        // Le roulement passe au suivant dans l'ordre de la liste, et reboucle sur le décor de la Prairie.
         val order = (listOf(RpgRules.SKIN_WORLD) + RpgSkins.KEYS).filter { it in s.skinTurns }
         assertEquals(order[(order.indexOf(keys[1]) + 1) % order.size], engine.nextSkin())
         // Seul dans le roulement : rien ne change ; le décor décoché n'y revient plus.
@@ -101,13 +101,13 @@ class RpgSkinTest {
         // Une clé inconnue (décor retiré) est oubliée sans rien casser.
         val odd = RpgCodec.read(RpgCodec.write(s).replace("skins=", "skins=disparu,"))
         assertEquals(s.skins, odd.skins)
-        // Les boules ne tombent plus quand il y en a assez pour tout ce qui reste dans le monde où l'on se bat.
-        s.globesIn[s.world] = RpgRules.skinsLeft(s, s.world)
+        // Les boules ne tombent plus quand il y en a assez pour tout ce qui reste à gagner.
+        s.globes = RpgRules.skinsLeft(s)
         repeat(20_000) { engine.step(.05f) }
-        assertEquals(RpgRules.skinsLeft(s, s.world), s.globes)
-        // La sauvegarde garde les boules de chaque monde.
-        s.globesIn[4] = 2
-        assertEquals(s.globesIn.toList(), RpgCodec.read(RpgCodec.write(s)).globesIn.toList())
+        assertEquals(RpgRules.skinsLeft(s), s.globes)
+        // La sauvegarde garde les boules.
+        s.globes = 2
+        assertEquals(2, RpgCodec.read(RpgCodec.write(s)).globes)
     }
 
     @Test
@@ -115,7 +115,7 @@ class RpgSkinTest {
         val art = art()
         val backdrop = RpgBackdrop(art)
         for (key in RpgSkins.KEYS) {
-            val look = art.skinLook(RpgState().apply { skins += key; skinNow = key }, 0)!!
+            val look = art.skinLook(RpgState().apply { skins += key; skinNow = key })!!
             val w = 438; val h = 76
             val s = PxScreen(w, h)
             for (scroll in floatArrayOf(0f, 777f)) {
@@ -140,7 +140,7 @@ class RpgSkinTest {
     @Test
     fun `chaque element defile a son plan et se dessine du plus loin au plus pres`() {
         val art = art()
-        val looks = RpgSkins.KEYS.map { key -> key to art.skinLook(RpgState().apply { skins += key; skinNow = key }, 0)!! } +
+        val looks = RpgSkins.KEYS.map { key -> key to art.skinLook(RpgState().apply { skins += key; skinNow = key })!! } +
             listOfNotNull(art.hordeLook()?.let { "horde" to it }, art.critterLook()?.let { "critters" to it })
         for ((key, look) in looks) {
             // Un arbre du lointain collé à un buisson du chemin ne fait pas groupe avec lui : il défilerait au pas du chemin.
@@ -162,7 +162,7 @@ class RpgSkinTest {
         val out = IntArray(32)
         var varied = 0
         for (key in RpgSkins.KEYS) {
-            val look = art.skinLook(RpgState().apply { skins += key; skinNow = key }, 0)!!
+            val look = art.skinLook(RpgState().apply { skins += key; skinNow = key })!!
             val orders = ArrayList<List<Int>>()
             for (seed in 1..2) {
                 val backdrop = RpgBackdrop(art, Random(seed))
@@ -191,7 +191,7 @@ class RpgSkinTest {
     @Test
     fun `le sous-bois ne montre qu un soleil a la fois, ses plans se retournent de temps en temps`() {
         val art = art()
-        val look = art.skinLook(RpgState().apply { skins += "sous_bois"; skinNow = "sous_bois" }, 0)!!
+        val look = art.skinLook(RpgState().apply { skins += "sous_bois"; skinNow = "sous_bois" })!!
         val back = look.layers[0]
         assertTrue(back.rest > 0)
         val frames = art.layer(look, back.name).frames.size
