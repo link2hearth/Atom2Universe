@@ -910,9 +910,7 @@ object RpgRules {
         item.set = catalog.set(item)
         if (rarity.ordinal >= RpgRarity.LEGENDARY.ordinal) {
             // Le nom du dessin dit parfois lequel (la lame de Thor foudroie) ; sinon le dessin en reçoit un pour de bon.
-            val named = catalog.power(item)
-            item.power = if (named >= 0 && fits(RpgPower.ALL[named], slot, item.element)) named
-                else designPower(slot, world, catalog.skin(item), item.element)
+            item.power = legendPower(slot, world, catalog.skin(item), item.element, catalog.power(item))
             if (rarity == RpgRarity.MYTHIC) item.power2 = rollPower(s, slot, item.element, item.power)
         }
         return item
@@ -956,6 +954,13 @@ object RpgRules {
         s.nextId = id + 1
         return id
     }
+
+    /**
+     * Le pouvoir que porte un dessin en Légendaire ou en Mythique (le premier) : celui que dit son nom ([named], -1 :
+     * aucun) s'il lui va, sinon celui du dessin ([designPower]).
+     */
+    fun legendPower(slot: RpgSlot, world: Int, skin: Int, element: Int, named: Int): Int =
+        if (named >= 0 && fits(RpgPower.ALL[named], slot, element)) named else designPower(slot, world, skin, element)
 
     /** Les pouvoirs qu'une pièce de l'emplacement [slot] et d'élément [element] peut porter : ceux de sa famille, et celui de son élément s'il en est. */
     private fun fits(p: RpgPower, slot: RpgSlot, element: Int): Boolean =

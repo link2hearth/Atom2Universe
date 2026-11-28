@@ -453,6 +453,13 @@
     <string name="rpg_set_count">%1$d/%2$d</string>
     <string name="rpg_set_stat">%2$s +%1$s</string>
     <string name="rpg_set_need">%1$d pieces: %2$s</string>
+    <!-- Bestiary, bubble of a piece design. -->
+    <string name="rpg_design_found">Found in</string>
+    <string name="rpg_design_power">As Legendary: %1$s</string>
+    <string name="rpg_design_worn">worn</string>
+    <string name="rpg_design_bag">%1$d in the bag</string>
+    <string name="rpg_design_unknown">\?\?\?</string>
+    <string name="rpg_design_piece">%1$s: %2$s</string>
     <string name="rpg_spell_hit">%1$s%% of attack every %2$s s</string>
     <string name="rpg_spell_drain">%1$s%% of attack every %2$s s, half healed back</string>
     <string name="rpg_spell_heal">Heals %1$s%% of health every %2$s s</string>

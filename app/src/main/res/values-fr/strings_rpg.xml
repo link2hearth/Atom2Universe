@@ -449,6 +449,13 @@
     <string name="rpg_set_count">%1$d/%2$d</string>
     <string name="rpg_set_stat">%2$s +%1$s</string>
     <string name="rpg_set_need">%1$d pièces : %2$s</string>
+    <!-- Bestiaire, bulle d'un dessin de pièce. -->
+    <string name="rpg_design_found">Trouvée en</string>
+    <string name="rpg_design_power">En Légendaire : %1$s</string>
+    <string name="rpg_design_worn">portée</string>
+    <string name="rpg_design_bag">%1$d dans le sac</string>
+    <string name="rpg_design_unknown">\?\?\?</string>
+    <string name="rpg_design_piece">%1$s : %2$s</string>
     <string name="rpg_spell_hit">%1$s %% de l\'attaque toutes les %2$s s</string>
     <string name="rpg_spell_drain">%1$s %% de l\'attaque toutes les %2$s s, la moitié rendue en vie</string>
     <string name="rpg_spell_heal">Rend %1$s %% de la vie toutes les %2$s s</string>

@@ -107,6 +107,31 @@ internal class RpgUi(val activity: Activity) {
 
     fun px(v: Float) = (v * dp * big).toInt()
 
+    fun decimal(v: Double, digits: Int = 1): String = String.format(java.util.Locale.getDefault(), "%.${digits}f", v)
+
+    /** Ce que donne un set complet : « Attaque +6 % », ou son sort (fiche du héros et bestiaire). */
+    fun setBonus(set: com.Atom2Universe.app.crypto.rpg.engine.RpgSet): String {
+        set.affix?.let { affix ->
+            val v = com.Atom2Universe.app.crypto.rpg.engine.RpgSets.value(affix)
+            val name = affix.stat?.let { res.getStringArray(R.array.rpg_stats)[it.ordinal] }
+                ?: res.getStringArray(R.array.rpg_affix_extra)[affix.ordinal - com.Atom2Universe.app.crypto.rpg.engine.RpgAffix.TAP.ordinal]
+            val value = when {
+                affix == com.Atom2Universe.app.crypto.rpg.engine.RpgAffix.TAP_RATE -> activity.getString(R.string.rpg_rate, decimal(v))
+                affix.flat -> decimal(v)
+                else -> activity.getString(R.string.rpg_percent, decimal(v))
+            }
+            return activity.getString(R.string.rpg_set_stat, value, name)
+        }
+        val share = decimal(set.share * 100.0, 0)
+        val every = if (set.every % 1f == 0f) set.every.toInt().toString() else decimal(set.every.toDouble())
+        return activity.getString(when (set.spell) {
+            com.Atom2Universe.app.crypto.rpg.engine.RpgSpell.DRAIN -> R.string.rpg_spell_drain
+            com.Atom2Universe.app.crypto.rpg.engine.RpgSpell.HEAL -> R.string.rpg_spell_heal
+            com.Atom2Universe.app.crypto.rpg.engine.RpgSpell.WARD -> R.string.rpg_spell_ward
+            else -> R.string.rpg_spell_hit
+        }, share, every)
+    }
+
     /** Agrandissement entier d'un paysage en pixels dessiné dans une page (trois points d'écran par pixel sur la tablette). */
     val pixel = Math.round(dp * big * 1.2f).coerceAtLeast(2)
 

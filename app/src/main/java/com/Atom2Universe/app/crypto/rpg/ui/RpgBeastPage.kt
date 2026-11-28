@@ -21,6 +21,10 @@ import android.widget.TextView
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgFinds
+import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
+import com.Atom2Universe.app.crypto.rpg.engine.RpgPower
+import com.Atom2Universe.app.crypto.rpg.engine.RpgSets
+import com.Atom2Universe.app.games.kit.KitPalette
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRarity
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
@@ -47,6 +51,25 @@ internal class RpgDesignGrid(context: Context, private val ui: RpgUi) : View(con
     /** Les dessins trouvés, dans l'ordre de [codes] (un emplacement en a plus de soixante-quatre : pas de masque de bits). */
     private var found = BooleanArray(0)
     private var columns = 1
+    /** Un toucher sur un dessin : son rang dans [codes] et le point touché (en points de la vue). */
+    var onPick: ((Int, Rect) -> Unit)? = null
+    private var downX = 0f
+    private var downY = 0f
+
+    init {
+        setOnClickListener {
+            if (width == 0) return@setOnClickListener
+            val cell = width / columns
+            val i = (downY / cell).toInt() * columns + (downX / cell).toInt().coerceIn(0, columns - 1)
+            if (i in codes.indices) onPick?.invoke(i, Rect(downX.toInt(), downY.toInt(), downX.toInt(), downY.toInt()))
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) { downX = event.x; downY = event.y }
+        return super.onTouchEvent(event)
+    }
 
     fun bind(designs: Array<PxSprite>, found: BooleanArray, rarity: Int) {
         codes = designs; this.found = found
@@ -165,6 +188,11 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     private val invaders = ui.res.getStringArray(R.array.rpg_invaders)
     private val slots = ui.res.getStringArray(R.array.rpg_slots)
     private val rarities = ui.res.getStringArray(R.array.rpg_rarities)
+    /** Le nom de chaque dessin, emplacement par emplacement ([RpgArt.designIndex]), le nom des sets, les textes des pouvoirs. */
+    private val itemNames = arrayOf(R.array.rpg_item_names_0, R.array.rpg_item_names_1, R.array.rpg_item_names_2, R.array.rpg_item_names_3,
+        R.array.rpg_item_names_4, R.array.rpg_item_names_5, R.array.rpg_item_names_6, R.array.rpg_item_names_7).map { ui.res.getStringArray(it) }
+    private val setNames = ui.res.getStringArray(R.array.rpg_set_names)
+    private val powerTexts = ui.res.getStringArray(R.array.rpg_powers)
     private val list = ui.column()
     override val view = ScrollView(activity).apply { addView(list); isVerticalScrollBarEnabled = false }
 
@@ -451,7 +479,11 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
                 showLevel = false
                 bind(s.equippedIn(piece), false, on)
                 contentDescription = slots[piece.ordinal]
-                setOnClickListener { if (!on) { slot = piece.ordinal; refresh() } }
+                // La case choisie, touchée à nouveau, ouvre la bulle de la pièce portée.
+                setOnClickListener { v ->
+                    if (!on) { slot = piece.ordinal; refresh() }
+                    else s.equippedIn(piece)?.let { designBubble(v, Rect(0, 0, v.width, v.height), piece, designOf(it)) }
+                }
             }, LinearLayout.LayoutParams(tile, tile))
             cell.addView(ui.label(11f, if (on) palette.ink else palette.tertiary, on).apply { text = slots[piece.ordinal]; gravity = Gravity.CENTER; maxLines = 1 })
             line.addView(cell, LinearLayout.LayoutParams(tile, wrap))
@@ -523,7 +555,133 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
         val here = found(rarity)
         list.addView(RpgDesignGrid(activity, ui).apply {
             bind(Array(kept.size) { designs[kept[it]] }, BooleanArray(kept.size) { here[kept[it]] }, rarity)
+            onPick = { i, cell -> designBubble(this, cell, piece, kept[i]) }
         }, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(8f) })
+    }
+
+    // ── La bulle d'un dessin ──────────────────────────────────────────────────────────────────
+
+    /** La part du catalogue et le numéro dans cette part du dessin [d] de l'emplacement [slot] ([RpgArt.designIndex]). */
+    private fun place(slot: RpgSlot, d: Int): IntArray {
+        var from = 0
+        for (w in RpgWorld.ALL.indices) {
+            val n = art.catalog.size(slot, w)
+            if (d < from + n) return intArrayOf(w, d - from)
+            from += n
+        }
+        return intArrayOf(-1, -1)
+    }
+
+    /** Le dessin [d] est-il tombé dans la rareté [r] ? */
+    private fun foundIn(slot: RpgSlot, d: Int, r: Int): Boolean {
+        val (w, skin) = place(slot, d)
+        return w >= 0 && skin < 63 && engine.state.found[w][slot.ordinal][r] and (1L shl skin) != 0L
+    }
+
+    private fun seen(slot: RpgSlot, d: Int): Boolean = RpgRarity.ALL.indices.any { foundIn(slot, d, it) }
+
+    private fun designOf(item: RpgItem?): Int = if (item == null) -1 else art.designIndex(item)
+
+    /**
+     * La bulle d'un dessin de l'album ou d'une pièce portée (29/11/2026, sa demande : « un max d'infos ») : son image
+     * et son nom dans l'écriture de son set, l'emplacement, s'il est porté et combien en a le sac ; les raretés où il
+     * est tombé ; le pouvoir qu'il porte en Légendaire ; puis son set : son bonus et toutes ses pièces (celles jamais
+     * tombées restent cachées, comme dans l'album).
+     */
+    private fun designBubble(anchor: View, cell: Rect, slot: RpgSlot, d: Int) {
+        val s = engine.state
+        val back = palette.raised
+        val set = RpgSetLooks.OF[slot.ordinal].getOrElse(d) { -1 }
+        val (w, skin) = place(slot, d)
+        if (w < 0) return
+        val box = ui.column().apply {
+            background = ui.surface(back, 14f, palette.accent, 2f)
+            setPadding(px(12f), px(8f), px(12f), px(10f))
+        }
+        // L'image et le nom, l'emplacement dessous.
+        val head = ui.row()
+        head.addView(RpgPixelView(activity, art.zone(slot, w)[skin]), LinearLayout.LayoutParams(px(36f), px(36f)).apply { rightMargin = px(8f) })
+        val words = ui.column()
+        val name = itemNames[slot.ordinal].getOrElse(d) { slots[slot.ordinal] }
+        words.addView(if (set >= 0) RpgSetLabel(activity).apply { show(name, set, 15f * ui.big, back) }
+            else ui.label(15f, palette.text, bold = true).apply { text = name })
+        var where = slots[slot.ordinal]
+        if (designOf(s.equippedIn(slot)) == d) where = activity.getString(R.string.rpg_join2, where, activity.getString(R.string.rpg_design_worn))
+        val inBag = s.bag.count { it.slot == slot && designOf(it) == d }
+        if (inBag > 0) where = activity.getString(R.string.rpg_join2, where, activity.getString(R.string.rpg_design_bag, inBag))
+        words.addView(ui.label(12f, palette.secondary).apply { text = where })
+        head.addView(words)
+        box.addView(head)
+        // Les raretés où il est tombé : une pastille par rareté, pleine quand il y est.
+        val found = ui.row().apply { setPadding(0, px(8f), 0, 0) }
+        found.addView(ui.label(13f, palette.secondary).apply { setText(R.string.rpg_design_found); setPadding(0, 0, px(8f), 0) })
+        for (r in RpgRarity.ALL.indices) {
+            val has = foundIn(slot, d, r)
+            found.addView(View(activity).apply {
+                background = ui.surface(if (has) RpgArt.rarityColor(r) else back, 4f, RpgArt.rarityColor(r), 1.5f)
+                contentDescription = rarities[r]
+            }, LinearLayout.LayoutParams(px(14f), px(14f)).apply { rightMargin = px(4f) })
+        }
+        box.addView(found)
+        // Le pouvoir de son dessin, en Légendaire (une Mythique en a un second, tiré au hasard).
+        val element = RpgItemElements.CODES[slot.ordinal].getOrElse(d) { '0' } - '0'
+        val named = RpgItemElements.POWERS[slot.ordinal].getOrElse(d) { '-' }.let { if (it == '-') -1 else it - 'A' }
+        val power = RpgRules.legendPower(slot, w, skin, element, named)
+        if (power >= 0) {
+            val v = Math.round(RpgPower.ALL[power].value * 10.0) / 10.0
+            val line = String.format(Locale.getDefault(), powerTexts[power], if (v % 1.0 == 0.0) v.toInt().toString() else ui.decimal(v))
+            box.addView(ui.label(13f, palette.text).apply {
+                text = activity.getString(R.string.rpg_design_power, line.replace(MARKUP, "$1"))
+                maxWidth = px(300f); setPadding(0, px(6f), 0, 0)
+            })
+        }
+        // Son set : le nom, les pièces portées, le bonus, puis chaque pièce.
+        if (set >= 0) {
+            val info = RpgSets.ALL[set]
+            val worn = RpgRules.setCount(s, set)
+            val top = ui.row().apply { setPadding(0, px(10f), 0, 0) }
+            top.addView(ui.label(14f, KitPalette.ensureContrast(RpgSetLooks.INK[set], back, 4.5), bold = true).apply { text = setNames[set] },
+                LinearLayout.LayoutParams(0, wrap, 1f))
+            top.addView(ui.label(13f, if (worn >= info.need) palette.text else palette.secondary, bold = true).apply {
+                text = activity.getString(R.string.rpg_set_count, worn, info.size); setPadding(px(16f), 0, 0, 0)
+            })
+            box.addView(top, LinearLayout.LayoutParams(fill, wrap))
+            val on = worn >= info.need
+            box.addView(ui.label(13f, if (on) palette.text else palette.secondary, bold = on).apply {
+                text = activity.getString(R.string.rpg_set_need, info.need, ui.setBonus(info)); maxWidth = px(300f); setPadding(0, px(2f), 0, px(4f))
+            })
+            for (piece in RpgSlot.SHOWN) {
+                val looks = RpgSetLooks.OF[piece.ordinal]
+                for (k in looks.indices) if (looks[k] == set) {
+                    val known = seen(piece, k)
+                    val wears = designOf(s.equippedIn(piece)) == k
+                    val label = if (known) itemNames[piece.ordinal].getOrElse(k) { slots[piece.ordinal] } else activity.getString(R.string.rpg_design_unknown)
+                    box.addView(ui.label(12f, when { wears -> palette.ink; known -> palette.text; else -> palette.tertiary }, wears).apply {
+                        text = activity.getString(R.string.rpg_design_piece, slots[piece.ordinal], label)
+                        if (k == d && piece == slot) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                        maxLines = 1
+                    })
+                }
+            }
+        }
+        showBubble(box, anchor, cell)
+    }
+
+    /** Montre la bulle [box] sous [cell] (le point touché, ou la case) de [anchor], au-dessus s'il n'y a pas la place, sans sortir de l'écran. */
+    private fun showBubble(box: View, anchor: View, cell: Rect) {
+        val bubble = com.Atom2Universe.app.util.ImmersivePopupWindow(box, wrap, wrap, true).apply { elevation = px(8f).toFloat() }
+        box.setOnClickListener { bubble.dismiss() }
+        val screen = activity.resources.displayMetrics
+        box.measure(View.MeasureSpec.makeMeasureSpec(screen.widthPixels - px(16f), View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
+        val at = IntArray(2).also { anchor.getLocationOnScreen(it) }
+        // Centrée sur le doigt, juste dessous ; au-dessus s'il n'y a pas la place.
+        val x = (at[0] + cell.centerX() - box.measuredWidth / 2).coerceAtMost(screen.widthPixels - box.measuredWidth - px(8f)).coerceAtLeast(px(8f))
+        val below = at[1] + cell.bottom + px(12f)
+        val y = if (below + box.measuredHeight <= screen.heightPixels) below else (at[1] + cell.top - box.measuredHeight - px(12f)).coerceAtLeast(px(8f))
+        // Gravity.TOP or START : sans gravité, la fenêtre compterait x et y depuis le centre de l'écran.
+        // La bulle se place dans la fenêtre du bestiaire, qui ne commence pas au coin de l'écran.
+        val window = IntArray(2).also { anchor.rootView.getLocationOnScreen(it) }
+        bubble.showAtLocation(anchor, Gravity.TOP or Gravity.START, x - window[0], y - window[1])
     }
 
     // ── Stats ─────────────────────────────────────────────────────────────────────────────────
@@ -715,6 +873,8 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     private companion object {
         /** Le côté du dessin d'une case, et ce que les images des monstres au repos peuvent garder en mémoire (Ko). */
         const val PICTURE = 52f
+        /** Un mot souligné des textes de pouvoir, `[[id|mot]]` : dans la bulle d'un dessin, le mot seul. */
+        val MARKUP = Regex("""\[\[[^|\]]*\|([^\]]*)]]""")
         /**
          * La largeur du dessin d'une case, plus grande que sa hauteur : un monstre large (le démon de la Prairie, ailes
          * ouvertes et épée en flammes) se cale sur sa hauteur au lieu de rapetisser pour tenir en largeur (26/11/2026).

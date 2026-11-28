@@ -15,7 +15,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.GridLayout
 import android.widget.LinearLayout
-import android.widget.PopupWindow
+import com.Atom2Universe.app.util.ImmersivePopupWindow as PopupWindow
 import android.widget.TableLayout
 import android.widget.TableRow
 import androidx.recyclerview.widget.GridLayoutManager
@@ -1124,18 +1124,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         bubble.showAsDropDown(anchor, 0, px(4f))
     }
 
-    /** Ce que donne un set complet : « Attaque +6 % », ou son sort. */
-    private fun setBonus(set: RpgSet): String {
-        set.affix?.let { return activity.getString(R.string.rpg_set_stat, affixValue(it, RpgSets.value(it)), affixName(it)) }
-        val share = decimal(set.share * 100.0, 0)
-        val every = if (set.every % 1f == 0f) set.every.toInt().toString() else decimal(set.every.toDouble())
-        return activity.getString(when (set.spell) {
-            RpgSpell.DRAIN -> R.string.rpg_spell_drain
-            RpgSpell.HEAL -> R.string.rpg_spell_heal
-            RpgSpell.WARD -> R.string.rpg_spell_ward
-            else -> R.string.rpg_spell_hit
-        }, share, every)
-    }
+    private fun setBonus(set: RpgSet): String = ui.setBonus(set)
 
     /**
      * Affiche dans [label] un texte de pouvoir : chaque mot marqué `[[id|mot]]` y est souligné, à la couleur d'accent,
