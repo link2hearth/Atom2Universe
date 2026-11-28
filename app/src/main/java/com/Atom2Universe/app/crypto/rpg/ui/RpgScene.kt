@@ -248,10 +248,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             if (x >= w - BUTTONS && y < 1 + buttonStep()) { arranging = false; return DONE }
             return 0
         }
-        // Les trois boutons, en colonne le long du bord droit : la zone de toucher déborde un peu de leur image, pour le doigt.
-        // Avec un seul bouton (options), seul le sac reste.
-        val buttons = if (engine.state.oneIcon) 1 else 3
-        if (x >= w - BUTTONS && y < 1 + buttons * buttonStep()) return (1 + (y / buttonStep()).toInt().coerceIn(0, buttons - 1))
+        // Les boutons, en colonne le long du bord droit : la zone de toucher déborde un peu de leur image, pour le doigt.
+        // Avec un seul bouton (options), seul le sac reste ; la carte des décors attend le premier décor gagné.
+        val buttons = buttonCount()
+        if (x >= w - BUTTONS && y < 1 + buttons * buttonStep()) {
+            val k = (y / buttonStep()).toInt().coerceIn(0, buttons - 1)
+            return if (k == 0) BAG else if (k == buttons - 1) SHOP else MAP
+        }
         // Le bouton invisible du coin haut gauche : la ligne des ressources passe de l'or seul au détail complet, et inversement.
         if (x < SWITCH_W && y < SWITCH_H) { goldOnly = !goldOnly; return 0 }
         // Le portail d'un étage bonus, au loin dans le décor : le toucher y fait entrer. Il passe avant tout ce qui est
@@ -892,7 +895,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 // Une boule à paysage : un éclair turquoise, des flocons, et elle vole vers le coffre de l'antre, où elle se secoue.
                 vfx.twinkle(foeMid, foeTop - 6f, PxRamps.ICE, 1.1f)
                 // Un seul bouton sur la bande (options) : elle vole vers le sac.
-                fly(art.globe().frames[0], foeMid, foeTop, w - 10f, 1f + buttonStep() * (if (engine.state.oneIcon) .5f else 2.5f), 1.3f, fine = true)
+                fly(art.globe().frames[0], foeMid, foeTop, w - 10f, 1f + buttonStep() * (buttonCount() - .5f), 1.3f, fine = true)
             }
             RpgEvents.MIMIC -> when (e.flag[i]) {
                 // Attrapé : une spirale violette s'ouvre là où il se montre, au fond de son caveau.
@@ -1871,6 +1874,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     }
 
     /** L'écart entre deux boutons de la colonne : ils s'espacent un peu quand la bande est plus haute. */
+    /**
+     * Les boutons de la colonne, de haut en bas : le sac, la carte des décors, le coffre. Seul le sac avec un seul bouton
+     * (options) ; pas de carte tant qu'aucun décor n'est gagné (sa demande du 28/11/2026).
+     */
+    private fun buttonCount(): Int = if (engine.state.oneIcon) 1 else if (engine.state.skins.isEmpty()) 2 else 3
+
     private fun buttonStep(): Int = ((h - 4) / 4).coerceIn(16, 20)
 
     /**
@@ -1928,9 +1937,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         else if (st.oneIcon) button(0, "bag", (hasBetter || st.globes > 0 || st.eggs > 0) && !newMythic)
         else {
             button(0, "bag", (hasBetter || st.eggs > 0) && !newMythic)
-            button(1, "map", false)
+            val buttons = buttonCount()
+            if (buttons == 3) button(1, "map", false)
             // Le coffre clignote tant qu'une boule à paysage attend d'être secouée dans l'antre.
-            button(2, "chest", st.globes > 0)
+            button(buttons - 1, "chest", st.globes > 0)
         }
         val edge = w - BUTTONS - 3
         // Le milieu d'une ligne du haut, en pixels de l'écran.

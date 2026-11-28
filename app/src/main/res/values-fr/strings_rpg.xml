@@ -164,7 +164,6 @@
     <string name="rpg_graveyard">Cimetière</string>
     <string name="rpg_critter_woods">Bois mystérieux</string>
     <string name="rpg_horde_camp">Camp de guerre</string>
-    <string name="rpg_unknown">\?\?\?</string>
     <!-- Les découvertes (27/11/2026) : le mot au-dessus d'un monstre qui paraît pour la première fois, les titres de la révélation du bestiaire. -->
     <string name="rpg_new_foe">Nouveau !</string>
     <string name="rpg_find_monster">Nouveau monstre</string>
@@ -375,7 +374,6 @@
 
     <!-- Les compagnons (lots 3 et 4 des découvertes) : la taverne, dans l'ordre de RpgPals.ALL et de leurs apparences. -->
     <string name="rpg_tavern_title">Taverne</string>
-    <string name="rpg_companions">Compagnons</string>
     <string name="rpg_pal_join">Un compagnon vous rejoint !</string>
     <string name="rpg_pal_skin">Une nouvelle apparence !</string>
     <string name="rpg_pal_hatch">Faire éclore</string>

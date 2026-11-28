@@ -145,7 +145,9 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
      */
     private val changed: () -> Unit = { RpgGame.save(activity); onChanged() }
 
-    private fun open(tab: Int) {
+    private fun open(wanted: Int) {
+        // Un onglet sans rien dedans (décors, taverne) n'est pas là : on arrive sur le héros.
+        val tab = if (has(wanted)) wanted else HERO
         current = tab
         for (i in tabs.indices) {
             val on = i == tab
@@ -176,6 +178,8 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
      */
     private fun paintTabs() {
         val s = engine.state
+        // Les décors et la taverne n'ont d'onglet qu'une fois quelque chose dedans (sa demande du 28/11/2026).
+        for (i in tabs.indices) tabs[i].visibility = if (i == current || has(i)) View.VISIBLE else View.GONE
         for (i in tabs.indices) {
             val on = i == current
             val news = !on && when (i) {
@@ -192,6 +196,18 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
                 news -> ui.surface(if (glow) NEWS_FILL else palette.raised, 18f, NEWS_EDGE, if (glow) 2f else 1.5f)
                 else -> ui.surface(palette.raised, 18f, palette.outline)
             }
+        }
+    }
+
+    /**
+     * Vrai si l'onglet [tab] a de quoi se montrer : les décors dès un décor gagné ; la taverne dès un compagnon, une
+     * arrivée à révéler ou un œuf à ouvrir ; les autres toujours.
+     */
+    private fun has(tab: Int): Boolean = engine.state.let { s ->
+        when (tab) {
+            SKINS -> s.skins.isNotEmpty()
+            TEAM -> s.pals.isNotEmpty() || s.palNew.isNotEmpty() || s.eggs > 0
+            else -> true
         }
     }
 

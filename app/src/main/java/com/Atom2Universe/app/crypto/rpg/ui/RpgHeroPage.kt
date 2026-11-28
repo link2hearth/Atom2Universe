@@ -54,6 +54,8 @@ internal class RpgTile(context: Context, private val ui: RpgUi) : View(context) 
     private var chosen = false
     private var picked = false
     private var favorite = false
+    /** Faux : pas de niveau dans le coin (les cases des emplacements du bestiaire). */
+    var showLevel = true
 
     /**
      * [chosen] : la case ouverte (liseré blanc) ; [picked] : cochée pendant une sélection de plusieurs pièces (liseré et coche) ;
@@ -128,7 +130,7 @@ internal class RpgTile(context: Context, private val ui: RpgUi) : View(context) 
             paint.style = Paint.Style.FILL
         }
         paint.color = palette.secondary; paint.textAlign = Paint.Align.LEFT
-        canvas.drawText(it.level.toString(), 6f * dp, height - 6f * dp, paint)
+        if (showLevel) canvas.drawText(it.level.toString(), 6f * dp, height - 6f * dp, paint)
         if (better) ui.bitmap(ui.art.sprite("up")).let { b ->
             val k = (width * .22f / b.width).toInt().coerceAtLeast(1)
             val left = (5f * dp).toInt(); val top = (5f * dp).toInt()

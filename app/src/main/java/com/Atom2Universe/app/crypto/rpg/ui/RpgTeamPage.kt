@@ -19,7 +19,7 @@ import com.google.android.flexbox.FlexboxLayout
 
 /**
  * La taverne (lots 3 et 4 des découvertes, 27/11/2026 ; reprise de celle d'avant la refonte, sans recrutement ni
- * vivres) : les compagnons trouvés, en cases carrées, et l'ombre de ceux qui restent. En haut, comme au bestiaire, la
+ * vivres) : les compagnons trouvés, en cases carrées (pas ceux qui restent, ni de compteur), et l'œuf à ouvrir. En haut, comme au bestiaire, la
  * révélation de ce qui vient d'arriver (un compagnon, une apparence) ; un toucher sur un compagnon ouvre le choix de
  * ses apparences trouvées. Tous ceux qu'on a se battent derrière le héros.
  */
@@ -65,15 +65,9 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
         shape = shapeOf()
         val s = engine.state
         reveal()
-        // Le titre, et à droite le bouton qui laisse ranger l'équipe sur la bande, au doigt.
-        val head = ui.row()
-        head.addView(ui.label(13f, palette.secondary, bold = true).apply {
-            text = activity.getString(R.string.rpg_join2, activity.getString(R.string.rpg_companions),
-                activity.getString(R.string.rpg_bag_count, s.pals.size, RpgPals.ALL.size))
-            setPadding(0, px(2f), 0, 0)
-        }, LinearLayout.LayoutParams(0, wrap, 1f))
-        if (s.pals.isNotEmpty()) head.addView(ui.button(activity.getString(R.string.rpg_arrange), false, true, 13f, 13f, onArrange))
-        list.addView(head, LinearLayout.LayoutParams(fill, wrap))
+        // À droite, le bouton qui laisse ranger l'équipe sur la bande, au doigt. Pas de compteur (sa demande du 28/11/2026).
+        if (s.pals.isNotEmpty()) list.addView(ui.button(activity.getString(R.string.rpg_arrange), false, true, 13f, 13f, onArrange),
+            LinearLayout.LayoutParams(wrap, wrap).apply { gravity = Gravity.END })
         val grid = ui.flow()
         // Un œuf à ouvrir (28/11/2026) : une tuile de plus, la première, l'œuf en gros qui bat doucement ; la toucher l'ouvre.
         if (s.eggs > 0) {
@@ -92,21 +86,20 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
             if (s.eggs > 1) cell.addView(small(activity.getString(R.string.rpg_rune_count, s.eggs)),
                 FrameLayout.LayoutParams(wrap, wrap, Gravity.TOP or Gravity.END).apply { topMargin = px(2f); rightMargin = px(4f) })
         }
+        // Seuls les compagnons trouvés ont leur tuile : ceux qui restent ne se devinent pas.
         for (pal in RpgPals.ALL) {
-            val owned = pal.key in s.pals
-            val skin = if (owned) s.palWear[pal.key] ?: pal.skins.firstOrNull { it in s.palSkins } ?: pal.skins[0] else pal.skins[0]
+            if (pal.key !in s.pals) continue
+            val skin = s.palWear[pal.key] ?: pal.skins.firstOrNull { it in s.palSkins } ?: pal.skins[0]
             val cell = FrameLayout(activity).apply {
                 background = ui.surface(palette.raised, 12f, palette.outline, 1f)
-                contentDescription = if (owned) names[RpgPals.index(pal.key)] else "?"
-                if (owned) setOnClickListener { pickSkin(pal.key) }
+                contentDescription = names[RpgPals.index(pal.key)]
+                setOnClickListener { pickSkin(pal.key) }
             }
             grid.addView(cell, FlexboxLayout.LayoutParams(side, side).apply { val m = px(3f); setMargins(m, m, m, m) })
-            val idle = art.palLook(skin).idle.frames[0]
-            val picture = RpgPixelView(activity, if (owned) idle else shadow(idle))
+            val picture = RpgPixelView(activity, art.palLook(skin).idle.frames[0])
             cell.addView(picture, FrameLayout.LayoutParams(fill, fill).apply {
-                setMargins(px(10f), px(if (owned) 6f else 10f), px(10f), px(if (owned) 30f else 10f))
+                setMargins(px(10f), px(6f), px(10f), px(30f))
             })
-            if (!owned) continue
             // Ce qu'il fait, au-dessus de son nom : ses dégâts par seconde, ou ce que rend chaque soin.
             cell.addView(ui.label(10f, if (pal.perk != RpgPalPerk.NONE) PERK_TEXT else if (pal.role == RpgPalRole.HEAL) HEAL_TEXT else palette.accent, bold = true).apply {
                 text = power(pal); maxLines = 1; gravity = Gravity.CENTER
