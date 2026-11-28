@@ -17,7 +17,7 @@ object RpgCodec {
         line("skins", s.skins.joinToString(",")); line("skinNow", s.skinNow); line("skinTurns", s.skinTurns.joinToString(","))
         line("skinTime", s.skinTime); line("globes", s.globes)
         line("forges", s.forges.joinToString(",")); line("pities", s.pities.joinToString(","))
-        line("auto", s.autoDismantle); line("dmgText", if (s.damageText) 1 else 0); line("lootText", if (s.lootText) 1 else 0)
+        line("auto", s.autoDismantle); line("autoEpic", if (s.epicDismantle) 1 else 0); line("dmgText", if (s.damageText) 1 else 0); line("lootText", if (s.lootText) 1 else 0)
         line("climbLow", if (s.climbLow) 1 else 0); line("oneIcon", if (s.oneIcon) 1 else 0); line("tapColors", s.tapColors); line("tapOwned", s.tapOwned)
         line("bossKills", s.bossKills); line("bestRarity", s.bestRarity)
         line("kills", s.kills); line("nextId", s.nextId); line("bagSeen", s.bagSeen); line("rng", s.rng); line("lastSeen", s.lastSeen)
@@ -92,6 +92,7 @@ object RpgCodec {
                 "globes" -> s.globes = v.toInt().coerceAtLeast(0)
                 "forges" -> ints(v, s.forges, 0, Int.MAX_VALUE); "pities" -> ints(v, s.pities, 0, 100)
                 "auto" -> s.autoDismantle = v.toInt()
+                "autoEpic" -> s.epicDismantle = v == "1"
                 "dmgText" -> s.damageText = v == "1"
                 "lootText" -> s.lootText = v == "1"
                 "climbLow" -> s.climbLow = v == "1"

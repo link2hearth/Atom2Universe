@@ -232,6 +232,9 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     /** La place du bouton qui choisit un set (sac trié par set) ; la liste qu'il montre ; le set gardé (-1 : tous). */
     private val setPick = android.widget.FrameLayout(activity)
     private var setPickKey: List<Pair<Int, Int?>> = emptyList()
+    /** Le démontage automatique : son bouton se refait quand un choix se débloque ([RpgEngine.dismantleChoices]). */
+    private val autoBox = android.widget.FrameLayout(activity)
+    private var autoCount = 0
     private var setChosen = -1
     private val best = ui.button(activity.getString(R.string.rpg_equip_best), main = true) {
         if (engine.equipBest() > 0) { selected = null; justWorn = null; changed() }
@@ -363,10 +366,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             size = DROP_TEXT * ui.big, arrow = true) {
             prefs.edit().putInt(KEY_SORT, it).apply(); refresh()
         }.apply { contentDescription = activity.getString(R.string.rpg_sort_desc) }
-        val auto = KitDropdown.create(activity, palette, res.getStringArray(R.array.rpg_auto_dismantle).toList(), { engine.state.autoDismantle + 1 },
-            size = DROP_TEXT * ui.big, arrow = true) {
-            engine.setAutoDismantle(it - 1); changed()
-        }.apply { contentDescription = activity.getString(R.string.rpg_auto_desc) }
+        autoPick()
         val tools = ui.row().apply { setPadding(0, px(10f), 0, px(6f)) }
         tools.addView(RpgPixelView(activity, art.ui("bag")), LinearLayout.LayoutParams(px(22f), px(22f)))
         tools.addView(bagCount.apply { setPadding(px(6f), 0, px(8f), 0) }, LinearLayout.LayoutParams(0, wrap, 1f))
@@ -395,8 +395,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         ui.add(actions, best)
         actions.addView(View(activity), LinearLayout.LayoutParams(0, 0, 1f))
         bagBar.addView(actions)
-        if (ui.wide) actions.addView(auto)
-        else bagBar.addView(ui.row(Gravity.END).apply { setPadding(0, px(6f), 0, 0); addView(auto) })
+        if (ui.wide) actions.addView(autoBox)
+        else bagBar.addView(ui.row(Gravity.END).apply { setPadding(0, px(6f), 0, 0); addView(autoBox) })
         view.addView(bagBar, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(8f) })
 
         // La barre de la sélection, sous le sac : elle n'apparaît que pendant une sélection.
@@ -516,8 +516,22 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         return maxOf(PORTRAIT_RATIO, room.toFloat() / px(PORTRAIT))
     }
 
+    /** Refait le bouton du démontage automatique si le nombre de ses choix a changé. */
+    private fun autoPick() {
+        val count = engine.dismantleChoices()
+        if (count == autoCount) return
+        autoCount = count
+        autoBox.removeAllViews()
+        val labels = activity.resources.getStringArray(R.array.rpg_auto_dismantle).take(count)
+        autoBox.addView(KitDropdown.create(activity, palette, labels, { engine.state.autoDismantle + 1 },
+            size = DROP_TEXT * ui.big, arrow = true) {
+            engine.setAutoDismantle(it - 1); changed()
+        }.apply { contentDescription = activity.getString(R.string.rpg_auto_desc) })
+    }
+
     override fun refresh() {
         val s = engine.state
+        autoPick()
         gearKey = gearKeyOf(s)
         if (selected != null && selected !in s.bag) selected = null
         // Une pièce cochée a pu quitter le sac (équipée, démontée pour faire de la place) : le compte reste juste.
