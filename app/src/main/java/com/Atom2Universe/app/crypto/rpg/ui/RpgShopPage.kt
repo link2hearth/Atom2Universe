@@ -176,8 +176,8 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         aimBox.removeAllViews()
         val perRow = if (columns >= RpgSlot.ALL.size) RpgSlot.ALL.size else RpgSlot.ALL.size / 2
         var line = ui.row(Gravity.TOP)
-        for (slot in RpgSlot.ALL) {
-            if (slot.ordinal % perRow == 0) { line = ui.row(Gravity.TOP); aimBox.addView(line) }
+        for ((at, slot) in RpgSlot.SHOWN.withIndex()) {
+            if (at % perRow == 0) { line = ui.row(Gravity.TOP); aimBox.addView(line) }
             val on = s.chestAim[slot.ordinal]
             val cell = ui.column().apply { gravity = Gravity.CENTER_HORIZONTAL }
             cell.addView(RpgTile(activity, ui).apply {

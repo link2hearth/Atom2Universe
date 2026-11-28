@@ -69,11 +69,11 @@
     <string name="rpg_auto_desc">Automatic dismantling</string>
 
     <string-array name="rpg_rarities">
-        <item>Common</item><item>Uncommon</item><item>Rare</item><item>Epic</item><item>Legendary</item><item>Mythic</item>
+        <item>Worn</item><item>Common</item><item>Rare</item><item>Epic</item><item>Legendary</item><item>Mythic</item>
     </string-array>
     <string-array name="rpg_slots">
         <item>Weapon</item><item>Helmet</item><item>Armor</item><item>Boots</item>
-        <item>Shield</item><item>Gloves</item><item>Ring</item><item>Amulet</item>
+        <item>Shield</item><item>Gloves</item><item>Ring</item><item>Trinket</item>
     </string-array>
     <string-array name="rpg_affix_extra">
         <item>Tap damage</item><item>Tap damage</item><item>Taps per second</item><item>Ore found</item><item>Power</item>
@@ -151,7 +151,7 @@
         <item>By rarity</item><item>Most recent</item><item>By score</item><item>By potential</item>
     </string-array>
     <string-array name="rpg_auto_dismantle">
-        <item>Keep everything</item><item>Dismantle Common</item><item>Dismantle up to Uncommon</item><item>Dismantle up to Rare</item>
+        <item>Keep everything</item><item>Dismantle Worn</item><item>Dismantle up to Common</item><item>Dismantle up to Rare</item>
     </string-array>
 
     <string name="rpg_progress">%1$s / %2$s</string>

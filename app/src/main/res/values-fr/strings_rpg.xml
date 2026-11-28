@@ -66,11 +66,11 @@
     <string name="rpg_auto_desc">Démontage automatique</string>
 
     <string-array name="rpg_rarities">
-        <item>Commune</item><item>Peu commune</item><item>Rare</item><item>Épique</item><item>Légendaire</item><item>Mythique</item>
+        <item>Usé</item><item>Commun</item><item>Rare</item><item>Épique</item><item>Légendaire</item><item>Mythique</item>
     </string-array>
     <string-array name="rpg_slots">
         <item>Arme</item><item>Casque</item><item>Armure</item><item>Bottes</item>
-        <item>Bouclier</item><item>Gants</item><item>Anneau</item><item>Amulette</item>
+        <item>Bouclier</item><item>Gants</item><item>Anneau</item><item>Accessoire</item>
     </string-array>
     <string-array name="rpg_affix_extra">
         <item>Dégâts des touchers</item><item>Dégâts des touchers</item><item>Touchers par seconde</item><item>Minerai trouvé</item><item>Pouvoir</item>
@@ -148,7 +148,7 @@
         <item>Par rareté</item><item>Plus récentes</item><item>Par note</item><item>Par potentiel</item>
     </string-array>
     <string-array name="rpg_auto_dismantle">
-        <item>Tout garder</item><item>Démonter : Commune</item><item>Démonter : jusqu\'à Peu commune</item><item>Démonter : jusqu\'à Rare</item>
+        <item>Tout garder</item><item>Démonter : Usé</item><item>Démonter : jusqu\'à Commun</item><item>Démonter : jusqu\'à Rare</item>
     </string-array>
 
     <string name="rpg_progress">%1$s / %2$s</string>

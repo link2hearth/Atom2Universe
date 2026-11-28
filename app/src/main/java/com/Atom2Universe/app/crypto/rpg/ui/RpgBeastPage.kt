@@ -447,8 +447,8 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
         val perRow = if (columns >= RpgSlot.ALL.size) RpgSlot.ALL.size else RpgSlot.ALL.size / 2
         val box = ui.column()
         var line = ui.row(Gravity.TOP)
-        for (piece in RpgSlot.ALL) {
-            if (piece.ordinal % perRow == 0) { line = ui.row(Gravity.TOP); box.addView(line) }
+        for ((at, piece) in RpgSlot.SHOWN.withIndex()) {
+            if (at % perRow == 0) { line = ui.row(Gravity.TOP); box.addView(line) }
             val on = piece.ordinal == slot
             val cell = ui.column().apply { gravity = Gravity.CENTER_HORIZONTAL }
             cell.addView(RpgTile(activity, ui).apply {
@@ -483,32 +483,41 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
             }
             return out
         }
+        // Les raretés en petites cases, de la taille de celles des emplacements (28/11/2026, sa demande) : le cadre à la
+        // couleur de la rareté, le compte et sa jauge dedans, la coche quand elle est terminée, le nom dessous.
+        val columns = (inner / px(58f)).coerceIn(4, 8)
+        val tile = inner / columns
+        val perRow = if (columns >= RpgRarity.ALL.size) RpgRarity.ALL.size else (RpgRarity.ALL.size + 1) / 2
+        val box = ui.column()
+        var line = ui.row(Gravity.TOP)
         for (r in RpgRarity.ALL.indices) {
+            if (r % perRow == 0) { line = ui.row(Gravity.TOP); box.addView(line) }
             val on = r == rarity
             val count = found(r).count { it }
             val done = engine.collectionDone(piece, r)
-            val box = ui.column().apply {
-                background = ui.surface(if (on) palette.cellHighlight else palette.raised, 12f, if (on) palette.accent else palette.outline, if (on) 2f else 1f)
-                setPadding(px(8f), px(5f), px(8f), px(6f))
+            val cell = ui.column().apply { gravity = Gravity.CENTER_HORIZONTAL }
+            val face = ui.column().apply {
+                gravity = Gravity.CENTER
+                background = ui.surface(if (on) palette.cellHighlight else palette.raised, 10f, RpgArt.rarityColor(r), if (on) 3f else 1.5f)
+                contentDescription = rarities[r]
                 setOnClickListener { if (!on) { rarity = r; refresh() } }
             }
-            val line = ui.row()
-            line.addView(View(activity).apply { background = ui.surface(RpgArt.rarityColor(r), 5f) }, LinearLayout.LayoutParams(px(10f), px(10f)))
-            line.addView(ui.label(13f, palette.text, bold = true).apply { text = rarities[r]; maxLines = 1; setPadding(px(7f), 0, px(6f), 0) },
-                LinearLayout.LayoutParams(0, wrap, 1f))
-            line.addView(ui.label(12f, palette.secondary).apply {
-                text = activity.getString(R.string.rpg_progress, count.toString(), designs.size.toString()); maxLines = 1
+            if (done) face.addView(ui.label(13f, palette.accent, bold = true).apply {
+                setText(R.string.rpg_done_symbol); gravity = Gravity.CENTER; maxLines = 1
             })
-            // Terminée : sa coche.
-            line.addView(ui.label(13f, palette.accent, bold = true).apply {
-                text = if (!done) "" else activity.getString(R.string.rpg_done_symbol)
-                gravity = Gravity.END; maxLines = 1
-            }, LinearLayout.LayoutParams(px(28f), wrap))
-            box.addView(line)
-            box.addView(RpgGauge(activity, palette).apply { fraction = count.toFloat() / designs.size.coerceAtLeast(1) },
-                LinearLayout.LayoutParams(fill, px(3f)).apply { topMargin = px(4f) })
-            list.addView(box, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(4f) })
+            face.addView(ui.label(12f, palette.text, bold = true).apply {
+                text = activity.getString(R.string.rpg_progress, count.toString(), designs.size.toString())
+                gravity = Gravity.CENTER; maxLines = 1
+            })
+            face.addView(RpgGauge(activity, palette).apply { fraction = count.toFloat() / designs.size.coerceAtLeast(1) },
+                LinearLayout.LayoutParams(tile * 3 / 5, px(3f)).apply { topMargin = px(5f) })
+            cell.addView(face, LinearLayout.LayoutParams(tile - px(6f), tile - px(6f)).apply { topMargin = px(3f) })
+            cell.addView(ui.label(11f, if (on) palette.ink else palette.tertiary, on).apply {
+                text = rarities[r]; gravity = Gravity.CENTER; maxLines = 2
+            }, LinearLayout.LayoutParams(tile, wrap).apply { topMargin = px(2f) })
+            line.addView(cell, LinearLayout.LayoutParams(tile, wrap))
         }
+        list.addView(box, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = px(4f); gravity = Gravity.CENTER_HORIZONTAL })
         list.addView(RpgDesignGrid(activity, ui).apply { bind(designs, found(rarity), rarity) }, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(8f) })
     }
 

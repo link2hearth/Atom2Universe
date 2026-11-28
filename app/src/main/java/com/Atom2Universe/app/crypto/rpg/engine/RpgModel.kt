@@ -16,7 +16,11 @@ enum class RpgSlot(val stat: RpgStat, val base: Double, val extra: Int = 0) {
     RING(RpgStat.ATTACK, 1.65, 1),
     AMULET(RpgStat.HEALTH, 26.0, 1);
 
-    companion object { val ALL = entries.toTypedArray() }
+    companion object {
+        val ALL = entries.toTypedArray()
+        /** L'ordre des cases à l'écran (28/11/2026, sa demande) ; [ALL] garde celui de la sauvegarde. */
+        val SHOWN = arrayOf(WEAPON, SHIELD, HELMET, ARMOR, GLOVES, BOOTS, RING, AMULET)
+    }
 }
 
 /**
