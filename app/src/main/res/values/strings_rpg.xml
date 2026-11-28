@@ -83,6 +83,45 @@
         <item>Score</item><item>Atk</item><item>HP</item><item>Def</item><item>Spd</item><item>Crit</item>
         <item>CDmg</item><item>Steal</item><item>Find</item><item>Gold</item><item>Tap</item><item>Rate</item><item>Ore</item>
     </string-array>
+    <!-- The bubble of a stat on the hero page (tap its name): full name, what it does, then where it comes from. -->
+    <string-array name="rpg_figures_long">
+        <item>Score</item><item>Attack</item><item>Health</item><item>Defense</item><item>Speed</item><item>Critical</item>
+        <item>Critical damage</item><item>Life steal</item><item>Find</item><item>Gold</item><item>Taps</item>
+        <item>Tap rate</item><item>Ore</item>
+    </string-array>
+    <string-array name="rpg_figures_help">
+        <item>The strength of all your gear together.</item>
+        <item>The damage of each of your strikes. Your companions and your taps hit in proportion.</item>
+        <item>How much the hero can take before falling.</item>
+        <item>Removes a share of the damage of each hit taken. The deeper you go, the more you need for the same share.</item>
+        <item>How many times the hero strikes per second.</item>
+        <item>The chance for a strike to be critical, much stronger than the others.</item>
+        <item>How strong a critical strike is, compared to a normal one.</item>
+        <item>The share of damage dealt that comes back to the hero as health.</item>
+        <item>More items dropped by monsters, and finer ones.</item>
+        <item>More gold from each monster defeated.</item>
+        <item>The damage of each tap on the strip.</item>
+        <item>How many taps per second count.</item>
+        <item>More ore from each monster defeated.</item>
+    </string-array>
+    <string name="rpg_part_hero">Hero</string>
+    <string name="rpg_part_gear">Items</string>
+    <string name="rpg_part_points">Flat bonuses</string>
+    <string name="rpg_part_percent" formatted="false">% bonuses</string>
+    <string name="rpg_part_base">Base</string>
+    <string name="rpg_part_power">Power</string>
+    <string name="rpg_part_cap">Cap</string>
+    <string name="rpg_part_attack_share">Share of attack</string>
+    <string name="rpg_part_fighters">Fighting companions</string>
+    <string name="rpg_part_fighters_value">%1$d × %2$s</string>
+    <string name="rpg_part_healers">Healers</string>
+    <string name="rpg_part_healers_value">%1$d × %2$s of health</string>
+    <string name="rpg_part_to_pals">%1$s to companions</string>
+    <string name="rpg_part_taken">Damage taken here</string>
+    <string name="rpg_part_double">Second strike</string>
+    <string name="rpg_part_regrowth">Health back per second</string>
+    <string name="rpg_part_plus">+%1$s</string>
+    <string name="rpg_part_minus">−%1$s</string>
     <string-array name="rpg_stats">
         <item>Attack</item><item>Health</item><item>Defense</item><item>Speed</item><item>Critical</item>
         <item>Critical damage</item><item>Life steal</item><item>Loot find</item><item>Gold</item>

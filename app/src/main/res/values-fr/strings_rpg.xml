@@ -80,6 +80,45 @@
         <item>Note</item><item>Atq</item><item>PV</item><item>Déf</item><item>Vit</item><item>Crit</item>
         <item>DCrit</item><item>Vol</item><item>Trouv</item><item>Or</item><item>Touch</item><item>Cad</item><item>Min</item>
     </string-array>
+    <!-- La bulle d'une stat de la fiche (toucher son nom) : son nom entier, ce qu'elle fait, puis d'où elle vient. -->
+    <string-array name="rpg_figures_long">
+        <item>Note</item><item>Attaque</item><item>Vie</item><item>Défense</item><item>Vitesse</item><item>Critique</item>
+        <item>Dégâts critiques</item><item>Vol de vie</item><item>Trouvaille</item><item>Or</item><item>Touchers</item>
+        <item>Cadence des touchers</item><item>Minerai</item>
+    </string-array>
+    <string-array name="rpg_figures_help">
+        <item>La force de tout ton équipement réuni.</item>
+        <item>Les dégâts de chacun de tes coups. Tes compagnons et tes touchers frappent en proportion.</item>
+        <item>Ce que le héros encaisse avant de tomber.</item>
+        <item>Retire une part des dégâts de chaque coup reçu. Plus on descend, plus il en faut pour la même part.</item>
+        <item>Le nombre de coups du héros par seconde.</item>
+        <item>La chance qu\'un coup soit critique, bien plus fort que les autres.</item>
+        <item>La force d\'un coup critique, comparée à un coup ordinaire.</item>
+        <item>La part des dégâts infligés qui revient en vie au héros.</item>
+        <item>Plus de pièces lâchées par les monstres, et de plus belles.</item>
+        <item>Plus d\'or à chaque monstre battu.</item>
+        <item>Les dégâts de chaque toucher sur la bande.</item>
+        <item>Le nombre de touchers par seconde qui comptent.</item>
+        <item>Plus de minerai à chaque monstre battu.</item>
+    </string-array>
+    <string name="rpg_part_hero">Héros</string>
+    <string name="rpg_part_gear">Pièces</string>
+    <string name="rpg_part_points">Bonus en points</string>
+    <string name="rpg_part_percent" formatted="false">Bonus en %</string>
+    <string name="rpg_part_base">Base</string>
+    <string name="rpg_part_power">Pouvoir</string>
+    <string name="rpg_part_cap">Plafond</string>
+    <string name="rpg_part_attack_share">Part de l\'attaque</string>
+    <string name="rpg_part_fighters">Compagnons qui frappent</string>
+    <string name="rpg_part_fighters_value">%1$d × %2$s</string>
+    <string name="rpg_part_healers">Soigneuses</string>
+    <string name="rpg_part_healers_value">%1$d × %2$s de la vie</string>
+    <string name="rpg_part_to_pals">%1$s aux compagnons</string>
+    <string name="rpg_part_taken">Dégâts reçus ici</string>
+    <string name="rpg_part_double">Second coup</string>
+    <string name="rpg_part_regrowth">Vie rendue par seconde</string>
+    <string name="rpg_part_plus">+%1$s</string>
+    <string name="rpg_part_minus">−%1$s</string>
     <string-array name="rpg_stats">
         <item>Attaque</item><item>Vie</item><item>Défense</item><item>Vitesse</item><item>Critique</item>
         <item>Dégâts critiques</item><item>Vol de vie</item><item>Trouvaille</item><item>Or</item>

@@ -25,9 +25,13 @@ import com.Atom2Universe.app.R
 import com.Atom2Universe.app.crypto.rpg.engine.RpgAffix
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
+import com.Atom2Universe.app.crypto.rpg.engine.RpgPalPerk
+import com.Atom2Universe.app.crypto.rpg.engine.RpgPalRole
+import com.Atom2Universe.app.crypto.rpg.engine.RpgPals
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPower
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
+import com.Atom2Universe.app.crypto.rpg.engine.RpgStat
 import com.Atom2Universe.app.games.kit.KitDropdown
 import com.Atom2Universe.app.games.kit.KitPalette
 import com.Atom2Universe.app.games.pixel.PxAnim
@@ -532,12 +536,24 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
         statsBox.removeAllViews()
         val now = figures(engine.stats)
-        for (i in now.indices) {
-            // Pas de note (sa demande du 28/11/2026). Vol de vie, trouvaille, or et minerai n'apparaissent qu'une fois gagnés.
-            if (i == 0 || (i in 7..9 || i == 12) && now[i] <= 0.0) continue
+        val link = KitPalette.ensureContrast(palette.accent, palette.raised, 4.5)
+        // Sa demande du 28/11/2026 : pas de note ; les deux touchers côte à côte (juste après les six stats toujours là,
+        // ils commencent une rangée), l'or et le minerai à la fin.
+        for (i in SHOWN_FIGURES) {
+            // Vol de vie, trouvaille, or et minerai n'apparaissent qu'une fois gagnés.
+            if ((i in 7..9 || i == 12) && now[i] <= 0.0) continue
             val strong = i == 0
-            statsBox.addView(ui.label(STAT_TEXT, if (strong) palette.text else palette.secondary, strong).apply { text = figureName(i); setPadding(0, px(2f), px(10f), px(2f)) })
-            statsBox.addView(ui.label(STAT_TEXT, palette.text, strong).apply { text = figureText(i, now[i]); setPadding(0, px(2f), px(20f), px(2f)) })
+            // Le nom est un lien : un toucher (sur lui ou sa valeur) ouvre la bulle de la stat ([statBubble]).
+            val name = ui.label(STAT_TEXT, link, strong).apply {
+                text = android.text.SpannableString(figureName(i)).apply { setSpan(android.text.style.UnderlineSpan(), 0, length, 0) }
+                setPadding(0, px(2f), px(10f), px(2f))
+                setOnClickListener { statBubble(this, i) }
+            }
+            statsBox.addView(name)
+            statsBox.addView(ui.label(STAT_TEXT, palette.text, strong).apply {
+                text = figureText(i, now[i]); setPadding(0, px(2f), px(20f), px(2f))
+                setOnClickListener { statBubble(name, i) }
+            })
         }
 
         // Le portrait après les stats : il prend toute la place qu'elles lui laissent.
@@ -999,6 +1015,114 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         label.highlightColor = Color.TRANSPARENT
     }
 
+    /**
+     * La bulle d'une stat de la fiche (sa demande du 28/11/2026), sous son nom : son nom entier et sa valeur, ce qu'elle
+     * fait en jeu, puis d'où elle vient (le héros, ses pièces, leurs bonus, ses compagnons, ses pouvoirs) et ce qu'elle
+     * entraîne (les compagnons qui frappent en proportion de l'attaque, la part des dégâts que retire la défense…).
+     */
+    private fun statBubble(anchor: View, i: Int) {
+        val s = engine.state
+        val st = engine.stats
+        val box = ui.column().apply {
+            background = ui.surface(palette.raised, 14f, palette.accent, 2f)
+            setPadding(px(12f), px(8f), px(12f), px(10f))
+        }
+        val head = ui.row()
+        head.addView(ui.label(15f, palette.text, bold = true).apply { text = res.getStringArray(R.array.rpg_figures_long)[i] },
+            LinearLayout.LayoutParams(0, wrap, 1f))
+        head.addView(ui.label(15f, palette.text, bold = true).apply { text = figureText(i, figures(st)[i]); setPadding(px(16f), 0, 0, 0) })
+        box.addView(head, LinearLayout.LayoutParams(fill, wrap))
+        box.addView(ui.label(13f, palette.secondary).apply {
+            text = res.getStringArray(R.array.rpg_figures_help)[i]; maxWidth = px(280f); setPadding(0, px(4f), 0, px(4f))
+        })
+        fun line(label: Int, value: String, named: String? = null) {
+            val row = ui.row().apply { setPadding(0, px(2f), 0, 0) }
+            row.addView(ui.label(13f, palette.secondary).apply { text = named ?: activity.getString(label) }, LinearLayout.LayoutParams(0, wrap, 1f))
+            row.addView(ui.label(13f, palette.text).apply { text = value; setPadding(px(16f), 0, 0, 0) })
+            box.addView(row, LinearLayout.LayoutParams(fill, wrap))
+        }
+        fun plus(v: String) = activity.getString(R.string.rpg_part_plus, v)
+        fun pct(points: Double) = percent(points / 100.0)
+        val pals = RpgPals
+        fun pal(perk: RpgPalPerk): String? {
+            val k = pals.ALL.indexOfFirst { it.perk == perk && it.key in s.pals }
+            return if (k < 0) null else res.getStringArray(R.array.rpg_pals).getOrNull(k)
+        }
+        /** Héros, pièces, bonus en points et en pour cent d'une stat en points (attaque, vie, défense). */
+        fun flat(stat: RpgStat, points: RpgAffix, pc: RpgAffix) {
+            val parts = RpgRules.statParts(s, stat, points, pc)
+            if (parts.hero > 0.0) line(R.string.rpg_part_hero, fine(parts.hero))
+            if (parts.gear > 0.0) line(R.string.rpg_part_gear, plus(fine(parts.gear)))
+            if (parts.points > 0.0) line(R.string.rpg_part_points, plus(fine(parts.points)))
+            if (parts.percent > 0.0) line(R.string.rpg_part_percent, plus(pct(parts.percent)))
+        }
+        /** Les bonus en pour cent des pièces, pour une stat en pour cent. */
+        fun share(pc: RpgAffix): Double = RpgRules.statParts(s, null, null, pc).percent
+        fun gear(pc: RpgAffix) { share(pc).takeIf { it > 0.0 }?.let { line(R.string.rpg_part_gear, plus(pct(it))) } }
+        when (i) {
+            1 -> {
+                flat(RpgStat.ATTACK, RpgAffix.ATTACK_POINTS, RpgAffix.ATTACK)
+                val fighters = pals.ALL.count { it.key in s.pals && it.perk == RpgPalPerk.NONE && it.role != RpgPalRole.HEAL }
+                if (fighters > 0) line(R.string.rpg_part_fighters, activity.getString(R.string.rpg_part_fighters_value, fighters, percent(pals.SHARE)))
+                pal(RpgPalPerk.BOOST)?.let { line(0, activity.getString(R.string.rpg_part_to_pals, plus(percent(pals.DOG_BOOST))), it) }
+            }
+            2 -> {
+                flat(RpgStat.HEALTH, RpgAffix.HEALTH_POINTS, RpgAffix.HEALTH)
+                val healers = pals.ALL.count { it.key in s.pals && it.perk == RpgPalPerk.NONE && it.role == RpgPalRole.HEAL }
+                if (healers > 0) line(R.string.rpg_part_healers, activity.getString(R.string.rpg_part_healers_value, healers, percent(pals.HEAL_SHARE * pals.boost(s))))
+                if (st.has(RpgPower.REGROWTH)) line(R.string.rpg_part_regrowth, percent(st.power(RpgPower.REGROWTH)))
+            }
+            3 -> {
+                flat(RpgStat.DEFENSE, RpgAffix.DEFENSE_POINTS, RpgAffix.DEFENSE)
+                if (st.defense > 0.0) line(R.string.rpg_part_taken, activity.getString(R.string.rpg_part_minus,
+                    percent(1.0 - RpgRules.damageTaken(1.0, st.defense, s.floor))))
+            }
+            4 -> {
+                line(R.string.rpg_part_base, decimal(1.0, 2))
+                share(RpgAffix.SPEED).takeIf { it > 0.0 }?.let { line(R.string.rpg_part_percent, plus(pct(it))) }
+                if (st.has(RpgPower.DOUBLE)) line(R.string.rpg_part_double, percent(st.power(RpgPower.DOUBLE)))
+            }
+            5 -> {
+                line(R.string.rpg_part_base, percent(.05))
+                gear(RpgAffix.CRIT)
+                if (st.has(RpgPower.FORESIGHT)) line(R.string.rpg_part_power, plus(percent(st.power(RpgPower.FORESIGHT))))
+                line(R.string.rpg_part_cap, percent(.05 + RpgRules.CRIT_SOFT))
+            }
+            6 -> {
+                line(R.string.rpg_part_base, percent(RpgRules.CRIT_BASE))
+                gear(RpgAffix.CRIT_DAMAGE)
+            }
+            7 -> {
+                gear(RpgAffix.LIFESTEAL)
+                line(R.string.rpg_part_cap, percent(RpgRules.STEAL_SOFT))
+            }
+            8 -> {
+                gear(RpgAffix.FIND)
+                pal(RpgPalPerk.FIND)?.let { line(0, plus(pct(pals.CAT_FIND)), it) }
+            }
+            9 -> {
+                gear(RpgAffix.GOLD)
+                pal(RpgPalPerk.GOLD)?.let { line(0, plus(pct(pals.FOX_GOLD)), it) }
+            }
+            10 -> {
+                line(R.string.rpg_part_attack_share, percent(RpgRules.TAP_SHARE))
+                if (st.tapPoints > 0.0) line(R.string.rpg_part_points, plus(fine(st.tapPoints)))
+                if (st.tap > 0.0) line(R.string.rpg_part_percent, plus(percent(st.tap)))
+                if (st.has(RpgPower.WARCRY)) line(R.string.rpg_part_power, plus(percent(st.power(RpgPower.WARCRY))))
+            }
+            11 -> {
+                line(R.string.rpg_part_base, activity.getString(R.string.rpg_rate, decimal(RpgRules.TAP_RATE)))
+                val more = RpgRules.statParts(s, null, RpgAffix.TAP_RATE, null).points
+                if (more > 0.0) line(R.string.rpg_part_gear, plus(activity.getString(R.string.rpg_rate, decimal(more))))
+                line(R.string.rpg_part_cap, activity.getString(R.string.rpg_rate, decimal(RpgRules.TAP_RATE_MAX)))
+            }
+            12 -> gear(RpgAffix.ORE)
+        }
+        val bubble = PopupWindow(box, wrap, wrap, true).apply { elevation = px(8f).toFloat() }
+        box.setOnClickListener { bubble.dismiss() }
+        bubble.showAsDropDown(anchor, 0, px(4f))
+    }
+
     /** La bulle d'un mot souligné, sous sa ligne : toucher ailleurs ou dedans la referme. */
     private fun explain(anchor: View, id: String) {
         val tip = TIPS[id] ?: return
@@ -1130,6 +1254,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             "dodge" to R.string.rpg_tip_dodge, "burn" to R.string.rpg_tip_burn,
             "crit" to R.string.rpg_tip_crit, "harvest" to R.string.rpg_tip_harvest,
         )
+        /** L'ordre des stats en face du portrait (rangs de [figures]) : attaque… dégâts critiques, les touchers, vol de vie, trouvaille, or, minerai. */
+        val SHOWN_FIGURES = intArrayOf(1, 2, 3, 4, 5, 6, 10, 11, 7, 8, 9, 12)
         const val KEY_SORT = "sort"
         const val HEADER = 0
         const val TILE = 1

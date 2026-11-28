@@ -726,6 +726,29 @@ object RpgRules {
         return score(out, s.floor)
     }
 
+    /** Ce qui compose une stat de la fiche, pour sa bulle : le héros seul, la stat de base des pièces, leurs bonus en points, et en pour cent (somme brute). */
+    class StatParts { var hero = 0.0; var gear = 0.0; var points = 0.0; var percent = 0.0 }
+
+    /**
+     * Le détail d'une stat d'après ce que porte le héros (les mêmes comptes que [fighter]) : [stat] la stat de base des
+     * pièces qui compte (attaque, vie ou défense ; null : aucune), [points] et [percent] les bonus qui s'y ajoutent.
+     */
+    fun statParts(s: RpgState, stat: RpgStat?, points: RpgAffix?, percent: RpgAffix?): StatParts {
+        val out = StatParts()
+        out.hero = when (stat) { RpgStat.ATTACK -> HERO_ATK; RpgStat.HEALTH -> HERO_HP; else -> 0.0 }
+        for (slot in RpgSlot.ALL) {
+            val item = s.equipped[slot.ordinal] ?: continue
+            if (stat != null && (slot.stat == stat || stat == RpgStat.DEFENSE && slot.stat != RpgStat.ATTACK && slot.stat != RpgStat.HEALTH))
+                out.gear += item.base(s.forges[slot.ordinal])
+            for (i in item.bonusStats.indices) {
+                val kind = item.kind(i)
+                if (kind == points) out.points += item.affix(i)
+                if (kind == percent) out.percent += item.affix(i)
+            }
+        }
+        return out
+    }
+
     const val CRIT_SOFT = 0.9
     /** Ce que fait un coup critique avant tout bonus : 150 % des dégâts (200 % jusqu'au 25/11/2026, « c'est trop » au départ). */
     const val CRIT_BASE = 1.5
