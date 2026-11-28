@@ -953,8 +953,14 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun layer(old: PxScreen?, cw: Int, ch: Int): PxScreen =
         (old?.takeIf { it.w == cw && it.maxH >= ch } ?: PxScreen(cw, ch, ch)).also { it.resize(ch) }
 
-    /** Le décor à passer à [RpgBackdrop.draw] : null pour celui de base, la Prairie (avec son soleil et son orage). */
-    private fun special(look: RpgArt.WorldLook): RpgArt.WorldLook? = if (look === RpgArt.WORLDS[HOME]) null else look
+    /**
+     * Le décor à passer à [RpgBackdrop.draw] : null pour celui d'un monde (la Prairie, ou le décor de base d'un autre
+     * monde gagné dans une boule), qui se peint alors avec sa météo ; [homeOf] donne ce monde.
+     */
+    private fun special(look: RpgArt.WorldLook): RpgArt.WorldLook? = if (RpgArt.WORLDS.any { it === look }) null else look
+
+    /** Le monde à passer à [RpgBackdrop.draw] avec [look] : le sien si c'est le décor d'un monde, sinon la Prairie. */
+    private fun homeOf(look: RpgArt.WorldLook): Int = RpgArt.WORLDS.indexOfFirst { it === look }.let { if (it < 0) HOME else it }
 
     /**
      * Le décor : celui de base (la Prairie), ou un décor gagné (choisi, ou à son tour). Quand il change (un autre décor
@@ -985,7 +991,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (scenery.portal < 0f) portalFrom = Float.NaN else if (portalFrom.isNaN()) portalFrom = scroll
         scenery.portalFrom = portalFrom
         carry(scenery)
-        scenery.draw(s, HOME, w, h, ground, scroll, time, st.kills, special(old))
+        scenery.draw(s, homeOf(old), w, h, ground, scroll, time, st.kills, special(old))
         // Sorti à gauche : il s'en va (et repassera s'il n'a pas été touché).
         if (scenery.portalOut) engine.portalLeft()
         gather(scenery)
@@ -994,7 +1000,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (new == null) return
         val m = layer(mix, w, h).also { mix = it }
         carry(incoming)
-        incoming.draw(m, HOME, w, h, ground, scroll, time, st.kills, special(new))
+        incoming.draw(m, homeOf(new), w, h, ground, scroll, time, st.kills, special(new))
         gather(incoming)
         val cut = (seamAt - scroll).toInt()
         // Chacun prend la lumière du décor où il se tient : de part et d'autre de la jonction, tramée comme elle.

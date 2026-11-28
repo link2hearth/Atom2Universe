@@ -308,6 +308,11 @@
         <item>Forêt noire</item>
         <item>Antre de la sorcière</item>
         <item>Monts dans les nuages</item>
+        <item>Forêt</item>
+        <item>Grotte</item>
+        <item>Désert</item>
+        <item>Glace</item>
+        <item>Volcan</item>
     </string-array>
     <string name="rpg_shop_title">Antre</string>
     <string name="rpg_shop_open">Ouvrir</string>

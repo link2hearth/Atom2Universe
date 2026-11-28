@@ -69,7 +69,8 @@ internal class RpgSkinThumbs private constructor(context: Context) {
     private fun paint(key: String): Bitmap {
         val art = RpgGame.art(app)
         val skin = RpgSkins.KEYS.indexOf(key)
-        val look = if (skin >= 0) art.skinLookOf(key) else null
+        // Le décor de base d'un monde se peint comme lui (avec sa météo) : pas de décor à part.
+        val look = if (skin >= 0 && RpgSkins.worldOf(key) < 0) art.skinLookOf(key) else null
         val home = if (skin >= 0) RpgSkins.HOME[skin] else key.removePrefix(WORLD).toIntOrNull() ?: 0
         val s = PxScreen(W, H, H)
         // Toujours le même tirage pour le même décor : son aperçu ne change pas d'une fois à l'autre.

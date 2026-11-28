@@ -207,9 +207,13 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         }
     }
 
-    /** Le décor [key] (une clé de [RpgSkins.KEYS]) ; null sans fichiers de décors (bancs d'essai) ou s'il n'existe pas. */
+    /**
+     * Le décor [key] (une clé de [RpgSkins.KEYS]) ; null sans fichiers de décors (bancs d'essai) ou s'il n'existe pas.
+     * Le décor de base d'un autre monde ([RpgSkins.WORLD_KEYS]) est celui de [WORLDS].
+     */
     fun skinLookOf(key: String): WorldLook? {
         if (skinSource == null) return null
+        RpgSkins.worldOf(key).let { if (it >= 0) return WORLDS[it] }
         return skinLooks[key] ?: skinTable(key)?.also { skinLooks[key] = it }
     }
 
@@ -246,7 +250,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
     fun skinLook(s: RpgState): WorldLook? {
         if (skinSource == null) return null
         val key = RpgRules.skinShown(s) ?: return null
-        return skinLooks[key] ?: skinTable(key)?.also { skinLooks[key] = it }
+        return skinLookOf(key)
     }
 
     /** Le dragon endormi de l'antre, où s'ouvrent les coffres ([RpgSkins.LAIR]) ; null sans fichiers de décors (bancs d'essai). */

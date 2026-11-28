@@ -26,13 +26,16 @@ class RpgSkinTest {
 
     private fun skinText(key: String) = File("src/main/assets/pixel/${RpgArt.SKINS_DIR}/$key.txt").readText()
 
+    /** Les décors qui ont leur fichier (sans les décors de base des mondes, dessinés par RpgArt.WORLDS). */
+    private val FILE_KEYS = RpgSkins.KEYS.filter { RpgSkins.worldOf(it) < 0 }
+
     private fun art() = RpgArt(read(RpgArt.SHEETS), read(RpgArt.PACKS), piecesSource = read(RpgArt.NEW_PACKS), skinSource = { skinText(it) })
 
     @Test
     fun `chaque decor trouve tous ses dessins et a son nom`() {
         assertEquals(RpgSkins.KEYS.size, RpgSkins.HOME.size)
         val art = art()
-        for (key in RpgSkins.KEYS) {
+        for (key in FILE_KEYS) {
             val pack = PxPack(skinText(key))
             val look = art.skinLook(RpgState().apply { skins += key; skinNow = key })
             assertNotNull(key, look)
@@ -42,6 +45,15 @@ class RpgSkinTest {
             // Un élément absent du fichier du décor se prend dans les dessins communs (RpgArt.prop) : c'est le cas du
             // feu de camp ajouté au chargement (RpgArt.SKIN_FIRES), dessiné dans `objets/feux`.
             for (p in look.props) for (n in p.names) assertTrue("$key : $n", pack.has(n) || art.pack.has(n))
+        }
+        // Les décors de base des cinq autres mondes : celui du monde, dont tous les dessins sont dans les dessins communs.
+        for ((i, key) in RpgSkins.WORLD_KEYS.withIndex()) {
+            assertEquals(key, i + 1, RpgSkins.worldOf(key))
+            assertEquals(key, i + 1, RpgSkins.HOME[RpgSkins.KEYS.indexOf(key)])
+            val look = art.skinLook(RpgState().apply { skins += key; skinNow = key })
+            assertTrue(key, look === RpgArt.WORLDS[i + 1])
+            for (l in look!!.layers) assertTrue("$key : ${l.name}", art.pack.has(l.name))
+            for (p in look.props) for (n in p.names) assertTrue("$key : $n", art.pack.has(n))
         }
         // Le caveau du mimic : il ne se gagne pas, mais trouve lui aussi tous ses dessins.
         assertTrue(RpgSkins.VAULT !in RpgSkins.KEYS)
@@ -114,7 +126,7 @@ class RpgSkinTest {
     fun `un decor du pack se peint sur ses couches sous la bande`() {
         val art = art()
         val backdrop = RpgBackdrop(art)
-        for (key in RpgSkins.KEYS) {
+        for (key in FILE_KEYS) {
             val look = art.skinLook(RpgState().apply { skins += key; skinNow = key })!!
             val w = 438; val h = 76
             val s = PxScreen(w, h)
@@ -140,7 +152,7 @@ class RpgSkinTest {
     @Test
     fun `chaque element defile a son plan et se dessine du plus loin au plus pres`() {
         val art = art()
-        val looks = RpgSkins.KEYS.map { key -> key to art.skinLook(RpgState().apply { skins += key; skinNow = key })!! } +
+        val looks = FILE_KEYS.map { key -> key to art.skinLook(RpgState().apply { skins += key; skinNow = key })!! } +
             listOfNotNull(art.hordeLook()?.let { "horde" to it }, art.critterLook()?.let { "critters" to it })
         for ((key, look) in looks) {
             // Un arbre du lointain collé à un buisson du chemin ne fait pas groupe avec lui : il défilerait au pas du chemin.
@@ -161,7 +173,7 @@ class RpgSkinTest {
         val art = art()
         val out = IntArray(32)
         var varied = 0
-        for (key in RpgSkins.KEYS) {
+        for (key in FILE_KEYS) {
             val look = art.skinLook(RpgState().apply { skins += key; skinNow = key })!!
             val orders = ArrayList<List<Int>>()
             for (seed in 1..2) {
