@@ -1481,11 +1481,12 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
      * Rien n'est gardé ici : [HeroLook] garde les animations qu'il a demandées.
      * Les mêmes calculs sont dans `tools/rpg/convertir_shaia.py` (teindre), qui en tire la planche des tenues.
      */
-    private fun shaia(name: String, tints: Array<FloatArray?>): PxAnim {
+    private fun shaia(name: String, tints: Array<FloatArray?>, dots: HashMap<PxSprite, IntArray>? = null): PxAnim {
         val pk = shaiaPack
         val shown = pk.fresh(name, null)
         if (tints.all { it == null }) return shown
         val zones = pk.fresh(name + "_zones", null)
+        if (dots != null) bladeDots(shown, zones, dots)
         val filter = pack.filter
         for (f in shown.frames.indices) {
             val px = shown.frames[f].px; val zone = zones.frames[f].px
@@ -1517,6 +1518,29 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             }
         }
         return shown
+    }
+
+    /**
+     * Le bord de la lame dans chaque image de [shown] (avant sa teinture : seuls les vides comptent) : les pixels de la
+     * zone épée qui touchent le vide, comptés depuis les pieds ([RpgBladeSparks.dot]). C'est là que naissent ses étincelles.
+     */
+    private fun bladeDots(shown: PxAnim, zones: PxAnim, out: HashMap<PxSprite, IntArray>) {
+        for (f in shown.frames.indices) {
+            val sp = shown.frames[f]
+            val px = sp.px; val zone = zones.frames[f].px
+            val w = sp.w; val h = sp.h
+            fun empty(x: Int, y: Int) = x < 0 || y < 0 || x >= w || y >= h || px[y * w + x] ushr 24 == 0
+            var dots = IntArray(32); var n = 0
+            for (y in 0 until h) for (x in 0 until w) {
+                val p = y * w + x
+                if (px[p] ushr 24 == 0 || (zone[p] and 0xFF) - 1 != SH_BLADE) continue
+                val top = empty(x, y - 1)
+                if (!top && !empty(x - 1, y) && !empty(x + 1, y) && !empty(x, y + 1)) continue
+                if (n == dots.size) dots = dots.copyOf(n * 2)
+                dots[n++] = RpgBladeSparks.dot(x - shown.ax, y - shown.ay, top)
+            }
+            out[sp] = dots.copyOf(n)
+        }
     }
 
     /**
@@ -1577,12 +1601,13 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
      * teinté, sauf la lame qui prend la couleur de l'arme ; l'effet garde sa lumière. La peau, les yeux et les traits
      * ne changent jamais. Les mêmes calculs sont dans `tools/rpg/convertir_nouveaux_heros.py` (teindre).
      */
-    private fun zonedAnim(hero: ZonedHero, name: String, tints: Array<FloatArray?>): PxAnim {
+    private fun zonedAnim(hero: ZonedHero, name: String, tints: Array<FloatArray?>, dots: HashMap<PxSprite, IntArray>? = null): PxAnim {
         val pk = finePack(hero)
         val shown = pk.fresh(name, null)
         if (tints.all { it == null }) return shown
         val ref = zonedRef(hero)
         val zones = pk.fresh(name + "_zones", null)
+        if (dots != null) bladeDots(shown, zones, dots)
         val filter = pack.filter
         for (f in shown.frames.indices) {
             val px = shown.frames[f].px; val zone = zones.frames[f].px
@@ -1873,9 +1898,24 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         /** Les teintes d'un habit aux dessins intacts, et ses animations déjà demandées : chacune n'est décodée qu'à son premier usage. */
         private var fineTints: Array<FloatArray?>? = null
         private val fineAnims = HashMap<String, PxAnim>()
+        /**
+         * La rareté de son arme (1, commune … 5, mythique) quand son habit a une zone d'épée : ses étincelles
+         * ([RpgBladeSparks]) ; 0 sans arme, avec une arme usée ou un habit sans zones.
+         */
+        val sparkLevel: Int = if (fine == null) 0 else state.equippedIn(RpgSlot.WEAPON)?.rarity?.ordinal ?: 0
+        /** Les couleurs de ses étincelles : celles de l'effet de son arme ; null : pas d'étincelles. */
+        val sparkRamp: IntArray? = if (sparkLevel < 1) null else state.equippedIn(RpgSlot.WEAPON)?.let { w ->
+            val f = art.pack.filter
+            art.bladeRamp(w).let { r -> if (f == null) r else IntArray(r.size) { f(r[it]) } }
+        }
+        /** Le bord de la lame dans chaque image déjà demandée ([bladeDots]), quand il a des étincelles. */
+        private val fineDots = HashMap<PxSprite, IntArray>()
+        /** Le bord de la lame dans l'image [sp] d'une de ses animations, ou null. */
+        fun dots(sp: PxSprite): IntArray? = fineDots[sp]
         private fun fineAnim(name: String): PxAnim = fineAnims.getOrPut(name) {
             val f = fine!!
-            if (f === SHAIA) art.shaia(name, fineTints!!) else art.zonedAnim(f, name, fineTints!!)
+            val dots = if (sparkRamp != null) fineDots else null
+            if (f === SHAIA) art.shaia(name, fineTints!!, dots) else art.zonedAnim(f, name, fineTints!!, dots)
         }
         /** Vrai pour un habit aux dessins intacts : ses coups vont à la cadence de leurs images, il tire les siens au sort. */
         val paced: Boolean get() = fine != null
@@ -1989,7 +2029,11 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         }
 
         private fun sign(state: RpgState): Long =
-            if (skin == 0) art.piecesOutfit(state, who) else if (fine === SHAIA) art.shaiaOutfit(state) else if (fine != null) art.zonedOutfit(state, fine) else if (who == 1) art.herOutfit(state) else if (skin == SKIN_FREE_KNIGHT) art.fkOutfit(state) else art.outfit(state)
+            if (skin == 0) art.piecesOutfit(state, who) else if (fine === SHAIA) art.shaiaOutfit(state) * 7L + sparkOf(state)
+            else if (fine != null) art.zonedOutfit(state, fine) * 7L + sparkOf(state) else if (who == 1) art.herOutfit(state) else if (skin == SKIN_FREE_KNIGHT) art.fkOutfit(state) else art.outfit(state)
+
+        /** La rareté de l'arme portée (ses étincelles en dépendent), 0 sans arme. */
+        private fun sparkOf(state: RpgState): Int = state.equippedIn(RpgSlot.WEAPON)?.rarity?.ordinal ?: 0
 
         fun matches(state: RpgState): Boolean = skin == skinOf(state, who) && signature == sign(state)
 
@@ -2808,7 +2852,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             "col_rocheux" to "", "montagne_couchant" to "", "noel" to "", "plage" to "", "grand_chene" to "", "collines" to "",
             "bosquets" to "", "rochers_dresses" to "", "falaises" to "", "colline_fleurie" to "", "prairie_ciel" to "",
             "montagne_verte" to "", "allee_bouleaux" to "", "plaine" to "", "lac_montagne" to "", "cascades" to "",
-            "apres_midi" to "", "falaise_mer" to "", "mont_vert" to "", "lune_rousse" to "", "aube_rouge" to "",
+            "apres_midi" to "", "falaise_mer" to "", "mont_vert" to "", "aube_rouge" to "",
             "montagnes_grises" to "", "monts_nuages" to "", "foret_automne" to "", "pied_du_chateau" to "", "bord_de_mer" to "",
             "champ_de_mais" to "", "village_japonais" to "", "village_foret" to "", "grotte_rouge" to "",
             RpgSkins.HORDE to "",

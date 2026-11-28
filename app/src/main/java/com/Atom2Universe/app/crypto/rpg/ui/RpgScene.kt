@@ -137,6 +137,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private var foeHits = 0
     private var lastFoeStrike = 9f
     private var time = 0f
+    /** Les étincelles autour de son épée ([RpgBladeSparks]), l'heure où elles ont avancé, et ce qu'il fait (il frappe, il court). */
+    private val sparks = RpgBladeSparks()
+    private var sparkTime = 0f
+    private var heroBusy = false
+    private var heroWalking = false
     private var scroll = 0f
     /** Le chemin déjà parcouru pendant la marche en cours. */
     private var walked = 0f
@@ -1803,6 +1808,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (phase == RpgEngine.Phase.DOWN) {
             // À terre : il se recroqueville sous sa cape et clignote avant de se relever.
             // L'habit qui a une chute la joue d'abord, une fois ; celui qui sait se relever le fait au lieu de clignoter.
+            heroBusy = false; heroWalking = false
             val fall = look.fall
             val rise = look.rise
             val up = RpgEngine.DOWN_TIME - RISE_TIME
@@ -1838,6 +1844,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 else -> { anim = look.idle; sp = anim.at(time, 6f) }
             }
             s.shade(x - 8, ground + 1, 16, 2, PxPal.MAROON, 2)
+            heroWalking = phase == RpgEngine.Phase.WALK
+            heroBusy = !heroWalking && anim !== look.idle && anim !== look.hurt && anim !== look.guard
             heroPut(s, look, anim, sp, x)
         }
     }
@@ -1849,14 +1857,25 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun heroPut(s: PxScreen, look: RpgArt.HeroLook, anim: PxAnim, sp: PxSprite, x: Int) {
         val f = heroFine
         val k = f?.let { it.w.toFloat() / s.w } ?: 1f
-        if (look.grain <= 1f || f == null || !heroFined) { anim.put(s, sp, x, ground + 1); return }
+        if (look.grain <= 1f || f == null || !heroFined) { anim.put(s, sp, x, ground + 1); sparkle(s, look, sp, x, ground + 1, 1f); return }
         val fx = (x * k).roundToInt(); val fy = ((ground + 1) * k).roundToInt()
         carry(f, k)
         anim.put(f, sp, fx, fy)
         douse(f)
+        // Après la lumière de la scène : elles brillent même la nuit.
+        sparkle(f, look, sp, fx, fy, k)
         // Il frappe un monstre fin : sa place percée dans la couche du monstre, son coup passe devant.
         overFoe?.let { pierceSprite(it, s, sp, fx - anim.ax, fy - anim.ay, k) }
         heroBelow = true
+    }
+
+    /** Les étincelles de son épée selon la rareté de l'arme ([RpgBladeSparks]), autour de l'image [sp] posée les pieds en ([x], [foot]) sur [on]. */
+    private fun sparkle(on: PxScreen, look: RpgArt.HeroLook, sp: PxSprite, x: Int, foot: Int, grain: Float) {
+        val dt = time - sparkTime
+        sparkTime = time
+        val ramp = look.sparkRamp ?: run { sparks.clear(); return }
+        sparks.step(dt, look.sparkLevel, look.dots(sp), x.toFloat(), foot.toFloat(), grain, heroBusy, heroWalking)
+        sparks.draw(on, ramp)
     }
 
     private fun bar(s: PxScreen, x: Int, y: Int, width: Int, ratio: Float, color: Int) {
@@ -3250,7 +3269,7 @@ object HeroPainter {
      * ensemble sur ce qu'elles montrent toutes : passer de l'une à l'autre ne fait pas sauter le dessin. Plus large que
      * [maxRatio] fois sa hauteur, la case est coupée de part et d'autre de ses pieds (le bout d'une longue épée).
      */
-    fun frames(anims: List<PxAnim>, maxRatio: Float = Float.MAX_VALUE): List<Array<PxSprite>> {
+    fun frames(anims: List<PxAnim>, maxRatio: Float = Float.MAX_VALUE, pad: Int = 0, foot: IntArray? = null): List<Array<PxSprite>> {
         var l = 0; var t = 0; var r = 1; var b = 1
         for (a in anims) {
             val f = a.frames[0]
@@ -3260,8 +3279,11 @@ object HeroPainter {
         val s = PxScreen(w, h, h)
         val all = anims.map { a -> Array(a.frames.size) { i -> s.clear(0); a.put(s, a.frames[i], -l, -t); s.buf.copyOf(w * h) } }
         var x0 = w; var y0 = h; var x1 = -1; var y1 = -1
-        for (frames in all) for (px in frames) for (y in 0 until h) for (x in 0 until w) if (px[y * w + x] ushr 24 != 0) {
-            if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y
+        // La largeur suit la première animation (le repos) : un charme qui s'étale (Shaia) ne double pas la case, il est
+        // coupé sur les côtés (sa remarque du 28/11/2026). La hauteur suit toutes les animations.
+        for ((a, frames) in all.withIndex()) for (px in frames) for (y in 0 until h) for (x in 0 until w) if (px[y * w + x] ushr 24 != 0) {
+            if (a == 0) { if (x < x0) x0 = x; if (x > x1) x1 = x }
+            if (y < y0) y0 = y; if (y > y1) y1 = y
         }
         if (x1 < 0) { x0 = 0; y0 = 0; x1 = w - 1; y1 = h - 1 }
         val ch = y1 - y0 + 1
@@ -3270,7 +3292,16 @@ object HeroPainter {
             // Centrée sur ses pieds (-l), sans sortir de ce qui est dessiné.
             x0 = (-l - most / 2).coerceIn(x0, x1 + 1 - most); x1 = x0 + most - 1
         }
-        val cw = x1 - x0 + 1
-        return all.map { frames -> Array(frames.size) { i -> val px = frames[i]; PxSprite(cw, ch, IntArray(cw * ch) { px[(y0 + it / cw) * w + x0 + it % cw] }) } }
+        // [pad] pixels vides autour (sauf sous les pieds) : la place de ses étincelles. [foot] reçoit où sont ses pieds.
+        x0 -= pad; x1 += pad; y0 -= pad
+        val cw = x1 - x0 + 1; val oh = y1 - y0 + 1
+        foot?.let { it[0] = -l - x0; it[1] = -t - y0 }
+        return all.map { frames -> Array(frames.size) { i ->
+            val px = frames[i]
+            PxSprite(cw, oh, IntArray(cw * oh) {
+                val x = x0 + it % cw; val y = y0 + it / cw
+                if (x < 0 || y < 0 || x >= w || y >= h) 0 else px[y * w + x]
+            })
+        } }
     }
 }

@@ -62,8 +62,21 @@ internal class RpgHairPicker(private val ui: RpgUi, private val engine: RpgEngin
         val scroll = ScrollView(activity).apply { isVerticalScrollBarEnabled = false; addView(grid) }
         top.addView(scroll, LinearLayout.LayoutParams(0, stageH, 1f).apply { leftMargin = gap })
         root.addView(top)
+        // En bas, sur la même ligne : les teintes, puis ♂/♀ à droite, qui passe à l'autre héros (sa demande du
+        // 28/11/2026 : il était sur la fiche).
+        val bottom = ui.row(Gravity.CENTER_VERTICAL)
         val colors = ui.flow().apply { justifyContent = com.google.android.flexbox.JustifyContent.CENTER }
-        root.addView(colors, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.px(10f) })
+        bottom.addView(colors, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        lateinit var dialog: ImmersiveDialog
+        val symbol = activity.getString(if (who == 0) R.string.rpg_symbol_him else R.string.rpg_symbol_her)
+        val switch = ui.chip(symbol) {
+            engine.look(1 - who)
+            onChanged()
+            dialog.dismiss()
+            RpgHairPicker(ui, engine, onChanged).show(1 - who)
+        }.apply { contentDescription = activity.getString(R.string.rpg_switch_hero) }
+        bottom.addView(switch, LinearLayout.LayoutParams(ui.px(38f), ui.px(38f)).apply { leftMargin = ui.px(6f) })
+        root.addView(bottom, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.px(10f) })
 
         val cells = ArrayList<FrameLayout>()
         val busts = ArrayList<RpgPixelView>()
@@ -162,7 +175,7 @@ internal class RpgHairPicker(private val ui: RpgUi, private val engine: RpgEngin
         // La coupe (ou l'habit) portée se voit, même tout en bas de la liste.
         scroll.post { (if (skin() != 0) olds.getOrNull(oldSkins.indexOf(skin())) else cells.getOrNull(s.hair[who]))?.let { scroll.scrollTo(0, maxOf(0, it.top - tile / 2)) } }
 
-        val dialog = ImmersiveDialog(activity)
+        dialog = ImmersiveDialog(activity)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         dialog.setContentView(root)

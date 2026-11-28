@@ -30,6 +30,8 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
 import com.Atom2Universe.app.games.kit.KitDropdown
 import com.Atom2Universe.app.games.kit.KitPalette
+import com.Atom2Universe.app.games.pixel.PxAnim
+import com.Atom2Universe.app.games.pixel.PxScreen
 import com.Atom2Universe.app.games.pixel.PxSprite
 import com.Atom2Universe.app.games.roguelike.LexiconText
 import java.util.Locale
@@ -175,6 +177,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         res.getStringArray(R.array.rpg_item_names_5), res.getStringArray(R.array.rpg_item_names_6), res.getStringArray(R.array.rpg_item_names_7))
     private val powerTexts = res.getStringArray(R.array.rpg_powers)
 
+    private val innerWidth = inner
     private val columns = (inner / ui.px(58f)).coerceIn(4, 8)
     private val tileSize = inner / columns
     /** Le héros montré : le toucher ouvre le coiffeur ([RpgHairPicker]), où il choisit aussi son habit. */
@@ -182,12 +185,6 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         contentDescription = activity.getString(R.string.rpg_hairdresser)
         setOnClickListener { RpgHairPicker(ui, engine) { changed() }.show(engine.state.sex) }
     }
-    /** Le symbole du héros montré : le toucher change son apparence (lui ou elle), rien d'autre (27/11/2026). */
-    private val symbols = arrayOf(activity.getString(R.string.rpg_symbol_him), activity.getString(R.string.rpg_symbol_her))
-    private val switch = ui.chip(symbols[0]) {
-        engine.look(1 - engine.state.sex)
-        changed()
-    }.apply { contentDescription = activity.getString(R.string.rpg_switch_hero) }
     /** Montrer ou cacher le casque porté. L'icône du casque, pâle quand il est caché. */
     private val helmToggle = RpgPixelView(activity, null).apply {
         contentDescription = activity.getString(R.string.rpg_show_helmet)
@@ -260,6 +257,16 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     /** Le charme qui se joue (son rang dans [still]), tiré au sort à chaque fois. */
     private var charmAt = 1
     private val stillRandom = java.util.Random()
+    /** La colonne de boutons à gauche du portrait, et la colonne des stats en face. */
+    private lateinit var toggles: LinearLayout
+    private lateinit var side: LinearLayout
+    /** Les animations de [still] (avant recadrage : le bord de la lame y est repéré), et où sont ses pieds dans le portrait. */
+    private var stillAnims: List<PxAnim> = emptyList()
+    private val stillFoot = IntArray(2)
+    /** Les étincelles de son épée dans le portrait ([RpgBladeSparks]), la toile où elles se posent sur lui, et la dernière image. */
+    private val stillSparks = RpgBladeSparks()
+    private var sparkCanvas: PxScreen? = null
+    private var sparkTick = 0L
     /** Le temps jusqu'au prochain charme, au hasard autour d'une minute. */
     private fun charmGap(): Long = ((CHARM_MIN + stillRandom.nextFloat() * (CHARM_MAX - CHARM_MIN)) * 1e9f).toLong()
     /** Une image du portrait animé : le repos en boucle, le charme joué une fois quand son heure vient. */
@@ -269,12 +276,28 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             if (!portrait.isAttachedToWindow) return
             val now = System.nanoTime()
             if (charmStart < 0 && now >= nextCharm && frames.size > 1) { charmStart = now; charmAt = 1 + stillRandom.nextInt(frames.size - 1) }
-            val sprite = if (charmStart >= 0) {
+            var a = 0; var i: Int
+            if (charmStart >= 0) {
                 val k = ((now - charmStart) / 1e9f * CHARM_FPS).toInt()
-                if (k < frames[charmAt].size) frames[charmAt][k] else { charmStart = -1L; nextCharm = now + charmGap(); frames[0][0] }
-            } else frames[0][((now - stillStart) / 1e9f * IDLE_FPS).toInt() % frames[0].size]
-            if (sprite !== portrait.sprite) portrait.sprite = sprite
-            portrait.postDelayed(this, 1000L / 12)
+                if (k < frames[charmAt].size) { a = charmAt; i = k } else { charmStart = -1L; nextCharm = now + charmGap(); i = 0 }
+            } else i = ((now - stillStart) / 1e9f * IDLE_FPS).toInt() % frames[0].size
+            val sprite = frames[a][i]
+            val look = shownLook
+            val ramp = look?.sparkRamp
+            if (look == null || ramp == null) {
+                if (sprite !== portrait.sprite) portrait.sprite = sprite
+                portrait.postDelayed(this, 1000L / 12)
+                return
+            }
+            // Ses étincelles : le portrait est refait à chaque image, lui puis elles par-dessus.
+            val dt = if (sparkTick == 0L) 0f else (now - sparkTick) / 1e9f
+            sparkTick = now
+            stillSparks.step(dt, look.sparkLevel, look.dots(stillAnims[a].frames[i]), stillFoot[0].toFloat(), stillFoot[1].toFloat(), look.grain, false, false)
+            val c = sparkCanvas?.takeIf { it.w == sprite.w && it.h == sprite.h } ?: PxScreen(sprite.w, sprite.h, sprite.h).also { sparkCanvas = it }
+            System.arraycopy(sprite.px, 0, c.buf, 0, sprite.w * sprite.h)
+            stillSparks.draw(c, ramp)
+            portrait.sprite = PxSprite(c.w, c.h, c.buf.copyOf(c.w * c.h))
+            portrait.postDelayed(this, 1000L / SPARK_FPS)
         }
     }
     private var pendingPulse = 0f
@@ -305,15 +328,14 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     init {
         val top = ui.row(Gravity.TOP).apply { setPadding(0, 0, 0, px(4f)) }
-        // À gauche, une colonne de boutons (changer de héros, casque, cape, bottes) ; puis le héros sur toute la
-        // hauteur de sa case, recadré sur lui ([trim]) ; puis ses stats, centrées en face.
-        val toggles = ui.column().apply { gravity = Gravity.CENTER_HORIZONTAL }
-        toggles.addView(switch, LinearLayout.LayoutParams(px(TOOL), px(TOOL)))
-        for (toggle in arrayOf(helmToggle, capeToggle, bootsToggle))
-            toggles.addView(toggle, LinearLayout.LayoutParams(px(TOOL - 6f), px(TOOL - 6f)).apply { topMargin = px(6f) })
+        // À gauche, une colonne de boutons (casque, cape, bottes ; lui ou elle se choisit chez le coiffeur) ; puis le
+        // héros sur toute la hauteur de sa case, recadré sur lui ([trim]) ; puis ses stats, centrées en face.
+        toggles = ui.column().apply { gravity = Gravity.CENTER_HORIZONTAL }
+        for ((k, toggle) in arrayOf(helmToggle, capeToggle, bootsToggle).withIndex())
+            toggles.addView(toggle, LinearLayout.LayoutParams(px(TOOL - 6f), px(TOOL - 6f)).apply { if (k > 0) topMargin = px(6f) })
         top.addView(toggles, LinearLayout.LayoutParams(wrap, wrap))
         top.addView(portrait, LinearLayout.LayoutParams(px(PORTRAIT * .6f), px(PORTRAIT)).apply { leftMargin = px(6f) })
-        val side = ui.column().apply { setPadding(px(14f), 0, 0, 0); gravity = Gravity.CENTER_VERTICAL; minimumHeight = px(PORTRAIT) }
+        side = ui.column().apply { setPadding(px(14f), 0, 0, 0); gravity = Gravity.CENTER_VERTICAL; minimumHeight = px(PORTRAIT) }
         side.addView(statsBox)
         top.addView(side, LinearLayout.LayoutParams(0, wrap, 1f))
         header.addView(top)
@@ -466,28 +488,25 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         if (key != resKey) { resKey = key; ui.fillResources(resources, s) }
     }
 
+    /**
+     * Combien le portrait peut être large par rapport à sa hauteur : la place que lui laissent la colonne de boutons et
+     * les stats (mesurées telles qu'elles sont), jamais moins de [PORTRAIT_RATIO]. Une longue épée n'est plus coupée
+     * quand la place est là (sa remarque du 28/11/2026).
+     */
+    private fun portraitRatio(): Float {
+        val unspecified = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        statsBox.measure(unspecified, unspecified)
+        val column = if (toggles.visibility == View.VISIBLE) px(TOOL) + px(6f) else 0
+        val room = innerWidth - column - px(14f) - px(2f) - statsBox.measuredWidth
+        return maxOf(PORTRAIT_RATIO, room.toFloat() / px(PORTRAIT))
+    }
+
     override fun refresh() {
         val s = engine.state
         gearKey = gearKeyOf(s)
         if (selected != null && selected !in s.bag) selected = null
         // Une pièce cochée a pu quitter le sac (équipée, démontée pour faire de la place) : le compte reste juste.
         if (picked.isNotEmpty()) picked.retainAll(s.bag.toHashSet())
-        if (shownWho != s.sex || shownLook?.matches(s) != true) {
-            val look = art.hero(s, s.sex); shownLook = look; shownWho = s.sex
-            // Un habit aux dessins intacts respire dans sa fiche (son repos), et de temps en temps fait un de ses
-            // charmes, s'il en a ([stillTick]).
-            still = if (look.paced) HeroPainter.frames(listOf(look.idle) + look.charms, PORTRAIT_RATIO) else null
-            portrait.removeCallbacks(stillTick)
-            val hero = still?.get(0)?.get(0) ?: trim(HeroPainter.portrait(look))
-            portrait.sprite = hero
-            if (still != null) { stillStart = System.nanoTime(); charmStart = -1L; nextCharm = stillStart + charmGap(); portrait.post(stillTick) }
-            // La case prend la largeur du héros mis à toute sa hauteur.
-            (portrait.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-                val w = (lp.height.toFloat() * hero.w / hero.h).toInt() + px(2f)
-                if (lp.width != w) { lp.width = w; portrait.layoutParams = lp }
-            }
-        }
-        switch.text = symbols[s.sex]
         // En pièces de personnage (pas dans un habit d'avant) : casque, bottes et cape se cachent.
         val newLook = s.heroSkin[s.sex] == 0
         val helm = s.equippedIn(RpgSlot.HELMET)
@@ -502,15 +521,43 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         val cape = if (newLook) art.capeIcon(s, s.sex) else null
         capeToggle.visibility = if (cape != null) View.VISIBLE else View.GONE
         if (cape != null) { capeToggle.sprite = cape; capeToggle.alpha = if (s.capeShown[s.sex]) 1f else .35f }
+        // Rien à régler (Shaia et les autres habits d'avant) : la colonne disparaît et le portrait se cale à gauche
+        // (sa remarque du 28/11/2026).
+        val alone = helmToggle.visibility == View.GONE && capeToggle.visibility == View.GONE && bootsToggle.visibility == View.GONE
+        toggles.visibility = if (alone) View.GONE else View.VISIBLE
+        (portrait.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+            val margin = if (alone) 0 else px(6f)
+            if (lp.leftMargin != margin) { lp.leftMargin = margin; portrait.layoutParams = lp }
+        }
 
         statsBox.removeAllViews()
         val now = figures(engine.stats)
         for (i in now.indices) {
-            // Vol de vie, trouvaille, or et minerai n'apparaissent qu'une fois gagnés.
-            if ((i in 7..9 || i == 12) && now[i] <= 0.0) continue
+            // Pas de note (sa demande du 28/11/2026). Vol de vie, trouvaille, or et minerai n'apparaissent qu'une fois gagnés.
+            if (i == 0 || (i in 7..9 || i == 12) && now[i] <= 0.0) continue
             val strong = i == 0
             statsBox.addView(ui.label(STAT_TEXT, if (strong) palette.text else palette.secondary, strong).apply { text = figureName(i); setPadding(0, px(2f), px(10f), px(2f)) })
             statsBox.addView(ui.label(STAT_TEXT, palette.text, strong).apply { text = figureText(i, now[i]); setPadding(0, px(2f), px(20f), px(2f)) })
+        }
+
+        // Le portrait après les stats : il prend toute la place qu'elles lui laissent.
+        if (shownWho != s.sex || shownLook?.matches(s) != true) {
+            val look = art.hero(s, s.sex); shownLook = look; shownWho = s.sex
+            // Un habit aux dessins intacts respire dans sa fiche (son repos), et de temps en temps fait un de ses
+            // charmes, s'il en a ([stillTick]) ; autour de son épée, les étincelles de son arme, s'il en a.
+            stillAnims = listOf(look.idle) + look.charms
+            val pad = if (look.sparkRamp != null) kotlin.math.ceil(look.grain * SPARK_PAD).toInt() else 0
+            still = if (look.paced) HeroPainter.frames(stillAnims, portraitRatio(), pad, stillFoot) else null
+            stillSparks.clear(); sparkTick = 0L
+            portrait.removeCallbacks(stillTick)
+            val hero = still?.get(0)?.get(0) ?: trim(HeroPainter.portrait(look))
+            portrait.sprite = hero
+            if (still != null) { stillStart = System.nanoTime(); charmStart = -1L; nextCharm = stillStart + charmGap(); portrait.post(stillTick) }
+            // La case prend la largeur du héros mis à toute sa hauteur.
+            (portrait.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                val w = (lp.height.toFloat() * hero.w / hero.h).toInt() + px(2f)
+                if (lp.width != w) { lp.width = w; portrait.layoutParams = lp }
+            }
         }
 
         ui.fillResources(resources, s); resKey = ui.resourceKey(s)
@@ -1100,6 +1147,9 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         /** Le portrait ne dépasse pas cette largeur (par rapport à sa hauteur) : les stats restent en face, visibles. */
         const val PORTRAIT_RATIO = .72f
         const val CHARM_FPS = 7f
+        /** Le portrait refait à cette cadence quand son épée scintille, et la marge laissée autour (en pixels de la bande). */
+        const val SPARK_FPS = 30L
+        const val SPARK_PAD = 5f
         const val CHARM_MIN = 40f
         const val CHARM_MAX = 80f
 
