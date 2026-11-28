@@ -717,7 +717,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     /**
      * Le bouton du choix d'un set, seulement quand le sac est trié par set : « Tous les sets », puis chaque set du sac
-     * avec son nombre de pièces, écrit dans sa police et sa couleur. Refait seulement quand cette liste change.
+     * avec son nombre de pièces, à la couleur du set (police du système). Refait seulement quand cette liste change.
      */
     private fun pickSets(shown: Boolean, owned: List<Int>, counts: Map<Int, Int>, chosen: Int) {
         setPick.visibility = if (shown) View.VISIBLE else View.GONE
@@ -736,7 +736,6 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             restyle = { position, label, dropDown ->
                 if (position > 0) {
                     val k = owned[position - 1]
-                    label.typeface = RpgSetLabel.typeface(activity, RpgSetLooks.FONTS[k])
                     label.setTextColor(KitPalette.ensureContrast(RpgSetLooks.INK[k], if (dropDown) palette.surface else palette.raised, 4.5))
                 }
             }) { position ->
@@ -1074,13 +1073,20 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         val inBag = engine.state.equipped[item.slot.ordinal] !== item
         val count = RpgRules.setCount(engine.state, item.set, if (inBag) item else null)
         val head = ui.row()
-        head.addView(RpgSetLabel(activity).apply { show(setNames[item.set], item.set, 14f * ui.big, back) })
+        head.addView(setName(item.set, 14f, back))
         head.addView(ui.label(12f, if (count >= set.need) palette.text else palette.secondary, bold = true).apply {
             text = activity.getString(R.string.rpg_set_count, count, set.size); setPadding(px(6f), 0, 0, 0)
         })
         head.setOnClickListener { setBubble(it, item.set, count) }
         return head
     }
+
+    /**
+     * Le nom d'un set : la police du système, à la couleur du set (28/11/2026, sa demande : la police du set reste
+     * au nom de la pièce).
+     */
+    private fun setName(k: Int, size: Float, back: Int): View =
+        ui.label(size, KitPalette.ensureContrast(RpgSetLooks.INK[k], back, 4.5), bold = true).apply { text = setNames[k] }
 
     /** La bulle d'un set, sous sa ligne : son nom, puis ce qu'il donne avec assez de pièces portées (allumé quand c'est le cas). */
     private fun setBubble(anchor: View, k: Int, count: Int) {
@@ -1090,7 +1096,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             setPadding(px(12f), px(8f), px(12f), px(10f))
         }
         val head = ui.row()
-        head.addView(RpgSetLabel(activity).apply { show(setNames[k], k, 16f * ui.big, palette.raised) }, LinearLayout.LayoutParams(0, wrap, 1f))
+        head.addView(setName(k, 15f, palette.raised), LinearLayout.LayoutParams(0, wrap, 1f))
         head.addView(ui.label(14f, palette.text, bold = true).apply {
             text = activity.getString(R.string.rpg_set_count, count, set.size); setPadding(px(16f), 0, 0, 0)
         })
