@@ -171,8 +171,6 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private val names = arrayOf(res.getStringArray(R.array.rpg_item_names_0), res.getStringArray(R.array.rpg_item_names_1),
         res.getStringArray(R.array.rpg_item_names_2), res.getStringArray(R.array.rpg_item_names_3), res.getStringArray(R.array.rpg_item_names_4),
         res.getStringArray(R.array.rpg_item_names_5), res.getStringArray(R.array.rpg_item_names_6), res.getStringArray(R.array.rpg_item_names_7))
-    /** L'emplacement de l'amulette reçoit aussi des livres : le mot qui les désigne. */
-    private val bookWord = activity.getString(R.string.rpg_book)
     private val powerTexts = res.getStringArray(R.array.rpg_powers)
 
     private val columns = (inner / ui.px(58f)).coerceIn(4, 8)
@@ -434,9 +432,6 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         kind.flat -> activity.getString(R.string.rpg_points_unit)
         else -> activity.getString(R.string.rpg_percent, "").trim()
     }
-    /** La ligne d'un affixe : « +12,5 Attaque » ou « +2,5 % Attaque ». */
-    private fun affixLine(kind: RpgAffix, v: Double, name: String = affixName(kind)): String =
-        activity.getString(if (kind.flat || kind == RpgAffix.TAP_RATE) R.string.rpg_points_line else R.string.rpg_bonus_line, if (kind.flat) fine(v) else decimal(v), name)
     private fun figureText(i: Int, v: Double) = when {
         i == 0 -> format.short(v); i == 3 || i == 10 -> fine(v); i <= 2 -> format.short(v); i == 4 -> decimal(v, 2)
         i == 11 -> activity.getString(R.string.rpg_rate, decimal(v))

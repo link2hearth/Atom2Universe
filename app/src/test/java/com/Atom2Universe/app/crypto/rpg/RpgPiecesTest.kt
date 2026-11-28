@@ -114,8 +114,6 @@ class RpgPiecesTest {
                 // Il tient dans la bande (76 pixels), une fois ramené à ses pixels de bande.
                 assertTrue("monde $w, $foe trop grand : ${look.restH}", look.restH + look.lift <= 80)
                 seen += look.anim.frames[0].px.contentHashCode()
-                // La carte : son repos seul, sans tout décoder.
-                assertTrue(art.foe(w, foe, floor, small = true).anim.restH <= 80)
             }
             // Huit places, huit dessins différents (plus les zombies et les succubes qui en ont plusieurs).
             assertTrue("monde $w : ${seen.size}", seen.size >= 8)

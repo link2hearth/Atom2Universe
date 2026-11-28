@@ -3,9 +3,9 @@ package com.Atom2Universe.app.crypto.rpg.engine
 import kotlin.math.max
 
 /**
- * Les sortes de découvertes. Lot 1 (27/11/2026) : les monstres et les boss. Viendront les étages bonus (le portail),
- * les familiers (l'œuf), les compagnons (le voyageur), les décors et les tenues : une sorte de plus ici, son tirage
- * dans [RpgFinds.draw], sa révélation à l'écran.
+ * Les sortes de découvertes du calendrier : les monstres et les boss (27/11/2026). Les étages bonus (le portail) et les
+ * compagnons (l'œuf, le voyageur : [RpgPals]) ont leur propre rendez-vous ; les décors viennent des boules à paysage.
+ * Une sorte de plus ici : son tirage dans [RpgFinds.draw], sa révélation à l'écran.
  */
 enum class RpgFindKind {
     MONSTER, BOSS;
@@ -15,13 +15,13 @@ enum class RpgFindKind {
 
 /**
  * Les découvertes (27/11/2026, sa demande : « que le jeu donne une surprise rare régulièrement »). La partie commence
- * petite : trois monstres et un boss de la Prairie ([start]). Ensuite un **calendrier** fixe seulement des rendez-vous :
+ * petite : trois monstres et un boss du monde du héros ([start]). Ensuite un **calendrier** fixe seulement des rendez-vous :
  * une sorte et une fourchette d'étages ([first], [last]). Dans la fourchette, chaque monstre battu a une petite chance
  * de l'amener ([chance]) ; au bout, il est garanti. Ce qui sort est **tiré au hasard** parmi ce qui reste à découvrir
  * de cette sorte (sa règle : « que le jeu dise à ce moment-là on loot un compagnon, mais pas ce compagnon »).
  *
- * Les monstres : d'abord ceux de la Prairie ; quand il n'en reste plus, un autre monde, tiré au hasard, envahit la
- * Prairie, et ses monstres arrivent à leur tour. Les boss : ceux de tous les mondes déjà ouverts.
+ * Les monstres : d'abord ceux du monde du héros (le premier, « Monde » à l'écran) ; quand il n'en reste plus, un autre
+ * monde, tiré au hasard, l'envahit, et ses monstres arrivent à leur tour. Les boss : ceux de tous les mondes déjà ouverts.
  *
  * Un dessin de monstre (un « look ») tient en un nombre : son rang au bestiaire et son dessin ([look]). La sauvegarde
  * l'écrit par sa clé ([key]) : les rangs du bestiaire ne bougent jamais (les nouveaux monstres viennent à la suite),
@@ -112,13 +112,13 @@ object RpgFinds {
     const val BOSS_FIRST = 10
     const val BOSS_EVERY = 25
     const val BOSS_SPAN = 12
-    /** Ce que la partie montre d'emblée : des monstres ordinaires et un boss de la Prairie, tirés au hasard. */
+    /** Ce que la partie montre d'emblée : des monstres ordinaires et un boss du monde du héros, tirés au hasard. */
     const val START_MONSTERS = 3
     const val START_BOSSES = 1
 
     // ── Le tirage ─────────────────────────────────────────────────────────────────────────────
 
-    /** Une partie neuve : la Prairie ouverte, ses premiers monstres et son premier boss tirés au hasard. */
+    /** Une partie neuve : le monde du héros ouvert, ses premiers monstres et son premier boss tirés au hasard. */
     fun start(s: RpgState) {
         s.finds.clear(); s.findNew.clear(); s.findFresh.clear(); s.findDone.fill(0); s.worldsOpen.clear()
         s.worldsOpen += 0
@@ -164,7 +164,7 @@ object RpgFinds {
         return kind.filter { RpgRules.beastPlace(beastOf(it)) == place }.ifEmpty { kind }
     }
 
-    /** Le premier dessin découvert de son monde (hors Prairie) : c'est lui qui annonce l'invasion. */
+    /** Le premier dessin découvert de son monde (hors celui du héros) : c'est lui qui annonce l'invasion. */
     fun opensWorld(s: RpgState, look: Int): Boolean {
         val world = RpgRules.beastWorld(beastOf(look))
         return world > 0 && s.finds.firstOrNull { RpgRules.beastWorld(beastOf(it)) == world } == look

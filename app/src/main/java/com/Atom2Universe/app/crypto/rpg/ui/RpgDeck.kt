@@ -102,7 +102,7 @@ class RpgDeck {
 
     /**
      * Pose les couches, du fond vers le devant, sur l'image [out] de [ow] × [oh] à [ko] pixels par pixel de la bande :
-     * pour les images fixes (la carte des mondes, les aperçus des décors), qui n'ont qu'une image. Une couche plus fine
+     * pour les images fixes (les aperçus des décors), qui n'ont qu'une image. Une couche plus fine
      * que [out] y est échantillonnée.
      */
     fun paint(out: IntArray, ow: Int, oh: Int, ko: Int) {

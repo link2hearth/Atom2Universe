@@ -86,6 +86,6 @@
     <string name="reset_option_stats">Clicker Statistics</string>
     <string name="reset_option_periodic">Periodic table collection</string>
     <string name="reset_option_clicker">Clicker progression (atoms, purchases)</string>
-    <string name="reset_option_rpg">Aventure (heroes, gear, worlds)</string>
+    <string name="reset_option_rpg">Aventure (hero, gear, companions)</string>
     <string name="stats_reset_word_hint">Type "reset" to confirm</string>
 </resources>

@@ -333,7 +333,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // Le décor et le monstre avancent d'un seul tenant : le monstre est posé sur le chemin, il ne glisse jamais dessus.
         if (engine.phase == RpgEngine.Phase.WALK) {
             val done = walkTotal() * walkShare((engine.phaseTime / engine.walkTime()).coerceIn(0f, 1f))
-            // Une marche neuve a commencé sans passer par un combat (retour d'absence, voyage) : le décor ne recule pas.
+            // Une marche neuve a commencé sans passer par un combat (retour d'absence, « Descendre ») : le décor ne recule pas.
             if (done < walked) walked = 0f
             scroll += done - walked; walked = done
         } else if (walked > 0f) { scroll += walkTotal() - walked; walked = 0f }
@@ -1890,7 +1890,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
 
 /**
  * Le décor d'un monde : des bandes du pack qui se répètent et défilent chacune à sa vitesse, des éléments posés
- * de loin en loin, un chemin, la météo. La bande le fait défiler ; la carte des mondes en tire une image fixe
+ * de loin en loin, un chemin, la météo. La bande le fait défiler ; la page des décors en tire une image fixe
  * pour chacune de ses tuiles. Les bandes sont calées sur le bas : une bande d'écran plus haute montre plus de ciel.
  */
 class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Default) {

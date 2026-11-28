@@ -210,13 +210,13 @@ object RpgRules {
     const val GLOBE_CHANCE = COMMON_HP / 8000.0
     const val GLOBE_BOSS = 1.0 / 800.0
     const val SKIN_TURN = 20.0 * 60.0
-    /** Dans [RpgState.skinNow] et le roulement : le décor de la Prairie, celui du départ. */
+    /** Dans [RpgState.skinNow] et le roulement : le décor du départ (celui du monde, une prairie). */
     const val SKIN_WORLD = "-"
 
     /** Les décors pas encore gagnés : ce que les boules à paysage peuvent encore donner. */
     fun skinsLeft(s: RpgState): Int = RpgSkins.KEYS.count { it !in s.skins }
 
-    /** La clé du décor que montre la bande, ou null pour celui de la Prairie. Rien n'est fabriqué : appelé à chaque image. */
+    /** La clé du décor que montre la bande, ou null pour celui du départ. Rien n'est fabriqué : appelé à chaque image. */
     fun skinShown(s: RpgState): String? = s.skinNow.takeIf { it != SKIN_WORLD && it in s.skins }
 
     /** La rareté dont une pierre prend la couleur (cadre, éclat) : Peu commune pour la première, Légendaire pour la dernière. */
@@ -239,23 +239,28 @@ object RpgRules {
     // ── Boss ──────────────────────────────────────────────────────────────────────────────────
 
     /**
-     * La Prairie a deux boss : ils se relaient tous les [BOSS_SPAN] étages (le premier garde les étages 1 à 10, le
+     * Les boss du monde tiennent deux places : elles se relaient tous les [BOSS_SPAN] étages (la première garde les étages 1 à 10, la
      * second 11 à 20, le premier 21 à 30…).
      */
     const val BOSS_SPAN = 10
 
-    /** Vrai si le boss de l'étage [floor] est le second de la Prairie. */
+    /** Vrai si le boss de l'étage [floor] tient la seconde place des boss. */
     fun secondBoss(floor: Int): Boolean = (floor - 1) / BOSS_SPAN % 2 == 1
 
     // ── Dessins des pièces, sac ───────────────────────────────────────────────────────────────
 
-    /** Les dessins que prend une pièce tombée à l'étage [floor] : ceux de l'ancien monde de sa tranche, le dernier au-delà. */
-    fun designWorld(floor: Int): Int = ((floor - 1) / RpgWorld.STEP).coerceIn(0, RpgWorld.ALL.size - 1)
+    /**
+     * La part du catalogue où une pièce prend son dessin (rang dans [RpgWorld]) : une des six, au hasard. Depuis le
+     * 27/11/2026 (un seul monde : « on a tout direct ») tous les dessins tombent dès l'étage 1 ; la part ne sert plus
+     * qu'à ranger le dessin (son pouvoir, sa case d'album).
+     */
+    fun designWorld(s: RpgState): Int = s.randomInt(RpgWorld.ALL.size)
 
     /**
-     * Le sac : [BAG_BASE] places au début, [BAG_STEP] de plus tous les [RpgWorld.STEP] étages atteints, [BAG_STEPS]
+     * Le sac : [BAG_BASE] places au début, [BAG_STEP] de plus tous les [BAG_EVERY] étages atteints, [BAG_STEPS]
      * fois au plus. Plein, il démonte tout seul la pièce de plus basse note à chaque nouvelle pièce.
      */
+    const val BAG_EVERY = 100
     const val BAG_BASE = 50
     const val BAG_STEP = 40
     const val BAG_STEPS = 5
@@ -299,8 +304,8 @@ object RpgRules {
     const val BEAST_BOSS_GOAL = 10L
 
     /**
-     * Le rang, dans le bestiaire, du monstre de la vague [wave] de l'étage [floor] : un monstre de la Prairie, ou d'un
-     * étage bonus. Les monstres des autres mondes gardent leur rang, mais ne viennent plus.
+     * Le rang, dans le bestiaire, du monstre que l'étage [floor] met à la vague [wave] sans les découvertes : un monstre
+     * du premier monde, ou d'un étage bonus. En jeu, le dessin découvert de la même place le remplace ([RpgFinds.pool]).
      */
     fun beast(floor: Int, wave: Int, zombie: Boolean, critter: Boolean = false, horde: Boolean = false): Int {
         val boss = wave >= WAVES
@@ -376,13 +381,17 @@ object RpgRules {
     /**
      * Les monstres sont taillés d'après le butin (22/11) : à chaque étage, leur vie suit les dégâts et leur attaque
      * suit l'endurance d'un mannequin ([dummyDps], [dummyGuard]), un héros habillé de pièces de cet étage. Depuis le
-     * 27/11/2026 rien d'autre que l'équipement ne rend le héros plus fort (plus de niveaux, de compagnons, de
-     * familiers, de collections ni de bestiaire) : le joueur se mesure au mannequin, et à lui seul. [foeOver] garde un
+     * 27/11/2026 rien d'autre que l'équipement ne rend le héros plus fort (plus de niveaux, de collections ni de
+     * bestiaire) : le joueur se mesure au mannequin. Les compagnons revenus le soir même ajoutent leur force, et les
+     * monstres prennent la même part de vie en plus ([RpgPals.ramp]) : le compte reste juste. [foeOver] garde un
      * petit écart qui grandit avec l'étage ([FOE_GAP], [FOE_OVER]) : ce sont la rareté, les bons tirages, la forge,
      * les pierres runiques et les touchers du joueur qui le comblent. Réglé au banc.
+     *
+     * [FOE_OVER] : 1,0005 jusqu'au 28/11/2026, 1,0015 avec la forge qui se cumule ([forgeGain]) et le boss rééquilibré
+     * ([RpgFoe.KING]) : la première semaine garde son rythme, la suite n'a plus de paliers de plusieurs semaines.
      */
     const val FOE_GAP = 50.0
-    const val FOE_OVER = 1.0005
+    const val FOE_OVER = 1.0015
     fun foeOver(depth: Int): Double = (1.0 + (depth - 1) / FOE_GAP) * FOE_OVER.pow(depth - 1)
     /** La stat de base d'une pièce, par étage, et ses affixes en points ([affixGrowth]). */
     const val ITEM_GROWTH = 1.0066
@@ -447,13 +456,20 @@ object RpgRules {
     const val BOSS_ORE = 5
     /**
      * La forge appartient à l'emplacement : elle reste quand le héros change de pièce, et vaut pour toute la partie.
-     * [FORGE_STEP] de la stat de base par niveau, sans plafond. Elle ne coûte que du minerai (27/11/2026, sa demande :
+     * [FORGE_STEP] de la stat de base par niveau, cumulés ([forgeGain]), sans plafond. Elle ne coûte que du minerai (27/11/2026, sa demande :
      * « que l'on continue de farmer doucement ») : c'est elle qui fait encore monter un héros tout en Mythique bien tiré,
      * quand plus aucune pièce ne peut le renforcer. Le premier niveau coûte [FORGE_ORE], chaque niveau [FORGE_GROWTH]
      * fois le précédent (27/11/2026, sa demande : « TOUT doit monter avec la partie ») : le minerai montant de
      * [GOLD_GROWTH] par étage ([haul]), la forge suit la progression ; bloqué à un étage, elle cale avec lui.
      */
     const val FORGE_STEP = 0.02
+
+    /**
+     * Par combien la forge de niveau [forge] multiplie la stat de base : [FORGE_STEP] de plus à chaque niveau, cumulés
+     * (28/11/2026 ; avant, ajoutés : le niveau 80 ne valait plus que 0,6 % de plus, et un héros bloqué ne remontait plus).
+     */
+    fun forgeGain(forge: Double): Double = (1.0 + FORGE_STEP).pow(forge)
+    fun forgeGain(forge: Int): Double = forgeGain(forge.toDouble())
     const val FORGE_ORE = 200.0
     const val FORGE_GROWTH = 1.07
     /** Jusqu'à ce niveau la forge réussit toujours. */
@@ -557,11 +573,11 @@ object RpgRules {
     private fun mid(kind: RpgAffix, depth: Int): Double =
         kind.low + (kind.high - kind.low) * between(dummyRarity(depth)) { (it.rollLow + it.rollHigh) / 2.0 }
 
-    /** Par combien se multiplie la stat de base de ses pièces : rareté, forge, collections, étage. */
+    /** Par combien se multiplie la stat de base de ses pièces : rareté, forge, étage. */
     private fun dummyGear(depth: Int): Double {
         val t = min(1.0, (depth - 1.0) / DUMMY_FULL)
         val rarity = between(dummyRarity(depth)) { it.mult }
-        val forge = 1.0 + FORGE_STEP * (DUMMY_FORGE * t + depth / DUMMY_FORGE_EVERY)
+        val forge = forgeGain(DUMMY_FORGE * t + depth / DUMMY_FORGE_EVERY)
         return rarity * forge * ITEM_GROWTH.pow(depth - 1)
     }
     /** Combien il porte d'affixes de chaque sorte utile au combat ([DUMMY_KINDS]) : un joueur attentif garde et refond pour elles. */
@@ -774,7 +790,7 @@ object RpgRules {
 
     fun rollItem(s: RpgState, floor: Int, boss: Boolean, find: Double,
                  slot: RpgSlot = RpgSlot.ALL[s.randomInt(RpgSlot.ALL.size)],
-                 rarity: RpgRarity = rollRarity(s, luck(s), boss, find), world: Int = designWorld(floor),
+                 rarity: RpgRarity = rollRarity(s, luck(s), boss, find), world: Int = designWorld(s),
                  catalog: RpgCatalog = RpgCatalog.Plain): RpgItem {
         val n = rarity.bonuses + slot.extra
         // L'affixe de pouvoir, rare : une ligne de plus, la dernière.

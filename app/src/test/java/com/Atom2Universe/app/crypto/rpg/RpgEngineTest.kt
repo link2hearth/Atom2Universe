@@ -523,7 +523,8 @@ class RpgEngineTest {
         // Sans démontage automatique, tout est gardé jusqu'à ce que le sac soit plein : 50 places, 40 de plus tous les cent étages.
         val hoarder = RpgEngine(RpgState())
         assertEquals(RpgRules.BAG_BASE, hoarder.state.bagRoom)
-        play(hoarder, 10_800, manage = false)
+        // Six heures nu à l'étage 1 (une soixantaine de pièces attendues : trois heures ne suffisaient pas avec toutes les graines).
+        play(hoarder, 21_600, manage = false)
         assertTrue("le sac se remplit : ${hoarder.state.bag.size}", hoarder.state.bag.size > 40)
         // Plein, il démonte une pièce à chaque nouvelle pièce : il ne déborde jamais.
         val full = RpgEngine(RpgState())
@@ -533,7 +534,7 @@ class RpgEngineTest {
         play(full, 600, manage = false)
         assertEquals(RpgRules.BAG_BASE, full.state.bag.size)
         assertTrue("le trop-plein est démonté", full.state.ore > ore)
-        full.state.maxFloor = 5 * RpgWorld.STEP + 1
+        full.state.maxFloor = 5 * RpgRules.BAG_EVERY + 1
         assertEquals(250, full.state.bagRoom)
         full.state.maxFloor = 5000
         assertEquals("pas plus de cinq agrandissements", 250, full.state.bagRoom)
@@ -816,10 +817,10 @@ class RpgEngineTest {
         val seen = HashSet<Int>()
         repeat(1200) {
             val slot = RpgSlot.ALL[it % RpgSlot.ALL.size]
-            // Les tranches d'étages 101 à 600 : les dessins des cinq anciens mondes après la Prairie.
-            val floor = 120 + (it % 5) * RpgWorld.STEP
+            // Des étages de 20 à 420 : tous les dessins tombent partout, de n'importe quelle part du catalogue.
+            val floor = 20 + (it % 5) * 100
             val item = RpgRules.rollItem(s, floor, true, 0.0, slot, if (it % 3 == 0) RpgRarity.MYTHIC else RpgRarity.LEGENDARY)
-            assertEquals(RpgRules.designWorld(floor), item.world)
+            assertTrue(item.world in RpgWorld.ALL.indices)
             val power = RpgPower.ALL[item.power]
             seen += item.power
             assertEquals("famille de l'emplacement", slot.stat, power.family)
@@ -843,8 +844,8 @@ class RpgEngineTest {
     fun `le theme du nom d'une piece ne sert qu'a ses sorts, jamais aux degats`() {
         val state = RpgState()
         val engine = RpgEngine(state)
-        // Les pièces des cent premiers étages (les dessins de la Prairie) n'évoquent rien ; plus loin, le nom choisit les sorts.
-        repeat(50) { assertEquals(0, RpgRules.rollItem(state, 10, false, 0.0).element) }
+        // Les dessins de la première part du catalogue n'évoquent rien (catalogue sans images) ; ailleurs, le nom choisit les sorts.
+        repeat(50) { assertEquals(0, RpgRules.rollItem(state, 10, false, 0.0, world = 0).element) }
         // Trois épées jumelles, de feu, d'eau et sans thème : elles valent exactement pareil.
         fun sword(element: Int) = RpgItem(state.nextId++, RpgSlot.WEAPON, RpgRarity.COMMON, 100, 0, IntArray(0), DoubleArray(0), world = 1).also { it.element = element }
         state.maxFloor = 101; state.floor = 101
@@ -1173,27 +1174,27 @@ class RpgEngineTest {
         // Ce que le héros possède entre dans les collections dès que l'écran donne son catalogue.
         engine.catalog = engine.catalog
         assertEquals(1, java.lang.Long.bitCount(state.found[0][k][r]))
-        assertTrue(!engine.collectionDone(0, RpgSlot.BOOTS, r))
-        // Tous les dessins de bottes des cent premiers étages trouvés en Rare : la collection se coche, et c'est tout.
-        val size = engine.catalog.size(RpgSlot.BOOTS, 0)
-        state.found[0][k][r] = (1L shl size) - 1L
+        assertTrue(!engine.collectionDone(RpgSlot.BOOTS, r))
+        // Les dessins d'une seule part du catalogue ne suffisent pas : la collection, ce sont tous les dessins de bottes.
+        state.found[0][k][r] = (1L shl engine.catalog.size(RpgSlot.BOOTS, 0)) - 1L
+        assertTrue(!engine.collectionDone(RpgSlot.BOOTS, r))
+        // Tous les dessins de bottes trouvés en Rare : la collection se coche, et c'est tout.
+        for (w in RpgWorld.ALL.indices) state.found[w][k][r] = (1L shl engine.catalog.size(RpgSlot.BOOTS, w)) - 1L
         engine.catalog = engine.catalog
-        assertTrue(engine.collectionDone(0, RpgSlot.BOOTS, r))
+        assertTrue(engine.collectionDone(RpgSlot.BOOTS, r))
         assertEquals(hp, engine.stats.hp, 0.0)
         assertEquals(crit, engine.stats.crit, 0.0)
         assertEquals(power, engine.stats.power, 0.0)
-        // Une autre rareté, une autre tranche d'étages : d'autres collections.
-        assertEquals(0L, state.found[0][k][RpgRarity.COMMON.ordinal]); assertEquals(0L, state.found[1][k][r])
-        // Une pièce prend les dessins de la tranche de son étage, la dernière au-delà ; les albums survivent à la sauvegarde.
-        assertEquals(0, RpgRules.rollItem(state, 100, false, 0.0).world)
-        assertEquals(1, RpgRules.rollItem(state, 101, false, 0.0).world)
-        assertEquals(RpgWorld.ALL.size - 1, RpgRules.rollItem(state, 2000, false, 0.0).world)
-        val far = RpgRules.rollItem(state, 250, false, 0.0, RpgSlot.RING, RpgRarity.COMMON)
+        // Une autre rareté : une autre collection.
+        assertEquals(0L, state.found[0][k][RpgRarity.COMMON.ordinal])
+        // Tous les dessins tombent dès l'étage 1 (un seul monde) ; les albums survivent à la sauvegarde.
+        assertEquals(RpgWorld.ALL.indices.toSet(), List(300) { RpgRules.rollItem(state, 1, false, 0.0).world }.toSet())
+        val far = RpgRules.rollItem(state, 250, false, 0.0, RpgSlot.RING, RpgRarity.COMMON, world = 2)
         state.bag.add(far)
         val back = RpgCodec.read(RpgCodec.write(state))
         assertEquals(2, back.bag.last().world)
         assertEquals(state.found[0][k].toList(), back.found[0][k].toList())
-        assertTrue(RpgEngine(back).collectionDone(0, RpgSlot.BOOTS, r))
+        assertTrue(RpgEngine(back).collectionDone(RpgSlot.BOOTS, r))
     }
 
     @Test

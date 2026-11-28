@@ -85,8 +85,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
 
     /**
      * Tous les dessins d'un emplacement, du plus modeste au plus riche (modèle après modèle ; l'emplacement de
-     * l'amulette reçoit aussi les livres). Les mondes se les partagent dans cet ordre, à parts égales : la Prairie
-     * a les premiers, le Volcan les derniers ([zoneStart]).
+     * l'amulette reçoit aussi les livres). Ils sont rangés en six parts égales, une par ancien monde ([zoneStart]) :
+     * une pièce tire sa part au hasard ([RpgRules.designWorld]), si bien que tous tombent dès l'étage 1.
      */
     private fun designs(slot: RpgSlot): Array<String> = designLists.getOrPut(slot) {
         val out = ArrayList<String>()
@@ -99,10 +99,10 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         out.toTypedArray()
     }
 
-    /** Où commencent, dans la liste de l'emplacement, les dessins du monde [world]. */
+    /** Où commencent, dans la liste de l'emplacement, les dessins de la part [world] du catalogue. */
     private fun zoneStart(slot: RpgSlot, world: Int): Int = designs(slot).size * world / RpgWorld.ALL.size
 
-    /** Ce que le moteur a besoin de savoir des dessins : combien chaque monde en a par emplacement, et lequel porte une pièce. */
+    /** Ce que le moteur a besoin de savoir des dessins : combien chaque part du catalogue en a par emplacement, et lequel porte une pièce. */
     val catalog = object : RpgCatalog {
         override fun size(slot: RpgSlot, world: Int): Int = zoneStart(slot, world + 1) - zoneStart(slot, world)
         // L'identifiant est brassé pour que deux pièces tombées à la suite n'aient pas deux dessins voisins.
@@ -120,8 +120,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
 
     /**
      * L'icône d'un monde : un des six œufs, choisi par sa couleur (23/11, sa demande) : vert la Prairie, brun la Forêt,
-     * violet la Grotte, jaune le Désert, bleu la Glace, rouge le Volcan. Elle est en haut de la bande à côté de l'étage,
-     * sur la carte, et sur chaque pièce pour dire de quel monde elle vient.
+     * violet la Grotte, jaune le Désert, bleu la Glace, rouge le Volcan. Celle du premier est en haut de la bande à côté
+     * de l'étage ; toutes marquent les thèmes de la page des décors.
      */
     fun zoneIcon(world: Int): PxSprite = egg(ZONE_EGG[world.coerceIn(0, ZONE_EGG.size - 1)])
 
@@ -130,29 +130,26 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
 
     private fun designName(item: RpgItem): String = designs(item.slot)[designIndex(item)]
 
-    /** Cette pièce de l'emplacement de l'amulette est un livre : seuls son nom et son dessin changent, pas ses chiffres. */
-    fun isBook(item: RpgItem): Boolean = designName(item).startsWith("item_book_")
-
     /**
      * Décodée sans passer par le cache de la planche : seules les [ICONS_KEPT] dernières sont gardées (un sac plein et
-     * l'équipement des deux héros y tiennent), les mille autres dessins ne restent pas en mémoire.
+     * l'équipement du héros y tiennent), les mille autres dessins ne restent pas en mémoire.
      */
     private fun icon(name: String): PxSprite = icons.getOrPut(name) { pack.fresh(name, null).frames[0] }
 
-    /** Une icône de l'interface de la bande (`objets/interface_bande`) : bag, map, mug, chest, skull, coin, ore, dust, food. */
+    /** Une icône de l'interface de la bande (`objets/interface_bande`) : bag, map (les décors), mug, chest, skull, coin, ore, dust. */
     fun ui(name: String): PxSprite = icon("ui_$name")
 
-    /** Les images de tous les dessins de l'emplacement [slot] dans le monde [world], dans l'ordre de leurs numéros. */
+    /** Les images de tous les dessins de l'emplacement [slot] dans la part [world] du catalogue, dans l'ordre de leurs numéros. */
     fun zone(slot: RpgSlot, world: Int): Array<PxSprite> = zoneStart(slot, world).let { from -> Array(catalog.size(slot, world)) { icon(designs(slot)[from + it]) } }
 
     /**
-     * L'icône d'une pièce (sac, fiches). Chaque monde a ses dessins pour chaque emplacement (une vingtaine, tirés du
+     * L'icône d'une pièce (sac, fiches). Chaque part du catalogue a ses dessins pour chaque emplacement (une vingtaine, tirés du
      * « basic asset pack ») : la pièce en reçoit un pour de bon, tiré de son identifiant, si bien que deux épées
      * tombées au même endroit ne se ressemblent pas. La rareté se lit sur le cadre de la case, pas sur l'icône.
      */
     fun icon(item: RpgItem): PxSprite = icon(designName(item))
 
-    /** Un des dessins de l'emplacement [slot] dans le monde [world], le [pick]-ième (en boucle) : les leurres de la roulette de l'antre. */
+    /** Un des dessins de l'emplacement [slot] dans la part [world] du catalogue, le [pick]-ième (en boucle) : les leurres de la roulette de l'antre. */
     fun designIcon(slot: RpgSlot, world: Int, pick: Int): PxSprite =
         icon(designs(slot)[zoneStart(slot, world) + Math.floorMod(pick, catalog.size(slot, world).coerceAtLeast(1))])
 
@@ -502,9 +499,6 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, FoeLook>?): Boolean = size > GH_KEPT
     }
 
-    /** Leurs repos seuls (bestiaire, carte des mondes), dans les couleurs du dessin. */
-    private val ghRests = Lru<Int, FoeLook>(RESTS_KEPT)
-
     /**
      * Un ennemi ([ENEMIES_PACK], fait par tools/pixel/convertir_gandalf_ennemis.py), à la
      * place [slot] du monde [world], dans le dessin du combat [pick] ([GhCast.keyAt]) : son repos, sa marche, ses coups
@@ -538,17 +532,6 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         return FoeLook(get("idle"), c.lift, c.fps, c.fine, acts, next?.let { n -> { ghLook(n, gh, null) } })
     }
 
-    /**
-     * Le repos seul de l'ennemi de la place [slot] du monde [world] (son premier dessin, ses couleurs à lui) : pour le
-     * bestiaire, ou pour la carte des mondes ([small] : ramené à la taille de la bande s'il est sur une couche fine).
-     */
-    private fun ghRest(world: Int, slot: Int, c: GhCast, gh: PxPack, small: Boolean): FoeLook =
-        ghRests.getOrPut((world * 8 + slot) * 2 + if (small) 1 else 0) {
-            // Sa première image seulement : c'est tout ce que montre la carte.
-            val idle = gh.fresh("ge_${c.key}_idle", null).pick(0).let { if (c.big > 1) it.enlarged(c.big) else it }
-            if (small && c.fine > 1) FoeLook(idle.shrunk(c.fine), c.lift, c.fps) else FoeLook(idle, c.lift, c.fps, c.fine)
-        }
-
     /** L'habillage [tier] d'un ennemi du pack : chaque couleur de ses dessins remplacée par celle du même rang ; ses
      *  couleurs du pack reviennent tour à tour (deux couleurs : l'une, l'autre, l'une…). */
     private fun ghColors(key: String, tier: Int): ((Int) -> Int)? {
@@ -567,11 +550,10 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
     /**
      * Le monstre [foe] du monde [world]. Sa couleur change tous les dix étages (un boss : au hasard de [pick]) ; les deux boss du monde se
      * relaient tous les dix étages ([RpgRules.secondBoss]). [dress] : la
-     * tenue de la guerrière, quand c'est elle (0 : celle du dessin ; voir [nextDress]). [small] : son repos à la
-     * taille de la bande (la carte des mondes). [pick] : le tirage du
+     * tenue de la guerrière, quand c'est elle (0 : celle du dessin ; voir [nextDress]). [pick] : le tirage du
      * combat, pour les places à plusieurs dessins ([GhCast.alts]).
      */
-    fun foe(world: Int, foe: RpgFoe, floor: Int, dress: Int = 0, small: Boolean = false, pick: Int = 0): FoeLook {
+    fun foe(world: Int, foe: RpgFoe, floor: Int, dress: Int = 0, pick: Int = 0): FoeLook {
         // Les places d'un monde : ses quatre premiers ordinaires, ses deux boss, puis ses deux autres ordinaires.
         val slot = when {
             foe.boss -> if (RpgRules.secondBoss(floor)) 5 else 4
@@ -582,8 +564,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         val tier = if (foe.boss) pick ushr 8 else (floor - 1) / 10
         val c = GH_FOES[world][slot]
         return when {
-            c.key == WARRIOR || (!small && c.castAt(pick).key == WARRIOR) -> if (small) warrior(dress) else bigWarrior(dress)
-            small -> ghRest(world, slot, c, pieces, small)
+            c.key == WARRIOR || c.castAt(pick).key == WARRIOR -> bigWarrior(dress)
             else -> ghFoe(world, slot, tier, c, pieces, pick)
         }
     }
@@ -708,13 +689,6 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         val w = f.w * k
         PxSprite(w, f.h * k, IntArray(w * f.h * k) { f.px[(it / w / k) * f.w + (it % w) / k] })
     }, ax * k + k / 2, ay * k, restW * k, restH * k, base * k)
-
-    /** La même animation [k] fois plus petite (un pixel sur [k]) : un monstre de la couche fine sur la carte des mondes. */
-    private fun PxAnim.shrunk(k: Int): PxAnim = PxAnim(Array(frames.size) { i ->
-        val f = frames[i]
-        val w = (f.w + k - 1) / k; val h = (f.h + k - 1) / k
-        PxSprite(w, h, IntArray(w * h) { f.px[(it / w) * k * f.w + (it % w) * k] })
-    }, ax / k, ay / k, restW / k, restH / k, base / k)
 
     /**
      * Un dessin de la guerrière repeint zone par zone ([WarriorDress.paint], d'après `personnages/guerriere_zones.txt`)
@@ -2157,9 +2131,6 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
          * les tenir tous pour que le boss ne soit pas redécodé à chaque combat.
          */
         private const val GH_KEPT = 8
-        /** Les monstres du style actuel décodés gardés ([foes]) : ceux d'un étage et quelques retours. */
-        /** Les repos d'une image gardés ([ghRests]) : toute la carte des mondes y tient. */
-        private const val RESTS_KEPT = 96
         /** Les icônes de pièces gardées ([icons]) : un sac plein (250), l'équipement du héros, un album. */
         private const val ICONS_KEPT = 320
 
@@ -2239,10 +2210,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         /** Les habits d'avant des héros ([RpgState.heroSkin]) : le dessin du pack Legacy (chevalier à cape, bretteuse), puis pour lui celui du pack FreeKnight. */
         const val SKIN_KNIGHT = 1
         const val SKIN_FREE_KNIGHT = 2
-        /** Le second habit d'avant de l'héroïne : Shaia (pack « Ruin Runners » de picopico256, [SHAIA_PACKS]). */
+        /** Le second habit d'avant de l'héroïne : Shaia (pack « Ruin Runners » de picopico256, planches `personnages/shaia` et `shaia_zones`). */
         const val SKIN_SHAIA = 2
-        /** Ses planches : les animations, puis leurs zones (`tools/rpg/convertir_shaia.py`). */
-        val SHAIA_PACKS = listOf("personnages/shaia", "personnages/shaia_zones")
         /**
          * Ses dessins sont 2,4 fois plus fins que la bande (pas forcément un nombre entier) : elle y est un peu plus
          * grande que le héros (1,25 fois la taille qu'elle aurait à la finesse 3), sans être réduite.
@@ -2436,9 +2405,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             0xFFB3261E.toInt(), 0xFFFF5A2A.toInt(), 0xFFFFC27A.toInt(),
             0xFF1F4FC4.toInt(), 0xFF3F9BFF.toInt(), 0xFFBFE6FF.toInt(),
             0xFFC47A10.toInt(), 0xFFFFC62E.toInt(), 0xFFFFF6B8.toInt())
-        /** La flamme de `effets/auras.txt` autour des coffres de la boutique ([flame]), et sa cadence. */
+        /** La flamme de `effets/auras.txt` autour des coffres de la boutique ([flame]). */
         private const val FLAME = "aura_flame"
-        const val FLAME_FPS = 5f
         /** Dans `effets/auras.txt`, les couleurs repères du sombre, du franc et du clair de la flamme. */
         private val FLAME_MARKS = intArrayOf(0xFF800000.toInt(), 0xFFFF0000.toInt(), 0xFFFFFF00.toInt())
 

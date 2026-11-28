@@ -176,7 +176,7 @@ internal class RpgHairPicker(private val ui: RpgUi, private val engine: RpgEngin
     companion object {
     /**
      * Une bille de la teinte [ramp] (quatre tons, du sombre au clair), éclairée d'en haut à gauche et cernée du trait
-     * noir des dessins du pack : la pastille d'une teinte. Sert aussi aux robes des familiers ([RpgCoatPicker]).
+     * noir des dessins du pack : la pastille d'une teinte.
      */
     fun ball(ramp: IntArray): PxSprite {
         val n = 11
@@ -195,7 +195,7 @@ internal class RpgHairPicker(private val ui: RpgUi, private val engine: RpgEngin
     }
     }
 
-    /** Le héros (ou un familier) en grand, au repos : son animation en boucle, les pieds sur une ombre, agrandi d'un facteur entier. */
+    /** Le héros en grand, au repos : son animation en boucle, les pieds sur une ombre, agrandi d'un facteur entier. */
     @SuppressLint("ViewConstructor")
     class Stage(context: Context) : View(context) {
         private val pixel = Paint().apply { isFilterBitmap = false; isAntiAlias = false }

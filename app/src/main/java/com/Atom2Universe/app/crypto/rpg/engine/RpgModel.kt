@@ -1,11 +1,7 @@
 package com.Atom2Universe.app.crypto.rpg.engine
 
 /**
- * Les huit emplacements d'équipement du héros. [extra] : bonus secondaires en plus de ceux de la rareté
- * (les bijoux en ont toujours un de plus : c'est leur intérêt).
- */
-/**
- * Les huit emplacements. [base] : la stat de base d'une pièce Commune de l'étage 1 ; [extra] : ses lignes en plus.
+ * Les huit emplacements d'équipement du héros. [base] : la stat de base d'une pièce Commune de l'étage 1 ; [extra] : ses lignes en plus.
  * Depuis le 27/11/2026 chaque emplacement compte autant pour le héros (avant, la stat de base de l'arme valait
  * quatorze lignes et celle de l'anneau deux : aucune note ne pouvait être juste pour les deux) ; les totaux d'attaque,
  * de vie et de défense sont réglés pour qu'une stat de base vaille à peu près autant de lignes partout ([RpgRules.NOTE_BASE]).
@@ -176,17 +172,16 @@ enum class RpgPower(val value: Double, val family: RpgStat, val worth: Double, v
 
 /**
  * Les six anciens mondes. Depuis la refonte du 27/11/2026 (sa demande : « on reste sur un seul ») le héros ne se bat
- * plus que dans la Prairie, sur des étages sans fin, contre ses monstres ; les monstres des autres mondes sont mis de
- * côté (de futurs mondes bonus). Les mondes ne rangent plus que des dessins : ceux des pièces (une pièce prend ceux de
- * la tranche de [STEP] étages où elle tombe, [RpgRules.designWorld]), les décors ([RpgSkins.HOME]) et les icônes.
+ * plus que dans un monde, le premier (PRAIRIE : « Monde » à l'écran), sur des étages sans fin ; les monstres des autres
+ * viennent l'envahir au fil des découvertes ([RpgFinds]). Les mondes rangent aussi des dessins : les six parts du
+ * catalogue des pièces (une pièce prend la sienne au hasard, [RpgRules.designWorld]), les thèmes des décors
+ * ([RpgSkins.HOME]) et les icônes.
  */
 enum class RpgWorld {
     PRAIRIE, FOREST, CAVE, DESERT, ICE, VOLCANO;
 
     companion object {
         val ALL = entries.toTypedArray()
-        /** Une tranche d'étages par monde : les pièces des étages 101 à 200 ont les dessins de la Forêt… */
-        const val STEP = 100
     }
 }
 
@@ -195,13 +190,17 @@ enum class RpgWorld {
  * costaud, fragile, le boss, puis deux de plus ([BRAWLER], [SKIRMISHER]) pour qu'un monde ait six monstres
  * ordinaires : ils ont les chiffres de [SLIME] et de [WASP] et prennent leur place une fois sur trois dans les vagues
  * (RpgRules.PATTERN), si bien que rien ne change à l'équilibre. Vie, attaque et délai entre deux coups, relatifs à l'étage.
+ *
+ * Le boss (28/11/2026, sa demande : « lisse la progression ») : 4 de vie et 3 d'attaque (7 et 1,7 avant). Avant, seul le
+ * temps manquait contre lui (le combat de 30 s) : la vie et la défense du héros, la moitié de sa forge, ne servaient à
+ * rien pour passer un étage, et le héros restait des semaines devant le même boss. Il faut maintenant frapper et tenir.
  */
 enum class RpgFoe(val hp: Double, val atk: Double, val interval: Float, val boss: Boolean = false) {
     SLIME(1.0, 1.0, 1.5f),
     WASP(0.6, 1.25, 1.0f),
     BOAR(1.5, 1.2, 1.7f),
     SHROOM(1.25, 0.8, 1.6f),
-    KING(7.0, 1.7, 1.8f, boss = true),
+    KING(4.0, 3.0, 1.8f, boss = true),
     BRAWLER(1.0, 1.0, 1.5f),
     SKIRMISHER(0.6, 1.25, 1.0f);
 
@@ -249,7 +248,7 @@ interface RpgCatalog {
     /** Le pouvoir que le nom de son dessin impose à cette pièce (rang dans [RpgPower]), ou -1 : le jeu choisit ([RpgRules.designPower]). */
     fun power(item: RpgItem): Int = -1
 
-    /** Sans images (tests, banc) : seize dessins partout ; hors de la Prairie, les six éléments à parts égales. */
+    /** Sans images (tests, banc) : seize dessins par part du catalogue ; hors de la première part, les six éléments à parts égales. */
     object Plain : RpgCatalog {
         override fun size(slot: RpgSlot, world: Int): Int = 16
         override fun skin(item: RpgItem): Int = (((item.id * 2654435761L) ushr 13) and 15L).toInt()
@@ -279,7 +278,7 @@ class RpgItem(
     var power: Int = -1,
     /** Nombre de refontes déjà faites : chacune coûte plus cher que la précédente. */
     var rerolls: Int = 0,
-    /** La tranche d'étages où elle est tombée ([RpgRules.designWorld]) : chaque ancien monde a ses dessins de pièces, c'est elle qui dit lesquels. */
+    /** La part du catalogue d'où vient son dessin ([RpgRules.designWorld], au hasard) : avec [RpgCatalog.skin], elle dit lequel. */
     val world: Int = 0,
     /**
      * Favorite : jamais démontée ni fondue, jamais proposée (ni flèche, ni « Équiper le mieux ») ; portée, rien ne
@@ -296,7 +295,7 @@ class RpgItem(
     var element: Int = 0
 
     /** Sa stat de base, dans un emplacement forgé au niveau [forge] ; [at] : à un autre niveau (ce que donnerait une rune). */
-    fun base(forge: Int = 0, at: Int = level): Double = RpgRules.itemBase(slot, at) * rarity.mult * (1.0 + RpgRules.FORGE_STEP * forge)
+    fun base(forge: Int = 0, at: Int = level): Double = RpgRules.itemBase(slot, at) * rarity.mult * RpgRules.forgeGain(forge)
 
     /** La sorte de son affixe [i]. */
     fun kind(i: Int): RpgAffix = RpgAffix.ALL[bonusStats[i]]
@@ -372,7 +371,7 @@ class RpgState {
     var scrolls = 0
     /** Les décors déjà gagnés (chacun sort d'une boule à paysage, dans l'antre) : leurs clés ([RpgSkins.KEYS]). */
     val skins = LinkedHashSet<String>()
-    /** Le décor que montre la bande : [RpgRules.SKIN_WORLD] (la Prairie) ou la clé d'un décor gagné. */
+    /** Le décor que montre la bande : [RpgRules.SKIN_WORLD] (celui du départ) ou la clé d'un décor gagné. */
     var skinNow = RpgRules.SKIN_WORLD
     /**
      * Les décors du roulement ([RpgRules.SKIN_WORLD] compris s'il y est) : la bande passe de l'un au suivant tous les
@@ -389,7 +388,7 @@ class RpgState {
     val forges = IntArray(RpgSlot.ALL.size)
     val pities = IntArray(RpgSlot.ALL.size)
     /**
-     * Le seul monde où l'on se bat (la Prairie, depuis le 27/11/2026) : ses étages n'ont pas de fin. [floor] est
+     * Le seul monde où l'on se bat (depuis le 27/11/2026) : ses étages n'ont pas de fin. [floor] est
      * aussi la profondeur : c'est lui qui fait la force des monstres et des pièces.
      */
     var floor = 1
@@ -401,10 +400,10 @@ class RpgState {
     /** L'étage dont le boss a battu le héros (0 : aucun) : tant qu'il y est, le crâne de la bande est rouge. */
     var bossLost = 0
     /**
-     * L'étage en cours commence par un étage bonus de zombies : un cimetière, neuf zombies puis leur chef, un meilleur
-     * butin. Il se tire au sort, très rarement, après un monstre ordinaire battu
-     * ([RpgRules.BONUS_ANY_FIGHT]), ne compte pas (son chef battu, le même étage se joue pour de bon) et se dissipe à la
-     * première défaite.
+     * L'étage en cours commence par un étage bonus (le cimetière des zombies, sauf [critter] ou [horde]) : ses monstres
+     * puis leur chef, un meilleur butin. On y entre en touchant le portail qui paraît, très rarement, après un monstre
+     * ordinaire battu ([RpgRules.BONUS_ANY_FIGHT]) ; il ne compte pas (son chef battu, le même étage se joue pour de bon)
+     * et se dissipe à la première défaite.
      */
     var zombie = false
     /**
@@ -414,7 +413,7 @@ class RpgState {
     var critter = false
     /** L'étage bonus en cours ([zombie]) est le camp de guerre de la horde (gobelins, squelettes, bêtes de guerre, puis le warg) ([RpgRules.HORDE_SHARE]). */
     var horde = false
-    /** Vrai si le boss de l'étage [floor] est le second de la Prairie ([RpgRules.secondBoss]). */
+    /** Vrai si le boss de l'étage [floor] tient la seconde place des boss ([RpgRules.secondBoss]). */
     fun secondBoss(floor: Int = this.floor): Boolean = RpgRules.secondBoss(floor)
 
     /**
@@ -452,14 +451,14 @@ class RpgState {
     var lootText = true
     /** La jauge de l'étage (œuf du monde, étage, vagues, crâne du boss) en bas à gauche de la bande, au lieu d'en haut au milieu. */
     var climbLow = false
-    /** Un seul bouton sur la bande, le sac : la carte, la taverne et l'antre s'ouvrent par les onglets de la fenêtre. */
+    /** Un seul bouton sur la bande, le sac : les décors et l'antre s'ouvrent par les onglets de la fenêtre. */
     var oneIcon = false
     /** Les couleurs des coups donnés au toucher, un bit par couleur de RpgTapColors (bit 0 : celle de l'arme). */
     var tapColors = 1L
     var kills = 0L
     /**
      * Le bestiaire : combien de fois chaque monstre a été battu ([RpgRules.beast] donne son rang), et combien de
-     * fois il portait une aura. Chaque palier atteint le rend un peu plus facile à battre, pour toujours.
+     * fois il portait une aura. Un album seulement : ses paliers ne donnent rien.
      */
     val slain = LongArray(RpgRules.BEASTS)
     val auraSlain = LongArray(RpgRules.BEASTS)
@@ -474,7 +473,7 @@ class RpgState {
      * Les découvertes ([RpgFinds]) : les dessins de monstres et de boss découverts, dans l'ordre ([RpgFinds.look]) ;
      * ceux qui n'ont pas encore été battus ([findFresh] : « Nouveau ! » sur la bande) ; ceux battus que le bestiaire
      * n'a pas encore révélés ([findNew]) ; combien de rendez-vous de chaque sorte ont eu lieu ([findDone]) ; les mondes
-     * ouverts, dans l'ordre (la Prairie d'abord, puis les envahisseurs).
+     * ouverts, dans l'ordre (celui du héros d'abord, puis les envahisseurs).
      */
     val finds = LinkedHashSet<Int>()
     val findNew = ArrayList<Int>()
@@ -508,14 +507,13 @@ class RpgState {
         else (if (aura) auraSlainAlt else slainAlt)[beast * RpgRules.ALT_STRIDE + drawing - 1] += n
     }
     /**
-     * Les collections d'objets, un album seulement (leur bonus est retiré depuis le 27/11/2026). Chaque tranche
-     * d'étages a les dessins de pièces d'un ancien monde ; une collection, ce sont tous les dessins d'un emplacement
-     * d'une tranche, trouvés dans une même rareté. [found] : pour chaque tranche, emplacement et rareté, les dessins
-     * déjà trouvés (un bit par dessin).
+     * Les collections d'objets, un album seulement (leur bonus est retiré depuis le 27/11/2026). Une collection, ce
+     * sont tous les dessins d'un emplacement, trouvés dans une même rareté. [found] : pour chaque part du catalogue
+     * ([RpgItem.world]), emplacement et rareté, les dessins déjà trouvés (un bit par dessin).
      */
     val found = Array(RpgWorld.ALL.size) { Array(RpgSlot.ALL.size) { LongArray(RpgRarity.ALL.size) } }
-    /** Les places du sac : [RpgRules.BAG_BASE] au début, [RpgRules.BAG_STEP] de plus tous les [RpgWorld.STEP] étages atteints. */
-    val bagRoom: Int get() = RpgRules.BAG_BASE + RpgRules.BAG_STEP * ((maxFloor - 1) / RpgWorld.STEP).coerceAtMost(RpgRules.BAG_STEPS)
+    /** Les places du sac : [RpgRules.BAG_BASE] au début, [RpgRules.BAG_STEP] de plus tous les [RpgRules.BAG_EVERY] étages atteints. */
+    val bagRoom: Int get() = RpgRules.BAG_BASE + RpgRules.BAG_STEP * ((maxFloor - 1) / RpgRules.BAG_EVERY).coerceAtMost(RpgRules.BAG_STEPS)
     /**
      * Les coffres de la boutique : pour chaque emplacement, combien de pièces de coffre de suite n'ont pas été au
      * moins Épiques, au moins Légendaires ([RpgRules.chestRarity] s'en sert pour sa garantie, que le joueur ne voit

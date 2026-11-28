@@ -165,7 +165,7 @@ object RpgCodec {
         val power2 = p.firstOrNull { it.startsWith("q=") }?.substring(2)?.toInt()?.coerceIn(-1, RpgPower.ALL.size - 1) ?: -1
         val rerolls = p.firstOrNull { it.startsWith("r=") }?.substring(2)?.toInt()?.coerceAtLeast(0) ?: 0
         val level = p[3].toInt().coerceAtLeast(1)
-        val world = (p.firstOrNull { it.startsWith("w=") }?.substring(2)?.toInt() ?: RpgRules.designWorld(level)).coerceIn(0, RpgWorld.ALL.size - 1)
+        val world = (p.firstOrNull { it.startsWith("w=") }?.substring(2)?.toInt() ?: 0).coerceIn(0, RpgWorld.ALL.size - 1)
         return RpgItem(p[0].toLong(), RpgSlot.ALL[p[1].toInt()], RpgRarity.ALL[p[2].toInt()], level,
             p[4].toInt().coerceIn(0, RpgRules.MODELS - 1), stats, values, power, rerolls, world, "fav" in p, power2)
     }

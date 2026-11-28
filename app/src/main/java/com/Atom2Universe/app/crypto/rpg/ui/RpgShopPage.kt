@@ -16,6 +16,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgChest
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
+import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
 import com.Atom2Universe.app.games.pixel.PxScreen
@@ -221,9 +222,10 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         if (hidden) return
         val got = engine.openChest() ?: return
         chest = got; hidden = true; won = -1
-        // La roulette mêle au lot des pièces de la tranche d'étages du coffre, d'emplacements au hasard.
-        val world = got.item?.world ?: RpgRules.designWorld(RpgRules.chestDepth(engine.state))
-        val decoys = List(DECOYS) { art.designIcon(RpgSlot.ALL[Random.nextInt(RpgSlot.ALL.size)], world, Random.nextInt(1000)) }
+        // La roulette mêle au lot des dessins de pièces au hasard (tous tombent dès l'étage 1), d'emplacements au hasard.
+        val decoys = List(DECOYS) {
+            art.designIcon(RpgSlot.ALL[Random.nextInt(RpgSlot.ALL.size)], Random.nextInt(RpgWorld.ALL.size), Random.nextInt(1000))
+        }
         val icon = when (got.lot) {
             RpgChest.ITEM -> art.icon(got.item!!)
             RpgChest.RUNE -> art.rune(got.rune)

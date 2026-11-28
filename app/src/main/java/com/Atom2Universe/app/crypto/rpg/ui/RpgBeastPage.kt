@@ -27,13 +27,12 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
 import com.Atom2Universe.app.crypto.rpg.engine.RpgTally
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
-import com.Atom2Universe.app.games.kit.KitDropdown
 import com.Atom2Universe.app.games.pixel.PxSprite
 import java.util.Locale
 
 /**
- * L'album d'une collection : tous les dessins d'un emplacement dans un monde, en grille. Ceux déjà trouvés dans
- * la rareté choisie sont montrés dans un cadre à sa couleur ; les autres restent des ombres.
+ * L'album d'une collection : tous les dessins d'un emplacement, en grille. Ceux déjà trouvés dans la rareté choisie
+ * sont montrés dans un cadre à sa couleur ; les autres restent des ombres.
  */
 @SuppressLint("ViewConstructor")
 internal class RpgDesignGrid(context: Context, private val ui: RpgUi) : View(context) {
@@ -45,11 +44,11 @@ internal class RpgDesignGrid(context: Context, private val ui: RpgUi) : View(con
     private val dst = Rect()
     private val box = RectF()
     private var codes = emptyArray<PxSprite>()
-    /** Les dessins trouvés : un bit par dessin, dans l'ordre de [codes]. */
-    private var found = 0L
+    /** Les dessins trouvés, dans l'ordre de [codes] (un emplacement en a plus de soixante-quatre : pas de masque de bits). */
+    private var found = BooleanArray(0)
     private var columns = 1
 
-    fun bind(designs: Array<PxSprite>, found: Long, rarity: Int) {
+    fun bind(designs: Array<PxSprite>, found: BooleanArray, rarity: Int) {
         codes = designs; this.found = found
         frame.color = RpgArt.rarityColor(rarity)
         requestLayout(); invalidate()
@@ -69,7 +68,7 @@ internal class RpgDesignGrid(context: Context, private val ui: RpgUi) : View(con
             val x = i % columns * cell; val y = i / columns * cell
             // Rien n'est décodé ni dessiné hors de ce qui se voit.
             if (!canvas.quickReject(x.toFloat(), y.toFloat(), (x + cell).toFloat(), (y + cell).toFloat(), Canvas.EdgeType.BW)) {
-                val found = found and (1L shl i) != 0L
+                val found = found.getOrElse(i) { false }
                 val b = ui.bitmap(codes[i])
                 if (found) {
                     box.set(x + pad / 2f, y + pad / 2f, x + cell - pad / 2f, y + cell - pad / 2f)
@@ -143,17 +142,16 @@ internal class RpgIdleView(context: Context, private val frames: Array<Bitmap>, 
 
 /**
  * Le bestiaire, en trois volets. Les monstres : une case par dessin (une place qui tire un dessin parmi plusieurs à
- * chaque combat en a une pour chacun, comptée à part), un onglet par zone (les mondes ouverts, puis
- * le cimetière des zombies une fois le premier battu) et un dernier pour tous les boss, dont le chef des zombies
- * et le mimic ; chaque case montre le monstre, combien de fois il a
- * été battu et le palier suivant, et ce que ses paliers donnent contre lui.
- * Chaque monstre bouge au repos ; un monstre jamais battu reste une ombre immobile. Les objets : chaque monde a ses dessins de pièces ; pour le monde et
- * l'emplacement choisis, une collection par rareté (tous ces dessins, trouvés dans cette rareté), et l'album de
- * celle qu'on touche. Une collection terminée renforce pour toujours la pièce portée à cet emplacement.
- * Les stats : tout ce que la partie a compté (temps, combats, coups, butin, progression, étages bonus, chaque monde).
+ * chaque combat en a une pour chacun, comptée à part), un onglet par zone (le monde du héros, chaque monde envahisseur,
+ * puis chaque étage bonus une fois vu) et un dernier pour tous les boss, dont les chefs des étages bonus et le mimic ;
+ * chaque case montre le monstre, combien de fois il a été battu et le palier suivant (un album : les paliers ne
+ * donnent rien). Chaque monstre bouge au repos ; un monstre jamais battu reste une ombre immobile.
+ * Les objets : les huit emplacements en cases ; pour celui qu'on touche, une collection par rareté (tous ses dessins,
+ * trouvés dans cette rareté), et l'album de celle qu'on touche. Un album seulement : une collection terminée se coche.
+ * Les stats : tout ce que la partie a compté (temps, combats, coups, butin, progression, étages bonus).
  * Les compteurs suivent le combat qui continue derrière la fenêtre.
  */
-internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine) : RpgPage {
+internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine, private val inner: Int) : RpgPage {
     private val activity = ui.activity
     private val palette = ui.palette
     private val art = ui.art
@@ -162,20 +160,17 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     private val ghNames = ui.res.getStringArray(R.array.rpg_beasts_gh)
     /** Les noms des autres dessins des places qui en ont plusieurs ([RpgArt.altName]). */
     private val altNames = ui.res.getStringArray(R.array.rpg_beasts_alt)
-    private val worlds = ui.res.getStringArray(R.array.rpg_worlds)
-    /** Le nom des monstres de chaque monde quand ils envahissent la Prairie (Crypte, Forteresse…), pour leurs onglets. */
+    /** Le nom des monstres de chaque monde, pour leurs onglets : le monde du héros (« Monde »), puis les envahisseurs (Crypte…). */
     private val invaders = ui.res.getStringArray(R.array.rpg_invaders)
     private val slots = ui.res.getStringArray(R.array.rpg_slots)
     private val rarities = ui.res.getStringArray(R.array.rpg_rarities)
     private val list = ui.column()
     override val view = ScrollView(activity).apply { addView(list); isVerticalScrollBarEnabled = false }
 
-    /** Le volet montré ([MONSTERS], [ITEMS] ou [STATS]) ; et, pour les objets, le monde, l'emplacement et la rareté choisis. */
+    /** Le volet montré ([MONSTERS], [ITEMS] ou [STATS]) ; et, pour les objets, l'emplacement et la rareté choisis. */
     private var tab = MONSTERS
-    /** La zone montrée dans le volet des monstres : la Prairie (0), le cimetière ([YARD]) ou les boss ([BOSSES]). */
+    /** La zone montrée dans le volet des monstres : le monde du héros (0), un envahisseur, un étage bonus ([YARD]…) ou les boss ([BOSSES]). */
     private var zone = 0
-    /** La tranche d'étages dont on regarde les dessins de pièces (0 : étages 1 à 100…). */
-    private var world = 0
     private var slot = 0
     private var rarity = 0
 
@@ -205,14 +200,12 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     private val cells = ArrayList<Cell>()
     private var shape = ""
 
-    /** Les tranches d'étages déjà atteintes : chacune a les dessins de pièces d'un ancien monde. */
-    private fun reached(): List<Int> = RpgWorld.ALL.indices.filter { engine.state.maxFloor > it * RpgWorld.STEP }
-
-    /** Ce qui change la forme de la page : le volet, les monstres déjà rencontrés, ou les dessins trouvés. */
+    /** Ce qui change la forme de la page : le volet, les monstres déjà rencontrés, ou les dessins trouvés et la pièce portée. */
     private fun shapeKey(): String {
         val s = engine.state
         if (tab == STATS) return "t" + (0..2).joinToString("") { if (bonusSeen(it)) "1" else "0" }
-        if (tab == ITEMS) return "i$world.$slot.$rarity." + s.found[world][slot].joinToString(",") + reached().size
+        if (tab == ITEMS) return "i$slot.$rarity." + RpgWorld.ALL.indices.joinToString(";") { s.found[it][slot].joinToString(",") } +
+            "." + s.equipped.joinToString(",") { it?.id?.toString() ?: "" }
         return buildString {
             append(zone)
             // Un dessin battu le reste : leur nombre suffit à dire qu'un nouveau est apparu.
@@ -373,7 +366,7 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
     /** Le camp de la horde a été vu : un de ses monstres (ou leur chef) a été battu. */
     private fun campSeen(): Boolean = (RpgRules.HORDE..RpgRules.HORDE_CHIEF).any { engine.state.slain[it] > 0 }
 
-    /** Les onglets des zones : la Prairie, les étages bonus déjà vus, les boss. Ils défilent de côté si la place manque. */
+    /** Les onglets des zones : le monde du héros, les envahisseurs, les étages bonus déjà vus, les boss. Ils défilent de côté si la place manque. */
     private fun zones() {
         val s = engine.state
         val line = ui.row()
@@ -389,7 +382,7 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
             if (on) chosen = view
             line.addView(view, LinearLayout.LayoutParams(wrap, wrap).apply { leftMargin = px(if (line.childCount == 0) 0f else 5f) })
         }
-        tab(worlds[0], 0)
+        tab(invaders[0], 0)
         for (w in s.worldsOpen) if (w > 0) tab(invaders[w], w)
         if (yardSeen()) tab(activity.getString(R.string.rpg_graveyard), YARD)
         if (woodsSeen()) tab(activity.getString(R.string.rpg_critter_woods), WOODS)
@@ -443,22 +436,57 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
         grid(beasts.flatMap { entries(it) })
     }
 
-    /** Les collections de la tranche d'étages et de l'emplacement choisis : une ligne par rareté, puis l'album de celle qui est choisie. */
+    /**
+     * Les huit emplacements, en cases (la pièce portée dans chacune, comme sur la fiche du héros et dans l'antre) : un
+     * toucher choisit celui dont on regarde les collections. Sur une rangée si la page est assez large, sinon sur deux.
+     */
+    private fun slotTiles() {
+        val s = engine.state
+        val columns = (inner / px(58f)).coerceIn(4, 8)
+        val tile = inner / columns
+        val perRow = if (columns >= RpgSlot.ALL.size) RpgSlot.ALL.size else RpgSlot.ALL.size / 2
+        val box = ui.column()
+        var line = ui.row(Gravity.TOP)
+        for (piece in RpgSlot.ALL) {
+            if (piece.ordinal % perRow == 0) { line = ui.row(Gravity.TOP); box.addView(line) }
+            val on = piece.ordinal == slot
+            val cell = ui.column().apply { gravity = Gravity.CENTER_HORIZONTAL }
+            cell.addView(RpgTile(activity, ui).apply {
+                bind(s.equippedIn(piece), false, on)
+                contentDescription = slots[piece.ordinal]
+                setOnClickListener { if (!on) { slot = piece.ordinal; refresh() } }
+            }, LinearLayout.LayoutParams(tile, tile))
+            cell.addView(ui.label(11f, if (on) palette.ink else palette.tertiary, on).apply { text = slots[piece.ordinal]; gravity = Gravity.CENTER; maxLines = 1 })
+            line.addView(cell, LinearLayout.LayoutParams(tile, wrap))
+        }
+        list.addView(box, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = px(8f); bottomMargin = px(2f); gravity = Gravity.CENTER_HORIZONTAL })
+    }
+
+    /**
+     * Les collections de l'emplacement choisi : une ligne par rareté, puis l'album de celle qui est choisie. Tous les
+     * dessins tombent dès l'étage 1 : l'album les montre tous, ceux des six parts du catalogue à la suite ([RpgArt.zone]).
+     */
     private fun collections() {
         val s = engine.state
         val piece = RpgSlot.ALL[slot]
-        val head = ui.row().apply { setPadding(0, px(8f), 0, px(2f)) }
-        // Un bouton pour la tranche d'étages (celles déjà atteintes ; la dernière va sans fin), un pour l'emplacement.
-        val open = reached()
-        if (world !in open) world = open.last()
-        head.addView(KitDropdown.create(activity, palette, open.map { floorRange(it) }, { open.indexOf(world) }) { world = open[it]; refresh() })
-        ui.add(head, KitDropdown.create(activity, palette, slots.toList(), { slot }) { slot = it; refresh() }, 6f)
-        list.addView(head)
-        val designs = art.zone(piece, world)
+        slotTiles()
+        val parts = RpgWorld.ALL.indices.map { art.zone(piece, it) }
+        val designs = parts.flatMap { it.asList() }.toTypedArray()
+        /** Les dessins trouvés dans la rareté [r], dans l'ordre de [designs]. */
+        fun found(r: Int): BooleanArray {
+            val out = BooleanArray(designs.size)
+            var at = 0
+            for (w in parts.indices) {
+                val bits = s.found[w][slot][r]
+                for (i in parts[w].indices) out[at + i] = i < 63 && bits and (1L shl i) != 0L
+                at += parts[w].size
+            }
+            return out
+        }
         for (r in RpgRarity.ALL.indices) {
             val on = r == rarity
-            val count = java.lang.Long.bitCount(s.found[world][slot][r])
-            val done = engine.collectionDone(world, piece, r)
+            val count = found(r).count { it }
+            val done = engine.collectionDone(piece, r)
             val box = ui.column().apply {
                 background = ui.surface(if (on) palette.cellHighlight else palette.raised, 12f, if (on) palette.accent else palette.outline, if (on) 2f else 1f)
                 setPadding(px(8f), px(5f), px(8f), px(6f))
@@ -481,7 +509,7 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
                 LinearLayout.LayoutParams(fill, px(3f)).apply { topMargin = px(4f) })
             list.addView(box, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(4f) })
         }
-        list.addView(RpgDesignGrid(activity, ui).apply { bind(designs, s.found[world][slot][rarity], rarity) }, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(8f) })
+        list.addView(RpgDesignGrid(activity, ui).apply { bind(designs, found(rarity), rarity) }, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(8f) })
     }
 
     // ── Stats ─────────────────────────────────────────────────────────────────────────────────
@@ -550,13 +578,6 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
         var sum = 0L
         for (b in beasts) for (d in 0 until RpgRules.drawings(b)) sum += engine.state.killsOf(b, d, aura)
         return sum
-    }
-
-    /** Le nom d'une tranche d'étages : « Étages 101 à 200 », la dernière « Étages 501 et plus ». */
-    private fun floorRange(world: Int): String {
-        val from = world * RpgWorld.STEP + 1
-        return if (world == RpgWorld.ALL.size - 1) activity.getString(R.string.rpg_floor_range_open, from)
-        else activity.getString(R.string.rpg_floor_range, from, from + RpgWorld.STEP - 1)
     }
 
     /** La zone bonus [kind] ([RpgTally.YARD]…) a été vue : rencontrée, ou un de ses monstres battu. */
@@ -641,11 +662,11 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
                 line(R.string.rpg_stat_kills) { n(killsIn(beasts)) }
             }
         }
-        // Les collections : les cases des albums remplies, et celles terminées, toutes tranches d'étages confondues.
+        // Les collections : les cases des albums remplies, et celles terminées (une par emplacement et par rareté).
         section(R.string.rpg_beasts_items) {
             line(R.string.rpg_stat_designs) {
                 var found = 0L; var all = 0L
-                for (w in reached()) for (slot in RpgSlot.ALL) {
+                for (w in RpgWorld.ALL.indices) for (slot in RpgSlot.ALL) {
                     val size = art.catalog.size(slot, w)
                     for (r in RpgRarity.ALL.indices) { all += size; found += java.lang.Long.bitCount(s.found[w][slot.ordinal][r]) }
                 }
@@ -653,8 +674,8 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
             }
             line(R.string.rpg_stat_collections) {
                 var done = 0
-                for (w in reached()) for (slot in RpgSlot.ALL) for (r in RpgRarity.ALL.indices) if (engine.collectionDone(w, slot, r)) done++
-                of(done, reached().size * RpgSlot.ALL.size * RpgRarity.ALL.size)
+                for (slot in RpgSlot.ALL) for (r in RpgRarity.ALL.indices) if (engine.collectionDone(slot, r)) done++
+                of(done, RpgSlot.ALL.size * RpgRarity.ALL.size)
             }
         }
 
@@ -690,7 +711,7 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
         const val STAT_WIDTH = 220f
         /** Les minutes d'une journée, pour les durées de l'onglet Stats. */
         const val DAY = 24 * 60L
-        /** Les deux onglets qui ne sont pas un monde. */
+        /** Les onglets qui ne sont pas un monde : les trois étages bonus et les boss. */
         const val YARD = 100
         const val WOODS = 102
         const val CAMP = 103

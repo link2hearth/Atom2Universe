@@ -21,7 +21,7 @@ import com.Atom2Universe.app.util.ImmersiveAlertDialogBuilder
 import com.Atom2Universe.app.util.ImmersiveDialog
 
 /**
- * Le panneau de l'Aventure : quatre onglets (héros et sac, décors, bestiaire, antre) dans une seule fenêtre, pour
+ * Le panneau de l'Aventure : cinq onglets (héros et sac, décors, bestiaire, antre, taverne) dans une seule fenêtre, pour
  * passer de l'un à l'autre sans la refermer. La fenêtre prend la hauteur de ce qu'elle montre, pas plus, et se pose
  * sous la bande [band] (ou au-dessus) quand la place le permet : le combat reste visible. [onChanged] prévient
  * la bande quand quelque chose a changé.
@@ -158,7 +158,7 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         val page = pages[tab] ?: when (tab) {
             SKINS -> RpgSkinPage(ui, engine, changed) { open(SHOP) }
             SHOP -> RpgShopPage(ui, engine, inner, changed) { showHelp() }
-            BEASTS -> RpgBeastPage(ui, engine)
+            BEASTS -> RpgBeastPage(ui, engine, inner)
             TEAM -> RpgTeamPage(ui, engine, changed)
             else -> RpgHeroPage(ui, engine, inner, changed)
         }.also { pages[tab] = it }

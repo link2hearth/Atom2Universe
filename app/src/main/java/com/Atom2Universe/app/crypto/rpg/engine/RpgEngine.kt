@@ -272,7 +272,7 @@ class RpgEngine(val state: RpgState) {
         }
     }
 
-    /** Le coffre baladeur : il attend son tour, traverse, repart. Touché, le combat commence dès que les héros sont debout. */
+    /** Le coffre baladeur : il attend son tour, traverse, repart. Touché, le combat commence dès que le héros est debout. */
     private fun roam(dt: Float) {
         if (caught) { if (phase == Phase.WALK || phase == Phase.FIGHT) ambush(); return }
         if (mimic) return
@@ -885,9 +885,10 @@ class RpgEngine(val state: RpgState) {
         heroHp = stats.hp
     }
 
-    /** Vrai si la collection de cet emplacement, dans cette tranche d'étages et cette rareté, a tous ses dessins. */
-    fun collectionDone(world: Int, slot: RpgSlot, rarity: Int): Boolean =
-        java.lang.Long.bitCount(state.found[world][slot.ordinal][rarity]) >= catalog.size(slot, world)
+    /** Vrai si la collection de cet emplacement dans cette rareté a tous ses dessins (ceux des six parts du catalogue). */
+    fun collectionDone(slot: RpgSlot, rarity: Int): Boolean = RpgWorld.ALL.indices.all { w ->
+        java.lang.Long.bitCount(state.found[w][slot.ordinal][rarity]) >= catalog.size(slot, w)
+    }
 
     /** Range le dessin d'une pièce dans sa collection ; rend vrai s'il est nouveau. */
     private fun found(item: RpgItem): Boolean {
@@ -900,7 +901,7 @@ class RpgEngine(val state: RpgState) {
 
     /** Range le dessin d'une pièce dans sa collection ; si elle vient de se terminer, la bande le fête. */
     private fun collect(item: RpgItem) {
-        if (!found(item) || !collectionDone(item.world, item.slot, item.rarity.ordinal)) return
+        if (!found(item) || !collectionDone(item.slot, item.rarity.ordinal)) return
         events.add(RpgEvents.COLLECTED, 0.0, item.slot.ordinal)
     }
 
