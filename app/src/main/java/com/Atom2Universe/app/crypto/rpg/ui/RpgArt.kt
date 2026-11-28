@@ -17,6 +17,7 @@ import com.Atom2Universe.app.games.pixel.PxPal
 import com.Atom2Universe.app.games.pixel.PxRamps
 import com.Atom2Universe.app.games.pixel.PxSheet
 import com.Atom2Universe.app.games.pixel.PxSprite
+import com.Atom2Universe.app.games.pixel.PxVfx
 
 /**
  * Les images de l'idle RPG. Rien d'Android ici : le banc d'essai s'en sert aussi.
@@ -1099,6 +1100,13 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         val k = n.indices.maxByOrNull { n[it] } ?: 12
         if (n[k] == 0) 0xFFB0B4C0.toInt() else (0xFF shl 24) or (r[k] / n[k] shl 16) or (g[k] / n[k] shl 8) or (b[k] / n[k])
     }
+
+    /**
+     * Les couleurs de l'effet et des chiffres des coups de l'arme [item] (l'impact, le chiffre, le toucher « couleur de
+     * l'arme ») : celles de sa table ([RpgBladeColors]), sinon tirées de [blade].
+     */
+    fun bladeRamp(item: RpgItem): IntArray =
+        (if (item.slot == RpgSlot.WEAPON) RpgBladeColors.ramp(designIndex(item)) else null) ?: PxVfx.tint(blade(item))
 
     /** Les couleurs de l'épée portée, pour [paintSword] ; rien sans arme : l'épée garde l'or du dessin. */
     private fun swordColors(state: RpgState): IntArray? {
@@ -2510,15 +2518,12 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                 // (28/11/2026, à la place des nuages peints dans le fond : `tools/rpg/convertir_prairie_craftpix.py`).
                 arrayOf(Layer("w0_sky", .04f), Layer("w0_clouds", .03f, 1.2f, grain = 2, rest = 4), Layer("w0_hills", .04f),
                     Layer("w0_forest", .18f), Layer("w0_path", 1f)),
-                // Du plus loin au plus près : une tour en ruine et un village à la place de la forêt du fond, de loin en loin
+                // Du plus loin au plus près : un village à la place de la forêt du fond, de loin en loin
                 // (ils défilent avec elle) ; des montgolfières qui se soulèvent à peine, plus loin que les arbres ; puis les
                 // arbres, les pins et le feu de camp ; enfin des buissons et des barrières devant l'herbe.
                 arrayOf(
                     // Un seul à la fois : l'écart entre deux villages dépasse la plus large des bandes (environ dix étages de marche).
                     Prop(arrayOf("w0_village"), 2000, intArrayOf(170), .18f, 4, 150, lift = 21, grain = 2),
-                    // L'une ou l'autre des deux tours (`tools/rpg/convertir_prairie_giga.py`), à mi-chemin entre deux villages :
-                    // leur dessin intact, sur une couche quatre fois plus fine que la bande.
-                    Prop(arrayOf("w0_ruin_a", "w0_ruin_b"), 4000, intArrayOf(1100, 3100), .18f, 4, 150, lift = 21, grain = 4),
                     // Les sept montgolfières, une par une, chacune à son rythme (25/11/2026, à la place des maisons), sur une
                     // couche deux fois plus fine. Assez haut (26/11) pour que le panier, au plus bas de son animation, reste
                     // au-dessus de l'herbe du chemin (pleine sur 23 pixels) ; au plus haut, le ballon touche le haut de la

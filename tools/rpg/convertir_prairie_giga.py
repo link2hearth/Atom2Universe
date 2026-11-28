@@ -1,13 +1,12 @@
-"""La ruine du fond et les montgolfières de la Prairie de l'Aventure, tirées du « Ultimate RPG Pixel Art Mega Bundle »
-(MutterPixel) : pack 026 « Colossal Ruined Towers » (Ruined_Stone_Towers.png, deux tours) et pack 047 « Cozy Hot Air
-Balloons » (sept montgolfières animées).
+"""Les montgolfières de la Prairie de l'Aventure, tirées du « Ultimate RPG Pixel Art Mega Bundle » (MutterPixel) :
+pack 047 « Cozy Hot Air Balloons » (sept montgolfières animées). La tour en ruine du pack 026 a été retirée le
+28/11/2026 (sa demande).
 
     python -I tools/rpg/convertir_prairie_giga.py "<dossier Giga pixel pack>"
 
 Écrit app/src/main/assets/pixel/decors/prairie_giga.txt (format : voir games/pixel/PxPack.kt). Les dessins restent
 intacts : ni réduits, ni agrandis, ni repeints, toutes leurs couleurs gardées. Leur taille à l'écran vient de la finesse
 de la couche où le jeu les pose ([RpgArt.Prop.grain]) :
-- `w0_ruin_a`, `w0_ruin_b` : les deux tours, chacune recadrée sur elle-même.
 - `w0_balloon_1` à `w0_balloon_7` : les cases de chaque bande, toutes recadrées sur la même boîte (le panier garde sa
   hauteur d'une image à l'autre). Dans le pack, la montgolfière décolle puis monte ; ici elle ne garde que le début de
   sa montée jusqu'à son point haut, qu'elle tient un moment, puis le retour : toutes au même rythme.
@@ -31,16 +30,6 @@ RISE = 14
 CYCLE = 26
 
 
-def ruins():
-    src = Image.open(os.path.join(GIGA, "026 Colossal Ruined Towers", "Ruined_Stone_Towers.png")).convert("RGBA")
-    half = src.width // 2
-    out = []
-    for i in range(2):
-        tower = src.crop((i * half, 0, (i + 1) * half, src.height))
-        out.append(tower.crop(tower.getbbox()))
-    return out
-
-
 def balloon(path):
     """La montée jusqu'à son point le plus haut (chaque bande l'atteint à une autre image), puis le retour ; le point haut
     est tenu le temps qu'il faut pour que toutes aient le même tour de CYCLE images, sans hoquet."""
@@ -61,11 +50,10 @@ def balloon(path):
 
 
 if __name__ == "__main__":
-    a, b = ruins()
-    drawn = [("w0_ruin_a", [a]), ("w0_ruin_b", [b])]
+    drawn = []
     paths = sorted(glob.glob(os.path.join(GIGA, "047 Cozy Hot Air Balloons", "spr_airballoon_*_strip*.png")))
     drawn += [("w0_balloon_%d" % (i + 1), balloon(p)) for i, p in enumerate(paths)]
     parts = [pxpack.encode(name, frames, frames[0].width // 2, frames[0].height, limit=pxpack.MAX_COLORS) for name, frames in drawn]
-    pxpack.write("decors/prairie_giga", ["La ruine du fond et les montgolfières de la Prairie : packs 026 et 047 du Giga pixel pack",
+    pxpack.write("decors/prairie_giga", ["Les montgolfières de la Prairie : pack 047 du Giga pixel pack",
                                          "(MutterPixel), intacts, écrits par tools/rpg/convertir_prairie_giga.py."], parts)
     print([(n, fr[0].size, len(fr)) for n, fr in drawn])

@@ -40,7 +40,8 @@ class RpgHud {
     fun center(sp: PxSprite, cx: Int, cy: Int, k: Int) = center(sp, cx, cy, k.toFloat())
 
     companion object {
-        const val CAP = 48
+        /** Les icônes, le butin qui tombe et les chiffres qui jaillissent (jusqu'à 28 à la fois). */
+        const val CAP = 96
 
         /** Le facteur entier qui donne à [sp] la taille la plus proche de [target] pixels de l'écran (au moins 1). */
         fun fit(sp: PxSprite, target: Int): Int = maxOf(1, Math.round(target.toFloat() / maxOf(sp.w, sp.h)))

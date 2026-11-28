@@ -213,7 +213,7 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
                 val on = s.tapColors and (1L shl k) != 0L
                 // La couleur de l'arme du héros (null), avec son dessin dessus.
                 val weapon = s.equippedIn(RpgSlot.WEAPON)
-                val ramp = RpgTapColors.RAMPS[k] ?: weapon?.let { PxVfx.tint(art.blade(it)) } ?: PxRamps.STEEL
+                val ramp = RpgTapColors.RAMPS[k] ?: weapon?.let { art.bladeRamp(it) } ?: PxRamps.STEEL
                 val cell = FrameLayout(activity).apply {
                     background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
                         intArrayOf(ramp[5], ramp[3], ramp[1])).apply {

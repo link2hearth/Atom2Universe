@@ -157,7 +157,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private class Fx { var life = 0f; var span = 1f; var x = 0f; var y = 0f; var vx = 0f; var vy = 0f
         var text = ""; var color = 0; var scale = 1; var sprite: PxSprite? = null; var gravity = 0f
         /** Un dessin plus fin que la bande (une pierre runique) : il vole sur la couche fine. */
-        var fine = false }
+        var fine = false
+        /** Un chiffre en grand (un coup critique, un gros butin) : plus gros, il tremble en jaillissant. */
+        var big = false
+        /** Les couleurs d'un chiffre (du sombre au clair, une rampe de PxVfx) ; null : tirées de [color]. */
+        var ramp: IntArray? = null }
     private val fx = Array(28) { Fx() }
     private class Burst { var anim: PxAnim? = null; var t = 1f; var span = 1f; var x = 0; var y = 0; var foot = false }
     private val bursts = Array(10) { Burst() }
@@ -361,8 +365,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun spawn(): Fx { var best = fx[0]; for (f in fx) { if (f.life <= 0f) return f; if (f.life < best.life) best = f }; return best }
 
     /** Un chiffre de dégâts ou de soin (coups, brûlure, foudre, épines, coups reçus, soins) : seulement si le joueur les veut ([RpgState.damageText]). */
-    private fun hit(s: String, x: Float, y: Float, color: Int, scale: Int = 1, span: Float = .7f) {
-        if (engine.state.damageText) text(s, x, y, color, scale, span)
+    private fun hit(s: String, x: Float, y: Float, color: Int, scale: Int = 1, span: Float = .7f, ramp: IntArray? = null) {
+        if (engine.state.damageText) text(s, x, y, color, scale, span, ramp)
     }
 
     /** Un chiffre de butin (or d'un monstre, du mimic, lot d'un monstre à aura) : seulement si le joueur les veut ([RpgState.lootText]). */
@@ -370,10 +374,71 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (engine.state.lootText) text(s, x, y, color, scale, span)
     }
 
-    private fun text(s: String, x: Float, y: Float, color: Int, scale: Int = 1, span: Float = .7f) {
+    /**
+     * Un chiffre qui jaillit (28/11/2026) : il part en arc d'un côté puis de l'autre, retombe un peu, et se dessine sur
+     * la couche de l'interface ([numberSprite]). Ceux qui sortent presque ensemble se décalent vers le haut.
+     */
+    private fun text(s: String, x: Float, y: Float, color: Int, scale: Int = 1, span: Float = .7f, ramp: IntArray? = null) {
         val f = spawn()
-        f.life = span; f.span = span; f.x = x; f.y = y; f.vx = 0f; f.vy = -22f; f.gravity = 0f
-        f.text = s; f.color = color; f.scale = scale; f.sprite = null; f.fine = false
+        numStreak = if (time - numLast < NUM_STACK_TIME) (numStreak + 1) % NUM_STACK else 0
+        numLast = time
+        numSide = -numSide
+        val big = scale > 1
+        f.life = span; f.span = span; f.x = x; f.y = y - numStreak * NUM_STACK_GAP
+        f.vx = numSide * (NUM_DRIFT + (numStreak * 3 % 5)); f.vy = if (big) -NUM_JUMP * 1.15f else -NUM_JUMP; f.gravity = NUM_FALL
+        f.text = s; f.color = color; f.ramp = ramp; f.scale = scale; f.sprite = null; f.fine = false; f.big = big
+    }
+
+    private var numLast = -1f
+    private var numStreak = 0
+    private var numSide = 1f
+
+    /** Les chiffres déjà faits, par texte et couleur : un coup redonne souvent le même nombre. */
+    private val numbers = object : LinkedHashMap<Long, PxSprite>(64, .75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, PxSprite>?) = size > 96
+    }
+
+    /**
+     * Le chiffre [s], prêt pour la couche de l'interface : chaque lettre de la police de la bande prend un dégradé
+     * (clair en haut, sombre en bas), puis un trait noir tout autour. Ses couleurs : les trois plus claires de [ramp]
+     * (celle de l'effet du coup), ou à défaut tirées de [color].
+     */
+    private fun numberSprite(s: String, color: Int, ramp: IntArray?): PxSprite {
+        val key = s.hashCode().toLong() shl 32 or ((ramp?.contentHashCode() ?: color).toLong() and 0xFFFFFFFFL)
+        numbers[key]?.let { return it }
+        val text = font.prepare(s)
+        val t = draft
+        val tw = (font.width(text) + 2).coerceAtMost(t.w)
+        t.clear(0)
+        t.text(font, text, 1, 1, PxPal.WHITE)
+        val white = (color shr 16 and 255) + (color shr 8 and 255) + (color and 255) > 690
+        val n = ramp?.size ?: 0
+        val top = if (ramp != null) ramp[n - 1] else mixed(color, PxPal.WHITE, if (white) 1f else .6f)
+        val mid = if (ramp != null) ramp[n - 2] else if (white) NUM_WHITE_MID else color
+        val low = if (ramp != null) ramp[n - 3] else if (white) NUM_WHITE_LOW else mixed(color, PxPal.BLACK, .38f)
+        val px = IntArray(tw * LABEL_H)
+        for (y in 0 until LABEL_H) for (x in 0 until tw) if (t.buf[y * t.w + x] != 0) {
+            val r = y - 1
+            px[y * tw + x] = if (r <= 2) top else if (r <= 4) mid else low
+        }
+        val out = px.copyOf()
+        // Un chiffre sombre (une lame noire) se cerne de clair, pour se lire sur la nuit comme sur le jour.
+        val rim = if ((top shr 16 and 255) * 299 + (top shr 8 and 255) * 587 + (top and 255) * 114 < 110_000) NUM_LIGHT_RIM else PxPal.BLACK
+        for (y in 0 until LABEL_H) for (x in 0 until tw) if (px[y * tw + x] == 0) {
+            var edge = false
+            for (dy in -1..1) for (dx in -1..1) {
+                val xx = x + dx; val yy = y + dy
+                if (xx in 0 until tw && yy in 0 until LABEL_H && px[yy * tw + xx] != 0) edge = true
+            }
+            if (edge) out[y * tw + x] = rim
+        }
+        return PxSprite(tw, LABEL_H, out).also { numbers[key] = it }
+    }
+
+    /** [a] mêlée de [b] pour la part [k] (0 : [a], 1 : [b]), opaque. */
+    private fun mixed(a: Int, b: Int, k: Float): Int {
+        fun ch(sh: Int) = ((a shr sh and 255) + ((b shr sh and 255) - (a shr sh and 255)) * k).toInt().coerceIn(0, 255)
+        return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
 
     private fun fly(sprite: PxSprite, x: Float, y: Float, toX: Float, toY: Float, span: Float = .7f, gravity: Float = 260f,
@@ -659,10 +724,16 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                     RpgTapColors.RAMPS[k[tapTurn++ % k.size]] } else null
                 if (tapTurn > 1_000_000) tapTurn = 0
                 if (flag == RpgEvents.TAP) lastTap = time
+                // Le chiffre prend la couleur de l'effet du coup (28/11/2026) : celle de l'arme, ou pour un toucher, la
+                // couleur de toucher du moment ; un éclat de la même couleur derrière celui d'un critique.
+                val ramp = engine.state.equippedIn(RpgSlot.WEAPON)?.let { art.bladeRamp(it) } ?: PxRamps.STEEL
                 when (flag) {
-                    RpgEvents.CRIT -> { hit(format.short(e.value[i]) + "!", foeMid + jitter, foeTop - 22f, PxPal.YELLOW, 2, .8f); foeHurt = 0f }
-                    RpgEvents.TAP -> hit(format.short(e.value[i]), foeMid + jitter - 8f, foeTop - 12f, tapRamp?.get(4) ?: PxPal.CYAN)
-                    else -> hit(format.short(e.value[i]), foeMid + jitter, foeTop - 16f, PxPal.WHITE)
+                    RpgEvents.CRIT -> {
+                        hit(format.short(e.value[i]) + "!", foeMid + jitter, foeTop - 22f, 0, 2, .8f, ramp); foeHurt = 0f
+                        if (engine.state.damageText) vfx.twinkle(foeMid + jitter, foeTop - 22f, ramp, .8f)
+                    }
+                    RpgEvents.TAP -> hit(format.short(e.value[i]), foeMid + jitter - 8f, foeTop - 12f, 0, 1, .7f, tapRamp ?: ramp)
+                    else -> hit(format.short(e.value[i]), foeMid + jitter, foeTop - 16f, 0, 1, .7f, ramp)
                 }
                 // Le coup d'épée laisse une traînée devant le héros (plus haute sur un coup critique), puis l'impact.
                 // Le second habit du héros a déjà sa traînée dans le dessin du coup.
@@ -671,7 +742,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 else if (flag != RpgEvents.TAP) burst(art.slashFx("fx_slash", engine.state), from + 51, ground - 20, .25f)
                 // L'impact, dessiné en code à la couleur de l'arme : une étoile d'or sur un coup critique, plus petit sur un toucher.
                 // Il attend que l'épée arrive au bout de son geste ([contact]).
-                val ramp = engine.state.equippedIn(RpgSlot.WEAPON)?.let { PxVfx.tint(art.blade(it)) } ?: PxRamps.STEEL
                 val hx = hitX(); val hy = hitY()
                 val wait = when {
                     flag == RpgEvents.TAP -> 0f
@@ -710,7 +780,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 // fx_shock) tombe du haut de la bande sur le cœur du monstre, d'un peu à côté chaque fois.
                 val from = foeMid + ((time * 37f).toInt() % 17 - 8).toFloat()
                 vfx.bolt(from, 0f, foeMid, foeHeart.toFloat(), PxVfx.ZAP, 1.1f)
-                hit(format.short(e.value[i]), foeMid - 6f, foeTop - 24f, PxPal.YELLOW, 1, .8f)
+                hit(format.short(e.value[i]), foeMid - 6f, foeTop - 24f, PxPal.CYAN, 1, .8f)
             }
             RpgEvents.THORNS -> hit(format.short(e.value[i]), foeMid - 10f, foeTop - 4f, PxPal.ORANGE)
             // Les autres pouvoirs : la brûlure en petits chiffres de feu, l'esquive (un zéro au-dessus du héros),
@@ -1267,14 +1337,33 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             // Les dessins fins sont faits pour la couche des zombies : sur celle d'un boss plus fin encore, ils gardent leur taille.
             if (sp != null && f.fine) fine?.let { zoomed(it, sp, f.x * it.w / w, f.y * it.w / w, it.w / w / RpgArt.ZOMBIE_FINE) }
             else if (sp != null) o.blitC(sp, f.x, f.y)
-            else if (f.life > f.span * .25f || (f.life * 30).toInt() and 1 == 0)
-                o.text(font, f.text, f.x.roundToInt(), f.y.roundToInt(), f.color, 1, f.scale, PxPal.BLACK)
+            else number(f)
         }
         hudLayer(o)
         // Le coffre qui passe au bas de la bande : sur la couche du dessus, par-dessus tout (monstres fins, effets,
         // boutons), pour qu'on le voie et qu'on le touche. Il prend la lumière du héros.
         if (engine.chest >= 0f) art.mimic("walk").let { carry(o); it.put(o, it.at(time, 10f), chestX(), h - 1); douse(o) }
         report?.let { hud.clear(); summary(o, it) }
+    }
+
+    /**
+     * Un chiffre de [fx] sur la couche de l'interface, à la finesse de l'écran : il jaillit en grossissant, se pose à
+     * sa taille (un nombre entier de pixels de l'écran par point, net), puis rapetisse en s'effaçant. Un grand chiffre
+     * tremble un instant en sortant.
+     */
+    private fun number(f: Fx) {
+        val p = hud.px.toFloat()
+        val age = f.span - f.life
+        val t = age / f.span
+        val rest = maxOf(1, Math.round(p * if (f.big) NUM_BIG else NUM_SIZE)).toFloat()
+        val pop = when {
+            age < NUM_POP -> .5f + .8f * (age / NUM_POP)
+            age < NUM_POP * 2.5f -> 1.3f - .3f * ((age - NUM_POP) / (NUM_POP * 1.5f))
+            t > .72f -> 1f - .6f * ((t - .72f) / .28f)
+            else -> 1f
+        }
+        val shake = if (f.big && age < .25f) sin(age * 80f) * 1.3f * (1f - age / .25f) else 0f
+        hud.center(numberSprite(f.text, f.color, f.ramp), ((f.x + shake) * p).roundToInt(), (f.y * p).roundToInt(), rest * pop)
     }
 
     /** Le monstre lui-même, sur [on] ([k] fois plus fin que la bande), et le devant de son aura. */
@@ -1850,6 +1939,24 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private val AURA = RpgArt.AURA
         /** La hauteur d'un compteur dessiné avec son trait noir. */
         private const val LABEL_H = 10
+        /**
+         * Les chiffres qui jaillissent ([number]) : leur point en pixels de la bande (un coup, un grand coup), leur
+         * élan vers le haut et leur chute (pixels de la bande par seconde), leur écart de côté, le temps de leur bond
+         * en grossissant ; ceux qui sortent à moins de [NUM_STACK_TIME] seconde se décalent de [NUM_STACK_GAP] pixels,
+         * jusqu'à [NUM_STACK] étages. Le blanc garde un dégradé gris bleuté.
+         */
+        const val NUM_SIZE = .85f
+        const val NUM_BIG = 1.3f
+        const val NUM_JUMP = 44f
+        const val NUM_FALL = 95f
+        const val NUM_DRIFT = 7f
+        const val NUM_POP = .07f
+        const val NUM_STACK_TIME = .15f
+        const val NUM_STACK_GAP = 7f
+        const val NUM_STACK = 3
+        const val NUM_WHITE_MID = 0xFFE4EAF4.toInt()
+        const val NUM_WHITE_LOW = 0xFFA9B6CC.toInt()
+        const val NUM_LIGHT_RIM = 0xFFC8CAD8.toInt()
         /** Le coffre qui passe : jusqu'où le doigt le prend, de part et d'autre de son milieu et vers le haut. */
         private const val CHEST_REACH = 24
         /** La file des compagnons : à tant de pixels derrière le héros, un écart entre deux, la place de l'œuf. */
