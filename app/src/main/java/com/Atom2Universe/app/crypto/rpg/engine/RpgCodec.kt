@@ -35,7 +35,11 @@ object RpgCodec {
         line("findDone", s.findDone.joinToString(",")); line("worldsOpen", s.worldsOpen.joinToString(","))
         line("pals", s.pals.joinToString(",")); line("palSkins", s.palSkins.joinToString(","))
         line("palWear", s.palWear.entries.joinToString(",") { it.key + ":" + it.value }); line("palNew", s.palNew.joinToString(","))
-        line("palDone", s.palDone); line("egg", s.egg); line("eggKills", s.eggKills); line("traveller", s.traveller)
+        line("palDone", s.palDone); line("eggs", s.eggs)
+        line("palHidden", s.palHidden.joinToString(","))
+        line("heroAfter", s.heroAfter); line("heroShift", s.heroShift); line("lantern", if (s.lantern) 1 else 0)
+        line("palQuiet", s.palQuiet.joinToString(","))
+        line("palSpots", s.palSpots.entries.joinToString(",") { it.key + ":" + it.value[0] + ":" + it.value[1] })
         line("chestEpic", s.chestEpic.joinToString(",")); line("chestLegend", s.chestLegend.joinToString(",")); line("chests", s.chests)
         line("chestAim", s.chestAim.joinToString(",") { if (it) "1" else "0" })
         line("chestIn", s.chestIn)
@@ -139,9 +143,19 @@ object RpgCodec {
                     if (RpgPals.ofSkin(skin)?.key == k) s.palWear[k] = skin
                 }
                 "palDone" -> s.palDone = v.toIntOrNull()?.coerceAtLeast(0) ?: 0
-                "egg" -> s.egg = if (RpgPals.ofSkin(v) != null) v else ""
-                "eggKills" -> s.eggKills = v.toIntOrNull()?.coerceAtLeast(0) ?: 0
-                "traveller" -> s.traveller = if (RpgPals.ofSkin(v) != null) v else ""
+                "eggs" -> s.eggs = v.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                "palHidden" -> for (x in v.split(',')) if (RpgPals.of(x) != null) s.palHidden += x
+                "palQuiet" -> for (x in v.split(',')) if (RpgPals.of(x) != null) s.palQuiet += x
+                "heroAfter" -> s.heroAfter = v.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                "heroShift" -> s.heroShift = v.toIntOrNull() ?: 0
+                "lantern" -> s.lantern = v != "0"
+                "palSpots" -> for (x in v.split(',')) {
+                    val p = x.split(':')
+                    if (p.size == 3 && RpgPals.of(p[0]) != null) {
+                        val back = p[1].toIntOrNull(); val up = p[2].toIntOrNull()
+                        if (back != null && up != null) s.palSpots[p[0]] = intArrayOf(back, up)
+                    }
+                }
                 "E" -> parseItem(v).let { s.equipped[it.slot.ordinal] = it }
                 "B" -> s.bag.add(parseItem(v))
             }

@@ -12,8 +12,8 @@ enum class RpgPalRole { HEAL, MELEE, SHOOT, SPELL, PET }
 /**
  * Un compagnon du catalogue (lots 3 et 4 des découvertes, 27/11/2026). [key] : son nom fixe, gardé par la sauvegarde ;
  * [skins] : ses apparences (le début du nom de leurs dessins, `gc_lady`, `dg_golden`, `cat`…), la première trouvée au
- * hasard le fait venir, les autres se découvrent ensuite ; [egg] : il sort d'un œuf (une bête), sinon c'est un voyageur
- * à sauver.
+ * hasard le fait venir, les autres se découvrent ensuite ; [egg] : c'est une bête (tous sortent maintenant d'un œuf à
+ * ouvrir à la taverne, le 28/11/2026).
  */
 class RpgPal(val key: String, val role: RpgPalRole, val skins: Array<String>, val egg: Boolean)
 
@@ -34,7 +34,8 @@ object RpgPals {
     private fun pal(key: String, role: RpgPalRole, vararg skins: String, egg: Boolean = false) = RpgPal(key, role, arrayOf(*skins), egg)
 
     val ALL: Array<RpgPal> = arrayOf(
-        pal("lady", RpgPalRole.HEAL, "gc_lady", "gc_ladylit"),
+        // Une seule apparence : sa lanterne (le dessin « gc_ladylit ») s'allume et s'éteint d'un toucher dans la bande.
+        pal("lady", RpgPalRole.HEAL, "gc_lady"),
         pal("warrior", RpgPalRole.MELEE, "gc_warrior"),
         pal("maid", RpgPalRole.MELEE, "gc_maid"),
         pal("wizard", RpgPalRole.SPELL, "gc_wizard", "gc_wizardblue", "gc_wizardbrown", "gc_wizardgreen", "gc_wizardpurple",
@@ -45,7 +46,10 @@ object RpgPals {
         pal("dog", RpgPalRole.PET, "gc_dog", "dg_golden", "dg_akita", "dg_dane", "dg_schnauzer", "dg_bernard", "dg_husky", egg = true),
         pal("fox", RpgPalRole.PET, "gc_fox", egg = true),
         pal("cat", RpgPalRole.PET, "cat", "nw_petcat1", "nw_petcat2", "nw_petcat3", "nw_petcat4", "nw_petcat5", "nw_petcat6",
-            "nw_cat1", "nw_cat2", egg = true),
+            "nw_cat1", "nw_cat2",
+            // Les robes du chat d'origine (toutes ses animations), reprises d'avant la refonte (28/11/2026).
+            "cat_coat1", "cat_coat2", "cat_coat3", "cat_coat4", "cat_coat5", "cat_coat6", "cat_coat7", "cat_coat8",
+            "cat_coat9", "cat_coat10", egg = true),
         pal("wisp", RpgPalRole.PET, "gc_wisp", "lg_wisp", egg = true),
         pal("ghost", RpgPalRole.PET, "gc_ghost1", "gc_ghost2", "gc_ghost3", "gc_ghost4", "gc_ghost5", "gc_ghost6", "gc_ghost7",
             "gc_ghost8", "lg_ghost", egg = true),
@@ -76,8 +80,6 @@ object RpgPals {
     const val SHARE = 0.10
     /** Le soigneur rend cette part de la vie du héros à chaque soin. */
     const val HEAL_SHARE = 0.05
-    /** L'œuf éclot après tant de monstres battus. */
-    const val EGG_KILLS = 30
     /** À chaque boss battu, la chance qu'une autre apparence d'un compagnon qu'on a se montre. */
     const val SKIN_CHANCE = 0.08
 
@@ -97,8 +99,8 @@ object RpgPals {
         return m
     }
 
-    /** Les compagnons qu'il reste à trouver (ni trouvés, ni dans l'œuf, ni en route). */
-    fun left(s: RpgState): List<RpgPal> = ALL.filter { it.key !in s.pals && ofSkin(s.egg)?.key != it.key && ofSkin(s.traveller)?.key != it.key }
+    /** Les compagnons qu'il reste à trouver. */
+    fun left(s: RpgState): List<RpgPal> = ALL.filter { it.key !in s.pals }
 
     /** Les apparences qu'il reste à trouver pour les compagnons qu'on a. */
     fun skinsLeft(s: RpgState): List<String> = ALL.filter { it.key in s.pals }.flatMap { p -> p.skins.filter { it !in s.palSkins } }

@@ -159,7 +159,7 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
             SKINS -> RpgSkinPage(ui, engine, changed) { open(SHOP) }
             SHOP -> RpgShopPage(ui, engine, inner, changed) { showHelp() }
             BEASTS -> RpgBeastPage(ui, engine, inner)
-            TEAM -> RpgTeamPage(ui, engine, changed)
+            TEAM -> RpgTeamPage(ui, engine, changed) { dialog.dismiss(); (band as? RpgBandView)?.arrange() }
             else -> RpgHeroPage(ui, engine, inner, changed)
         }.also { pages[tab] = it }
         page.refresh()
@@ -183,8 +183,8 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
                 SHOP -> s.globes > 0
                 // Une découverte attend sa révélation ([RpgBeastPage]).
                 BEASTS -> s.findNew.isNotEmpty()
-                // Un compagnon ou une apparence attend sa révélation ([RpgTeamPage]).
-                TEAM -> s.palNew.isNotEmpty()
+                // Un compagnon ou une apparence attend sa révélation, ou un œuf d'être ouvert ([RpgTeamPage]).
+                TEAM -> s.palNew.isNotEmpty() || s.eggs > 0
                 else -> false
             }
             tabs[i].background = when {

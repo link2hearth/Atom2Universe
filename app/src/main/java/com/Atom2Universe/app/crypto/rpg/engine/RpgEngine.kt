@@ -58,12 +58,10 @@ class RpgEvents(private val capacity: Int = 64) {
         const val PAL_HIT = 25
         /** Un compagnon rejoint le héros : drapeau = son rang dans [RpgPals.ALL]. */
         const val PAL_JOIN = 26
-        /** L'œuf : drapeau 0, il tombe ; 1 et 2, il se fendille. */
+        /** Un œuf de compagnon est tombé : il s'ouvre à la taverne. */
         const val PAL_EGG = 27
         /** Une autre apparence d'un compagnon : drapeau = le rang du compagnon. */
         const val PAL_SKIN = 28
-        /** Un voyageur à sauver attend sur le chemin. */
-        const val PAL_TRAVELLER = 29
         /** Une couleur de toucher trouvée : drapeau = son rang dans RpgTapColors. */
         const val TAP_COLOR = 30
 
@@ -139,6 +137,11 @@ class RpgEngine(val state: RpgState) {
         private set
     /** Touché pendant un combat : l'étage bonus s'ouvre dès ce combat fini. */
     private var portalTaken = false
+    /**
+     * Le portail est passé sans être touché : il repasse après [RpgRules.PORTAL_BACK] marches (compte à rebours en
+     * marches, négatif quand aucun retour n'attend). Le joueur d'un jeu idle ne regarde pas toujours la bande.
+     */
+    private var portalBack = -1f
     /** Vrai pendant le combat contre le mimic : il remplace le monstre en cours, qui revient ensuite. */
     var mimic = false
         private set
@@ -171,9 +174,6 @@ class RpgEngine(val state: RpgState) {
     private val palCooldown = FloatArray(RpgPals.ALL.size)
     /** Secondes depuis la dernière action de chaque compagnon : pour son geste. */
     val sincePal = FloatArray(RpgPals.ALL.size) { 9f }
-    /** Le combat en cours délivre le voyageur ([RpgState.traveller]) : gagné, il rejoint le héros. */
-    var rescuing = false
-        private set
 
     /** À rappeler après tout changement d'équipement ou de niveau. */
     fun refresh() {
@@ -256,7 +256,10 @@ class RpgEngine(val state: RpgState) {
         roam(dt)
         if (portal >= 0f && !portalTaken && phase == Phase.WALK) {
             portal += dt / (walkTime() * RpgRules.PORTAL_WALKS)
-            if (portal >= 1f) portal = -1f
+            if (portal >= 1f) { portal = -1f; portalBack = RpgRules.PORTAL_BACK }
+        } else if (portalBack >= 0f && phase == Phase.WALK) {
+            portalBack -= dt / walkTime()
+            if (portalBack < 0f) portal = 0f
         }
         when (phase) {
             Phase.WALK -> {
@@ -324,7 +327,7 @@ class RpgEngine(val state: RpgState) {
         return true
     }
 
-    private fun dropPortal() { portal = -1f; portalTaken = false }
+    private fun dropPortal() { portal = -1f; portalTaken = false; portalBack = -1f }
 
     /** Le coffre était un mimic : le héros, reposé, l'affronte à la place du monstre en cours. */
     private fun ambush() {
@@ -413,9 +416,6 @@ class RpgEngine(val state: RpgState) {
             events.add(RpgEvents.POWER, cut, RpgPower.OVERKILL.ordinal)
         }
         harvest = false; carry = 0.0
-        // Le voyageur attend au prochain monstre ordinaire : le battre le délivre.
-        rescuing = state.traveller.isNotEmpty() && !foe.boss && !s.zombie
-        if (rescuing) events.add(RpgEvents.PAL_TRAVELLER, 0.0, 1)
         engage(0f)
         events.add(RpgEvents.SPAWN, 0.0, foe.ordinal)
         enter(Phase.FIGHT)
@@ -577,7 +577,6 @@ class RpgEngine(val state: RpgState) {
 
     /** Le héros tombe : pour les stats, une défaite (face à un boss ou non). */
     private fun down() {
-        rescuing = false
         state.tally.downs++
         if (foe.boss) state.tally.bossDowns++
         events.add(RpgEvents.HERO_DOWN)
@@ -656,25 +655,11 @@ class RpgEngine(val state: RpgState) {
     }
 
     /**
-     * Un monstre battu, pour les compagnons : l'œuf se fendille puis éclot, le voyageur délivré rejoint le héros, un boss
-     * montre parfois une autre apparence d'un compagnon qu'on a ; enfin le rendez-vous du calendrier ([palCheck]).
+     * Un monstre battu, pour les compagnons : un boss montre parfois une autre apparence d'un compagnon qu'on a ; puis le
+     * rendez-vous du calendrier ([palCheck]).
      */
     private fun palKill() {
         val s = state
-        if (rescuing) {
-            rescuing = false
-            val skin = s.traveller
-            s.traveller = ""
-            join(skin)
-        }
-        if (s.egg.isNotEmpty()) {
-            s.eggKills++
-            when {
-                s.eggKills >= RpgPals.EGG_KILLS -> { val skin = s.egg; s.egg = ""; s.eggKills = 0; join(skin) }
-                s.eggKills == RpgPals.EGG_KILLS / 3 -> events.add(RpgEvents.PAL_EGG, 0.0, 1)
-                s.eggKills == RpgPals.EGG_KILLS * 2 / 3 -> events.add(RpgEvents.PAL_EGG, 0.0, 2)
-            }
-        }
         if (foe.boss && !s.zombie && s.random() < RpgPals.SKIN_CHANCE) {
             val left = RpgPals.skinsLeft(s)
             if (left.isNotEmpty()) {
@@ -688,22 +673,36 @@ class RpgEngine(val state: RpgState) {
 
     /**
      * Le rendez-vous des compagnons ([RpgPals]) : dû à la fin de sa fourchette, ou par chance à un monstre battu dedans.
-     * Un seul à la fois : tant qu'un œuf couve ou qu'un voyageur attend, le suivant patiente.
+     * Il laisse un œuf ([RpgState.eggs], sa demande du 28/11/2026 : dans un jeu idle, on ne regarde pas toujours la
+     * bande), qui attend à la taverne d'être ouvert ([hatchEgg]) : là, le joueur voit le compagnon arriver.
      */
     private fun palCheck(kill: Boolean) {
         val s = state
-        if (s.egg.isNotEmpty() || s.traveller.isNotEmpty() || s.palDone >= RpgPals.ALL.size) return
+        if (s.palDone >= RpgPals.ALL.size || RpgPals.left(s).size <= s.eggs) return
         val k = s.palDone
         val due = s.maxFloor >= RpgPals.last(k)
         val lucky = !due && kill && !s.zombie && s.floor >= RpgPals.first(k) && s.random() < RpgPals.CHANCE
         if (!due && !lucky) return
+        s.palDone++
+        s.eggs++
+        events.add(RpgEvents.PAL_EGG, 0.0, 0)
+    }
+
+    /**
+     * À la taverne, un œuf s'ouvre : il donne un compagnon pas encore trouvé, au hasard, dans une de ses apparences, qui
+     * rejoint aussitôt le héros. Rend cette apparence, ou "" s'il n'y a pas d'œuf (ou plus personne à trouver).
+     */
+    fun hatchEgg(): String {
+        val s = state
+        if (s.eggs <= 0) return ""
         val left = RpgPals.left(s)
-        if (left.isEmpty()) { s.palDone = RpgPals.ALL.size; return }
+        if (left.isEmpty()) { s.eggs = 0; return "" }
+        s.eggs--
         val pal = left[s.randomInt(left.size)]
         val skin = pal.skins[s.randomInt(pal.skins.size)]
-        s.palDone++
-        if (pal.egg) { s.egg = skin; s.eggKills = 0; events.add(RpgEvents.PAL_EGG, 0.0, 0) }
-        else { s.traveller = skin; events.add(RpgEvents.PAL_TRAVELLER, 0.0, 0) }
+        join(skin)
+        refresh()
+        return skin
     }
 
     /** Le compagnon de l'apparence [skin] rejoint le héros, dans cette apparence ; la taverne le révélera. */
@@ -804,7 +803,7 @@ class RpgEngine(val state: RpgState) {
         }
         if (openPortal()) return
         // Très rarement, un monstre ordinaire battu fait paraître le portail d'un étage bonus, au loin.
-        if (!s.zombie && portal < 0f && s.random() < RpgRules.BONUS_ANY_FIGHT) { portal = 0f; portalKind = bonusKind() }
+        if (!s.zombie && portal < 0f && portalBack < 0f && s.random() < RpgRules.BONUS_ANY_FIGHT) { portal = 0f; portalKind = bonusKind() }
         if (!s.pushing && ++s.farmWaves >= RpgRules.FARM_BEFORE_RETRY) { s.pushing = true; s.farmWaves = 0 }
         s.wave++
         if (s.wave >= RpgRules.WAVES && !s.pushing) s.wave = 1
@@ -1145,7 +1144,7 @@ class RpgEngine(val state: RpgState) {
         s.zombie = false; s.critter = false; s.horde = false
         events.clear()
         aura = 0
-        mimic = false; caught = false; rescuing = false
+        mimic = false; caught = false
         dropPortal()
         carry = 0.0; harvest = false
         refresh()
@@ -1266,6 +1265,11 @@ class RpgEngine(val state: RpgState) {
     /** La part moyenne de la fureur sur un combat de [seconds] : elle monte de 0 à 1 en [FURY_TIME], puis reste pleine. */
     private fun furyOver(seconds: Double): Double =
         if (seconds <= 0.0) 0.0 else if (seconds <= FURY_TIME) seconds / (2.0 * FURY_TIME) else 1.0 - FURY_TIME / (2.0 * seconds)
+
+    /** Ce que fait un compagnon qui frappe, par seconde, avec l'équipement du moment (pour la taverne). */
+    fun palDps(): Double = heroDps(0.5) * RpgPals.SHARE
+    /** La vie que rend la soigneuse à chaque soin (au plus ce qui manque au héros). */
+    fun palHeal(): Double = stats.hp * RpgPals.HEAL_SHARE
 
     /** Dégâts par seconde du héros, pouvoirs compris. */
     fun teamDps(fury: Double = 0.5): Double = heroDps(fury) * (1.0 + RpgPals.SHARE * palCount(healers = false))
@@ -1411,15 +1415,14 @@ class RpgEngine(val state: RpgState) {
         s.dust += rest * RpgRules.hauled(RpgRarity.COMMON.dust, s.floor)
         // Les rendez-vous garantis des étages passés pendant l'absence : ils attendent le retour sur la bande.
         discover(kill = false)
-        // Le rendez-vous des compagnons dû pendant l'absence : l'œuf ou le voyageur attendent le retour sur la bande.
+        // Le rendez-vous des compagnons dû pendant l'absence : son œuf attend à la taverne.
         palCheck(kill = false)
-        rescuing = false
         s.wave = 1; s.pushing = true; s.farmWaves = 0
         refresh()
         heroHp = stats.hp
         events.clear()
         aura = 0
-        mimic = false; caught = false; rescuing = false
+        mimic = false; caught = false
         dropPortal()
         carry = 0.0; harvest = false
         enter(Phase.WALK)

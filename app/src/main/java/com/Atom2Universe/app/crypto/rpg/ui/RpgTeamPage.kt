@@ -9,6 +9,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
+import com.Atom2Universe.app.crypto.rpg.engine.RpgPal
+import com.Atom2Universe.app.crypto.rpg.engine.RpgPalRole
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPals
 import com.Atom2Universe.app.games.pixel.PxSprite
 import com.Atom2Universe.app.util.ImmersiveDialog
@@ -20,7 +22,8 @@ import com.google.android.flexbox.FlexboxLayout
  * révélation de ce qui vient d'arriver (un compagnon, une apparence) ; un toucher sur un compagnon ouvre le choix de
  * ses apparences trouvées. Tous ceux qu'on a se battent derrière le héros.
  */
-internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine, private val onChanged: () -> Unit) : RpgPage {
+internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine, private val onChanged: () -> Unit,
+                           private val onArrange: () -> Unit) : RpgPage {
     private val activity = ui.activity
     private val palette = ui.palette
     private val art = ui.art
@@ -41,7 +44,7 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
     private var shape = ""
     private fun shapeOf(): String {
         val s = engine.state
-        return s.pals.joinToString(",") + "|" + s.palSkins.size + "|" + s.palNew.size + "|" + s.egg + s.eggKills / 3 + "|" + s.traveller
+        return s.pals.joinToString(",") + "|" + s.palSkins.size + "|" + s.palNew.size + "|" + s.eggs
     }
 
     override fun tick() { if (shapeOf() != shape) refresh() }
@@ -51,18 +54,36 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
         shape = shapeOf()
         val s = engine.state
         reveal()
-        // Ce qui attend sur le chemin : l'œuf qui couve, le voyageur à délivrer.
-        if (s.egg.isNotEmpty()) note(activity.getString(R.string.rpg_pal_egg, s.eggKills, RpgPals.EGG_KILLS))
-        if (s.traveller.isNotEmpty()) note(activity.getString(R.string.rpg_pal_traveller))
-        list.addView(ui.label(13f, palette.secondary, bold = true).apply {
+        // Le titre, et à droite le bouton qui laisse ranger l'équipe sur la bande, au doigt.
+        val head = ui.row()
+        head.addView(ui.label(13f, palette.secondary, bold = true).apply {
             text = activity.getString(R.string.rpg_join2, activity.getString(R.string.rpg_companions),
                 activity.getString(R.string.rpg_bag_count, s.pals.size, RpgPals.ALL.size))
             setPadding(0, px(2f), 0, 0)
-        })
+        }, LinearLayout.LayoutParams(0, wrap, 1f))
+        if (s.pals.isNotEmpty()) head.addView(ui.button(activity.getString(R.string.rpg_arrange), false, true, 13f, 13f, onArrange))
+        list.addView(head, LinearLayout.LayoutParams(fill, wrap))
         val grid = ui.flow()
+        // Un œuf à ouvrir (28/11/2026) : une tuile de plus, la première, l'œuf en gros qui bat doucement ; la toucher l'ouvre.
+        if (s.eggs > 0) {
+            val cell = FrameLayout(activity).apply {
+                background = ui.surface(palette.cellHighlight, 12f, palette.accent, 2f)
+                contentDescription = activity.getString(R.string.rpg_pal_hatch)
+                setOnClickListener { hatch() }
+            }
+            grid.addView(cell, FlexboxLayout.LayoutParams(side, side).apply { val m = px(3f); setMargins(m, m, m, m) })
+            val egg = RpgPixelView(activity, art.palEgg(0))
+            cell.addView(egg, FrameLayout.LayoutParams(fill, fill).apply { setMargins(px(14f), px(8f), px(14f), px(18f)) })
+            pulse(egg)
+            cell.addView(small(activity.getString(R.string.rpg_pal_hatch)), FrameLayout.LayoutParams(fill, wrap, Gravity.BOTTOM).apply {
+                bottomMargin = px(3f); leftMargin = px(3f); rightMargin = px(3f)
+            })
+            if (s.eggs > 1) cell.addView(small(activity.getString(R.string.rpg_rune_count, s.eggs)),
+                FrameLayout.LayoutParams(wrap, wrap, Gravity.TOP or Gravity.END).apply { topMargin = px(2f); rightMargin = px(4f) })
+        }
         for (pal in RpgPals.ALL) {
             val owned = pal.key in s.pals
-            val skin = if (owned) s.palWear[pal.key] ?: pal.skins.first { it in s.palSkins } else pal.skins[0]
+            val skin = if (owned) s.palWear[pal.key] ?: pal.skins.firstOrNull { it in s.palSkins } ?: pal.skins[0] else pal.skins[0]
             val cell = FrameLayout(activity).apply {
                 background = ui.surface(palette.raised, 12f, palette.outline, 1f)
                 contentDescription = if (owned) names[RpgPals.index(pal.key)] else "?"
@@ -70,10 +91,30 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
             }
             grid.addView(cell, FlexboxLayout.LayoutParams(side, side).apply { val m = px(3f); setMargins(m, m, m, m) })
             val idle = art.palLook(skin).idle.frames[0]
-            cell.addView(RpgPixelView(activity, if (owned) idle else shadow(idle)), FrameLayout.LayoutParams(fill, fill).apply {
-                setMargins(px(10f), px(if (owned) 6f else 10f), px(10f), px(if (owned) 18f else 10f))
+            val picture = RpgPixelView(activity, if (owned) idle else shadow(idle))
+            cell.addView(picture, FrameLayout.LayoutParams(fill, fill).apply {
+                setMargins(px(10f), px(if (owned) 6f else 10f), px(10f), px(if (owned) 30f else 10f))
             })
             if (!owned) continue
+            // Ce qu'il fait, au-dessus de son nom : ses dégâts par seconde, ou ce que rend chaque soin.
+            cell.addView(ui.label(10f, if (pal.role == RpgPalRole.HEAL) HEAL_TEXT else palette.accent, bold = true).apply {
+                text = power(pal); maxLines = 1; gravity = Gravity.CENTER
+            }, FrameLayout.LayoutParams(fill, wrap, Gravity.BOTTOM).apply { bottomMargin = px(16f); leftMargin = px(3f); rightMargin = px(3f) })
+            // L'œil, en haut à gauche : montrer ou cacher ce compagnon dans la bande (caché, il se bat quand même).
+            val eye = RpgPixelView(activity, null)
+            fun paintEye() {
+                val shut = pal.key in s.palHidden
+                eye.sprite = art.sprite(if (shut) "eye_shut" else "eye", 2)
+                eye.contentDescription = activity.getString(if (shut) R.string.rpg_crew_show else R.string.rpg_crew_hide)
+                picture.alpha = if (shut) .35f else 1f
+            }
+            eye.setPadding(px(4f), px(4f), px(4f), px(4f))
+            eye.setOnClickListener {
+                if (pal.key in s.palHidden) s.palHidden -= pal.key else s.palHidden += pal.key
+                paintEye(); onChanged()
+            }
+            cell.addView(eye, FrameLayout.LayoutParams(px(30f), px(24f), Gravity.TOP or Gravity.START))
+            paintEye()
             val found = pal.skins.count { it in s.palSkins }
             cell.addView(small(names[RpgPals.index(pal.key)]), FrameLayout.LayoutParams(fill, wrap, Gravity.BOTTOM).apply {
                 bottomMargin = px(3f); leftMargin = px(3f); rightMargin = px(3f)
@@ -85,13 +126,49 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
         list.addView(grid, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(3f) })
     }
 
-    private fun note(text: String) {
-        list.addView(ui.label(13f, palette.text).apply { this.text = text; setPadding(0, 0, 0, px(6f)) })
+    /** L'œuf de la tuile bat doucement, lentement ; l'animation s'arrête quand la tuile quitte l'écran. */
+    private fun pulse(v: android.view.View) {
+        val a = android.animation.ObjectAnimator.ofPropertyValuesHolder(v,
+            android.animation.PropertyValuesHolder.ofFloat(android.view.View.SCALE_X, 1f, EGG_BEAT),
+            android.animation.PropertyValuesHolder.ofFloat(android.view.View.SCALE_Y, 1f, EGG_BEAT)).apply {
+            duration = EGG_BEAT_MS
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            repeatMode = android.animation.ValueAnimator.REVERSE
+            interpolator = android.view.animation.AccelerateDecelerateInterpolator()
+        }
+        v.addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: android.view.View) { if (!a.isStarted) a.start() }
+            override fun onViewDetachedFromWindow(view: android.view.View) { a.cancel() }
+        })
+        if (v.isAttachedToWindow) a.start()
+    }
+
+    /** Ouvre un œuf : le compagnon qui en sort passe en tête de la révélation, qui montre l'œuf éclater. */
+    private fun hatch() {
+        val skin = engine.hatchEgg()
+        if (skin.isEmpty()) return
+        hatched = skin
+        refresh(); onChanged()
+        view.smoothScrollTo(0, 0)
     }
 
     private fun small(text: String) = ui.label(10f, palette.secondary).apply {
         this.text = text; maxLines = 1; gravity = Gravity.CENTER; ellipsize = android.text.TextUtils.TruncateAt.END
     }
+
+    /** La ligne de la tuile : « 1,2 k /s » pour qui frappe, « +340 » pour la soigneuse. */
+    private fun power(pal: RpgPal): String =
+        if (pal.role == RpgPalRole.HEAL) activity.getString(R.string.rpg_pal_heal_short, ui.format.short(engine.palHeal()))
+        else activity.getString(R.string.rpg_pal_dps, ui.format.short(engine.palDps()))
+
+    /** La ligne de sa fiche, en clair : ses dégâts par seconde, ou ce que rend la soigneuse et à quel rythme. */
+    private fun sheet(pal: RpgPal): List<String> = listOf(
+        if (pal.role == RpgPalRole.HEAL) activity.getString(R.string.rpg_pal_heal_line, ui.format.short(engine.palHeal()),
+            number(RpgPals.interval(pal.role).toDouble()))
+        else activity.getString(R.string.rpg_pal_hit_line, ui.format.short(engine.palDps())))
+
+    /** Un petit nombre à une décimale au plus, à la façon de la langue (« 1,8 », « 10 »). */
+    private fun number(v: Double): String = java.text.NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }.format(v)
 
     /** L'ombre d'un dessin : ce qu'on n'a pas encore trouvé. */
     private fun shadow(sp: PxSprite): PxSprite {
@@ -106,22 +183,29 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
     private val findTitle = ui.label(15f, palette.text, bold = true).apply { gravity = Gravity.CENTER }
     private val findName = ui.label(13f, palette.secondary, bold = true).apply { gravity = Gravity.CENTER }
     private var showing = ""
+    /** Le compagnon qui vient de sortir de son œuf ([hatch]) : sa révélation passe avant les autres et montre l'œuf. */
+    private var hatched = ""
 
     /** En haut de la page tant qu'une arrivée attend ([RpgEngine.seenPal]) : toucher la scène passe l'animation, puis montre la suivante. */
     private fun reveal() {
-        val skin = engine.state.palNew.firstOrNull() ?: return
+        val skin = hatched.takeIf { it in engine.state.palNew } ?: engine.state.palNew.firstOrNull() ?: return
         val pal = RpgPals.ofSkin(skin) ?: return
         val view = findView ?: RpgChestView(activity, findScene) { findName.text = label(showing) }.also { v ->
             findView = v
             v.setOnClickListener {
                 if (findScene.busy) findScene.skip()
-                else if (showing.isNotEmpty()) { engine.seenPal(showing); showing = ""; refresh(); onChanged() }
+                else if (showing.isNotEmpty()) {
+                    engine.seenPal(showing)
+                    if (showing == hatched) hatched = ""
+                    showing = ""; refresh(); onChanged()
+                }
             }
         }
         if (showing != skin) {
             showing = skin
             val look = art.palLook(skin)
-            findScene.showBeast(look.idle.frames, 8f, false)
+            findScene.showBeast(look.idle.frames, 8f, false,
+                if (skin == hatched) Array(3) { art.palEgg(it) } else null)
             view.arm()
             // Sa toute première apparence (la première de ses apparences trouvées) : c'est lui qui arrive ; sinon, une de plus.
             val first = engine.state.palSkins.first { RpgPals.ofSkin(it) === pal } == skin
@@ -153,6 +237,8 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
             setPadding(px(14f), px(12f), px(14f), px(12f))
         }
         root.addView(ui.label(15f, palette.text, bold = true).apply { text = names[RpgPals.index(key)] })
+        // Sa fiche : ce qu'il fait au combat, avec l'équipement du moment.
+        for (line in sheet(pal)) root.addView(ui.label(13f, palette.secondary).apply { text = line; setPadding(0, px(2f), 0, 0) })
         val grid = ui.flow()
         val dialog = ImmersiveDialog(activity)
         for (skin in pal.skins) {
@@ -188,5 +274,10 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     private companion object {
         const val SHADOW = 0xFF2A2A33.toInt()
+        /** Le vert des soins (comme leur chiffre sur la bande). */
+        const val HEAL_TEXT = 0xFF8BE36B.toInt()
+        /** Le battement de l'œuf à ouvrir : jusqu'à tant de fois sa taille, en tant de millisecondes par demi-battement. */
+        const val EGG_BEAT = 1.07f
+        const val EGG_BEAT_MS = 1600L
     }
 }

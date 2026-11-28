@@ -30,10 +30,12 @@ object RpgRules {
      * tous les combats, en super rare ») : 0,1 % pour chacun des trois étages bonus, soit 0,3 % en tout. Depuis le
      * 27/11/2026 (lot 2 des découvertes), l'étage ne s'ouvre plus tout seul : le portail paraît au loin dans le décor,
      * défile avec lui pendant [PORTAL_WALKS] marches (environ une minute de jeu), et le joueur le touche pour y entrer,
-     * comme le coffre du mimic. Pas touché, il s'en va.
+     * comme le coffre du mimic. Pas touché, il s'en va, puis repasse après [PORTAL_BACK] marches (sa demande du
+     * 28/11/2026 : on ne regarde pas toujours un jeu idle), et ainsi de suite jusqu'à ce qu'il soit touché.
      */
     const val BONUS_ANY_FIGHT = 0.003
     const val PORTAL_WALKS = 6f
+    const val PORTAL_BACK = 2f
     const val ZOMBIE_DROP = 2.0
     const val ZOMBIE_BOSS_HP = 0.95
     const val MODELS = 5

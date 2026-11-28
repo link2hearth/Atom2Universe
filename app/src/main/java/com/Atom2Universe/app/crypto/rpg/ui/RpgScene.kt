@@ -207,10 +207,16 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         layout()
     }
 
-    /** Le héros se bat aux deux tiers de la bande, comme avant : le monstre arrive de la droite. */
+    /** Le héros se bat aux deux tiers de la bande, comme avant : le monstre arrive de la droite. Le joueur peut l'avoir déplacé. */
     private fun layout() {
-        heroX = minOf((w * HERO_AT).roundToInt(), w - FOE_ROOM).coerceAtLeast(40)
+        val st = engine.state
+        heroX = heroHome() + st.heroShift
+        // Déplacé par le joueur, il reste entre le bord gauche et la place du monstre.
+        if (st.heroShift != 0) heroX = heroX.coerceIn(minOf(HERO_MIN, heroHome()), maxOf(w - FOE_MIN, heroHome()))
     }
+
+    /** Où se tient le héros tant que le joueur ne l'a pas déplacé. */
+    private fun heroHome(): Int = minOf((w * HERO_AT).roundToInt(), w - FOE_ROOM).coerceAtLeast(40)
 
     /** À rappeler quand le sac ou l'équipement a changé hors de la bande (fiches). */
     fun refreshBag() {
@@ -236,18 +242,41 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** Un toucher, en pixels du jeu. Rend [BAG], [MAP] ou [SHOP] (dans l'ordre de la colonne) s'il vise un bouton : c'est alors à l'écran d'ouvrir la fiche. */
     fun tap(x: Float, y: Float): Int {
         if (report != null) { report = null; return 0 }
+        // L'équipe se range : un seul bouton, la coche, qui valide ; le reste de la bande sert à tirer les compagnons.
+        if (arranging) {
+            if (x >= w - BUTTONS && y < 1 + buttonStep()) { arranging = false; return DONE }
+            return 0
+        }
         // Les trois boutons, en colonne le long du bord droit : la zone de toucher déborde un peu de leur image, pour le doigt.
         // Avec un seul bouton (options), seul le sac reste.
         val buttons = if (engine.state.oneIcon) 1 else 3
         if (x >= w - BUTTONS && y < 1 + buttons * buttonStep()) return (1 + (y / buttonStep()).toInt().coerceIn(0, buttons - 1))
         // Le bouton invisible du coin haut gauche : la ligne des ressources passe de l'or seul au détail complet, et inversement.
         if (x < SWITCH_W && y < SWITCH_H) { goldOnly = !goldOnly; return 0 }
-        // Le coffre qui passe au bas de la bande : le toucher lance le combat contre le mimic.
-        if (engine.chest >= 0f && y >= h - CHEST_TALL && x >= chestX() - CHEST_REACH && x <= chestX() + CHEST_REACH && engine.catchChest()) return 0
-        // Le portail d'un étage bonus, au loin dans le décor : le toucher y fait entrer.
+        // Le portail d'un étage bonus, au loin dans le décor : le toucher y fait entrer. Il passe avant tout ce qui est
+        // devant lui (le héros, les compagnons, le coffre : sa demande du 28/11/2026), de son haut jusqu'au bas de la bande.
         val b = scenery
         if (b.portalFoot > b.portalTop && x >= b.portalMid - PORTAL_REACH && x <= b.portalMid + PORTAL_REACH &&
-            y >= b.portalTop - PORTAL_MARGIN && y <= b.portalFoot + PORTAL_MARGIN && engine.enterPortal()) return 0
+            y >= b.portalTop - PORTAL_MARGIN && engine.enterPortal()) {
+            // Touché : il s'illumine d'un tourbillon et d'étoiles, pour que le joueur voie que c'est pris.
+            val cy = (b.portalTop + b.portalFoot) / 2f
+            vfx.spiral(b.portalMid.toFloat(), cy, PxRamps.ARCANE, 1.3f, arms = 3)
+            vfx.twinkle(b.portalMid.toFloat(), cy, PxVfx.GOLD, 1.2f, delay = .15f)
+            return 0
+        }
+        // Le coffre qui passe au bas de la bande : le toucher lance le combat contre le mimic.
+        if (engine.chest >= 0f && y >= h - CHEST_TALL && x >= chestX() - CHEST_REACH && x <= chestX() + CHEST_REACH && engine.catchChest()) return 0
+        // Un compagnon touché (celui du dessus s'ils se chevauchent ; le toucher compte aussi comme un coup de main) :
+        // la villageoise allume ou range sa lanterne, le chat miaule, les autres jouent ou non leur geste d'attaque.
+        touched(x, y)?.let { key ->
+            val st = engine.state
+            when {
+                key == "lady" -> st.lantern = !st.lantern
+                key == CAT && catShown() -> if (fullCat()) cat.poke() else catLite.poke()
+                key in st.palQuiet -> st.palQuiet -= key
+                else -> st.palQuiet += key
+            }
+        }
         helpTap()
         return 0
     }
@@ -350,6 +379,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val arriving = engine.phase == RpgEngine.Phase.WALK
         if (!arriving && foeArriving) metAt = time
         foeArriving = arriving
+        // Le chat vit sa vie dans son coin, sans suivre la marche de l'équipe.
+        if (catShown()) {
+            if (fullCat()) { cat.coat = art.catCoat(wornSkin(CAT)); cat.step(dt, arriving, !arriving && !engine.mimic && engine.foe.boss) }
+            else { catLite.look = art.palLook(wornSkin(CAT)); catLite.step(dt) }
+        }
+        if (healGlow > 0f) healGlow -= dt
         foeHurt += dt
         consume()
         for (f in fx) if (f.life > 0f) { f.life -= dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += f.gravity * dt }
@@ -692,9 +727,23 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         for (i in 0 until e.count) when (e.kind[i]) {
             RpgEvents.PAL_HIT -> {
                 val p = e.flag[i].coerceIn(0, RpgPals.ALL.size - 1)
+                val key = RpgPals.ALL[p].key
                 if (RpgPals.ALL[p].role == RpgPalRole.HEAL) {
-                    if (e.value[i] > 0.0) hit("+" + format.short(e.value[i]), heroX.toFloat(), ground - 40f, PxPal.LIME)
-                    vfx.twinkle(heroX.toFloat(), ground - 20f, PxVfx.GOLD, .6f)
+                    // Dessiné en code, autour de celle qui soigne puis du héros : une ellipse au sol, des lueurs vertes qui
+                    // montent en spirale, des traits de lumière, de petites croix ; sa lueur verte éclaire autour d'elle.
+                    // Cachée de la bande (l'œil de la taverne), elle ne luit pas : seul le héros reçoit le soin.
+                    if (key in drawn) {
+                        healGlow = HEAL_GLOW; healer = p
+                        val body = art.palLook(shownSkin(key))
+                        vfx.heal(palX[p].toFloat(), palFoot[p].toFloat(), PxRamps.JADE, restOf(wornSkin(key)) + 6f,
+                            (body.idle.restH * body.fine / RpgArt.TEAM_FINE).toFloat())
+                    }
+                    vfx.heal(heroX.toFloat(), ground.toFloat(), PxRamps.JADE, 22f, HEAL_HIGH, delay = HEAL_DELAY)
+                    if (e.value[i] > 0.0) hit("+" + format.short(e.value[i]), heroX.toFloat(), ground - 58f, PxPal.LIME)
+                } else if (key !in drawn) {
+                    // Caché de la bande : rien ne part de lui ; ses dégâts s'ajoutent au prochain chiffre du héros, pour
+                    // qu'aucun coup ne vienne de nulle part.
+                    banked += e.value[i]
                 } else {
                     val jitter = ((i * 5 + (time * 60).toInt()) % 9 - 4).toFloat()
                     hit(format.short(e.value[i]), foeMid + jitter, foeTop - 8f, PxPal.PALE)
@@ -713,11 +762,18 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 vfx.twinkle(foeMid, foeTop - 6f, c, 1.4f)
                 vfx.bubbles(foeMid, foeTop - 6f, c, PxVfx.STAR, 1.2f, 14)
             }
-            RpgEvents.PAL_EGG -> vfx.twinkle(eggX.toFloat(), ground - 8f, PxVfx.GOLD, .8f)
+            RpgEvents.PAL_EGG -> {
+                // Un œuf de compagnon (28/11/2026) : un éclat doré, et il vole vers le sac ; il s'ouvre à la taverne.
+                vfx.twinkle(foeMid, foeTop - 6f, PxVfx.GOLD, 1.2f)
+                fly(art.palEgg(0), foeMid, foeTop, w - 10f, 9f, 1.3f)
+            }
             RpgEvents.PAL_SKIN -> vfx.twinkle(heroX.toFloat() - TEAM_BEHIND, ground - 24f, PxVfx.GOLD, 1f)
             RpgEvents.HERO_HIT -> {
                 val jitter = ((i * 7 + (time * 60).toInt()) % 9 - 4).toFloat()
                 val flag = e.flag[i]
+                // Avec les coups des compagnons cachés depuis le dernier chiffre ([banked]).
+                val dealt = e.value[i] + banked
+                banked = 0.0
                 val from = heroX
                 // Un coup au toucher prend la couleur suivante parmi celles choisies dans les options (null : celle de l'arme).
                 val tapRamp = if (flag == RpgEvents.TAP) RpgTapColors.picked(engine.state.tapColors, engine.state.tapOwned).let { k ->
@@ -729,11 +785,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 val ramp = engine.state.equippedIn(RpgSlot.WEAPON)?.let { art.bladeRamp(it) } ?: PxRamps.STEEL
                 when (flag) {
                     RpgEvents.CRIT -> {
-                        hit(format.short(e.value[i]) + "!", foeMid + jitter, foeTop - 22f, 0, 2, .8f, ramp); foeHurt = 0f
+                        hit(format.short(dealt) + "!", foeMid + jitter, foeTop - 22f, 0, 2, .8f, ramp); foeHurt = 0f
                         if (engine.state.damageText) vfx.twinkle(foeMid + jitter, foeTop - 22f, ramp, .8f)
                     }
-                    RpgEvents.TAP -> hit(format.short(e.value[i]), foeMid + jitter - 8f, foeTop - 12f, 0, 1, .7f, tapRamp ?: ramp)
-                    else -> hit(format.short(e.value[i]), foeMid + jitter, foeTop - 16f, 0, 1, .7f, ramp)
+                    RpgEvents.TAP -> hit(format.short(dealt), foeMid + jitter - 8f, foeTop - 12f, 0, 1, .7f, tapRamp ?: ramp)
+                    else -> hit(format.short(dealt), foeMid + jitter, foeTop - 16f, 0, 1, .7f, ramp)
                 }
                 // Le coup d'épée laisse une traînée devant le héros (plus haute sur un coup critique), puis l'impact.
                 // Le second habit du héros a déjà sa traînée dans le dessin du coup.
@@ -756,6 +812,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             }
             RpgEvents.FOE_HIT -> hit(format.short(e.value[i]), heroX.toFloat(), ground - 56f, PxPal.FLAME)
             RpgEvents.KILL -> {
+                // Le coup fatal d'un compagnon caché : il n'a plus de chiffre du héros où s'ajouter.
+                banked = 0.0
                 gain("+" + format.short(e.value[i]), foeMid, foeTop + 2f, PxPal.YELLOW, 1, 1f)
                 loot(GOLD_LOOT, foeMid, foeHeart.toFloat(), 3, .8f)
                 // Un zombie a sa propre mort, dessinée : pas de nuage par-dessus.
@@ -1055,6 +1113,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun carriedLights() {
         carriedCount = 0
         val flicker = (time * 6f).toInt() and 1
+        // La lanterne de la villageoise, allumée : sa flamme, un peu devant elle.
+        if (ladyLit()) RpgPals.index("lady").let { i ->
+            carriedLight(palX[i] + LADY_LAMP_X, palFoot[i] - LADY_LAMP_UP, LADY_LIGHT + flicker, PxLight.LANTERN)
+        }
+        // Le soin : une lueur verte autour de celle qui soigne.
+        if (healGlow > 0f) carriedLight(palX[healer], palFoot[healer] - 14, (HEAL_LIGHT * healGlow / HEAL_GLOW).toInt(), HEAL_COLOR)
         val phase = engine.phase
         // Un monstre à aura luit de sa couleur, autour de lui.
         val aura = engine.aura
@@ -1226,10 +1290,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // Un nouveau coup du monstre : on les compte pour alterner parade et coup encaissé.
         if (engine.sinceFoeStrike < lastFoeStrike) foeHits++
         lastFoeStrike = engine.sinceFoeStrike
-        // Les compagnons plus petits que leur dessin (et le voyageur) ont la couche de l'équipe.
+        // Les compagnons plus petits que leur dessin ont la couche de l'équipe.
         val st0 = engine.state
-        crewed = st0.pals.any { RpgArt.TEAM_FINE > art.palFine(wornSkin(it)) } ||
-            engine.rescuing && st0.traveller.isNotEmpty() && art.palFine(st0.traveller) < RpgArt.TEAM_FINE
+        crewed = st0.pals.any { RpgArt.TEAM_FINE > art.palFine(wornSkin(it)) }
         if (crewed) layer(crew, w * RpgArt.TEAM_FINE, h * RpgArt.TEAM_FINE).also { crew = it }.clear(0)
         layered = fineFoe || fineFx || fineHero || crewed
         var o = s
@@ -1311,10 +1374,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         }
         // Le héros prend la lumière du décor ; sa barre et ses repères, dessinés sans dessin du pack, non.
         carry(s)
-        team(s, phase, left.roundToInt() + fl.restW)
+        // Ceux que le joueur a posés par-dessus le héros se dessinent après lui.
+        lineUp()
+        team(s, phase, 0, front)
         overFoe = pierceFoe
         hero(s, phase)
         overFoe = null
+        team(s, phase, front, drawn.size)
         douse(s)
         // Le monstre de la bande qui frappe : par-dessus le héros, jusque sur sa couche fine.
         val late = foeLate; val lateS = lateSp
@@ -1447,46 +1513,108 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun wornSkin(key: String): String =
         engine.state.palWear[key] ?: RpgPals.of(key)!!.skins.firstOrNull { it in engine.state.palSkins } ?: RpgPals.of(key)!!.skins[0]
 
-    /** Les pieds de chaque compagnon sur la bande, dans l'ordre de [RpgPals.ALL] (pour les effets). */
+    /** Les pieds de chaque compagnon sur la bande, dans l'ordre de [RpgPals.ALL] (pour les effets et le doigt). */
     private val palX = IntArray(RpgPals.ALL.size)
-    private var eggX = 0
+    private val palFoot = IntArray(RpgPals.ALL.size)
+    /**
+     * Les compagnons montrés à cette image, du dessous vers le dessus : la file d'abord, puis ceux que le joueur a posés.
+     * Les [front] premiers passent derrière le héros, les autres devant ([RpgState.heroAfter]).
+     */
+    private val drawn = ArrayList<String>()
+    private var front = 0
+    /** Les dégâts des compagnons cachés pas encore montrés : ils s'ajoutent au prochain chiffre du héros. */
+    private var banked = 0.0
+    /** La lueur verte du soin : ce qu'il lui reste à vivre, et autour de quel compagnon (rang dans [RpgPals.ALL]). */
+    private var healGlow = 0f
+    private var healer = 0
 
     /**
-     * Les compagnons, en file derrière le héros (le plus récent au plus près), l'œuf qui couve, et le voyageur à sauver
-     * derrière le monstre ([foeRight] : son bord droit). Chacun marche, se tient prêt, et joue son geste quand il agit.
+     * Le chat vit sa vie dans son coin au lieu de suivre la file : le chat d'origine dans une de ses robes, avec toutes
+     * ses animations ([RpgCat]) ; les autres chats avec leurs deux dessins ([RpgCatLite]).
      */
-    private fun team(s: PxScreen, phase: RpgEngine.Phase, foeRight: Int) {
+    private val cat = RpgCat(art)
+    private val catLite = RpgCatLite()
+
+    private fun catShown(): Boolean {
         val st = engine.state
-        val walking = phase == RpgEngine.Phase.WALK
-        val order = st.pals.reversed()
+        return CAT in st.pals && CAT !in st.palHidden
+    }
+
+    /** Le chat porte une robe du chat d'origine (toutes ses animations). */
+    private fun fullCat(): Boolean = art.catCoat(wornSkin(CAT)) >= 0
+
+    /** La villageoise se voit, lanterne allumée. */
+    private fun ladyLit(): Boolean = engine.state.lantern && "lady" in drawn
+
+    /** Le dessin montré : la villageoise porte sa lanterne allumée ([RpgState.lantern]). */
+    private fun shownSkin(key: String): String = if (key == "lady" && engine.state.lantern) "gc_ladylit" else wornSkin(key)
+
+    /** Sa place au sol (le coin entier pour le chat), sa hauteur (le vol compris). */
+    private fun wideOf(key: String): Int = if (key == CAT && catShown()) RpgCat.ZONE_W else restOf(wornSkin(key))
+    private fun tallOf(key: String): Int = if (key == CAT && catShown()) RpgCat.ZONE_H
+        else art.palLook(shownSkin(key)).let { it.idle.restH * it.fine / RpgArt.TEAM_FINE + it.lift }
+
+    /**
+     * Où se tient chacun : la file derrière le héros (le plus récent au plus près, chacun large comme son dessin, le chat
+     * avec tout son coin ; sur un écran trop étroit elle se resserre), puis ceux que le joueur a posés, là où il les a mis.
+     * Les cachés (l'œil de la taverne) ne se voient pas : ils se battent quand même.
+     */
+    private fun lineUp() {
+        val st = engine.state
+        drawn.clear()
+        val order = st.pals.reversed().filter { it !in st.palHidden && it !in st.palSpots }
         var need = 0
-        for (key in order) need += restOf(wornSkin(key)) + TEAM_GAP
-        if (st.egg.isNotEmpty()) need += EGG_ROOM
+        for (key in order) need += wideOf(key) + TEAM_GAP
         val start = heroX - TEAM_BEHIND
         val room = (start - 4).coerceAtLeast(1)
         val squeeze = if (need > room) room.toFloat() / need else 1f
         var edge = start.toFloat()
-        if (st.egg.isNotEmpty()) {
-            eggX = (edge - EGG_ROOM * squeeze / 2f).roundToInt()
-            val stage = if (st.eggKills >= RpgPals.EGG_KILLS * 2 / 3) 2 else if (st.eggKills >= RpgPals.EGG_KILLS / 3) 1 else 0
-            val egg = art.palEgg(stage)
-            // Il tremble un peu quand il est près d'éclore.
-            val shake = if (stage == 2 && (time * 6f).toInt() % 5 == 0) 1 else 0
-            s.shade(eggX - 5, ground + 1, 10, 2, PxPal.MAROON, 2)
-            s.blit(egg, eggX - egg.w / 2 + shake, ground + 1 - egg.h)
-            edge -= EGG_ROOM * squeeze
-        }
         for (key in order) {
             val i = RpgPals.index(key)
-            val skin = wornSkin(key)
-            val wide = restOf(skin)
-            val x = (edge - wide * squeeze / 2f).roundToInt()
+            val wide = wideOf(key)
+            palX[i] = (edge - wide * squeeze / 2f).roundToInt()
+            palFoot[i] = ground + 1 + if (key == CAT && catShown()) RpgCat.BELOW else 0
             edge -= (wide + TEAM_GAP) * squeeze
-            palX[i] = x
-            val look = art.palLook(skin)
+            drawn += key
+        }
+        front = drawn.size
+        var n = 0
+        for ((key, spot) in st.palSpots) {
+            val before = n++ < st.heroAfter
+            if (key !in st.pals || key in st.palHidden) continue
+            val i = RpgPals.index(key)
+            palX[i] = (zoneRight() - spot[0]).coerceIn(ZONE_LEFT, zoneRight())
+            palFoot[i] = (ground + 1 - spot[1]).coerceIn(ZONE_TOP, h - 1)
+            drawn += key
+            if (before) front++
+        }
+    }
+
+    /**
+     * Les compagnons [from] à [end] exclu de [drawn]. Chacun marche, se tient prêt, et joue son geste quand il agit (sauf
+     * geste caché d'un toucher, [RpgState.palQuiet] : ses coups portent quand même).
+     */
+    private fun team(s: PxScreen, phase: RpgEngine.Phase, from: Int, end: Int) {
+        val st = engine.state
+        val walking = phase == RpgEngine.Phase.WALK
+        if (arranging && from == 0) zone(s)
+        for (n in from until end) {
+            val key = drawn[n]
+            val i = RpgPals.index(key)
+            val x = palX[i]; val foot = palFoot[i]
+            if (key == CAT && catShown()) {
+                // Le chat dans son coin ; pendant qu'on range l'équipe, le coin se voit.
+                if (arranging) catZone(s, x, foot)
+                val shadow = foot - RpgCat.BELOW >= ground + 1 - SHADOW_UP
+                covering(s) { if (fullCat()) cat.draw(s, x, foot, shadow, time) else catLite.draw(s, x, foot, shadow) }
+                if (key == held) corners(s, x - RpgCat.ZONE_W / 2 - 2, foot - RpgCat.ZONE_H - 2, RpgCat.ZONE_W + 4, RpgCat.ZONE_H + 5)
+                continue
+            }
+            val look = art.palLook(shownSkin(key))
             val since = engine.sincePal[i]
             val role = RpgPals.ALL[i].role
-            val acting = phase == RpgEngine.Phase.FIGHT && since < PAL_ACT
+            // Tenu au doigt, il ne joue pas son coup : il sauterait de côté sous le doigt.
+            val acting = phase == RpgEngine.Phase.FIGHT && since < PAL_ACT && key != held && key !in st.palQuiet
             val anim = if (acting) look.act else if (walking) look.run else look.idle
             val sp = if (acting && anim !== look.idle) anim.once(since / PAL_ACT)
                 else anim.at(time + i * .17f, if (walking) 12f else if (anim.frames.size <= 2) 4f else 8f)
@@ -1494,25 +1622,119 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             val step = if (acting && (role == RpgPalRole.MELEE || role == RpgPalRole.PET)) 3 else 0
             // Celui qui vole ondule au-dessus de son ombre.
             val up = if (look.lift > 0) look.lift + (sin(time * 4f + i) * 2f).roundToInt() else 0
-            s.shade(x - 6, ground + 1, 12, 2, PxPal.MAROON, 2)
-            putPal(s, anim, sp, x + step, ground + 1 - up, look.fine, flip = false)
+            // Une ombre seulement pour qui a les pieds près du chemin : posé en l'air, il n'en a pas.
+            if (foot >= ground + 1 - SHADOW_UP) s.shade(x - 6, foot, 12, 2, PxPal.MAROON, 2)
+            putPal(s, anim, sp, x + step, foot - up, look.fine, flip = false)
+            if (key == held) { val rw = wideOf(key); val rh = tallOf(key); corners(s, x - rw / 2 - 2, foot - rh - 2, rw + 4, rh + 5) }
         }
-        // Le voyageur : encerclé par le monstre, il attend derrière lui, tourné vers le héros.
-        if (engine.rescuing && st.traveller.isNotEmpty() && phase != RpgEngine.Phase.WALK) {
-            val look = art.palLook(st.traveller)
-            val x = minOf(foeRight + restOf(st.traveller) / 2 + 4, w - restOf(st.traveller) / 2 - 2)
-            s.shade(x - 6, ground + 1, 12, 2, PxPal.MAROON, 2)
-            putPal(s, look.idle, look.idle.at(time, 6f), x, ground + 1 - look.lift, look.fine, flip = true)
-            helpTag()?.let { tag ->
-                val top = maxOf(ground - restHOf(st.traveller) - 6f + sin(time * 4f) * 1.5f, HUD + 8f)
-                hud.center(tag, x * hud.px, (top * hud.px).roundToInt(), textK())
-            }
+    }
+
+    /** Le compagnon sous le doigt, celui du dessus d'abord (null : personne). */
+    private fun touched(x: Float, y: Float, upTo: Int = drawn.size): String? {
+        for (n in (0 until upTo).reversed()) {
+            val key = drawn[n]
+            val i = RpgPals.index(key)
+            val rw = wideOf(key); val rh = tallOf(key)
+            if (x < palX[i] - rw / 2f - REACH || x > palX[i] + rw / 2f + REACH || y < palFoot[i] - rh - REACH || y > palFoot[i] + REACH) continue
+            return key
         }
+        return null
+    }
+
+    // ── Réarranger l'équipe ───────────────────────────────────────────────────────────────────
+
+    /**
+     * Le joueur range son équipe (le bouton Réorganiser de la taverne) : chaque compagnon se tire au doigt n'importe où
+     * derrière le héros ([grab], [drag], [drop]) ; le dernier déplacé passe devant les autres, et devant le héros. Le
+     * héros se tire aussi, de gauche à droite : c'est le bord de la zone. La coche, à la place des boutons, valide. Le
+     * combat continue.
+     */
+    var arranging = false
+        set(v) { field = v; held = null; heroHeld = false }
+    private var held: String? = null
+    private var heroHeld = false
+    private var holdX = 0f
+    private var holdY = 0f
+
+    /** Le bord droit de la zone de l'équipe : juste derrière le héros. */
+    private fun zoneRight(): Int = (heroX - ZONE_GAP).coerceAtLeast(ZONE_LEFT)
+
+    /** Le doigt se pose : il prend celui qui est dessous, le plus en avant d'abord (le héros à son rang). Rend vrai s'il tient quelqu'un. */
+    fun grab(x: Float, y: Float): Boolean {
+        val st = engine.state
+        held = null; heroHeld = false
+        val heroHit = x >= heroX - 14 && x <= heroX + 16 && y >= ground - 46 && y <= ground + 10
+        // Devant le héros, puis le héros, puis derrière lui.
+        val key = touched(x, y) ?.takeIf { drawn.indexOf(it) >= front || !heroHit }
+        if (key != null) {
+            val i = RpgPals.index(key)
+            held = key; holdX = palX[i] - x; holdY = palFoot[i] - y
+            // Le dernier touché se dessine en dernier, par-dessus le héros aussi.
+            val at = st.palSpots.keys.indexOf(key)
+            if (at in 0 until st.heroAfter) st.heroAfter--
+            val spot = st.palSpots.remove(key) ?: intArrayOf(zoneRight() - palX[i], ground + 1 - palFoot[i])
+            st.palSpots[key] = spot
+            drag(x, y)
+            return true
+        }
+        // Le héros se tire de gauche à droite, et la zone suit ; touché, il repasse devant tout le monde.
+        if (heroHit) {
+            heroHeld = true; holdX = heroX - x
+            st.heroAfter = st.palSpots.size
+            return true
+        }
+        return false
+    }
+
+    fun drag(x: Float, y: Float) {
+        val st = engine.state
+        if (heroHeld) {
+            val before = zoneRight()
+            st.heroShift = (x + holdX).roundToInt() - heroHome()
+            // Zéro veut dire « à sa place d'origine » : un déplacement garde toujours au moins un pixel d'écart.
+            if (st.heroShift == 0) st.heroShift = 1
+            layout()
+            // Ceux qui sont déjà posés ne bougent pas avec lui (sauf si la zone se referme sur eux).
+            val moved = zoneRight() - before
+            for (spot in st.palSpots.values) spot[0] += moved
+            st.heroShift = heroX - heroHome()
+            layout()
+            return
+        }
+        val key = held ?: return
+        val spot = st.palSpots[key] ?: return
+        spot[0] = zoneRight() - (x + holdX).roundToInt().coerceIn(ZONE_LEFT, zoneRight())
+        spot[1] = ground + 1 - (y + holdY).roundToInt().coerceIn(ZONE_TOP, h - 1)
+    }
+
+    /** Le doigt se lève ; rend vrai s'il tenait quelqu'un (ou le héros). */
+    fun drop(): Boolean = (held != null || heroHeld).also { held = null; heroHeld = false }
+
+    /** Le coin du chat, quand on range l'équipe : un cadre de points, plus discret que celui de toute la zone. */
+    private fun catZone(s: PxScreen, cx: Int, bottom: Int) {
+        val x0 = cx - RpgCat.ZONE_W / 2; val x1 = x0 + RpgCat.ZONE_W - 1
+        val y1 = bottom + 1; val y0 = y1 - RpgCat.ZONE_H
+        for (x in x0..x1) if (x and 3 == 0) { s.px(x, y0, PxPal.PALE); s.px(x, y1, PxPal.PALE) }
+        for (y in y0..y1) if (y and 3 == 0) { s.px(x0, y, PxPal.PALE); s.px(x1, y, PxPal.PALE) }
+    }
+
+    /** Quatre coins jaunes autour de celui que le doigt tient. */
+    private fun corners(s: PxScreen, x: Int, y: Int, bw: Int, bh: Int) {
+        val c = PxPal.YELLOW; val x1 = x + bw - 1; val y1 = y + bh - 1
+        s.rect(x, y, 3, 1, c); s.rect(x, y, 1, 3, c); s.rect(x1 - 2, y, 3, 1, c); s.rect(x1, y, 1, 3, c)
+        s.rect(x, y1, 3, 1, c); s.rect(x, y1 - 2, 1, 3, c); s.rect(x1 - 2, y1, 3, 1, c); s.rect(x1, y1 - 2, 1, 3, c)
+    }
+
+    /** Pendant le rangement : le cadre en pointillés de la zone où l'on peut poser l'équipe. */
+    private fun zone(s: PxScreen) {
+        val x0 = ZONE_LEFT - 4; val x1 = zoneRight() + 4; val y0 = ZONE_TOP - 6; val y1 = h - 2
+        val on = (time * 8f).toInt()
+        for (x in x0..x1) if ((x + on) % 4 < 2) { s.px(x, y0, PxPal.YELLOW); s.px(x, y1, PxPal.YELLOW) }
+        for (y in y0..y1) if ((y + on) % 4 < 2) { s.px(x0, y, PxPal.YELLOW); s.px(x1, y, PxPal.YELLOW) }
     }
 
     /** La largeur d'un compagnon sur la bande, à sa taille. */
     private fun restOf(skin: String): Int = art.palLook(skin).let { maxOf(it.idle.restW, it.run.restW) * it.fine / RpgArt.TEAM_FINE }
-    private fun restHOf(skin: String): Int = art.palLook(skin).let { it.idle.restH * it.fine / RpgArt.TEAM_FINE }
 
     /**
      * Pose l'image [sp] de [anim], les pieds en ([x], [foot]) : sur la bande à sa taille ([fine] = [RpgArt.TEAM_FINE]),
@@ -1534,21 +1756,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             if (col ushr 24 != 0) c.rect(x0 + xx * fine, y0 + yy * fine, fine, fine, col)
         }
         douse(c)
-    }
-
-    /** Le texte au-dessus du voyageur (« À l'aide ! »), donné par l'écran ([RpgBandView]). */
-    var helpText = ""
-        set(value) { if (value != field) { field = value; helpLabel = null } }
-    private var helpLabel: PxSprite? = null
-    private fun helpTag(): PxSprite? {
-        helpLabel?.let { return it }
-        if (helpText.isEmpty()) return null
-        val text = font.prepare(helpText)
-        val t = PxScreen(font.width(text) + 2, LABEL_H, LABEL_H)
-        t.clear(0)
-        for (dy in -1..1) for (dx in -1..1) if (dx != 0 || dy != 0) t.text(font, text, 1 + dx, 1 + dy, PxPal.BLACK)
-        t.text(font, text, 1, 1, PxPal.CREAM)
-        return PxSprite(t.w, t.h, t.buf.copyOf(t.w * t.h)).also { helpLabel = it }
     }
 
     private fun hero(s: PxScreen, phase: RpgEngine.Phase) {
@@ -1695,10 +1902,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             hud.center(redHalo(bag), mid * p, (2 + 7) * p, k * (1.08f + .12f * beat))
         }
         // Une meilleure pièce dans le sac : il clignote comme les autres boutons (une nouvelle Mythique a son halo rouge).
-        // Seul sur la bande (options), il clignote aussi pour une boule à paysage à secouer.
-        if (st.oneIcon) button(0, "bag", (hasBetter || st.globes > 0) && !newMythic)
+        // Seul sur la bande (options), il clignote aussi pour une boule à paysage à secouer. Un œuf de compagnon à
+        // ouvrir à la taverne le fait clignoter aussi.
+        if (arranging) art.sprite("check", 2).let { hud.center(it, mid * p, (2 + 7) * p, RpgHud.fit(it, BUTTON_ICON * p)) }
+        else if (st.oneIcon) button(0, "bag", (hasBetter || st.globes > 0 || st.eggs > 0) && !newMythic)
         else {
-            button(0, "bag", hasBetter && !newMythic)
+            button(0, "bag", (hasBetter || st.eggs > 0) && !newMythic)
             button(1, "map", false)
             // Le coffre clignote tant qu'une boule à paysage attend d'être secouée dans l'antre.
             button(2, "chest", st.globes > 0)
@@ -1849,6 +2058,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         const val BAG = 1
         const val MAP = 2
         const val SHOP = 3
+        /** La coche du rangement de l'équipe : c'est fini. */
+        const val DONE = 5
         /** Le seul monde où l'on se bat : la Prairie (son décor de base, ses monstres). */
         private val HOME = RpgWorld.PRAIRIE.ordinal
         /** Le bouton invisible du coin haut gauche, en pixels du jeu. */
@@ -1962,11 +2173,32 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         /** La file des compagnons : à tant de pixels derrière le héros, un écart entre deux, la place de l'œuf. */
         private const val TEAM_BEHIND = 16
         private const val TEAM_GAP = 2
-        private const val EGG_ROOM = 14
+        /** La zone où ranger l'équipe : à tant de pixels derrière le héros, du bord gauche, du haut ; la marge du doigt. */
+        private const val ZONE_GAP = 10
+        private const val ZONE_LEFT = 6
+        private const val ZONE_TOP = 14
+        private const val REACH = 3f
+        /** Déplacé par le joueur, le héros reste à tant de pixels du bord gauche, et de la place du monstre. */
+        private const val HERO_MIN = 70
+        private const val FOE_MIN = 100
+        /** Posé plus haut que tant de pixels au-dessus du chemin, un compagnon n'a pas d'ombre. */
+        private const val SHADOW_UP = 6
+        /** La lanterne de la villageoise : sa flamme par rapport à ses pieds, et jusqu'où elle éclaire. */
+        private const val LADY_LAMP_X = 7
+        private const val LADY_LAMP_UP = 13
+        private const val LADY_LIGHT = 150
+        /** La lueur du soin : portée, couleur, durée ; le soin sur le héros : sa hauteur, et son retard sur celui de la soigneuse. */
+        private const val HEAL_LIGHT = 46
+        private const val HEAL_COLOR = 0x9CFF8C
+        private const val HEAL_GLOW = .7f
+        private const val HEAL_HIGH = 40f
+        private const val HEAL_DELAY = .15f
+        /** Le compagnon qui vit dans son coin quand il porte l'apparence [CAT_SKIN]. */
+        private const val CAT = "cat"
         /** La durée du geste d'un compagnon qui agit. */
         private const val PAL_ACT = .45f
         /** Le portail se touche jusqu'à tant de pixels de son milieu, et un peu au-dessus et au-dessous de son dessin. */
-        private const val PORTAL_REACH = 18
+        private const val PORTAL_REACH = 20
         private const val PORTAL_MARGIN = 6
         private const val CHEST_TALL = 36
         /** Durée de la morsure ou du coup de langue du mimic, en secondes. */
@@ -2015,9 +2247,11 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         private set
 
     private companion object {
-        /** Le pied du portail, au-dessus du bord du chemin (celui des villages de la Prairie), et la vitesse de son animation. */
-        const val PORTAL_LIFT = 9
+        /** La vitesse de l'animation du portail, et le battement de sa lumière (lent : 28/11/2026, cinq fois moins vite). */
         const val PORTAL_FPS = 9f
+        const val PORTAL_PULSE = .6f
+        /** Le rayon de sa lumière, en part de sa hauteur. */
+        const val PORTAL_GLOW = 1.3f
         /** Les groupes d'un plan tiré au sort : au plus [RUN_CAP] en mémoire, [GAP] pixels entre deux, plus jusqu'à [JITTER]. */
         const val RUN_CAP = 16
         const val GAP = 24
@@ -2736,9 +2970,50 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         val k = RpgDeck.PORTAL_GRAIN
         val half = (sp.w + k - 1) / k / 2 + 2
         val mid = (w + half - portal * (w + 2 * half)).roundToInt()
-        val foot = ground - PORTAL_LIFT
-        place(seg, sp, mid * k - sp.w / 2, foot * k - sp.h, RpgDeck.PORTAL_SPEED)
-        portalMid = mid; portalFoot = foot; portalTop = foot - (sp.h + k - 1) / k
+        // Le bas de son dessin (sans les lignes vides du dessous) se pose sur le haut du chemin (28/11/2026 : il flottait).
+        val foot = ground
+        place(seg, sp, mid * k - sp.w / 2, foot * k - sp.h + portalSink(portalKind, a), RpgDeck.PORTAL_SPEED)
+        portalMid = mid; portalFoot = foot; portalTop = foot - (sp.h - portalSink(portalKind, a) + k - 1) / k
+        // Un portail à la façon d'une porte des étoiles : il fait de la lumière, à la couleur de son tourbillon, et se voit
+        // de loin la nuit (sa demande du 28/11/2026 : il était sombre dans la Prairie de nuit). En plein jour, rien ne change.
+        val tall = foot - portalTop
+        val beat = 1f + .08f * sin(time * PORTAL_PULSE)
+        light.add(mid, foot - tall / 2, (tall * PORTAL_GLOW * beat).roundToInt(), portalLight(portalKind, a),
+            depthOf(RpgDeck.PORTAL_SPEED))
+    }
+
+    /** Les lignes vides sous le dessin de chaque portail (toutes ses images), comptées une fois. */
+    private val portalSinks = IntArray(3) { -1 }
+    private fun portalSink(kind: Int, a: PxAnim): Int {
+        val i = kind.coerceIn(0, portalSinks.size - 1)
+        if (portalSinks[i] >= 0) return portalSinks[i]
+        var low = 0
+        for (f in a.frames) for (y in f.h - 1 downTo 0) {
+            if ((0 until f.w).any { f.px[y * f.w + it] ushr 24 != 0 }) { if (y > low) low = y; break }
+        }
+        val h = a.frames[0].h
+        return (h - 1 - low).coerceAtLeast(0).also { portalSinks[i] = it }
+    }
+
+    /** La couleur de la lumière de chaque portail : la moyenne des pixels vifs et colorés de son dessin, comptée une fois. */
+    private val portalTones = IntArray(3)
+    private fun portalLight(kind: Int, a: PxAnim): Int {
+        val i = kind.coerceIn(0, portalTones.size - 1)
+        if (portalTones[i] != 0) return portalTones[i]
+        var r = 0L; var g = 0L; var b = 0L; var n = 0
+        for (f in a.frames) for (c in f.px) {
+            if (c ushr 24 == 0) continue
+            val cr = c shr 16 and 255; val cg = c shr 8 and 255; val cb = c and 255
+            val hi = maxOf(cr, cg, cb); val lo = minOf(cr, cg, cb)
+            if (hi < 170 || hi - lo < 70) continue
+            r += cr; g += cg; b += cb; n++
+        }
+        if (n == 0) return PxLight.FIRE.also { portalTones[i] = it }
+        // Poussée vers le plus clair, pour qu'elle éclaire franchement.
+        val m = maxOf(r, g, b).toFloat() / n
+        val s = 255f / m
+        val tone = ((r / n * s).toInt().coerceAtMost(255) shl 16) or ((g / n * s).toInt().coerceAtMost(255) shl 8) or (b / n * s).toInt().coerceAtMost(255)
+        return tone.also { portalTones[i] = it }
     }
 
     private fun between(look: RpgArt.WorldLook, i: Int, on: PxScreen, k: Int, w: Int, ground: Int, scroll: Float, time: Float) {

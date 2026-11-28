@@ -151,6 +151,11 @@ internal class RpgChestScene(private val art: RpgArt, lair: Boolean = true) {
     private var beastFrames: Array<PxSprite>? = null
     private var beastFps = 8f
     private var beastBoss = false
+    /**
+     * Un compagnon qui sort de son œuf (28/11/2026) : les trois états de la coquille (intacte, fêlée, prête à éclater).
+     * L'œuf tombe sur l'estrade, tremble et se fendille au lieu de l'ombre qui monte ; null : une découverte ordinaire.
+     */
+    private var beastEgg: Array<PxSprite>? = null
 
     /** Vrai tant que le coffre (ou la boule) n'a pas fini de montrer ce qu'il contient. */
     val busy: Boolean get() = when {
@@ -213,9 +218,9 @@ internal class RpgChestScene(private val art: RpgArt, lair: Boolean = true) {
      * éclate, et il apparaît dans ses couleurs, au repos, sous des rayons qui tournent ([boss] : tout en or).
      * [frames] : son repos ; [fps] : sa cadence.
      */
-    fun showBeast(frames: Array<PxSprite>, fps: Float, boss: Boolean) {
+    fun showBeast(frames: Array<PxSprite>, fps: Float, boss: Boolean, egg: Array<PxSprite>? = null) {
         icon = null; globe = null; view = null
-        beastFrames = trimmed(frames); beastFps = fps; beastBoss = boss
+        beastFrames = trimmed(frames); beastFps = fps; beastBoss = boss; beastEgg = egg
         time = 0f; vfx.clear(); revealFired = false
     }
 
@@ -712,14 +717,24 @@ internal class RpgChestScene(private val art: RpgArt, lair: Boolean = true) {
         val f = fineLayer(w, h, k)
         val foot = (ground - 2) * k
         val mid = (ground - 2) - first.h * z / (2f * k)
-        val ramp = if (beastBoss) PxVfx.GOLD else ICE
+        val ramp = if (beastBoss || beastEgg != null) PxVfx.GOLD else ICE
         if (t < B_BURST) {
             val rise = (t / B_RISE).coerceIn(0f, 1f)
             val k2 = ((t - B_RISE) / (B_BURST - B_RISE)).coerceIn(0f, 1f)
             val amp = if (t < B_RISE) 0f else 1f + 5f * k2 * k2
             val dx = (sin(t * (22f + 30f * k2)) * amp).roundToInt()
-            val sink = ((1f - rise) * (1f - rise) * first.h * z * .5f).roundToInt()
-            put(f, first, z, cx * k + dx, foot + sink, SHADOW)
+            val shell = beastEgg
+            if (shell != null) {
+                // L'œuf tombe et rebondit sur l'estrade, puis tremble et se fendille de plus en plus.
+                val egg = shell[if (k2 > .7f) 2 else if (k2 > .35f) 1 else 0]
+                val ez = maxOf(1, h * k * 30 / 100 / egg.h)
+                val fall = if (rise < 1f) ((1f - rise) * (1f - rise) * -60f * k).roundToInt() else 0
+                val bounce = if (t in B_RISE..B_RISE + .18f) (-sin((t - B_RISE) / .18f * 3.1416f) * 3f * k).roundToInt() else 0
+                put(f, egg, ez, cx * k + dx, foot + fall + bounce, if (k2 > .8f && (t * 18f).toInt() % 3 == 0) PxPal.WHITE else 0)
+            } else {
+                val sink = ((1f - rise) * (1f - rise) * first.h * z * .5f).roundToInt()
+                put(f, first, z, cx * k + dx, foot + sink, SHADOW)
+            }
             val n = (k2 * 16f).toInt()
             for (i in 0 until n) {
                 val a = clock * (2.2f + rnd(i, 21)) + i * 2.4f

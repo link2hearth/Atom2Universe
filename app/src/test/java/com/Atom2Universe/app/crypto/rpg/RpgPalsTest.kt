@@ -12,7 +12,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Les compagnons (lots 3 et 4) : le calendrier les garantit, l'œuf éclot, le voyageur rejoint, chacun frappe ; les monstres compensent. */
+/** Les compagnons (lots 3 et 4) : le calendrier les garantit, leur œuf s'ouvre à la taverne, chacun frappe ; les monstres compensent. */
 class RpgPalsTest {
 
     private fun arm(engine: RpgEngine, depth: Int) {
@@ -34,22 +34,25 @@ class RpgPalsTest {
     }
 
     @Test
-    fun `le premier rendez-vous est garanti a la fin de sa fourchette, puis l oeuf eclot ou le voyageur rejoint`() {
+    fun `le premier rendez-vous est garanti a la fin de sa fourchette, son oeuf s ouvre a la taverne`() {
         for (seed in 1..12) {
             val s = RpgState().also { it.rng = 0x9E37L * seed + 3 }
             val e = RpgEngine(s)
             arm(e, 60)
             s.floor = 5; s.maxFloor = RpgPals.last(0)
             play(e, 1)
-            assertTrue("un œuf ou un voyageur attend", s.egg.isNotEmpty() || s.traveller.isNotEmpty())
+            assertEquals("un œuf attend", 1, s.eggs)
             assertEquals(1, s.palDone)
-            val skin = if (s.egg.isNotEmpty()) s.egg else s.traveller
-            play(e, RpgPals.EGG_KILLS + 30)
+            // Personne ne rejoint tant que l'œuf n'est pas ouvert.
+            play(e, 30)
+            assertTrue(s.pals.isEmpty())
+            val skin = e.hatchEgg()
             val pal = RpgPals.ofSkin(skin)!!
             assertTrue("${pal.key} a rejoint", pal.key in s.pals)
             assertTrue(skin in s.palSkins && skin in s.palNew)
             assertEquals(skin, s.palWear[pal.key])
-            assertTrue(s.egg.isEmpty() && s.traveller.isEmpty())
+            assertEquals(0, s.eggs)
+            assertEquals("", e.hatchEgg())
         }
     }
 
@@ -78,16 +81,16 @@ class RpgPalsTest {
     }
 
     @Test
-    fun `la sauvegarde garde les compagnons, leurs apparences, l oeuf et le voyageur`() {
+    fun `la sauvegarde garde les compagnons, leurs apparences et les oeufs`() {
         val s = RpgState()
         s.pals += "dog"; s.palSkins += "gc_dog"; s.palSkins += "dg_husky"; s.palWear["dog"] = "dg_husky"; s.palNew += "dg_husky"
-        s.palDone = 2; s.egg = "gc_fox"; s.eggKills = 7; s.traveller = "gc_archer"
+        s.palDone = 2; s.eggs = 1
         val r = RpgCodec.read(RpgCodec.write(s))
         assertEquals(setOf("dog"), r.pals)
         assertEquals(setOf("gc_dog", "dg_husky"), r.palSkins)
         assertEquals("dg_husky", r.palWear["dog"])
         assertEquals(setOf("dg_husky"), r.palNew)
-        assertEquals(2, r.palDone); assertEquals("gc_fox", r.egg); assertEquals(7, r.eggKills); assertEquals("gc_archer", r.traveller)
+        assertEquals(2, r.palDone); assertEquals(1, r.eggs)
     }
 
     @Test

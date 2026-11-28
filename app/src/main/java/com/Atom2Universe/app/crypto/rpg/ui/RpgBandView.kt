@@ -168,7 +168,6 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         scene.goldOnly = MainClickerPreferences.isRpgGoldOnly(context)
         scene.rarityNames = resources.getStringArray(R.array.rpg_rarities)
         scene.newWord = resources.getString(R.string.rpg_new_foe)
-        scene.helpText = resources.getString(R.string.rpg_pal_help)
         val radius = 10f * resources.displayMetrics.density
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, radius)
@@ -208,16 +207,20 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     /** Refait la scène (nouveaux dessins ou nouvelle partie) en gardant le résumé en cours. */
     private fun rebuild() {
         val report = scene.report; val clock = scene.reportClock
+        val arranging = scene.arranging
         scene = RpgScene(RpgGame.art(context), PxFont.load(context.assets), engine, RpgGame.format(context))
         scene.report = report; scene.reportClock = clock
+        scene.arranging = arranging
         scene.goldOnly = MainClickerPreferences.isRpgGoldOnly(context)
         scene.rarityNames = resources.getStringArray(R.array.rpg_rarities)
         scene.newWord = resources.getString(R.string.rpg_new_foe)
-        scene.helpText = resources.getString(R.string.rpg_pal_help)
         scene.hud.px = scale
         if (width > 0 && height > 0) { scene.resize((width + scale - 1) / scale, (height + scale - 1) / scale); scene.frame(0f) }
         invalidate()
     }
+
+    /** Le joueur range son équipe (bouton Réorganiser de la taverne) : la bande passe en mode rangement. */
+    fun arrange() { scene.arranging = true; if (!running) { scene.frame(0f); invalidate() } }
 
     /** Un toucher ailleurs sur la page du clicker (la bande Aventure seule) : un coup de main au combat. */
     fun helpTap() = scene.helpTap()
@@ -299,6 +302,21 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        // L'équipe se range : un seul doigt, qui prend un compagnon, le tire et le pose ; la coche valide.
+        if (scene.arranging && scene.report == null) {
+            val x = event.x / scale; val y = event.y / scale
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    if (scene.tap(x, y) == RpgScene.DONE) RpgGame.save(context)
+                    else if (scene.grab(x, y)) parent?.requestDisallowInterceptTouchEvent(true)
+                }
+                MotionEvent.ACTION_MOVE -> scene.drag(x, y)
+                // Rien n'est écrit quand le doigt n'avait pris personne.
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (scene.drop()) RpgGame.save(context)
+            }
+            if (!running) { scene.frame(0f); invalidate() }
+            return true
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = event.actionIndex

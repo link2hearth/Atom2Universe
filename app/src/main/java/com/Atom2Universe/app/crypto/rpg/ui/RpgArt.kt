@@ -620,13 +620,35 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
     private val palLooks = HashMap<String, PalLook>()
 
     /** L'apparence [skin] d'un compagnon, à la taille de son dessin, qui regarde à droite. */
+    /**
+     * Le dessin [id] du chat qui vit dans son coin ([RpgCat.NAMES]), dans la robe [coat] ([CAT_COATS]) : le demander à
+     * chaque image ne fabrique rien.
+     */
+    fun cat(id: Int, coat: Int = 0): PxAnim {
+        val c = coat.coerceIn(0, CAT_COATS.size - 1)
+        val row = catAnims[c] ?: arrayOfNulls<PxAnim>(RpgCat.NAMES.size).also { catAnims[c] = it }
+        return row[id] ?: (if (c == 0) pieces.anim("cat_" + RpgCat.NAMES[id]) else pieces.anim("cat_" + RpgCat.NAMES[id], "coat$c", CAT_RECOLOR[c]))
+            .also { row[id] = it }
+    }
+    private val catAnims = arrayOfNulls<Array<PxAnim?>>(CAT_COATS.size)
+
+    /** La robe du chat d'origine que porte l'apparence [skin] (`cat`, `cat_coat1`…), ou -1 : un autre chat, une autre bête. */
+    fun catCoat(skin: String): Int = when {
+        skin == "cat" -> 0
+        skin.startsWith("cat_coat") -> skin.removePrefix("cat_coat").toIntOrNull()?.takeIf { it in 1 until CAT_COATS.size } ?: -1
+        else -> -1
+    }
+
     fun palLook(skin: String): PalLook = palLooks.getOrPut(skin) {
         val p = pieces
         fun get(vararg names: String): PxAnim? = names.firstOrNull { p.has(it) }?.let { p.anim(it) }
         // Les anciens dessins du pack Legacy (`lg_` : le feu follet, le fantôme) sont dans [pack], sans marche.
         if (skin.startsWith("lg_")) return@getOrPut pack.anim(skin.removePrefix("lg_")).let { PalLook(it, it, it, palFine(skin), palLift(skin)) }
-        val idle = (if (skin == "cat") get("cat_sit") else get(skin + "_idle")) ?: mimic("idle")
-        val run = (if (skin == "cat") get("cat_walk_r") else get(skin + "_run", skin + "_walk")) ?: idle
+        val coat = catCoat(skin)
+        if (coat >= 0) return@getOrPut PalLook(cat(RpgCat.SIT_POSE, coat), cat(RpgCat.WALK_ANIM + RpgCat.R, coat),
+            cat(RpgCat.SIT_POSE, coat), palFine(skin), palLift(skin))
+        val idle = get(skin + "_idle") ?: mimic("idle")
+        val run = get(skin + "_run", skin + "_walk") ?: idle
         PalLook(idle, run, get(skin + "_act") ?: idle, palFine(skin), palLift(skin))
     }
 
@@ -2112,6 +2134,36 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         const val TEAM_FINE = 4
         /** Les portails des étages bonus (`tools/pixel/convertir_portails.py`) : le sombre, celui de la nature, celui de feu. */
         const val PORTALS_PACK = "objets/portails"
+        /** Une robe du chat d'origine : son pelage, son ombre, son clair, l'intérieur de ses oreilles. */
+        class CatCoat(val main: Int, val shade: Int, val light: Int, val ear: Int)
+        /** Les robes du chat d'origine (d'avant la refonte) : gris, roux, blanc, noir, crème, chocolat, bleu, doré, rose, menthe, lilas. */
+        val CAT_COATS = arrayOf(
+            CatCoat(0x626773, 0x414752, 0x868d9b, 0x9a877e),
+            CatCoat(0xab572c, 0x8f3622, 0xcc7f3f, 0xc2b1a9),
+            CatCoat(0xe1dee7, 0xbdb5c8, 0xe1dee7, 0x9a877e),
+            CatCoat(0x2f2b38, 0x231f2b, 0x4a4558, 0x6b4a57),
+            CatCoat(0xd9bf96, 0xb8956c, 0xefdcb9, 0xd1949c),
+            CatCoat(0x6f4b3c, 0x52352b, 0x8e6752, 0xa87d7b),
+            CatCoat(0x6d7c99, 0x4f5b77, 0x909dba, 0x9a877e),
+            CatCoat(0xd6a23f, 0xad7a2a, 0xefc867, 0xe09b98),
+            CatCoat(0xe59ac0, 0xc2739d, 0xf5c6dc, 0xca719f),
+            CatCoat(0x7fc9a9, 0x5a9f84, 0xb2e5cc, 0xd1949c),
+            CatCoat(0xa58fcf, 0x7f6aab, 0xc8b8ea, 0xd1949c))
+        /** Ce que chaque robe fait des couleurs du chat gris. */
+        private val CAT_RECOLOR: Array<(Int) -> Int> = Array(CAT_COATS.size) { k ->
+            val c = CAT_COATS[k]
+            val opaque = 0xFF shl 24
+            val fn: (Int) -> Int = { color ->
+                when (color and 0xFFFFFF) {
+                    0x626773 -> c.main or opaque
+                    0x414752 -> c.shade or opaque
+                    0x868d9b -> c.light or opaque
+                    0x9a877e -> c.ear or opaque
+                    else -> color
+                }
+            }
+            fn
+        }
         private val PORTAL_KEYS = arrayOf("yard", "woods", "camp")
         /** Les nouveaux venus de son tri du 27/11/2026 (`tools/pixel/convertir_nouveaux_ennemis.py`), lus comme ceux de [ENEMIES_PACK]. */
         const val NEWCOMERS_PACK = "personnages/nouveaux_ennemis"

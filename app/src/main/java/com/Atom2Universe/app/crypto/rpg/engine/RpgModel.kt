@@ -488,18 +488,31 @@ class RpgState {
 
     /**
      * Les compagnons ([RpgPals]) : ceux qu'on a (leurs clés), leurs apparences trouvées, celle que chacun porte (choisie à la
-     * taverne), celles pas encore montrées à la taverne ([palNew]), le nombre de rendez-vous passés. [egg] : l'apparence
-     * qui couve dans l'œuf (vide : pas d'œuf), [eggKills] les monstres battus depuis qu'il est tombé ; [traveller] :
-     * l'apparence du voyageur à sauver (vide : personne).
+     * taverne), celles pas encore montrées à la taverne ([palNew]), le nombre de rendez-vous passés. [eggs] : les œufs
+     * tombés pas encore ouverts ; chacun, à la taverne, donne un compagnon pas encore trouvé, au hasard (comme la boule
+     * à paysage pour les décors).
      */
     val pals = LinkedHashSet<String>()
     val palSkins = LinkedHashSet<String>()
     val palWear = HashMap<String, String>()
     val palNew = LinkedHashSet<String>()
     var palDone = 0
-    var egg = ""
-    var eggKills = 0
-    var traveller = ""
+    var eggs = 0
+    /** Les compagnons cachés de la bande (l'œil de la taverne) : ils se battent quand même. */
+    val palHidden = LinkedHashSet<String>()
+    /**
+     * Où le joueur a posé chaque compagnon (Réarranger, à la taverne) : [derrière le héros, au-dessus du chemin], en
+     * pixels de la bande. L'ordre est celui du dessin : le dernier déplacé passe devant. Absent : sa place dans la file.
+     */
+    val palSpots = LinkedHashMap<String, IntArray>()
+    /** Les [heroAfter] premiers de [palSpots] se dessinent derrière le héros, les autres devant (le dernier touché passe devant). */
+    var heroAfter = 0
+    /** De combien le joueur a déplacé le héros sur la bande (Réarranger) ; 0 : à sa place. */
+    var heroShift = 0
+    /** La lanterne de la villageoise, allumée ou non (un toucher sur elle, dans la bande). */
+    var lantern = true
+    /** Les compagnons dont le geste d'attaque est caché (un toucher sur eux) : ils restent au repos, leurs coups portent. */
+    val palQuiet = LinkedHashSet<String>()
 
     /** Combien de fois le dessin [drawing] du monstre [beast] a été battu (sous une aura : [aura]). */
     fun killsOf(beast: Int, drawing: Int, aura: Boolean = false): Long =

@@ -375,13 +375,18 @@
     <!-- Les compagnons (lots 3 et 4 des découvertes) : la taverne, dans l'ordre de RpgPals.ALL et de leurs apparences. -->
     <string name="rpg_tavern_title">Tavern</string>
     <string name="rpg_companions">Companions</string>
-    <string name="rpg_pal_help">Help!</string>
     <string name="rpg_pal_join">A companion joins you!</string>
     <string name="rpg_pal_skin">A new look!</string>
-    <string name="rpg_pal_egg">An egg is hatching: %1$d / %2$d</string>
-    <string name="rpg_pal_traveller">A traveller waits to be rescued on the path</string>
+    <string name="rpg_pal_hatch">Hatch</string>
+    <string name="rpg_arrange">Arrange</string>
+    <string name="rpg_pal_dps">%1$s /s</string>
+    <string name="rpg_pal_heal_short">+%1$s</string>
+    <string name="rpg_pal_hit_line">%1$s damage per second</string>
+    <string name="rpg_pal_heal_line">Heals %1$s every %2$s seconds</string>
+    <string name="rpg_crew_hide">Hide on the strip</string>
+    <string name="rpg_crew_show">Show on the strip</string>
     <string-array name="rpg_pals"><item>Villager</item><item>Warrior</item><item>Arms maid</item><item>Wizard</item><item>Cultist</item><item>Archer</item><item>Cowboy</item><item>Dog</item><item>Fox</item><item>Cat</item><item>Will-o\'-wisp</item><item>Ghost</item><item>Krampus</item><item>Mage</item><item>Bat</item><item>Fairy</item></string-array>
     <string-array name="rpg_pal_skins">
-        <item>Without lantern</item><item>Lit lantern</item><item>Warrior</item><item>Arms maid</item><item>Black robe</item><item>Blue robe</item><item>Brown robe</item><item>Green robe</item><item>Purple robe</item><item>Red robe</item><item>White robe</item><item>Yellow robe</item><item>Pale cultist</item><item>Crimson cultist</item><item>Violet cultist</item><item>Shadow cultist</item><item>Archer</item><item>Kid with bandana</item><item>Man in black</item><item>Cowhand</item><item>Old prospector</item><item>Red hat</item><item>Masked outlaw</item><item>Mutt</item><item>Golden retriever</item><item>Akita</item><item>Great Dane</item><item>Schnauzer</item><item>Saint Bernard</item><item>Husky</item><item>Fox</item><item>Alley cat</item><item>Sand cat</item><item>Black cat</item><item>White cat</item><item>Grey cat</item><item>Snowy cat</item><item>Silver cat</item><item>Ginger cat</item><item>Cream cat</item><item>Will-o\'-wisp</item><item>Old will-o\'-wisp</item><item>Gentleman</item><item>Lady with parasol</item><item>Boy</item><item>Old man</item><item>Knight</item><item>King</item><item>Milkmaid</item><item>Monk</item><item>Old ghost</item><item>Krampus</item><item>Mage</item><item>Bat</item><item>Blue-winged fairy</item><item>Golden-winged fairy</item><item>Green-winged fairy</item>
+        <item>Lantern</item><item>Warrior</item><item>Arms maid</item><item>Black robe</item><item>Blue robe</item><item>Brown robe</item><item>Green robe</item><item>Purple robe</item><item>Red robe</item><item>White robe</item><item>Yellow robe</item><item>Pale cultist</item><item>Crimson cultist</item><item>Violet cultist</item><item>Shadow cultist</item><item>Archer</item><item>Kid with bandana</item><item>Man in black</item><item>Cowhand</item><item>Old prospector</item><item>Red hat</item><item>Masked outlaw</item><item>Mutt</item><item>Golden retriever</item><item>Akita</item><item>Great Dane</item><item>Schnauzer</item><item>Saint Bernard</item><item>Husky</item><item>Fox</item><item>Alley cat</item><item>Sand cat</item><item>Black cat</item><item>White cat</item><item>Grey cat</item><item>Snowy cat</item><item>Silver cat</item><item>Ginger cat</item><item>Cream cat</item><item>Ginger alley cat</item><item>White alley cat</item><item>Black alley cat</item><item>Cream alley cat</item><item>Chocolate alley cat</item><item>Blue alley cat</item><item>Golden alley cat</item><item>Pink alley cat</item><item>Mint alley cat</item><item>Lilac alley cat</item><item>Will-o\'-wisp</item><item>Old will-o\'-wisp</item><item>Gentleman</item><item>Lady with parasol</item><item>Boy</item><item>Old man</item><item>Knight</item><item>King</item><item>Milkmaid</item><item>Monk</item><item>Old ghost</item><item>Krampus</item><item>Mage</item><item>Bat</item><item>Blue-winged fairy</item><item>Golden-winged fairy</item><item>Green-winged fairy</item>
     </string-array>
 </resources>
