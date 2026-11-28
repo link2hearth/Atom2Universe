@@ -204,8 +204,14 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         fun build() {
             flow.removeAllViews()
             for (k in RpgTapColors.RAMPS.indices) {
+                // Pas encore trouvée : une case vide, qu'on ne peut pas toucher.
+                if (s.tapOwned and (1L shl k) == 0L) {
+                    flow.addView(View(activity).apply { background = ui.surface(palette.raised, 12f, palette.outline, 1f); alpha = .55f },
+                        com.google.android.flexbox.FlexboxLayout.LayoutParams(size, size).apply { val m = ui.px(4f); setMargins(m, m, m, m) })
+                    continue
+                }
                 val on = s.tapColors and (1L shl k) != 0L
-                // La première : la couleur de l'arme du héros, avec son dessin dessus.
+                // La couleur de l'arme du héros (null), avec son dessin dessus.
                 val weapon = s.equippedIn(RpgSlot.WEAPON)
                 val ramp = RpgTapColors.RAMPS[k] ?: weapon?.let { PxVfx.tint(art.blade(it)) } ?: PxRamps.STEEL
                 val cell = FrameLayout(activity).apply {
@@ -217,10 +223,10 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
                     alpha = if (on) 1f else .55f
                     setOnClickListener {
                         val bits = if (on) s.tapColors and (1L shl k).inv() else s.tapColors or (1L shl k)
-                        if (bits != 0L) { s.tapColors = bits; changed(); build() }
+                        if (bits and s.tapOwned != 0L) { s.tapColors = bits; changed(); build() }
                     }
                 }
-                if (k == 0 && weapon != null) cell.addView(RpgPixelView(activity, art.icon(weapon)),
+                if (RpgTapColors.RAMPS[k] == null && weapon != null) cell.addView(RpgPixelView(activity, art.icon(weapon)),
                     FrameLayout.LayoutParams(size * 2 / 3, size * 2 / 3, Gravity.CENTER))
                 flow.addView(cell, com.google.android.flexbox.FlexboxLayout.LayoutParams(size, size).apply {
                     val m = ui.px(4f); setMargins(m, m, m, m)

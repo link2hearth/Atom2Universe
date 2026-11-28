@@ -340,7 +340,7 @@
     <string name="rpg_stat_mimics_beaten">Mimics battus</string>
     <string name="rpg_stat_downs">Défaites</string>
     <string name="rpg_stat_boss_downs">Défaites face à un boss</string>
-    <string name="rpg_stat_strikes">Coups des héros</string>
+    <string name="rpg_stat_strikes">Coups du héros</string>
     <string name="rpg_stat_crits">Coups critiques</string>
     <string name="rpg_stat_taps">Touchers</string>
     <string name="rpg_stat_tap_hits">Coups au toucher</string>

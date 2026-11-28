@@ -2,7 +2,6 @@ package com.Atom2Universe.app.crypto.rpg.ui
 
 import com.Atom2Universe.app.crypto.rpg.engine.RpgFoe
 import com.Atom2Universe.app.crypto.rpg.engine.RpgCatalog
-import com.Atom2Universe.app.crypto.rpg.engine.RpgElement
 import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
@@ -114,16 +113,6 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             RpgItemElements.POWERS[item.slot.ordinal].getOrElse(zoneStart(item.slot, item.world) + skin(item)) { '-' }.let { if (it == '-') -1 else it - 'A' }
     }
 
-    /** Un des six œufs du « basic asset pack » (rang dans RpgElement, à partir de 1), en taille réelle (`tools/rpg/convertir_element.py`). */
-    private fun egg(element: Int): PxSprite = eggIcons[element] ?: icon("elem_$element").also { eggIcons[element] = it }
-    private val eggIcons = arrayOfNulls<PxSprite>(RpgElement.ALL.size)
-
-    /**
-     * L'icône d'un monde : un des six œufs, choisi par sa couleur (23/11, sa demande) : vert la Prairie, brun la Forêt,
-     * violet la Grotte, jaune le Désert, bleu la Glace, rouge le Volcan. Celle du premier est en haut de la bande à côté
-     * de l'étage ; toutes marquent les thèmes de la page des décors.
-     */
-    fun zoneIcon(world: Int): PxSprite = egg(ZONE_EGG[world.coerceIn(0, ZONE_EGG.size - 1)])
 
     /** Le rang du dessin de cette pièce parmi tous ceux de son emplacement : c'est aussi le rang de son nom (`rpg_item_names_<emplacement>`). */
     fun designIndex(item: RpgItem): Int = zoneStart(item.slot, item.world) + catalog.skin(item)
@@ -2051,7 +2040,12 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                 * profondeur parmi les autres éléments et les bandes ; ceux qui se suivent à la même finesse partagent une
                 * couche ([RpgDeck]). Ses positions, sa hauteur et sa marge restent en pixels de la bande.
                 */
-               val grain: Int = 1)
+               val grain: Int = 1,
+               /**
+                * Jusqu'où porte sa lumière ([light]) en profondeur, en pixels de la bande, quand c'est plus loin que son
+                * rayon : le feu de camp, au plan des arbres, éclaire aussi le chemin, le héros et les monstres. 0 : son rayon.
+                */
+               val deep: Int = 0)
 
     /**
      * Ce qui fait un monde à l'écran (ses monstres sont dans [GH_FOES]). [path] : la couleur du chemin, son ombre et
@@ -2089,14 +2083,6 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         const val CRITTER_PACK = "personnages/foozle"
         /** La horde du camp de guerre (giga pack MutterPixel), lue à part et seulement au besoin. */
         const val HORDE_PACK = "personnages/horde"
-        /**
-         * L'œuf de chaque monde ([zoneIcon]), rang dans RpgElement : Prairie l'œuf de lianes (vert), Forêt l'œuf de
-         * pierre moussue (brun), Grotte l'œuf de nuit (violet), Désert l'œuf doré (jaune), Glace l'œuf de cristal
-         * (bleu), Volcan l'œuf de flammes (rouge).
-         */
-        private val ZONE_EGG = intArrayOf(
-            RpgElement.PLANT.ordinal, RpgElement.EARTH.ordinal, RpgElement.SHADOW.ordinal,
-            RpgElement.BOLT.ordinal, RpgElement.WATER.ordinal, RpgElement.FIRE.ordinal)
         /** Les décors à débloquer : un fichier par décor (`<clé>.txt`, tools/pixel/convertir_gandalf_decors.py), lu à la demande. */
         const val SKINS_DIR = "decors/skins"
         /** Les héros en pièces de personnage du style « Nouveaux dessins » (`tools/pixel/convertir_gandalf_heros.py`). */
@@ -2204,7 +2190,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                 GhCast("nx_lich_soul", fps = 8f, fine = 2, alts = arrayOf(GhCast("nx_lich_blood", fps = 8f, fine = 2),
                     GhCast("nx_lich_ember", fps = 8f, fine = 2), GhCast("nx_lich_frost", fps = 8f, fine = 2))),
                 GhCast("nx_skeleton"), GhCast("nx_skeleton")))
-        val PACKS = listOf("personnages/aventure_heros_et_monstres", "decors/aventure_mondes", "objets/equipement", "personnages/academie", "personnages/aventure_chevalier_zones", "personnages/heroine", "personnages/heroine_zones", "decors/village", "decors/prairie_giga", "effets/auras", "personnages/mimic", "objets/runes", "objets/parchemin", "objets/boules", "objets/feux", "objets/elements", "objets/interface_bande",
+        val PACKS = listOf("personnages/aventure_heros_et_monstres", "decors/aventure_mondes", "objets/equipement", "personnages/academie", "personnages/aventure_chevalier_zones", "personnages/heroine", "personnages/heroine_zones", "decors/village", "decors/prairie_giga", "decors/prairie_craftpix", "effets/auras", "personnages/mimic", "objets/runes", "objets/parchemin", "objets/boules", "objets/feux", "objets/elements", "objets/interface_bande",
             "personnages/chevalier", "personnages/chevalier_zones", "personnages/guerriere", "personnages/guerriere_zones")
 
         /** Les habits d'avant des héros ([RpgState.heroSkin]) : le dessin du pack Legacy (chevalier à cape, bretteuse), puis pour lui celui du pack FreeKnight. */
@@ -2520,36 +2506,42 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         /** Les mondes, dans l'ordre de RpgWorld : Prairie, Forêt, Grotte, Désert, Glace, Volcan. */
         val WORLDS = arrayOf(
             WorldLook(
-                arrayOf(Layer("w0_back", .04f), Layer("w0_forest", .18f), Layer("w0_grass", 1f)),
+                // Le ciel uni, ses nuages blancs qui dérivent d'eux-mêmes en plus de défiler, derrière les collines
+                // (28/11/2026, à la place des nuages peints dans le fond : `tools/rpg/convertir_prairie_craftpix.py`).
+                arrayOf(Layer("w0_sky", .04f), Layer("w0_clouds", .03f, 1.2f, grain = 2, rest = 4), Layer("w0_hills", .04f),
+                    Layer("w0_forest", .18f), Layer("w0_path", 1f)),
                 // Du plus loin au plus près : une tour en ruine et un village à la place de la forêt du fond, de loin en loin
                 // (ils défilent avec elle) ; des montgolfières qui se soulèvent à peine, plus loin que les arbres ; puis les
                 // arbres, les pins et le feu de camp ; enfin des buissons et des barrières devant l'herbe.
                 arrayOf(
                     // Un seul à la fois : l'écart entre deux villages dépasse la plus large des bandes (environ dix étages de marche).
-                    Prop(arrayOf("w0_village"), 2000, intArrayOf(170), .18f, 2, 150, lift = 21, grain = 2),
+                    Prop(arrayOf("w0_village"), 2000, intArrayOf(170), .18f, 4, 150, lift = 21, grain = 2),
                     // L'une ou l'autre des deux tours (`tools/rpg/convertir_prairie_giga.py`), à mi-chemin entre deux villages :
                     // leur dessin intact, sur une couche quatre fois plus fine que la bande.
-                    Prop(arrayOf("w0_ruin_a", "w0_ruin_b"), 4000, intArrayOf(1100, 3100), .18f, 2, 150, lift = 21, grain = 4),
+                    Prop(arrayOf("w0_ruin_a", "w0_ruin_b"), 4000, intArrayOf(1100, 3100), .18f, 4, 150, lift = 21, grain = 4),
                     // Les sept montgolfières, une par une, chacune à son rythme (25/11/2026, à la place des maisons), sur une
                     // couche deux fois plus fine. Assez haut (26/11) pour que le panier, au plus bas de son animation, reste
                     // au-dessus de l'herbe du chemin (pleine sur 23 pixels) ; au plus haut, le ballon touche le haut de la
                     // bande de la tablette (76 pixels).
-                    Prop(Array(7) { "w0_balloon_${it + 1}" }, 3500, intArrayOf(400, 900, 1400, 1900, 2400, 2900, 3400), .35f, 2, 150,
+                    Prop(Array(7) { "w0_balloon_${it + 1}" }, 3500, intArrayOf(400, 900, 1400, 1900, 2400, 2900, 3400), .35f, 4, 150,
                         fps = 7f, lift = 29, grain = 2),
-                    Prop(arrayOf("w0_tree"), 740, intArrayOf(250, 580), .6f, 2, 150),
-                    Prop(arrayOf("prop_pine"), 1480, intArrayOf(1160, 400), .6f, 2, 150, lift = 8),
+                    // Le bouleau et le sapin du pack craftpix (28/11/2026, à la place de l'arbre rond et du petit pin), intacts
+                    // sur une couche trois fois plus fine que la bande.
+                    Prop(arrayOf("w0_birch"), 740, intArrayOf(250, 580), .6f, 4, 150, grain = 3),
+                    Prop(arrayOf("w0_fir"), 1480, intArrayOf(1160, 400), .6f, 4, 150, lift = 8, grain = 3),
                     // Les gros buissons ne sont plus sur le chemin : ils reculent dans le décor, au pied des arbres.
-                    Prop(arrayOf("prop_bush", "prop_bushflower"), 740, intArrayOf(60, 420), .6f, 2, 150),
+                    Prop(arrayOf("prop_bush", "prop_bushflower"), 740, intArrayOf(60, 420), .6f, 4, 150),
                     // Le feu de camp : sur le même plan que les arbres (même vitesse, il ne glisse donc pas par rapport à eux),
                     // dans une clairière loin des buissons (arbres en 250, 580, 990, 1320 ; pins en 400, 1160 ; buissons en 60,
                     // 420, 800, 1160), dessiné après eux et un peu plus haut : vu d'un peu au-dessus, sa tache de cendres se voit.
-                    // Ses flammes sont celles du pack de devkidd sur nos bûches (`objets/feux`).
-                    Prop(arrayOf("camp_fire"), 1480, intArrayOf(680), .6f, 2, 150, fps = 10f, lift = 18, light = 48),
+                    // Ses flammes sont celles du pack de devkidd sur nos bûches (`objets/feux`). La nuit, il éclaire jusqu'au
+                    // chemin, au héros et aux monstres à portée (28/11/2026) : sa lumière porte loin en profondeur.
+                    Prop(arrayOf("camp_fire"), 1480, intArrayOf(680), .6f, 4, 150, fps = 10f, lift = 18, light = 48, deep = 300),
                     // Tout devant, au bas de l'image (plus rien n'est posé sur le chemin) : des touffes, des bouts de
                     // barrière d'un, trois ou cinq pans, un buisson de loin en loin.
-                    front(arrayOf("prop_tuft"), 1310, intArrayOf(40, 300, 372, 720, 1010, 1180), TUFT, 3),
-                    front(arrayOf("prop_fence"), 1900, fences(500, 3, 1150, 5, 1700, 1), FENCE, 3),
-                    front(arrayOf("prop_bushflower", "prop_bush"), 2300, intArrayOf(860, 2000), BUSH, 3)),
+                    front(arrayOf("prop_tuft"), 1310, intArrayOf(40, 300, 372, 720, 1010, 1180), TUFT, 5),
+                    front(arrayOf("prop_fence"), 1900, fences(500, 3, 1150, 5, 1700, 1), FENCE, 5),
+                    front(arrayOf("prop_bushflower", "prop_bush"), 2300, intArrayOf(860, 2000), BUSH, 5)),
                 cycle = true),
             WorldLook(
                 arrayOf(Layer("w1_back", .12f), Layer("w1_middle", .35f), Layer("w1_front", 1f)),

@@ -18,7 +18,7 @@ object RpgCodec {
         line("skinTime", s.skinTime); line("globes", s.globes)
         line("forges", s.forges.joinToString(",")); line("pities", s.pities.joinToString(","))
         line("auto", s.autoDismantle); line("dmgText", if (s.damageText) 1 else 0); line("lootText", if (s.lootText) 1 else 0)
-        line("climbLow", if (s.climbLow) 1 else 0); line("oneIcon", if (s.oneIcon) 1 else 0); line("tapColors", s.tapColors)
+        line("climbLow", if (s.climbLow) 1 else 0); line("oneIcon", if (s.oneIcon) 1 else 0); line("tapColors", s.tapColors); line("tapOwned", s.tapOwned)
         line("bossKills", s.bossKills); line("bestRarity", s.bestRarity)
         line("kills", s.kills); line("nextId", s.nextId); line("bagSeen", s.bagSeen); line("rng", s.rng); line("lastSeen", s.lastSeen)
         line("sex", s.sex); line("heroSkin", s.heroSkin.joinToString(",")); line("helmShown", s.helmShown.joinToString(",") { if (it) "1" else "0" }); line("legs", s.legs); line("capeShown", s.capeShown.joinToString(",") { if (it) "1" else "0" })
@@ -93,6 +93,7 @@ object RpgCodec {
                 "climbLow" -> s.climbLow = v == "1"
                 "oneIcon" -> s.oneIcon = v == "1"
                 "tapColors" -> s.tapColors = v.toLong()
+                "tapOwned" -> s.tapOwned = v.toLong() or 1L
                 "bossKills" -> s.bossKills = v.toLong().coerceAtLeast(0L)
                 "bestRarity" -> s.bestRarity = v.toInt().coerceIn(0, RpgRarity.ALL.size - 1)
                 "kills" -> s.kills = v.toLong(); "nextId" -> s.nextId = v.toLong(); "bagSeen" -> s.bagSeen = v.toLong()

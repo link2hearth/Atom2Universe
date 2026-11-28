@@ -225,11 +225,10 @@ internal class RpgSkinPage(private val ui: RpgUi, private val engine: RpgEngine,
         if (rest > 0) for (k in rest until PER_ROW) line!!.addView(View(activity), LinearLayout.LayoutParams(0, 0, 1f).apply { leftMargin = px(6f) })
     }
 
-    /** Le titre d'un monde : son œuf, son nom, combien de ses décors sont gagnés. */
+    /** Le titre d'un monde : son nom, combien de ses décors sont gagnés. */
     private fun section(world: Int, got: Int, all: Int) {
         val row = ui.row().apply { setPadding(0, px(12f), 0, 0) }
-        row.addView(RpgPixelView(activity, art.zoneIcon(world)), LinearLayout.LayoutParams(px(20f), px(20f)))
-        row.addView(ui.label(14f, palette.text, bold = true).apply { text = worlds[world]; setPadding(px(6f), 0, px(8f), 0) })
+        row.addView(ui.label(14f, palette.text, bold = true).apply { text = worlds[world]; setPadding(0, 0, px(8f), 0) })
         row.addView(ui.label(12f, palette.secondary).apply { text = activity.getString(R.string.rpg_bag_count, got, all) })
         list.addView(row)
     }

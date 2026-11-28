@@ -56,12 +56,13 @@ class PxLight {
      * Une source en ([x], [y]) qui éclaire jusqu'à [radius] pixels, de la couleur [color] (0xRRGGBB). [depth] : son
      * plan, de 0 (le premier) à 255 (le lointain), en pixels comme le rayon ; -1 : elle éclaire tous les plans.
      * [deep] : jusqu'où elle porte en profondeur, s'il est moins loin que [radius] (une lanterne qui éclaire large le
-     * long du chemin sans atteindre les arbres du fond).
+     * long du chemin sans atteindre les arbres du fond). [farther] : [deep] peut aussi dépasser [radius] (un feu de camp
+     * posé au loin qui éclaire pourtant le chemin et ceux qui y passent).
      */
-    fun add(x: Int, y: Int, radius: Int, color: Int = FIRE, depth: Int = -1, deep: Int = radius) {
+    fun add(x: Int, y: Int, radius: Int, color: Int = FIRE, depth: Int = -1, deep: Int = radius, farther: Boolean = false) {
         if (count == MAX || radius <= 0) return
         sx[count] = x; sy[count] = y; sr[count] = radius; sc[count] = color; sd[count] = depth
-        sq[count] = deep.coerceIn(1, radius); count++
+        sq[count] = if (farther) deep.coerceAtLeast(1) else deep.coerceIn(1, radius); count++
     }
 
     /** La même ambiance partout. */

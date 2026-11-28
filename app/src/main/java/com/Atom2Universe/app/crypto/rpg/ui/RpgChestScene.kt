@@ -611,8 +611,7 @@ internal class RpgChestScene(private val art: RpgArt, lair: Boolean = true) {
     }
 
     /** La couche fine, à la taille de la scène, vidée. */
-    private fun fineLayer(w: Int, h: Int): PxScreen {
-        val k = RpgArt.ZOMBIE_FINE
+    private fun fineLayer(w: Int, h: Int, k: Int = RpgArt.ZOMBIE_FINE): PxScreen {
         val f = fine?.takeIf { it.w == w * k && it.h == h * k } ?: PxScreen(w * k, h * k, h * k).also { fine = it }
         f.clear(0)
         layered = true
@@ -698,14 +697,19 @@ internal class RpgChestScene(private val art: RpgArt, lair: Boolean = true) {
     /** La découverte du bestiaire, de l'ombre qui tremble au monstre dans ses couleurs (voir [showBeast]). Sur la couche fine. */
     private fun drawBeast(s: PxScreen, frames: Array<PxSprite>, cx: Int, ground: Int) {
         val w = s.w; val h = s.h
-        val k = RpgArt.ZOMBIE_FINE
         val t = time
         s.rect(cx - 26, ground - 2, 52, 3, STAND_TOP); s.rect(cx - 26, ground - 2, 52, 1, STAND_EDGE)
         s.rect(cx - 24, ground + 1, 48, 3, STAND_SIDE)
-        val f = fineLayer(w, h)
         val first = frames[0]
-        // Agrandi d'un nombre entier de fois (le dessin reste intact) : à peu près les deux tiers de la scène.
-        val z = maxOf(1, minOf(f.h * 62 / 100 / first.h, f.w * 60 / 100 / first.w))
+        // À peu près les deux tiers de la scène, le dessin intact : la finesse de la couche (1 à 4) et un agrandissement
+        // entier, le couple qui s'en approche le plus sans dépasser (28/11/2026 : un grand dessin, comme le griffon,
+        // restait à 1 sur la couche 2, à moitié de la place).
+        var k = 4; var z = 1; var best = -1f
+        for (g in 1..4) {
+            val most = minOf(h * g * 62 / 100 / first.h, w * g * 60 / 100 / first.w)
+            if (most >= 1 && most.toFloat() / g > best) { best = most.toFloat() / g; k = g; z = most }
+        }
+        val f = fineLayer(w, h, k)
         val foot = (ground - 2) * k
         val mid = (ground - 2) - first.h * z / (2f * k)
         val ramp = if (beastBoss) PxVfx.GOLD else ICE

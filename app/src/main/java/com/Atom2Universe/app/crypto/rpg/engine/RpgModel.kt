@@ -227,8 +227,7 @@ enum class RpgAura {
 
 /**
  * Ce qu'évoque le nom d'une pièce (la Lame de Thor : la foudre). Il ne sert qu'à choisir ses sorts ([RpgPower.element]) :
- * pas d'avantage ni de faiblesse face aux monstres (23/11, sa demande : « pas de système à la Pokémon »). Les six
- * œufs des icônes de mondes gardent leur rang ici (RpgArt.zoneIcon).
+ * pas d'avantage ni de faiblesse face aux monstres (23/11, sa demande : « pas de système à la Pokémon »).
  */
 enum class RpgElement {
     NONE, FIRE, PLANT, WATER, BOLT, SHADOW, EARTH;
@@ -457,8 +456,10 @@ class RpgState {
     var climbLow = false
     /** Un seul bouton sur la bande, le sac : les décors et l'antre s'ouvrent par les onglets de la fenêtre. */
     var oneIcon = false
-    /** Les couleurs des coups donnés au toucher, un bit par couleur de RpgTapColors (bit 0 : celle de l'arme). */
+    /** Les couleurs des coups donnés au toucher, un bit par couleur de RpgTapColors (bit 0 : le blanc de départ). */
     var tapColors = 1L
+    /** Les couleurs de toucher trouvées (le blanc dès le départ ; les autres tombent des touchers, [RpgRules.TAP_COLOR_CHANCE]). */
+    var tapOwned = 1L
     var kills = 0L
     /**
      * Le bestiaire : combien de fois chaque monstre a été battu ([RpgRules.beast] donne son rang), et combien de

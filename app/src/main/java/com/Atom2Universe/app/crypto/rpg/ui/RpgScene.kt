@@ -23,6 +23,7 @@ import com.Atom2Universe.app.games.pixel.PxRamps
 import com.Atom2Universe.app.games.pixel.PxScreen
 import com.Atom2Universe.app.games.pixel.PxSprite
 import com.Atom2Universe.app.games.pixel.PxVfx
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -108,7 +109,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     var deckCut = 0
         private set
     /**
-     * La couche de l'interface (boutons, ressources, étage, œuf du monde, crâne du boss), à la finesse de l'écran :
+     * La couche de l'interface (boutons, ressources, étage, crâne du boss), à la finesse de l'écran :
      * l'écran la pose par-dessus tout. Vide quand le résumé d'une absence couvre la bande.
      */
     val hud = RpgHud()
@@ -641,6 +642,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 vfx.spiral(x, ground - 1f, PxVfx.GOLD, 1.4f, arms = 3, flat = .38f)
                 vfx.twinkle(x, ground - 24f, PxVfx.GOLD, 1f, delay = .3f)
             }
+            RpgEvents.TAP_COLOR -> {
+                // Une couleur de toucher trouvée : un éclat et des étoiles de cette couleur sur le monstre (l'arme : de l'or).
+                val c = RpgTapColors.RAMPS[e.flag[i]] ?: PxVfx.GOLD
+                vfx.twinkle(foeMid, foeTop - 6f, c, 1.4f)
+                vfx.bubbles(foeMid, foeTop - 6f, c, PxVfx.STAR, 1.2f, 14)
+            }
             RpgEvents.PAL_EGG -> vfx.twinkle(eggX.toFloat(), ground - 8f, PxVfx.GOLD, .8f)
             RpgEvents.PAL_SKIN -> vfx.twinkle(heroX.toFloat() - TEAM_BEHIND, ground - 24f, PxVfx.GOLD, 1f)
             RpgEvents.HERO_HIT -> {
@@ -648,7 +655,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 val flag = e.flag[i]
                 val from = heroX
                 // Un coup au toucher prend la couleur suivante parmi celles choisies dans les options (null : celle de l'arme).
-                val tapRamp = if (flag == RpgEvents.TAP) RpgTapColors.picked(engine.state.tapColors).let { k ->
+                val tapRamp = if (flag == RpgEvents.TAP) RpgTapColors.picked(engine.state.tapColors, engine.state.tapOwned).let { k ->
                     RpgTapColors.RAMPS[k[tapTurn++ % k.size]] } else null
                 if (tapTurn > 1_000_000) tapTurn = 0
                 if (flag == RpgEvents.TAP) lastTap = time
@@ -699,8 +706,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 ?.let { drop(art.icon(it), e.flag[i], foeMid, foeTop + 6f, scrap = true) }
                 ?: loot(ORE_LOOT, foeMid, foeTop, 3)
             RpgEvents.STORM -> {
-                // La foudre du pouvoir Tempête : des éclairs autour du monstre.
-                burst(art.anim("fx_shock"), foeMid.toInt(), ground + 1 - fl.lift, .45f, foot = true)
+                // La foudre du pouvoir Tempête : un éclair dessiné en code (PxVfx.bolt, 28/11/2026, à la place du dessin
+                // fx_shock) tombe du haut de la bande sur le cœur du monstre, d'un peu à côté chaque fois.
+                val from = foeMid + ((time * 37f).toInt() % 17 - 8).toFloat()
+                vfx.bolt(from, 0f, foeMid, foeHeart.toFloat(), PxVfx.ZAP, 1.1f)
                 hit(format.short(e.value[i]), foeMid - 6f, foeTop - 24f, PxPal.YELLOW, 1, .8f)
             }
             RpgEvents.THORNS -> hit(format.short(e.value[i]), foeMid - 10f, foeTop - 4f, PxPal.ORANGE)
@@ -1572,7 +1581,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /**
      * L'interface de la bande, posée sur sa couche fine ([hud], à la finesse de l'écran) : en haut à gauche la ligne
      * des ressources (l'or, le minerai, la poussière), qui continue dessous si la place manque ; en haut au milieu
-     * (jamais sous la colonne des boutons) l'œuf de la Prairie, l'étage, les vagues jusqu'au boss et son crâne ; le
+     * (jamais sous la colonne des boutons) l'étage, les vagues jusqu'au boss et son crâne ; le
      * long du bord droit la colonne des boutons. Les icônes viennent des packs (`objets/interface_bande`), cernées d'un
      * trait noir d'un de leurs points ; les chiffres sont ceux de la police de la bande, en points plus petits que ses
      * pixels. La mise en page se compte en pixels de la bande ; seule la jauge des vagues est dessinée sur la bande.
@@ -1608,8 +1617,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val edge = w - BUTTONS - 3
         // Le milieu d'une ligne du haut, en pixels de l'écran.
         val rowMid = (TOP * 2 + 7) * p / 2
-        val egg = outlined(art.zoneIcon(HOME))
-        val eggK = maxOf(1, minOf(ZONE_W * p / egg.w, ZONE_H * p / egg.h))
         val floor = label(FLOOR, st.floor.toDouble())
         val floorW = ceilDiv(floor.w * p, p)
         // Le boss, au bout : toujours affiché, sans clignoter. Rouge sur l'étage dont le boss a battu le héros, grisé
@@ -1619,15 +1626,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         val skullW = ceilDiv(skull.w * skullK, p)
         // Les vagues ordinaires : une fine barre, deux pixels par vague, un cran noir toutes les cinq vagues.
         val gauge = (RpgRules.WAVES - 1) * 2 + (RpgRules.WAVES - 2) / 5
-        val climb = ZONE_W + 2 + floorW + 4 + gauge + 2 + skullW
+        val climb = floorW + 4 + gauge + 2 + skullW
         // En haut au milieu, ou en bas à gauche (options) : la ligne des ressources a alors tout le haut pour elle.
         val low = st.climbLow
         val climbTop = if (low) h - BOTTOM - 7 else TOP
         val climbMid = if (low) (climbTop * 2 + 7) * p / 2 else rowMid
         val climbAt = if (low) LEFT else minOf((w - climb) / 2, edge - climb)
         var x = climbAt
-        hud.center(egg, x * p + ZONE_W * p / 2, climbMid, eggK)
-        x += ZONE_W + 2
         hud.put(floor, x * p, climbMid - TEXT_H * p / 2, p)
         x += floorW + 4
         s.rect(x - 2, climbTop, gauge + 3, 7, PxPal.BLACK)
@@ -1755,7 +1760,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         const val BAG = 1
         const val MAP = 2
         const val SHOP = 3
-        /** Le seul monde où l'on se bat : la Prairie (son décor de base, ses monstres, son œuf). */
+        /** Le seul monde où l'on se bat : la Prairie (son décor de base, ses monstres). */
         private val HOME = RpgWorld.PRAIRIE.ordinal
         /** Le bouton invisible du coin haut gauche, en pixels du jeu. */
         private const val SWITCH_W = 40
@@ -1800,9 +1805,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val TOP = 4
         /** La marge sous la jauge de l'étage quand elle est posée en bas de la bande (options). */
         private const val BOTTOM = 4
-        /** La case de l'œuf du monde, en haut de la bande : un peu plus haute que les grands chiffres de l'étage. */
-        const val ZONE_W = 11
-        const val ZONE_H = 12
         private const val SPACE = 6
         /**
          * La taille visée des icônes de l'interface, en pixels de la bande : les boutons, le crâne du boss, les
@@ -1968,8 +1970,13 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
             1f, 1f, 1f, 1f, 1f, 1f, 1f, 0f)
         const val DAY_ROW = 8
         /** Combien d'étoiles au plus fort de la nuit. */
-        const val STARS = 40
+        const val STARS = 60
         const val STAR_PALE = 0xFFBFD0FF.toInt()
+        const val STAR_DIM = 0xFF8494C0.toInt()
+        /** Le champ d'étoiles ([starField]) : sa largeur en pixels de la bande, ses rangs de hauteur, l'écart minimum entre deux. */
+        const val STAR_FIELD = 640
+        const val STAR_ROWS = 64
+        const val STAR_GAP = 5
         /** La part de la lumière du sol que prennent les personnages : ils s'assombrissent la nuit, moins que le décor. */
         const val CAST_SHARE = .6f
         /** La part de la teinte de la nuit (le bleu) que gardent les personnages : 0, gris pur ; 1, tout le bleu du décor. */
@@ -2100,16 +2107,39 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         // Les lumières se comptent en pixels de la bande ; chaque couche du [deck] les reprend à sa finesse.
         val bx = lx / k; val by = ly / k; val br = r / k
         val d = depthOf(speed)
-        light.add(bx, by, br, c, d)
-        if (d < br && reachCount < REACH) {
+        // Une portée en profondeur plus longue que le rayon ([RpgArt.Prop.deep]) : l'écart de plan compte d'autant moins.
+        val far = g == null && p.deep > br
+        light.add(bx, by, br, c, d, if (far) p.deep else br, farther = far)
+        val gap = if (far) d * br / p.deep else d
+        if (gap < br && reachCount < REACH) {
             val i = reachCount++ * 5
-            reach[i] = bx; reach[i + 1] = by; reach[i + 2] = br; reach[i + 3] = c; reach[i + 4] = d
+            reach[i] = bx; reach[i + 1] = by; reach[i + 2] = br; reach[i + 3] = c; reach[i + 4] = gap
         }
     }
 
     /** La lumière du moment, relue dans [DAY] : le haut du ciel, le sol, les étoiles. */
     private val sun = FloatArray(DAY_ROW - 1)
     private val starAt = IntArray(STARS)
+
+    /**
+     * Le champ d'étoiles, tiré une fois (toujours le même) : par étoile, sa place en largeur sur [STAR_FIELD] pixels,
+     * sa hauteur sur [STAR_ROWS] (ramenée au ciel de l'écran), son éclat (0 terne, 1 pâle, 2 blanc) et la vitesse de son
+     * scintillement en centièmes (0 : il ne change pas). Deux étoiles ne se touchent jamais.
+     */
+    private val starField = IntArray(STARS * 4).also { f ->
+        val rnd = java.util.Random(0x5EED_57A2L)
+        var n = 0
+        var tries = 0
+        while (n < STARS && tries < 10_000) {
+            tries++
+            val x = rnd.nextInt(STAR_FIELD); val y = rnd.nextInt(STAR_ROWS)
+            if ((0 until n).any { k -> abs(f[k * 4] - x).let { minOf(it, STAR_FIELD - it) } < STAR_GAP && abs(f[k * 4 + 1] - y) < STAR_GAP }) continue
+            f[n * 4] = x; f[n * 4 + 1] = y
+            f[n * 4 + 2] = rnd.nextInt(10).let { if (it < 3) 0 else if (it < 8) 1 else 2 }
+            f[n * 4 + 3] = if (rnd.nextInt(4) == 0) 40 + rnd.nextInt(60) else 0
+            n++
+        }
+    }
     /** L'éclairage de l'image : l'heure ou l'orage pour l'ambiance, les feux et les bougies du décor pour sources. */
     private val light = PxLight()
 
@@ -2460,16 +2490,22 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         // Les étoiles : repérées avant d'éclairer (le ciel nu a encore sa couleur), posées après.
         var stars = 0
         val count = (sun[6] * STARS).toInt()
-        val drift = (scroll * .02f).toInt()
+        // Elles restent immobiles (ni défilement ni dérive : seuls les nuages passent devant) ; aucune ne s'éteint, une
+        // sur quatre change lentement d'éclat (28/11/2026, sa demande).
+        // Leurs places : un semis tiré une fois au hasard sur un ciel plus large que l'écran (plus d'alignements ni de
+        // symétries), dans le haut du ciel (55 % de la hauteur au-dessus du sol).
         val high = (ground * 55 / 100).coerceAtLeast(1)
         for (n in 0 until count) {
-            if ((n * 5 + (time * 2f).toInt()) % 9 == 0) continue
-            val x = ((n * 97 + 13 - drift) % w + w) % w
-            val y = (n * n * 31 + n * 17) % high
-            if (y < h && buf[y * w + x] == sky) starAt[stars++] = (y * w + x) * 2 + (if (n % 3 == 0) 1 else 0)
+            val x = starField[n * 4]
+            if (x >= w) continue
+            val y = starField[n * 4 + 1] * high / STAR_ROWS
+            val tw = starField[n * 4 + 3]
+            val glow = if (tw == 0) starField[n * 4 + 2]
+                else ((sin(time * tw * .01f + n * 2.3f) + 1f) * 1.5f).toInt().coerceIn(0, 2)
+            if (y < h && buf[y * w + x] == sky) starAt[stars++] = (y * w + x) * 4 + glow
         }
         shine(s, w, h, ground)
-        for (n in 0 until stars) buf[starAt[n] shr 1] = if (starAt[n] and 1 == 1) PxPal.WHITE else STAR_PALE
+        for (n in 0 until stars) buf[starAt[n] shr 2] = when (starAt[n] and 3) { 2 -> PxPal.WHITE; 1 -> STAR_PALE; else -> STAR_DIM }
     }
 
     /**

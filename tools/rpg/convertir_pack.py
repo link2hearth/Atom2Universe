@@ -65,7 +65,7 @@ SPRITES = [
     # Effets.
     ("fx_slash", G2 + "slash-horizontal"), ("fx_slash_up", G2 + "slash-upward"), ("fx_hit", FX + "Hit/Sprites"),
     ("fx_death", FX + "EnemyDeath/Sprites"), ("fx_boom", FX + "Explosions pack/explosion-1-b/Sprites"),
-    ("fx_fireball", G2 + "fire-ball"), ("fx_shock", G2 + "electro-shock"), ("fx_orb", "Gothicvania/Misc/EnemyProjectile/Sprites"),
+    ("fx_fireball", G2 + "fire-ball"), ("fx_orb", "Gothicvania/Misc/EnemyProjectile/Sprites"),
 ]
 
 

@@ -64,6 +64,8 @@ class RpgEvents(private val capacity: Int = 64) {
         const val PAL_SKIN = 28
         /** Un voyageur à sauver attend sur le chemin. */
         const val PAL_TRAVELLER = 29
+        /** Une couleur de toucher trouvée : drapeau = son rang dans RpgTapColors. */
+        const val TAP_COLOR = 30
 
         const val CRIT = 1
         const val TAP = 2
@@ -549,7 +551,18 @@ class RpgEngine(val state: RpgState) {
         val damage = tapHit() * slay * (0.9 + 0.2 * state.random())
         foeHp -= damage; dealt(damage); state.tally.tapHits++
         events.add(RpgEvents.HERO_HIT, damage, RpgEvents.TAP)
+        if (state.random() < RpgRules.TAP_COLOR_CHANCE) tapColorFound()
         if (foeHp <= 0.0) kill()
+    }
+
+    /** Une couleur de toucher pas encore trouvée, tirée au sort : trouvée et cochée (rien quand toutes le sont). */
+    private fun tapColorFound() {
+        val left = (1 until RpgRules.TAP_COLORS).filter { state.tapOwned and (1L shl it) == 0L }
+        if (left.isEmpty()) return
+        val k = left[state.randomInt(left.size)]
+        state.tapOwned = state.tapOwned or (1L shl k)
+        state.tapColors = state.tapColors or (1L shl k)
+        events.add(RpgEvents.TAP_COLOR, 0.0, k)
     }
 
     /** Ce que vaut un toucher, sans le hasard ni le pouvoir des boss : sa part de l'attaque, ses points, ses pour cent. */

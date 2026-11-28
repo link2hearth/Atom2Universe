@@ -4,7 +4,7 @@ import com.Atom2Universe.app.games.pixel.PxSprite
 
 /**
  * La couche de l'interface de la bande (24/11/2026) : les icônes des packs (boutons, crâne du boss, ressources), les
- * compteurs, l'étage et l'œuf du monde, posés à la finesse de l'écran par-dessus tout le reste ([RpgBandView]). Chaque
+ * compteurs et l'étage, posés à la finesse de l'écran par-dessus tout le reste ([RpgBandView]). Chaque
  * dessin y est agrandi d'un facteur entier, en pixels de l'écran : ses points restent nets, bien plus fins que ceux de
  * la bande. [RpgScene] la remplit à chaque image, en pixels de l'écran.
  */
