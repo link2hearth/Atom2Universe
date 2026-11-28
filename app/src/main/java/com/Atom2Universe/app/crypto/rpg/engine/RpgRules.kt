@@ -23,8 +23,11 @@ object RpgRules {
     const val COMMON_HP = 2.0
     /**
      * L'étage bonus ([BONUS_ANY_FIGHT]) ne compte pas : son chef battu, le héros joue l'étage pour de bon, sans que le
-     * compteur monte. Ses monstres lâchent [ZOMBIE_DROP] fois plus souvent une pièce, son chef toujours une (tirée
-     * comme celle d'un boss) ; il a [ZOMBIE_BOSS_HP] fois la vie du boss de l'étage.
+     * compteur monte. Son chef laisse toujours une pièce (tirée comme celle d'un boss) ; il a [ZOMBIE_BOSS_HP] fois la
+     * vie du boss de l'étage. Chaque étage a sa spécialité (29/11/2026, sa demande) : le cimetière les pierres runiques
+     * ([YARD_RUNE] par zombie, toujours une belle chez le chef), la forêt des critters les parchemins ([WOODS_SCROLL] par
+     * critter, toujours un chez le chef), le camp de la horde les pièces : [ZOMBIE_DROP] fois plus souvent, et une sur
+     * [HORDE_AIM] dans le set que vise le camp ([hordeSet]), celle du chef toujours.
      *
      * Chance qu'un monstre ordinaire battu fasse paraître le portail d'un étage bonus (sa demande du 24/11/2026 : « après
      * tous les combats, en super rare ») : 0,1 % pour chacun des trois étages bonus, soit 0,3 % en tout. Depuis le
@@ -39,6 +42,9 @@ object RpgRules {
     const val PORTAL_WALKS = 20f
     const val PORTAL_BACK = 2f
     const val ZOMBIE_DROP = 2.0
+    const val YARD_RUNE = 0.03
+    const val WOODS_SCROLL = 0.03
+    const val HORDE_AIM = 0.5
     const val ZOMBIE_BOSS_HP = 0.95
     const val MODELS = 5
     /** Les zombies ordinaires sont de [ZOMBIE_KINDS] sortes, qui tournent d'une vague et d'un étage à l'autre ; leur chef est à part. */
@@ -185,9 +191,9 @@ object RpgRules {
      * comme si elle était tombée plus haut, sans jamais dépasser le plus haut étage atteint ([runeCap]). Ses bonus ne
      * changent pas : c'est ce qui permet de garder longtemps une belle pièce.
      *
-     * Un boss en laisse une [RUNE_BOSS] fois sur cent, le mimic [RUNE_MIMIC] fois sur cent, le chef des zombies
-     * toujours ; un coffre de la boutique sans viser peut en contenir une (un lot sur quatre). Leur rang se tire dans
-     * [RUNE_WEIGHT], ou dans [RUNE_RICH] pour le chef des zombies, le mimic et un gros lot de coffre.
+     * Un boss en laisse une [RUNE_BOSS] fois sur cent, le mimic [RUNE_MIMIC] fois sur cent, un zombie [YARD_RUNE] fois
+     * sur cent, le chef des zombies toujours ; un coffre de la boutique sans viser peut en contenir une (un lot sur
+     * quatre). Leur rang se tire dans [RUNE_WEIGHT], ou dans [RUNE_RICH] pour le cimetière, le mimic et un gros lot de coffre.
      */
     val RUNE_LEVELS = intArrayOf(5, 10, 25, 50)
     const val RUNE_BOSS = 0.06
@@ -197,8 +203,8 @@ object RpgRules {
 
     /**
      * Les parchemins ([RpgEngine.useScroll]) montent le tirage d'un affixe dans sa fourchette. Très rares (26/11, sa
-     * demande) : seulement le mimic, [SCROLL_MIMIC] fois sur cent (un toutes les cinquante minutes de jeu environ), et
-     * les coffres de l'antre, [SCROLL_CHEST] fois sur cent.
+     * demande) : le mimic, [SCROLL_MIMIC] fois sur cent (un toutes les cinquante minutes de jeu environ), les coffres
+     * de l'antre, [SCROLL_CHEST] fois sur cent, et la forêt des critters ([WOODS_SCROLL]).
      */
     const val SCROLL_MIMIC = 0.12
     const val SCROLL_CHEST = 0.025
@@ -878,7 +884,11 @@ object RpgRules {
     fun rollItem(s: RpgState, floor: Int, boss: Boolean, find: Double,
                  slot: RpgSlot = RpgSlot.ALL[s.randomInt(RpgSlot.ALL.size)],
                  rarity: RpgRarity = rollRarity(s, luck(s), boss, find), world: Int = designWorld(s),
-                 catalog: RpgCatalog = RpgCatalog.Plain): RpgItem {
+                 catalog: RpgCatalog = RpgCatalog.Plain, aim: Int = -1): RpgItem {
+        // Un set visé ([hordeSet]) : un de ses dessins, plutôt dans un emplacement où le héros n'en porte pas encore.
+        val target = if (aim >= 0) aimDesign(s, aim, catalog) else null
+        val slot = target?.slot ?: slot
+        val world = target?.world ?: world
         val n = rarity.bonuses + slot.extra
         // L'affixe de pouvoir, rare : une ligne de plus, la dernière.
         val boosted = rarity.ordinal >= RpgRarity.LEGENDARY.ordinal &&
@@ -893,7 +903,8 @@ object RpgRules {
         }
         if (boosted) { stats[n] = RpgAffix.POWER.ordinal; values[n] = rollBonus(s, RpgAffix.POWER, rarity) }
         val model = ((floor - 1) / 30 + rarity.ordinal / 2).coerceIn(0, MODELS - 1)
-        val item = RpgItem(s.nextId++, slot, rarity, floor, model, stats, values, world = world)
+        val id = if (target != null) aimId(s, target, catalog) else s.nextId++
+        val item = RpgItem(id, slot, rarity, floor, model, stats, values, world = world)
         // Son élément et son pouvoir sont ceux de son dessin.
         item.element = catalog.element(item)
         item.set = catalog.set(item)
@@ -905,6 +916,45 @@ object RpgRules {
             if (rarity == RpgRarity.MYTHIC) item.power2 = rollPower(s, slot, item.element, item.power)
         }
         return item
+    }
+
+    /**
+     * Le set que vise le camp de la horde : celui dont le héros porte le plus de pièces sans avoir encore son bonus ;
+     * sinon celui dont il porte le plus de pièces ; sinon un set de ses favorites, au hasard ; sinon -1 (rien de visé).
+     */
+    fun hordeSet(s: RpgState): Int {
+        val worn = HashMap<Int, Int>()
+        for (item in s.equipped) { val k = item?.set ?: continue; if (k >= 0) worn[k] = (worn[k] ?: 0) + 1 }
+        val short = worn.filter { it.value < RpgSets.ALL[it.key].need }
+        (short.ifEmpty { worn }).maxByOrNull { it.value }?.let { return it.key }
+        val liked = s.bag.filter { it.favorite && it.set >= 0 }.map { it.set }.distinct()
+        return if (liked.isEmpty()) -1 else liked[s.randomInt(liked.size)]
+    }
+
+    private class Design(val slot: RpgSlot, val world: Int, val skin: Int)
+
+    /** Un dessin du set [set], tiré au hasard, d'abord parmi les emplacements où le héros n'en porte pas ; null s'il n'y en a aucun. */
+    private fun aimDesign(s: RpgState, set: Int, catalog: RpgCatalog): Design? {
+        val all = ArrayList<Design>()
+        for (slot in RpgSlot.ALL) for (world in RpgWorld.ALL.indices)
+            for (skin in 0 until catalog.size(slot, world))
+                if (catalog.designSet(slot, world, skin) == set) all += Design(slot, world, skin)
+        val missing = all.filter { s.equipped[it.slot.ordinal]?.set != set }
+        val pool = missing.ifEmpty { all }
+        return if (pool.isEmpty()) null else pool[s.randomInt(pool.size)]
+    }
+
+    /**
+     * Le dessin d'une pièce vient de son identifiant ([RpgCatalog.skin]) : le premier identifiant libre qui donne le
+     * dessin [d] (les identifiants sautés ne servent à rien d'autre).
+     */
+    private fun aimId(s: RpgState, d: Design, catalog: RpgCatalog): Long {
+        val none = IntArray(0); val noValue = DoubleArray(0)
+        fun skinOf(id: Long) = catalog.skin(RpgItem(id, d.slot, RpgRarity.COMMON, 1, 0, none, noValue, world = d.world))
+        var id = s.nextId
+        while (id < s.nextId + 100_000 && skinOf(id) != d.skin) id++
+        s.nextId = id + 1
+        return id
     }
 
     /** Les pouvoirs qu'une pièce de l'emplacement [slot] et d'élément [element] peut porter : ceux de sa famille, et celui de son élément s'il en est. */

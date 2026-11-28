@@ -376,8 +376,14 @@ class RpgEngine(val state: RpgState) {
         // Le mimic vaut un boss pour les pouvoirs des pièces.
         for (i in 0 until share(stats.power(RpgPower.GREED)).toInt()) receive(RpgRules.rollItem(s, s.floor, true, stats.find, catalog = catalog))
         if (s.random() < RpgRules.RUNE_MIMIC) gainRune(rich = true)
-        if (s.random() < RpgRules.SCROLL_MIMIC) { s.scrolls++; s.tally.scrolls++; events.add(RpgEvents.SCROLL, 0.0, 0) }
+        if (s.random() < RpgRules.SCROLL_MIMIC) gainScroll()
         enter(Phase.WIN)
+    }
+
+    /** Un parchemin tombe. */
+    private fun gainScroll() {
+        state.scrolls++; state.tally.scrolls++
+        events.add(RpgEvents.SCROLL, 0.0, 0)
     }
 
     /** Une pierre runique tombe : elle va avec les autres, l'écran la fait voler vers le sac. */
@@ -678,15 +684,23 @@ class RpgEngine(val state: RpgState) {
         s.ore += share(stats.power(RpgPower.PROSPECT) * RpgRules.haul(s.floor))
         // Le chef d'un étage bonus laisse toujours une pièce, un autre boss une fois sur deux ([RpgRules.BOSS_DROP]).
         val chief = foe.boss && s.zombie
-        fun bossPiece(): RpgItem = RpgRules.rollItem(s, s.floor, true, stats.find, catalog = catalog)
+        val horde = s.zombie && s.horde
+        val yard = s.zombie && !s.horde && !s.critter
+        val woods = s.zombie && s.critter
+        // Le camp de la horde vise un set ([RpgRules.hordeSet]) : la pièce du chef toujours, une autre sur deux.
+        fun aim(always: Boolean): Int =
+            if (horde && (always || s.random() < RpgRules.HORDE_AIM)) RpgRules.hordeSet(s) else -1
+        fun bossPiece(): RpgItem = RpgRules.rollItem(s, s.floor, true, stats.find, catalog = catalog, aim = aim(chief))
         // Aucune pièce offerte au début (sa demande du 23/11/2026) : tout le butin vient du tirage.
         if (foe.boss) { if (chief || s.random() < RpgRules.BOSS_DROP) receive(bossPiece()) }
-        else if (s.random() < RpgRules.dropChance(stats.find) * (if (s.zombie) RpgRules.ZOMBIE_DROP else 1.0))
-            receive(RpgRules.rollItem(s, s.floor, false, stats.find, catalog = catalog))
+        else if (s.random() < RpgRules.dropChance(stats.find) * (if (horde) RpgRules.ZOMBIE_DROP else 1.0))
+            receive(RpgRules.rollItem(s, s.floor, false, stats.find, catalog = catalog, aim = aim(false)))
         if (foe.boss) for (i in 0 until share(stats.power(RpgPower.GREED)).toInt()) receive(bossPiece())
-        // Le chef des zombies laisse toujours une pierre runique ; un autre boss, parfois.
-        if (chief) gainRune(rich = true)
-        else if (foe.boss && s.random() < RpgRules.RUNE_BOSS) gainRune(rich = false)
+        // Le cimetière donne des pierres runiques (son chef toujours), la forêt des critters des parchemins (son chef
+        // toujours) ; ailleurs, un boss laisse parfois une pierre.
+        if (yard) { if (chief || s.random() < RpgRules.YARD_RUNE) gainRune(rich = true) }
+        else if (foe.boss && !s.zombie && s.random() < RpgRules.RUNE_BOSS) gainRune(rich = false)
+        if (woods && (chief || s.random() < RpgRules.WOODS_SCROLL)) gainScroll()
         rollGlobe(foe.boss)
         turnSkin()
         discover(kill = true)

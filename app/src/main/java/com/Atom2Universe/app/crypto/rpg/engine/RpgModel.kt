@@ -252,6 +252,8 @@ interface RpgCatalog {
     fun power(item: RpgItem): Int = -1
     /** Le set du dessin de cette pièce (rang dans [RpgSets.ALL]), ou -1. */
     fun set(item: RpgItem): Int = -1
+    /** Le set du dessin [skin] de la part [world] pour l'emplacement [slot] (rang dans [RpgSets.ALL]), ou -1. */
+    fun designSet(slot: RpgSlot, world: Int, skin: Int): Int = -1
 
     /** Sans images (tests, banc) : seize dessins par part du catalogue ; hors de la première part, les six éléments à parts égales. */
     object Plain : RpgCatalog {
@@ -375,7 +377,7 @@ class RpgState {
     var ore = 0.0
     /**
      * Les pierres runiques, de la plus modeste à la plus belle ([RpgRules.RUNE_LEVELS] : +5 à +50 niveaux). Rares :
-     * un boss, le mimic, le chef des zombies ou un coffre de la boutique en laisse parfois une.
+     * un boss, le mimic, les zombies du cimetière ou un coffre de la boutique en laisse parfois une.
      */
     val runes = IntArray(RpgRules.RUNE_LEVELS.size)
     /** Les parchemins, qui montent le tirage d'un affixe dans sa fourchette ([RpgEngine.useScroll]). */
