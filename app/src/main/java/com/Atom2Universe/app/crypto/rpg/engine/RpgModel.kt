@@ -250,6 +250,8 @@ interface RpgCatalog {
     fun element(item: RpgItem): Int
     /** Le pouvoir que le nom de son dessin impose à cette pièce (rang dans [RpgPower]), ou -1 : le jeu choisit ([RpgRules.designPower]). */
     fun power(item: RpgItem): Int = -1
+    /** Le set du dessin de cette pièce (rang dans [RpgSets.ALL]), ou -1. */
+    fun set(item: RpgItem): Int = -1
 
     /** Sans images (tests, banc) : seize dessins par part du catalogue ; hors de la première part, les six éléments à parts égales. */
     object Plain : RpgCatalog {
@@ -296,6 +298,9 @@ class RpgItem(
      * ([RpgCatalog.element]) : il n'est pas sauvé, le moteur le redonne à chaque pièce ([RpgEngine.catalog]).
      */
     var element: Int = 0
+
+    /** Son set (rang dans [RpgSets.ALL], -1 : aucun) : comme [element], il vient de son dessin ([RpgCatalog.set]) et n'est pas sauvé. */
+    var set: Int = -1
 
     /** Sa stat de base, dans un emplacement forgé au niveau [forge] ; [at] : à un autre niveau (ce que donnerait une rune). */
     fun base(forge: Int = 0, at: Int = level): Double = RpgRules.itemBase(slot, at) * rarity.mult * RpgRules.forgeGain(forge)
@@ -349,6 +354,9 @@ class RpgStats {
      * quand la pièce qui le porte a l'affixe de pouvoir ([RpgItem.powerBoost]).
      */
     val powers = DoubleArray(RpgPower.ALL.size)
+    /** Les sets complets dont le sort agit (rangs dans [RpgSets.ALL]) : les [spellCount] premiers. */
+    val spells = IntArray(RpgSlot.ALL.size)
+    var spellCount = 0
 
     /** Force d'un pouvoir, en fraction : 0,2 pour 20 %. */
     fun power(p: RpgPower): Double = powers[p.ordinal] * p.value / 100.0
@@ -531,6 +539,8 @@ class RpgState {
      */
     val found = Array(RpgWorld.ALL.size) { Array(RpgSlot.ALL.size) { LongArray(RpgRarity.ALL.size) } }
     /** Les places du sac : [RpgRules.BAG_BASE] au début, [RpgRules.BAG_STEP] de plus tous les [RpgRules.BAG_EVERY] étages atteints. */
+    /** Les places prises dans le sac : les favorites n'en prennent pas (28/11/2026, sa demande), elles s'ajoutent au-delà de [bagRoom]. */
+    val bagUsed: Int get() = bag.count { !it.favorite }
     val bagRoom: Int get() = RpgRules.BAG_BASE + RpgRules.BAG_STEP * ((maxFloor - 1) / RpgRules.BAG_EVERY).coerceAtMost(RpgRules.BAG_STEPS)
     /**
      * Les coffres de la boutique : pour chaque emplacement, combien de pièces de coffre de suite n'ont pas été au

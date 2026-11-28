@@ -30,6 +30,9 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgPalRole
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPals
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPower
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
+import com.Atom2Universe.app.crypto.rpg.engine.RpgSet
+import com.Atom2Universe.app.crypto.rpg.engine.RpgSets
+import com.Atom2Universe.app.crypto.rpg.engine.RpgSpell
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
 import com.Atom2Universe.app.crypto.rpg.engine.RpgStat
 import com.Atom2Universe.app.games.kit.KitDropdown
@@ -180,6 +183,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         res.getStringArray(R.array.rpg_item_names_2), res.getStringArray(R.array.rpg_item_names_3), res.getStringArray(R.array.rpg_item_names_4),
         res.getStringArray(R.array.rpg_item_names_5), res.getStringArray(R.array.rpg_item_names_6), res.getStringArray(R.array.rpg_item_names_7))
     private val powerTexts = res.getStringArray(R.array.rpg_powers)
+    /** Le nom de chaque set, dans l'ordre de [RpgSets.ALL]. */
+    private val setNames = res.getStringArray(R.array.rpg_set_names)
 
     private val innerWidth = inner
     private val columns = (inner / ui.px(58f)).coerceIn(4, 8)
@@ -224,6 +229,10 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     private val resources = ui.flow()
     private val slotsBox = ui.column()
     private val bagCount = ui.label(13f, palette.secondary).apply { maxLines = 1 }
+    /** La place du bouton qui choisit un set (sac trié par set) ; la liste qu'il montre ; le set gardé (-1 : tous). */
+    private val setPick = android.widget.FrameLayout(activity)
+    private var setPickKey: List<Pair<Int, Int?>> = emptyList()
+    private var setChosen = -1
     private val best = ui.button(activity.getString(R.string.rpg_equip_best), main = true) {
         if (engine.equipBest() > 0) { selected = null; justWorn = null; changed() }
     }
@@ -361,6 +370,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         val tools = ui.row().apply { setPadding(0, px(10f), 0, px(6f)) }
         tools.addView(RpgPixelView(activity, art.ui("bag")), LinearLayout.LayoutParams(px(22f), px(22f)))
         tools.addView(bagCount.apply { setPadding(px(6f), 0, px(8f), 0) }, LinearLayout.LayoutParams(0, wrap, 1f))
+        // Trié par set : un second bouton choisit un set précis (ou tous), devant celui du tri.
+        tools.addView(setPick, LinearLayout.LayoutParams(wrap, wrap).apply { rightMargin = px(6f) })
         tools.addView(sort)
         header.addView(tools)
         header.layoutParams = RecyclerView.LayoutParams(fill, wrap)
@@ -673,9 +684,22 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         val s = engine.state
         val slot = focus
         best.visibility = if (s.bag.any { engine.isBetter(it) }) View.VISIBLE else View.GONE
+        val order = prefs.getInt(KEY_SORT, 0)
+        // Par set (28/11/2026, sa demande) : les sets du sac rangés par nom, chacun avec ses pièces ; le second bouton
+        // en garde un seul. Les pièces sans set viennent à la fin.
+        val counts = HashMap<Int, Int>()
+        if (order == SORT_SET) for (item in s.bag) if (item.set >= 0) counts[item.set] = (counts[item.set] ?: 0) + 1
+        val owned = counts.keys.sortedWith(compareBy(java.text.Collator.getInstance()) { setNames[it] })
+        val chosen = if (order != SORT_SET) -1
+            else RpgSets.ALL.indexOfFirst { it.key == prefs.getString(KEY_SET, "") }.takeIf { it in counts } ?: -1
+        pickSets(order == SORT_SET, owned, counts, chosen)
         // Un emplacement touché : seulement ses pièces, mais toujours dans l'ordre choisi (26/11, sa demande).
-        val pool = if (slot != null) s.bag.filter { it.slot == slot } else s.bag
-        shownItems = when (prefs.getInt(KEY_SORT, 0)) {
+        var pool = if (slot != null) s.bag.filter { it.slot == slot } else s.bag
+        if (chosen >= 0) pool = pool.filter { it.set == chosen }
+        val rank = HashMap<Int, Int>().apply { owned.forEachIndexed { n, k -> put(k, n) } }
+        shownItems = when (order) {
+            SORT_SET -> pool.sortedWith(compareBy<RpgItem> { rank[it.set] ?: Int.MAX_VALUE }.thenBy { it.slot.ordinal }
+                .thenByDescending { it.rarity.ordinal }.thenByDescending { it.level })
             // Les dernières tombées d'abord.
             1 -> pool.sortedByDescending { it.id }
             // La note de la pièce, celle qui choisit « Auto » et la flèche verte.
@@ -685,9 +709,40 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             else -> pool.sortedWith(compareByDescending<RpgItem> { it.rarity.ordinal }.thenByDescending { it.level })
         }
         // Le sac entier : ses pièces sur ses places ; un emplacement touché : le nombre de ses pièces.
-        bagCount.text = if (slot == null) activity.getString(R.string.rpg_bag_count, s.bag.size, s.bagRoom)
-            else activity.getString(R.string.rpg_join2, slots[slot.ordinal], res.getQuantityString(R.plurals.rpg_pieces, shownItems.size, shownItems.size))
+        bagCount.text = if (slot == null && chosen < 0) activity.getString(R.string.rpg_bag_count, s.bagUsed, s.bagRoom)
+            else activity.getString(R.string.rpg_join2, if (chosen >= 0) setNames[chosen] else slots[slot!!.ordinal],
+                res.getQuantityString(R.plurals.rpg_pieces, shownItems.size, shownItems.size))
         adapter.notifyDataSetChanged()
+    }
+
+    /**
+     * Le bouton du choix d'un set, seulement quand le sac est trié par set : « Tous les sets », puis chaque set du sac
+     * avec son nombre de pièces, écrit dans sa police et sa couleur. Refait seulement quand cette liste change.
+     */
+    private fun pickSets(shown: Boolean, owned: List<Int>, counts: Map<Int, Int>, chosen: Int) {
+        setPick.visibility = if (shown) View.VISIBLE else View.GONE
+        setChosen = chosen
+        if (!shown) return
+        val key = owned.map { it to counts[it] }
+        if (key == setPickKey && setPick.childCount > 0) {
+            (setPick.getChildAt(0) as android.widget.Spinner).setSelection(owned.indexOf(chosen) + 1, false)
+            return
+        }
+        setPickKey = key
+        setPick.removeAllViews()
+        val labels = listOf(activity.getString(R.string.rpg_set_all)) +
+            owned.map { activity.getString(R.string.rpg_join2, setNames[it], (counts[it] ?: 0).toString()) }
+        setPick.addView(KitDropdown.create(activity, palette, labels, { owned.indexOf(setChosen) + 1 }, size = DROP_TEXT * ui.big, arrow = true,
+            restyle = { position, label, dropDown ->
+                if (position > 0) {
+                    val k = owned[position - 1]
+                    label.typeface = RpgSetLabel.typeface(activity, RpgSetLooks.FONTS[k])
+                    label.setTextColor(KitPalette.ensureContrast(RpgSetLooks.INK[k], if (dropDown) palette.surface else palette.raised, 4.5))
+                }
+            }) { position ->
+            prefs.edit().putString(KEY_SET, if (position == 0) "" else RpgSets.ALL[owned[position - 1]].key).apply()
+            refresh()
+        }.apply { contentDescription = activity.getString(R.string.rpg_set_pick_desc) })
     }
 
     private fun bindTile(tile: RpgTile, item: RpgItem) {
@@ -707,14 +762,17 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
      * L'image d'une pièce, son nom à la couleur de sa rareté (avec la forge de l'emplacement si [forged]), puis
      * [subtitle] ; au bout, sa note ([RpgRules.note]), avec l'écart à la pièce [against] quand on compare.
      */
-    private fun title(item: RpgItem, subtitle: String, size: Float, forged: Boolean = false, star: Boolean = false, against: RpgItem? = null): LinearLayout {
+    private fun title(item: RpgItem, subtitle: String, size: Float, forged: Boolean = false, star: Boolean = false, against: RpgItem? = null,
+                      back: Int = palette.raised): LinearLayout {
         val forge = if (forged) forgeOf(item) else 0
         val row = ui.row()
         row.addView(RpgPixelView(activity, art.icon(item)), LinearLayout.LayoutParams(px(size), px(size)))
         val words = ui.column().apply { setPadding(px(8f), 0, 0, 0) }
-        words.addView(ui.label(if (size >= 40f) 16f else 14f, rarityInk(item), bold = true).apply {
-            text = if (forge > 0) activity.getString(R.string.rpg_item_title, itemName(item), forge) else itemName(item)
-        })
+        val name = if (forge > 0) activity.getString(R.string.rpg_item_title, itemName(item), forge) else itemName(item)
+        val sp = if (size >= 40f) 16f else 14f
+        // Une pièce d'un set s'écrit comme son set ; les autres, à la couleur de leur rareté.
+        words.addView(if (item.set >= 0) RpgSetLabel(activity).apply { show(name, item.set, (sp + 1f) * ui.big, back) }
+            else ui.label(sp, rarityInk(item), bold = true).apply { text = name })
         if (subtitle.isNotEmpty()) words.addView(ui.label(12f, palette.secondary).apply { text = subtitle })
         row.addView(words, LinearLayout.LayoutParams(0, wrap, 1f))
         val note = ui.column().apply { gravity = Gravity.END; setPadding(px(6f), 0, px(2f), 0) }
@@ -930,7 +988,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     }
 
     /** Ce que vaut une pièce ; avec [level], son niveau au bout de la ligne de sa stat, sous l'étoile des favorites. */
-    private fun describe(item: RpgItem, against: RpgItem?, reroll: Boolean, level: Boolean = false): LinearLayout {
+    private fun describe(item: RpgItem, against: RpgItem?, reroll: Boolean, level: Boolean = false, back: Int = palette.raised): LinearLayout {
         val box = ui.column()
         val forge = forgeOf(item)
         val base = item.base(forge)
@@ -1002,7 +1060,61 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             text = activity.getString(R.string.rpg_power_boost, decimal(item.powerBoost() * 100.0, 0))
             setPadding(0, px(3f), 0, 0)
         })
+        if (item.set >= 0) box.addView(setLine(item, back), LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(5f) })
         return box
+    }
+
+    /**
+     * Le set de la pièce (28/11/2026, sa demande : comme les stats, une bulle au toucher, sans soulignement) : son nom dans l'écriture du set,
+     * puis les pièces du set que porterait le héros sur toutes celles du set (la pièce du sac comptée à la place de
+     * celle de son emplacement). Toucher la ligne ouvre la bulle de son bonus ([setBubble]).
+     */
+    private fun setLine(item: RpgItem, back: Int): View {
+        val set = RpgSets.ALL[item.set]
+        val inBag = engine.state.equipped[item.slot.ordinal] !== item
+        val count = RpgRules.setCount(engine.state, item.set, if (inBag) item else null)
+        val head = ui.row()
+        head.addView(RpgSetLabel(activity).apply { show(setNames[item.set], item.set, 14f * ui.big, back) })
+        head.addView(ui.label(12f, if (count >= set.need) palette.text else palette.secondary, bold = true).apply {
+            text = activity.getString(R.string.rpg_set_count, count, set.size); setPadding(px(6f), 0, 0, 0)
+        })
+        head.setOnClickListener { setBubble(it, item.set, count) }
+        return head
+    }
+
+    /** La bulle d'un set, sous sa ligne : son nom, puis ce qu'il donne avec assez de pièces portées (allumé quand c'est le cas). */
+    private fun setBubble(anchor: View, k: Int, count: Int) {
+        val set = RpgSets.ALL[k]
+        val box = ui.column().apply {
+            background = ui.surface(palette.raised, 14f, palette.accent, 2f)
+            setPadding(px(12f), px(8f), px(12f), px(10f))
+        }
+        val head = ui.row()
+        head.addView(RpgSetLabel(activity).apply { show(setNames[k], k, 16f * ui.big, palette.raised) }, LinearLayout.LayoutParams(0, wrap, 1f))
+        head.addView(ui.label(14f, palette.text, bold = true).apply {
+            text = activity.getString(R.string.rpg_set_count, count, set.size); setPadding(px(16f), 0, 0, 0)
+        })
+        box.addView(head, LinearLayout.LayoutParams(fill, wrap))
+        val on = count >= set.need
+        box.addView(ui.label(13f, if (on) palette.text else palette.secondary, bold = on).apply {
+            text = activity.getString(R.string.rpg_set_need, set.need, setBonus(set)); maxWidth = px(280f); setPadding(0, px(4f), 0, 0)
+        })
+        val bubble = PopupWindow(box, wrap, wrap, true).apply { elevation = px(8f).toFloat() }
+        box.setOnClickListener { bubble.dismiss() }
+        bubble.showAsDropDown(anchor, 0, px(4f))
+    }
+
+    /** Ce que donne un set complet : « Attaque +6 % », ou son sort. */
+    private fun setBonus(set: RpgSet): String {
+        set.affix?.let { return activity.getString(R.string.rpg_set_stat, affixValue(it, RpgSets.value(it)), affixName(it)) }
+        val share = decimal(set.share * 100.0, 0)
+        val every = if (set.every % 1f == 0f) set.every.toInt().toString() else decimal(set.every.toDouble())
+        return activity.getString(when (set.spell) {
+            RpgSpell.DRAIN -> R.string.rpg_spell_drain
+            RpgSpell.HEAL -> R.string.rpg_spell_heal
+            RpgSpell.WARD -> R.string.rpg_spell_ward
+            else -> R.string.rpg_spell_hit
+        }, share, every)
     }
 
     /**
@@ -1145,8 +1257,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         background = ui.surface(palette.surface, 12f, RpgArt.rarityColor(item.rarity.ordinal))
         setPadding(px(10f), px(8f), px(10f), px(8f))
         addView(ui.label(12f, palette.tertiary, bold = true).apply { setText(heading); setPadding(0, 0, 0, px(4f)) })
-        addView(title(item, activity.getString(R.string.rpg_item_level, item.level), 34f, star = star, against = against))
-        addView(describe(item, against, reroll = false), LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(4f) })
+        addView(title(item, activity.getString(R.string.rpg_item_level, item.level), 34f, star = star, against = against, back = palette.surface))
+        addView(describe(item, against, reroll = false, back = palette.surface), LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(4f) })
     }
 
     /**
@@ -1257,6 +1369,9 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         /** L'ordre des stats en face du portrait (rangs de [figures]) : attaque… dégâts critiques, les touchers, vol de vie, trouvaille, or, minerai. */
         val SHOWN_FIGURES = intArrayOf(1, 2, 3, 4, 5, 6, 10, 11, 7, 8, 9, 12)
         const val KEY_SORT = "sort"
+        /** Le tri par set (rang dans rpg_sorts), et la clé du set gardé (vide : tous). */
+        const val SORT_SET = 4
+        const val KEY_SET = "sort_set"
         const val HEADER = 0
         const val TILE = 1
         /** L'identifiant de l'en-tête : ceux des pièces commencent à 1. */

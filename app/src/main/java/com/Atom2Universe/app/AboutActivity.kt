@@ -67,23 +67,25 @@ class AboutActivity : ThemedActivity() {
     }
 
     private fun setupFontCredits() {
-        val hasFonts = runCatching {
-            assets.list("fonts").orEmpty().any { it.endsWith(".ttf") || it.endsWith(".otf") }
-        }.getOrDefault(false)
-        val files = runCatching { assets.list("fonts/licenses").orEmpty().toList() }
-            .getOrDefault(emptyList()).filter { it.endsWith("-LICENSE.txt") }.sorted()
+        // Les licences des polices embarquées : celles des ressources (les sets de l'Aventure, dans font_licenses, suivi
+        // par git) et les polices optionnelles gardées sur cette machine (fonts/licenses, hors git). Chemin complet de chaque fichier.
+        val files = listOf("font_licenses", "fonts/licenses").flatMap { dir ->
+            runCatching { assets.list(dir).orEmpty().toList() }.getOrDefault(emptyList())
+                .filter { it.endsWith("-LICENSE.txt") }.map { "$dir/$it" }
+        }.distinctBy { it.substringAfterLast('/') }.sortedBy { it.substringAfterLast('/') }
+        val hasFonts = files.isNotEmpty()
         val button = findViewById<View>(R.id.about_font_licenses)
         button.visibility = if (hasFonts && files.isNotEmpty()) View.VISIBLE else View.GONE
         findViewById<TextView>(R.id.about_fonts_body).setText(
             if (hasFonts) R.string.about_fonts_body else R.string.about_fonts_system_only
         )
         button.setOnClickListener {
-            val names = files.map { it.removeSuffix("-LICENSE.txt") }.toTypedArray()
+            val names = files.map { it.substringAfterLast('/').removeSuffix("-LICENSE.txt") }.toTypedArray()
             val picker = com.Atom2Universe.app.util.ImmersiveAlertDialogBuilder(this)
                 .setTitle(R.string.about_font_licenses)
                 .setItems(names) { _, index ->
                     val license = runCatching {
-                        assets.open("fonts/licenses/${files[index]}").bufferedReader().use { it.readText() }
+                        assets.open(files[index]).bufferedReader().use { it.readText() }
                     }.getOrElse {
                         Toast.makeText(this, R.string.about_font_license_unavailable, Toast.LENGTH_SHORT).show()
                         return@setItems

@@ -24,9 +24,12 @@ object KitDropdown {
      * [icon] : une petite image devant chaque choix (la robe d'un chat), ou rien.
      * [size] : la taille du texte du bouton (en sp ; la liste déroulée prend un point de plus).
      * [arrow] : le bouton porte une flèche vers le bas au bout de son texte, et son texte passe en gras.
+     * [restyle] : retouche chaque choix après sa mise en forme (sa police, sa couleur), dans la liste déroulée
+     * (dernier argument vrai) comme sur le bouton.
      */
     fun create(activity: Activity, palette: KitPalette, labels: List<String>, selected: () -> Int,
                icon: ((Int) -> android.graphics.drawable.Drawable?)? = null, size: Float = 14f, arrow: Boolean = false,
+               restyle: ((Int, TextView, Boolean) -> Unit)? = null,
                onPick: (Int) -> Unit): Spinner {
         val dp = activity.resources.displayMetrics.density
         val spinner = ImmersiveSpinner(activity)
@@ -61,6 +64,7 @@ object KitDropdown {
                         setCompoundDrawablesRelative(icon?.invoke(position), null, end, null)
                         compoundDrawablePadding = (8 * dp).toInt()
                     }
+                    restyle?.invoke(position, this, dropDown)
                 }
         }
         spinner.setSelection(selected(), false)

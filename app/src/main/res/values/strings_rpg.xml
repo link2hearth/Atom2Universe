@@ -66,6 +66,8 @@
     <string name="rpg_dismantle">Dismantle</string>
     <string name="rpg_help">Help</string>
     <string name="rpg_sort_desc">Sort the bag</string>
+    <string name="rpg_set_all">All sets</string>
+    <string name="rpg_set_pick_desc">Pick a set</string>
     <string name="rpg_auto_desc">Automatic dismantling</string>
 
     <string-array name="rpg_rarities">
@@ -187,7 +189,7 @@
     <string name="rpg_tip_crit">A blow much stronger than the others. Its chance is the Critical stat.</string>
     <string name="rpg_tip_harvest">It arrives with half its health. Never a boss.</string>
     <string-array name="rpg_sorts">
-        <item>By rarity</item><item>Most recent</item><item>By score</item><item>By potential</item>
+        <item>By rarity</item><item>Most recent</item><item>By score</item><item>By potential</item><item>By set</item>
     </string-array>
     <string-array name="rpg_auto_dismantle">
         <item>Keep everything</item><item>Dismantle Worn</item><item>Dismantle up to Common</item><item>Dismantle up to Rare</item>
@@ -447,4 +449,12 @@
     <string-array name="rpg_pal_skins">
         <item>Lantern</item><item>Warrior</item><item>Arms maid</item><item>Black robe</item><item>Blue robe</item><item>Brown robe</item><item>Green robe</item><item>Purple robe</item><item>Red robe</item><item>White robe</item><item>Yellow robe</item><item>Pale cultist</item><item>Crimson cultist</item><item>Violet cultist</item><item>Shadow cultist</item><item>Archer</item><item>Kid with bandana</item><item>Man in black</item><item>Cowhand</item><item>Old prospector</item><item>Red hat</item><item>Masked outlaw</item><item>Mutt</item><item>Golden retriever</item><item>Akita</item><item>Great Dane</item><item>Schnauzer</item><item>Saint Bernard</item><item>Husky</item><item>Red</item><item>Alley cat</item><item>Sand cat</item><item>Black cat</item><item>White cat</item><item>Grey cat</item><item>Snowy cat</item><item>Silver cat</item><item>Ginger cat</item><item>Cream cat</item><item>Ginger alley cat</item><item>White alley cat</item><item>Black alley cat</item><item>Cream alley cat</item><item>Chocolate alley cat</item><item>Blue alley cat</item><item>Golden alley cat</item><item>Pink alley cat</item><item>Mint alley cat</item><item>Lilac alley cat</item><item>Will-o\'-wisp</item><item>Old will-o\'-wisp</item><item>Green will-o\'-wisp</item><item>Pink will-o\'-wisp</item><item>Purple will-o\'-wisp</item><item>Gold will-o\'-wisp</item><item>Fire will-o\'-wisp</item><item>Turquoise will-o\'-wisp</item><item>Ghostly will-o\'-wisp</item><item>Shadow will-o\'-wisp</item><item>Acid will-o\'-wisp</item><item>Gentleman</item><item>Lady with parasol</item><item>Boy</item><item>Old man</item><item>Knight</item><item>King</item><item>Milkmaid</item><item>Monk</item><item>Old ghost</item><item>Krampus</item><item>Mage</item><item>Bat</item><item>Blue-winged fairy</item><item>Golden-winged fairy</item><item>Green-winged fairy</item>
     </string-array>
+    <!-- Sets : la ligne du set sous une pièce (nom, pièces portées / pièces demandées, bonus) et les sorts des sets complets. -->
+    <string name="rpg_set_count">%1$d/%2$d</string>
+    <string name="rpg_set_stat">%2$s +%1$s</string>
+    <string name="rpg_set_need">%1$d pieces: %2$s</string>
+    <string name="rpg_spell_hit">%1$s%% of attack every %2$s s</string>
+    <string name="rpg_spell_drain">%1$s%% of attack every %2$s s, half healed back</string>
+    <string name="rpg_spell_heal">Heals %1$s%% of health every %2$s s</string>
+    <string name="rpg_spell_ward">Shield of %1$s%% of health every %2$s s</string>
 </resources>

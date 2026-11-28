@@ -199,7 +199,7 @@
     <string name="settings_card_gallery_loading">Loading…</string>
     <string name="settings_card_gallery_unavailable">Image unavailable</string>
     <string name="about_fonts_title">Fonts</string>
-    <string name="about_fonts_body">The app uses system fonts and may also offer additional fonts for reading and creation. Each additional font retains its own license. Available copyright notices and license texts can be viewed offline below.</string>
+    <string name="about_fonts_body">The app uses system fonts, plus free fonts from Google Fonts (SIL Open Font License 1.1) for the names of the Adventure’s equipment sets. Each one keeps its own license: the copyright notices and license texts can be viewed offline below.</string>
     <string name="about_font_licenses">View font licenses</string>
     <string name="about_font_close">Close</string>
     <string name="about_fonts_system_only">This version uses system fonts. No additional font is included.</string>

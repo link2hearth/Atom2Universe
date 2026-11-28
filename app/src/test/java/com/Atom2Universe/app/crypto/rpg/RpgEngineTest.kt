@@ -555,16 +555,18 @@ class RpgEngineTest {
         val lowest = boots(1, RpgRarity.COMMON)
         val star = boots(1, RpgRarity.COMMON).also { it.favorite = true }
         state.bag.add(lowest); state.bag.add(star)
-        repeat(state.bagRoom - 2) { state.bag.add(boots(300, RpgRarity.MYTHIC)) }
+        // La favorite ne prend pas de place : le sac est plein de ses autres pièces.
+        repeat(state.bagRoom - 1) { state.bag.add(boots(300, RpgRarity.MYTHIC)) }
         val engine = RpgEngine(state)
         // Le héros nu bat les monstres de l'étage 1 jusqu'à la première pièce reçue.
         var guard = 0
         while (state.tally.items.sum() == 0L && guard++ < 200_000) { engine.step(.05f); engine.events.clear() }
         assertTrue("une pièce est tombée", state.tally.items.sum() > 0L)
-        assertEquals(state.bagRoom, state.bag.size)
+        assertEquals(state.bagRoom, state.bagUsed)
+        assertEquals("la favorite en plus", state.bagRoom + 1, state.bag.size)
         assertTrue("la plus basse note est partie", lowest !in state.bag)
         assertTrue("la favorite reste", star in state.bag)
-        assertEquals("les meilleures restent", state.bagRoom - 2, state.bag.count { it.rarity == RpgRarity.MYTHIC })
+        assertEquals("les meilleures restent", state.bagRoom - 1, state.bag.count { it.rarity == RpgRarity.MYTHIC })
     }
 
     // ── Progression, combat, touchers ─────────────────────────────────────────────────────────
@@ -1270,7 +1272,7 @@ class RpgEngineTest {
         for (slot in RpgSlot.ALL) if (slot != RpgSlot.BOOTS) {
             assertEquals(0, state.chestEpic[slot.ordinal]); assertEquals(0, state.chestLegend[slot.ordinal])
         }
-        assertTrue(state.bag.size <= state.bagRoom)
+        assertTrue(state.bagUsed <= state.bagRoom)
         // Les ressources sortent de n'importe quel coffre, environ une fois sur quatre.
         assertTrue("lots : $lots", lots in 140..260)
         assertTrue("des pierres runiques parmi les lots", runes > 0)

@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Les noms des sets de l'Aventure, dans l'ordre de RpgSets.ALL : écrit par tools/rpg/ecrire_sets.py, ne pas retoucher à la main. -->
+<resources>
+    <string-array name="rpg_set_names">
+        <item>Adventurer\'s Set</item>
+        <item>Traveler\'s Set</item>
+        <item>Shepherd\'s Set</item>
+        <item>Hedge Set</item>
+        <item>Set of Spring</item>
+        <item>Herbalist\'s Set</item>
+        <item>Ranger\'s Set</item>
+        <item>Bramble Set</item>
+        <item>Pond Set</item>
+        <item>Grass Snake Set</item>
+        <item>Golden Lion Set</item>
+        <item>Red Lion Set</item>
+        <item>Arena Set</item>
+        <item>Champion\'s Set</item>
+        <item>Tinkerer\'s Set</item>
+        <item>Blacksmith\'s Set</item>
+        <item>Gravedigger\'s Set</item>
+        <item>Shaman\'s Set</item>
+        <item>Totem Set</item>
+        <item>Ram\'s Set</item>
+        <item>Trapper\'s Set</item>
+        <item>Poacher\'s Set</item>
+        <item>Beekeeper\'s Set</item>
+        <item>Bonesetter\'s Set</item>
+        <item>Watchman\'s Set</item>
+        <item>Peddler\'s Set</item>
+        <item>Woodcutter\'s Set</item>
+        <item>Hunter\'s Set</item>
+        <item>Bear Set</item>
+        <item>Druid\'s Set</item>
+        <item>Moss Set</item>
+        <item>Wolf Set</item>
+        <item>Raven Set</item>
+        <item>Witch\'s Set</item>
+        <item>Spider Set</item>
+        <item>Vampire\'s Set</item>
+        <item>Crypt Set</item>
+        <item>Ossuary Set</item>
+        <item>Undertaker\'s Set</item>
+        <item>Venom Set</item>
+        <item>Black Knight\'s Set</item>
+        <item>Bogeyman\'s Set</item>
+        <item>Valiant Set</item>
+        <item>Longship Set</item>
+        <item>Sentinel\'s Set</item>
+        <item>Marauder\'s Set</item>
+        <item>Dwarven Set</item>
+        <item>Surveyor\'s Set</item>
+        <item>Runic Set</item>
+        <item>Hex Set</item>
+        <item>Belladonna Set</item>
+        <item>Squire\'s Set</item>
+        <item>Pilgrim\'s Set</item>
+        <item>Bull Set</item>
+        <item>Moon Set</item>
+        <item>Night Set</item>
+        <item>Miner\'s Set</item>
+        <item>Anvil Set</item>
+        <item>Crystal Set</item>
+        <item>Abyssal Set</item>
+        <item>Echo Set</item>
+        <item>Astrologer\'s Set</item>
+        <item>Dark Moon Set</item>
+        <item>Seer\'s Set</item>
+        <item>Chasm Set</item>
+        <item>Amethyst Set</item>
+        <item>Warlock\'s Set</item>
+        <item>Catacomb Set</item>
+        <item>Necromancer\'s Set</item>
+        <item>Ghoul Set</item>
+        <item>Crusader\'s Set</item>
+        <item>Silver Lion Set</item>
+        <item>Templar\'s Set</item>
+        <item>Blue Eagle Set</item>
+        <item>Griffin Set</item>
+        <item>Black Goat Set</item>
+        <item>Set of the Depths</item>
+        <item>Motherlode Set</item>
+        <item>Winged Shadow Set</item>
+        <item>Stalker\'s Set</item>
+        <item>Obsidian Set</item>
+        <item>Smuggler\'s Set</item>
+        <item>Frozen Lake Set</item>
+        <item>Alchemist\'s Set</item>
+        <item>Simoom Set</item>
+        <item>Mirage Set</item>
+        <item>Oasis Set</item>
+        <item>Milky Way Set</item>
+        <item>Vizier\'s Set</item>
+        <item>Cobra Set</item>
+        <item>Assassin\'s Set</item>
+        <item>Mummy\'s Set</item>
+        <item>Dune King\'s Set</item>
+        <item>Automaton Set</item>
+        <item>Nomad\'s Set</item>
+        <item>Cameleer\'s Set</item>
+        <item>Wellspring Set</item>
+        <item>Legionary\'s Set</item>
+        <item>Paladin\'s Set</item>
+        <item>Hospitaller\'s Set</item>
+        <item>Set of Seth</item>
+        <item>Set of Horus</item>
+        <item>Set of Ra</item>
+        <item>Archangel\'s Set</item>
+        <item>Caesar\'s Set</item>
+        <item>Hannibal\'s Set</item>
+        <item>Set of Spartacus</item>
+        <item>Set of Sirius</item>
+        <item>Canopus Set</item>
+        <item>Set of Thoth</item>
+        <item>Cleopatra\'s Set</item>
+        <item>Set of Sobek</item>
+        <item>Alexander\'s Set</item>
+        <item>Set of Ramesses</item>
+        <item>Odin\'s Set</item>
+        <item>Thor\'s Set</item>
+        <item>Valkyrie Set</item>
+        <item>Freyja\'s Set</item>
+        <item>Set of Saturn</item>
+        <item>Polaris Set</item>
+        <item>Baldr\'s Set</item>
+        <item>Heimdall\'s Set</item>
+        <item>Set of Achilles</item>
+        <item>Charlemagne\'s Set</item>
+        <item>Joan of Arc\'s Set</item>
+        <item>Roland\'s Set</item>
+        <item>Amaterasu\'s Set</item>
+        <item>Susanoo\'s Set</item>
+        <item>Fafnir\'s Set</item>
+        <item>Nidhogg\'s Set</item>
+        <item>Jörmungandr\'s Set</item>
+        <item>Surtr\'s Set</item>
+        <item>Muspelheim Set</item>
+        <item>Loki\'s Set</item>
+        <item>Hel\'s Set</item>
+        <item>Set of Jupiter</item>
+        <item>Lionheart Set</item>
+        <item>Set of Mars</item>
+        <item>Hadrian\'s Set</item>
+        <item>Yggdrasil Set</item>
+        <item>Vulcan\'s Set</item>
+        <item>Set of Hephaestus</item>
+        <item>Set of Prometheus</item>
+        <item>Phoenix Set</item>
+        <item>Set of Power</item>
+        <item>Set of Zeus</item>
+        <item>Poseidon\'s Set</item>
+        <item>Atlantean Set</item>
+        <item>Set of Eternity</item>
+        <item>Set of Chronos</item>
+        <item>Set of Iris</item>
+        <item>Aphrodite\'s Set</item>
+        <item>Andromeda\'s Set</item>
+        <item>Set of Infinity</item>
+        <item>Orion\'s Set</item>
+        <item>Set of Hades</item>
+        <item>Cerberus Set</item>
+        <item>Set of Anubis</item>
+        <item>Tiamat\'s Set</item>
+        <item>Dragon King\'s Set</item>
+        <item>Typhon\'s Set</item>
+        <item>Apocalypse Set</item>
+        <item>Set of Leonidas</item>
+        <item>Void Set</item>
+        <item>Black Hole Set</item>
+        <item>Nebula Set</item>
+        <item>Camazotz\'s Set</item>
+        <item>Basilisk Set</item>
+        <item>Cyclops Set</item>
+        <item>Attila\'s Set</item>
+        <item>Genghis Khan\'s Set</item>
+        <item>Goliath\'s Set</item>
+        <item>Hecate\'s Set</item>
+    </string-array>
+</resources>

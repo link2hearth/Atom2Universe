@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Les noms des sets de l'Aventure, dans l'ordre de RpgSets.ALL : écrit par tools/rpg/ecrire_sets.py, ne pas retoucher à la main. -->
+<resources>
+    <string-array name="rpg_set_names">
+        <item>Set de l\'aventurier</item>
+        <item>Set du voyageur</item>
+        <item>Set du berger</item>
+        <item>Set des haies</item>
+        <item>Set du printemps</item>
+        <item>Set de l\'herboriste</item>
+        <item>Set du rôdeur</item>
+        <item>Set de la ronce</item>
+        <item>Set de la mare</item>
+        <item>Set de la couleuvre</item>
+        <item>Set du lion d\'or</item>
+        <item>Set du lion rouge</item>
+        <item>Set de l\'arène</item>
+        <item>Set du champion</item>
+        <item>Set du bricoleur</item>
+        <item>Set du forgeron</item>
+        <item>Set du fossoyeur</item>
+        <item>Set du chaman</item>
+        <item>Set du totem</item>
+        <item>Set du bélier</item>
+        <item>Set du trappeur</item>
+        <item>Set du braconnier</item>
+        <item>Set de l\'apiculteur</item>
+        <item>Set du rebouteux</item>
+        <item>Set du guet</item>
+        <item>Set du colporteur</item>
+        <item>Set du bûcheron</item>
+        <item>Set du chasseur</item>
+        <item>Set de l\'ours</item>
+        <item>Set du druide</item>
+        <item>Set de la mousse</item>
+        <item>Set du loup</item>
+        <item>Set du corbeau</item>
+        <item>Set de la sorcière</item>
+        <item>Set de l\'araignée</item>
+        <item>Set du vampire</item>
+        <item>Set de la crypte</item>
+        <item>Set de l\'ossuaire</item>
+        <item>Set du croque-mort</item>
+        <item>Set du venin</item>
+        <item>Set du chevalier noir</item>
+        <item>Set du croquemitaine</item>
+        <item>Set du preux</item>
+        <item>Set du drakkar</item>
+        <item>Set de la sentinelle</item>
+        <item>Set du maraudeur</item>
+        <item>Set du nain</item>
+        <item>Set de l\'arpenteur</item>
+        <item>Set runique</item>
+        <item>Set du maléfice</item>
+        <item>Set de la belladone</item>
+        <item>Set de l\'écuyer</item>
+        <item>Set du pèlerin</item>
+        <item>Set du taureau</item>
+        <item>Set de la lune</item>
+        <item>Set de la nuit</item>
+        <item>Set du mineur</item>
+        <item>Set de l\'enclume</item>
+        <item>Set de cristal</item>
+        <item>Set des abysses</item>
+        <item>Set de l\'écho</item>
+        <item>Set de l\'astrologue</item>
+        <item>Set de la lune noire</item>
+        <item>Set du devin</item>
+        <item>Set du gouffre</item>
+        <item>Set de l\'améthyste</item>
+        <item>Set de l\'envoûteur</item>
+        <item>Set de la catacombe</item>
+        <item>Set du nécromant</item>
+        <item>Set de la goule</item>
+        <item>Set du croisé</item>
+        <item>Set du lion d\'argent</item>
+        <item>Set du templier</item>
+        <item>Set de l\'aigle bleu</item>
+        <item>Set du griffon</item>
+        <item>Set du bouc noir</item>
+        <item>Set des profondeurs</item>
+        <item>Set du filon</item>
+        <item>Set de l\'ombre ailée</item>
+        <item>Set du traqueur</item>
+        <item>Set d\'obsidienne</item>
+        <item>Set du contrebandier</item>
+        <item>Set du lac gelé</item>
+        <item>Set de l\'alchimiste</item>
+        <item>Set du simoun</item>
+        <item>Set du mirage</item>
+        <item>Set de l\'oasis</item>
+        <item>Set de la Voie lactée</item>
+        <item>Set du vizir</item>
+        <item>Set du cobra</item>
+        <item>Set assassin</item>
+        <item>Set de la momie</item>
+        <item>Set du roi des dunes</item>
+        <item>Set de l\'automate</item>
+        <item>Set du nomade</item>
+        <item>Set du chamelier</item>
+        <item>Set de la source</item>
+        <item>Set du légionnaire</item>
+        <item>Set du paladin</item>
+        <item>Set de l\'hospitalier</item>
+        <item>Set de Seth</item>
+        <item>Set d\'Horus</item>
+        <item>Set de Râ</item>
+        <item>Set de l\'archange</item>
+        <item>Set de César</item>
+        <item>Set d\'Hannibal</item>
+        <item>Set de Spartacus</item>
+        <item>Set de Sirius</item>
+        <item>Set de Canopus</item>
+        <item>Set de Thot</item>
+        <item>Set de Cléopâtre</item>
+        <item>Set de Sobek</item>
+        <item>Set d\'Alexandre</item>
+        <item>Set de Ramsès</item>
+        <item>Set d\'Odin</item>
+        <item>Set de Thor</item>
+        <item>Set de la valkyrie</item>
+        <item>Set de Freyja</item>
+        <item>Set de Saturne</item>
+        <item>Set de Polaris</item>
+        <item>Set de Baldr</item>
+        <item>Set d\'Heimdall</item>
+        <item>Set d\'Achille</item>
+        <item>Set de Charlemagne</item>
+        <item>Set de Jeanne d\'Arc</item>
+        <item>Set de Roland</item>
+        <item>Set d\'Amaterasu</item>
+        <item>Set de Susanoo</item>
+        <item>Set de Fafnir</item>
+        <item>Set de Nidhogg</item>
+        <item>Set de Jörmungand</item>
+        <item>Set de Surtr</item>
+        <item>Set de Muspelheim</item>
+        <item>Set de Loki</item>
+        <item>Set de Hel</item>
+        <item>Set de Jupiter</item>
+        <item>Set du Cœur de Lion</item>
+        <item>Set de Mars</item>
+        <item>Set d\'Hadrien</item>
+        <item>Set d\'Yggdrasil</item>
+        <item>Set de Vulcain</item>
+        <item>Set d\'Héphaïstos</item>
+        <item>Set de Prométhée</item>
+        <item>Set du phénix</item>
+        <item>Set de la puissance</item>
+        <item>Set de Zeus</item>
+        <item>Set de Poséidon</item>
+        <item>Set de l\'Atlantide</item>
+        <item>Set de l\'éternité</item>
+        <item>Set de Chronos</item>
+        <item>Set d\'Iris</item>
+        <item>Set d\'Aphrodite</item>
+        <item>Set d\'Andromède</item>
+        <item>Set de l\'infini</item>
+        <item>Set d\'Orion</item>
+        <item>Set d\'Hadès</item>
+        <item>Set de Cerbère</item>
+        <item>Set d\'Anubis</item>
+        <item>Set de Tiamat</item>
+        <item>Set du roi dragon</item>
+        <item>Set de Typhon</item>
+        <item>Set de l\'Apocalypse</item>
+        <item>Set de Léonidas</item>
+        <item>Set du Néant</item>
+        <item>Set du trou noir</item>
+        <item>Set de la nébuleuse</item>
+        <item>Set de Camazotz</item>
+        <item>Set du basilic</item>
+        <item>Set du cyclope</item>
+        <item>Set d\'Attila</item>
+        <item>Set de Gengis Khan</item>
+        <item>Set de Goliath</item>
+        <item>Set d\'Hécate</item>
+    </string-array>
+</resources>

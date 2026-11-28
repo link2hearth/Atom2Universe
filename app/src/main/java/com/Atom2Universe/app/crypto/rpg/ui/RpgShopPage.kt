@@ -272,7 +272,11 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         }
         val color = RpgArt.rarityColor(got.rarity)
         found.addView(View(activity).apply { background = ui.surface(color, 5f) }, LinearLayout.LayoutParams(px(10f), px(10f)))
-        found.addView(ui.label(15f, palette.text, bold = true).apply { text = itemName(item); maxLines = 1; setPadding(px(7f), 0, px(8f), 0) })
+        // Une pièce d'un set s'écrit comme son set.
+        found.addView(if (item.set >= 0) RpgSetLabel(activity).apply {
+            show(itemName(item), item.set, 16f * ui.big, palette.surface); maxLines = 1
+            setPadding(paddingLeft + px(7f), 0, paddingRight + px(8f), 0)
+        } else ui.label(15f, palette.text, bold = true).apply { text = itemName(item); maxLines = 1; setPadding(px(7f), 0, px(8f), 0) })
         found.addView(ui.label(13f, palette.secondary).apply { text = rarities[got.rarity]; maxLines = 1 })
         // Meilleure que celle portée : la même flèche verte que dans le sac.
         if (got.better) found.addView(RpgPixelView(activity, art.sprite("up")), LinearLayout.LayoutParams(px(18f), px(18f)).apply { leftMargin = px(6f) })

@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.crypto.MainClickerActivity
+import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
 import com.Atom2Universe.app.crypto.rpg.ui.RpgBandView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -120,9 +121,11 @@ class RpgBandTest {
         shown(R.string.rpg_dismantle).performClick()
         assertEquals(full - 1, engine.state.bag.size)
 
-        // Les onglets passent d'une page à l'autre sans refermer : les décors (la Prairie y est toujours), le bestiaire.
+        // Les onglets passent d'une page à l'autre sans refermer : les décors, le bestiaire. L'onglet des décors n'ouvre
+        // qu'une fois un décor gagné (28/11/2026) : le héros en reçoit un.
         fun tab(window: android.app.Dialog, textRes: Int) = tree(window).first { it.contentDescription == activity.getString(textRes) && it.hasOnClickListeners() }
         fun skins(window: android.app.Dialog) = tree(window).count { it.javaClass.simpleName == "RpgSkinTile" }
+        engine.state.skins.add(RpgSkins.KEYS[0])
         tab(second, R.string.rpg_worlds_title).performClick()
         assertTrue(second.isShowing)
         assertTrue("les tuiles des décors", skins(second) > 0)

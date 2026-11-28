@@ -64,6 +64,8 @@ class RpgEvents(private val capacity: Int = 64) {
         const val PAL_SKIN = 28
         /** Une couleur de toucher trouvée : drapeau = son rang dans RpgTapColors. */
         const val TAP_COLOR = 30
+        /** Le sort d'un set complet : drapeau = le set ([RpgSets.ALL]), valeur = dégâts, vie rendue ou bouclier. */
+        const val SPELL = 31
 
         const val CRIT = 1
         const val TAP = 2
@@ -161,6 +163,8 @@ class RpgEngine(val state: RpgState) {
         private set
     private var revived = false
     private var stormCooldown = 0f
+    /** Avant le prochain sort de chaque set ([RpgSets.ALL]). */
+    private val spellCooldown = FloatArray(RpgSets.ALL.size)
     /** Face à un boss ou au mimic, le pouvoir [RpgPower.SLAYER] : par combien il multiplie tous les coups de l'équipe (1 sinon). */
     private var slay = 1.0
     /** Le monstre brûle ([RpgPower.BURN]) depuis le premier coup reçu. */
@@ -434,6 +438,8 @@ class RpgEngine(val state: RpgState) {
         barrier = stats.hp * stats.power(RpgPower.BARRIER)
         revived = false
         stormCooldown = wait + STORM_EVERY
+        // Un sort part une première fois à mi-chemin : un sort lent agit dès le premier combat court.
+        for (n in 0 until stats.spellCount) stats.spells[n].let { spellCooldown[it] = wait + RpgSets.ALL[it].every * 0.5f }
         burning = false; burnCooldown = 1f
         for (i in palCooldown.indices) palCooldown[i] = wait + RpgPals.interval(RpgPals.ALL[i].role) * (0.4f + 0.13f * i)
         face()
@@ -491,6 +497,33 @@ class RpgEngine(val state: RpgState) {
                 foeHp -= bolt; dealt(bolt)
                 events.add(RpgEvents.STORM, bolt)
                 if (foeHp <= 0.0) { kill(); return }
+            }
+        }
+        // Les sorts des sets complets, chacun à son rythme.
+        for (n in 0 until stats.spellCount) {
+            val k = stats.spells[n]
+            val set = RpgSets.ALL[k]
+            spellCooldown[k] -= dt
+            if (spellCooldown[k] > 0f) continue
+            spellCooldown[k] += set.every
+            when (set.spell) {
+                RpgSpell.HIT, RpgSpell.DRAIN -> {
+                    val hit = stats.attack * set.share * slay
+                    if (set.spell == RpgSpell.DRAIN) heroHp = min(stats.hp, heroHp + min(hit, foeHp) * RpgSets.DRAIN_HEAL)
+                    foeHp -= hit; dealt(hit)
+                    events.add(RpgEvents.SPELL, hit, k)
+                    if (foeHp <= 0.0) { kill(); return }
+                }
+                RpgSpell.HEAL -> {
+                    val heal = min(stats.hp - heroHp, stats.hp * set.share)
+                    heroHp += heal
+                    events.add(RpgEvents.SPELL, heal, k)
+                }
+                RpgSpell.WARD -> {
+                    barrier = kotlin.math.max(barrier, stats.hp * set.share)
+                    events.add(RpgEvents.SPELL, stats.hp * set.share, k)
+                }
+                null -> {}
             }
         }
         // Pouvoir de feu : le monstre brûle, une fois par seconde, dès qu'il a reçu un coup.
@@ -891,8 +924,8 @@ class RpgEngine(val state: RpgState) {
 
     /** Redonne son élément à chaque pièce : il vient de son dessin, il n'est pas dans la sauvegarde. */
     private fun tag() {
-        for (item in state.equipped) if (item != null) item.element = catalog.element(item)
-        for (item in state.bag) item.element = catalog.element(item)
+        for (item in state.equipped) if (item != null) { item.element = catalog.element(item); item.set = catalog.set(item) }
+        for (item in state.bag) { item.element = catalog.element(item); item.set = catalog.set(item) }
     }
 
     init {
@@ -939,7 +972,7 @@ class RpgEngine(val state: RpgState) {
         if (!bought && !better && item.rarity.ordinal <= s.autoDismantle) { scrap(item, fresh = true); return false }
         s.bag.add(item)
         var kept = true
-        while (s.bag.size > s.bagRoom) {
+        while (s.bagUsed > s.bagRoom) {
             // Les favorites ne partent jamais : la plus basse note des autres (la nouvelle venue n'en est jamais une),
             // et jamais une pièce qu'on vient d'acheter.
             var worst: RpgItem? = null; var low = 0.0
@@ -1267,7 +1300,15 @@ class RpgEngine(val state: RpgState) {
 
     /** Avec la foudre et la brûlure, qui ne volent pas de vie. */
     private fun heroDps(fury: Double): Double =
-        strikeDps(fury) + stats.attack * (stats.power(RpgPower.STORM) / STORM_EVERY + stats.power(RpgPower.BURN))
+        strikeDps(fury) + stats.attack * (stats.power(RpgPower.STORM) / STORM_EVERY + stats.power(RpgPower.BURN) +
+            spellRate(RpgSpell.HIT) + spellRate(RpgSpell.DRAIN))
+
+    /** Ce que font par seconde les sorts de sets de la sorte [kind] : une part de l'attaque (dégâts) ou de la vie (soin, bouclier). */
+    private fun spellRate(kind: RpgSpell): Double {
+        var rate = 0.0
+        for (n in 0 until stats.spellCount) RpgSets.ALL[stats.spells[n]].let { if (it.spell == kind) rate += it.share / it.every }
+        return rate
+    }
 
     /** La part moyenne de la fureur sur un combat de [seconds] : elle monte de 0 à 1 en [FURY_TIME], puis reste pleine. */
     private fun furyOver(seconds: Double): Double =
@@ -1286,7 +1327,8 @@ class RpgEngine(val state: RpgState) {
         RpgPals.ALL.count { it.key in state.pals && it.perk == RpgPalPerk.NONE && (it.role == RpgPalRole.HEAL) == healers }
 
     /** Vie rendue au héros par seconde de combat (pouvoir de plante, soigneurs). */
-    private fun healRate(): Double = stats.hp * stats.power(RpgPower.REGROWTH) +
+    private fun healRate(): Double = stats.hp * (stats.power(RpgPower.REGROWTH) + spellRate(RpgSpell.HEAL) + spellRate(RpgSpell.WARD)) +
+        stats.attack * spellRate(RpgSpell.DRAIN) * RpgSets.DRAIN_HEAL +
         palCount(healers = true) * palHeal() / RpgPals.interval(RpgPalRole.HEAL)
 
     // ── Hors ligne ────────────────────────────────────────────────────────────────────────────

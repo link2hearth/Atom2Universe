@@ -199,7 +199,7 @@
     <string name="settings_card_gallery_loading">Chargement…</string>
     <string name="settings_card_gallery_unavailable">Image indisponible</string>
     <string name="about_fonts_title">Polices de caractères</string>
-    <string name="about_fonts_body">L’application utilise les polices système et peut aussi proposer des polices supplémentaires pour la lecture et la création. Chaque police supplémentaire conserve sa propre licence. Les mentions de copyright et les licences disponibles sont consultables hors ligne ci-dessous.</string>
+    <string name="about_fonts_body">L’application utilise les polices système, ainsi que des polices libres de Google Fonts (licence SIL Open Font License 1.1) pour les noms des sets d’équipement de l’Aventure. Chacune conserve sa propre licence : les mentions de copyright et les licences sont consultables hors ligne ci-dessous.</string>
     <string name="about_font_licenses">Consulter les licences des polices</string>
     <string name="about_font_close">Fermer</string>
     <string name="about_fonts_system_only">Cette version utilise les polices système. Aucune police supplémentaire n’est incluse.</string>

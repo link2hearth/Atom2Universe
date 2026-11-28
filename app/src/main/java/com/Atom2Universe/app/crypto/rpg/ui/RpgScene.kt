@@ -11,6 +11,8 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgFinds
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPower
 import com.Atom2Universe.app.crypto.rpg.engine.RpgReport
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
+import com.Atom2Universe.app.crypto.rpg.engine.RpgSets
+import com.Atom2Universe.app.crypto.rpg.engine.RpgSpell
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
@@ -723,6 +725,60 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         best.anim = anim; best.x = x; best.y = y; best.t = 0f; best.span = span; best.foot = foot
     }
 
+    /**
+     * Le sort d'un set complet (28/11/2026) : ses effets ([RpgSetLooks.FX]), l'un après l'autre, sur le monstre (en
+     * ([hx], [hy]), un point de son corps) pour des dégâts, sur le héros pour un soin ou un bouclier ; plus grands pour
+     * un sort lent. Son chiffre prend la couleur du set.
+     */
+    private fun spell(set: Int, value: Double, foeMid: Float, foeTop: Float, hx: Float, hy: Float) {
+        val def = RpgSets.ALL[set]
+        val fx = RpgSetLooks.FX[set]
+        val self = def.spell == RpgSpell.HEAL || def.spell == RpgSpell.WARD
+        val size = when { def.every >= 8f -> 1.4f; def.every >= 4f -> 1.15f; def.every >= 2f -> 1f; else -> .75f }
+        val hero = heroX.toFloat()
+        val x = if (self) hero else hx
+        val y = if (self) ground - 24f else hy
+        var k = 0
+        var wait = 0f
+        while (k + 2 < fx.size) {
+            val ramp = fx[k + 1] as IntArray
+            when (fx[k] as String) {
+                "bolt" -> vfx.bolt(x + ((time * 37f).toInt() % 17 - 8), 0f, x, y, ramp, size, wait)
+                "beam" -> vfx.bolt(hero + 8f, ground - 38f, hx, hy, ramp, size * .8f, wait)
+                "wave" -> vfx.wave(hero + 10f, ground - 20f, hx, hy, ramp, size, wait)
+                "meteor" -> vfx.meteor(x, y, ramp, size, wait)
+                "nova" -> vfx.nova(x, y, ramp, size, wait)
+                "blast" -> vfx.blast(x, y, ramp, size, wait)
+                "sigil" -> vfx.sigil(x, y, ramp, size, wait)
+                "skulls" -> vfx.skulls(x, y, ramp, size, delay = wait)
+                "bones" -> vfx.bones(x, y, ramp, size, wait)
+                "spiral" -> vfx.spiral(x, ground - 1f, ramp, size, arms = 3, flat = .38f)
+                "bubbles" -> vfx.bubbles(x, y, ramp, fx[k + 2] as Int, size, 8, wait)
+                "ripple" -> vfx.ripple(x, ground - 1f, ramp, size, wait)
+                "firework" -> vfx.firework(x, y, ramp, size, wait)
+                "splatter" -> vfx.splatter(x, y, ramp, size, wait)
+                "slash" -> vfx.slash(x, y, ramp, size, delay = wait)
+                "twinkle" -> vfx.twinkle(x, y - 6f, ramp, size, wait)
+                "wisp" -> vfx.wisp(x, y, ramp, size * .7f, life = .5f, speed = 2f, delay = wait)
+                "poison" -> vfx.poison(x, ground - 2f, ramp, size, life = 1.2f)
+                "vortex" -> vfx.vortex(x, y, ramp, size, life = 1f)
+                "crit" -> vfx.crit(x, y, ramp, size, delay = wait)
+                "impact" -> vfx.impact(x, y, ramp, size, delay = wait)
+                "puff" -> vfx.puff(x, y, ramp, size, wait)
+                "confetti" -> vfx.confetti(x, y, size, wait)
+                "heal" -> vfx.heal(x, ground.toFloat(), ramp, 18f * size, 40f * size, wait)
+            }
+            k += 3
+            wait += .12f
+        }
+        val ink = RpgSetLooks.INK[set]
+        when (def.spell) {
+            RpgSpell.HEAL -> if (value > 0.0) hit("+" + format.short(value), hero, ground - 56f, ink)
+            RpgSpell.WARD -> Unit
+            else -> hit(format.short(value), foeMid + 6f, foeTop - 20f, ink, 1, .8f, PxVfx.tint(ink))
+        }
+    }
+
     private fun consume() {
         val e = engine.events
         if (e.count == 0) return
@@ -852,6 +908,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 vfx.bolt(from, 0f, foeMid, foeHeart.toFloat(), PxVfx.ZAP, 1.1f)
                 hit(format.short(e.value[i]), foeMid - 6f, foeTop - 24f, PxPal.CYAN, 1, .8f)
             }
+            RpgEvents.SPELL -> spell(e.flag[i], e.value[i], foeMid, foeTop, hitX(), hitY())
             RpgEvents.THORNS -> hit(format.short(e.value[i]), foeMid - 10f, foeTop - 4f, PxPal.ORANGE)
             // Les autres pouvoirs : la brûlure en petits chiffres de feu, l'esquive (un zéro au-dessus du héros),
             // et ce qui entame le monstre dès son arrivée (dégâts reportés, fauchage) en violet.

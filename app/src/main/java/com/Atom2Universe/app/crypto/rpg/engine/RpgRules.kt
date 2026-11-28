@@ -705,6 +705,20 @@ object RpgRules {
                 }
             }
         }
+        // Les sets complets : un petit bonus de stat, ou un sort (que le combat lance, [RpgEngine]).
+        out.spellCount = 0
+        activeSets(s, with) { k ->
+            val affix = RpgSets.ALL[k].affix
+            if (affix == null) { out.spells[out.spellCount++] = k; return@activeSets }
+            val v = RpgSets.value(affix)
+            when (affix) {
+                RpgAffix.ATTACK -> pAtk += v; RpgAffix.HEALTH -> pHp += v; RpgAffix.DEFENSE -> pDef += v
+                RpgAffix.SPEED -> pSpeed += v; RpgAffix.CRIT -> pCrit += v; RpgAffix.CRIT_DAMAGE -> pCritDamage += v
+                RpgAffix.LIFESTEAL -> pSteal += v; RpgAffix.FIND -> pFind += v; RpgAffix.GOLD -> pGold += v
+                RpgAffix.TAP -> pTap += v; RpgAffix.ORE -> pOre += v; RpgAffix.TAP_RATE -> tapRate += v
+                else -> {}
+            }
+        }
         out.hp = hp * (1.0 + pHp / 100.0)
         out.attack = atk * (1.0 + pAtk / 100.0)
         out.defense = def * (1.0 + pDef / 100.0)
@@ -746,7 +760,43 @@ object RpgRules {
                 if (kind == percent) out.percent += item.affix(i)
             }
         }
+        // Le bonus des sets complets compte avec ceux des pièces.
+        activeSets(s) { k ->
+            val affix = RpgSets.ALL[k].affix ?: return@activeSets
+            if (affix == percent) out.percent += RpgSets.value(affix)
+            if (affix == points) out.points += RpgSets.value(affix)
+        }
         return out
+    }
+
+    /** La pièce que porte le héros à l'emplacement [slot], ou [with] s'il va là. */
+    private fun worn(s: RpgState, slot: RpgSlot, with: RpgItem?): RpgItem? =
+        if (with != null && with.slot == slot) with else s.equipped[slot.ordinal]
+
+    /** Combien de pièces du set [set] porte le héros ([with] à la place de celle de son emplacement). */
+    fun setCount(s: RpgState, set: Int, with: RpgItem? = null): Int {
+        if (set < 0) return 0
+        var n = 0
+        for (slot in RpgSlot.ALL) if (worn(s, slot, with)?.set == set) n++
+        return n
+    }
+
+    /** Chaque set dont le héros porte assez de pièces ([RpgSet.need]), une fois. */
+    inline fun activeSets(s: RpgState, with: RpgItem? = null, each: (Int) -> Unit) {
+        for (slot in RpgSlot.ALL) {
+            val k = (if (with != null && with.slot == slot) with else s.equipped[slot.ordinal])?.set ?: continue
+            if (k < 0 || firstOf(s, slot, k, with) != slot || setCount(s, k, with) < RpgSets.ALL[k].need) continue
+            each(k)
+        }
+    }
+
+    /** Le premier emplacement où le héros porte une pièce du set [set] (pour ne compter un set qu'une fois). */
+    fun firstOf(s: RpgState, until: RpgSlot, set: Int, with: RpgItem?): RpgSlot? {
+        for (slot in RpgSlot.ALL) {
+            if (worn(s, slot, with)?.set == set) return slot
+            if (slot == until) break
+        }
+        return null
     }
 
     const val CRIT_SOFT = 0.9
@@ -846,6 +896,7 @@ object RpgRules {
         val item = RpgItem(s.nextId++, slot, rarity, floor, model, stats, values, world = world)
         // Son élément et son pouvoir sont ceux de son dessin.
         item.element = catalog.element(item)
+        item.set = catalog.set(item)
         if (rarity.ordinal >= RpgRarity.LEGENDARY.ordinal) {
             // Le nom du dessin dit parfois lequel (la lame de Thor foudroie) ; sinon le dessin en reçoit un pour de bon.
             val named = catalog.power(item)

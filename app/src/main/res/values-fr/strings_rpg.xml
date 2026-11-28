@@ -63,6 +63,8 @@
     <string name="rpg_dismantle">Démonter</string>
     <string name="rpg_help">Aide</string>
     <string name="rpg_sort_desc">Trier le sac</string>
+    <string name="rpg_set_all">Tous les sets</string>
+    <string name="rpg_set_pick_desc">Choisir un set</string>
     <string name="rpg_auto_desc">Démontage automatique</string>
 
     <string-array name="rpg_rarities">
@@ -184,7 +186,7 @@
     <string name="rpg_tip_crit">Un coup bien plus fort que les autres. Sa chance est la stat Critique.</string>
     <string name="rpg_tip_harvest">Il arrive avec la moitié de sa vie. Jamais un boss.</string>
     <string-array name="rpg_sorts">
-        <item>Par rareté</item><item>Plus récentes</item><item>Par note</item><item>Par potentiel</item>
+        <item>Par rareté</item><item>Plus récentes</item><item>Par note</item><item>Par potentiel</item><item>Par set</item>
     </string-array>
     <string-array name="rpg_auto_dismantle">
         <item>Tout garder</item><item>Démonter : Usé</item><item>Démonter : jusqu\'à Commun</item><item>Démonter : jusqu\'à Rare</item>
@@ -443,4 +445,12 @@
     <string-array name="rpg_pal_skins">
         <item>Lanterne</item><item>Guerrier</item><item>Servante d\'armes</item><item>Robe noire</item><item>Robe bleue</item><item>Robe brune</item><item>Robe verte</item><item>Robe violette</item><item>Robe rouge</item><item>Robe blanche</item><item>Robe jaune</item><item>Cultiste pâle</item><item>Cultiste pourpre</item><item>Cultiste violet</item><item>Cultiste d\'ombre</item><item>Archer</item><item>Gamin au foulard</item><item>Homme en noir</item><item>Vacher</item><item>Vieux prospecteur</item><item>Chapeau rouge</item><item>Hors-la-loi masqué</item><item>Corniaud</item><item>Golden retriever</item><item>Akita</item><item>Dogue allemand</item><item>Schnauzer</item><item>Saint-bernard</item><item>Husky</item><item>Roux</item><item>Chat de gouttière</item><item>Chat des sables</item><item>Chat noir</item><item>Chat blanc</item><item>Chat gris</item><item>Chat de neige</item><item>Chat argenté</item><item>Chat roux</item><item>Chat crème</item><item>Gouttière rousse</item><item>Gouttière blanche</item><item>Gouttière noire</item><item>Gouttière crème</item><item>Gouttière chocolat</item><item>Gouttière bleue</item><item>Gouttière dorée</item><item>Gouttière rose</item><item>Gouttière menthe</item><item>Gouttière lilas</item><item>Feu follet</item><item>Ancien feu follet</item><item>Feu follet vert</item><item>Feu follet rose</item><item>Feu follet violet</item><item>Feu follet doré</item><item>Feu follet de braise</item><item>Feu follet turquoise</item><item>Feu follet spectral</item><item>Feu follet d\'ombre</item><item>Feu follet acide</item><item>Gentleman</item><item>Dame à l\'ombrelle</item><item>Garçon</item><item>Vieillard</item><item>Chevalier</item><item>Roi</item><item>Laitière</item><item>Moine</item><item>Ancien fantôme</item><item>Krampus</item><item>Mage</item><item>Chauve-souris</item><item>Fée aux ailes bleues</item><item>Fée aux ailes dorées</item><item>Fée aux ailes vertes</item>
     </string-array>
+    <!-- Sets : la ligne du set sous une pièce (nom, pièces portées / pièces demandées, bonus) et les sorts des sets complets. -->
+    <string name="rpg_set_count">%1$d/%2$d</string>
+    <string name="rpg_set_stat">%2$s +%1$s</string>
+    <string name="rpg_set_need">%1$d pièces : %2$s</string>
+    <string name="rpg_spell_hit">%1$s %% de l\'attaque toutes les %2$s s</string>
+    <string name="rpg_spell_drain">%1$s %% de l\'attaque toutes les %2$s s, la moitié rendue en vie</string>
+    <string name="rpg_spell_heal">Rend %1$s %% de la vie toutes les %2$s s</string>
+    <string name="rpg_spell_ward">Bouclier de %1$s %% de la vie toutes les %2$s s</string>
 </resources>

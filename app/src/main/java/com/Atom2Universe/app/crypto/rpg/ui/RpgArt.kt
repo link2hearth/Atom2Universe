@@ -112,6 +112,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             RpgItemElements.CODES[item.slot.ordinal].getOrElse(zoneStart(item.slot, item.world) + skin(item)) { '0' } - '0'
         override fun power(item: RpgItem): Int =
             RpgItemElements.POWERS[item.slot.ordinal].getOrElse(zoneStart(item.slot, item.world) + skin(item)) { '-' }.let { if (it == '-') -1 else it - 'A' }
+        // Son set, d'après le tableau des noms (table écrite par tools/rpg/ecrire_sets.py).
+        override fun set(item: RpgItem): Int = RpgSetLooks.OF[item.slot.ordinal].getOrElse(zoneStart(item.slot, item.world) + skin(item)) { -1 }
     }
 
 
