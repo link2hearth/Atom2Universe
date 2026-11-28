@@ -644,6 +644,21 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         fun get(vararg names: String): PxAnim? = names.firstOrNull { p.has(it) }?.let { p.anim(it) }
         // Les anciens dessins du pack Legacy (`lg_` : le feu follet, le fantôme) sont dans [pack], sans marche.
         if (skin.startsWith("lg_")) return@getOrPut pack.anim(skin.removePrefix("lg_")).let { PalLook(it, it, it, palFine(skin), palLift(skin)) }
+        // Une robe du renard ou du chien (« dessin~robe ») : le dessin d'origine repeint ([coatRecolor]).
+        if ('~' in skin) {
+            val look = skin.substringBefore('~'); val k = skin.substringAfter('~').toIntOrNull() ?: 0
+            val fn = coatRecolor(look, k)
+            fun painted(vararg names: String): PxAnim? = names.firstOrNull { p.has(it) }?.let { if (fn == null) p.anim(it) else p.anim(it, "coat$k", fn) }
+            val idle = painted(look + "_idle") ?: mimic("idle")
+            val run = painted(look + "_run", look + "_walk") ?: idle
+            return@getOrPut PalLook(idle, run, painted(look + "_act") ?: idle, palFine(look), palLift(look))
+        }
+        // Une couleur du feu follet : son dessin repeint ([WISP_COATS]).
+        if (skin.startsWith("wisp_coat")) {
+            val k = skin.removePrefix("wisp_coat").toIntOrNull()?.coerceIn(1, WISP_COATS.size - 1) ?: 1
+            val a = p.anim("gc_wisp_idle", "wisp$k", WISP_RECOLOR[k])
+            return@getOrPut PalLook(a, a, a, palFine(skin), palLift(skin))
+        }
         val coat = catCoat(skin)
         if (coat >= 0) return@getOrPut PalLook(cat(RpgCat.SIT_POSE, coat), cat(RpgCat.WALK_ANIM + RpgCat.R, coat),
             cat(RpgCat.SIT_POSE, coat), palFine(skin), palLift(skin))
@@ -666,7 +681,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
     fun palLift(skin: String): Int = when {
         skin == "nw_bat" -> 16
         skin.startsWith("nw_fairy") -> 10
-        skin.endsWith("wisp") -> 6
+        skin.endsWith("wisp") || skin.startsWith("wisp_coat") -> 6
         else -> 0
     }
 
@@ -2149,6 +2164,121 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             CatCoat(0xe59ac0, 0xc2739d, 0xf5c6dc, 0xca719f),
             CatCoat(0x7fc9a9, 0x5a9f84, 0xb2e5cc, 0xd1949c),
             CatCoat(0xa58fcf, 0x7f6aab, 0xc8b8ea, 0xd1949c))
+        /**
+         * Les couleurs du feu follet (d'avant la refonte) : son cœur blanc puis sa flamme du plus clair au plus sombre.
+         * Bleu (celui du pack), vert, rose, violet, or, feu, turquoise, spectral, ombre, acide.
+         */
+        private val WISP_KEYS = intArrayOf(0xffffff, 0x00f7ff, 0x00d6ff, 0x009aff, 0x0055bc)
+        private val WISP_COATS = arrayOf(
+            WISP_KEYS,
+            intArrayOf(0xffffff, 0xa0ff80, 0x60f040, 0x30c030, 0x108020),
+            intArrayOf(0xffffff, 0xffb0f0, 0xff70d8, 0xe040b0, 0x902080),
+            intArrayOf(0xffffff, 0xe0b0ff, 0xb878ff, 0x8840e8, 0x5020a0),
+            intArrayOf(0xffffff, 0xfff080, 0xffd030, 0xf0a010, 0xa06008),
+            intArrayOf(0xffffff, 0xffd060, 0xff8020, 0xe83010, 0x901008),
+            intArrayOf(0xffffff, 0xa0fff0, 0x40f0d0, 0x10c0a8, 0x087068),
+            intArrayOf(0xffffff, 0xf0f4ff, 0xd0dcf0, 0xa8b8d8, 0x7080a8),
+            intArrayOf(0xe0d0ff, 0x9a80d0, 0x6a50a8, 0x402a78, 0x201040),
+            intArrayOf(0xffffff, 0xf0ff90, 0xd0ff40, 0x98e010, 0x509008))
+        private val WISP_RECOLOR: Array<(Int) -> Int> = Array(WISP_COATS.size) { k ->
+            val to = WISP_COATS[k]
+            val fn: (Int) -> Int = { color -> WISP_KEYS.indexOf(color and 0xFFFFFF).let { if (it < 0) color else to[it] or (0xFF shl 24) } }
+            fn
+        }
+
+        /** Une robe : ce qu'elle fait des couleurs du dessin [from] → [to] (même rang), le reste ne change pas. */
+        private fun repaint(from: IntArray, to: IntArray): (Int) -> Int =
+            { color -> from.indexOf(color and 0xFFFFFF).let { if (it < 0) color else to[it] or (0xFF shl 24) } }
+
+        /** La robe [k] du dessin [look] (`gc_fox`, `gc_dog`, `dg_golden`…), ou null : la sienne. */
+        fun coatRecolor(look: String, k: Int): ((Int) -> Int)? {
+            if (k <= 0) return null
+            return when {
+                look == "gc_fox" -> FOX_PAINT.getOrNull(k)
+                look == "gc_dog" -> DOG_PAINT.getOrNull(k)
+                look.startsWith("dg_") -> DOG_BREEDS.indexOfFirst { "dg_" + it.key == look }.takeIf { it >= 0 }?.let { BREED_PAINT[it].getOrNull(k) }
+                else -> null
+            }
+        }
+
+        /**
+         * Le renard (d'avant la refonte) : l'orangé de son pelage du plus clair au plus sombre (quatre), puis le crème de
+         * sa gorge et du bout de sa queue (quatre). Celui du pack, cinq nuances de vrais renards (rouge sang, argenté,
+         * polaire, fennec, charbon), puis six fantaisie (bleu nuit, rose, violet, menthe, feu, givre).
+         */
+        private val FOX_KEYS = intArrayOf(0xfc6a22, 0xc74812, 0x9c3208, 0x6b1801, 0xfff6b1, 0xd9c69a, 0xb7ac7f, 0x90856e)
+        private val FOX_COATS = arrayOf(
+            FOX_KEYS,
+            intArrayOf(0xe0403a, 0xb02a2a, 0x801c22, 0x4e1018, 0xfff6b1, 0xd9c69a, 0xb7ac7f, 0x90856e),
+            intArrayOf(0x9a9aa8, 0x6e6e7e, 0x4a4a58, 0x2a2a36, 0xe8e8f0, 0xc8c8d4, 0xa4a4b4, 0x7c7c8c),
+            intArrayOf(0xf4f6fa, 0xd8dde8, 0xb4bccc, 0x8a94a8, 0xffffff, 0xf0f2f6, 0xd8dde8, 0xb4bccc),
+            intArrayOf(0xf0c070, 0xd4a050, 0xb07a38, 0x7a5024, 0xfff6b1, 0xd9c69a, 0xb7ac7f, 0x90856e),
+            intArrayOf(0x4a4450, 0x34303a, 0x24202a, 0x141218, 0xece6dc, 0xc8c0b4, 0xa49a8c, 0x7c7468),
+            intArrayOf(0x4a8cf0, 0x2e64c8, 0x1e4296, 0x102660, 0xd8ecff, 0xb0d0f4, 0x88acd8, 0x6484b0),
+            intArrayOf(0xff8ec8, 0xe0609e, 0xb04078, 0x7a2652, 0xfff0f8, 0xf8d0e4, 0xdcacc4, 0xb088a0),
+            intArrayOf(0xb070f0, 0x8a48d0, 0x6430a0, 0x3e1a6a, 0xf4e8ff, 0xdcc8f4, 0xbca4dc, 0x9480b8),
+            intArrayOf(0x60e0a8, 0x38b880, 0x248a5c, 0x145a3c, 0xeefff4, 0xcff0dc, 0xa8d4bc, 0x84ac98),
+            intArrayOf(0xffd040, 0xff8a20, 0xd84a10, 0x8a1c08, 0xfff6b1, 0xffe070, 0xf0b040, 0xc08030),
+            intArrayOf(0x70e8f0, 0x40c0d8, 0x2890a8, 0x145c70, 0xf0ffff, 0xd0f4f8, 0xa8dce4, 0x80b4c0))
+        private val FOX_PAINT = Array(FOX_COATS.size) { repaint(FOX_KEYS, FOX_COATS[it]) }
+
+        /**
+         * Le chien d'origine (d'avant la refonte) : son pelage du plus clair au plus sombre (six), ses oreilles et taches
+         * (trois), sa truffe. Fauve, gris bleu, crème, sable, noir, roux, chocolat, blanc, doré, rose, menthe, lilas.
+         */
+        private val DOG_KEYS = intArrayOf(0xd9c69a, 0xbd9d66, 0xa98454, 0x966544, 0x804932, 0x5c2d1e,
+            0x645759, 0x514347, 0x2f2e30, 0x2b2520)
+        private val DOG_COATS = arrayOf(
+            DOG_KEYS,
+            intArrayOf(0x898996, 0x767794, 0x585867, 0x616280, 0x43434f, 0x2a2c39, 0x767794, 0x585867, 0x2a2c39, 0x0f0c0b),
+            intArrayOf(0xd9c69a, 0xd4c4a9, 0xb09b82, 0x8c7762, 0x7a6651, 0x4d3d2f, 0x645759, 0x514347, 0x2f2e30, 0x2b2520),
+            intArrayOf(0xf0dca0, 0xe2c27e, 0xd0a862, 0xb88c4a, 0x9a7038, 0x6a4a24, 0xe2c27e, 0xc4a06a, 0x2f2e30, 0x2b2520),
+            intArrayOf(0x78686b, 0x645759, 0x514347, 0x2f2e30, 0x2f2e30, 0x232220, 0x645759, 0x514347, 0x2f2e30, 0x0f0c0b),
+            intArrayOf(0xf0b070, 0xd98a45, 0xc47538, 0xb0602c, 0x8f4422, 0x5f2a18, 0xa0522a, 0x7d3a1e, 0x4a2214, 0x2b2520),
+            intArrayOf(0xb08a70, 0x8e6550, 0x7c5543, 0x6a4535, 0x553328, 0x3a2018, 0x4a3028, 0x3a2420, 0x241612, 0x1c1412),
+            intArrayOf(0xffffff, 0xeceaf0, 0xdcd8e2, 0xccc6d4, 0xada6ba, 0x857e94, 0xc9c2d2, 0xa9a1b8, 0x6e6780, 0x2b2520),
+            intArrayOf(0xf5dc8a, 0xe8c060, 0xd9ac4c, 0xc9963c, 0xa8772c, 0x7a521e, 0xc9963c, 0xa8772c, 0x6b4a1c, 0x2b2520),
+            intArrayOf(0xf8d4e4, 0xeeaccb, 0xe59ac0, 0xd88ab3, 0xc2739d, 0x8f4f73, 0xca719f, 0xa85a85, 0x6e3a58, 0x2b2520),
+            intArrayOf(0xd4f2e2, 0xb2e5cc, 0x99d8bb, 0x7fc9a9, 0x5a9f84, 0x3d705c, 0x5a9f84, 0x4a8670, 0x2f5a4a, 0x2b2520),
+            intArrayOf(0xe2d8f6, 0xc8b8ea, 0xb6a3dd, 0xa58fcf, 0x7f6aab, 0x5a4a80, 0x7f6aab, 0x6a5794, 0x453a63, 0x2b2520))
+        private val DOG_PAINT = Array(DOG_COATS.size) { repaint(DOG_KEYS, DOG_COATS[it]) }
+
+        /** Une race du chien (Pet Dogs Pack) : [fur], les couleurs de son pelage que les robes repeignent. */
+        private class DogBreed(val key: String, val fur: IntArray)
+        private val DOG_BREEDS = arrayOf(
+            DogBreed("golden", intArrayOf(0xb27231, 0xa46627, 0x945d25, 0x845321, 0x704518)),
+            DogBreed("akita", intArrayOf(0xce9254, 0x986838)),
+            DogBreed("dane", intArrayOf(0xb7bdc0, 0xa9adae, 0x6b7476, 0x626b6b, 0x494f4f)),
+            DogBreed("schnauzer", intArrayOf(0x7c8094, 0x676a7c, 0x53576a, 0x515362)),
+            DogBreed("bernard", intArrayOf(0xcd6a41, 0xb6603c, 0x9f5434, 0x904728, 0x7a3e25)),
+            DogBreed("husky", intArrayOf(0x6d7474, 0x4a5454, 0x2a2b2b, 0x191a1a)))
+
+        private fun luma(c: Int): Float = .299f * (c shr 16 and 255) + .587f * (c shr 8 and 255) + .114f * (c and 255)
+
+        private fun mix(a: Int, b: Int, t: Float): Int {
+            fun ch(s: Int) = ((a shr s and 255) * (1 - t) + (b shr s and 255) * t).toInt().coerceIn(0, 255) shl s
+            return ch(16) or ch(8) or ch(0)
+        }
+
+        /**
+         * Ce que la robe k du chien fait du pelage de chaque race : chaque ton du pelage prend la couleur de la robe qui a
+         * la même clarté relative (du deuxième au cinquième ton) ; les reliefs de la race restent.
+         */
+        private val BREED_PAINT: Array<Array<(Int) -> Int>> = Array(DOG_BREEDS.size) { b ->
+            val fur = DOG_BREEDS[b].fur
+            val lum = FloatArray(fur.size) { luma(fur[it]) }
+            val hi = lum.max(); val lo = lum.min()
+            Array(DOG_COATS.size) { k ->
+                val ramp = DOG_COATS[k]
+                val to = IntArray(fur.size) { i ->
+                    val pos = if (hi - lo < 1f) 2.5f else 1f + 3f * (hi - lum[i]) / (hi - lo)
+                    val a = pos.toInt().coerceIn(0, 4)
+                    mix(ramp[a], ramp[a + 1], pos - a)
+                }
+                repaint(fur, to)
+            }
+        }
+
         /** Ce que chaque robe fait des couleurs du chat gris. */
         private val CAT_RECOLOR: Array<(Int) -> Int> = Array(CAT_COATS.size) { k ->
             val c = CAT_COATS[k]

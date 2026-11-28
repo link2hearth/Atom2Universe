@@ -10,6 +10,7 @@ import android.widget.ScrollView
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPal
+import com.Atom2Universe.app.crypto.rpg.engine.RpgPalPerk
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPalRole
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPals
 import com.Atom2Universe.app.games.pixel.PxSprite
@@ -38,8 +39,18 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
     private val side get() = px(if (ui.wide) 92f else 76f)
 
     /** Le rang de chaque apparence dans [skinNames] : toutes, dans l'ordre du catalogue. */
-    private val skinOrder = RpgPals.ALL.flatMap { it.skins.toList() }
-    private fun skinName(skin: String): String = skinNames.getOrElse(skinOrder.indexOf(skin)) { skin }
+    private val skinOrder = RpgPals.ALL.flatMap { it.skins.toList() }.filter { '~' !in it }
+    private val dogCoats = ui.res.getStringArray(R.array.rpg_dog_coats)
+    private val foxCoats = ui.res.getStringArray(R.array.rpg_fox_coats)
+    private fun skinName(skin: String): String {
+        // Une robe d'avant la refonte (« dessin~robe ») : le renard prend le nom de sa robe, le chien sa race et sa robe.
+        if ('~' in skin) {
+            val look = skin.substringBefore('~'); val k = skin.substringAfter('~').toIntOrNull() ?: 0
+            return if (look == "gc_fox") foxCoats.getOrElse(k) { skin }
+            else activity.getString(R.string.rpg_coat_name, skinName(look), dogCoats.getOrElse(k) { "" })
+        }
+        return skinNames.getOrElse(skinOrder.indexOf(skin)) { skin }
+    }
 
     private var shape = ""
     private fun shapeOf(): String {
@@ -97,7 +108,7 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
             })
             if (!owned) continue
             // Ce qu'il fait, au-dessus de son nom : ses dégâts par seconde, ou ce que rend chaque soin.
-            cell.addView(ui.label(10f, if (pal.role == RpgPalRole.HEAL) HEAL_TEXT else palette.accent, bold = true).apply {
+            cell.addView(ui.label(10f, if (pal.perk != RpgPalPerk.NONE) PERK_TEXT else if (pal.role == RpgPalRole.HEAL) HEAL_TEXT else palette.accent, bold = true).apply {
                 text = power(pal); maxLines = 1; gravity = Gravity.CENTER
             }, FrameLayout.LayoutParams(fill, wrap, Gravity.BOTTOM).apply { bottomMargin = px(16f); leftMargin = px(3f); rightMargin = px(3f) })
             // L'œil, en haut à gauche : montrer ou cacher ce compagnon dans la bande (caché, il se bat quand même).
@@ -157,15 +168,25 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
     }
 
     /** La ligne de la tuile : « 1,2 k /s » pour qui frappe, « +340 » pour la soigneuse. */
-    private fun power(pal: RpgPal): String =
-        if (pal.role == RpgPalRole.HEAL) activity.getString(R.string.rpg_pal_heal_short, ui.format.short(engine.palHeal()))
+    private fun power(pal: RpgPal): String = when (pal.perk) {
+        RpgPalPerk.FIND -> activity.getString(R.string.rpg_pal_find_short, number(RpgPals.CAT_FIND))
+        RpgPalPerk.GOLD -> activity.getString(R.string.rpg_pal_gold_short, number(RpgPals.FOX_GOLD))
+        RpgPalPerk.BOOST -> activity.getString(R.string.rpg_pal_boost_short, number(RpgPals.DOG_BOOST * 100))
+        RpgPalPerk.LIGHT -> activity.getString(R.string.rpg_pal_light_short)
+        RpgPalPerk.NONE -> if (pal.role == RpgPalRole.HEAL) activity.getString(R.string.rpg_pal_heal_short, ui.format.short(engine.palHeal()))
         else activity.getString(R.string.rpg_pal_dps, ui.format.short(engine.palDps()))
+    }
 
     /** La ligne de sa fiche, en clair : ses dégâts par seconde, ou ce que rend la soigneuse et à quel rythme. */
-    private fun sheet(pal: RpgPal): List<String> = listOf(
-        if (pal.role == RpgPalRole.HEAL) activity.getString(R.string.rpg_pal_heal_line, ui.format.short(engine.palHeal()),
+    private fun sheet(pal: RpgPal): List<String> = listOf(when (pal.perk) {
+        RpgPalPerk.FIND -> activity.getString(R.string.rpg_pal_find_line, number(RpgPals.CAT_FIND))
+        RpgPalPerk.GOLD -> activity.getString(R.string.rpg_pal_gold_line, number(RpgPals.FOX_GOLD))
+        RpgPalPerk.BOOST -> activity.getString(R.string.rpg_pal_boost_line, number(RpgPals.DOG_BOOST * 100))
+        RpgPalPerk.LIGHT -> activity.getString(R.string.rpg_pal_light_line)
+        RpgPalPerk.NONE -> if (pal.role == RpgPalRole.HEAL) activity.getString(R.string.rpg_pal_heal_line, ui.format.short(engine.palHeal()),
             number(RpgPals.interval(pal.role).toDouble()))
-        else activity.getString(R.string.rpg_pal_hit_line, ui.format.short(engine.palDps())))
+        else activity.getString(R.string.rpg_pal_hit_line, ui.format.short(engine.palDps()))
+    })
 
     /** Un petit nombre à une décimale au plus, à la façon de la langue (« 1,8 », « 10 »). */
     private fun number(v: Double): String = java.text.NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }.format(v)
@@ -276,6 +297,8 @@ internal class RpgTeamPage(private val ui: RpgUi, private val engine: RpgEngine,
         const val SHADOW = 0xFF2A2A33.toInt()
         /** Le vert des soins (comme leur chiffre sur la bande). */
         const val HEAL_TEXT = 0xFF8BE36B.toInt()
+        /** L'or des bonus des bêtes (trouvaille, or, force, lumière). */
+        const val PERK_TEXT = 0xFFE8B04A.toInt()
         /** Le battement de l'œuf à ouvrir : jusqu'à tant de fois sa taille, en tant de millisecondes par demi-battement. */
         const val EGG_BEAT = 1.07f
         const val EGG_BEAT_MS = 1600L

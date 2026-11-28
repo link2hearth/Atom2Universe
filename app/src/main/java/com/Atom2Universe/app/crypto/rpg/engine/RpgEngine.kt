@@ -327,6 +327,12 @@ class RpgEngine(val state: RpgState) {
         return true
     }
 
+    /** Le portail est sorti de la bande sans être touché : il s'en va, et repassera ([RpgRules.PORTAL_BACK]). */
+    fun portalLeft() {
+        if (portal < 0f || portalTaken) return
+        portal = -1f; portalBack = RpgRules.PORTAL_BACK
+    }
+
     private fun dropPortal() { portal = -1f; portalTaken = false; portalBack = -1f }
 
     /** Le coffre était un mimic : le héros, reposé, l'affronte à la place du monstre en cours. */
@@ -458,19 +464,20 @@ class RpgEngine(val state: RpgState) {
         // Les compagnons, chacun à son rythme.
         if (state.pals.isNotEmpty()) for (i in palCooldown.indices) {
             val pal = RpgPals.ALL[i]
-            if (pal.key !in state.pals) continue
+            // Les bêtes qui apportent autre chose (trouvaille, or, force, lumière) ne frappent pas.
+            if (pal.key !in state.pals || pal.perk != RpgPalPerk.NONE) continue
             palCooldown[i] -= dt
             if (palCooldown[i] > 0f) continue
             val every = RpgPals.interval(pal.role)
             palCooldown[i] += every
             sincePal[i] = 0f
             if (pal.role == RpgPalRole.HEAL) {
-                val heal = min(stats.hp - heroHp, stats.hp * RpgPals.HEAL_SHARE)
+                val heal = min(stats.hp - heroHp, palHeal())
                 heroHp += heal
                 events.add(RpgEvents.PAL_HIT, heal, i)
                 continue
             }
-            val hit = heroDps(0.5) * RpgPals.SHARE * every * slay * (0.9 + 0.2 * state.random())
+            val hit = palDps() * every * slay * (0.9 + 0.2 * state.random())
             foeHp -= hit; dealt(hit)
             events.add(RpgEvents.PAL_HIT, hit, i)
             if (foeHp <= 0.0) { kill(); return }
@@ -1267,20 +1274,20 @@ class RpgEngine(val state: RpgState) {
         if (seconds <= 0.0) 0.0 else if (seconds <= FURY_TIME) seconds / (2.0 * FURY_TIME) else 1.0 - FURY_TIME / (2.0 * seconds)
 
     /** Ce que fait un compagnon qui frappe, par seconde, avec l'équipement du moment (pour la taverne). */
-    fun palDps(): Double = heroDps(0.5) * RpgPals.SHARE
+    fun palDps(): Double = heroDps(0.5) * RpgPals.SHARE * RpgPals.boost(state)
     /** La vie que rend la soigneuse à chaque soin (au plus ce qui manque au héros). */
-    fun palHeal(): Double = stats.hp * RpgPals.HEAL_SHARE
+    fun palHeal(): Double = stats.hp * RpgPals.HEAL_SHARE * RpgPals.boost(state)
 
     /** Dégâts par seconde du héros, pouvoirs compris. */
-    fun teamDps(fury: Double = 0.5): Double = heroDps(fury) * (1.0 + RpgPals.SHARE * palCount(healers = false))
+    fun teamDps(fury: Double = 0.5): Double = heroDps(fury) * (1.0 + RpgPals.SHARE * RpgPals.boost(state) * palCount(healers = false))
 
     /** Combien de compagnons qui frappent ([healers] faux) ou qui soignent. */
     private fun palCount(healers: Boolean): Int =
-        RpgPals.ALL.count { it.key in state.pals && (it.role == RpgPalRole.HEAL) == healers }
+        RpgPals.ALL.count { it.key in state.pals && it.perk == RpgPalPerk.NONE && (it.role == RpgPalRole.HEAL) == healers }
 
     /** Vie rendue au héros par seconde de combat (pouvoir de plante, soigneurs). */
     private fun healRate(): Double = stats.hp * stats.power(RpgPower.REGROWTH) +
-        palCount(healers = true) * stats.hp * RpgPals.HEAL_SHARE / RpgPals.interval(RpgPalRole.HEAL)
+        palCount(healers = true) * palHeal() / RpgPals.interval(RpgPalRole.HEAL)
 
     // ── Hors ligne ────────────────────────────────────────────────────────────────────────────
 

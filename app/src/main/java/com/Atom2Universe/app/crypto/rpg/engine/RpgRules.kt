@@ -34,7 +34,9 @@ object RpgRules {
      * 28/11/2026 : on ne regarde pas toujours un jeu idle), et ainsi de suite jusqu'à ce qu'il soit touché.
      */
     const val BONUS_ANY_FIGHT = 0.003
-    const val PORTAL_WALKS = 6f
+    // Au loin, il défile au pas de son plan et traverse la bande en une douzaine de marches ; c'est la bande qui dit quand
+    // il est sorti. [PORTAL_WALKS] n'est qu'une limite, au cas où personne ne la regarde.
+    const val PORTAL_WALKS = 20f
     const val PORTAL_BACK = 2f
     const val ZOMBIE_DROP = 2.0
     const val ZOMBIE_BOSS_HP = 0.95
@@ -712,6 +714,9 @@ object RpgRules {
         out.crit = 0.05 + soft(pCrit / 100.0 + out.power(RpgPower.FORESIGHT), CRIT_SOFT)
         out.critDamage = CRIT_BASE + pCritDamage / 100.0
         out.lifesteal = soft(pSteal / 100.0, STEAL_SOFT)
+        // Le chat et le renard (compagnons) : leur part de trouvaille et d'or.
+        if (RpgPals.has(s, RpgPalPerk.FIND)) pFind += RpgPals.CAT_FIND
+        if (RpgPals.has(s, RpgPalPerk.GOLD)) pGold += RpgPals.FOX_GOLD
         out.find = pFind / 100.0
         out.gold = pGold / 100.0
         out.tap = pTap / 100.0

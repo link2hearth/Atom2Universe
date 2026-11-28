@@ -4,6 +4,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgAura
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEvents
 import com.Atom2Universe.app.crypto.rpg.engine.RpgFoe
+import com.Atom2Universe.app.crypto.rpg.engine.RpgPalPerk
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPalRole
 import com.Atom2Universe.app.crypto.rpg.engine.RpgPals
 import com.Atom2Universe.app.crypto.rpg.engine.RpgFinds
@@ -354,6 +355,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
 
     /** Le rang du prochain coup au toucher dans les couleurs choisies ([RpgTapColors]). */
     private var tapTurn = 0
+
+    /** Le défilement quand le portail en cours est entré dans la bande (NaN : pas de portail). */
+    private var portalFrom = Float.NaN
 
     /** La ligne des ressources en haut à gauche : l'or seul, ou le détail complet (le minerai, la poussière). */
     var goldOnly = false
@@ -977,8 +981,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         scenery.portal = if (st.zombie) -1f else engine.portal
         scenery.portalKind = engine.portalKind
         incoming.portal = -1f
+        // Le défilement quand le portail en cours est entré : gardé ici, il survit au changement de décor.
+        if (scenery.portal < 0f) portalFrom = Float.NaN else if (portalFrom.isNaN()) portalFrom = scroll
+        scenery.portalFrom = portalFrom
         carry(scenery)
         scenery.draw(s, HOME, w, h, ground, scroll, time, st.kills, special(old))
+        // Sorti à gauche : il s'en va (et repassera s'il n'a pas été touché).
+        if (scenery.portalOut) engine.portalLeft()
         gather(scenery)
         castNow = scenery.cast
         deckShown = scenery.deck.takeIf { it.count > 0 }
@@ -1215,6 +1224,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
      * monstres).
      */
     private fun carry(on: PxScreen, k: Int = 1) {
+        if (unlit()) { douse(on); return }
         on.light = castNow
         on.lightAfter = castAfter; on.lightFrom = castFrom * k; on.lightSpan = castSpan * k
         val dark = castNow != 0 || castSpan > 0 && castAfter != 0
@@ -1228,6 +1238,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
 
     /** [carry] pour une couche dont la finesse n'est pas un nombre entier (celle de Shaia). */
     private fun carry(on: PxScreen, k: Float) {
+        if (unlit()) { douse(on); return }
         on.light = castNow
         on.lightAfter = castAfter; on.lightFrom = (castFrom * k).roundToInt(); on.lightSpan = (castSpan * k).roundToInt()
         val dark = castNow != 0 || castSpan > 0 && castAfter != 0
@@ -1238,6 +1249,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             on.lamp((lit[i] * k).roundToInt(), (lit[i + 1] * k).roundToInt(), (lit[i + 2] * k).roundToInt(), lit[i + 3], (lit[i + 4] * k).roundToInt())
         }
     }
+
+    /** Le feu follet est là (même caché) : le héros, les compagnons et les monstres ne s'assombrissent jamais ; le décor si. */
+    private fun unlit(): Boolean = RpgPals.has(engine.state, RpgPalPerk.LIGHT)
 
     /** Rend à la couche [on] ses couleurs telles quelles : plus de pénombre ni de lumières. */
     private fun douse(on: PxScreen) {
@@ -2245,11 +2259,17 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         private set
     var portalFoot = 0
         private set
+    /** Le défilement quand le portail est entré (donné par la bande ; NaN : pas de portail) ; [portalOut] : il est sorti à gauche. */
+    var portalFrom = Float.NaN
+    var portalOut = false
+        private set
 
     private companion object {
-        /** La vitesse de l'animation du portail, et le battement de sa lumière (lent : 28/11/2026, cinq fois moins vite). */
-        const val PORTAL_FPS = 9f
+        /** La vitesse de l'animation du portail et le battement de sa lumière (lents : 28/11/2026, cinq fois moins vite). */
+        const val PORTAL_FPS = 1.8f
         const val PORTAL_PULSE = .6f
+        /** Ses pieds, tant de pixels sous le haut du chemin : cachés derrière ce qui est plus près. */
+        const val PORTAL_SINK = 4
         /** Le rayon de sa lumière, en part de sa hauteur. */
         const val PORTAL_GLOW = 1.3f
         /** Les groupes d'un plan tiré au sort : au plus [RUN_CAP] en mémoire, [GAP] pixels entre deux, plus jusqu'à [JITTER]. */
@@ -2878,7 +2898,7 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         portalTop = 0; portalFoot = 0
         for (i in look.layers.indices) {
             props(look, i, w, bottom, scroll, time)
-            if (i == plan.portalBefore) drawPortal(plan.portalSeg, w, ground, time)
+            if (i == plan.portalBefore) drawPortal(plan.portalSeg, w, ground, scroll, time)
             val layer = look.layers[i]
             val seg = plan.layerSeg[i]
             // Sur sa couche, [k] fois plus fine que la bande : son dessin tel quel, son défilement compté [k] fois.
@@ -2906,7 +2926,7 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
             between(look, i, on, k, w, ground, scroll, time)
         }
         props(look, look.layers.size, w, bottom, scroll, time)
-        if (plan.portalBefore == look.layers.size) drawPortal(plan.portalSeg, w, ground, time)
+        if (plan.portalBefore == look.layers.size) drawPortal(plan.portalSeg, w, ground, scroll, time)
         look.path?.let { c ->
             val seg = plan.pathSeg
             val p = on(seg)
@@ -2963,16 +2983,22 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
      * Le portail d'un étage bonus ([portal]), sur sa couche [seg] (deux fois plus fine que la bande, son dessin intact) :
      * il entre par la droite et sort à gauche au fil de la marche, posé au loin derrière le chemin.
      */
-    private fun drawPortal(seg: Int, w: Int, ground: Int, time: Float) {
-        if (portal < 0f || seg !in 0 until deck.count) return
+    private fun drawPortal(seg: Int, w: Int, ground: Int, scroll: Float, time: Float) {
+        portalOut = false
+        if (portal < 0f || portalFrom.isNaN() || seg !in 0 until deck.count) return
         val a = art.portal(portalKind)
         val sp = a.frames[(time * PORTAL_FPS).toInt() % a.frames.size]
         val k = RpgDeck.PORTAL_GRAIN
         val half = (sp.w + k - 1) / k / 2 + 2
-        val mid = (w + half - portal * (w + 2 * half)).roundToInt()
-        // Le bas de son dessin (sans les lignes vides du dessous) se pose sur le haut du chemin (28/11/2026 : il flottait).
-        val foot = ground
-        place(seg, sp, mid * k - sp.w / 2, foot * k - sp.h + portalSink(portalKind, a), RpgDeck.PORTAL_SPEED)
+        // Il entre par la droite et défile exactement au pas de son plan, compté comme les bandes ([scenery]) : en pixels
+        // de sa couche, arrondis de la même façon.
+        val s = RpgDeck.PORTAL_SPEED * k
+        val x = (w + half) * k - ((scroll * s).toInt() - (portalFrom * s).toInt())
+        val mid = x / k
+        if (mid < -half) { portalOut = true; return }
+        // Ses pieds juste sous le haut du chemin : cachés derrière ce qui est plus près, il se tient au loin.
+        val foot = ground + PORTAL_SINK
+        place(seg, sp, x - sp.w / 2, foot * k - sp.h + portalSink(portalKind, a), RpgDeck.PORTAL_SPEED)
         portalMid = mid; portalFoot = foot; portalTop = foot - (sp.h - portalSink(portalKind, a) + k - 1) / k
         // Un portail à la façon d'une porte des étoiles : il fait de la lumière, à la couleur de son tourbillon, et se voit
         // de loin la nuit (sa demande du 28/11/2026 : il était sombre dans la Prairie de nuit). En plein jour, rien ne change.
