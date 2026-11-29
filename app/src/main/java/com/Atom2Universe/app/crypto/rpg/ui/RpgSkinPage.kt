@@ -153,7 +153,7 @@ internal class RpgSkinTile(context: Context, private val ui: RpgUi, val key: Str
 /**
  * Les paysages : tous les décors de la bande en tuiles, rangés par monde (le thème de chaque décor). En tête, le décor
  * du monde où l'on se bat. Toucher une tuile montre ce décor tout de suite ; sa case le met dans le roulement (la
- * bande passe d'un décor coché au suivant après [RpgRules.SKIN_TURN] secondes). En haut : combien de décors sont
+ * bande passe d'un décor coché au suivant après [com.Atom2Universe.app.crypto.rpg.engine.RpgState.skinMinutes] minutes). En haut : combien de décors sont
  * gagnés, les boules à paysage à secouer ([openLair] ouvre l'antre), un bouton pour tout cocher ou tout décocher, et
  * un filtre (tous, gagnés, au roulement, ou un monde).
  */

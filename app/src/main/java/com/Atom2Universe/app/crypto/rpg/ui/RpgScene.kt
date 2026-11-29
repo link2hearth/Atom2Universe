@@ -209,10 +209,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private var castAfter = 0
     private var castFrom = 0
     private var castSpan = 0
-    /** Le décor montré (son allure) ; celui qui arrive, null s'il n'y en a pas, et où passe la jonction (en pixels du chemin). */
+    /** Le décor montré (son allure) ; celui qui arrive, null s'il n'y en a pas, et quand sa jonction est partie du bord droit. */
     private var shownLook: RpgArt.WorldLook? = null
     private var comingLook: RpgArt.WorldLook? = null
-    private var seamAt = 0f
+    private var seamFrom = 0f
     /** Le décor qui arrive, dessiné à part avant d'être raccordé (sa bande ; ses couches dessous restent les siennes). */
     private var mix: PxScreen? = null
 
@@ -1059,6 +1059,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         }
     }
 
+    /** Où passe la jonction du décor qui arrive, en pixels de la bande depuis le bord gauche : de w + [SEAM] à -[SEAM], en [SEAM_TIME] s. */
+    private fun seamCut(): Float = w + SEAM - (time - seamFrom) / SEAM_TIME * (w + 2 * SEAM)
+
     /** Une couche de [cw] × [ch] : [old] si elle a la bonne largeur et assez de lignes, sinon une neuve à sa juste taille. */
     private fun layer(old: PxScreen?, cw: Int, ch: Int): PxScreen =
         (old?.takeIf { it.w == cw && it.maxH >= ch } ?: PxScreen(cw, ch, ch)).also { it.resize(ch) }
@@ -1074,9 +1077,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
 
     /**
      * Le décor : celui de base (la Prairie), ou un décor gagné (choisi, ou à son tour). Quand il change (un autre décor
-     * à son tour ou choisi), le nouveau arrive par la droite, au pas du chemin, avec le monstre suivant ;
-     * l'ancien s'en va à gauche. La jonction est tramée sur [SEAM] pixels de chaque côté ([RpgSeam]). Pendant un combat
-     * la bande ne défile pas : le nouveau attend au bord, et entre à la marche suivante.
+     * à son tour ou choisi), le nouveau arrive par la droite et l'ancien s'en va à gauche. La jonction balaie la bande
+     * d'elle-même en [SEAM_TIME] seconde, sans suivre le défilement (29/11/2026, sa demande : avant, elle allait au pas
+     * du chemin et attendait au bord pendant les combats). Elle est tramée sur [SEAM] pixels de chaque côté ([RpgSeam]).
      */
     private fun worldScenery(s: PxScreen) {
         val st = engine.state
@@ -1084,11 +1087,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         if (shownLook == null) shownLook = target
         if (target === shownLook) comingLook = null
         else if (target !== comingLook) {
-            if (comingLook == null) seamAt = scroll + w + SEAM
+            if (comingLook == null) seamFrom = time
             comingLook = target
         }
         // La jonction est sortie à gauche : le nouveau décor est le décor montré, son dessinateur garde ses tirages.
-        if (comingLook != null && seamAt - scroll + SEAM <= 0f) {
+        if (comingLook != null && seamCut() + SEAM <= 0f) {
             shownLook = comingLook; comingLook = null
             val t = scenery; scenery = incoming; incoming = t
         }
@@ -1112,7 +1115,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         carry(incoming)
         incoming.draw(m, homeOf(new), w, h, ground, scroll, time, st.kills, special(new))
         gather(incoming)
-        val cut = (seamAt - scroll).toInt()
+        val cut = seamCut().toInt()
         // Chacun prend la lumière du décor où il se tient : de part et d'autre de la jonction, tramée comme elle.
         castAfter = incoming.cast; castFrom = cut - SEAM; castSpan = SEAM * 2
         RpgSeam.join(s, m, cut, SEAM)
@@ -2207,6 +2210,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     companion object {
         /** La jonction entre deux décors, quand l'un arrive par la droite : tramée sur autant de pixels de chaque côté. */
         const val SEAM = 8
+        /** Le temps que met la jonction à traverser la bande, en secondes. */
+        const val SEAM_TIME = 1f
         /** Ce que rend [tap] quand le toucher vise un bouton de la bande. */
         const val BAG = 1
         const val MAP = 2

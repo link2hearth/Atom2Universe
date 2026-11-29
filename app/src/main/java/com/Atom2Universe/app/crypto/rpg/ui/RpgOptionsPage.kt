@@ -9,6 +9,7 @@ import android.widget.CheckBox
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
@@ -20,7 +21,8 @@ import com.google.android.flexbox.FlexboxLayout
  * L'onglet des options de la bande (29/11/2026, sa demande : un vrai onglet, plus de bulle) : une case par réglage
  * (chiffres des dégâts et du butin, place de la jauge, un seul bouton), les couleurs des coups au toucher en pastilles
  * à cocher, la forme de leur effet en tuiles qui la montrent en direct, une seule choisie (seulement les couleurs et les
- * formes trouvées), et la descente de dix étages. [onDescend] demande confirmation avant de redescendre.
+ * formes trouvées), la durée d'un décor du roulement (un curseur à crans, 29/11/2026, sa demande), et la descente de
+ * dix étages. [onDescend] demande confirmation avant de redescendre.
  */
 internal class RpgOptionsPage(private val ui: RpgUi, private val engine: RpgEngine, private val inner: Int,
                               private val changed: () -> Unit, private val onDescend: () -> Unit) : RpgPage {
@@ -38,6 +40,9 @@ internal class RpgOptionsPage(private val ui: RpgUi, private val engine: RpgEngi
     /** La forme dont les cadres montrent le choix (-1 : à refaire). */
     private var shownChoice = -1
     private val descend = ui.button("", action = onDescend)
+    /** La durée d'un décor du roulement : son titre (avec la valeur) et son curseur, un cran par valeur de [RpgRules.SKIN_MINUTES]. */
+    private val skinLabel = ui.label(15f, palette.text, bold = true)
+    private val skinBar = SeekBar(activity)
     /** Ce qui change les pastilles (trouvées, cochées, arme portée) : inutile de les refaire si c'est pareil. */
     private var colorKey = ""
 
@@ -66,6 +71,24 @@ internal class RpgOptionsPage(private val ui: RpgUi, private val engine: RpgEngi
             boxes.add(box)
             col.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
+        // La durée d'un décor : le titre dit la valeur, le curseur va de cran en cran (20, 40, 60, 90, 120 minutes).
+        col.addView(skinLabel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.px(14f) })
+        skinBar.apply {
+            max = RpgRules.SKIN_MINUTES.size - 1
+            progressTintList = ColorStateList.valueOf(palette.accent)
+            thumbTintList = ColorStateList.valueOf(palette.accent)
+            contentDescription = activity.getString(R.string.rpg_skin_minutes_desc)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                    val minutes = RpgRules.SKIN_MINUTES[progress]
+                    skinLabel.text = activity.getString(R.string.rpg_skin_minutes, minutes)
+                    if (fromUser && s.skinMinutes != minutes) { s.skinMinutes = minutes; changed() }
+                }
+                override fun onStartTrackingTouch(bar: SeekBar) {}
+                override fun onStopTrackingTouch(bar: SeekBar) {}
+            })
+        }
+        col.addView(skinBar, LinearLayout.LayoutParams(minOf(inner, ui.px(320f)), ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.px(4f) })
         col.addView(ui.label(15f, palette.text, bold = true).apply { setText(R.string.rpg_tap_colors) },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.px(14f) })
         col.addView(colors, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = ui.px(4f) })
@@ -85,6 +108,9 @@ internal class RpgOptionsPage(private val ui: RpgUi, private val engine: RpgEngi
             val box = boxes[k]
             box.tag = true; box.isChecked = values[k]; box.tag = null
         }
+        val at = RpgRules.SKIN_MINUTES.indexOf(s.skinMinutes).coerceAtLeast(0)
+        if (skinBar.progress != at) skinBar.progress = at
+        skinLabel.text = activity.getString(R.string.rpg_skin_minutes, RpgRules.SKIN_MINUTES[at])
         descend.text = activity.getString(R.string.rpg_descend, RpgRules.DESCEND)
         descend.visibility = if (s.floor > 1) View.VISIBLE else View.GONE
         paintColors()

@@ -251,12 +251,12 @@ object RpgRules {
      * peut tomber de n'importe quel monstre : [GLOBE_CHANCE] pour un monstre ordinaire, [GLOBE_BOSS] pour un boss (avec
      * l'absence, environ 12 000 monstres par jour, dont un dixième de boss : à peu près trois boules par jour, un bon
      * mois pour tout gagner). Elle ne tombe plus quand les boules gardées suffisent pour tous les décors qui restent.
-     * Dans le roulement, la bande garde un décor au moins [SKIN_TURN] secondes (20 minutes), puis passe au suivant
-     * au monstre battu d'après.
+     * Dans le roulement, la bande garde un décor au moins [RpgState.skinMinutes] minutes (au choix dans les options,
+     * parmi [SKIN_MINUTES] ; 20 au départ), puis passe au suivant au monstre battu d'après.
      */
     const val GLOBE_CHANCE = COMMON_HP / 8000.0
     const val GLOBE_BOSS = 1.0 / 800.0
-    const val SKIN_TURN = 20.0 * 60.0
+    val SKIN_MINUTES = intArrayOf(20, 40, 60, 90, 120)
     /** Dans [RpgState.skinNow] et le roulement : le décor du départ (celui du monde, une prairie). */
     const val SKIN_WORLD = "-"
 

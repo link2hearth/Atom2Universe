@@ -800,10 +800,10 @@ class RpgEngine(val state: RpgState) {
         events.add(RpgEvents.GLOBE, 0.0, 0)
     }
 
-    /** Le roulement des décors : après [RpgRules.SKIN_TURN] secondes, au monstre battu, la bande passe au suivant ([nextSkin]). */
+    /** Le roulement des décors : après [RpgState.skinMinutes] minutes, au monstre battu, la bande passe au suivant ([nextSkin]). */
     private fun turnSkin() {
         val s = state
-        if (s.skinTime < RpgRules.SKIN_TURN) return
+        if (s.skinTime < s.skinMinutes * 60.0) return
         s.skinTime = 0.0
         nextSkin()?.let { s.skinNow = it }
     }

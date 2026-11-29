@@ -16,7 +16,7 @@ object RpgCodec {
         line("ore", s.ore); line("runes", s.runes.joinToString(",")); line("scrolls", s.scrolls)
         line("shards", s.shards.joinToString(","))
         line("skins", s.skins.joinToString(",")); line("skinNow", s.skinNow); line("skinTurns", s.skinTurns.joinToString(","))
-        line("skinTime", s.skinTime); line("globes", s.globes)
+        line("skinTime", s.skinTime); line("skinMinutes", s.skinMinutes); line("globes", s.globes)
         line("forges", s.forges.joinToString(",")); line("pities", s.pities.joinToString(","))
         line("auto", s.autoDismantle); line("autoEpic", if (s.epicDismantle) 1 else 0); line("dmgText", if (s.damageText) 1 else 0); line("lootText", if (s.lootText) 1 else 0)
         line("climbLow", if (s.climbLow) 1 else 0); line("oneIcon", if (s.oneIcon) 1 else 0); line("tapColors", s.tapColors); line("tapOwned", s.tapOwned)
@@ -92,6 +92,7 @@ object RpgCodec {
                 "skinNow" -> s.skinNow = v
                 "skinTurns" -> { s.skinTurns.clear(); v.split(',').forEach { if (it == RpgRules.SKIN_WORLD || it in RpgSkins.KEYS) s.skinTurns += it } }
                 "skinTime" -> s.skinTime = v.toDouble().coerceAtLeast(0.0)
+                "skinMinutes" -> s.skinMinutes = v.toInt().takeIf { it in RpgRules.SKIN_MINUTES } ?: 20
                 "globes" -> s.globes = v.toInt().coerceAtLeast(0)
                 "forges" -> ints(v, s.forges, 0, Int.MAX_VALUE); "pities" -> ints(v, s.pities, 0, 100)
                 "auto" -> s.autoDismantle = v.toInt()

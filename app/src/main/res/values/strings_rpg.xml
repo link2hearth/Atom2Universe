@@ -366,6 +366,8 @@
     <string name="rpg_loot_numbers">Loot numbers</string>
     <string name="rpg_climb_low">Floor gauge at the bottom left</string>
     <string name="rpg_one_icon">Bag button only</string>
+    <string name="rpg_skin_minutes">Scenery time: %1$d min</string>
+    <string name="rpg_skin_minutes_desc">How long each scenery stays before the next one</string>
     <string name="rpg_tap_colors">Tap colors</string>
     <string name="rpg_tap_shapes">Tap shapes</string>
     <string-array name="rpg_tap_shape_names">

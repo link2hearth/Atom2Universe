@@ -393,10 +393,12 @@ class RpgState {
     var skinNow = RpgRules.SKIN_WORLD
     /**
      * Les décors du roulement ([RpgRules.SKIN_WORLD] compris s'il y est) : la bande passe de l'un au suivant tous les
-     * [RpgRules.SKIN_TURN] secondes de jeu au moins, au monstre battu suivant ([skinTime] les compte depuis le dernier changement).
+     * [skinMinutes] minutes de jeu au moins, au monstre battu suivant ([skinTime] les compte depuis le dernier changement).
      */
     val skinTurns = linkedSetOf(RpgRules.SKIN_WORLD)
     var skinTime = 0.0
+    /** Combien de minutes la bande garde un décor du roulement : une des valeurs de [RpgRules.SKIN_MINUTES] (options). */
+    var skinMinutes = 20
     /**
      * Les boules à paysage pas encore secouées : chacune donne, dans l'antre, un décor pas encore gagné, au hasard
      * parmi tous ([RpgSkins]).
