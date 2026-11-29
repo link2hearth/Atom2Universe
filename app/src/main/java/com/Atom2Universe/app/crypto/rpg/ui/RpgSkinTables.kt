@@ -2273,11 +2273,35 @@ internal object RpgSkinTables {
         arrayOf(RpgArt.Layer("sk_montagnes_grises_0", 0f, 0f, 4),
             RpgArt.Layer("sk_montagnes_grises_1", 0.02f, 0f, 4),
             RpgArt.Layer("sk_montagnes_grises_2", 0.2f, 0f, 4),
-            RpgArt.Layer("sk_montagnes_grises_3", 1f, 0f, 1)),
+            RpgArt.Layer("sk_montagnes_grises_11", 1f, 0f, 1)),
         arrayOf(
-            ),
+            RpgArt.Prop(arrayOf("sk_montagnes_grises_3"), 876, intArrayOf(), 1f, 3, 37, fps = 0f, lift = 14, grain = 1),
+            RpgArt.Prop(arrayOf("sk_montagnes_grises_4"), 876, intArrayOf(), 1f, 3, 52, fps = 0f, lift = 14, grain = 1),
+            RpgArt.Prop(arrayOf("sk_montagnes_grises_5"), 876, intArrayOf(), 1f, 3, 50, fps = 0f, lift = 14, grain = 1),
+            RpgArt.Prop(arrayOf("sk_montagnes_grises_6"), 876, intArrayOf(), 1f, 3, 28, fps = 0f, lift = 14, grain = 1),
+            RpgArt.Prop(arrayOf("sk_montagnes_grises_7"), 876, intArrayOf(), 1f, 3, 18, fps = 0f, lift = 14, grain = 1),
+            RpgArt.Prop(arrayOf("sk_montagnes_grises_8"), 876, intArrayOf(), 1f, 3, 46, fps = 0f, lift = 14, grain = 2),
+            RpgArt.Prop(arrayOf("sk_montagnes_grises_9"), 876, intArrayOf(), 1f, 3, 41, fps = 0f, lift = 14, grain = 2),
+            RpgArt.Prop(arrayOf("sk_montagnes_grises_10"), 876, intArrayOf(), 1f, 3, 42, fps = 0f, lift = 14, grain = 2)),
         weather = RpgArt.NONE, skin = "montagnes_grises", sky = 0xFF68B5DF.toInt(),
-        planes = arrayOf())
+        planes = arrayOf(
+            RpgArt.Plane(1f, 1, arrayOf(
+                RpgArt.Group(35, intArrayOf(0), intArrayOf(0)),
+                RpgArt.Group(50, intArrayOf(1), intArrayOf(0)),
+                RpgArt.Group(48, intArrayOf(2), intArrayOf(0)),
+                RpgArt.Group(38, intArrayOf(3, 4), intArrayOf(0, 21)))),
+            RpgArt.Plane(1f, 1, arrayOf(
+                RpgArt.Group(44, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(39, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(40, intArrayOf(7), intArrayOf(0)),
+                RpgArt.Group(160, intArrayOf(), intArrayOf()),
+                RpgArt.Group(160, intArrayOf(), intArrayOf()),
+                RpgArt.Group(160, intArrayOf(), intArrayOf()),
+                RpgArt.Group(160, intArrayOf(), intArrayOf()),
+                RpgArt.Group(160, intArrayOf(), intArrayOf()),
+                RpgArt.Group(160, intArrayOf(), intArrayOf()),
+                RpgArt.Group(160, intArrayOf(), intArrayOf()),
+                RpgArt.Group(160, intArrayOf(), intArrayOf())))))
 
     private fun rueHalloween() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_rue_halloween_0", 0f, 0f, 3),

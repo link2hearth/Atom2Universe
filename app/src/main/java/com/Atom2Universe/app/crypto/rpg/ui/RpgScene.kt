@@ -2832,10 +2832,14 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         shone = false
         for (i in 0 until 6) sun[i] = 1f
         val part = (kills % KILLS_PER_DAY).toFloat() / KILLS_PER_DAY
+        // La lune d'un décor sans journée : ce que rien n'a recouvert est gardé avant toute lumière, posé après.
+        val moonOnly = !look.cycle && shotSeg in 0 until deck.count
+        if (moonOnly) nightSky.keep(deck.screen(shotSeg))
         if (look.cycle) daylight(s, w, h, ground, scroll, time, part, sky)
         else if (special == null) storm(s, world, w, h, ground, scroll, time, part)
         // Un décor sombre sans nuit ni orage du moment (une forêt de nuit, un caveau, un cimetière) : sa pénombre seule.
         if (!shone && dusk > 0f) shine(s, w, h, ground)
+        if (moonOnly) nightSky.finish(deck.screen(shotSeg))
         if (soulCount > 0) drawSouls(s, time)
         if (flyCount > 0) drawFlies(s)
         band = null
@@ -3087,6 +3091,12 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
             // là où rien ne les a recouvertes ([RpgNightSky]).
             if (i == 0 && darkNow && k > 1 && seg in 0 until deck.count) {
                 nightSky.begin(on, k, w, ground, minOf(on.h, ground * k), time, dayPart, dayIndex, sun[6], starField, STAR_ROWS)
+                shotSeg = seg
+            }
+            // Un décor toujours de nuit, sans journée ([RpgArt.LiveSky.moon]) : sa lune seule, qui fait sa course sur
+            // toute la journée ; posée à la fin de l'image ([moonOnly]).
+            if (i == 0 && !look.cycle && k > 1 && seg in 0 until deck.count && look.skin?.let { RpgArt.LIVE_SKIES[it] }?.moon == true) {
+                nightSky.begin(on, k, w, ground, minOf(on.h, ground * k), time, dayPart, dayIndex, 0f, starField, STAR_ROWS, whole = true)
                 shotSeg = seg
             }
             between(look, i, on, k, w, ground, scroll, time)

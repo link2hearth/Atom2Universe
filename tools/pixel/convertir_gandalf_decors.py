@@ -802,6 +802,7 @@ def critter_woods():
 # ---- les plans : les groupes que le jeu fait passer, tirés au sort --------------------------------------------------------
 NEAR = 2  # groupes du premier plan (au pas du chemin) visibles à la fois, au plus
 FAR = 2  # groupes du lointain (couche fine, plus lents) visibles à la fois, au plus
+BLANK_W = 160  # la largeur d'un passage vide d'un plan `rare` (decors_craftpix), en pixels de la bande
 FAR_SPEED = .35
 TOUCH = 6  # deux éléments plus proches que ça (de bord à bord) font un seul groupe
 WIDEST = 200  # un groupe ne s'étend pas au-delà (une planche serrée ne fait pas un seul bloc)
@@ -840,12 +841,17 @@ def space_out(s):
         for x in xs:
             insts.append((i, x, w, k, plane))
     s.planes = []
-    for name, speed, keep in (("near", 1.0, NEAR), ("far", FAR_SPEED, FAR), ("deep", DC.DEEP_SPEED, FAR), ("front", 1.0, DC.FRONT_KEEP)):
+    near = getattr(s, "near_keep", None) or NEAR
+    for name, speed, keep in (("near", 1.0, near), ("far", FAR_SPEED, FAR), ("deep", DC.DEEP_SPEED, FAR), ("front", 1.0, DC.FRONT_KEEP),
+                              ("rare", 1.0, 1)):
         groups = _groups([m for m in insts if m[4] == name])
         if groups:
-            s.planes.append((speed, keep,
-                             [(int(g["right"] - g["left"] + .999), [(m[0], int(round(m[1] - m[2] / 2 - g["left"]))) for m in g["members"]])
-                              for g in groups]))
+            plane = [(int(g["right"] - g["left"] + .999), [(m[0], int(round(m[1] - m[2] / 2 - g["left"]))) for m in g["members"]])
+                     for g in groups]
+            # Les grands rares (decors_craftpix, `rare`) : tirés au sort parmi des passages vides, un à la fois.
+            if name == "rare":
+                plane += [(BLANK_W, [])] * getattr(s, "rare_blanks", 0)
+            s.planes.append((speed, keep, plane))
     ranged = {m[0] for m in insts}
     for speed, keep, groups in s.sets:
         at = lambda it: next(i for i, x in enumerate(s.items) if x is it)  # noqa: E731

@@ -62,10 +62,11 @@ internal class RpgNightSky {
      * Juste après le dessin du ciel : note étoiles, lune et étoile filante sur [on] ([k] pixels par pixel du jeu, ses
      * [rows] premières lignes, bande de [w] pixels du jeu, chemin à [ground]) à l'heure [time], au moment [part] de la
      * journée [day] ; [stars] : la part des étoiles (0 le jour, 1 la nuit) ; [field] : le champ d'étoiles de la bande (4
-     * nombres par étoile, voir RpgBackdrop.starField). Rien n'est encore posé : voir [keep] et [finish].
+     * nombres par étoile, voir RpgBackdrop.starField) ; [whole] : la lune fait sa course sur toute la journée (un décor
+     * sans journée, toujours de nuit). Rien n'est encore posé : voir [keep] et [finish].
      */
     fun begin(on: PxScreen, k: Int, w: Int, ground: Int, rows: Int, time: Float, part: Float, day: Long, stars: Float,
-              field: IntArray, fieldRows: Int) {
+              field: IntArray, fieldRows: Int, whole: Boolean = false) {
         count = 0
         this.rows = rows
         val high = (ground * 55 / 100).coerceAtLeast(1)
@@ -78,7 +79,7 @@ internal class RpgNightSky {
             val glow = if (tw == 0) field[n * 4 + 2] else ((sin(time * tw * .01f + n * 2.3f) + 1f) * 1.5f).toInt().coerceIn(0, 2)
             star(on, x * k + k / 2, y * k + k / 2, glow, STAR_TINTS[n % STAR_TINTS.size], k)
         }
-        moon(on, k, w, ground, part, day)
+        moon(on, k, w, ground, part, day, whole)
         if (stars > .6f) meteor(on, k, w, high, time)
     }
 
@@ -100,8 +101,8 @@ internal class RpgNightSky {
     private var drawnPhase = -1f
     private var drawnWarm = -1
 
-    private fun moon(on: PxScreen, k: Int, w: Int, ground: Int, part: Float, day: Long) {
-        val u = (part - MOON_RISE) / (MOON_SET - MOON_RISE)
+    private fun moon(on: PxScreen, k: Int, w: Int, ground: Int, part: Float, day: Long, whole: Boolean) {
+        val u = if (whole) part else (part - MOON_RISE) / (MOON_SET - MOON_RISE)
         if (u <= 0f || u >= 1f) return
         // La phase : 0 nouvelle, ½ pleine ; elle avance doucement au fil des journées du jeu.
         val phase = (((day % MOON_DAYS) + part) / MOON_DAYS).toFloat()

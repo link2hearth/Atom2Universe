@@ -2852,14 +2852,20 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
          * Le ciel vivant d'un décor à débloquer (29/11/2026, le grand chêne d'abord ; les autres au cas par cas, sur sa
          * demande) : [clouds] ses nuages calculés ([com.Atom2Universe.app.games.pixel.PxClouds]), posés juste après sa
          * bande [after] (0 : le ciel) ; [cycle] sa journée comme la Prairie (soir, nuit, aube), avec, si son ciel est une
-         * couche fine, étoiles, lune et étoiles filantes ([RpgNightSky]).
+         * couche fine, étoiles, lune et étoiles filantes ([RpgNightSky]) ; [moon] (un décor sans journée, toujours de
+         * nuit ou de crépuscule, au ciel en couche fine) : la lune du grand chêne seule, qui fait sa course sur toute la
+         * journée du jeu, avec ses phases.
          * Brancher un décor : une ligne dans [LIVE_SKIES] ; s'il a des nuages peints, ne plus poser leur couche (outil
          * des décors, `RETOUCHES[clé]["skip"]` dans tools/pixel/decors_fonds.py) puis relancer l'outil.
          */
-        class LiveSky(val clouds: Boolean = true, val cycle: Boolean = true, val after: Int = 0)
+        class LiveSky(val clouds: Boolean = true, val cycle: Boolean = true, val after: Int = 0, val moon: Boolean = false)
 
         val LIVE_SKIES = mapOf(
-            "grand_chene" to LiveSky())
+            "grand_chene" to LiveSky(),
+            // Sa journée et ses nuages, comme le grand chêne (29/11/2026, sa demande) ; son ciel n'a pas de nuages peints.
+            "montagnes_grises" to LiveSky(),
+            // Sa lune peinte reste ; la seconde fait sa course (29/11/2026, sa demande : « il n'y en a qu'une, de lune »).
+            "deux_lunes" to LiveSky(clouds = false, cycle = false, moon = true))
 
         /**
          * Le feu de camp de chaque décor à débloquer (24/11, sa demande : partout où il va) : la couleur de ses flammes
@@ -2874,7 +2880,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             "bosquets" to "", "rochers_dresses" to "", "falaises" to "", "colline_fleurie" to "", "prairie_ciel" to "",
             "montagne_verte" to "", "allee_bouleaux" to "", "plaine" to "", "lac_montagne" to "", "cascades" to "",
             "apres_midi" to "", "falaise_mer" to "", "mont_vert" to "", "aube_rouge" to "",
-            "montagnes_grises" to "", "monts_nuages" to "", "foret_automne" to "", "pied_du_chateau" to "", "bord_de_mer" to "",
+            "monts_nuages" to "", "foret_automne" to "", "pied_du_chateau" to "", "bord_de_mer" to "",
             "champ_de_mais" to "", "village_japonais" to "", "village_foret" to "", "grotte_rouge" to "",
             RpgSkins.HORDE to "",
             // Jaune : le désert et le plein soleil.

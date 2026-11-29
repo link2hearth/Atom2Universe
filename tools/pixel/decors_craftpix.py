@@ -11,9 +11,14 @@ Les plans d'un décor, du plus loin au plus près :
 - `proche` : à la taille du jeu, au pas du chemin (buissons, souches, petits rochers) ;
 - `chemin` : comme `proche` (posés au chemin, à son pas), mais sur la couche fine : un grand dessin tel quel, deux fois
   plus fin, pas deux fois trop gros. Les pierres écrites au `lointain` y passent d'elles-mêmes (ON_PATH) ;
-- `devant` : au bas de l'image, devant le chemin, à moitié sous le bord (un seul à la fois).
+- `devant` : au bas de l'image, devant le chemin, à moitié sous le bord (un seul à la fois) ;
+- `rare` : comme `chemin` (couche fine, au pas du chemin), mais sur un plan à part, un seul à la fois, tiré au sort
+  parmi `blanks` passages vides : on ne les voit que de loin en loin (les grands dessins qu'on ne veut pas voir en boucle).
+`keep` : combien de groupes du premier plan à la fois, au plus (2 sinon : NEAR de l'outil) ; 1 les espace d'une largeur
+de bande.
 Chaque groupe s'écrit « nom nom … » (noms de la bibliothèque sans `cp_`) : posés de gauche à droite, chacun mordant un peu
-sur le précédent (un buisson au pied d'un arbre). Suffixes : `@or`, `@rouge`, `@roux` = feuillage d'automne.
+sur le précédent (un buisson au pied d'un arbre). Suffixes : `@or`, `@rouge`, `@roux` = feuillage d'automne ; `@roche` =
+reteint aux gris chauds, ocres et blancs sable des Montagnes grises (RAMPS).
 Le jeu retourne chaque groupe en miroir au hasard (RpgBackdrop) : rien à prévoir ici.
 """
 import colorsys
@@ -68,6 +73,14 @@ PLANS = {
     "thermes": dict(
         ciel="blanc", far_feet=48,
         lointain=["birch_1", "birch_3 bush5_2", "bush7_2 rock_3", "birch_5 bush5_3", "bush5_1"]),
+    # Les pics, cristaux, l'arbre et le buisson morts de la cour des succubes (les n° 12, 13, 14, 22, 23, 24, 26, 27 de
+    # sa planche), reteints à la roche du fond, au premier plan juste derrière les héros (29/11/2026, sa demande) ; les
+    # trois grands sur la couche fine. Sa remarque ensuite : « tu en mets trop, je veux pas voir les gros en boucle,
+    # plus espacé, plus les petits et rarement les gros » : les petits un à la fois, les grands rares.
+    "montagnes_grises": dict(
+        keep=1, blanks=8,
+        rare=["stalagmite_2@roche", "crystal_noir_3@roche", "bush4_2@roche"],
+        proche=["stalagmite_4@roche", "crystal_noir_4@roche", "bush4_4@roche", "crystal_noir_5@roche stalagmite_5@roche"]),
     "hiver": dict(
         ciel="gris",
         lointain=["snowfir_4 snowfir_5", "bare_8 snowrock_2", "snowfir_1", "ice_1", "bare_9", "snowfir_3", "bare_10",
@@ -220,9 +233,37 @@ def fade(im, color, k):
     return out
 
 
+# Les rampes de couleurs (de l'ombre au plus clair) d'un reteint entier : chaque couleur du dessin prend la couleur de
+# son rang de clarté. `roche` : les montagnes du fond des Montagnes grises, avec un contour sombre (29/11/2026, sa
+# demande : les pics, cristaux et buisson de la cour des succubes « reteintés blanc gris ocre, comme le fond »).
+RAMPS = {
+    "roche": [(52, 46, 46), (90, 83, 82), (119, 112, 111), (146, 138, 131), (187, 176, 155), (224, 206, 177), (240, 228, 206)],
+}
+
+
+def ramp(im, colors):
+    """[im] reteint par la rampe [colors] : ses couleurs rangées de la plus sombre à la plus claire, chacune prend la
+    couleur de la rampe à son rang (le dessin garde ses contrastes, en aplats)."""
+    out = im.copy()
+    px = out.load()
+    lum = lambda p: .299 * p[0] + .587 * p[1] + .114 * p[2]  # noqa: E731
+    levels = sorted({round(lum(px[x, y])) for y in range(out.height) for x in range(out.width) if px[x, y][3]})
+    rank = {v: i for i, v in enumerate(levels)}
+    top = max(1, len(levels) - 1)
+    for y in range(out.height):
+        for x in range(out.width):
+            p = px[x, y]
+            if p[3]:
+                c = colors[round(rank[round(lum(p))] / top * (len(colors) - 1))]
+                px[x, y] = c + (p[3],)
+    return out
+
+
 def item(word):
     name, _, mod = word.partition("@")
     im = CP.img("cp_" + name)
+    if mod in RAMPS:
+        return ramp(im, RAMPS[mod])
     return autumn(im, mod) if mod else im
 
 
@@ -387,9 +428,12 @@ def enrich(s, D):
         used.add("cp_lightning_%d" % n)
 
     lists = _on_path(plan)
+    lists["rare"] = list(plan.get("rare", []))
+    s.near_keep = plan.get("keep")
+    s.rare_blanks = plan.get("blanks", 0)
     n = 0
     for kind, fine, speed in (("loin", True, DEEP_SPEED), ("lointain", True, D.FAR_SPEED), ("proche", False, 1.0),
-                              ("chemin", True, 1.0), ("devant", False, 1.0)):
+                              ("chemin", True, 1.0), ("rare", True, 1.0), ("devant", False, 1.0)):
         for words in lists.get(kind, []):
             row, width = _row(words, fine)
             x0 = X0 + n * STEP
@@ -400,7 +444,7 @@ def enrich(s, D):
                     frames, feet = [D.shade(tint(im), .8)], far - 3
                 elif kind == "lointain":
                     frames, feet = [tint(im)], far
-                elif kind in ("proche", "chemin"):
+                elif kind in ("proche", "chemin", "rare"):
                     frames, feet = [im], D.FEET
                 else:  # devant : son pied sous le bord de l'image
                     frames, feet = [im], D.BAND + min(im.height // 3, 6)
@@ -412,12 +456,12 @@ def enrich(s, D):
                         GLOWS[id(frames[0])] = (frames[0].width // 2, frames[0].height // 2, 34 if fine else 30, color)
                 cx = x0 + left + w / 2
                 prop = ("prop", frames, [cx], feet, 2 if fine else 1, speed, 2 * 438, 8.0, 0, 0,
-                        {"loin": "deep", "lointain": "far", "proche": "near", "chemin": "near", "devant": "front"}[kind])
+                        {"loin": "deep", "lointain": "far", "proche": "near", "chemin": "near", "rare": "rare", "devant": "front"}[kind])
                 if kind == "loin":
                     s.items.insert(_after_speed(s, DEEP_SPEED), prop)
                 elif kind == "lointain":
                     s.items.insert(_after_fine(s), prop)
-                elif kind in ("proche", "chemin"):
+                elif kind in ("proche", "chemin", "rare"):
                     s.items.insert(_before_path(s, D), prop)
                 else:
                     s.items.append(prop)

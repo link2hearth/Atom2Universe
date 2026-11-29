@@ -504,24 +504,38 @@ def grand_chene_trees(D, s):
 GROVES = {"grand_chene": grand_chene_trees}
 
 
+def sandy(k):
+    """Un reteint de chemin (pour PATH_TINTS) : chaque couleur tire de la part [k] vers un sable ocre de même clarté."""
+    def fn(c):
+        v = .299 * c[0] + .587 * c[1] + .114 * c[2]
+        sand = (min(255, v * 1.12), min(255, v * 1.0), min(255, v * .80))
+        return tuple(int(round(c[i] + (sand[i] - c[i]) * k)) for i in range(3))
+    return fn
+
+
 # Le chemin recoloré pour certains fonds : même motif, chaque couleur de la tuile remplacée (ancienne -> nouvelle).
 # Le grand chêne (sa demande du 29/11) : un chemin plus clair, aux verts de son herbe, la terre au brun de son tronc.
 PATH_TINTS = {
     "grand_chene": {(166, 181, 83): (176, 205, 55), (118, 148, 61): (153, 196, 81), (123, 127, 59): (110, 190, 93),
                     (95, 101, 52): (82, 158, 74), (62, 66, 34): (60, 124, 66), (49, 43, 38): (90, 78, 68),
                     (34, 31, 25): (66, 57, 52)},
+    # Les Montagnes grises (sa demande du 29/11) : la neige du chemin tirée, légèrement, vers le sable de leur fond.
+    "montagnes_grises": sandy(.35),
 }
 
 
 def tinted(D, ground, table):
-    """La tuile du chemin [ground] (comme D.GRASS) aux couleurs de [table] (PATH_TINTS), pour Skin.ground."""
+    """La tuile du chemin [ground] (comme D.GRASS) aux couleurs de [table] (PATH_TINTS : une table ancienne -> nouvelle,
+    ou une fonction de la couleur), pour Skin.ground."""
     rel, box = ground
     im = D.gimg(rel).crop(box) if isinstance(rel, str) else rel.copy()
     px = im.load()
     for y in range(im.height):
         for x in range(im.width):
             p = px[x, y]
-            if p[3] and p[:3] in table:
+            if p[3] and callable(table):
+                px[x, y] = table(p[:3]) + (p[3],)
+            elif p[3] and p[:3] in table:
                 px[x, y] = table[p[:3]] + (p[3],)
     return im, None
 
