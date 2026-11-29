@@ -64,6 +64,8 @@ class RpgEvents(private val capacity: Int = 64) {
         const val PAL_SKIN = 28
         /** Une couleur de toucher trouvée : drapeau = son rang dans RpgTapColors. */
         const val TAP_COLOR = 30
+        /** Une forme d'effet du toucher trouvée : drapeau = son rang dans RpgTapShapes. */
+        const val TAP_SHAPE = 32
         /** Le sort d'un set complet : drapeau = le set ([RpgSets.ALL]), valeur = dégâts, vie rendue ou bouclier. */
         const val SPELL = 31
 
@@ -598,6 +600,7 @@ class RpgEngine(val state: RpgState) {
         foeHp -= damage; dealt(damage); state.tally.tapHits++
         events.add(RpgEvents.HERO_HIT, damage, RpgEvents.TAP)
         if (state.random() < RpgRules.TAP_COLOR_CHANCE) tapColorFound()
+        if (state.random() < RpgRules.TAP_SHAPE_CHANCE) tapShapeFound()
         if (foeHp <= 0.0) kill()
     }
 
@@ -609,6 +612,16 @@ class RpgEngine(val state: RpgState) {
         state.tapOwned = state.tapOwned or (1L shl k)
         state.tapColors = state.tapColors or (1L shl k)
         events.add(RpgEvents.TAP_COLOR, 0.0, k)
+    }
+
+    /** Une forme d'effet du toucher pas encore trouvée, tirée au sort : trouvée et choisie tout de suite (rien quand toutes le sont). */
+    private fun tapShapeFound() {
+        val left = (1 until RpgRules.TAP_SHAPES).filter { state.tapShapesOwned and (1L shl it) == 0L }
+        if (left.isEmpty()) return
+        val k = left[state.randomInt(left.size)]
+        state.tapShapesOwned = state.tapShapesOwned or (1L shl k)
+        state.tapShape = k
+        events.add(RpgEvents.TAP_SHAPE, 0.0, k)
     }
 
     /** Ce que vaut un toucher, sans le hasard ni le pouvoir des boss : sa part de l'attaque, ses points, ses pour cent. */

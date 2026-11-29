@@ -368,6 +368,44 @@
     <string name="rpg_climb_low">Floor gauge at the bottom left</string>
     <string name="rpg_one_icon">Bag button only</string>
     <string name="rpg_tap_colors">Tap colors</string>
+    <string name="rpg_tap_shapes">Tap shapes</string>
+    <string-array name="rpg_tap_shape_names">
+        <item>Spark</item>
+        <item>Hearts</item>
+        <item>Stars</item>
+        <item>Squares</item>
+        <item>Triangles</item>
+        <item>Diamonds</item>
+        <item>Bubbles</item>
+        <item>Medley</item>
+        <item>Confetti</item>
+        <item>Flames</item>
+        <item>Fireball</item>
+        <item>Dust</item>
+        <item>Smoke</item>
+        <item>Whirlwind</item>
+        <item>Spiral</item>
+        <item>Sparkles</item>
+        <item>Big star</item>
+        <item>Magic circle</item>
+        <item>Lightning</item>
+        <item>Nova</item>
+        <item>Splash</item>
+        <item>Meteor</item>
+        <item>Fireworks</item>
+        <item>Ripples</item>
+        <item>Wave</item>
+        <item>Bones</item>
+        <item>Skulls</item>
+        <item>Crescent</item>
+        <item>Poison</item>
+        <item>Leaves</item>
+        <item>Shards</item>
+        <item>Embers</item>
+        <item>Coins</item>
+        <item>Glints</item>
+        <item>Drumsticks</item>
+    </string-array>
     <string name="rpg_descend">Down %1$d floors</string>
     <string name="rpg_descend_confirm">Go back to floor %1$d?</string>
     <string name="rpg_descend_go">Go down</string>

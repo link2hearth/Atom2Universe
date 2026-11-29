@@ -458,10 +458,14 @@ object RpgRules {
     /**
      * Les couleurs des coups au toucher (RpgTapColors) : le blanc au départ, les [TAP_COLORS] - 1 autres à trouver.
      * Chaque toucher qui frappe (pas ceux au-delà de la cadence, ni hors combat) a [TAP_COLOR_CHANCE] d'en donner une
-     * nouvelle, cochée tout de suite (28/11/2026, sa demande).
+     * nouvelle, cochée tout de suite (28/11/2026, sa demande). 64 couleurs depuis le 29/11/2026 : une par bit d'un Long ;
+     * une chance sur 5 000 depuis le même jour (une sur 1 000, c'était trop facile).
      */
-    const val TAP_COLORS = 16
-    const val TAP_COLOR_CHANCE = 0.001
+    const val TAP_COLORS = 64
+    const val TAP_COLOR_CHANCE = 1.0 / 5000
+    /** Les formes de l'effet des coups au toucher (RpgTapShapes) : l'éclat au départ, les autres une chance sur 10 000 par toucher. */
+    const val TAP_SHAPES = 35
+    const val TAP_SHAPE_CHANCE = 1.0 / 10000
     const val TAP_RATE_MAX = 16.0
     /**
      * Un combat ne dure jamais plus longtemps : passé ce délai, le héros est à bout et tombe. Encaisser ne suffit

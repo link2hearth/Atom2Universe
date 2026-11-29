@@ -479,6 +479,10 @@ class RpgState {
     var tapColors = 1L
     /** Les couleurs de toucher trouvées (le blanc dès le départ ; les autres tombent des touchers, [RpgRules.TAP_COLOR_CHANCE]). */
     var tapOwned = 1L
+    /** La forme de l'effet des coups au toucher, une seule à la fois (son rang dans RpgTapShapes ; 0 : l'éclat de départ). */
+    var tapShape = 0
+    /** Les formes trouvées, un bit par forme (l'éclat dès le départ ; les autres tombent des touchers, [RpgRules.TAP_SHAPE_CHANCE]). */
+    var tapShapesOwned = 1L
     var kills = 0L
     /**
      * Le bestiaire : combien de fois chaque monstre a été battu ([RpgRules.beast] donne son rang), et combien de

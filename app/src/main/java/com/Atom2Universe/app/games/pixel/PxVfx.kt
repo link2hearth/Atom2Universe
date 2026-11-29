@@ -262,6 +262,17 @@ class PxVfx(capacity: Int = 12) {
         else age[at] = max(age[at], span[at] - FADE_OUT)
     }
 
+    /** Change la taille de l'effet de numéro [id] (une tornade qui grossit à chaque coup) ; rien s'il est fini. */
+    fun resize(id: Int, sz: Float) {
+        if (alive(id)) size[id and 255] = sz
+    }
+
+    /** Vrai tant que l'effet de numéro [id] est là (ni fini, ni remplacé par un autre). */
+    fun alive(id: Int): Boolean {
+        val at = id and 255
+        return at < kind.size && kind[at] != NONE && gen[at] == id ushr 8
+    }
+
     private fun handle(at: Int): Int = at or (gen[at] shl 8)
 
     fun clear() = java.util.Arrays.fill(kind, NONE)

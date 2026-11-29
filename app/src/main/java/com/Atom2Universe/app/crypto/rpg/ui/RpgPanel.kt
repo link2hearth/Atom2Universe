@@ -14,14 +14,11 @@ import android.widget.TextView
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
-import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
-import com.Atom2Universe.app.games.pixel.PxRamps
-import com.Atom2Universe.app.games.pixel.PxVfx
 import com.Atom2Universe.app.util.ImmersiveAlertDialogBuilder
 import com.Atom2Universe.app.util.ImmersiveDialog
 
 /**
- * Le panneau de l'Aventure : cinq onglets (héros et sac, décors, bestiaire, antre, taverne) dans une seule fenêtre, pour
+ * Le panneau de l'Aventure : six onglets (héros et sac, décors, bestiaire, antre, taverne, options) dans une seule fenêtre, pour
  * passer de l'un à l'autre sans la refermer. La fenêtre prend la hauteur de ce qu'elle montre, pas plus, et se pose
  * sous la bande [band] (ou au-dessus) quand la place le permet : le combat reste visible. [onChanged] prévient
  * la bande quand quelque chose a changé.
@@ -30,7 +27,7 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
                private val onChanged: () -> Unit) {
     private val ui = RpgUi(activity)
     private val palette = ui.palette
-    private val pages = arrayOfNulls<RpgPage>(TEAM + 1)
+    private val pages = arrayOfNulls<RpgPage>(OPTIONS + 1)
     private val tabs = ArrayList<LinearLayout>()
     private val tabLabels = ArrayList<TextView?>()
     private val content = FrameLayout(activity)
@@ -78,20 +75,23 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
             background = ui.surface(palette.surface, 20f, palette.outline)
             setPadding(ui.px(14f), ui.px(10f), ui.px(14f), ui.px(12f))
         }
-        // En-tête : les onglets, rien d'autre (l'aide est dans la page de la boutique). Pas de bouton pour fermer : un toucher hors de la fenêtre suffit.
+        // En-tête : les onglets, rien d'autre (l'aide est dans la page de la boutique), les options en dernier. Pas de bouton pour fermer : un toucher hors de la fenêtre suffit.
         val header = ui.row()
         // Chaque onglet porte l'image de son bouton sur la bande ; son nom s'y ajoute quand la place le permet.
-        val titles = intArrayOf(R.string.rpg_sheet_title, R.string.rpg_worlds_title, R.string.rpg_beasts_title, R.string.rpg_shop_title, R.string.rpg_tavern_title)
-        val icons = arrayOf("bag", "map", "skull", "chest", "mug")
+        val titles = intArrayOf(R.string.rpg_sheet_title, R.string.rpg_worlds_title, R.string.rpg_beasts_title, R.string.rpg_shop_title, R.string.rpg_tavern_title, R.string.rpg_options)
+        val icons = arrayOf("bag", "map", "skull", "chest", "mug", null)
         for (i in titles.indices) {
             val tab = ui.row(Gravity.CENTER).apply {
                 minimumHeight = ui.px(RpgUi.CHIP)
                 contentDescription = activity.getString(titles[i])
                 setOnClickListener { open(i) }
             }
-            // Les mêmes icônes que les boutons de la bande.
-            val icon = ui.art.ui(icons[i])
-            tab.addView(RpgPixelView(activity, icon), LinearLayout.LayoutParams(ui.px(22f), ui.px(22f)))
+            // Les mêmes icônes que les boutons de la bande ; la roue dentée pour les options.
+            val icon = icons[i]?.let { RpgPixelView(activity, ui.art.ui(it)) } ?: android.widget.ImageView(activity).apply {
+                setImageResource(R.drawable.ic_settings_24)
+                imageTintList = android.content.res.ColorStateList.valueOf(palette.text)
+            }
+            tab.addView(icon, LinearLayout.LayoutParams(ui.px(22f), ui.px(22f)))
             val label = if (!ui.wide) null else TextView(activity).apply {
                 setText(titles[i])
                 textSize = 14f * ui.big; typeface = Typeface.DEFAULT_BOLD; maxLines = 1
@@ -101,15 +101,6 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
             tabs.add(tab); tabLabels.add(label)
             header.addView(tab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) leftMargin = ui.px(6f) })
         }
-        // Tout à droite, les options de la bande.
-        header.addView(android.widget.ImageView(activity).apply {
-            setImageResource(R.drawable.ic_settings_24)
-            imageTintList = android.content.res.ColorStateList.valueOf(palette.text)
-            background = ui.surface(palette.raised, 18f, palette.outline)
-            val m = ui.px(8f); setPadding(m, m, m, m)
-            contentDescription = activity.getString(R.string.rpg_options)
-            setOnClickListener { showOptions() }
-        }, LinearLayout.LayoutParams(ui.px(RpgUi.CHIP), ui.px(RpgUi.CHIP)).apply { leftMargin = ui.px(6f) })
         root.addView(header)
         root.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f).apply { topMargin = ui.px(8f) })
 
@@ -162,6 +153,7 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
             SHOP -> RpgShopPage(ui, engine, inner, changed, { hero().describeLot(it) }) { showHelp() }
             BEASTS -> RpgBeastPage(ui, engine, inner)
             TEAM -> RpgTeamPage(ui, engine, changed) { dialog.dismiss(); (band as? RpgBandView)?.arrange() }
+            OPTIONS -> RpgOptionsPage(ui, engine, inner, changed) { confirmDescend() }
             else -> RpgHeroPage(ui, engine, inner, changed)
         }.also { pages[tab] = it }
         page.refresh()
@@ -214,86 +206,12 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         }
     }
 
-    /** Les couleurs des coups au toucher : une pastille par couleur, à cocher ou décocher ; la dernière cochée le reste. */
-    private fun showTapColors() {
-        val s = engine.state
-        val art = RpgGame.art(activity)
-        val flow = ui.flow()
-        val size = ui.px(44f)
-        fun build() {
-            flow.removeAllViews()
-            for (k in RpgTapColors.RAMPS.indices) {
-                // Pas encore trouvée : une case vide, qu'on ne peut pas toucher.
-                if (s.tapOwned and (1L shl k) == 0L) {
-                    flow.addView(View(activity).apply { background = ui.surface(palette.raised, 12f, palette.outline, 1f); alpha = .55f },
-                        com.google.android.flexbox.FlexboxLayout.LayoutParams(size, size).apply { val m = ui.px(4f); setMargins(m, m, m, m) })
-                    continue
-                }
-                val on = s.tapColors and (1L shl k) != 0L
-                // La couleur de l'arme du héros (null), avec son dessin dessus.
-                val weapon = s.equippedIn(RpgSlot.WEAPON)
-                val ramp = RpgTapColors.RAMPS[k] ?: weapon?.let { art.bladeRamp(it) } ?: PxRamps.STEEL
-                val cell = FrameLayout(activity).apply {
-                    background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                        intArrayOf(ramp[5], ramp[3], ramp[1])).apply {
-                        cornerRadius = ui.px(12f).toFloat()
-                        setStroke(ui.px(if (on) 3f else 1f), if (on) palette.accent else palette.outline)
-                    }
-                    alpha = if (on) 1f else .55f
-                    setOnClickListener {
-                        val bits = if (on) s.tapColors and (1L shl k).inv() else s.tapColors or (1L shl k)
-                        if (bits and s.tapOwned != 0L) { s.tapColors = bits; changed(); build() }
-                    }
-                }
-                if (RpgTapColors.RAMPS[k] == null && weapon != null) cell.addView(RpgPixelView(activity, art.icon(weapon)),
-                    FrameLayout.LayoutParams(size * 2 / 3, size * 2 / 3, Gravity.CENTER))
-                flow.addView(cell, com.google.android.flexbox.FlexboxLayout.LayoutParams(size, size).apply {
-                    val m = ui.px(4f); setMargins(m, m, m, m)
-                })
-            }
-        }
-        build()
-        val box = FrameLayout(activity).apply { val m = ui.px(16f); setPadding(m, m, m, 0); addView(flow) }
-        ImmersiveAlertDialogBuilder(activity)
-            .setTitle(R.string.rpg_tap_colors)
-            .setView(box)
-            .setPositiveButton(android.R.string.ok, null)
-            .show()
-    }
-
-    /** Les options de la bande : une case par réglage (chiffres des dégâts et du butin, place de la jauge, un seul bouton), et les couleurs du toucher. */
-    private fun showOptions() {
-        val s = engine.state
-        ImmersiveAlertDialogBuilder(activity)
-            .setTitle(R.string.rpg_options)
-            .setMultiChoiceItems(arrayOf(activity.getString(R.string.rpg_damage_numbers), activity.getString(R.string.rpg_loot_numbers),
-                activity.getString(R.string.rpg_climb_low), activity.getString(R.string.rpg_one_icon)),
-                booleanArrayOf(s.damageText, s.lootText, s.climbLow, s.oneIcon)) { _, which, on ->
-                when (which) {
-                    0 -> s.damageText = on
-                    1 -> s.lootText = on
-                    2 -> s.climbLow = on
-                    else -> s.oneIcon = on
-                }
-                changed()
-            }
-            .setNeutralButton(R.string.rpg_tap_colors) { _, _ -> showTapColors() }
-            // Redescendre de dix étages, gratuitement ; absent à l'étage 1.
-            .apply {
-                if (s.floor > 1) setNegativeButton(activity.getString(R.string.rpg_descend, RpgRules.DESCEND)) { _, _ ->
-                    confirmDescend()
-                }
-            }
-            .setPositiveButton(android.R.string.ok, null)
-            .show()
-    }
-
     /** La bulle qui confirme la descente : l'étage d'arrivée, puis Descendre ou Annuler. */
     private fun confirmDescend() {
         val target = (engine.state.floor - RpgRules.DESCEND).coerceAtLeast(1)
         ImmersiveAlertDialogBuilder(activity)
             .setMessage(activity.getString(R.string.rpg_descend_confirm, target))
-            .setPositiveButton(R.string.rpg_descend_go) { _, _ -> if (engine.descend()) changed() }
+            .setPositiveButton(R.string.rpg_descend_go) { _, _ -> if (engine.descend()) { changed(); pages[current]?.refresh() } }
             .setNegativeButton(android.R.string.cancel, null)
             .show()
     }
@@ -312,6 +230,7 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         const val BEASTS = 2
         const val SHOP = 3
         const val TEAM = 4
+        const val OPTIONS = 5
         /** La hauteur qu'il faut à côté de la bande pour s'y poser sans la couvrir (avant l'agrandissement de la tablette). */
         private const val MIN_ROOM = 440f
         /** La lueur dorée d'un onglet qui a du nouveau : son bord, et son fond au battement. */

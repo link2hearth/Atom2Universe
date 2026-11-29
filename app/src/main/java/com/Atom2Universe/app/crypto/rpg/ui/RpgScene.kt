@@ -175,6 +175,16 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private val bursts = Array(10) { Burst() }
     /** Les effets dessinés en code : l'impact d'un coup, l'étoile d'un critique, l'éclat d'un sort. */
     private val vfx = PxVfx(18)
+    /**
+     * Les effets des coups au toucher, à part ([RpgTapShapes]) : une série rapide n'efface pas les sorts ni les
+     * critiques, et un tourbillon qui dure garde sa place.
+     */
+    private val tapVfx = PxVfx(14)
+    /** Le rang du toucher en cours dans sa série (des coups à moins de [COMBO_GAP] l'un de l'autre). */
+    private var tapCombo = 0
+    /** La forme qui dure posée sur le monstre ([PxVfx.vortex]…) : son numéro (-1 sans) et son rang dans [RpgTapShapes]. */
+    private var lastingFx = -1
+    private var lastingKind = -1
     private val vfxLight = IntArray(4)
     private var levelGlow = 0f
     private var hasBetter = false
@@ -363,6 +373,27 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     }
     private val contacts = java.util.IdentityHashMap<PxAnim, Float>()
 
+    /**
+     * L'effet d'un coup au toucher en ([x], [y]) sur le monstre aux pieds en ([midX], [feet]), dans la forme choisie :
+     * une forme qui dure se pose au premier coup de la série puis grossit à chacun ; une forme ponctuelle repart à
+     * chaque coup, plus grosse au fil de la série.
+     */
+    private fun tapEffect(x: Float, y: Float, midX: Float, feet: Float, ramp: IntArray) {
+        val s = engine.state
+        val k = RpgTapShapes.chosen(s.tapShape, s.tapShapesOwned)
+        if (lastingKind != k) stopLasting()
+        if (!RpgTapShapes.lasting(k)) { RpgTapShapes.burst(tapVfx, k, x, y, midX, feet, heroX.toFloat(), ramp, tapCombo); return }
+        val grow = RpgTapShapes.grow(tapCombo)
+        if (lastingFx >= 0 && tapVfx.alive(lastingFx)) { tapVfx.move(lastingFx, midX, feet); tapVfx.resize(lastingFx, RpgTapShapes.base(k) * grow) }
+        else { lastingFx = RpgTapShapes.start(tapVfx, k, midX, feet, ramp, grow); lastingKind = k }
+    }
+
+    /** La forme qui dure s'éteint (la série de touchers est finie, ou une autre forme est choisie). */
+    private fun stopLasting() {
+        if (lastingFx >= 0) tapVfx.stop(lastingFx)
+        lastingFx = -1; lastingKind = -1
+    }
+
     /** Le rang du prochain coup au toucher dans les couleurs choisies ([RpgTapColors]). */
     private var tapTurn = 0
 
@@ -404,6 +435,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         for (f in fx) if (f.life > 0f) { f.life -= dt; f.x += f.vx * dt; f.y += f.vy * dt; f.vy += f.gravity * dt }
         for (f in bursts) if (f.t < f.span) f.t += dt
         vfx.update(dt)
+        // La série de touchers s'arrête : les formes qui durent s'éteignent.
+        if (time - lastTap > COMBO_GAP) stopLasting()
+        tapVfx.update(dt)
         stepDrops(dt)
         if (levelGlow > 0f) levelGlow -= dt
         draw()
@@ -830,6 +864,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 vfx.twinkle(foeMid, foeTop - 6f, c, 1.4f)
                 vfx.bubbles(foeMid, foeTop - 6f, c, PxVfx.STAR, 1.2f, 14)
             }
+            RpgEvents.TAP_SHAPE -> {
+                // Une forme d'effet trouvée : un éclat doré, et la forme elle-même, en or, sur le monstre.
+                val k = e.flag[i]
+                vfx.twinkle(foeMid, foeTop - 6f, PxVfx.GOLD, 1.4f)
+                if (RpgTapShapes.lasting(k)) RpgTapShapes.start(tapVfx, k, foeMid, foeFeet, PxVfx.GOLD, 2f, life = 1.5f)
+                else RpgTapShapes.burst(tapVfx, k, foeMid, foeHeart.toFloat(), foeMid, foeFeet, heroX.toFloat(), PxVfx.GOLD, 16)
+            }
             RpgEvents.PAL_EGG -> {
                 // Un œuf de compagnon (28/11/2026) : un éclat doré, et il vole vers le sac ; il s'ouvre à la taverne.
                 vfx.twinkle(foeMid, foeTop - 6f, PxVfx.GOLD, 1.2f)
@@ -847,7 +888,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 val tapRamp = if (flag == RpgEvents.TAP) RpgTapColors.picked(engine.state.tapColors, engine.state.tapOwned).let { k ->
                     RpgTapColors.RAMPS[k[tapTurn++ % k.size]] } else null
                 if (tapTurn > 1_000_000) tapTurn = 0
-                if (flag == RpgEvents.TAP) lastTap = time
+                if (flag == RpgEvents.TAP) {
+                    tapCombo = if (time - lastTap < COMBO_GAP) tapCombo + 1 else 1
+                    lastTap = time
+                }
                 // Le chiffre prend la couleur de l'effet du coup (28/11/2026) : celle de l'arme, ou pour un toucher, la
                 // couleur de toucher du moment ; un éclat de la même couleur derrière celui d'un critique.
                 val ramp = engine.state.equippedIn(RpgSlot.WEAPON)?.let { art.bladeRamp(it) } ?: PxRamps.STEEL
@@ -873,7 +917,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                     else -> contact(slashFor(strikes + 1))
                 }
                 when (flag) {
-                    RpgEvents.TAP -> vfx.impact(hx, hy, tapRamp ?: ramp, .7f)
+                    RpgEvents.TAP -> tapEffect(hx, hy, foeMid, foeFeet, tapRamp ?: ramp)
                     RpgEvents.CRIT -> vfx.crit(hx, hy, ramp, delay = wait)
                     else -> vfx.impact(hx, hy, ramp, delay = wait)
                 }
@@ -1221,6 +1265,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             carriedLight(b.x, if (b.foot) b.y - sp.h / 2 else b.y, r, c)
         }
         for (k in 0 until vfx.capacity) if (vfx.light(k, vfxLight)) carriedLight(vfxLight[0], vfxLight[1], vfxLight[2], vfxLight[3])
+        for (k in 0 until tapVfx.capacity) if (tapVfx.light(k, vfxLight)) carriedLight(vfxLight[0], vfxLight[1], vfxLight[2], vfxLight[3])
         // Les sorts et les éclats qui volent (pas le butin ni le minerai, qui tombent).
         for (f in fx) {
             val sp = f.sprite ?: continue
@@ -1481,6 +1526,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             if (f.foot) a.put(o, sp, f.x, f.y) else o.blit(sp, f.x - sp.w / 2, f.y - sp.h / 2)
         }
         vfx.draw(o)
+        tapVfx.draw(o)
         hud.clear()
         for (d in drops) drawDrop(d)
         for (f in fx) if (f.life > 0f) {
@@ -2195,6 +2241,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val SPECIAL_BOSS_TAP = .7f
         /** Combien de temps après un toucher du joueur les gros coups restent plus fréquents. */
         private const val TAP_BOOST_TIME = 2.5f
+        /** Deux coups au toucher à moins de ce temps l'un de l'autre font une série ([RpgTapShapes]) ; au-delà, elle s'arrête. */
+        private const val COMBO_GAP = .7f
         /** Le temps qu'un héros montre qu'il encaisse un coup, et la part des coups qu'il pare quand il a un bouclier. */
         private const val HIT_SHOWN = .25f
         private const val GUARD_SHARE = .5f
