@@ -166,6 +166,8 @@ object RpgRules {
      */
     val FORGE_COST = intArrayOf(10, 10, 15, 25, 15)
     fun forgePrice(s: RpgState, target: Int): Int = kotlin.math.ceil(FORGE_COST[target - 1] * aimFocus(s)).toInt().coerceAtLeast(1)
+    /** Le prix le plus bas du façonnage de la rareté [target] (tous les emplacements cochés) : celui des conversions d'éclats. */
+    fun forgeBestPrice(target: Int): Int = kotlin.math.ceil(FORGE_COST[target - 1] * CHEST_AIM_PRICE.min()).toInt().coerceAtLeast(1)
 
     /**
      * Le prix d'un coffre. Arrondi à deux chiffres : un prix rond se lit mieux. Il suit le nombre d'emplacements
@@ -178,19 +180,39 @@ object RpgRules {
         return Math.round(raw / unit) * unit
     }
 
+    /** Le poids de chaque rareté pour la pièce d'un coffre à l'emplacement [slot], garantie comprise (sans rien tirer). */
+    private fun chestWeights(s: RpgState, slot: Int): DoubleArray {
+        val epic = RpgRarity.EPIC.ordinal; val legend = RpgRarity.LEGENDARY.ordinal
+        val floor = if (s.chestLegend[slot] >= CHEST_LEGEND - 1) legend else if (s.chestEpic[slot] >= CHEST_EPIC - 1) epic else 0
+        val depth = luck(s)
+        return DoubleArray(RpgRarity.ALL.size) { i -> if (i < floor) 0.0 else lootShare(depth, true, i) *
+            (if (i >= legend) 1.0 + CHEST_RAMP * s.chestLegend[slot] else if (i >= epic) 1.0 + CHEST_RAMP * s.chestEpic[slot] else 1.0) }
+    }
+
+    /**
+     * La chance de chaque rareté pour la pièce du prochain coffre, parmi les emplacements visés (tous si aucun) : les
+     * couleurs des cartes de la roulette de l'antre suivent ces chances.
+     */
+    fun chestShares(s: RpgState): FloatArray {
+        val aimed = RpgSlot.ALL.indices.filter { s.chestAim[it] }.ifEmpty { RpgSlot.ALL.indices.toList() }
+        val out = FloatArray(RpgRarity.ALL.size)
+        for (slot in aimed) {
+            val w = chestWeights(s, slot)
+            val total = w.sum()
+            if (total > 0.0) for (i in w.indices) out[i] += (w[i] / total).toFloat()
+        }
+        return out
+    }
+
     /** La rareté de la pièce d'un coffre pour l'emplacement [slot], garantie comprise ; les compteurs de l'emplacement suivent. */
     fun chestRarity(s: RpgState, slot: Int): RpgRarity {
         val top = RpgRarity.ALL.size - 1
         val epic = RpgRarity.EPIC.ordinal; val legend = RpgRarity.LEGENDARY.ordinal
-        val floor = if (s.chestLegend[slot] >= CHEST_LEGEND - 1) legend else if (s.chestEpic[slot] >= CHEST_EPIC - 1) epic else 0
-        val depth = luck(s)
-        var total = 0.0
-        fun weight(i: Int): Double = if (i < floor) 0.0 else lootShare(depth, true, i) *
-            (if (i >= legend) 1.0 + CHEST_RAMP * s.chestLegend[slot] else if (i >= epic) 1.0 + CHEST_RAMP * s.chestEpic[slot] else 1.0)
-        for (i in 0..top) total += weight(i)
-        var pick = s.random() * total
+        val w = chestWeights(s, slot)
+        val floor = w.indexOfFirst { it > 0.0 }.coerceAtLeast(0)
+        var pick = s.random() * w.sum()
         var rarity = floor
-        for (i in 0..top) { pick -= weight(i); if (pick < 0.0) { rarity = i; break } }
+        for (i in 0..top) { pick -= w[i]; if (pick < 0.0) { rarity = i; break } }
         s.chestEpic[slot] = if (rarity >= epic) 0 else min(s.chestEpic[slot] + 1, CHEST_EPIC)
         s.chestLegend[slot] = if (rarity >= legend) 0 else min(s.chestLegend[slot] + 1, CHEST_LEGEND)
         return RpgRarity.ALL[rarity]

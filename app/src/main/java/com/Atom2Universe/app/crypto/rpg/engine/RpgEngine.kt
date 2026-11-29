@@ -1051,6 +1051,24 @@ class RpgEngine(val state: RpgState) {
         state.dust += RpgRules.dismantleDust(item)
         if (item.rarity.ordinal < state.shards.size) state.shards[item.rarity.ordinal]++
         state.tally.scrapped++
+        convertShards()
+    }
+
+    /**
+     * Les éclats qui ne servent plus (29/11/2026, sa demande) : façonner une rareté que le démontage automatique prend
+     * ne sert à rien (la pièce serait aussitôt démontée). Les éclats qui la paieraient se changent donc tout seuls en
+     * éclats de cette rareté, au meilleur prix du façonnage ([RpgRules.forgeBestPrice]), de proche en proche : avec le
+     * démontage jusqu'à Commun, les éclats Usés deviennent des Communs, qui paient une Rare. Le reste attend.
+     */
+    private fun convertShards() {
+        val s = state
+        for (target in 1..minOf(s.autoDismantle, s.shards.size - 1)) {
+            val price = RpgRules.forgeBestPrice(target)
+            val n = s.shards[target - 1] / price
+            if (n <= 0) continue
+            s.shards[target - 1] -= n * price
+            s.shards[target] = (s.shards[target].toLong() + n).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        }
     }
 
     private val recentScraps = arrayOfNulls<RpgItem>(16)
@@ -1120,9 +1138,9 @@ class RpgEngine(val state: RpgState) {
     }
 
     /** Le prix de la forge pour la rareté [target], en éclats de la rareté d'en dessous ([RpgRules.forgePrice]). */
-    fun forgePrice(target: Int = state.forgeTarget): Int = RpgRules.forgePrice(state, target)
+    fun forgePrice(target: Int): Int = RpgRules.forgePrice(state, target)
 
-    fun canForge(target: Int = state.forgeTarget): Boolean =
+    fun canForge(target: Int): Boolean =
         target in 1 until RpgRarity.ALL.size && state.shards[target - 1] >= forgePrice(target)
 
     /**
@@ -1130,7 +1148,7 @@ class RpgEngine(val state: RpgState) {
      * cochés, au niveau du plus haut étage atteint (comme un coffre). Rend ce qu'elle a donné, ou null si les éclats
      * manquent.
      */
-    fun forge(target: Int = state.forgeTarget): RpgChest? {
+    fun forge(target: Int): RpgChest? {
         val s = state
         if (!canForge(target)) return null
         rolling = null
@@ -1173,6 +1191,7 @@ class RpgEngine(val state: RpgState) {
     fun setAutoDismantle(level: Int) {
         state.autoDismantle = level
         sweep()
+        convertShards()
     }
 
     /**
@@ -1526,6 +1545,7 @@ class RpgEngine(val state: RpgState) {
         s.ore += rest * RpgRules.hauled(RpgRarity.COMMON.ore, s.floor)
         s.dust += rest * RpgRules.hauled(RpgRarity.COMMON.dust, s.floor)
         s.shards[RpgRarity.COMMON.ordinal] = (s.shards[RpgRarity.COMMON.ordinal].toLong() + rest).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        convertShards()
         // Les rendez-vous garantis des étages passés pendant l'absence : ils attendent le retour sur la bande.
         discover(kill = false)
         // Le rendez-vous des compagnons dû pendant l'absence : son œuf attend à la taverne.

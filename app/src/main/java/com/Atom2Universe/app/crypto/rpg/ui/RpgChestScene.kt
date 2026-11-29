@@ -181,11 +181,14 @@ internal class RpgChestScene(private val art: RpgArt, lair: Boolean = true) {
 
     /**
      * Un coffre vient d'être acheté : il contient [icon], de rareté [rarity] (rang dans RpgRarity). [decoys] : des
-     * dessins de pièces pour les autres cartes de la roulette (sans eux, le lot y revient partout).
+     * dessins de pièces pour les autres cartes de la roulette (sans eux, le lot y revient partout). [shares] : la part
+     * de chaque rareté parmi ces cartes (les vraies chances du coffre ; pour le façonnage, sa seule rareté), sinon
+     * [WEIGHTS].
      */
-    fun show(icon: PxSprite, rarity: Int, decoys: List<PxSprite> = emptyList()) {
+    fun show(icon: PxSprite, rarity: Int, decoys: List<PxSprite> = emptyList(), shares: FloatArray? = null) {
         this.icon = icon; this.rarity = rarity.coerceIn(0, ramps.size - 1); time = 0f; beastFrames = null
         this.decoys = decoys
+        weights = shares?.takeIf { w -> w.size == WEIGHTS.size && w.sum() > 0f } ?: WEIGHTS
         build(kotlin.random.Random(System.nanoTime()))
         vfx.clear(); revealFired = false; globe = null; view = null
         nextBoom = BOOM_FIRST; booms = 0
@@ -196,20 +199,29 @@ internal class RpgChestScene(private val art: RpgArt, lair: Boolean = true) {
      * lot. Une fois sur trois, quand le lot n'est pas déjà orange ou rouge, une de ces cartes-là se glisse juste à côté
      * de lui : elle passe tout près de la fenêtre et s'arrête à un cran, pour faire espérer.
      */
+    /** La part de chaque rareté parmi les cartes de la roulette en cours ([show]). */
+    private var weights = WEIGHTS
+
     private fun build(rnd: kotlin.random.Random) {
         win = WIN_MIN + rnd.nextInt(WIN_SPREAD)
         val n = win + 4
         strip = IntArray(n) { if (decoys.isEmpty()) -1 else rnd.nextInt(decoys.size) }
         strip[win] = -1
-        val total = WEIGHTS.sum()
+        val w = weights
+        val total = w.sum()
         stripRarity = IntArray(n) {
             var x = rnd.nextFloat() * total
-            var r = 0
-            while (r < WEIGHTS.size - 1 && x >= WEIGHTS[r]) { x -= WEIGHTS[r]; r++ }
+            var r = w.indexOfFirst { it > 0f }.coerceAtLeast(0)
+            while (r < w.size - 1 && x >= w[r]) { x -= w[r]; r++ }
+            // Jamais une rareté sans aucune chance (l'arrondi peut tomber sur le dernier cran).
+            while (r > 0 && w[r] <= 0f) r--
             r
         }
         stripRarity[win] = rarity
-        if (rarity < 4 && rnd.nextFloat() < TEASE) stripRarity[win + if (rnd.nextBoolean()) 1 else -1] = if (rnd.nextFloat() < .25f) 5 else 4
+        // L'orange ou la rouge qui frôle le lot : seulement si elle pouvait vraiment sortir.
+        val teases = intArrayOf(4, 5).filter { it < w.size && w[it] > 0f }
+        if (rarity < 4 && teases.isNotEmpty() && rnd.nextFloat() < TEASE)
+            stripRarity[win + if (rnd.nextBoolean()) 1 else -1] = if (teases.size > 1 && rnd.nextFloat() < .25f) 5 else teases[0]
     }
 
     /**

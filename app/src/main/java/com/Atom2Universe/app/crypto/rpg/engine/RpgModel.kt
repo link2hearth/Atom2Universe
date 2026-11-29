@@ -387,8 +387,6 @@ class RpgState {
      * pas) : ils paient la forge de l'antre ([RpgEngine.forge]).
      */
     val shards = IntArray(RpgRarity.ALL.size - 1)
-    /** La rareté que vise la forge de l'antre (de la Peu commune à la Mythique). */
-    var forgeTarget = RpgRarity.UNCOMMON.ordinal
     /** Les décors déjà gagnés (chacun sort d'une boule à paysage, dans l'antre) : leurs clés ([RpgSkins.KEYS]). */
     val skins = LinkedHashSet<String>()
     /** Le décor que montre la bande : [RpgRules.SKIN_WORLD] (celui du départ) ou la clé d'un décor gagné. */

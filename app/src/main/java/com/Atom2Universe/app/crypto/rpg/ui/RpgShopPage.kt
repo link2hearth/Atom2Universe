@@ -11,10 +11,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.crypto.rpg.engine.RpgChest
 import com.Atom2Universe.app.crypto.rpg.engine.RpgEngine
 import com.Atom2Universe.app.crypto.rpg.engine.RpgItem
+import com.Atom2Universe.app.crypto.rpg.engine.RpgRarity
 import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
@@ -152,10 +154,15 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
     private val purse = ui.flow()
     private var purseKey = ""
     private val scene = RpgChestView(activity, RpgChestScene(art)) { unveil() }
-    /** La forge : la rareté visée (un bouton déroulant), son prix en éclats et le bouton. Cachée tant qu'il n'y a aucun éclat. */
-    private val forgeBar = ui.row(Gravity.CENTER_VERTICAL or Gravity.END)
-    private val forgeCost = ui.row()
-    private val forgeButton = ui.button(activity.getString(R.string.rpg_forge), main = true) { forge() }
+    /**
+     * Le façonnage (29/11/2026, sa demande : une tuile-bouton par rareté, plus de liste déroulante) : une tuile par
+     * rareté dont on a des éclats, avec l'éclat payé et son compteur (ce qu'on a / le prix), mis à jour dès qu'on coche
+     * ou décoche un emplacement. La toucher façonne cette rareté ; pâle quand les éclats manquent (le toucher ne fait rien).
+     */
+    private val forgeBar = ui.row(Gravity.CENTER)
+    /** La tuile de chaque rareté façonnable (de la Peu commune à la Mythique), et son compteur. */
+    private val forgeTiles = arrayOfNulls<LinearLayout>(RpgRarity.ALL.size)
+    private val forgeCounts = arrayOfNulls<TextView>(RpgRarity.ALL.size)
     /** Les boules à paysage : leur image, combien il y en a, le bouton qui en secoue une. Cachée sans boule. */
     private val globeBar = ui.row(Gravity.CENTER_VERTICAL or Gravity.END)
     private val globeCount = ui.label(14f, palette.text, bold = true)
@@ -189,15 +196,32 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         // Les emplacements à cocher.
         list.addView(aimBox, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = px(6f); gravity = Gravity.CENTER_HORIZONTAL })
         buildAims()
-        // La forge, sous les coffres : les mêmes emplacements cochés, payée en éclats.
+        // Le façonnage, sous les coffres : les mêmes emplacements cochés, payé en éclats ; une tuile par rareté.
         val ink = { r: Int -> com.Atom2Universe.app.games.kit.KitPalette.ensureContrast(RpgArt.rarityColor(r), palette.raised, 4.5) }
-        forgeBar.addView(com.Atom2Universe.app.games.kit.KitDropdown.create(activity, palette, rarities.drop(1), { engine.state.forgeTarget - 1 },
-            size = 13f * ui.big, arrow = true, restyle = { i, label, _ -> label.setTextColor(ink(i + 1)) }) {
-            engine.state.forgeTarget = it + 1; price(); onChanged()
-        }.apply { contentDescription = activity.getString(R.string.rpg_forge_desc) })
-        forgeBar.addView(forgeCost)
-        ui.add(forgeBar, forgeButton, 10f)
-        list.addView(forgeBar, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
+        val forgeWidth = inner / (RpgRarity.ALL.size - 1)
+        for (target in 1 until RpgRarity.ALL.size) {
+            val count = ui.label(12f, palette.text, bold = true).apply { maxLines = 1; setPadding(px(3f), 0, 0, 0) }
+            val cost = ui.row(Gravity.CENTER).apply {
+                addView(RpgPixelView(activity, RpgArt.shard(target - 1)), LinearLayout.LayoutParams(px(16f), px(16f)))
+                addView(count)
+            }
+            val tile = ui.column().apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(px(4f), px(6f), px(4f), px(6f))
+                background = ui.surface(palette.raised, 12f, RpgArt.rarityColor(target), 2f)
+                contentDescription = activity.getString(R.string.rpg_forge) + " " + rarities[target]
+                // Le nom de la rareté obtenue, à sa couleur ; il rapetisse pour tenir dans la tuile.
+                addView(ui.label(12f, ink(target), bold = true).apply {
+                    text = rarities[target]; maxLines = 1; gravity = Gravity.CENTER
+                    setAutoSizeTextTypeUniformWithConfiguration(7, (12f * ui.big).toInt(), 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+                }, LinearLayout.LayoutParams(fill, px(18f)))
+                addView(cost, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = px(3f) })
+                setOnClickListener { forge(target) }
+            }
+            forgeTiles[target] = tile; forgeCounts[target] = count
+            forgeBar.addView(tile, LinearLayout.LayoutParams(forgeWidth - px(6f), wrap).apply { leftMargin = px(3f); rightMargin = px(3f) })
+        }
+        list.addView(forgeBar, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(8f) })
         // Sous les coffres, les boules à paysage : une secousse, un décor pas encore gagné.
         globeBar.addView(RpgPixelView(activity, art.globe().frames[0]), LinearLayout.LayoutParams(px(26f), px(28f)))
         globeBar.addView(globeCount.apply { setPadding(px(3f), 0, 0, 0) })
@@ -259,6 +283,8 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
     private fun open() {
         // Pendant la roulette, le bouton ne fait rien : le lot doit d'abord sortir.
         if (hidden) return
+        // Les chances du coffre, lues avant de l'ouvrir (l'ouverture fait avancer les garanties).
+        val shares = RpgRules.chestShares(engine.state)
         val got = engine.openChest() ?: return
         chest = got; hidden = true; won = -1
         val decoys = decoys()
@@ -269,23 +295,30 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
             RpgChest.ORE -> art.ore()
             else -> art.dust()
         }
-        scene.scene.show(icon, got.rarity, decoys)
+        scene.scene.show(icon, got.rarity, decoys, shares)
         scene.arm()
         price()
         onChanged()
     }
 
-    /** La roulette mêle au lot des dessins de pièces au hasard (tous tombent dès l'étage 1), d'emplacements au hasard. */
-    private fun decoys() = List(DECOYS) {
-        art.designIcon(RpgSlot.ALL[Random.nextInt(RpgSlot.ALL.size)], Random.nextInt(RpgWorld.ALL.size), Random.nextInt(1000))
+    /**
+     * La roulette mêle au lot des dessins de pièces au hasard (tous tombent dès l'étage 1), des seuls emplacements cochés
+     * (tous si aucun) : ce qui défile peut vraiment sortir.
+     */
+    private fun decoys(): List<com.Atom2Universe.app.games.pixel.PxSprite> {
+        val s = engine.state
+        val aimed = RpgSlot.ALL.filter { s.chestAim[it.ordinal] }.ifEmpty { RpgSlot.ALL.toList() }
+        return List(DECOYS) { art.designIcon(aimed[Random.nextInt(aimed.size)], Random.nextInt(RpgWorld.ALL.size), Random.nextInt(1000)) }
     }
 
-    /** La forge : la même roulette que le coffre, qui sort à coup sûr une pièce de la rareté visée. */
-    private fun forge() {
+    /** Le façonnage : la même roulette que le coffre, qui sort à coup sûr une pièce de la rareté [target]. */
+    private fun forge(target: Int) {
         if (hidden) return
-        val got = engine.forge() ?: return
+        val got = engine.forge(target) ?: return
         chest = got; hidden = true; won = -1
-        scene.scene.show(art.icon(got.item!!), got.rarity, decoys())
+        // Le façonnage sort à coup sûr la rareté visée : toutes les cartes sont de sa couleur.
+        scene.scene.show(art.icon(got.item!!), got.rarity, decoys(),
+            FloatArray(RpgRarity.ALL.size).also { it[got.rarity] = 1f })
         scene.arm()
         price()
         onChanged()
@@ -367,13 +400,23 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         scene.scene.price = ui.format.short(engine.chestPrice())
         scene.scene.priceOk = enough
         val s = engine.state
-        forgeBar.visibility = if (s.shards.any { it > 0 }) View.VISIBLE else View.GONE
-        val target = s.forgeTarget
-        val forgeable = engine.canForge(target)
-        forgeCost.removeAllViews()
-        ui.price(forgeCost, RpgArt.shard(target - 1), activity.getString(R.string.rpg_progress,
-            ui.format.short(s.shards[target - 1].toDouble()), engine.forgePrice(target).toString()), forgeable)
-        forgeButton.alpha = if (forgeable && !hidden) 1f else .4f
+        // Une tuile par rareté dont on a des éclats, sauf celles que le démontage automatique prend (leurs éclats se
+        // convertissent tout seuls, [RpgEngine.convertShards]) ; aucune tuile, pas de rangée.
+        var any = false
+        for (target in 1 until RpgRarity.ALL.size) {
+            val tile = forgeTiles[target] ?: continue
+            val have = s.shards[target - 1]
+            val shown = have > 0 && target > s.autoDismantle
+            any = any || shown
+            tile.visibility = if (shown) View.VISIBLE else View.GONE
+            val forgeable = engine.canForge(target)
+            forgeCounts[target]?.apply {
+                text = activity.getString(R.string.rpg_progress, ui.format.short(have.toDouble()), engine.forgePrice(target).toString())
+                setTextColor(if (forgeable) palette.text else palette.error)
+            }
+            tile.alpha = if (forgeable && !hidden) 1f else .45f
+        }
+        forgeBar.visibility = if (any) View.VISIBLE else View.GONE
         shakeButton.alpha = if (hidden) .4f else 1f
     }
 

@@ -14,7 +14,7 @@ object RpgCodec {
         line("zombie", if (s.zombie) 1 else 0); line("critter", if (s.critter) 1 else 0); line("horde", if (s.horde) 1 else 0)
         line("bossLost", s.bossLost)
         line("ore", s.ore); line("runes", s.runes.joinToString(",")); line("scrolls", s.scrolls)
-        line("shards", s.shards.joinToString(",")); line("forgeTarget", s.forgeTarget)
+        line("shards", s.shards.joinToString(","))
         line("skins", s.skins.joinToString(",")); line("skinNow", s.skinNow); line("skinTurns", s.skinTurns.joinToString(","))
         line("skinTime", s.skinTime); line("globes", s.globes)
         line("forges", s.forges.joinToString(",")); line("pities", s.pities.joinToString(","))
@@ -87,7 +87,6 @@ object RpgCodec {
                 "runes" -> ints(v, s.runes, 0, Int.MAX_VALUE)
                 "scrolls" -> s.scrolls = v.toInt().coerceAtLeast(0)
                 "shards" -> ints(v, s.shards, 0, Int.MAX_VALUE)
-                "forgeTarget" -> s.forgeTarget = v.toInt().coerceIn(1, RpgRarity.ALL.size - 1)
                 // Les décors gagnés se retrouvent par leur clé : un décor ajouté plus tard ne décale rien.
                 "skins" -> v.split(',').forEach { if (it in RpgSkins.KEYS) s.skins += it }
                 "skinNow" -> s.skinNow = v
