@@ -48,7 +48,7 @@ internal object RpgTapShapes {
         val sz = base(k) * grow
         return when (k) {
             WHIRL -> vfx.vortex(x, feet, ramp, sz, life)
-            FLAMES -> vfx.wisp(x, feet, ramp, sz, life, speed = 2.6f)
+            FLAMES -> vfx.flame(x, feet, ramp, sz, life)
             SMOKE -> vfx.wisp(x, feet, ramp, sz, life, speed = .8f)
             else -> vfx.poison(x, feet, ramp, sz, life)
         }
@@ -60,9 +60,10 @@ internal object RpgTapShapes {
      */
     fun burst(vfx: PxVfx, k: Int, x: Float, y: Float, midX: Float, feet: Float, fromX: Float, ramp: IntArray, combo: Int) {
         val g = grow(combo)
-        val many = (4 + combo / 3).coerceAtMost(16)
-        fun bubbles(shape: Int) = vfx.bubbles(x, y, ramp, shape, .7f * g, many)
-        fun fly(shape: Int) = vfx.collect(x, y, x + 18f, y - 30f, ramp, shape, (3 + combo / 3).coerceAtMost(16), .7f * g)
+        // Une seule forme par coup, deux en longue série (29/11/2026, sa demande : plus de gerbes), mais plus grosse.
+        val many = if (combo >= 12) 2 else 1
+        fun bubbles(shape: Int) = vfx.bubbles(x, y, ramp, shape, 1.1f * g, many)
+        fun fly(shape: Int) = vfx.collect(x, y, x + 18f, y - 30f, ramp, shape, many, .9f * g)
         when (k) {
             HEARTS -> bubbles(PxVfx.HEART)
             STARS -> bubbles(PxVfx.STAR)
@@ -78,7 +79,8 @@ internal object RpgTapShapes {
             SPARKLES -> vfx.twinkle(x, y, ramp, .7f * g)
             BIG_STAR -> vfx.crit(x, y, ramp, .5f * g, rays = false)
             SIGIL -> vfx.sigil(x, y, ramp, .4f * g)
-            LIGHTNING -> vfx.bolt(x + (Random.nextFloat() - .5f) * 24f, y - 40f, x, y, ramp, .6f * g)
+            // Il tombe du haut de la bande (y = 0) sur le point touché, un peu de biais au hasard (29/11/2026, sa demande).
+            LIGHTNING -> vfx.bolt(x + (Random.nextFloat() - .5f) * 60f, 0f, x, y, ramp, .6f * g)
             NOVA -> vfx.nova(x, y, ramp, .45f * g)
             SPLASH -> vfx.splatter(x, y, ramp, .5f * g)
             METEOR -> vfx.meteor(x, feet, ramp, .35f * g)

@@ -160,6 +160,14 @@ class PxVfx(capacity: Int = 12) {
         handle(spawn(POISON, x, y, ramp, size, 0, 0f, max(life, .8f)))
 
     /**
+     * Un feu posé au sol en ([x], [y]), qui dure [life] secondes : des langues de flamme qui montent en se tordant, un
+     * cœur clair à la base, des pointes sombres qui se détachent, des braises qui s'envolent. Rend un numéro pour le
+     * déplacer ([move]), le grossir ([resize]) ou l'éteindre ([stop]).
+     */
+    fun flame(x: Float, y: Float, ramp: IntArray = HOT, size: Float = 1f, life: Float = 2f): Int =
+        handle(spawn(FLAME, x, y, ramp, size, 0, 0f, max(life, .7f)))
+
+    /**
      * Une météore qui tombe d'en haut à droite et s'écrase en ([x], [y]) : sa traînée de feu, puis une onde aplatie au
      * sol, un dôme de feu, des éclats de pierre et de la poussière.
      */
@@ -289,7 +297,7 @@ class PxVfx(capacity: Int = 12) {
         var t = age[k]
         val flash = when (kind[k]) {
             IMPACT -> IMPACT_FLASH; CRIT -> CRIT_FLASH; BLAST -> BLAST_FLASH; TWINKLE -> TWINKLE_END; SIGIL -> SIGIL_END
-            SLASH -> SLASH_FLASH; BOLT -> BOLT_FLASH; NOVA -> NOVA_FLASH; VORTEX -> span[k]
+            SLASH -> SLASH_FLASH; BOLT -> BOLT_FLASH; NOVA -> NOVA_FLASH; VORTEX, FLAME -> span[k]
             METEOR -> { t -= METEOR_FALL; METEOR_BOOM }
             FIREWORK -> { t -= FIREWORK_RISE; .5f }
             SPIRAL -> SPIRAL_END; WAVE -> WAVE_END
@@ -299,13 +307,13 @@ class PxVfx(capacity: Int = 12) {
         val p = t / flash
         if (p >= 1f) return false
         val r = when (kind[k]) {
-            IMPACT -> 8f; CRIT -> 11f; BLAST -> 10f; TWINKLE -> 8f; SLASH -> 9f; BOLT -> 12f; NOVA -> 14f; VORTEX -> 11f
+            IMPACT -> 8f; CRIT -> 11f; BLAST -> 10f; TWINKLE -> 8f; SLASH -> 9f; BOLT -> 12f; NOVA -> 14f; VORTEX, FLAME -> 11f
             METEOR -> 18f; FIREWORK -> 16f; SPIRAL -> 12f; WAVE -> 9f; else -> 14f
         } * size[k]
         val ramp = rampOf[k]!!
         val far = kind[k] == BOLT || kind[k] == WAVE
         out[0] = (if (far) tx[k] else ex[k]).roundToInt(); out[1] = (if (far) ty[k] else ey[k]).roundToInt()
-        out[2] = (r * 2.6f * (1f - p * (if (kind[k] == VORTEX) 0f else .7f))).toInt()
+        out[2] = (r * 2.6f * (1f - p * (if (kind[k] == VORTEX || kind[k] == FLAME) 0f else .7f))).toInt()
         out[3] = (if (kind[k] == CRIT) GOLD[4] else ramp[ramp.size - 2]) and 0xFFFFFF
         return true
     }
@@ -329,7 +337,7 @@ class PxVfx(capacity: Int = 12) {
                 IMPACT -> drawImpact(s, i); CRIT -> drawCrit(s, i); BLAST -> drawBlast(s, i)
                 PUFF -> drawPuff(s, i); TWINKLE -> drawTwinkle(s, i); SIGIL -> drawSigil(s, i); HEAL -> drawHeal(s, i)
                 SLASH -> drawSlash(s, i); BOLT -> drawBolt(s, i); NOVA -> drawNova(s, i); SPLAT -> drawSplatter(s, i)
-                VORTEX -> drawVortex(s, i); POISON -> drawPoison(s, i); METEOR -> drawMeteor(s, i)
+                VORTEX -> drawVortex(s, i); POISON -> drawPoison(s, i); FLAME -> drawFlame(s, i); METEOR -> drawMeteor(s, i)
                 FIREWORK -> drawFirework(s, i); CONFETTI -> drawConfetti(s, i)
                 WISP -> drawWisp(s, i); BUBBLES -> drawBubbles(s, i); SPIRAL -> drawSpiral(s, i)
                 RIPPLE -> drawRipple(s, i); WAVE -> drawWave(s, i)
@@ -934,6 +942,41 @@ class PxVfx(capacity: Int = 12) {
         }
     }
 
+    private fun drawFlame(s: PxScreen, i: Int) {
+        val t = age[i]; val sd = seed[i]; val ramp = rampOf[i]!!; val sz = size[i]; val n = ramp.size
+        val cx = ex[i] + offX; val cy = ey[i] + offY
+        val env = min(1f, t / .2f) * min(1f, (span[i] - t) / FADE_OUT)
+        val half = 9f * sz * (.6f + .4f * env); val tall = 30f * sz * (.5f + .5f * env)
+        val off = (sd and 1023).toFloat()
+        // Les flammes : un bruit qui file vers le haut, rongé d'autant plus qu'on monte ; la silhouette se resserre en
+        // pointe et ondule de plus en plus vers le haut. Le cœur (clair) est en bas au milieu, les pointes sombres.
+        val buf = s.buf; val sw = s.w
+        for (y in lo(cy - tall * 1.15f)..hiY(s, cy + 1f)) {
+            val h = (cy - (y + .5f)) / tall
+            if (h < -.04f) continue
+            val hh = max(0f, h)
+            val sway = sin(hh * 5f - t * 7f + off) * 2.2f * sz * hh
+            val w = half * (1f - hh * .75f).coerceAtLeast(.15f)
+            val row = y * sw
+            for (x in lo(cx - half - 3f * sz)..hiX(s, cx + half + 3f * sz)) {
+                val dx = x + .5f - cx - sway
+                val side = 1f - kotlin.math.abs(dx) / w
+                if (side <= -.3f) continue
+                val nz = noise(dx * .28f + off, (y + t * 55f) * .2f, sd) * .65f + noise(dx * .6f, (y + t * 90f) * .45f, sd + 3) * .35f
+                val v = (side * 1.2f + .35f - hh * 1.15f + (nz - .5f) * (.6f + 1.3f * hh)) * env
+                put(buf, row + x, x, y, v, ramp, 0)
+            }
+        }
+        // Des braises qui s'envolent en se balançant et clignotent avant de s'éteindre.
+        if (env > .2f) for (k in 0 until FLAME_EMBERS) {
+            val period = .7f + .5f * rnd(sd, k + 10)
+            val u = ((t + rnd(sd, k + 20) * period) % period) / period
+            if (u > .8f && ((t * 20f).toInt() + k) % 2 == 0) continue
+            val ex0 = cx + (rnd(sd, k + 30) - .5f) * half * 1.4f + sin(t * 4f + k) * 2f * sz
+            s.px(ex0.roundToInt(), (cy - tall * (.4f + 1.1f * u)).roundToInt(), ramp[if (u < .4f) n - 1 else n - 2])
+        }
+    }
+
     private fun drawPoison(s: PxScreen, i: Int) {
         val t = age[i]; val sd = seed[i]; val ramp = rampOf[i]!!; val sz = size[i]; val n = ramp.size
         val cx = ex[i] + offX; val cy = ey[i] + offY; val r = 14f * sz
@@ -1115,7 +1158,8 @@ class PxVfx(capacity: Int = 12) {
             val y = cy + (rnd(sd, k + 530) - .5f) * 6f * sz - (18f + 26f * rnd(sd, k + 540)) * sz * v * (.4f + .6f * v)
             val r = (1f + 2.6f * rnd(sd, k + 560)) * sz * (.6f + .4f * v)
             if (u >= 1f) { pop(s, x, y, r + 1f + (u - 1f) / POP * 2f, ramp[n - 1]); continue }
-            val form = if (shape == MIXED) k % 5 else shape
+            // Un mélange tire chaque forme au hasard (une ou deux bulles seulement : jamais toujours le rond).
+            val form = if (shape == MIXED) (rnd(sd, k + 590) * 5f).toInt().coerceAtMost(4) else shape
             val spin = (rnd(sd, k + 570) - .5f) * 6f
             // Une bulle a le liseré clair ; un cœur, le liseré sombre autour de son plein.
             val rim = if (form == HEART) ramp[max(0, n - 4)] else ramp[if (v > .7f) n - 3 else n - 2]
@@ -1468,6 +1512,8 @@ class PxVfx(capacity: Int = 12) {
         private const val BONES = 22
         private const val SKULLS = 23
         private const val COLLECT = 24
+        private const val FLAME = 25
+        private const val FLAME_EMBERS = 8
         /** Un butin qui file : au plus tant de formes ; l'écart entre deux départs, plus un peu de hasard ; le temps du voyage, puis du scintillement. */
         private const val COLLECT_MAX = 16
         private const val COLLECT_GAP = .06f
