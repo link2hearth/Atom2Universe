@@ -1304,7 +1304,8 @@ class RpgEngineTest {
         // Les ressources sortent de n'importe quel coffre, environ une fois sur quatre.
         assertTrue("lots : $lots", lots in 140..260)
         assertTrue("des pierres runiques parmi les lots", runes > 0)
-        assertTrue("quelques parchemins, rares : $scrolls", scrolls in 5..45)
+        // Un parchemin pour deux mille coffres environ (29/11/2026) : presque jamais en 800.
+        assertTrue("parchemins très rares : $scrolls", scrolls <= 3)
         assertEquals(800L, state.chests)
         val back = RpgCodec.read(RpgCodec.write(state))
         assertEquals(state.chestAim.toList(), back.chestAim.toList())

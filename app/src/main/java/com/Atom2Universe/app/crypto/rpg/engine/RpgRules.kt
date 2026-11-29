@@ -26,7 +26,7 @@ object RpgRules {
      * compteur monte. Son chef laisse toujours une pièce (tirée comme celle d'un boss) ; il a [ZOMBIE_BOSS_HP] fois la
      * vie du boss de l'étage. Chaque étage a sa spécialité (29/11/2026, sa demande) : le cimetière les pierres runiques
      * ([YARD_RUNE] par zombie, toujours une belle chez le chef), la forêt des critters les parchemins ([WOODS_SCROLL] par
-     * critter, toujours un chez le chef), le camp de la horde les pièces : [ZOMBIE_DROP] fois plus souvent, et une sur
+     * critter, [WOODS_CHIEF_SCROLL] chez le chef), le camp de la horde les pièces : [ZOMBIE_DROP] fois plus souvent, et une sur
      * [HORDE_AIM] dans le set que vise le camp ([hordeSet]), celle du chef toujours.
      *
      * Chance qu'un monstre ordinaire battu fasse paraître le portail d'un étage bonus (sa demande du 24/11/2026 : « après
@@ -43,7 +43,8 @@ object RpgRules {
     const val PORTAL_BACK = 2f
     const val ZOMBIE_DROP = 2.0
     const val YARD_RUNE = 0.03
-    const val WOODS_SCROLL = 0.03
+    const val WOODS_SCROLL = 0.0006
+    const val WOODS_CHIEF_SCROLL = 0.02
     const val HORDE_AIM = 0.5
     const val ZOMBIE_BOSS_HP = 0.95
     const val MODELS = 5
@@ -237,11 +238,13 @@ object RpgRules {
 
     /**
      * Les parchemins ([RpgEngine.useScroll]) montent le tirage d'un affixe dans sa fourchette. Très rares (26/11, sa
-     * demande) : le mimic, [SCROLL_MIMIC] fois sur cent (un toutes les cinquante minutes de jeu environ), les coffres
-     * de l'antre, [SCROLL_CHEST] fois sur cent, et la forêt des critters ([WOODS_SCROLL]).
+     * demande) : le mimic, [SCROLL_MIMIC] fois sur cent, les coffres de l'antre, [SCROLL_CHEST] fois sur cent, et la
+     * forêt des critters ([WOODS_SCROLL], [WOODS_CHIEF_SCROLL]). Le 29/11/2026, toutes ces chances divisées par 50 (sa
+     * remarque : « j'en ai plein dès le premier jour » ; le chef de la forêt en laissait toujours un, le mimic une fois
+     * sur huit) : quelques-uns par semaine de jeu, plus une dizaine par jour.
      */
-    const val SCROLL_MIMIC = 0.12
-    const val SCROLL_CHEST = 0.025
+    const val SCROLL_MIMIC = 0.0024
+    const val SCROLL_CHEST = 0.0005
 
     /**
      * Les décors ([RpgSkins]) se gagnent un par un en secouant une boule à paysage dans l'antre ; la boule, très rare,

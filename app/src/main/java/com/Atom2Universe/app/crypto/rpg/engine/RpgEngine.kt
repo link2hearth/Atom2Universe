@@ -709,11 +709,11 @@ class RpgEngine(val state: RpgState) {
         else if (s.random() < RpgRules.dropChance(stats.find) * (if (horde) RpgRules.ZOMBIE_DROP else 1.0))
             receive(RpgRules.rollItem(s, s.floor, false, stats.find, catalog = catalog, aim = aim(false)))
         if (foe.boss) for (i in 0 until share(stats.power(RpgPower.GREED)).toInt()) receive(bossPiece())
-        // Le cimetière donne des pierres runiques (son chef toujours), la forêt des critters des parchemins (son chef
-        // toujours) ; ailleurs, un boss laisse parfois une pierre.
+        // Le cimetière donne des pierres runiques (son chef toujours), la forêt des critters de rares parchemins (son
+        // chef un peu moins rarement) ; ailleurs, un boss laisse parfois une pierre.
         if (yard) { if (chief || s.random() < RpgRules.YARD_RUNE) gainRune(rich = true) }
         else if (foe.boss && !s.zombie && s.random() < RpgRules.RUNE_BOSS) gainRune(rich = false)
-        if (woods && (chief || s.random() < RpgRules.WOODS_SCROLL)) gainScroll()
+        if (woods && s.random() < (if (chief) RpgRules.WOODS_CHIEF_SCROLL else RpgRules.WOODS_SCROLL)) gainScroll()
         rollGlobe(foe.boss)
         turnSkin()
         discover(kill = true)
@@ -1385,10 +1385,16 @@ class RpgEngine(val state: RpgState) {
         strikeDps(fury) + stats.attack * (stats.power(RpgPower.STORM) / STORM_EVERY + stats.power(RpgPower.BURN) +
             spellRate(RpgSpell.HIT) + spellRate(RpgSpell.DRAIN))
 
-    /** Ce que font par seconde les sorts de sets de la sorte [kind] : une part de l'attaque (dégâts) ou de la vie (soin, bouclier). */
+    /**
+     * Ce que font par seconde les sorts de sets de la sorte [kind] : une part de l'attaque (dégâts) ou de la vie (soin,
+     * bouclier). Les boucliers ne s'empilent pas au combat (le plus grand reste) : seul le meilleur compte (29/11/2026,
+     * le hors ligne les additionnait).
+     */
     private fun spellRate(kind: RpgSpell): Double {
         var rate = 0.0
-        for (n in 0 until stats.spellCount) RpgSets.ALL[stats.spells[n]].let { if (it.spell == kind) rate += it.share / it.every }
+        for (n in 0 until stats.spellCount) RpgSets.ALL[stats.spells[n]].let {
+            if (it.spell == kind) rate = if (kind == RpgSpell.WARD) kotlin.math.max(rate, it.share / it.every) else rate + it.share / it.every
+        }
         return rate
     }
 

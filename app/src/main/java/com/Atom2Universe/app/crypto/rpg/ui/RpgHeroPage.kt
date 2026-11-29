@@ -710,16 +710,29 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         val slot = focus
         best.visibility = if (s.bag.any { engine.isBetter(it) }) View.VISIBLE else View.GONE
         val order = prefs.getInt(KEY_SORT, 0)
-        // Par set (28/11/2026, sa demande) : les sets du sac rangés par nom, chacun avec ses pièces ; le second bouton
-        // en garde un seul. Les pièces sans set viennent à la fin.
+        // Par set (28/11/2026, sa demande) : chaque set avec ses pièces ; le second bouton en garde un seul. Les pièces
+        // sans set viennent à la fin. Les pièces portées comptent (29/11, sa demande) : les sets que porte le héros
+        // passent en tête (le plus porté d'abord), puis les autres par nom ; le nombre de chaque set compte aussi les
+        // pièces portées.
         val counts = HashMap<Int, Int>()
-        if (order == SORT_SET) for (item in s.bag) if (item.set >= 0) counts[item.set] = (counts[item.set] ?: 0) + 1
-        val owned = counts.keys.sortedWith(compareBy(java.text.Collator.getInstance()) { setNames[it] })
-        val chosen = if (order != SORT_SET) -1
+        val worn = HashMap<Int, Int>()
+        if (order == SORT_SET) {
+            for (item in s.bag) if (item.set >= 0) counts[item.set] = (counts[item.set] ?: 0) + 1
+            for (item in s.equipped) if (item != null && item.set >= 0) {
+                counts[item.set] = (counts[item.set] ?: 0) + 1
+                worn[item.set] = (worn[item.set] ?: 0) + 1
+            }
+        }
+        val owned = counts.keys.sortedWith(compareByDescending<Int> { worn[it] ?: 0 }
+            .thenBy(java.text.Collator.getInstance()) { setNames[it] })
+        // Trié par set, un emplacement touché montre les pièces du sac du set de la pièce portée là (29/11, sa demande),
+        // de tous les emplacements ; si elle n'a pas de set, celles de l'emplacement, comme dans les autres tris.
+        val slotSet = if (order == SORT_SET && slot != null) s.equippedIn(slot)?.set ?: -1 else -1
+        val chosen = if (order != SORT_SET) -1 else if (slotSet >= 0) slotSet
             else RpgSets.ALL.indexOfFirst { it.key == prefs.getString(KEY_SET, "") }.takeIf { it in counts } ?: -1
         pickSets(order == SORT_SET, owned, counts, chosen)
         // Un emplacement touché : seulement ses pièces, mais toujours dans l'ordre choisi (26/11, sa demande).
-        var pool = if (slot != null) s.bag.filter { it.slot == slot } else s.bag
+        var pool = if (slot != null && slotSet < 0) s.bag.filter { it.slot == slot } else s.bag
         if (chosen >= 0) pool = pool.filter { it.set == chosen }
         val rank = HashMap<Int, Int>().apply { owned.forEachIndexed { n, k -> put(k, n) } }
         shownItems = when (order) {
@@ -765,6 +778,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
                 }
             }) { position ->
             prefs.edit().putString(KEY_SET, if (position == 0) "" else RpgSets.ALL[owned[position - 1]].key).apply()
+            // Un set choisi ici l'emporte sur l'emplacement touché (qui montrait le set de sa pièce).
+            focus = null
             refresh()
         }.apply { contentDescription = activity.getString(R.string.rpg_set_pick_desc) })
     }
@@ -1098,13 +1113,12 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     /**
      * Le set de la pièce (28/11/2026, sa demande : comme les stats, une bulle au toucher, sans soulignement) : son nom dans l'écriture du set,
-     * puis les pièces du set que porterait le héros sur toutes celles du set (la pièce du sac comptée à la place de
-     * celle de son emplacement). Toucher la ligne ouvre la bulle de son bonus ([setBubble]).
+     * puis les pièces du set que porte vraiment le héros sur toutes celles du set (29/11, sa demande : une pièce du sac
+     * d'un set qu'il ne porte pas montre 0). Toucher la ligne ouvre la bulle de son bonus ([setBubble]).
      */
     private fun setLine(item: RpgItem, back: Int): View {
         val set = RpgSets.ALL[item.set]
-        val inBag = engine.state.equipped[item.slot.ordinal] !== item
-        val count = RpgRules.setCount(engine.state, item.set, if (inBag) item else null)
+        val count = RpgRules.setCount(engine.state, item.set)
         val head = ui.row()
         head.addView(setName(item.set, 14f, back))
         head.addView(ui.label(12f, if (count >= set.need) palette.text else palette.secondary, bold = true).apply {
