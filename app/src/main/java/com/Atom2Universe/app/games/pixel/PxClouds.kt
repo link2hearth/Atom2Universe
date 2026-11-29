@@ -12,7 +12,11 @@ import kotlin.random.Random
  * Un ciel vivant, calculé en direct (29/11/2026, d'après les nuages du fond « Grand chêne ») : des nuages de plusieurs
  * genres réels (cumulus, cumulus bourgeonnants, stratocumulus, altocumulus « moutons », cirrus, lenticulaires), chacun une
  * grappe de boules douces (rondes ou étirées) qui ondulent, ramenée à cinq tons en aplats nets, aux contours rongés par
- * un bruit large. Leurs couleurs suivent l'heure ([draw] `part` : blanc le jour, dorés l'après-midi, dessous orange et
+ * un bruit large. Le même jour, d'après tous les nuages de nos packs (craftpix, Clouds, GandalfHardcore, Mattz, les fonds
+ * nature, summer et city…), neuf genres de plus : banc à l'horizon, cumulus à traîne, champ de petits nuages, lambeaux
+ * pommelés, fils parallèles, queues de cheval en crochets, volute, nappe d'altitude et plafond d'un ciel couvert ; les
+ * bourgeonnants deviennent parfois des montagnes de nuages. Les fils courbes sont des traits épais ([Cloud.lx]).
+ * Banc d'aperçu : PxCloudsApercuTest. Leurs couleurs suivent l'heure ([draw] `part` : blanc le jour, dorés l'après-midi, dessous orange et
  * rose au couchant, mauves au crépuscule, gris bleu la nuit, roses à l'aube).
  *
  * Le vent change de lui-même (calme, brise, vent fort, rafales ; rarement de sens) : il pousse les nuages (les hauts plus
@@ -44,9 +48,13 @@ class PxClouds(seed: Int) {
         var n = 0
         val bx = FloatArray(MAX_BLOBS); val by = FloatArray(MAX_BLOBS)
         val rx = FloatArray(MAX_BLOBS); val ry = FloatArray(MAX_BLOBS)
+        // Un trait plutôt qu'une boule : la moitié du segment (0 : une boule), le long duquel la boule s'étire.
+        val lx = FloatArray(MAX_BLOBS); val ly = FloatArray(MAX_BLOBS)
         val phase = FloatArray(MAX_BLOBS); val delay = FloatArray(MAX_BLOBS)
         var top = 1f
         var noiseX = 0; var noiseY = 0
+        // Son grain : bords rongés ([rough] fois le bruit), taches de lumière ([mottle]), tons plus sombres ([dark] crans).
+        var rough = 1f; var mottle = 1f; var dark = 0
         // Son image : des numéros de ton (0 : rien, 1 à 5), [pw] × [ph] pixels de la couche, coin haut gauche à ([ox], [oy]) de son pied.
         var pix = ByteArray(0); var pw = 0; var ph = 0; var ox = 0; var oy = 0; var k = 0
         val total get() = form + life + fade
@@ -54,12 +62,15 @@ class PxClouds(seed: Int) {
 
     private var clouds: Array<Cloud> = emptyArray()
     private var span = 0f
+    /** La hauteur du ciel au-dessus du chemin, en pixels du jeu (le haut de l'écran) : le plafond s'y accroche. */
+    private var sky = 72
     private var last = Float.NaN
     private var turn = 0
     private var field = FloatArray(0)
     private var shine = FloatArray(0)
     private val xs = FloatArray(MAX_BLOBS); private val ys = FloatArray(MAX_BLOBS)
     private val ax = FloatArray(MAX_BLOBS); private val ay = FloatArray(MAX_BLOBS)
+    private val sx0 = FloatArray(MAX_BLOBS); private val sy0 = FloatArray(MAX_BLOBS)
     private val tones = IntArray(5)
 
     /**
@@ -70,6 +81,7 @@ class PxClouds(seed: Int) {
     fun draw(s: PxScreen, k: Int, w: Int, ground: Int, shift: Float, time: Float, part: Float = Float.NaN) {
         val dt = if (last.isNaN()) 0f else (time - last).coerceIn(0f, .1f)
         last = time
+        sky = ground
         val want = (max(w, 200) + 2 * MARGIN).toFloat()
         if (clouds.isEmpty() || want != span) start(want)
         weather(dt, time)
@@ -142,14 +154,52 @@ class PxClouds(seed: Int) {
         }
     }
 
-    /** Le genre d'un nuage qui naît, selon le vent. */
+    /** Le genre d'un nuage qui naît, selon le vent et la couverture du ciel (les très grands, un seul à la fois). */
     private fun pickKind(): Int {
         val v = abs(windTo)
-        // Poids : cumulus, bourgeonnant, strato, alto, cirrus, lenticulaire.
-        val wts = floatArrayOf(5f, if (v < 1.5f) 2f else .3f, 2f + v * .4f, 2f, 1f + v * .8f, if (v > 3f) 1f else 0f)
+        var banks = 0; var decks = 0
+        for (o in clouds) if (o.live) { if (o.kind == BANK) banks++; if (o.kind == DECK) decks++ }
+        val wts = FloatArray(KINDS)
+        wts[CUMULUS] = 5f
+        wts[CONGESTUS] = if (v < 1.5f) 2f else .3f
+        wts[STRATO] = 2f + v * .4f
+        wts[ALTO] = 2f
+        wts[CIRRUS] = 1f + v * .8f
+        wts[LENTICULAR] = if (v > 3f) 1f else 0f
+        wts[BANK] = if (banks == 0) 1.2f else 0f
+        wts[TAIL] = 1.2f + v * .3f
+        wts[FIELD] = 1.5f
+        wts[FRACTUS] = 1.2f + v * .3f
+        wts[STREAKS] = .8f + v * .4f
+        wts[HOOKS] = if (v > 1.5f) 1f else .3f
+        wts[VOLUTE] = .25f
+        wts[SHEET] = .5f + coverTo
+        wts[DECK] = if (decks == 0 && coverTo > .8f) 2f else 0f
+        if (only >= 0) return only
         var r = rnd.nextFloat() * wts.sum()
         for (i in wts.indices) { r -= wts[i]; if (r < 0f) return i }
         return CUMULUS
+    }
+
+    /** Pour les aperçus : le genre de tous les nuages qui naissent (-1 : au hasard). */
+    internal var only = -1
+
+    /**
+     * Pour les aperçus : un seul nuage du genre [kind], au milieu de la bande, au milieu de sa vie, posé sur [s] (voir [draw]).
+     * Rien ne bouge : ni vent, ni couverture.
+     */
+    internal fun sample(s: PxScreen, k: Int, w: Int, ground: Int, kind: Int, time: Float = 0f, part: Float = Float.NaN) {
+        span = (w + 2 * MARGIN).toFloat()
+        sky = ground
+        clouds = arrayOf(Cloud())
+        only = kind
+        val c = clouds[0]
+        shape(c)
+        c.x = MARGIN + w / 2f
+        c.age = c.form + c.life * .5f
+        palette(part)
+        paint(c, k, time)
+        blit(s, c, k, ground, 0f)
     }
 
     /** Un nouveau nuage : son genre, sa forme, sa vie, sa place (loin des autres). */
@@ -158,9 +208,17 @@ class PxClouds(seed: Int) {
         var n = 0
         fun blob(x: Float, y: Float, rx: Float, ry: Float = rx) {
             if (n == MAX_BLOBS) return
-            c.bx[n] = x; c.by[n] = y; c.rx[n] = rx; c.ry[n] = ry; n++
+            c.bx[n] = x; c.by[n] = y; c.rx[n] = rx; c.ry[n] = ry; c.lx[n] = 0f; c.ly[n] = 0f; n++
+        }
+        // Un trait épais de ([x0], [y0]) à ([x1], [y1]), de rayon [r] (les fils courbes, les volutes).
+        fun stroke(x0: Float, y0: Float, x1: Float, y1: Float, r: Float) {
+            if (n == MAX_BLOBS) return
+            blob((x0 + x1) / 2f, (y0 + y1) / 2f, r)
+            c.lx[n - 1] = (x1 - x0) / 2f; c.ly[n - 1] = (y1 - y0) / 2f
         }
         val f = rnd.nextFloat()
+        // Son grain (voir [paint]) : bords rongés, taches de lumière, sombre.
+        c.rough = 1f; c.mottle = 1f; c.dark = 0
         when (c.kind) {
             CUMULUS -> {
                 val wide = 42f + f * 50f
@@ -178,16 +236,217 @@ class PxClouds(seed: Int) {
                 c.alt = 18f + rnd.nextFloat() * 16f
             }
             CONGESTUS -> {
-                // Des tours qui montent : une base large, puis des boules empilées, de plus en plus petites.
-                val wide = 34f + f * 26f
-                for (i in 0 until 4) blob((i / 3f - .5f) * wide * .8f, -5f, 7f + rnd.nextFloat() * 3f)
-                var y = -10f; var r = 10f + rnd.nextFloat() * 3f; var x = (rnd.nextFloat() - .5f) * 6f
-                while (n < MAX_BLOBS - 2 && r > 4.5f) {
-                    blob(x, y, r)
-                    blob(x + (rnd.nextFloat() - .5f) * r * 1.4f, y + r * .3f, r * (.6f + rnd.nextFloat() * .3f))
-                    y -= r * (.7f + rnd.nextFloat() * .2f); r *= .8f + rnd.nextFloat() * .08f; x += (rnd.nextFloat() - .5f) * 5f
+                // Des tours qui montent : une base large, puis des étages de boules de plus en plus étroits et petits (une
+                // pyramide bourgeonnante). Une fois sur trois, une montagne de nuages (les tours géantes des packs) : plus
+                // large, plus haute, avec une tour plus petite à son flanc.
+                val huge = rnd.nextFloat() < .35f
+                val wide = if (huge) 64f + f * 30f else 34f + f * 22f
+                val feet = if (huge) 7 else 5
+                for (i in 0 until feet) {
+                    val r = 7f + rnd.nextFloat() * 3f
+                    blob((i / (feet - 1f) - .5f) * wide * .85f, -r * .6f, r * 1.3f, r)
                 }
-                c.alt = 14f + rnd.nextFloat() * 8f
+                fun tower(cx: Float, base: Float, high: Float, r0: Float) {
+                    val tiers = 6
+                    val tilt = (rnd.nextFloat() - .5f) * base * .3f
+                    for (j in 1..tiers) {
+                        val t = j / tiers.toFloat()
+                        val across = base * (.8f * (1f - t) + .15f)
+                        val m = 1 + ((1f - t) * 3.2f).toInt()
+                        for (u in 0 until m) {
+                            val r = r0 * (1f - .45f * t) * (.85f + rnd.nextFloat() * .3f)
+                            val x = cx + tilt * t + (if (m == 1) 0f else (u / (m - 1f) - .5f) * across) + (rnd.nextFloat() - .5f) * 4f
+                            blob(x, -4f - t * high + r * .7f, r)
+                        }
+                    }
+                }
+                if (huge) {
+                    tower((rnd.nextFloat() - .5f) * wide * .2f, wide * .75f, 44f + rnd.nextFloat() * 10f, 16f)
+                    tower((if (rnd.nextBoolean()) 1f else -1f) * wide * .38f, wide * .3f, 20f + rnd.nextFloat() * 8f, 10f)
+                } else tower((rnd.nextFloat() - .5f) * 6f, wide * .8f, 26f + rnd.nextFloat() * 12f, 12f)
+                c.alt = (if (huge) 4f else 12f) + rnd.nextFloat() * 8f
+            }
+            BANK -> {
+                // Un banc à l'horizon : un mur de nuages bourgeonnants, des tours et des creux, son pied derrière les collines.
+                val wide = 200f + f * 120f
+                val humps = 2 + rnd.nextInt(3)
+                val hx = FloatArray(humps) { (rnd.nextFloat() - .5f) * wide * .85f }
+                val hh = FloatArray(humps) { 10f + rnd.nextFloat() * 24f }
+                val hw = FloatArray(humps) { 14f + rnd.nextFloat() * 24f }
+                fun height(x: Float): Float {
+                    var top = 12f
+                    for (j in 0 until humps) { val d = (x - hx[j]) / hw[j]; top += hh[j] * kotlin.math.exp(-d * d) }
+                    return top
+                }
+                // Le pied : une rangée serrée de boules larges.
+                val feet = 16
+                for (i in 0 until feet) {
+                    val r = 9f + rnd.nextFloat() * 3f
+                    blob((i + .5f) / feet * wide - wide / 2f + (rnd.nextFloat() - .5f) * 4f, -r * .5f, wide / feet * 1.25f, r)
+                }
+                // Le dessus : des boules empilées jusqu'au relief, plus petites en haut.
+                val cols = 15
+                for (i in 0 until cols) {
+                    val x = (i + .5f) / cols * wide - wide / 2f + (rnd.nextFloat() - .5f) * 6f
+                    val top = height(x) + (rnd.nextFloat() - .5f) * 4f
+                    var r = 7.5f + rnd.nextFloat() * 2.5f + top * .1f
+                    var y = -top + r * .8f
+                    while (y < -10f && n < MAX_BLOBS) {
+                        blob(x + (rnd.nextFloat() - .5f) * 6f, y, r * 1.15f, r)
+                        y += r * .9f; r = min(12f, r * 1.12f)
+                    }
+                }
+                c.alt = 1f + rnd.nextFloat() * 5f
+                c.mottle = 1.2f
+            }
+            TAIL -> {
+                // Un cumulus qui traîne une longue queue plate derrière lui, à l'opposé du vent.
+                val dir = if (windTo < 0f) 1f else -1f
+                val wide = 26f + f * 16f
+                val main = 5
+                for (i in 0 until main) {
+                    val t = (i + .5f) / main
+                    val dome = 1f - (2f * t - 1f) * (2f * t - 1f)
+                    val r = 5f + rnd.nextFloat() * 2f + dome * (4f + rnd.nextFloat() * 5f)
+                    blob((t - .5f) * wide, -r * .55f - dome * (1f + rnd.nextFloat() * 4f), r)
+                }
+                val len = 50f + rnd.nextFloat() * 60f
+                val m = 9
+                for (i in 0 until m) {
+                    val t = (i + .5f) / m
+                    val r = 6.5f - 4f * t + rnd.nextFloat() * 1.5f
+                    blob(dir * (wide * .4f + t * len), -r * .55f - rnd.nextFloat() * 1.5f, r * 1.6f, r * .62f)
+                }
+                c.alt = 16f + rnd.nextFloat() * 12f
+            }
+            FIELD -> {
+                // Un champ de petits nuages épars : des grappes de deux ou trois boules, à différentes hauteurs.
+                val wide = 100f + f * 60f
+                val tall = 14f + rnd.nextFloat() * 12f
+                val groups = 9 + rnd.nextInt(6)
+                for (g in 0 until groups) {
+                    val s = 2f + rnd.nextFloat() * rnd.nextFloat() * 4.5f
+                    val cx = (rnd.nextFloat() - .5f) * wide; val cy = -s - rnd.nextFloat() * tall
+                    blob(cx, cy, s * 1.4f, s)
+                    blob(cx - s * 1.3f, cy + s * .3f, s * .85f, s * .65f)
+                    if (s > 2.8f) blob(cx + s * 1.2f, cy + s * .25f, s * .9f, s * .7f)
+                }
+                c.alt = 22f + rnd.nextFloat() * 16f
+            }
+            FRACTUS -> {
+                // Des lambeaux déchiquetés, parfois en biais : des boules en désordre, des bords très rongés, pommelés.
+                val wide = 60f + f * 60f
+                val tall = 10f + rnd.nextFloat() * 8f
+                val slant = (rnd.nextFloat() - .5f) * .4f
+                val m = 15 + rnd.nextInt(8)
+                for (i in 0 until m) {
+                    val x = (rnd.nextFloat() - .5f) * wide
+                    val r = 4f + rnd.nextFloat() * 5f
+                    val ry = r * .75f
+                    blob(x, min(-ry, -tall + (rnd.nextFloat() - .5f) * tall + x * slant), r * 1.4f, ry)
+                }
+                c.alt = 20f + rnd.nextFloat() * 20f
+                c.rough = 2.1f; c.mottle = 1.6f
+            }
+            STREAKS -> {
+                // Des fils parallèles, très fins, aux bouts effilés (cirrostratus).
+                val wide = 70f + f * 70f
+                val rows = 3 + rnd.nextInt(4)
+                var y = -1f
+                for (row in 0 until rows) {
+                    val len = wide * (.35f + rnd.nextFloat() * .65f)
+                    val x0 = (rnd.nextFloat() - .5f) * (wide - len)
+                    val pieces = 2 + rnd.nextInt(3)
+                    for (j in 0 until pieces)
+                        blob(x0 + ((j + .5f) / pieces - .5f) * len + (rnd.nextFloat() - .5f) * 4f, y + (rnd.nextFloat() - .5f) * .8f,
+                            len / pieces * (.6f + rnd.nextFloat() * .3f), .55f + rnd.nextFloat() * .45f)
+                    y -= 2f + rnd.nextFloat() * 2.5f
+                }
+                c.alt = 38f + rnd.nextFloat() * 12f
+                c.rough = .6f
+            }
+            HOOKS -> {
+                // Des queues de cheval : des fils qui filent à l'horizontale, puis remontent en crochet à leur bout, en
+                // arcs serrés les uns dans les autres.
+                val dir = if (rnd.nextBoolean()) 1f else -1f
+                val strands = 3 + rnd.nextInt(3)
+                for (sd in 0 until strands) {
+                    val rr = 5f + sd * 2.4f + rnd.nextFloat() * 1.2f
+                    val cx = sd * 2.6f
+                    val base = -1f - sd * .4f
+                    val len = 20f + rnd.nextFloat() * 30f
+                    val th0 = .5f + rnd.nextFloat() * .3f
+                    stroke(dir * (cx - len), base, dir * (cx - len * .4f), base, .32f)
+                    stroke(dir * (cx - len * .4f), base, dir * cx, base, .5f)
+                    val sweep = 1.8f + rnd.nextFloat() * .8f
+                    val pts = 6
+                    var px = cx; var py = base
+                    for (i in 1..pts) {
+                        val t = i / pts.toFloat()
+                        val a = t * sweep
+                        val qx = cx + rr * kotlin.math.sin(a); val qy = base - rr + rr * kotlin.math.cos(a)
+                        stroke(dir * px, py, dir * qx, qy, th0 * (1f - .55f * t) + .25f)
+                        px = qx; py = qy
+                    }
+                }
+                c.alt = 36f + rnd.nextFloat() * 10f
+                c.rough = .5f
+            }
+            VOLUTE -> {
+                // Une volute : un croissant épais et bourgeonnant qui s'enroule en spirale, quelques flocons au creux.
+                val dir = if (rnd.nextBoolean()) 1f else -1f
+                val rr = 12f + f * 5f
+                val m = 11
+                val a0 = -2.2f; val a1 = 2.3f
+                var px = 0f; var py = 0f
+                for (i in 0..m) {
+                    val t = i / m.toFloat()
+                    val a = a0 + (a1 - a0) * t
+                    val rad = rr * (1f - .35f * t)
+                    val qx = rad * kotlin.math.cos(a); val qy = -rr * 1.4f - rad * 1.4f * kotlin.math.sin(a)
+                    val r = 1.2f + 3.6f * kotlin.math.sin(Math.PI.toFloat() * (.1f + .8f * t))
+                    if (i > 0) {
+                        stroke(dir * px, py, dir * qx, qy, r)
+                        // Des bosses sur le dehors du croissant.
+                        if (i % 2 == 0) blob(dir * qx * (1f + r * .9f / rad), -rr * 1.4f + (qy + rr * 1.4f) * (1f + r * .9f / rad), r * .8f)
+                    }
+                    px = qx; py = qy
+                }
+                repeat(3 + rnd.nextInt(3)) {
+                    val s = 1.4f + rnd.nextFloat() * 2f
+                    blob(dir * (-rr * .15f + (rnd.nextFloat() - .5f) * rr * .6f), -rr * (.8f + rnd.nextFloat() * 1.2f), s * 1.4f, s)
+                }
+                c.alt = 8f + rnd.nextFloat() * 8f
+            }
+            SHEET -> {
+                // Une nappe d'altitude : de larges boules plates, et dessous une rangée de petits moutons.
+                val wide = 150f + f * 100f
+                val m = 14
+                for (i in 0 until m)
+                    blob((i + .5f) / m * wide - wide / 2f + (rnd.nextFloat() - .5f) * 10f, -7f - rnd.nextFloat() * 3f,
+                        12f + rnd.nextFloat() * 8f, 3.5f + rnd.nextFloat() * 2.5f)
+                val small = 20
+                for (i in 0 until small) {
+                    val r = 1.6f + rnd.nextFloat() * 1.6f
+                    blob((rnd.nextFloat() - .5f) * wide * .9f, -r * .8f - rnd.nextFloat() * 1.5f, r * 1.4f, r)
+                }
+                c.alt = 28f + rnd.nextFloat() * 12f
+                c.rough = 1.6f
+            }
+            DECK -> {
+                // Un ciel couvert : un plafond qui déborde du haut du ciel, son bord du bas bosselé, quelques trous.
+                val wide = 260f + f * 120f
+                val bulk = 14
+                for (i in 0 until bulk)
+                    blob((i + .5f) / bulk * wide - wide / 2f + (rnd.nextFloat() - .5f) * 8f, -32f - rnd.nextFloat() * 10f,
+                        wide / bulk * 1.6f, 20f + rnd.nextFloat() * 4f)
+                val bumps = 30
+                for (i in 0 until bumps) {
+                    val r = 6f + rnd.nextFloat() * 5f
+                    blob((i + .5f) / bumps * wide - wide / 2f + (rnd.nextFloat() - .5f) * 5f, -r - rnd.nextFloat() * 14f, r * 1.25f, r)
+                }
+                c.alt = max(28f, sky - 24f - rnd.nextFloat() * 12f)
+                c.mottle = 1.3f
             }
             STRATO -> {
                 // Une longue nappe basse et bosselée : des boules aplaties côte à côte.
@@ -198,6 +457,8 @@ class PxClouds(seed: Int) {
                     blob((i + .5f) / m * wide - wide / 2f + (rnd.nextFloat() - .5f) * 8f, -r * .35f - rnd.nextFloat() * 2f, r * 1.4f, r * .7f)
                 }
                 c.alt = 12f + rnd.nextFloat() * 10f
+                // Un sur deux pommelé, comme les nuages pâles du pack « background ».
+                if (rnd.nextBoolean()) c.mottle = 1.8f
             }
             ALTO -> {
                 // Les moutons : un champ de petites boules, en rangées qui ondulent.
@@ -240,15 +501,20 @@ class PxClouds(seed: Int) {
         for (i in 0 until n) {
             c.phase[i] = rnd.nextFloat() * 6.28f
             c.delay[i] = rnd.nextFloat() * (1f - RAMP)
-            top = max(top, -(c.by[i] - c.ry[i]))
+            top = max(top, -(c.by[i] - c.ry[i] - abs(c.ly[i])))
         }
         c.top = top
-        val slow = if (c.kind == CIRRUS || c.kind == ALTO) 1.4f else 1f
+        // Les tours montent : leurs boules naissent du bas vers le haut (et fondent du haut vers le bas), sinon des boules
+        // flotteraient seules au-dessus du banc pendant qu'il se forme.
+        if (c.kind == CONGESTUS || c.kind == BANK) for (i in 0 until n)
+            c.delay[i] = ((-c.by[i] / top) * .8f + rnd.nextFloat() * .2f).coerceIn(0f, 1f) * (1f - RAMP)
+        val slow = when (c.kind) { CIRRUS, ALTO, STREAKS, HOOKS, SHEET -> 1.4f; BANK, DECK -> 1.6f; else -> 1f }
         c.form = (32f + rnd.nextFloat() * 20f) * slow
-        c.life = 45f + rnd.nextFloat() * 60f
+        c.life = (45f + rnd.nextFloat() * 60f) * (if (c.kind == BANK || c.kind == DECK) 2f else 1f)
         c.fade = (32f + rnd.nextFloat() * 20f) * slow
         // Un cumulus sur deux gonfle au fil de sa vie (jusqu'à un tiers de plus) ; les autres restent ou se tassent un peu.
-        c.grow = if (c.kind <= CONGESTUS && rnd.nextBoolean()) .15f + rnd.nextFloat() * .2f else -.08f + rnd.nextFloat() * .12f
+        val puffy = c.kind == CUMULUS || c.kind == CONGESTUS || c.kind == BANK || c.kind == TAIL
+        c.grow = if (puffy && rnd.nextBoolean()) .15f + rnd.nextFloat() * .2f else -.08f + rnd.nextFloat() * .12f
         c.noiseX = rnd.nextInt(NOISE); c.noiseY = rnd.nextInt(NOISE)
         c.age = 0f; c.live = true; c.k = 0
         // Sa place : la plus loin des autres nuages vivants, parmi quelques essais.
@@ -276,24 +542,36 @@ class PxClouds(seed: Int) {
         // (plus ample, jamais plus vite). Penché et étiré d'après le vent établi : les rafales ne le font pas battre.
         val v = wind
         val lean = (v * .07f).coerceIn(-.4f, .4f)
-        val stretch = if (c.kind == CIRRUS) 1f + abs(v) * .08f else 1f + abs(v) * .015f
+        val wispy = c.kind == CIRRUS || c.kind == STREAKS || c.kind == HOOKS
+        val stretch = if (c.kind == CIRRUS || c.kind == STREAKS) 1f + abs(v) * .08f else 1f + abs(v) * .015f
         val sway = .8f + abs(v + gust) * .15f
         val n = c.n
         var x0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
+        val rising = c.kind == CONGESTUS || c.kind == BANK
         for (i in 0 until n) {
             val p = c.phase[i]
-            val grown = ((form - c.delay[i]) / RAMP).coerceIn(0f, 1f) *
-                (1f - ((fade - c.delay[i]) / RAMP).coerceIn(0f, 1f))
+            val gone = if (rising) 1f - RAMP - c.delay[i] else c.delay[i]
+            val born = ((form - c.delay[i]) / RAMP).coerceIn(0f, 1f)
+            val left = 1f - ((fade - gone) / RAMP).coerceIn(0f, 1f)
+            // Une tour : ses boules montent du pied en grossissant (et s'y tassent en fondant), toujours collées les unes
+            // aux autres (leur taille suit la racine de leur âge, plus vite que leur montée) : jamais de boule seule en l'air.
+            val grown = if (rising) kotlin.math.sqrt(born * left) else born * left
             val q = swell * grown * (1f + .06f * sin(time * SLOW * .45f + p * 2.1f)) * k
             ax[i] = c.rx[i] * q * stretch; ay[i] = c.ry[i] * q
             if (ax[i] < 1f || ay[i] < 1f) { ax[i] = 0f; continue }
-            val by = c.by[i] * spread + .6f * sway * sin(time * SLOW * .27f + p * 1.3f)
+            val climb = if (rising) .3f + .7f * min(born, left) else 1f
+            // Une tour qui se disperse s'étale sur les côtés, sans soulever ses boules.
+            val by = c.by[i] * (if (rising) 1f else spread) * climb + .6f * sway * sin(time * SLOW * .27f + p * 1.3f)
             xs[i] = (c.bx[i] * spread * stretch - by * lean + 1.1f * sway * sin(time * SLOW * .35f + p)) * k
             ys[i] = by * k
-            x0 = min(x0, xs[i] - ax[i]); x1 = max(x1, xs[i] + ax[i]); y0 = min(y0, ys[i] - ay[i]); y1 = max(y1, ys[i] + ay[i])
+            sx0[i] = c.lx[i] * swell * spread * stretch * k; sy0[i] = c.ly[i] * swell * spread * k
+            val ex = ax[i] + abs(sx0[i]); val ey = ay[i] + abs(sy0[i])
+            x0 = min(x0, xs[i] - ex); x1 = max(x1, xs[i] + ex); y0 = min(y0, ys[i] - ey); y1 = max(y1, ys[i] + ey)
         }
         c.k = k
-        if (x0 > x1) { c.pw = 0; c.ph = 0; return }
+        // Rien au-dessus du haut de l'écran (le plafond y déborde) : pas calculé.
+        y0 = max(y0, -(sky - c.alt) * k - 2f)
+        if (x0 > x1 || y0 > y1) { c.pw = 0; c.ph = 0; return }
         val ox = floor(x0).toInt(); val oy = floor(y0).toInt()
         val pw = x1.toInt() - ox + 2
         val ph = min(y1.toInt() - oy + 2, -oy + (FLAT * k).toInt() + 1).coerceAtLeast(1)
@@ -303,9 +581,30 @@ class PxClouds(seed: Int) {
             val rx = ax[i]; val ry = ay[i]
             if (rx == 0f) continue
             val cx = xs[i] - ox; val cy = ys[i] - oy
-            val ya = max(0, (cy - ry).toInt()); val yb = min(ph - 1, (cy + ry).toInt() + 1)
-            val xa = max(0, (cx - rx).toInt()); val xb = min(pw - 1, (cx + rx).toInt() + 1)
+            val ex = rx + abs(sx0[i]); val ey = ry + abs(sy0[i])
+            val ya = max(0, (cy - ey).toInt()); val yb = min(ph - 1, (cy + ey).toInt() + 1)
+            val xa = max(0, (cx - ex).toInt()); val xb = min(pw - 1, (cx + ex).toInt() + 1)
             val ix = 1f / (rx * rx); val iy = 1f / (ry * ry); val iry = 1f / ry; val irx = 1f / rx
+            if (sx0[i] != 0f || sy0[i] != 0f) {
+                // Un trait : la distance au segment, mesurée dans la boule ramenée à un rond.
+                val ux = sx0[i] * irx; val uy = sy0[i] * iry
+                val iu = 1f / (ux * ux + uy * uy)
+                for (y in ya..yb) {
+                    val w0 = (y - cy) * iry
+                    val row = y * pw
+                    for (x in xa..xb) {
+                        val u0 = (x - cx) * irx
+                        val t = ((u0 * ux + w0 * uy) * iu).coerceIn(-1f, 1f)
+                        val u = u0 - t * ux; val w1 = w0 - t * uy
+                        val d = u * u + w1 * w1
+                        if (d >= 1f) continue
+                        val m = (1f - d) * (1f - d)
+                        field[row + x] += m
+                        shine[row + x] += m * (-w1 - .25f * u)
+                    }
+                }
+                continue
+            }
             for (y in ya..yb) {
                 val dy = y - cy
                 val dyy = dy * dy * iy
@@ -327,12 +626,14 @@ class PxClouds(seed: Int) {
         val pix = c.pix
         val topK = c.top * swell * spread * k
         val step = NOISE_RES.toFloat() / k
-        // Le genre fait le grain : les cirrus ont un bruit filé (étiré en largeur), des tons clairs seulement.
-        val wispy = c.kind == CIRRUS
-        val sx = if (wispy) step * .25f else step
+        // Le genre fait le grain : les fils de glace ont un bruit filé (étiré en largeur), des tons clairs seulement ;
+        // les lambeaux, des bords très rongés ; les pommelés, des taches de lumière ; le plafond, des tons plus sombres.
+        val sx = if (wispy) step * (if (c.kind == HOOKS) .6f else .25f) else step
         val lo = if (wispy) 1 else 0
-        val hi = 4
+        val hi = 4 - c.dark
         val cut = if (wispy) .12f else .18f
+        val rough = .35f * c.rough
+        val mottle = .45f * c.mottle
         for (y in 0 until ph) {
             val ly = y + oy  // par rapport à la base, vers le bas
             val flat = if (ly <= 0) 1f else 1f - ly / (FLAT * k)
@@ -346,12 +647,12 @@ class PxClouds(seed: Int) {
                 if (v2 <= 0f) { pix[row + x] = 0; continue }
                 val nx = (((c.noiseX + (x + ox) * sx).toInt() % NOISE) + NOISE) % NOISE
                 val nz = NOISE_TABLE[nrow + nx] - .5f
-                val edge = v2 + nz * .35f
+                val edge = v2 + nz * rough
                 if (edge < cut) { pix[row + x] = 0; continue }
                 val light = shine[row + x] / f * .5f + .5f
                 val thick = min(1f, v2 / .9f)
-                val t = .22f * thick + .46f * light + .32f * hgt + nz * .45f
-                var tone = (t * 5.2f).toInt().coerceIn(lo, hi)
+                val t = .22f * thick + .46f * light + .32f * hgt + nz * mottle
+                var tone = (t * 5.2f).toInt().minus(c.dark).coerceIn(lo, hi)
                 if (edge < cut + .1f) tone = min(tone, lo + 1)
                 pix[row + x] = (tone + 1).toByte()
             }
@@ -395,6 +696,17 @@ class PxClouds(seed: Int) {
         const val ALTO = 3
         const val CIRRUS = 4
         const val LENTICULAR = 5
+        /** Les genres venus des packs (29/11 : « que chaque forme de nos packs puisse être générée »). */
+        const val BANK = 6
+        const val TAIL = 7
+        const val FIELD = 8
+        const val FRACTUS = 9
+        const val STREAKS = 10
+        const val HOOKS = 11
+        const val VOLUTE = 12
+        const val SHEET = 13
+        const val DECK = 14
+        const val KINDS = 15
 
         /**
          * Les couleurs des nuages au fil de la journée (les heures de RpgBackdrop.DAY, en millièmes) : par ligne, l'heure
@@ -414,7 +726,7 @@ class PxClouds(seed: Int) {
             1000, 0xFF4FB8D7.toInt(), 0xFF79CCDC.toInt(), 0xFFBDE0E6.toInt(), 0xFFE3EFF3.toInt(), 0xFFF7F8FA.toInt())
         private const val HOUR_ROW = 6
 
-        private const val MAX_BLOBS = 16
+        private const val MAX_BLOBS = 64
         /** L'allure des ondulations des boules (1 : la première version, trop vive : sa remarque du 29/11). */
         private const val SLOW = .3f
         /** La part du vent qui pousse les nuages (1 : la première version, deux fois trop vite : sa remarque du 29/11). */
