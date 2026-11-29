@@ -2820,6 +2820,9 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         for (n in 0 until lampCount) light.add(lamps[n * 4], lamps[n * 4 + 1], lamps[n * 4 + 2], lamps[n * 4 + 3], 0, FRONT_DEEP)
         lampCount = 0
         dayPart = (kills % KILLS_PER_DAY).toFloat() / KILLS_PER_DAY
+        dayIndex = kills / KILLS_PER_DAY
+        shotSeg = -1
+        darkNow = look.cycle && daySun(dayPart)
         scenery(s, look, w, h, ground, bottom, scroll, time)
         // La pénombre du décor : elle assombrit tout (le lointain aussi), et les lumières éclairent d'autant plus fort.
         night[0] = 1f - DUSK_RED * dusk; night[1] = 1f - DUSK_GREEN * dusk; night[2] = 1f - DUSK_BLUE * dusk
@@ -2985,11 +2988,15 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
      * du ciel à l'horizon, puis la même jusqu'en bas. La nuit, des étoiles percent là où le ciel est resté nu.
      */
     private fun daylight(s: PxScreen, w: Int, h: Int, ground: Int, scroll: Float, time: Float, part: Float, sky: Int) {
-        var row = 0
-        while (row + 2 * DAY_ROW < DAY.size && part >= DAY[row + DAY_ROW]) row += DAY_ROW
-        val k = ((part - DAY[row]) / (DAY[row + DAY_ROW] - DAY[row])).coerceIn(0f, 1f)
-        for (i in sun.indices) sun[i] = (DAY[row + 1 + i] + (DAY[row + DAY_ROW + 1 + i] - DAY[row + 1 + i]) * k).coerceIn(0f, 1f)
-        if (sun[0] > .995f && sun[1] > .995f && sun[2] > .995f && sun[3] > .995f && sun[4] > .995f && sun[5] > .995f) return
+        if (!daySun(part)) return
+        // Un ciel fin (le grand chêne) : étoiles, lune et étoiles filantes à sa finesse, là où il est resté nu.
+        if (shotSeg in 0 until deck.count) {
+            val on = deck.screen(shotSeg)
+            nightSky.mask(on, skyShot, shotRows)
+            shine(s, w, h, ground)
+            nightSky.draw(on, shotK, w, ground, time, part, dayIndex, sun[6], starField, STAR_ROWS)
+            return
+        }
         // Le ciel nu : sur la bande, ou sur la plus lointaine des couches qui sont dessous quand elle est à sa finesse.
         val buf = if (deck.count > 0 && deck.k(0) == 1) deck.screen(0).buf else s.buf
         // Les étoiles : repérées avant d'éclairer (le ciel nu a encore sa couleur), posées après.
@@ -3011,6 +3018,15 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         }
         shine(s, w, h, ground)
         for (n in 0 until stars) buf[starAt[n] shr 2] = when (starAt[n] and 3) { 2 -> PxPal.WHITE; 1 -> STAR_PALE; else -> STAR_DIM }
+    }
+
+    /** La lumière de l'heure [part] dans [sun] ; faux en plein jour (rien à changer). */
+    private fun daySun(part: Float): Boolean {
+        var row = 0
+        while (row + 2 * DAY_ROW < DAY.size && part >= DAY[row + DAY_ROW]) row += DAY_ROW
+        val k = ((part - DAY[row]) / (DAY[row + DAY_ROW] - DAY[row])).coerceIn(0f, 1f)
+        for (i in sun.indices) sun[i] = (DAY[row + 1 + i] + (DAY[row + DAY_ROW + 1 + i] - DAY[row + 1 + i]) * k).coerceIn(0f, 1f)
+        return !(sun[0] > .995f && sun[1] > .995f && sun[2] > .995f && sun[3] > .995f && sun[4] > .995f && sun[5] > .995f)
     }
 
     /**
@@ -3067,6 +3083,14 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
             }
             // Ce qui vit entre deux bandes peut monter dans tout le ciel de sa couche.
             if (seg in 0 until deck.count) deck.touch(seg, 0, h * k)
+            // Le ciel fin, la nuit : gardé tel quel avant les nuages, pour y poser ensuite étoiles et lune ([RpgNightSky]).
+            if (i == 0 && darkNow && k > 1 && seg in 0 until deck.count) {
+                shotRows = minOf(on.h, ground * k)
+                val n = shotRows * on.w
+                if (skyShot.size < n) skyShot = IntArray(n)
+                System.arraycopy(on.buf, 0, skyShot, 0, n)
+                shotSeg = seg; shotK = k
+            }
             between(look, i, on, k, w, ground, scroll, time)
         }
         props(look, look.layers.size, w, bottom, scroll, time)
@@ -3187,6 +3211,12 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
     }
 
     private fun between(look: RpgArt.WorldLook, i: Int, on: PxScreen, k: Int, w: Int, ground: Int, scroll: Float, time: Float) {
+        // Un ciel vivant ([RpgArt.LiveSky]) : ses nuages cotonneux, calculés en direct, juste après sa bande `after`.
+        look.skin?.let { RpgArt.LIVE_SKIES[it] }?.let { sky ->
+            if (sky.clouds && i == sky.after)
+                (clouds ?: PxClouds(look.skin.hashCode()).also { clouds = it })
+                    .draw(on, k, w, ground, scroll * CLOUD_SPEED, time, if (look.cycle) dayPart else Float.NaN)
+        }
         when (look.skin) {
             "ville_neon" -> if (i == 0) {
                 PxVfx.scope(on, 0, ground * k * 16 / 100, w * k, 3.5f * k, time, PxVfx.NEON, PxVfx.WAVE_SINE, 2.2f, .3f)
@@ -3194,17 +3224,26 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
             }
             "fonds_marins", "epaves" -> if (i == 1)
                 PxVfx.bubbleField(on, 0, 0, w * k, (ground + 4) * k, time, scroll * .1f * k, PxRamps.ICE, count = 9, size = k * .5f, rise = .55f, seed = 77)
-            // Le grand chêne : ses nuages cotonneux, calculés en direct, juste devant le ciel (sa demande du 29/11).
-            "grand_chene" -> if (i == 0)
-                (clouds ?: PxClouds(look.skin.hashCode()).also { clouds = it })
-                    .draw(on, k, w, ground, scroll * CLOUD_SPEED, time, if (look.cycle) dayPart else Float.NaN)
         }
     }
 
     /** Les nuages calculés en direct du décor qui en a ([between]) : faits à sa première image. */
     private var clouds: PxClouds? = null
-    /** Le moment de la journée de l'image en cours (0 à 1, voir [DAY]), pour la couleur des nuages. */
+    /** Le moment de la journée de l'image en cours (0 à 1, voir [DAY]), pour la couleur des nuages ; [dayIndex] : quelle journée. */
     private var dayPart = 0f
+    private var dayIndex = 0L
+    /**
+     * Le ciel de nuit d'un décor dont le ciel est une couche fine ([RpgNightSky]) : la couche du ciel telle qu'elle était
+     * juste après son dessin ([skyShot], ses [shotRows] premières lignes, sur la couche [shotSeg] de finesse [shotK] ;
+     * -1 : pas cette image), pour savoir où le ciel est resté nu.
+     */
+    private val nightSky = RpgNightSky()
+    private var skyShot = IntArray(0)
+    private var shotSeg = -1
+    private var shotK = 1
+    private var shotRows = 0
+    /** Cette image n'est pas en plein jour (un décor qui a sa journée) : la nuit s'y prépare. */
+    private var darkNow = false
 
     /**
      * Les feux follets du cimetière : quelques flammes pâles qui flottent entre les tombes (elles défilent avec elles),

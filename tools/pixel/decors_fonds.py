@@ -337,7 +337,8 @@ SERIE_FIN = [
 # paires de sa partie vide (en miroir, pour que tout se raccorde), l'élément ne revient qu'une fois sur toute la longueur ;
 # `crown` : la couche (après merge) d'un arbre que le bord du haut de l'image coupe : il reçoit une cime (voir crown) ;
 # `lower` : {couche : pixels du jeu}, de combien elle descend sous la bande (son pied passe sous le chemin) ;
-# `skip` : les couches que le décor ne pose pas (les vitesses des autres ne changent pas).
+# `skip` : les couches que le décor ne pose pas (les vitesses des autres ne changent pas) : par exemple ses nuages peints,
+# quand le jeu calcule les siens (ciel vivant : RpgArt.LIVE_SKIES).
 RETOUCHES = {
     # Le grand chêne (sa remarque du 29/11 : collines trop hautes) : collines descendues ; ses arbres, voir GROVES ; ses
     # nuages (couche 1) sont calculés par le jeu (PxClouds, RpgBackdrop.between) : la couche du pack n'est pas posée.

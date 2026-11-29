@@ -227,8 +227,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
      */
     private fun skinTable(key: String): WorldLook? {
         val table = RpgSkinTables.look(key) ?: return null
-        // Les décors qui ont leur journée, comme la Prairie (le soir, la nuit, l'aube ; leurs nuages calculés en prennent les couleurs).
-        val look = if (key in DAY_SKINS) WorldLook(table.layers, table.props, table.path, table.weather, true, table.skin,
+        // Les décors au ciel vivant qui ont leur journée, comme la Prairie (le soir, la nuit, l'aube ; leurs nuages en prennent les couleurs).
+        val look = if (LIVE_SKIES[key]?.cycle == true) WorldLook(table.layers, table.props, table.path, table.weather, true, table.skin,
             table.sky, table.planes, table.dusk) else table
         val fire = SKIN_FIRES[key] ?: return look
         val name = if (fire.isEmpty()) "camp_fire" else "camp_fire_$fire"
@@ -2848,8 +2848,18 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         /** Une lumière dans un dessin du décor : sa flamme en ([x], [y]) du dessin, jusqu'à [radius] pixels de la bande, de la couleur [color]. */
         class Glow(val x: Int, val y: Int, val radius: Int, val color: Int)
 
-        /** Les décors à débloquer qui ont leur journée ([WorldLook.cycle]) : le grand chêne et ses nuages (29/11/2026). */
-        private val DAY_SKINS = setOf("grand_chene")
+        /**
+         * Le ciel vivant d'un décor à débloquer (29/11/2026, le grand chêne d'abord ; les autres au cas par cas, sur sa
+         * demande) : [clouds] ses nuages calculés ([com.Atom2Universe.app.games.pixel.PxClouds]), posés juste après sa
+         * bande [after] (0 : le ciel) ; [cycle] sa journée comme la Prairie (soir, nuit, aube), avec, si son ciel est une
+         * couche fine, étoiles, lune et étoiles filantes ([RpgNightSky]).
+         * Brancher un décor : une ligne dans [LIVE_SKIES] ; s'il a des nuages peints, ne plus poser leur couche (outil
+         * des décors, `RETOUCHES[clé]["skip"]` dans tools/pixel/decors_fonds.py) puis relancer l'outil.
+         */
+        class LiveSky(val clouds: Boolean = true, val cycle: Boolean = true, val after: Int = 0)
+
+        val LIVE_SKIES = mapOf(
+            "grand_chene" to LiveSky())
 
         /**
          * Le feu de camp de chaque décor à débloquer (24/11, sa demande : partout où il va) : la couleur de ses flammes
