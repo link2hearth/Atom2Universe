@@ -153,14 +153,26 @@ object RpgRules {
     fun saveNote(s: RpgState): Double = s.maxFloor + NOTE_FORGE * s.forges.sum()
     const val NOTE_FORGE = 1.0
 
+    /** Ce que coûte de viser : moins d'emplacements cochés dans l'antre, plus c'est cher ([CHEST_AIM_PRICE]). */
+    fun aimFocus(s: RpgState): Double = CHEST_AIM_PRICE[s.chestAim.count { it }.coerceIn(1, CHEST_AIM_PRICE.size) - 1]
+
+    /**
+     * La forge de l'antre (29/11/2026, sa demande) : des éclats d'une rareté (un par pièce démontée) donnent une pièce
+     * de la rareté au-dessus, à coup sûr, pour l'un des emplacements cochés. Son prix de base, pour 6 emplacements
+     * cochés, est [FORGE_COST] (rang : la rareté forgée moins un) et suit [aimFocus] comme celui des coffres. Chaque
+     * marche coûte plus que ce que le butin donne de lui-même en fin de partie (environ 2 Rares pour une Épique,
+     * 17 Épiques pour une Légendaire, 9 Légendaires pour une Mythique) : la forge recycle et vise, elle ne va pas plus
+     * vite. Depuis les Communes, une Mythique en demande environ 560 000.
+     */
+    val FORGE_COST = intArrayOf(10, 10, 15, 25, 15)
+    fun forgePrice(s: RpgState, target: Int): Int = kotlin.math.ceil(FORGE_COST[target - 1] * aimFocus(s)).toInt().coerceAtLeast(1)
+
     /**
      * Le prix d'un coffre. Arrondi à deux chiffres : un prix rond se lit mieux. Il suit le nombre d'emplacements
      * cochés dans l'antre ([CHEST_AIM_PRICE], 25/11/2026, sa demande) : 6 cochés donnent le prix de base.
      */
     fun chestPrice(s: RpgState): Double {
-        val aimed = s.chestAim.count { it }.coerceIn(1, CHEST_AIM_PRICE.size)
-        val focus = CHEST_AIM_PRICE[aimed - 1]
-        val raw = CHEST_KILLS * 4.0 * GOLD_GROWTH.pow(saveNote(s) - 1.0) * RpgFoe.SLIME.hp * focus
+        val raw = CHEST_KILLS * 4.0 * GOLD_GROWTH.pow(saveNote(s) - 1.0) * RpgFoe.SLIME.hp * aimFocus(s)
         var unit = 1.0
         while (raw / unit >= 100.0) unit *= 10.0
         return Math.round(raw / unit) * unit

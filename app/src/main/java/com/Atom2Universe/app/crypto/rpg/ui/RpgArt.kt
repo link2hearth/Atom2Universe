@@ -2930,6 +2930,29 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         val RARITY = arrayOf("white", "green", "blue", "purple", "fire", "ruby")
         /** La couleur d'une rareté pour les cadres et les textes. */
         fun rarityColor(rarity: Int): Int = PxPal.of(PxPal.RAMPS.getValue(RARITY[rarity])[2])
+
+        private val shards = arrayOfNulls<PxSprite>(RARITY.size)
+        /**
+         * L'éclat d'une rareté (ce que rend une pièce démontée, pour la forge de l'antre) : un petit losange dessiné en
+         * code dans la rampe de la rareté, éclairé en haut à gauche, sombre en bas à droite, cerné du plus sombre.
+         */
+        fun shard(rarity: Int): PxSprite = shards[rarity] ?: run {
+            val ramp = PxPal.RAMPS.getValue(RARITY[rarity])
+            val n = 9; val c = n / 2
+            val px = IntArray(n * n)
+            for (y in 0 until n) for (x in 0 until n) {
+                val d = kotlin.math.abs(x - c) + kotlin.math.abs(y - c)
+                if (d > c) continue
+                px[y * n + x] = PxPal.of(ramp[when {
+                    d == c -> 0
+                    x == c - 1 && y == c - 2 -> 3
+                    x + y < 2 * c -> 2
+                    x + y > 2 * c -> 1
+                    else -> 2
+                }])
+            }
+            PxSprite(n, n, px).also { shards[rarity] = it }
+        }
     }
 }
 

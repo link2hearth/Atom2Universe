@@ -42,6 +42,30 @@ internal class RpgChestView(context: Context, val scene: RpgChestScene, private 
 
     init { setOnClickListener { scene.skip() } }
 
+    private var downX = 0f
+    private var downY = 0f
+
+    @SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(event: android.view.MotionEvent): Boolean {
+        if (event.actionMasked == android.view.MotionEvent.ACTION_DOWN) { downX = event.x; downY = event.y }
+        return super.onTouchEvent(event)
+    }
+
+    /** Le dernier toucher est-il tombé sur le lot sorti du coffre ([RpgChestScene.lotZone]) ? */
+    fun touchedLot(): Boolean {
+        val k = zoom(width)
+        return width > 0 && scene.lotZone(downX / k, downY / k, (width + k - 1) / k)
+    }
+
+    /** Le point du dernier toucher, en points de la vue (pour y poser une bulle). */
+    fun touchPoint(): Rect = Rect(downX.toInt(), downY.toInt(), downX.toInt(), downY.toInt())
+
+    /** Le dernier toucher est-il tombé sur le coffre ou sur son prix ([RpgChestScene.chestZone]) ? */
+    fun touchedChest(): Boolean {
+        val k = zoom(width)
+        return width > 0 && scene.chestZone(downX / k, downY / k, (width + k - 1) / k)
+    }
+
     /** Un coffre vient d'être ouvert : [onRevealed] sera rappelé quand son contenu se montrera. */
     fun arm() { told = false }
 
@@ -94,11 +118,11 @@ internal class RpgChestView(context: Context, val scene: RpgChestScene, private 
 /**
  * La boutique : des coffres à acheter avec l'or. La scène en haut montre le coffre et l'ouvre ; dessous, ce qu'il
  * contenait, puis les huit emplacements à cocher (comme les cases de la fiche du héros : la pièce de chacun vient
- * pour l'un des cochés), le prix et le bouton pour ouvrir. Pendant la roulette, ouvrir et secouer ne font rien
+ * pour l'un des cochés). Toucher la scène ouvre un coffre, son prix est dessous. Pendant la roulette, ouvrir et secouer ne font rien
  * (toucher la scène la passe).
  */
 internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine, inner: Int, private val onChanged: () -> Unit,
-                           private val onHelp: () -> Unit) : RpgPage {
+                           private val describe: (RpgItem) -> View, private val onHelp: () -> Unit) : RpgPage {
     private val activity = ui.activity
     private val palette = ui.palette
     private val art = ui.art
@@ -128,9 +152,10 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
     private val purse = ui.flow()
     private var purseKey = ""
     private val scene = RpgChestView(activity, RpgChestScene(art)) { unveil() }
-    private val found = ui.row().apply { minimumHeight = px(30f) }
-    private val cost = ui.row()
-    private val openButton = ui.button(activity.getString(R.string.rpg_shop_open), main = true) { open() }
+    /** La forge : la rareté visée (un bouton déroulant), son prix en éclats et le bouton. Cachée tant qu'il n'y a aucun éclat. */
+    private val forgeBar = ui.row(Gravity.CENTER_VERTICAL or Gravity.END)
+    private val forgeCost = ui.row()
+    private val forgeButton = ui.button(activity.getString(R.string.rpg_forge), main = true) { forge() }
     /** Les boules à paysage : leur image, combien il y en a, le bouton qui en secoue une. Cachée sans boule. */
     private val globeBar = ui.row(Gravity.CENTER_VERTICAL or Gravity.END)
     private val globeCount = ui.label(14f, palette.text, bold = true)
@@ -151,14 +176,28 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         }
         frame.addView(scene, LinearLayout.LayoutParams(fill, wrap))
         list.addView(frame, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
-        list.addView(found, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
-        // Les emplacements à cocher, puis, posés à droite, le prix et le bouton.
+        // Le coffre et son prix sont le bouton (29/11/2026, sa demande) : les toucher l'ouvre ; toucher la scène passe la roulette en cours.
+        // Son prix est écrit dans le décor, sous l'estrade ([RpgChestScene.price]).
+        scene.setOnClickListener {
+            when {
+                hidden || scene.scene.busy -> scene.scene.skip()
+                scene.touchedLot() -> lotBubble()
+                scene.touchedChest() -> open()
+            }
+        }
+        scene.scene.font = com.Atom2Universe.app.games.pixel.PxFont.load(activity.assets)
+        // Les emplacements à cocher.
         list.addView(aimBox, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = px(6f); gravity = Gravity.CENTER_HORIZONTAL })
         buildAims()
-        val bar = ui.row(Gravity.CENTER_VERTICAL or Gravity.END)
-        bar.addView(cost)
-        ui.add(bar, openButton, 10f)
-        list.addView(bar, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(4f) })
+        // La forge, sous les coffres : les mêmes emplacements cochés, payée en éclats.
+        val ink = { r: Int -> com.Atom2Universe.app.games.kit.KitPalette.ensureContrast(RpgArt.rarityColor(r), palette.raised, 4.5) }
+        forgeBar.addView(com.Atom2Universe.app.games.kit.KitDropdown.create(activity, palette, rarities.drop(1), { engine.state.forgeTarget - 1 },
+            size = 13f * ui.big, arrow = true, restyle = { i, label, _ -> label.setTextColor(ink(i + 1)) }) {
+            engine.state.forgeTarget = it + 1; price(); onChanged()
+        }.apply { contentDescription = activity.getString(R.string.rpg_forge_desc) })
+        forgeBar.addView(forgeCost)
+        ui.add(forgeBar, forgeButton, 10f)
+        list.addView(forgeBar, LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
         // Sous les coffres, les boules à paysage : une secousse, un décor pas encore gagné.
         globeBar.addView(RpgPixelView(activity, art.globe().frames[0]), LinearLayout.LayoutParams(px(26f), px(28f)))
         globeBar.addView(globeCount.apply { setPadding(px(3f), 0, 0, 0) })
@@ -205,16 +244,16 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         chest = null; won = skin; hidden = true
         scene.scene.showGlobe(art.globe(), RpgSkinThumbs.of(activity).sprite(RpgSkins.KEYS[skin]))
         scene.arm()
-        result(); globes(); price()
+        globes(); price()
         onChanged()
     }
 
     private fun itemName(item: RpgItem): String = names[item.slot.ordinal].getOrElse(art.designIndex(item)) { slots[item.slot.ordinal] }
 
-    /** Le lot vient de se fixer : son nom s'écrit dessous, et la bande s'éclaire à sa couleur. */
+    /** Le lot vient de se fixer : la bande s'éclaire à sa couleur ; le toucher ouvre sa bulle ([lotBubble]). */
     private fun unveil() {
         if (hidden) chest?.let { engine.announce(it) }
-        hidden = false; result(); price()
+        hidden = false; price()
     }
 
     private fun open() {
@@ -222,10 +261,7 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         if (hidden) return
         val got = engine.openChest() ?: return
         chest = got; hidden = true; won = -1
-        // La roulette mêle au lot des dessins de pièces au hasard (tous tombent dès l'étage 1), d'emplacements au hasard.
-        val decoys = List(DECOYS) {
-            art.designIcon(RpgSlot.ALL[Random.nextInt(RpgSlot.ALL.size)], Random.nextInt(RpgWorld.ALL.size), Random.nextInt(1000))
-        }
+        val decoys = decoys()
         val icon = when (got.lot) {
             RpgChest.ITEM -> art.icon(got.item!!)
             RpgChest.RUNE -> art.rune(got.rune)
@@ -235,22 +271,66 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         }
         scene.scene.show(icon, got.rarity, decoys)
         scene.arm()
-        result(); price()
+        price()
         onChanged()
     }
 
-    /** Ce que le dernier coffre contenait : rien tant qu'il n'est pas sorti du coffre. */
-    private fun result() {
-        found.removeAllViews()
+    /** La roulette mêle au lot des dessins de pièces au hasard (tous tombent dès l'étage 1), d'emplacements au hasard. */
+    private fun decoys() = List(DECOYS) {
+        art.designIcon(RpgSlot.ALL[Random.nextInt(RpgSlot.ALL.size)], Random.nextInt(RpgWorld.ALL.size), Random.nextInt(1000))
+    }
+
+    /** La forge : la même roulette que le coffre, qui sort à coup sûr une pièce de la rareté visée. */
+    private fun forge() {
+        if (hidden) return
+        val got = engine.forge() ?: return
+        chest = got; hidden = true; won = -1
+        scene.scene.show(art.icon(got.item!!), got.rarity, decoys())
+        scene.arm()
+        price()
+        onChanged()
+    }
+
+    /**
+     * La bulle du lot sorti, sous le doigt (29/11/2026, sa demande : plus de ligne sous la scène) : son nom, sa rareté,
+     * et pour une pièce son emplacement, son niveau, son set, la flèche verte si elle est meilleure ; pour un décor, de
+     * quoi le montrer tout de suite sur la bande.
+     */
+    private fun lotBubble() {
+        // Cerclée de la couleur de la rareté du lot ; un décor (boule à paysage) n'en a pas : la couleur d'accent.
+        val edge = chest?.takeIf { won < 0 }?.let { RpgArt.rarityColor(it.rarity) } ?: palette.accent
+        val box = ui.column().apply {
+            background = ui.surface(palette.raised, 14f, edge, 2f)
+            setPadding(px(12f), px(8f), px(12f), px(10f))
+        }
+        val found = ui.row()
+        fillResult(found)
+        if (found.childCount == 0) return
+        box.addView(found)
+        // Une pièce : son emplacement, puis tout ce qu'elle vaut, comme sur la fiche du héros (stat comparée à la pièce
+        // portée, niveau, affixes et leurs pastilles, pouvoirs, set).
+        chest?.item?.takeIf { won < 0 }?.let { item ->
+            box.addView(ui.label(12f, palette.secondary).apply { text = slots[item.slot.ordinal]; setPadding(0, px(2f), 0, 0) })
+            box.addView(describe(item), LinearLayout.LayoutParams(px(280f), wrap).apply { topMargin = px(4f) })
+        }
+        ui.bubble(box, scene, scene.touchPoint())
+    }
+
+    /** Ce que le dernier coffre contenait, en une ligne : rien tant qu'il n'est pas sorti du coffre. */
+    private fun fillResult(found: LinearLayout) {
         if (won >= 0 && !hidden) {
             // Le décor gagné : son nom, et de quoi le montrer tout de suite sur la bande.
             val key = RpgSkins.KEYS[won]
             found.addView(ui.label(15f, palette.text, bold = true).apply {
                 text = skinNames.getOrElse(won) { key }; maxLines = 1; setPadding(0, 0, px(8f), 0)
             }, LinearLayout.LayoutParams(0, wrap, 1f))
-            if (engine.state.skinNow != key) ui.add(found, ui.button(activity.getString(R.string.rpg_skin_show), size = 13f, pad = 13f) {
-                if (engine.showSkin(key)) { result(); onChanged() }
-            })
+            if (engine.state.skinNow != key) {
+                lateinit var show: View
+                show = ui.button(activity.getString(R.string.rpg_skin_show), size = 13f, pad = 13f) {
+                    if (engine.showSkin(key)) { show.visibility = View.GONE; onChanged() }
+                }
+                ui.add(found, show)
+            }
             return
         }
         val got = chest?.takeUnless { hidden } ?: return
@@ -274,7 +354,7 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         found.addView(View(activity).apply { background = ui.surface(color, 5f) }, LinearLayout.LayoutParams(px(10f), px(10f)))
         // Une pièce d'un set s'écrit comme son set.
         found.addView(if (item.set >= 0) RpgSetLabel(activity).apply {
-            show(itemName(item), item.set, 16f * ui.big, palette.surface); maxLines = 1
+            show(itemName(item), item.set, 16f * ui.big, palette.raised); maxLines = 1
             setPadding(paddingLeft + px(7f), 0, paddingRight + px(8f), 0)
         } else ui.label(15f, palette.text, bold = true).apply { text = itemName(item); maxLines = 1; setPadding(px(7f), 0, px(8f), 0) })
         found.addView(ui.label(13f, palette.secondary).apply { text = rarities[got.rarity]; maxLines = 1 })
@@ -284,9 +364,16 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
 
     private fun price() {
         val enough = engine.canOpenChest()
-        cost.removeAllViews()
-        ui.price(cost, art.coin(), ui.format.short(engine.chestPrice()), enough)
-        openButton.alpha = if (enough && !hidden) 1f else .4f
+        scene.scene.price = ui.format.short(engine.chestPrice())
+        scene.scene.priceOk = enough
+        val s = engine.state
+        forgeBar.visibility = if (s.shards.any { it > 0 }) View.VISIBLE else View.GONE
+        val target = s.forgeTarget
+        val forgeable = engine.canForge(target)
+        forgeCost.removeAllViews()
+        ui.price(forgeCost, RpgArt.shard(target - 1), activity.getString(R.string.rpg_progress,
+            ui.format.short(s.shards[target - 1].toDouble()), engine.forgePrice(target).toString()), forgeable)
+        forgeButton.alpha = if (forgeable && !hidden) 1f else .4f
         shakeButton.alpha = if (hidden) .4f else 1f
     }
 
@@ -298,7 +385,8 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
     }
 
     override fun tick() {
-        val key = ui.resourceKey(engine.state)
+        // Les éclats ne sont pas dans le détail des ressources : ils changent aussi le prix de la forge.
+        val key = ui.resourceKey(engine.state) + engine.state.shards.joinToString(",")
         if (key == purseKey) return
         purseKey = key
         ui.fillResources(purse, engine.state)

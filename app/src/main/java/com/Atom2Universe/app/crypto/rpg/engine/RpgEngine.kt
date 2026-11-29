@@ -1027,11 +1027,17 @@ class RpgEngine(val state: RpgState) {
      * qu'elle éclate en minerai.
      */
     private fun scrap(item: RpgItem, fresh: Boolean = false) {
-        state.tally.scrapped++
-        state.ore += RpgRules.dismantleOre(item)
-        state.dust += RpgRules.dismantleDust(item)
+        salvage(item)
         if (fresh) { recentScraps[recentAt] = item; recentAt = (recentAt + 1) % recentScraps.size }
         events.add(RpgEvents.SCRAP, if (fresh) item.id.toDouble() else 0.0, item.rarity.ordinal)
+    }
+
+    /** Ce que rend une pièce démontée : du minerai, de la poussière, et un éclat de sa rareté (pas pour une Mythique). */
+    private fun salvage(item: RpgItem) {
+        state.ore += RpgRules.dismantleOre(item)
+        state.dust += RpgRules.dismantleDust(item)
+        if (item.rarity.ordinal < state.shards.size) state.shards[item.rarity.ordinal]++
+        state.tally.scrapped++
     }
 
     private val recentScraps = arrayOfNulls<RpgItem>(16)
@@ -1100,6 +1106,32 @@ class RpgEngine(val state: RpgState) {
         return RpgChest(item, kept, better, RpgChest.ITEM, 1.0, rarity.ordinal)
     }
 
+    /** Le prix de la forge pour la rareté [target], en éclats de la rareté d'en dessous ([RpgRules.forgePrice]). */
+    fun forgePrice(target: Int = state.forgeTarget): Int = RpgRules.forgePrice(state, target)
+
+    fun canForge(target: Int = state.forgeTarget): Boolean =
+        target in 1 until RpgRarity.ALL.size && state.shards[target - 1] >= forgePrice(target)
+
+    /**
+     * La forge de l'antre : des éclats paient une pièce de la rareté [target], à coup sûr, pour l'un des emplacements
+     * cochés, au niveau du plus haut étage atteint (comme un coffre). Rend ce qu'elle a donné, ou null si les éclats
+     * manquent.
+     */
+    fun forge(target: Int = state.forgeTarget): RpgChest? {
+        val s = state
+        if (!canForge(target)) return null
+        rolling = null
+        sweep()
+        s.shards[target - 1] -= forgePrice(target)
+        val aimed = RpgSlot.ALL.indices.filter { s.chestAim[it] }.ifEmpty { RpgSlot.ALL.indices.toList() }
+        val slot = aimed[s.randomInt(aimed.size)]
+        val item = RpgRules.rollItem(s, RpgRules.chestDepth(s), true, 0.0, RpgSlot.ALL[slot], RpgRarity.ALL[target], catalog = catalog)
+        val better = isBetter(item)
+        val kept = receive(item, bought = true)
+        if (kept) rolling = item
+        return RpgChest(item, kept, better, RpgChest.ITEM, 1.0, target)
+    }
+
     /** Équipe le héros d'une pièce du sac ; celle qu'elle remplace prend sa place dans le sac. */
     fun equip(item: RpgItem): Boolean {
         val s = state
@@ -1146,9 +1178,7 @@ class RpgEngine(val state: RpgState) {
             val item = each.next()
             if (!dismantles(item)) continue
             each.remove()
-            state.ore += RpgRules.dismantleOre(item)
-            state.dust += RpgRules.dismantleDust(item)
-            state.tally.scrapped++
+            salvage(item)
             count++
         }
         return count
@@ -1170,9 +1200,7 @@ class RpgEngine(val state: RpgState) {
 
     fun dismantle(item: RpgItem): Boolean {
         if (item.favorite || !state.bag.remove(item)) return false
-        state.ore += RpgRules.dismantleOre(item)
-        state.dust += RpgRules.dismantleDust(item)
-        state.tally.scrapped++
+        salvage(item)
         return true
     }
 
@@ -1186,9 +1214,7 @@ class RpgEngine(val state: RpgState) {
             val item = each.next()
             if (item !in chosen || item.favorite) continue
             each.remove()
-            state.ore += RpgRules.dismantleOre(item)
-            state.dust += RpgRules.dismantleDust(item)
-            state.tally.scrapped++
+            salvage(item)
             count++
         }
         return count
@@ -1486,6 +1512,7 @@ class RpgEngine(val state: RpgState) {
         s.tally.items[RpgRarity.COMMON.ordinal] += rest; s.tally.scrapped += rest
         s.ore += rest * RpgRules.hauled(RpgRarity.COMMON.ore, s.floor)
         s.dust += rest * RpgRules.hauled(RpgRarity.COMMON.dust, s.floor)
+        s.shards[RpgRarity.COMMON.ordinal] = (s.shards[RpgRarity.COMMON.ordinal].toLong() + rest).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         // Les rendez-vous garantis des étages passés pendant l'absence : ils attendent le retour sur la bande.
         discover(kill = false)
         // Le rendez-vous des compagnons dû pendant l'absence : son œuf attend à la taverne.

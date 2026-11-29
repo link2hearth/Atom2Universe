@@ -1012,7 +1012,15 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     }
 
     /** Ce que vaut une pièce ; avec [level], son niveau au bout de la ligne de sa stat, sous l'étoile des favorites. */
-    private fun describe(item: RpgItem, against: RpgItem?, reroll: Boolean, level: Boolean = false, back: Int = palette.raised): LinearLayout {
+    /**
+     * Ce que vaut une pièce sortie d'un coffre ou de la forge, pour la bulle de l'antre : sa stat (comparée à celle de la
+     * pièce portée), son niveau, ses affixes, ses pouvoirs et son set ; sans refonte ni parchemin.
+     */
+    internal fun describeLot(item: RpgItem): View =
+        describe(item, engine.state.equippedIn(item.slot)?.takeIf { it !== item }, reroll = false, level = true, actions = false)
+
+    private fun describe(item: RpgItem, against: RpgItem?, reroll: Boolean, level: Boolean = false, back: Int = palette.raised,
+                         actions: Boolean = true): LinearLayout {
         val box = ui.column()
         val forge = forgeOf(item)
         val base = item.base(forge)
@@ -1042,7 +1050,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             row.addView(RpgRollDot(activity, RpgRollInk.share(item, i), palette.outline),
                 TableRow.LayoutParams(px(11f), px(11f)).apply { gravity = Gravity.CENTER_VERTICAL; rightMargin = px(8f) })
             // Toucher la pastille (ou sa ligne, plus facile à viser) propose un parchemin, s'il en reste et si le tirage peut monter.
-            if (engine.canUseScroll(item, i)) row.setOnClickListener { confirmScroll(it, item, i) }
+            if (actions && engine.canUseScroll(item, i)) row.setOnClickListener { confirmScroll(it, item, i) }
             row.addView(ui.label(13f, palette.text, bold = true).apply { text = affixAmount(kind, item.affix(i)); gravity = Gravity.END },
                 TableRow.LayoutParams(wrap, wrap).apply { gravity = Gravity.CENTER_VERTICAL })
             // Son unité, dans sa colonne : « % » pour un affixe en pourcentage, un tiret pour un affixe en points.

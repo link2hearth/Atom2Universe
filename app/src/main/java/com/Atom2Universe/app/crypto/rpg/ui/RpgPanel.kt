@@ -159,7 +159,7 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         paintTabs()
         val page = pages[tab] ?: when (tab) {
             SKINS -> RpgSkinPage(ui, engine, changed) { open(SHOP) }
-            SHOP -> RpgShopPage(ui, engine, inner, changed) { showHelp() }
+            SHOP -> RpgShopPage(ui, engine, inner, changed, { hero().describeLot(it) }) { showHelp() }
             BEASTS -> RpgBeastPage(ui, engine, inner)
             TEAM -> RpgTeamPage(ui, engine, changed) { dialog.dismiss(); (band as? RpgBandView)?.arrange() }
             else -> RpgHeroPage(ui, engine, inner, changed)
@@ -168,6 +168,9 @@ class RpgPanel(private val activity: Activity, private val engine: RpgEngine, pr
         content.removeAllViews()
         content.addView(page.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
     }
+
+    /** La page du héros, faite au besoin : l'antre lui emprunte la description complète d'une pièce. */
+    private fun hero(): RpgHeroPage = (pages[HERO] as? RpgHeroPage) ?: RpgHeroPage(ui, engine, inner, changed).also { pages[HERO] = it }
 
     /** Le battement de la lueur des onglets qui ont du nouveau ([paintTabs]), deux fois par seconde. */
     private var glow = false

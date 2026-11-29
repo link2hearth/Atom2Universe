@@ -107,6 +107,28 @@ internal class RpgUi(val activity: Activity) {
 
     fun px(v: Float) = (v * dp * big).toInt()
 
+    /**
+     * Montre la bulle [box] sous [cell] (le point touché, ou une case, en points de [anchor]), centrée dessus ; au-dessus
+     * s'il n'y a pas la place, sans sortir de l'écran. La toucher la referme. Rend la bulle.
+     */
+    fun bubble(box: View, anchor: View, cell: Rect): com.Atom2Universe.app.util.ImmersivePopupWindow {
+        val wrap = android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        val bubble = com.Atom2Universe.app.util.ImmersivePopupWindow(box, wrap, wrap, true).apply { elevation = px(8f).toFloat() }
+        box.setOnClickListener { bubble.dismiss() }
+        val screen = activity.resources.displayMetrics
+        box.measure(View.MeasureSpec.makeMeasureSpec(screen.widthPixels - px(16f), View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
+        val at = IntArray(2).also { anchor.getLocationOnScreen(it) }
+        // Centrée sur le doigt, juste dessous ; au-dessus s'il n'y a pas la place.
+        val x = (at[0] + cell.centerX() - box.measuredWidth / 2).coerceAtMost(screen.widthPixels - box.measuredWidth - px(8f)).coerceAtLeast(px(8f))
+        val below = at[1] + cell.bottom + px(12f)
+        val y = if (below + box.measuredHeight <= screen.heightPixels) below else (at[1] + cell.top - box.measuredHeight - px(12f)).coerceAtLeast(px(8f))
+        // Gravity.TOP or START : sans gravité, la fenêtre compterait x et y depuis le centre de l'écran.
+        // La bulle se place dans la fenêtre des pages (un dialogue), qui ne commence pas au coin de l'écran.
+        val window = IntArray(2).also { anchor.rootView.getLocationOnScreen(it) }
+        bubble.showAtLocation(anchor, Gravity.TOP or Gravity.START, x - window[0], y - window[1])
+        return bubble
+    }
+
     fun decimal(v: Double, digits: Int = 1): String = String.format(java.util.Locale.getDefault(), "%.${digits}f", v)
 
     /** Ce que donne un set complet : « Attaque +6 % », ou son sort (fiche du héros et bestiaire). */

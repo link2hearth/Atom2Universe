@@ -196,6 +196,34 @@ class RpgEngineTest {
     }
 
     @Test
+    fun `les eclats des pieces demontees paient une piece de la rarete au-dessus`() {
+        val state = RpgState()
+        val engine = RpgEngine(state)
+        // Démonter laisse un éclat de la rareté de la pièce ; une Mythique n'en laisse pas.
+        val epic = RpgRules.rollItem(state, 10, false, 0.0, RpgSlot.RING, RpgRarity.EPIC)
+        val mythic = RpgRules.rollItem(state, 10, false, 0.0, RpgSlot.RING, RpgRarity.MYTHIC)
+        state.bag.add(epic); state.bag.add(mythic)
+        assertTrue(engine.dismantle(epic)); assertTrue(engine.dismantle(mythic))
+        assertEquals(1, state.shards[RpgRarity.EPIC.ordinal])
+        assertEquals(1, state.shards.sum())
+        // Six emplacements cochés : le prix de base. Un seul : trois fois plus cher.
+        for (i in state.chestAim.indices) state.chestAim[i] = i < 6
+        val target = RpgRarity.LEGENDARY.ordinal
+        assertEquals(RpgRules.FORGE_COST[target - 1], engine.forgePrice(target))
+        for (i in state.chestAim.indices) state.chestAim[i] = i == RpgSlot.BOOTS.ordinal
+        assertEquals(RpgRules.FORGE_COST[target - 1] * 3, engine.forgePrice(target))
+        // Pas assez d'éclats : rien ne se passe.
+        assertNull(engine.forge(target))
+        state.shards[RpgRarity.EPIC.ordinal] = engine.forgePrice(target)
+        val got = engine.forge(target)
+        assertNotNull(got)
+        assertEquals(RpgRarity.LEGENDARY, got!!.item!!.rarity)
+        assertEquals(RpgSlot.BOOTS, got.item!!.slot)
+        assertEquals(0, state.shards[RpgRarity.EPIC.ordinal])
+        assertEquals(RpgRules.chestDepth(state), got.item!!.level)
+    }
+
+    @Test
     fun `une amelioration refusee ne coute rien`() {
         val state = RpgState()
         val engine = RpgEngine(state)

@@ -1,6 +1,7 @@
 package com.Atom2Universe.app.crypto.rpg.ui
 
 import com.Atom2Universe.app.games.pixel.PxAnim
+import com.Atom2Universe.app.games.pixel.PxFont
 import com.Atom2Universe.app.games.pixel.PxPal
 import com.Atom2Universe.app.games.pixel.PxRamps
 import com.Atom2Universe.app.games.pixel.PxScreen
@@ -156,6 +157,14 @@ internal class RpgChestScene(private val art: RpgArt, lair: Boolean = true) {
      * L'œuf tombe sur l'estrade, tremble et se fendille au lieu de l'ombre qui monte ; null : une découverte ordinaire.
      */
     private var beastEgg: Array<PxSprite>? = null
+
+    /**
+     * Le prix du coffre, écrit dans le décor sous l'estrade (29/11/2026, sa demande : l'interface épurée, la scène
+     * sert de bouton) : une pièce d'or et le nombre, en rouge quand l'or manque. Null, ou sans [font] : rien.
+     */
+    var price: String? = null
+    var priceOk = true
+    var font: PxFont? = null
 
     /** Vrai tant que le coffre (ou la boule) n'a pas fini de montrer ce qu'il contient. */
     val busy: Boolean get() = when {
@@ -409,6 +418,7 @@ internal class RpgChestScene(private val art: RpgArt, lair: Boolean = true) {
         // L'estrade.
         s.rect(cx - 26, ground - 2, 52, 3, STAND_TOP); s.rect(cx - 26, ground - 2, 52, 1, STAND_EDGE)
         s.rect(cx - 24, ground + 1, 48, 3, STAND_SIDE)
+        if (!busy) priceTag(s, cx, ground)
         if (shown == null) {
             chest(s, cx, foot, 0f, 0)
             // Fermé, il attend : un éclat se promène sur sa ferrure.
@@ -815,6 +825,35 @@ internal class RpgChestScene(private val art: RpgArt, lair: Boolean = true) {
      * Le coffre, les pieds en ([cx], [foot]) ; [open] de 0 (fermé) à 1 : le couvercle bascule vers l'arrière et
      * montre son dedans, la caisse s'éclaire de la couleur [light].
      */
+    /**
+     * La zone qui ouvre le coffre, en pixels de la scène large de [w] : le coffre, son estrade et le prix dessous
+     * (pas tout le décor).
+     */
+    fun chestZone(x: Float, y: Float, w: Int): Boolean {
+        val ground = HEIGHT - 14
+        return kotlin.math.abs(x - w / 2) <= CHEST_ZONE && y >= ground - 2 - closed.h - 8
+    }
+
+    /** Le lot sorti (sa carte sur son disque, ou le décor de la boule) est-il sous (x, y), en pixels de la scène large de [w] ? */
+    fun lotZone(x: Float, y: Float, w: Int): Boolean {
+        if (!revealed) return false
+        val mouth = HEIGHT - 14 - 2 - 11
+        val iy = (mouth * RpgArt.ZOMBIE_FINE - REEL_R) / RpgArt.ZOMBIE_FINE
+        val dx = x - w / 2; val dy = y - iy
+        return dx * dx + dy * dy <= (HALO + 4f) * (HALO + 4f)
+    }
+
+    /** Le prix sous l'estrade, centré : une pièce d'or dessinée en code, puis le nombre, ombré de noir. */
+    private fun priceTag(s: PxScreen, cx: Int, ground: Int) {
+        val f = font ?: return
+        val p = price ?: return
+        val tw = f.width(f.prepare(p))
+        val x = cx - (COIN_W + 2 + tw) / 2
+        val y = ground + 5
+        s.disc(x + 3f, y + 3.5f, 3.5f, COIN_DARK); s.disc(x + 3f, y + 3.5f, 2.5f, COIN_MID); s.px(x + 2, y + 2, COIN_LIGHT)
+        s.text(f, p, x + COIN_W + 2, y, if (priceOk) PxPal.WHITE else PxPal.RED, shadow = PxPal.BLACK)
+    }
+
     private fun chest(s: PxScreen, cx: Int, foot: Int, open: Float, light: Int) {
         val x = cx - closed.w / 2; val y = foot - closed.h
         if (open <= 0f) { s.blit(closed, x, y); return }
@@ -1074,6 +1113,13 @@ internal class RpgChestScene(private val art: RpgArt, lair: Boolean = true) {
         private const val LID_IN = 0xFF5F2525.toInt()
         private const val LID_RIM = 0xFF964234.toInt()
         private const val STAND_TOP = 0xFF7A3A4A.toInt()
+        /** La pièce d'or du prix : sa largeur, et ses trois tons (de la rampe or). */
+        private const val COIN_W = 7
+        /** La demi-largeur de la zone qui ouvre le coffre (l'estrade en a 26). */
+        private const val CHEST_ZONE = 32f
+        private val COIN_DARK = PxPal.of(PxPal.RAMPS.getValue("gold")[0])
+        private val COIN_MID = PxPal.of(PxPal.RAMPS.getValue("gold")[2])
+        private val COIN_LIGHT = PxPal.of(PxPal.RAMPS.getValue("gold")[3])
         private const val STAND_EDGE = 0xFFC8905A.toInt()
         private const val STAND_SIDE = 0xFF4A2434.toInt()
     }
