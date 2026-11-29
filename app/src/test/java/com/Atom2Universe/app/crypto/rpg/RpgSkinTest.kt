@@ -41,7 +41,8 @@ class RpgSkinTest {
             assertNotNull(key, look)
             look!!
             assertEquals(key, look.skin)
-            for (l in look.layers) assertTrue("$key : ${l.name}", pack.has(l.name))
+            // Une bande calculée (RpgArt.MOUNTAINS) n'a pas de dessin.
+            for (l in look.layers) assertTrue("$key : ${l.name}", l.ridge != null || pack.has(l.name))
             // Un élément absent du fichier du décor se prend dans les dessins communs (RpgArt.prop) : c'est le cas du
             // feu de camp ajouté au chargement (RpgArt.SKIN_FIRES), dessiné dans `objets/feux`.
             for (p in look.props) for (n in p.names) assertTrue("$key : $n", pack.has(n) || art.pack.has(n))

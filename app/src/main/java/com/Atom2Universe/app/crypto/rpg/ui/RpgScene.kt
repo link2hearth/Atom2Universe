@@ -18,6 +18,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.games.pixel.PxAnim
 import com.Atom2Universe.app.games.pixel.PxClouds
+import com.Atom2Universe.app.games.pixel.PxMountains
 import com.Atom2Universe.app.games.pixel.PxColor
 import com.Atom2Universe.app.games.pixel.PxDither
 import com.Atom2Universe.app.games.pixel.PxFont
@@ -2395,6 +2396,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
  * pour chacune de ses tuiles. Les bandes sont calées sur le bas : une bande d'écran plus haute montre plus de ciel.
  */
 class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Default) {
+    /** Attendre les montagnes calculées plutôt que de les laisser venir en fond ([PxMountains.tile]) : les aperçus. */
+    var patient = false
     /** Le portail d'un étage bonus à montrer ([RpgEngine.portal]) : de 0 (il entre) à 1 (il sort), négatif sans portail. */
     var portal = -1f
     var portalKind = 0
@@ -3073,6 +3076,25 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
             // Sur sa couche, [k] fois plus fine que la bande : son dessin tel quel, son défilement compté [k] fois.
             val on = on(seg)
             val k = layer.grain
+            val ridge = layer.ridge
+            if (ridge != null) {
+                // Des montagnes calculées ([PxMountains]) : tuile après tuile, sans jamais se répéter.
+                val m = art.mountains(ridge)
+                val tw = PxMountains.TILE
+                val shift = ((scroll * layer.speed + time * layer.drift) * k).toInt()
+                var tile = Math.floorDiv(shift, tw)
+                var x = tile * tw - shift
+                val y = bottom * k - ridge.height
+                while (x < w * k) {
+                    m.tile(tile, patient)?.let { place(seg, it.sprite, x, y + it.top, layer.speed) }
+                    x += tw; tile++
+                }
+                // Les suivantes, qui entrent par la droite, se préparent d'avance.
+                m.tile(tile); m.tile(tile + 1)
+                if (seg in 0 until deck.count) deck.touch(seg, 0, h * k)
+                between(look, i, on, k, w, ground, scroll, time)
+                continue
+            }
             val a = art.layer(look, layer.name)
             val sp = a.frames[0]
             val shift = ((scroll * layer.speed + time * layer.drift) * k).toInt()

@@ -13,6 +13,7 @@ import com.Atom2Universe.app.games.pixel.PxColor
 import com.Atom2Universe.app.games.pixel.PxLight
 import com.Atom2Universe.app.games.pixel.PxPack
 import com.Atom2Universe.app.games.pixel.PxMaterial
+import com.Atom2Universe.app.games.pixel.PxMountains
 import com.Atom2Universe.app.games.pixel.PxPal
 import com.Atom2Universe.app.games.pixel.PxRamps
 import com.Atom2Universe.app.games.pixel.PxSheet
@@ -226,7 +227,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
      * groupe de plus au premier plan, qui passe tiré au sort comme les autres. L'ancien feu du campement s'en va.
      */
     private fun skinTable(key: String): WorldLook? {
-        val table = RpgSkinTables.look(key) ?: return null
+        val table = RpgSkinTables.look(key)?.let { withMountains(key, it) } ?: return null
         // Les décors au ciel vivant qui ont leur journée, comme la Prairie (le soir, la nuit, l'aube ; leurs nuages en prennent les couleurs).
         val look = if (LIVE_SKIES[key]?.cycle == true) WorldLook(table.layers, table.props, table.path, table.weather, true, table.skin,
             table.sky, table.planes, table.dusk) else table
@@ -246,6 +247,25 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         return WorldLook(look.layers, look.props + prop, look.path, look.weather, look.cycle, look.skin, look.sky,
             planes.toTypedArray(), look.dusk)
     }
+
+    /**
+     * Le décor [table] dont la bande peinte de montagnes laisse la place à des montagnes calculées ([MOUNTAINS]) ; les
+     * éléments posés avant les bandes suivantes suivent leur bande.
+     */
+    private fun withMountains(key: String, table: WorldLook): WorldLook {
+        val m = MOUNTAINS[key] ?: return table
+        val made = m.planes.mapIndexed { j, (speed, plane) -> Layer("${key}_monts_$j", speed, 0f, plane.grain, ridge = plane) }
+        val layers = table.layers.toMutableList().apply { removeAt(m.replaces); addAll(m.replaces, made) }
+        require(table.props.none { it.before > m.replaces }) { "$key : des éléments suivent ses bandes" }
+        return WorldLook(layers.toTypedArray(), table.props, table.path, table.weather, table.cycle, table.skin, table.sky,
+            table.planes, table.dusk)
+    }
+
+    /** Les chaînes de montagnes calculées, une par plan ([PxMountains]) : faites au premier passage, gardées ensuite. */
+    private val ranges = HashMap<PxMountains.Plane, PxMountains>()
+
+    @Synchronized
+    fun mountains(plane: PxMountains.Plane): PxMountains = ranges.getOrPut(plane) { PxMountains(plane) }
 
     /** La boule à paysage (`objets/boules`), avec sa neige qui tombe : dessinée deux fois plus fin que la bande. */
     fun globe(): PxAnim = pack.anim("globe")
@@ -2113,7 +2133,9 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                  * Son dessin a plusieurs variantes : les [rest] premières, courantes, au hasard sur chaque tuile ; les
                  * suivantes, rares (le soleil à travers les arbres), jamais plus d'une à l'écran. 0 : la première seule.
                  */
-                val rest: Int = 0)
+                val rest: Int = 0,
+                /** Une bande calculée, qui ne se répète jamais ([MOUNTAINS]) : [name] n'est alors qu'une étiquette. */
+                val ridge: PxMountains.Plane? = null)
 
     /**
      * Un élément de décor posé de loin en loin : tous les [period] pixels, aux abscisses [at], dessiné avant la bande
@@ -2859,6 +2881,24 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
          * des décors, `RETOUCHES[clé]["skip"]` dans tools/pixel/decors_fonds.py) puis relancer l'outil.
          */
         class LiveSky(val clouds: Boolean = true, val cycle: Boolean = true, val after: Int = 0, val moon: Boolean = false)
+
+        /** Les montagnes calculées d'un décor ([MOUNTAINS]) : elles prennent la place de sa bande [replaces], plan après plan (vitesse, plan). */
+        class Mountains(val replaces: Int, val planes: List<Pair<Float, PxMountains.Plane>>)
+
+        /**
+         * Les décors dont la montagne peinte, unique, revenait trop vite (29/11/2026, sa demande sur la Montagne verte :
+         * « ça se répète très vite et en miroir ») : une chaîne lointaine bleutée, puis les montagnes vertes à roche et
+         * forêts, calculées sans fin. Finesse 4, celle des fonds peints (sa demande : plus fin) ; 88 lignes du jeu, comme les fonds ; le pied passe sous le pré du pack.
+         */
+        val MOUNTAINS = mapOf(
+            "montagne_verte" to Mountains(1, listOf(
+                .012f to PxMountains.Plane(13, 4, 176, 120, 800.0, 1400.0, 500.0, 20.0, 60.0, 140.0, 120.0, 260.0, 160.0,
+                    pal = intArrayOf(0xFFB4D6E4.toInt(), 0xFFA0C6DC.toInt(), 0xFF8DB6D2.toInt(), 0xFF7EA8C8.toInt()),
+                    spurs = .5, grit = 0.0, light = doubleArrayOf(.78, .58, .3)),
+                .03f to PxMountains.Plane(7, 4, 176, 120, 250.0, 650.0, 450.0, 28.0, 36.0, 124.0, 90.0, 240.0, 180.0,
+                    grit = .1, pal = intArrayOf(0xFF89C07D.toInt(), 0xFF589D66.toInt(), 0xFF438F6C.toInt(), 0xFF345948.toInt()),
+                    rock = intArrayOf(0xFFAAA2A8.toInt(), 0xFF8D8D8D.toInt(), 0xFF8A8087.toInt(), 0xFF6A6270.toInt()),
+                    forest = intArrayOf(0xFF4A7A54.toInt(), 0xFF345948.toInt())))))
 
         val LIVE_SKIES = mapOf(
             "grand_chene" to LiveSky(),

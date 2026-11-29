@@ -74,7 +74,7 @@ internal class RpgSkinThumbs private constructor(context: Context) {
         val home = if (skin >= 0) RpgSkins.HOME[skin] else key.removePrefix(WORLD).toIntOrNull() ?: 0
         val s = PxScreen(W, H, H)
         // Toujours le même tirage pour le même décor : son aperçu ne change pas d'une fois à l'autre.
-        val backdrop = RpgBackdrop(art, Random(key.hashCode()))
+        val backdrop = RpgBackdrop(art, Random(key.hashCode())).apply { patient = true }
         art.loosely { backdrop.draw(s, home, W, H, H - 12, SCROLL, 0f, 0L, look) }
         // Deux fois plus fin : les couches du décor sous la bande, puis la bande agrandie par-dessus là où elle peint.
         val w2 = W * 2; val h2 = H * 2
