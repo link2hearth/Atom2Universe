@@ -22,7 +22,7 @@ import os
 import random
 import sys
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import convertir_craftpix as CP  # noqa: E402
@@ -310,6 +310,11 @@ def clouds(color, seed):
             for _try in range(30):
                 shape, size = rng.choice(STREAKS if rng.random() < .5 else PUFFS)
                 im = CP.img("cp_cloud_%s_%d_%d" % (color, shape, size))
+                # Les queues de cheval (forme 7) ont leur crochet à droite et leur traîne à gauche ; la couche dérive
+                # vers la gauche : retournées, le crochet va devant et la traîne suit (29/11/2026, sa remarque : « on
+                # dirait qu'il recule »). Le retournement ne tire rien au sort : les tuiles restent les mêmes.
+                if shape == 7:
+                    im = ImageOps.mirror(im)
                 if im.width > CLOUD_W - 2 * CLOUD_EDGE or im.height > CLOUD_H - 8:
                     continue
                 x = rng.randint(CLOUD_EDGE, CLOUD_W - CLOUD_EDGE - im.width)

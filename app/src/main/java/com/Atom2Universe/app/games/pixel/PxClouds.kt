@@ -422,8 +422,9 @@ class PxClouds(seed: Int) {
             }
             HOOKS -> {
                 // Des queues de cheval : des fils qui filent à l'horizontale, puis remontent en crochet à leur bout, en
-                // arcs serrés les uns dans les autres.
-                val dir = if (rnd.nextBoolean()) 1f else -1f
+                // arcs serrés les uns dans les autres. Le crochet va devant, du côté où souffle le vent, la traîne suit
+                // (29/11, sa remarque sur les croissants de la Prairie : à l'envers, « on dirait qu'il recule »).
+                val dir = if (windTo < 0f) -1f else 1f
                 val strands = 3 + rnd.nextInt(3)
                 for (sd in 0 until strands) {
                     val rr = 5f + sd * 2.4f + rnd.nextFloat() * 1.2f
@@ -448,8 +449,9 @@ class PxClouds(seed: Int) {
                 c.rough = .5f
             }
             VOLUTE -> {
-                // Une volute : un croissant épais et bourgeonnant qui s'enroule en spirale, quelques flocons au creux.
-                val dir = if (rnd.nextBoolean()) 1f else -1f
+                // Une volute : un croissant épais et bourgeonnant qui s'enroule en spirale, quelques flocons au creux ; son
+                // dos bombé devant, du côté où souffle le vent.
+                val dir = if (windTo < 0f) -1f else 1f
                 val rr = 12f + f * 5f
                 val m = 11
                 val a0 = -2.2f; val a1 = 2.3f
