@@ -316,6 +316,17 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             portrait.postDelayed(this, 1000L / SPARK_FPS)
         }
     }
+
+    init {
+        // Hors de l'écran (un autre onglet), l'animation s'arrête ([stillTick]) : elle repart quand le portrait revient.
+        portrait.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                portrait.removeCallbacks(stillTick)
+                if (still != null) { sparkTick = 0L; portrait.post(stillTick) }
+            }
+            override fun onViewDetachedFromWindow(v: View) { portrait.removeCallbacks(stillTick) }
+        })
+    }
     private var pendingPulse = 0f
     private var pendingShake = false
 
