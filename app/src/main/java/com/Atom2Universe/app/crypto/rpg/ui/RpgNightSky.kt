@@ -16,9 +16,11 @@ import kotlin.random.Random
  * Le ciel de nuit d'un décor dont le ciel est une couche fine (le grand chêne, 29/11/2026) : les étoiles, la lune et
  * ses phases, les étoiles filantes. Rien ne suit le défilement : ils sont au bout du ciel, seule l'heure les déplace.
  *
- * Ils se posent après la lumière du soir (sinon elle les éteindrait), seulement là où le ciel est resté nu : [mask]
- * compare la couche du ciel juste après son dessin (avant les nuages) à ce qu'elle est devenue ; un nuage ou une colline
- * passe donc devant la lune, pixel par pixel.
+ * Ils se posent après la lumière du soir (sinon elle les éteindrait), seulement là où le ciel est resté nu : [begin],
+ * juste après le dessin du ciel (avant les nuages), note chaque pixel qu'ils vont prendre et la couleur du ciel à cet
+ * endroit ; [keep], avant la lumière, garde ceux que rien n'a recouverts ; [finish], après elle, les pose. Un nuage ou
+ * une colline passe donc devant la lune, pixel par pixel. (Avant le 29/11 au soir : une copie et une comparaison de
+ * toute la couche du ciel à chaque image de nuit, quelque 170 000 pixels, pour un millier de pixels posés.)
  *
  * La lune : une sphère éclairée par la géométrie des phases de Trébuchet ([MoonLight] : le terminateur tombe où il doit,
  * la lumière cendrée au croissant), en cinq tons et ses mers sombres, à la finesse de la couche. Un cycle de [MOON_DAYS]
@@ -27,32 +29,45 @@ import kotlin.random.Random
  * teinte a bougé.
  */
 internal class RpgNightSky {
-    private var bare = ByteArray(0)
+    /** Les pixels à poser : leur place dans la couche, leur couleur, la couleur du ciel nu à cet endroit ; [count] notés. */
+    private var at = IntArray(256)
+    private var color = IntArray(256)
+    private var bare = IntArray(256)
+    private var count = 0
     private var rows = 0
-    private var stride = 0
-
-    /** Note les pixels de [on] restés comme le ciel les avait laissés ([shot], ses [rows] premières lignes) : le ciel nu. */
-    fun mask(on: PxScreen, shot: IntArray, rows: Int) {
-        val n = rows * on.w
-        if (bare.size < n) bare = ByteArray(n)
-        val buf = on.buf
-        for (i in 0 until n) bare[i] = if (buf[i] == shot[i]) 1 else 0
-        this.rows = rows; stride = on.w
-    }
 
     private fun put(on: PxScreen, x: Int, y: Int, c: Int) {
-        if (x < 0 || y < 0 || x >= stride || y >= rows) return
-        val i = y * stride + x
-        if (bare[i].toInt() != 0) on.buf[i] = c
+        if (x < 0 || y < 0 || x >= on.w || y >= rows) return
+        if (count == at.size) { at = at.copyOf(count * 2); color = color.copyOf(count * 2); bare = bare.copyOf(count * 2) }
+        val i = y * on.w + x
+        at[count] = i; color[count] = c; bare[count] = on.buf[i]; count++
+    }
+
+    /** Avant la lumière : ne garde que les pixels restés comme le ciel les avait laissés (le ciel nu). */
+    fun keep(on: PxScreen) {
+        val buf = on.buf
+        var n = 0
+        for (j in 0 until count) if (buf[at[j]] == bare[j]) { at[n] = at[j]; color[n] = color[j]; n++ }
+        count = n
+    }
+
+    /** Après la lumière : les pose (dans l'ordre : la lune devant les étoiles, l'étoile filante devant tout). */
+    fun finish(on: PxScreen) {
+        val buf = on.buf
+        for (j in 0 until count) buf[at[j]] = color[j]
+        count = 0
     }
 
     /**
-     * Pose étoiles, lune et étoile filante sur [on] ([k] pixels par pixel du jeu, bande de [w] pixels du jeu, chemin à
-     * [ground]) à l'heure [time], au moment [part] de la journée [day] ; [stars] : la part des étoiles (0 le jour, 1 la
-     * nuit) ; [field] : le champ d'étoiles de la bande (4 nombres par étoile, voir RpgBackdrop.starField).
+     * Juste après le dessin du ciel : note étoiles, lune et étoile filante sur [on] ([k] pixels par pixel du jeu, ses
+     * [rows] premières lignes, bande de [w] pixels du jeu, chemin à [ground]) à l'heure [time], au moment [part] de la
+     * journée [day] ; [stars] : la part des étoiles (0 le jour, 1 la nuit) ; [field] : le champ d'étoiles de la bande (4
+     * nombres par étoile, voir RpgBackdrop.starField). Rien n'est encore posé : voir [keep] et [finish].
      */
-    fun draw(on: PxScreen, k: Int, w: Int, ground: Int, time: Float, part: Float, day: Long, stars: Float,
-             field: IntArray, fieldRows: Int) {
+    fun begin(on: PxScreen, k: Int, w: Int, ground: Int, rows: Int, time: Float, part: Float, day: Long, stars: Float,
+              field: IntArray, fieldRows: Int) {
+        count = 0
+        this.rows = rows
         val high = (ground * 55 / 100).coerceAtLeast(1)
         val count = (stars * field.size / 4).toInt()
         for (n in 0 until count) {
@@ -155,7 +170,8 @@ internal class RpgNightSky {
             return
         }
         val t = (time - shootAt) / METEOR_TIME
-        if (t >= 1f) { shootAt = -1f; return }
+        // Fini, ou une horloge revenue en arrière (une scène refaite) : sinon elle resterait figée dans le ciel.
+        if (t >= 1f || t < 0f) { shootAt = -1f; return }
         // La tête avance de toute sa course ; la traîne s'allonge puis se resserre.
         val run = METEOR_RUN * t
         val tail = slen * sin(PI.toFloat() * t)

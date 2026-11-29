@@ -2992,9 +2992,9 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         // Un ciel fin (le grand chêne) : étoiles, lune et étoiles filantes à sa finesse, là où il est resté nu.
         if (shotSeg in 0 until deck.count) {
             val on = deck.screen(shotSeg)
-            nightSky.mask(on, skyShot, shotRows)
+            nightSky.keep(on)
             shine(s, w, h, ground)
-            nightSky.draw(on, shotK, w, ground, time, part, dayIndex, sun[6], starField, STAR_ROWS)
+            nightSky.finish(on)
             return
         }
         // Le ciel nu : sur la bande, ou sur la plus lointaine des couches qui sont dessous quand elle est à sa finesse.
@@ -3083,13 +3083,11 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
             }
             // Ce qui vit entre deux bandes peut monter dans tout le ciel de sa couche.
             if (seg in 0 until deck.count) deck.touch(seg, 0, h * k)
-            // Le ciel fin, la nuit : gardé tel quel avant les nuages, pour y poser ensuite étoiles et lune ([RpgNightSky]).
+            // Le ciel fin, la nuit : étoiles et lune notées juste après lui, avant les nuages, posées après la lumière
+            // là où rien ne les a recouvertes ([RpgNightSky]).
             if (i == 0 && darkNow && k > 1 && seg in 0 until deck.count) {
-                shotRows = minOf(on.h, ground * k)
-                val n = shotRows * on.w
-                if (skyShot.size < n) skyShot = IntArray(n)
-                System.arraycopy(on.buf, 0, skyShot, 0, n)
-                shotSeg = seg; shotK = k
+                nightSky.begin(on, k, w, ground, minOf(on.h, ground * k), time, dayPart, dayIndex, sun[6], starField, STAR_ROWS)
+                shotSeg = seg
             }
             between(look, i, on, k, w, ground, scroll, time)
         }
@@ -3233,15 +3231,11 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
     private var dayPart = 0f
     private var dayIndex = 0L
     /**
-     * Le ciel de nuit d'un décor dont le ciel est une couche fine ([RpgNightSky]) : la couche du ciel telle qu'elle était
-     * juste après son dessin ([skyShot], ses [shotRows] premières lignes, sur la couche [shotSeg] de finesse [shotK] ;
-     * -1 : pas cette image), pour savoir où le ciel est resté nu.
+     * Le ciel de nuit d'un décor dont le ciel est une couche fine ([RpgNightSky]) : ses étoiles et sa lune, notées sur la
+     * couche [shotSeg] juste après le dessin du ciel (-1 : pas cette image), posées après la lumière.
      */
     private val nightSky = RpgNightSky()
-    private var skyShot = IntArray(0)
     private var shotSeg = -1
-    private var shotK = 1
-    private var shotRows = 0
     /** Cette image n'est pas en plein jour (un décor qui a sa journée) : la nuit s'y prépare. */
     private var darkNow = false
 

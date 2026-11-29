@@ -52,6 +52,8 @@ class PxClouds(seed: Int) {
         val lx = FloatArray(MAX_BLOBS); val ly = FloatArray(MAX_BLOBS)
         val phase = FloatArray(MAX_BLOBS); val delay = FloatArray(MAX_BLOBS)
         var top = 1f
+        /** Jusqu'où il peut s'étendre de part et d'autre de son pied, en pixels du jeu, au pire (dispersé, étiré, penché). */
+        var reach = 0f
         var noiseX = 0; var noiseY = 0
         // Son grain : bords rongés ([rough] fois le bruit), taches de lumière ([mottle]), tons plus sombres ([dark] crans).
         var rough = 1f; var mottle = 1f; var dark = 0
@@ -66,6 +68,8 @@ class PxClouds(seed: Int) {
     private var sky = 72
     private var last = Float.NaN
     private var turn = 0
+    private var paintClock = 0f
+    private val weights = FloatArray(KINDS)
     private var field = FloatArray(0)
     private var shine = FloatArray(0)
     private val xs = FloatArray(MAX_BLOBS); private val ys = FloatArray(MAX_BLOBS)
@@ -94,8 +98,9 @@ class PxClouds(seed: Int) {
                 if (alive < shown && rnd.nextFloat() < dt * .25f) { shape(c); alive++ }
                 continue
             }
-            // Les nuages hauts vont plus vite ; le vent fort hâte leur fin.
-            c.x += wind * DRIFT * dt * (.55f + c.alt / 50f)
+            // Les nuages hauts vont plus vite ; le vent fort hâte leur fin. Sa place reste dans la boucle du ciel (une
+            // place qui grandirait sans fin perdrait sa précision au bout de quelques heures : le nuage se figerait).
+            c.x = ((c.x + wind * DRIFT * dt * (.55f + c.alt / 50f)) % span + span) % span
             val strong = abs(wind)
             c.age += dt * (if (c.age > c.form + c.life) 1f + strong * .08f else 1f)
             if (c.age >= c.total) {
@@ -104,14 +109,35 @@ class PxClouds(seed: Int) {
             }
         }
         palette(part)
-        // Un nuage recalculé par appel, chacun à son tour ; ceux qui n'ont pas encore d'image tout de suite.
-        for (c in clouds) if (c.live && c.k != k) paint(c, k, time)
-        var tries = clouds.size
-        while (tries-- > 0) {
-            turn = (turn + 1) % clouds.size
-            if (clouds[turn].live) { paint(clouds[turn], k, time); break }
+        // Hors de l'écran, un nuage n'est ni calculé ni posé : son image sera refaite dès qu'il y revient. Ceux qui
+        // n'ont pas d'image à jour (nouveaux, revenus, autre finesse) sont calculés tout de suite ; les autres, un à la
+        // fois et chacun à son tour, au plus [PAINTS] fois par seconde (leurs boules bougent sur des dizaines de
+        // secondes : à 120 images par seconde, en refaire un par image ne se voyait pas et coûtait quatre fois plus).
+        for (c in clouds) {
+            if (!c.live) continue
+            if (!seen(c, w, shift)) { c.pw = 0; c.k = 0; continue }
+            if (c.k != k) paint(c, k, time, shift, w)
+        }
+        paintClock += dt
+        if (paintClock >= 1f / PAINTS) {
+            paintClock = min(paintClock - 1f / PAINTS, 1f / PAINTS)
+            var tries = clouds.size
+            while (tries-- > 0) {
+                turn = (turn + 1) % clouds.size
+                val c = clouds[turn]
+                if (c.live && c.k == k) { paint(c, k, time, shift, w); break }
+            }
         }
         for (c in clouds) if (c.live) blit(s, c, k, ground, shift)
+    }
+
+    /** Où est le pied du nuage [c] dans la bande, en pixels du jeu depuis son bord gauche (de -[MARGIN] à w + [MARGIN]). */
+    private fun along(c: Cloud, shift: Float) = ((c.x - shift) % span + span) % span - MARGIN
+
+    /** Le nuage [c] touche-t-il l'écran (à [CLIP] pixels près) ? Sa portée ([Cloud.reach]) borne tout ce qu'il peut couvrir. */
+    private fun seen(c: Cloud, w: Int, shift: Float): Boolean {
+        val a = along(c, shift)
+        return a + c.reach > -CLIP && a - c.reach < w + CLIP
     }
 
     /** Le vent et la couverture du ciel : chacun vise une valeur tirée au sort, la change de loin en loin, y glisse doucement. */
@@ -159,7 +185,7 @@ class PxClouds(seed: Int) {
         val v = abs(windTo)
         var banks = 0; var decks = 0
         for (o in clouds) if (o.live) { if (o.kind == BANK) banks++; if (o.kind == DECK) decks++ }
-        val wts = FloatArray(KINDS)
+        val wts = weights
         wts[CUMULUS] = 5f
         wts[CONGESTUS] = if (v < 1.5f) 2f else .3f
         wts[STRATO] = 2f + v * .4f
@@ -198,8 +224,37 @@ class PxClouds(seed: Int) {
         c.x = MARGIN + w / 2f
         c.age = c.form + c.life * .5f
         palette(part)
-        paint(c, k, time)
+        paint(c, k, time, 0f, w)
         blit(s, c, k, ground, 0f)
+    }
+
+    /**
+     * Pour le garde-fou (PxCloudsTest) : un nuage du genre [kind], peint à plusieurs âges sous le vent le plus fort, sans
+     * découpe, deux tirages ; rend la plus grande portée ([Cloud.reach]) et le plus que son image l'ait dépassée (négatif :
+     * jamais), en pixels du jeu.
+     */
+    internal fun probe(kind: Int, k: Int): FloatArray {
+        val w = 4000
+        span = (w + 2 * MARGIN).toFloat()
+        sky = 200
+        clouds = arrayOf(Cloud())
+        only = kind
+        val c = clouds[0]
+        var most = 0f; var over = -Float.MAX_VALUE
+        for (v in floatArrayOf(-6.5f, 6.5f)) {
+            wind = v; windTo = v
+            shape(c)
+            c.x = MARGIN + w / 2f
+            var far = 0f
+            for (u in floatArrayOf(.02f, .3f, .5f, .9f, .97f)) for (q in floatArrayOf(.05f, .4f, .8f)) {
+                c.age = when { u < .3f -> c.form * q; u < .9f -> c.form + c.life * q; else -> c.form + c.life + c.fade * q }
+                paint(c, k, u * 997f + q * 131f, 0f, w)
+                if (c.pw == 0) continue
+                far = max(far, max(abs(c.ox.toFloat()), abs((c.ox + c.pw).toFloat())) / k)
+            }
+            most = max(most, c.reach); over = max(over, far - c.reach)
+        }
+        return floatArrayOf(most, over)
     }
 
     /** Un nouveau nuage : son genre, sa forme, sa vie, sa place (loin des autres). */
@@ -515,6 +570,18 @@ class PxClouds(seed: Int) {
         // Un cumulus sur deux gonfle au fil de sa vie (jusqu'à un tiers de plus) ; les autres restent ou se tassent un peu.
         val puffy = c.kind == CUMULUS || c.kind == CONGESTUS || c.kind == BANK || c.kind == TAIL
         c.grow = if (puffy && rnd.nextBoolean()) .15f + rnd.nextFloat() * .2f else -.08f + rnd.nextFloat() * .12f
+        // Sa portée, boule par boule, au pire de ce que fait [paint] : dispersé ([spreadMax]), étiré par le vent le plus
+        // fort (les fils de glace bien plus), gonflé et respirant (taille × 1,06), penché (ses boules écartées aussi),
+        // ondulant (2 pixels), plus le pixel de bord de son image.
+        val sp = spreadMax(c.kind)
+        val st = if (c.kind == CIRRUS || c.kind == STREAKS) 1.55f else 1.1f
+        val big = (1f + max(c.grow, 0f)) * 1.06f
+        val tilt = if (c.kind == DECK) 0f else .4f * sp
+        var reach = 0f
+        for (i in 0 until n)
+            reach = max(reach, abs(c.bx[i]) * sp * st + (c.rx[i] * big + abs(c.lx[i]) * big * sp) * st +
+                (abs(c.by[i]) + abs(c.ly[i])) * tilt)
+        c.reach = reach + 3f
         c.noiseX = rnd.nextInt(NOISE); c.noiseY = rnd.nextInt(NOISE)
         c.age = 0f; c.live = true; c.k = 0
         // Sa place : la plus loin des autres nuages vivants, parmi quelques essais.
@@ -529,7 +596,7 @@ class PxClouds(seed: Int) {
     }
 
     /** L'image du nuage [c] à l'heure [time], à la finesse [k] : des numéros de ton. */
-    private fun paint(c: Cloud, k: Int, time: Float) {
+    private fun paint(c: Cloud, k: Int, time: Float, shift: Float, w: Int) {
         val a = c.age
         // Sa taille et son étalement selon l'âge : il se forme (chaque boule arrive à son tour), vit (et gonfle peut-être),
         // puis se disperse (les boules s'écartent et fondent chacune à son tour).
@@ -537,11 +604,12 @@ class PxClouds(seed: Int) {
         val fade = ((a - c.form - c.life) / c.fade).coerceIn(0f, 1f)
         val lived = ((a - c.form) / c.life).coerceIn(0f, 1f)
         val swell = 1f + c.grow * (lived * lived * (3f - 2f * lived))
-        val spread = 1f + .25f * (1f - form) + .7f * fade
+        val spread = if (wide(c.kind)) 1f + .1f * (1f - form) + .25f * fade else 1f + .25f * (1f - form) + .7f * fade
         // Le vent : il penche le nuage (le haut part devant), l'étire s'il est de glace, le fait onduler un peu plus
         // (plus ample, jamais plus vite). Penché et étiré d'après le vent établi : les rafales ne le font pas battre.
         val v = wind
-        val lean = (v * .07f).coerceIn(-.4f, .4f)
+        // Un plafond ne penche pas.
+        val lean = if (c.kind == DECK) 0f else (v * .07f).coerceIn(-.4f, .4f)
         val wispy = c.kind == CIRRUS || c.kind == STREAKS || c.kind == HOOKS
         val stretch = if (c.kind == CIRRUS || c.kind == STREAKS) 1f + abs(v) * .08f else 1f + abs(v) * .015f
         val sway = .8f + abs(v + gust) * .15f
@@ -569,8 +637,11 @@ class PxClouds(seed: Int) {
             x0 = min(x0, xs[i] - ex); x1 = max(x1, xs[i] + ex); y0 = min(y0, ys[i] - ey); y1 = max(y1, ys[i] + ey)
         }
         c.k = k
-        // Rien au-dessus du haut de l'écran (le plafond y déborde) : pas calculé.
+        // Rien au-dessus du haut de l'écran (le plafond y déborde) ni loin de ses bords (les bancs et les plafonds sont
+        // plus larges que lui) : pas calculé. Il bouge de moins de [CLIP] pixels avant d'être refait.
         y0 = max(y0, -(sky - c.alt) * k - 2f)
+        val at = along(c, shift)
+        x0 = max(x0, (-at - CLIP) * k); x1 = min(x1, (w - at + CLIP) * k)
         if (x0 > x1 || y0 > y1) { c.pw = 0; c.ph = 0; return }
         val ox = floor(x0).toInt(); val oy = floor(y0).toInt()
         val pw = x1.toInt() - ox + 2
@@ -638,14 +709,14 @@ class PxClouds(seed: Int) {
             val ly = y + oy  // par rapport à la base, vers le bas
             val flat = if (ly <= 0) 1f else 1f - ly / (FLAT * k)
             val hgt = (-ly / topK).coerceIn(0f, 1f)
-            val ny = (((c.noiseY + ly * step * .75f).toInt() % NOISE) + NOISE) % NOISE
+            val ny = (c.noiseY + ly * step * .75f).toInt() and NOISE_MASK
             val row = y * pw
             val nrow = ny * NOISE
             for (x in 0 until pw) {
                 val f = field[row + x]
                 val v2 = f * flat
                 if (v2 <= 0f) { pix[row + x] = 0; continue }
-                val nx = (((c.noiseX + (x + ox) * sx).toInt() % NOISE) + NOISE) % NOISE
+                val nx = (c.noiseX + (x + ox) * sx).toInt() and NOISE_MASK
                 val nz = NOISE_TABLE[nrow + nx] - .5f
                 val edge = v2 + nz * rough
                 if (edge < cut) { pix[row + x] = 0; continue }
@@ -677,8 +748,7 @@ class PxClouds(seed: Int) {
 
     private fun blit(s: PxScreen, c: Cloud, k: Int, ground: Int, shift: Float) {
         if (c.pw == 0) return
-        val along = ((c.x - shift) % span + span) % span - MARGIN
-        val left = (along * k).roundToInt() + c.ox
+        val left = (along(c, shift) * k).roundToInt() + c.ox
         val top = ((ground - c.alt) * k).roundToInt() + c.oy
         val xa = max(0, -left); val xb = min(c.pw, s.w - left)
         val ya = max(0, -top); val yb = min(c.ph, s.h - top)
@@ -738,12 +808,23 @@ class PxClouds(seed: Int) {
         private const val RAMP = .65f
         /** Un nuage au plus par tant de pixels de large ; ils sortent de [MARGIN] pixels de chaque côté avant de revenir. */
         private const val SPACING = 120f
-        private const val MARGIN = 120
+        /** Au moins la plus grande portée d'un nuage ([Cloud.reach], vérifiée par PxCloudsTest) : sinon un grand nuage qui
+         * sort à gauche disparaîtrait d'un coup en revenant à droite. */
+        const val MARGIN = 320
+        /** Hors de l'écran, à tant de pixels du jeu près, rien n'est calculé ([seen], [paint]). */
+        private const val CLIP = 16f
+        /** Combien de nuages refaits par seconde, au plus (sans compter ceux qui n'ont pas d'image à jour). */
+        private const val PAINTS = 30f
+
+        /** Les très larges, qui se dispersent moins (sinon ils dépasseraient [MARGIN]). */
+        private fun wide(kind: Int) = kind == BANK || kind == DECK || kind == SHEET
+        private fun spreadMax(kind: Int) = if (wide(kind)) 1.25f else 1.7f
         /** Sous sa base, le nuage s'éteint sur tant de pixels du jeu (une base plate). */
         private const val FLAT = 2.5f
         /** Le bruit des bords et des aplats : une table qui se répète, [NOISE_RES] cases par pixel du jeu. */
         private const val NOISE_RES = 4
         private const val NOISE = 256
+        private const val NOISE_MASK = NOISE - 1
         private val NOISE_TABLE: FloatArray by lazy { noiseTable() }
 
         /** Deux octaves de bruit de valeur qui se répètent sur la table : de grandes taches (4 pixels du jeu), de plus petites (2). */
