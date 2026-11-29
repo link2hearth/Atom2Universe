@@ -375,6 +375,9 @@ class Skin:
         self.craftpix = False  # il a des éléments du pack craftpix (decors_craftpix)
         self.rich = False  # ses couches gardent toute la gamme de leurs couleurs (voir rich_palette)
         self.glows = {}  # id(première image d'un élément) -> (x, y, portée, couleur) : sa lumière dans le noir
+        # Des plans aux groupes composés à la main (decors_fonds.GROVES) : [(vitesse, au plus à l'écran, [(largeur,
+        # [(item, écart)])])], leurs éléments posés avec kind="set" ; space_out les ajoute à planes.
+        self.sets = []
 
     def bg(self, im, src_row, band_y, fine=True, speed=.1, drift=0.0, grain=None, **opts):
         """La ligne src_row de l'image tombe en band_y ; l'image se répète en largeur. Sa finesse : voir grain_of."""
@@ -827,7 +830,7 @@ def space_out(s):
     éléments rangés n'ont plus de place à eux (xs vide) : c'est le jeu qui les pose."""
     insts = []
     for i, it in enumerate(s.items):
-        if it[0] != "prop" or it[8] or it[10] == "free":
+        if it[0] != "prop" or it[8] or it[10] in ("free", "set"):
             continue
         _, frames, xs, feet, k, speed, period, fps, fly, bob, kind = it
         w = frames[0].width / k
@@ -844,6 +847,9 @@ def space_out(s):
                              [(int(g["right"] - g["left"] + .999), [(m[0], int(round(m[1] - m[2] / 2 - g["left"]))) for m in g["members"]])
                               for g in groups]))
     ranged = {m[0] for m in insts}
+    for speed, keep, groups in s.sets:
+        at = lambda it: next(i for i, x in enumerate(s.items) if x is it)  # noqa: E731
+        s.planes.append((speed, keep, [(w, [(at(it), dx) for it, dx in members]) for w, members in groups]))
     s.items = [it[:2] + ([],) + it[3:] if it[0] == "prop" and i in ranged else it for i, it in enumerate(s.items)]
 
 

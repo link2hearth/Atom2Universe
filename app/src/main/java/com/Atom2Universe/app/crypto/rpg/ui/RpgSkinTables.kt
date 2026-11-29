@@ -1883,16 +1883,30 @@ internal object RpgSkinTables {
 
     private fun grandChene() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_grand_chene_0", 0f, 0f, 4),
-            RpgArt.Layer("sk_grand_chene_1", 0.02f, 0f, 4),
-            RpgArt.Layer("sk_grand_chene_2", 0.065f, 0f, 4),
-            RpgArt.Layer("sk_grand_chene_3", 0.11f, 0f, 4),
-            RpgArt.Layer("sk_grand_chene_4", 0.155f, 0f, 4),
-            RpgArt.Layer("sk_grand_chene_5", 0.2f, 0f, 4),
-            RpgArt.Layer("sk_grand_chene_6", 1f, 0f, 1)),
+            RpgArt.Layer("sk_grand_chene_1", 0.11f, 0f, 4),
+            RpgArt.Layer("sk_grand_chene_9", 0.2f, 0f, 4),
+            RpgArt.Layer("sk_grand_chene_10", 1f, 0f, 1)),
         arrayOf(
-            ),
+            RpgArt.Prop(arrayOf("sk_grand_chene_2"), 876, intArrayOf(), 0.14f, 2, 47, fps = 0f, lift = 11, grain = 4),
+            RpgArt.Prop(arrayOf("sk_grand_chene_3"), 876, intArrayOf(), 0.14f, 2, 47, fps = 0f, lift = 11, grain = 4),
+            RpgArt.Prop(arrayOf("sk_grand_chene_4"), 876, intArrayOf(), 0.14f, 2, 50, fps = 0f, lift = 9, grain = 4),
+            RpgArt.Prop(arrayOf("sk_grand_chene_5"), 876, intArrayOf(), 0.14f, 2, 17, fps = 0f, lift = 10, grain = 4),
+            RpgArt.Prop(arrayOf("sk_grand_chene_6"), 876, intArrayOf(), 0.14f, 2, 22, fps = 0f, lift = 10, grain = 4),
+            RpgArt.Prop(arrayOf("sk_grand_chene_7"), 876, intArrayOf(), 0.14f, 2, 72, fps = 0f, lift = 10, grain = 4),
+            RpgArt.Prop(arrayOf("sk_grand_chene_8"), 876, intArrayOf(), 0.14f, 2, 50, fps = 0f, lift = 9, grain = 4)),
         weather = RpgArt.NONE, skin = "grand_chene", sky = 0xFF08A6D5.toInt(),
-        planes = arrayOf())
+        planes = arrayOf(
+            RpgArt.Plane(0.14f, 1, arrayOf(
+                RpgArt.Group(98, intArrayOf(0, 1, 2, 5), intArrayOf(0, 44, 13, 28)),
+                RpgArt.Group(70, intArrayOf(1, 5), intArrayOf(17, 0)),
+                RpgArt.Group(61, intArrayOf(0, 2), intArrayOf(0, 13)),
+                RpgArt.Group(128, intArrayOf(0, 2, 5), intArrayOf(0, 0, 58)),
+                RpgArt.Group(125, intArrayOf(1, 2, 5), intArrayOf(55, 78, 0)),
+                RpgArt.Group(75, intArrayOf(1, 5, 6), intArrayOf(17, 0, 28)),
+                RpgArt.Group(35, intArrayOf(3, 4), intArrayOf(20, 0)),
+                RpgArt.Group(20, intArrayOf(4), intArrayOf(0)),
+                RpgArt.Group(92, intArrayOf(1, 4, 5), intArrayOf(12, 0, 22)),
+                RpgArt.Group(75, intArrayOf(0, 2, 3), intArrayOf(10, 28, 0))))))
 
     private fun collines() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_collines_0", 0f, 0f, 4),

@@ -10,7 +10,9 @@ Un fond du pack est une pile de couches de même taille (le ciel d'abord), à la
 pixels du jeu : le bas de l'image tombe au bas de la bande (le chemin en cache le pied), le ciel au-dessus prend la
 couleur du haut de la première couche. Les couches du pack se raccordent en largeur : elles se répètent.
 """
+import math
 import os
+import random
 import re
 
 from PIL import Image
@@ -272,7 +274,10 @@ SERIE = [
     ("ville_violette", _n("city 6", range(1, 8)), 5, "CITY", "Violet city", "Ville violette"),
     ("ville_nuages", _n("city 7", range(1, 7)), 4, "CITY", "City in the clouds", "Ville sous les nuages"),
     ("ville_turquoise", _n("city 8", range(1, 7)), 1, "CITY", "Teal city", "Ville turquoise"),
-    ("grand_chene", _n("nature_1", (1, 2, 3, 5, 6, 7, 8, 10)), 0, "GRASS", "Great oak", "Grand chêne"),
+    # Sans la couche 10 du pack (un aplat de prairie pâle, posé devant tout, qui faisait une bande claire au-dessus du
+    # chemin : sa remarque du 29/11) ; les collines descendues touchent le chemin (RETOUCHES) ; ses arbres (couches 5, 6
+    # et 7) passent en groupes tirés au sort (GROVES).
+    ("grand_chene", _n("nature_1", (1, 2, 3, 8)), 0, "GRASS", "Great oak", "Grand chêne"),
     ("collines", _n("nature_2", range(1, 5)), 0, "GRASS", "Green hills", "Collines vertes"),
     ("pic_enneige", _n("nature_3", range(1, 5)), 4, "GRASS", "Snowy peak", "Pic enneigé"),
     ("bosquets", _n("nature_4", range(1, 5)), 1, "GRASS", "Groves", "Bosquets"),
@@ -329,9 +334,14 @@ SERIE_FIN = [
 # Les retouches de certains fonds. `rows` : (haut, bas) des lignes gardées de chaque couche (le reste de l'image est un
 # aplat de plateforme) ; `merge` : (i, j) les couches i à j-1 fondues en une (un arbre en morceaux) ; `spread` : {couche :
 # (a, b, n)}, un élément unique entre les colonnes a et b du pack (lune, maison, pic) : la couche est rallongée de n
-# paires de sa partie vide (en miroir, pour que tout se raccorde), l'élément ne revient qu'une fois sur toute la longueur.
+# paires de sa partie vide (en miroir, pour que tout se raccorde), l'élément ne revient qu'une fois sur toute la longueur ;
+# `crown` : la couche (après merge) d'un arbre que le bord du haut de l'image coupe : il reçoit une cime (voir crown) ;
+# `lower` : {couche : pixels du jeu}, de combien elle descend sous la bande (son pied passe sous le chemin) ;
+# `skip` : les couches que le décor ne pose pas (les vitesses des autres ne changent pas).
 RETOUCHES = {
-    "grand_chene": dict(merge=(3, 6), spread={3: (90, 480, 4)}),
+    # Le grand chêne (sa remarque du 29/11 : collines trop hautes) : collines descendues ; ses arbres, voir GROVES ; ses
+    # nuages (couche 1) sont calculés par le jeu (PxClouds, RpgBackdrop.between) : la couche du pack n'est pas posée.
+    "grand_chene": dict(lower={2: 6}, skip=(1,)),
     "pic_enneige": dict(spread={1: (90, 540, 5)}),
     "colline_fleurie": dict(spread={3: (205, 525, 2)}),
     "montagne_verte": dict(spread={1: (85, 380, 3)}),
@@ -373,10 +383,146 @@ def prepared(key, rels):
         for im in ims[i:j]:
             m.alpha_composite(im)
         ims = ims[:i] + [m] + ims[j:]
+    tall = max(im.height for im in ims)
+    if "crown" in opt:
+        ims[opt["crown"]] = crown(ims[opt["crown"]])
     for k, (a, b, n) in opt.get("spread", {}).items():
         ims[k] = spread(ims[k], a, b, n)
-    tall = max(im.height for im in ims)
-    return [background(im, tall=tall) for im in ims]
+    out = [background(im, tall=tall) for im in ims]
+    for k, low in opt.get("lower", {}).items():
+        out[k].info["low"] = low
+    return out
+
+
+def crown(im, cap=44, seed=3):
+    """La cime d'un arbre que le bord du haut de l'image coupe (le grand chêne) : un dôme bosselé de [cap] lignes, fait de
+    son propre feuillage (ses premières lignes, en miroir), cerné de son vert sombre. L'image grandit de [cap] lignes
+    vers le haut ; le dessin du pack reste intact dessous."""
+    a = im.getchannel("A")
+    xs = [x for x in range(im.width) if a.getpixel((x, 0))]
+    x0, x1 = min(xs), max(xs)
+    cx, half = (x0 + x1) / 2, (x1 - x0) / 2 + 1
+    out = Image.new("RGBA", (im.width, im.height + cap))
+    out.paste(im, (0, cap))
+    src = im.crop((0, 0, im.width, cap)).transpose(Image.FLIP_TOP_BOTTOM).load()
+    rnd = random.Random(seed)
+    blobs = []  # les bosses : des disques le long d'un demi-cercle aplati
+    for i in range(9):
+        ang = math.pi * (1 - i / 8)
+        blobs.append((cx + math.cos(ang) * half * .78, cap - math.sin(ang) * cap * .62, rnd.uniform(.26, .34) * half))
+
+    def inside(x, y):
+        if not (0 <= x < im.width) or y < 0:
+            return False
+        if y >= cap:
+            return True
+        return ((x - cx) / half) ** 2 + ((y - cap) / (cap * .7)) ** 2 <= 1 or any(
+            (x - bx) ** 2 + ((y - by) * 1.15) ** 2 <= r * r for bx, by, r in blobs)
+
+    px = out.load()
+    leaf, dark = (41, 155, 104, 255), (52, 126, 93, 255)
+    for y in range(cap):
+        for x in range(int(x0 - half), int(x1 + half) + 1):
+            if not inside(x, y):
+                continue
+            c = src[int(x0 + (x - x0) % (x1 - x0 + 1)), y]
+            edge = not all(inside(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, -1), (0, 1)))
+            px[x, y] = dark if edge else (c if c[3] else leaf)
+    return out
+
+
+def _cut(im, box=None):
+    """La partie [box] de la couche [im] (toute l'image sinon), recadrée sur son dessin : (image, gauche, bas) dans l'image."""
+    if box:
+        part = Image.new("RGBA", im.size)
+        part.paste(im.crop(box), box[:2])
+        im = part
+    b = im.getbbox()
+    return graded(im.crop(b), MAX_GRAIN), b[0], b[3]
+
+
+def grand_chene_trees(D, s):
+    """Les arbres du grand chêne (sa demande du 29/11) : le chêne (complété de sa cime, voir crown), le petit arbre qui
+    se cachait derrière lui, deux arbres du même pack (« Grands nuages », nature_5, découpés au-dessus de leur prairie)
+    et les buissons du pied du chêne, chacun à part. Le jeu tire au sort un groupe à la fois (jamais deux à l'écran) :
+    un arbre seul, deux côte à côte ou l'un devant l'autre ; la composition du pack revient parfois."""
+    N1, N5 = os.path.join(BG, "nature_1"), os.path.join(BG, "nature_5")
+    ld = lambda d, n: Image.open(os.path.join(d, "%s.png" % n)).convert("RGBA")  # noqa: E731
+    oak_im = crown(ld(N1, 7))
+    cap = oak_im.height - 324
+    oak, ox, ob = _cut(oak_im)
+    ob -= cap
+    small, sx, sb = _cut(ld(N1, 6))
+    bush = ld(N1, 5)
+    bush_l, blx, blb = _cut(bush, (0, 0, 267, 324))
+    bush_r, brx, brb = _cut(bush, (267, 0, 576, 324))
+    n5 = ld(N5, 4)
+    tall, tx, tb = _cut(n5, (55, 0, 140, 273))
+    slim, lx, lb = _cut(n5, (140, 0, 200, 273))
+    # Le bas d'un dessin (ligne de la couche du pack) -> ses pieds sur la bande : la couche, bas au bas de la bande,
+    # descendue de LOW pixels (le pied des arbres passe sous le chemin).
+    LOW = 3
+    speed = .14
+    items = {}
+
+    def put(name, im, bottom):
+        s.put([im], [], 76 + LOW - round((324 - bottom) / MAX_GRAIN), fine=True, speed=speed, period=876, kind="set")
+        items[name] = (s.items[-1], im.width / MAX_GRAIN)
+
+    # Dans l'ordre où ils se dessinent dans un groupe : les buissons d'abord, puis les arbres de derrière.
+    put("bush_l", bush_l, blb)
+    put("bush_r", bush_r, brb)
+    put("small", small, sb)
+    put("slim", slim, lb)
+    put("tall", tall, tb)
+    put("oak", oak, ob)
+    put("small_front", small, sb)  # le petit arbre devant le chêne
+
+    def group(*members):
+        """[(nom, x du bord gauche en pixels du pack)] -> (largeur, [(élément, écart)]) en pixels du jeu."""
+        left = min(x for _, x in members)
+        right = max(x + items[n][1] * MAX_GRAIN for n, x in members)
+        order = sorted(members, key=lambda m: list(items).index(m[0]))
+        return (int((right - left) / MAX_GRAIN + .999),
+                [(items[n][0], int(round((x - left) / MAX_GRAIN))) for n, x in order])
+
+    G = []
+    G.append(group(("bush_l", blx), ("bush_r", brx), ("small", sx), ("oak", ox)))  # la composition du pack
+    G.append(group(("bush_r", brx), ("oak", ox)))  # le chêne seul
+    G.append(group(("bush_l", blx), ("small", sx)))  # le petit arbre seul
+    G.append(group(("bush_l", 0), ("small", 0), ("oak", small.width + 40)))  # côte à côte
+    G.append(group(("oak", 0), ("bush_r", oak.width - 60), ("small", oak.width + 30)))
+    G.append(group(("bush_r", brx), ("oak", ox), ("small_front", ox + oak.width - small.width + 20)))  # le petit devant
+    G.append(group(("tall", tx), ("slim", lx)))  # la paire de nature_5
+    G.append(group(("tall", 0)))
+    G.append(group(("tall", 0), ("bush_r", tall.width - 30), ("oak", tall.width + 10)))
+    G.append(group(("slim", 0), ("bush_l", slim.width - 20), ("small", slim.width + 50)))
+    s.sets.append((speed, 1, G))
+
+
+GROVES = {"grand_chene": grand_chene_trees}
+
+
+# Le chemin recoloré pour certains fonds : même motif, chaque couleur de la tuile remplacée (ancienne -> nouvelle).
+# Le grand chêne (sa demande du 29/11) : un chemin plus clair, aux verts de son herbe, la terre au brun de son tronc.
+PATH_TINTS = {
+    "grand_chene": {(166, 181, 83): (176, 205, 55), (118, 148, 61): (153, 196, 81), (123, 127, 59): (110, 190, 93),
+                    (95, 101, 52): (82, 158, 74), (62, 66, 34): (60, 124, 66), (49, 43, 38): (90, 78, 68),
+                    (34, 31, 25): (66, 57, 52)},
+}
+
+
+def tinted(D, ground, table):
+    """La tuile du chemin [ground] (comme D.GRASS) aux couleurs de [table] (PATH_TINTS), pour Skin.ground."""
+    rel, box = ground
+    im = D.gimg(rel).crop(box) if isinstance(rel, str) else rel.copy()
+    px = im.load()
+    for y in range(im.height):
+        for x in range(im.width):
+            p = px[x, y]
+            if p[3] and p[:3] in table:
+                px[x, y] = table[p[:3]] + (p[3],)
+    return im, None
 
 
 def serie(D, liste=None):
@@ -389,9 +535,14 @@ def serie(D, liste=None):
         ims = prepared(key, rels)
         n = len(ims)
         s.sky = ims[0].getpixel((0, 0))[:3]
+        skip = RETOUCHES.get(key, {}).get("skip", ())
         for k, im in enumerate(ims):
-            s.bg(im, im.height, 76, fine=True, speed=0.0 if k == 0 else .02 + .18 * (k - 1) / max(1, n - 2))
-        s.ground(grounds[ground])
+            if k in skip:
+                continue
+            if k == n - 1 and key in GROVES:
+                GROVES[key](D, s)
+            s.bg(im, im.height, 76 + im.info.get("low", 0), fine=True, speed=0.0 if k == 0 else .02 + .18 * (k - 1) / max(1, n - 2))
+        s.ground(tinted(D, grounds[ground], PATH_TINTS[key]) if key in PATH_TINTS else grounds[ground])
         out.append(s)
     return out
 

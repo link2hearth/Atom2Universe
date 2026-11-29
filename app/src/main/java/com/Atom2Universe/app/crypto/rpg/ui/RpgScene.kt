@@ -17,6 +17,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgSkins
 import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.games.pixel.PxAnim
+import com.Atom2Universe.app.games.pixel.PxClouds
 import com.Atom2Universe.app.games.pixel.PxColor
 import com.Atom2Universe.app.games.pixel.PxDither
 import com.Atom2Universe.app.games.pixel.PxFont
@@ -2428,6 +2429,8 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         const val FOG_HIGH = 22
         const val FOG_LOW = 4
         const val FOG_SPEED = .8f
+        /** Le pas du plan des nuages calculés ([PxClouds]). */
+        const val CLOUD_SPEED = .02f
         /**
          * Les feux follets : combien au plus, la durée d'un tour (allumé puis éteint), la portée de leur lueur, sa couleur,
          * et leur plan (celui des tombes, que leur lueur éclaire, sans toucher le chemin ni le ciel).
@@ -2816,6 +2819,7 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         // Elles éclairent large le long du chemin, mais en profondeur pas plus loin que [FRONT_DEEP].
         for (n in 0 until lampCount) light.add(lamps[n * 4], lamps[n * 4 + 1], lamps[n * 4 + 2], lamps[n * 4 + 3], 0, FRONT_DEEP)
         lampCount = 0
+        dayPart = (kills % KILLS_PER_DAY).toFloat() / KILLS_PER_DAY
         scenery(s, look, w, h, ground, bottom, scroll, time)
         // La pénombre du décor : elle assombrit tout (le lointain aussi), et les lumières éclairent d'autant plus fort.
         night[0] = 1f - DUSK_RED * dusk; night[1] = 1f - DUSK_GREEN * dusk; night[2] = 1f - DUSK_BLUE * dusk
@@ -3190,8 +3194,17 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
             }
             "fonds_marins", "epaves" -> if (i == 1)
                 PxVfx.bubbleField(on, 0, 0, w * k, (ground + 4) * k, time, scroll * .1f * k, PxRamps.ICE, count = 9, size = k * .5f, rise = .55f, seed = 77)
+            // Le grand chêne : ses nuages cotonneux, calculés en direct, juste devant le ciel (sa demande du 29/11).
+            "grand_chene" -> if (i == 0)
+                (clouds ?: PxClouds(look.skin.hashCode()).also { clouds = it })
+                    .draw(on, k, w, ground, scroll * CLOUD_SPEED, time, if (look.cycle) dayPart else Float.NaN)
         }
     }
+
+    /** Les nuages calculés en direct du décor qui en a ([between]) : faits à sa première image. */
+    private var clouds: PxClouds? = null
+    /** Le moment de la journée de l'image en cours (0 à 1, voir [DAY]), pour la couleur des nuages. */
+    private var dayPart = 0f
 
     /**
      * Les feux follets du cimetière : quelques flammes pâles qui flottent entre les tombes (elles défilent avec elles),

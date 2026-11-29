@@ -226,7 +226,10 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
      * groupe de plus au premier plan, qui passe tiré au sort comme les autres. L'ancien feu du campement s'en va.
      */
     private fun skinTable(key: String): WorldLook? {
-        val look = RpgSkinTables.look(key) ?: return null
+        val table = RpgSkinTables.look(key) ?: return null
+        // Les décors qui ont leur journée, comme la Prairie (le soir, la nuit, l'aube ; leurs nuages calculés en prennent les couleurs).
+        val look = if (key in DAY_SKINS) WorldLook(table.layers, table.props, table.path, table.weather, true, table.skin,
+            table.sky, table.planes, table.dusk) else table
         val fire = SKIN_FIRES[key] ?: return look
         val name = if (fire.isEmpty()) "camp_fire" else "camp_fire_$fire"
         // Au même plan que les éléments du premier plan à la finesse de la bande, devant les bandes, derrière le chemin.
@@ -2845,15 +2848,19 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         /** Une lumière dans un dessin du décor : sa flamme en ([x], [y]) du dessin, jusqu'à [radius] pixels de la bande, de la couleur [color]. */
         class Glow(val x: Int, val y: Int, val radius: Int, val color: Int)
 
+        /** Les décors à débloquer qui ont leur journée ([WorldLook.cycle]) : le grand chêne et ses nuages (29/11/2026). */
+        private val DAY_SKINS = setOf("grand_chene")
+
         /**
          * Le feu de camp de chaque décor à débloquer (24/11, sa demande : partout où il va) : la couleur de ses flammes
          * (`objets/feux` : "" l'orange, puis blue, green, purple, white, yellow). Pas de feu dans les villes, les
-         * intérieurs, sous l'eau, ni là où le décor a déjà le sien (le chaudron, la forge du camp militaire).
+         * intérieurs, sous l'eau, ni là où le décor a déjà le sien (le chaudron, la forge du camp militaire), ni au grand
+         * chêne (sa demande du 29/11).
          */
         private val SKIN_FIRES = mapOf(
             // Orange : les prairies, les collines, les montagnes, les bords de mer, les camps.
             "prairie_ete" to "", "prairie_b" to "", "fete" to "", "ferme" to "", "sous_bois" to "", "campement" to "",
-            "col_rocheux" to "", "montagne_couchant" to "", "noel" to "", "plage" to "", "grand_chene" to "", "collines" to "",
+            "col_rocheux" to "", "montagne_couchant" to "", "noel" to "", "plage" to "", "collines" to "",
             "bosquets" to "", "rochers_dresses" to "", "falaises" to "", "colline_fleurie" to "", "prairie_ciel" to "",
             "montagne_verte" to "", "allee_bouleaux" to "", "plaine" to "", "lac_montagne" to "", "cascades" to "",
             "apres_midi" to "", "falaise_mer" to "", "mont_vert" to "", "aube_rouge" to "",
