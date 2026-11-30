@@ -18,6 +18,7 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgSlot
 import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.games.pixel.PxAnim
 import com.Atom2Universe.app.games.pixel.PxClouds
+import com.Atom2Universe.app.games.pixel.PxHills
 import com.Atom2Universe.app.games.pixel.PxMountains
 import com.Atom2Universe.app.games.pixel.PxColor
 import com.Atom2Universe.app.games.pixel.PxDither
@@ -3068,6 +3069,7 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
     private fun scenery(s: PxScreen, look: RpgArt.WorldLook, w: Int, h: Int, ground: Int, bottom: Int, scroll: Float, time: Float) {
         val plan = planOf(look)
         portalTop = 0; portalFoot = 0
+        bandLift = bottom - ground
         for (i in look.layers.indices) {
             props(look, i, w, bottom, scroll, time)
             if (i == plan.portalBefore) drawPortal(plan.portalSeg, w, ground, scroll, time)
@@ -3248,9 +3250,20 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
     private fun between(look: RpgArt.WorldLook, i: Int, on: PxScreen, k: Int, w: Int, ground: Int, scroll: Float, time: Float) {
         // Un ciel vivant ([RpgArt.LiveSky]) : ses nuages cotonneux, calculés en direct, juste après sa bande `after`.
         look.skin?.let { RpgArt.LIVE_SKIES[it] }?.let { sky ->
-            if (sky.clouds && i == sky.after)
-                (clouds ?: PxClouds(look.skin.hashCode()).also { clouds = it })
-                    .draw(on, k, w, ground, scroll * CLOUD_SPEED, time, if (look.cycle) dayPart else Float.NaN)
+            if (sky.clouds && i == sky.after) {
+                val sk = clouds ?: PxClouds(look.skin.hashCode()).also { clouds = it }
+                // Posés juste après des collines de sable ([RpgArt.HILLS]) : leurs pics déforment un peu les nuages qui
+                // passent devant ([PxClouds.terrain]).
+                val layer = look.layers[i]
+                val hills = layer.ridge as? PxHills.Plane
+                if (hills != null) {
+                    reliefBand = art.mountains(hills) as PxHills
+                    reliefGrain = hills.grain.toFloat()
+                    reliefShift = scroll * layer.speed
+                    sk.terrain = relief
+                } else sk.terrain = null
+                sk.draw(on, k, w, ground, scroll * CLOUD_SPEED, time, if (look.cycle) dayPart else Float.NaN)
+            }
         }
         when (look.skin) {
             "ville_neon" -> if (i == 0) {
@@ -3261,6 +3274,18 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
                 PxVfx.bubbleField(on, 0, 0, w * k, (ground + 4) * k, time, scroll * .1f * k, PxRamps.ICE, count = 9, size = k * .5f, rise = .55f, seed = 77)
         }
     }
+
+    /** Les collines derrière les nuages ([between]) et leur défilement, en pixels du jeu. */
+    private var reliefBand: PxHills? = null
+    private var reliefGrain = 4f
+    private var reliefShift = 0f
+    /** Leur hauteur au-dessus du chemin à l'abscisse donnée de l'écran, en pixels du jeu (très bas tant qu'elles se versent). */
+    private val relief: (Float) -> Float = { x ->
+        val z = reliefBand?.heightAt((x + reliefShift) * reliefGrain) ?: Float.NaN
+        if (z.isNaN()) -1000f else z / reliefGrain - bandLift
+    }
+    /** De combien le bas des bandes passe sous la ligne du chemin, en pixels du jeu ([scenery]). */
+    private var bandLift = 12
 
     /** Les nuages calculés en direct du décor qui en a ([between]) : faits à sa première image. */
     private var clouds: PxClouds? = null

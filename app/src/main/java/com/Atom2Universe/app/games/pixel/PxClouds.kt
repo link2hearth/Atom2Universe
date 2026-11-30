@@ -78,6 +78,14 @@ class PxClouds(seed: Int) {
     private val tones = IntArray(5)
 
     /**
+     * Le relief des collines derrière lesquelles passent les nuages (30/11/2026, sa demande : « si un nuage passe devant un
+     * pic de la couche du fond, celle-ci déforme un peu la forme du nuage ») : la hauteur au-dessus du chemin, en pixels
+     * du jeu, à l'abscisse donnée sur l'écran ; null : pas de relief. Les boules du bas qui descendraient dans le relief
+     * remontent (un peu, jamais plus de [SNAG] pixels) et s'aplatissent : le pic s'enfonce dans le dessous du nuage.
+     */
+    var terrain: ((Float) -> Float)? = null
+
+    /**
      * Pose le ciel sur [s] ([k] pixels de [s] par pixel du jeu), sur une bande large de [w] pixels du jeu dont le chemin
      * commence à la ligne [ground] ; [shift] : le défilement du lointain ; [time] : l'heure en secondes ; [part] : le
      * moment de la journée (0 à 1, comme RpgBackdrop.DAY ; NaN : toujours le plein jour).
@@ -618,6 +626,8 @@ class PxClouds(seed: Int) {
         val n = c.n
         var x0 = Float.MAX_VALUE; var x1 = -Float.MAX_VALUE; var y0 = Float.MAX_VALUE; var y1 = -Float.MAX_VALUE
         val rising = c.kind == CONGESTUS || c.kind == BANK
+        val relief = terrain
+        val foot = along(c, shift)
         for (i in 0 until n) {
             val p = c.phase[i]
             val gone = if (rising) 1f - RAMP - c.delay[i] else c.delay[i]
@@ -634,6 +644,17 @@ class PxClouds(seed: Int) {
             val by = c.by[i] * (if (rising) 1f else spread) * climb + .6f * sway * sin(time * SLOW * .27f + p * 1.3f)
             xs[i] = (c.bx[i] * spread * stretch - by * lean + 1.1f * sway * sin(time * SLOW * .35f + p)) * k
             ys[i] = by * k
+            if (relief != null) {
+                // La boule descendrait dans le relief : elle remonte et s'aplatit, d'autant plus qu'elle y entre.
+                val bottom = c.alt - (ys[i] + ay[i]) / k
+                val over = relief(foot + xs[i] / k) + 1f - bottom
+                if (over > 0f) {
+                    val lift = SNAG * (1f - kotlin.math.exp(-over / SNAG))
+                    ys[i] -= lift * k
+                    ay[i] *= 1f - .3f * lift / SNAG
+                    ax[i] *= 1f + .15f * lift / SNAG
+                }
+            }
             sx0[i] = c.lx[i] * swell * spread * stretch * k; sy0[i] = c.ly[i] * swell * spread * k
             val ex = ax[i] + abs(sx0[i]); val ey = ay[i] + abs(sy0[i])
             x0 = min(x0, xs[i] - ex); x1 = max(x1, xs[i] + ex); y0 = min(y0, ys[i] - ey); y1 = max(y1, ys[i] + ey)
@@ -799,6 +820,8 @@ class PxClouds(seed: Int) {
         private const val HOUR_ROW = 6
 
         private const val MAX_BLOBS = 64
+        /** De combien un pic peut remonter une boule d'un nuage qui passe devant lui, au plus, en pixels du jeu ([terrain]). */
+        private const val SNAG = 5f
         /** L'allure des ondulations des boules (1 : la première version, trop vive : sa remarque du 29/11). */
         private const val SLOW = .3f
         /** La part du vent qui pousse les nuages (1 : la première version, deux fois trop vite : sa remarque du 29/11). */

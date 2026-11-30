@@ -13,6 +13,8 @@ import com.Atom2Universe.app.games.pixel.PxColor
 import com.Atom2Universe.app.games.pixel.PxLight
 import com.Atom2Universe.app.games.pixel.PxPack
 import com.Atom2Universe.app.games.pixel.PxMaterial
+import com.Atom2Universe.app.games.pixel.PxBand
+import com.Atom2Universe.app.games.pixel.PxHills
 import com.Atom2Universe.app.games.pixel.PxMountains
 import com.Atom2Universe.app.games.pixel.PxPal
 import com.Atom2Universe.app.games.pixel.PxRamps
@@ -253,19 +255,30 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
      * éléments posés avant les bandes suivantes suivent leur bande.
      */
     private fun withMountains(key: String, table: WorldLook): WorldLook {
-        val m = MOUNTAINS[key] ?: return table
-        val made = m.planes.mapIndexed { j, (speed, plane) -> Layer("${key}_monts_$j", speed, 0f, plane.grain, ridge = plane) }
-        val layers = table.layers.toMutableList().apply { removeAt(m.replaces); addAll(m.replaces, made) }
-        require(table.props.none { it.before > m.replaces }) { "$key : des éléments suivent ses bandes" }
-        return WorldLook(layers.toTypedArray(), table.props, table.path, table.weather, table.cycle, table.skin, table.sky,
-            table.planes, table.dusk)
+        val replaces: Int
+        val planes: List<Pair<Float, PxBand.Spec>>
+        val m = MOUNTAINS[key]
+        val hills = HILLS[key]
+        if (m != null) { replaces = m.replaces; planes = m.planes }
+        else if (hills != null) { replaces = hills.replaces; planes = hills.planes }
+        else return table
+        val made = planes.mapIndexed { j, (speed, plane) -> Layer("${key}_monts_$j", speed, 0f, plane.grain, ridge = plane) }
+        val layers = table.layers.toMutableList().apply { removeAt(replaces); addAll(replaces, made) }
+        // Les éléments posés avant les bandes suivantes restent devant les mêmes bandes.
+        val more = made.size - 1
+        val props = table.props.map { if (it.before > replaces) it.movedBefore(it.before + more) else it }
+        return WorldLook(layers.toTypedArray(), props.toTypedArray(), table.path, table.weather, table.cycle, table.skin,
+            table.sky, table.planes, table.dusk)
     }
 
-    /** Les chaînes de montagnes calculées, une par plan ([PxMountains]) : faites au premier passage, gardées ensuite. */
-    private val ranges = HashMap<PxMountains.Plane, PxMountains>()
+    private fun Prop.movedBefore(b: Int) = Prop(names, period, at, speed, b, margin, fps, lift, glow, tint, key, tints,
+        light, lightColor, fly, bob, grain, deep)
+
+    /** Les bandes calculées, une par plan ([PxMountains], [PxHills]) : faites au premier passage, gardées ensuite. */
+    private val ranges = HashMap<PxBand.Spec, PxBand>()
 
     @Synchronized
-    fun mountains(plane: PxMountains.Plane): PxMountains = ranges.getOrPut(plane) { PxMountains(plane) }
+    fun mountains(plane: PxBand.Spec): PxBand = ranges.getOrPut(plane) { plane.build() }
 
     /** La boule à paysage (`objets/boules`), avec sa neige qui tombe : dessinée deux fois plus fin que la bande. */
     fun globe(): PxAnim = pack.anim("globe")
@@ -2134,7 +2147,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                  */
                 val rest: Int = 0,
                 /** Une bande calculée, qui ne se répète jamais ([MOUNTAINS]) : [name] n'est alors qu'une étiquette. */
-                val ridge: PxMountains.Plane? = null)
+                val ridge: PxBand.Spec? = null)
 
     /**
      * Un élément de décor posé de loin en loin : tous les [period] pixels, aux abscisses [at], dessiné avant la bande
@@ -2894,8 +2907,24 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                     rock = intArrayOf(0xFFAAA2A8.toInt(), 0xFF8D8D8D.toInt(), 0xFF8A8087.toInt(), 0xFF6A6270.toInt()),
                     forest = intArrayOf(0xFF4A7A54.toInt(), 0xFF345948.toInt())))))
 
+        /** Les collines de sable d'un décor ([HILLS]) : elles prennent la place de sa bande [replaces], du fond vers l'avant. */
+        class Hills(val replaces: Int, val planes: List<Pair<Float, PxHills.Plane>>)
+
+        /**
+         * Les décors dont les collines peintes laissent la place à des collines de sable versé ([PxHills], 30/11/2026, sa
+         * demande sur le grand chêne) : du fond vers l'avant, de plus en plus basses et claires, de plus en plus rapides ;
+         * toutes derrière les arbres (0,14) et le pré.
+         */
+        val HILLS = mapOf(
+            "grand_chene" to Hills(1, listOf(
+                .05f to PxHills.Plane(4, 0xFF3F968C.toInt(), 76, 30.0, 2.0, 4500, .8),
+                .07f to PxHills.Plane(3, 0xFF4EAA96.toInt(), 72, 20.0, 1.8, 2400, .7),
+                .09f to PxHills.Plane(2, 0xFF60BBA2.toInt(), 68, 13.0, 1.5, 1200, .6),
+                .11f to PxHills.Plane(1, 0xFF76CCAC.toInt(), 64, 9.0, 1.3, 500, .5))))
+
         val LIVE_SKIES = mapOf(
-            "grand_chene" to LiveSky(),
+            // Ses nuages passent devant ses collines les plus lointaines et s'accrochent à leurs sommets (30/11/2026, sa demande).
+            "grand_chene" to LiveSky(after = 1),
             // Sa journée et ses nuages, comme le grand chêne (29/11/2026, sa demande) ; son ciel n'a pas de nuages peints.
             "montagnes_grises" to LiveSky(),
             // Sa lune peinte reste ; la seconde fait sa course (29/11/2026, sa demande : « il n'y en a qu'une, de lune »).

@@ -42,7 +42,7 @@ import kotlin.math.sqrt
  * Les mesures de [Plane] sont en unités du relief : deux par pixel de la bande. La tuile est dessinée à la finesse
  * [Plane.grain] ([Plane.grain] / 2 pixels par unité) : 4, celle des fonds peints, pour un trait fin.
  */
-class PxMountains(val plane: Plane) {
+class PxMountains(val plane: Plane) : PxBand {
     /**
      * Un plan de montagnes. [d0]..[d1] : sa profondeur ; [dref] : la profondeur où une hauteur se voit telle quelle ;
      * [cam] : la hauteur de l'œil. Les sommets : [hmin]..[hmax] de haut, [rmin]..[rmax] de rayon, un ou deux par [cell]
@@ -52,7 +52,7 @@ class PxMountains(val plane: Plane) {
      * (en unités, comme le reste).
      */
     class Plane(
-        val seed: Int, val grain: Int, val rows: Int, val horizon: Int,
+        val seed: Int, override val grain: Int, val rows: Int, val horizon: Int,
         val d0: Double, val d1: Double, val dref: Double, val cam: Double,
         val hmin: Double, val hmax: Double, val rmin: Double, val rmax: Double, val cell: Double,
         val pal: IntArray, val rock: IntArray? = null, val forest: IntArray? = null,
@@ -60,9 +60,10 @@ class PxMountains(val plane: Plane) {
         val light: DoubleArray = doubleArrayOf(.8, .62, .45),
         /** La longueur de la boucle, en unités : 16 000, soit 8 000 pixels de la bande. */
         val period: Double = 16000.0,
-    ) {
+    ) : PxBand.Spec {
         /** La hauteur de la couche en pixels de sa finesse. */
-        val height: Int get() = rows * grain / 2
+        override val height: Int get() = rows * grain / 2
+        override fun build(): PxBand = PxMountains(this)
 
         /** Tous ses réglages : le nom de son fichier ([store]) change avec eux. */
         internal fun signature(): String = listOf(FORMAT, seed, grain, rows, horizon, d0, d1, dref, cam, hmin, hmax, rmin,
@@ -103,7 +104,7 @@ class PxMountains(val plane: Plane) {
      * La tuile [i] (les colonnes `i * TILE` à `(i + 1) * TILE - 1`). [wait] : la calculer tout de suite si elle n'est
      * pas prête (les aperçus) ; sinon null, et elle se calcule en fond.
      */
-    fun tile(i: Int, wait: Boolean = false): Tile? {
+    override fun tile(i: Int, wait: Boolean): Tile? {
         val j = Math.floorMod(i, count)
         tiles[j]?.let { return it }
         // Sans dossier où la garder (les bancs d'essai), la boucle entière n'est pas calculée : seulement les tuiles demandées.
