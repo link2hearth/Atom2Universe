@@ -2908,7 +2908,13 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                     forest = intArrayOf(0xFF4A7A54.toInt(), 0xFF345948.toInt())))))
 
         /** Les collines de sable d'un décor ([HILLS]) : elles prennent la place de sa bande [replaces], du fond vers l'avant. */
-        class Hills(val replaces: Int, val planes: List<Pair<Float, PxHills.Plane>>)
+        class Hills(val replaces: Int, val planes: List<Pair<Float, PxHills.Plane>>) {
+            // Le bas de chaque couche, sous le socle le plus bas des couches de devant, est toujours caché : pas dessiné.
+            init {
+                for ((j, pl) in planes.withIndex())
+                    pl.second.hidden = planes.drop(j + 1).minOfOrNull { it.second.base } ?: 0
+            }
+        }
 
         /**
          * Les décors dont les collines peintes laissent la place à des collines de sable versé ([PxHills], 30/11/2026, sa

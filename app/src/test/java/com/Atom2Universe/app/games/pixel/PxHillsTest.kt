@@ -21,7 +21,8 @@ class PxHillsTest {
             assertEquals((plane.height - t3.top).toFloat(), (0 until 64).maxOf { m.heightAt((3 * 64 + it).toFloat()) }, 1.01f)
             for (tt in tiles) {
                 val t = tt.sprite
-                assertEquals(plane.height, tt.top + t.h)
+                // Le bas toujours caché par la couche de devant n'est pas gardé.
+                assertEquals(plane.height - plane.hidden, tt.top + t.h)
                 assertTrue(tt.top > 0)
                 for (x in 0 until t.w) assertTrue(t.px[(t.h - 1) * t.w + x] ushr 24 != 0)
             }

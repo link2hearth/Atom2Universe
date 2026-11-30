@@ -3,8 +3,8 @@ package com.Atom2Universe.app.games.pixel
 import java.util.SplittableRandom
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.math.floor
+import kotlin.math.max
 import kotlin.math.pow
 
 /**
@@ -26,6 +26,8 @@ class PxHills(val plane: Plane) : PxBand {
      * par dessus. [slope] : la pente que tient le sable (pixels de haut par colonne de [COL] pixels) ; [session] : les grains
      * d'un versement, en moyenne ; [wander] : la vitesse du seau (colonnes par grain) ; [peak] : la hauteur de sable où
      * l'enfant arrête de verser et va ailleurs (0 : 2,4 fois [mean]). [rows] : la hauteur de la couche.
+     * [hidden] : les lignes du bas que la couche de devant cache toujours (son socle) : jamais dessinées ([RpgArt.Hills]
+     * le règle) ; à poser avant la première tuile.
      */
     class Plane(
         val seed: Int, val color: Int, val base: Int, val mean: Double, val slope: Double, val session: Int,
@@ -33,25 +35,34 @@ class PxHills(val plane: Plane) : PxBand {
     ) : PxBand.Spec {
         override val height: Int get() = rows
         override fun build(): PxBand = PxHills(this)
+        var hidden = 0
     }
 
     private val p = plane
     private val cols = p.period / COL
     val count = p.period / PxMountains.TILE
-    private val tiles = AtomicReferenceArray<PxMountains.Tile?>(count)
+    /**
+     * Les tuiles découpées, gardées seulement autour de l'écran : la tuile j dans la case j % [SLOTS] (une tuile se refait
+     * en une fraction de milliseconde ; toutes gardées, elles pesaient quelques Mo au bout d'un long trajet). Lues et
+     * remplies par le seul fil du dessin.
+     */
+    private val slotOf = IntArray(SLOTS) { -1 }
+    private val slots = arrayOfNulls<PxMountains.Tile>(SLOTS)
     private val started = AtomicBoolean(false)
     @Volatile private var heights: IntArray? = null
     private val colors = intArrayOf(0, p.color)
 
     override fun tile(i: Int, wait: Boolean): PxMountains.Tile? {
         val j = Math.floorMod(i, count)
-        tiles[j]?.let { return it }
+        val slot = j % SLOTS
+        if (slotOf[slot] == j) return slots[slot]
         val h = heights ?: if (wait) poured() else {
             if (started.compareAndSet(false, true)) POURING.execute { poured() }
             return null
         }
         val made = cut(j, h)
-        return if (tiles.compareAndSet(j, null, made)) made else tiles[j]
+        slotOf[slot] = j; slots[slot] = made
+        return made
     }
 
     @Synchronized
@@ -124,15 +135,18 @@ class PxHills(val plane: Plane) : PxBand {
             tops[cx] = (rows - z).toInt().coerceIn(0, rows - 1)
         }
         val top = tops.min()
-        val th = rows - top
+        // Le bas toujours caché par la couche de devant n'est pas gardé (ni dessiné).
+        val th = max(1, rows - p.hidden - top)
         val codes = ByteArray(tw * th)
-        for (cx in 0 until tw) for (y in tops[cx] - top until th) codes[y * tw + cx] = 1
+        for (cx in 0 until tw) for (y in max(0, tops[cx] - top) until th) codes[y * tw + cx] = 1
         return PxMountains.Tile(PxSprite.indexed(tw, th, codes, colors), top)
     }
 
     companion object {
         /** La largeur d'une colonne de sable, en pixels de la couche. */
         const val COL = 4
+        /** Les tuiles gardées par couche : bien plus que celles d'un écran. */
+        private const val SLOTS = 64
         private val POURING = Executors.newSingleThreadExecutor { r -> Thread(r, "PxHills").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } }
     }
 }
