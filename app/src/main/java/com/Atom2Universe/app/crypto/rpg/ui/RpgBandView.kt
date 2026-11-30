@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.crypto.rpg.ui
 
+import com.Atom2Universe.app.util.SecureAssets
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -55,22 +56,22 @@ object RpgGame {
 
     fun art(context: Context): RpgArt = art ?: run {
         fun read(names: List<String>) = names.joinToString("\n\n") { name ->
-            context.assets.open("${PxLibrary.ROOT}/$name.txt").bufferedReader().use { it.readText() } }
+            SecureAssets.text(context.assets, "${PxLibrary.ROOT}/$name.txt") }
         val app = context.applicationContext
         // Les montagnes calculées une fois sont gardées ici (refaites si le cache est vidé).
         com.Atom2Universe.app.games.pixel.PxMountains.store = java.io.File(app.cacheDir, "montagnes")
         RpgArt(read(RpgArt.SHEETS), read(RpgArt.PACKS), {
-            app.assets.open("${PxLibrary.ROOT}/${RpgArt.ZOMBIE_PACK}.txt").bufferedReader().use { it.readText() }
+            SecureAssets.text(app.assets, "${PxLibrary.ROOT}/${RpgArt.ZOMBIE_PACK}.txt")
         }, read(RpgArt.NEW_PACKS), { key ->
             // Un décor à débloquer : son fichier n'est lu que quand la bande le montre.
-            runCatching { app.assets.open("${PxLibrary.ROOT}/${RpgArt.SKINS_DIR}/$key.txt").bufferedReader().use { it.readText() } }.getOrNull()
+            runCatching { SecureAssets.text(app.assets, "${PxLibrary.ROOT}/${RpgArt.SKINS_DIR}/$key.txt") }.getOrNull()
         }, {
-            app.assets.open("${PxLibrary.ROOT}/${RpgArt.CRITTER_PACK}.txt").bufferedReader().use { it.readText() }
+            SecureAssets.text(app.assets, "${PxLibrary.ROOT}/${RpgArt.CRITTER_PACK}.txt")
         }, {
-            app.assets.open("${PxLibrary.ROOT}/${RpgArt.HORDE_PACK}.txt").bufferedReader().use { it.readText() }
+            SecureAssets.text(app.assets, "${PxLibrary.ROOT}/${RpgArt.HORDE_PACK}.txt")
         }, { names ->
             names.joinToString("\n\n") { name ->
-                app.assets.open("${PxLibrary.ROOT}/$name.txt").bufferedReader().use { it.readText() } }
+                SecureAssets.text(app.assets, "${PxLibrary.ROOT}/$name.txt") }
         }).also { a ->
             art = a
             // Des dessins relus (couleurs, style) : le moteur prend leur catalogue, l'ancien jeu de planches est libéré.

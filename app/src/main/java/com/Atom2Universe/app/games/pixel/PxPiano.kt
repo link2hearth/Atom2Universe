@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.pixel
 
+import com.Atom2Universe.app.util.SecureAssets
 import com.Atom2Universe.app.A2UApplication
 import com.Atom2Universe.app.midi.sf2.OrchestralSamples
 import com.Atom2Universe.app.midi.sf2.Sf2Synthesizer
@@ -16,7 +17,7 @@ class PxPiano(private val rate: Int, asset: String) {
     /** Une pièce : ses événements (début en échantillons, nature, note, force) et sa fin. */
     private class Piece(val at: IntArray, val kind: ByteArray, val note: ByteArray, val value: ByteArray, val end: Int, val capped: Boolean)
 
-    private val pieces: List<Piece> = parse(A2UApplication.appContext.assets.open(asset).bufferedReader().use { it.readText() })
+    private val pieces: List<Piece> = parse(SecureAssets.text(A2UApplication.appContext.assets, asset))
     private val synth = Sf2Synthesizer(OrchestralSamples.file, rate, VOICES).apply {
         setChorusEnabled(false)
         setForceSequentialRendering(true)

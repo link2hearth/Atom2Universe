@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.pixel
 
+import com.Atom2Universe.app.util.SecureAssets
 import android.content.res.AssetManager
 
 /**
@@ -35,16 +36,8 @@ object PxLibrary {
      * en pixel et l'Aventure du clicker disparaissent alors de l'appli au lieu de planter.
      */
     val present: Boolean by lazy {
-        runCatching {
-            com.Atom2Universe.app.A2UApplication.appContext.assets.open(PxFont.ASSET).use { input ->
-                val head = ByteArray(GIT_CRYPT_HEADER.size)
-                val read = input.read(head)
-                read > 0 && !(read == head.size && head.contentEquals(GIT_CRYPT_HEADER))
-            }
-        }.getOrDefault(false)
+        com.Atom2Universe.app.util.SecureAssets.readable(com.Atom2Universe.app.A2UApplication.appContext.assets, PxFont.ASSET)
     }
-
-    private val GIT_CRYPT_HEADER = byteArrayOf(0) + "GITCRYPT".toByteArray() + byteArrayOf(0)
 
     /**
      * La planche `assets/pixel/<path>.txt`. Plusieurs chemins se lisent comme une seule planche : un personnage et ses
@@ -55,7 +48,7 @@ object PxLibrary {
      */
     fun pack(assets: AssetManager, vararg paths: String): PxPack {
         // Lu en octets (un par lettre), sans passer par un texte Java qui en prendrait deux.
-        val parts = paths.map { path -> assets.open("$ROOT/$path.txt").use { it.readBytes() } }
+        val parts = paths.map { path -> SecureAssets.bytes(assets, "$ROOT/$path.txt") }
         if (parts.size == 1) return PxPack(parts[0])
         val out = java.io.ByteArrayOutputStream(parts.sumOf { it.size + 1 })
         parts.forEachIndexed { i, b -> if (i > 0) out.write('\n'.code); out.write(b) }

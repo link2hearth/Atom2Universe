@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.mercerie
 
+import com.Atom2Universe.app.util.SecureAssets
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -25,7 +26,7 @@ class MercerieHubTileDrawable(context: Context) : CachedHubArtworkDrawable() {
     private val context = context.applicationContext
 
     private fun image(name: String): Bitmap? = try {
-        context.assets.open("mercerie/dark/$name.webp").use { BitmapFactory.decodeStream(it) }
+        SecureAssets.open(context.assets, "mercerie/dark/$name.webp").use { BitmapFactory.decodeStream(it) }
     } catch (_: Exception) { null }
 
     override fun render(canvas: Canvas, w: Float, h: Float) {

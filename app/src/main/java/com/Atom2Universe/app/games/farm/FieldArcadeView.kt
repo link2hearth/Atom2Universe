@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.farm
 
+import com.Atom2Universe.app.util.SecureAssets
 import android.content.Context
 import android.graphics.*
 import android.view.HapticFeedbackConstants
@@ -21,8 +22,8 @@ class FieldArcadeView(context: Context, private val state: FarmState, private va
     // Decoded the first time a vehicle is drawn, and let go by [release]: a player who never opens
     // the fields never pays for it, and one who left them stops paying.
     private var atlasBitmap: Bitmap? = null
-    private val atlas: Bitmap get() = atlasBitmap
-        ?: context.assets.open("garden/field_vehicles.png").use { BitmapFactory.decodeStream(it) }.also { atlasBitmap = it }
+    private val atlas: Bitmap? get() = atlasBitmap
+        ?: runCatching { SecureAssets.open(context.assets, "garden/field_vehicles.png").use { BitmapFactory.decodeStream(it) } }.getOrNull()?.also { atlasBitmap = it }
     // Measured alpha bounds, including the combine's header which extends across an atlas third.
     private val sources = listOf(Rect(125, 96, 461, 791), Rect(644, 96, 1120, 802), Rect(1161, 80, 1754, 809))
     private val field get() = state.largeFields.fields[state.largeFields.selected]
@@ -262,9 +263,10 @@ class FieldArcadeView(context: Context, private val state: FarmState, private va
             val x = land.left + f.pos.x * cell; val y = land.top + f.pos.y * cell
             val src = sources[if (f.phase == 3) 2 else f.phase]
             val h = cell * 1.15f; val w = h * src.width() / src.height()
+            val bmp = atlas ?: return
             c.save(); c.rotate(angle, x, y)
             spriteRect.set(x - w / 2, y - h / 2, x + w / 2, y + h / 2)
-            c.drawBitmap(atlas, src, spriteRect, paint.apply { color = Color.WHITE; isFilterBitmap = true })
+            c.drawBitmap(bmp, src, spriteRect, paint.apply { color = Color.WHITE; isFilterBitmap = true })
             c.restore()
             if (finger != null) postInvalidateOnAnimation()
         }

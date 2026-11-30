@@ -1,9 +1,91 @@
 import org.gradle.api.tasks.PathSensitivity
+import java.io.ByteArrayOutputStream
+import java.security.SecureRandom
+import java.util.Properties
+import java.util.zip.Deflater
+import java.util.zip.DeflaterOutputStream
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.ksp)
+}
+
+/**
+ * Les dessins et images tirés de packs ou générés ne sont jamais en clair dans l'APK : [EncryptAssetsTask] les
+ * compresse puis les chiffre (AES) au moment du build, et `util/SecureAssets.kt` les rend lisibles à la lecture.
+ * La clé vient de `local.properties` (`a2u.assetKey`, jamais sur GitHub) : sans elle (une copie du dépôt), rien
+ * n'est chiffré, et ces dossiers y sont de toute façon chiffrés par git-crypt, donc absents pour l'appli.
+ * Un nouveau dossier à protéger s'ajoute ici ET dans `.gitattributes`, et se lit par `SecureAssets`.
+ */
+val assetKeyHex: String = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}.getProperty("a2u.assetKey", "").trim()
+
+val protectedAssetPrefixes = listOf(
+    "pixel/", "glutton/", "papattes/", "mercerie/", "mochi/", "mahjong/",
+    "colorstack/backdrops/", "golf/textures/", "studio/hub.webp", "garden/field_vehicles.png",
+)
+
+abstract class EncryptAssetsTask : DefaultTask() {
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val input: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @get:Input
+    abstract val keyHex: Property<String>
+
+    @get:Input
+    abstract val prefixes: ListProperty<String>
+
+    @TaskAction
+    fun run() {
+        val inDir = input.get().asFile
+        val outDir = output.get().asFile
+        outDir.deleteRecursively()
+        outDir.mkdirs()
+        val key = keyHex.get().chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        val random = SecureRandom()
+        inDir.walkTopDown().filter { it.isFile }.forEach { file ->
+            val rel = file.relativeTo(inDir).invariantSeparatorsPath
+            val dest = File(outDir, rel).apply { parentFile.mkdirs() }
+            if (key.isEmpty() || prefixes.get().none { rel.startsWith(it) }) {
+                file.copyTo(dest, overwrite = true)
+                return@forEach
+            }
+            // Compressé avant d'être chiffré : un fichier chiffré ne se compresse plus dans l'APK.
+            val packed = ByteArrayOutputStream().also { bytes ->
+                DeflaterOutputStream(bytes, Deflater(9)).use { it.write(file.readBytes()) }
+            }.toByteArray()
+            val iv = ByteArray(16).also(random::nextBytes)
+            val cipher = Cipher.getInstance("AES/CTR/NoPadding")
+            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"),
+                IvParameterSpec(iv))
+            dest.outputStream().use { out ->
+                out.write("A2UE".toByteArray())
+                out.write(iv)
+                out.write(cipher.doFinal(packed))
+            }
+        }
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val task = tasks.register<EncryptAssetsTask>("encrypt${variant.name.replaceFirstChar { it.uppercase() }}Assets") {
+            keyHex.set(assetKeyHex)
+            prefixes.set(protectedAssetPrefixes)
+        }
+        variant.artifacts.use(task)
+            .wiredWithDirectories(EncryptAssetsTask::input, EncryptAssetsTask::output)
+            .toTransform(com.android.build.api.artifact.SingleArtifact.ASSETS)
+    }
 }
 
 android {
@@ -27,6 +109,9 @@ android {
 
         // Seules l'anglais (défaut) et le français sont livrés.
         resourceConfigurations += listOf("en", "fr")
+
+        // La clé des images chiffrées dans l'APK (voir EncryptAssetsTask) ; vide dans une copie du dépôt.
+        buildConfigField("String", "ASSET_KEY", "\"$assetKeyHex\"")
 
         // arm64 uniquement pour réduire la taille de l'APK
         // ChromeOS (x86_64) n'est pas ciblé

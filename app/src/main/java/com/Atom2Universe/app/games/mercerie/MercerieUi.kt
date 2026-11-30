@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.mercerie
 
+import com.Atom2Universe.app.util.SecureAssets
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
@@ -451,7 +452,7 @@ class MascotView(context: Context, mascot: Mascot = Mascot.HEDGEHOG) : View(cont
         fun cached(context: Context, mascot: Mascot): Bitmap? {
             shared[mascot]?.let { return it }
             return try {
-                context.assets.open("mercerie/${mascot.asset}.webp").use { BitmapFactory.decodeStream(it) }.also { shared[mascot] = it }
+                SecureAssets.open(context.assets, "mercerie/${mascot.asset}.webp").use { BitmapFactory.decodeStream(it) }.also { shared[mascot] = it }
             } catch (_: Exception) { null }
         }
     }

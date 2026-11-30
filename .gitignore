@@ -57,3 +57,4 @@ play-billing*.json
 
 # Caches Python des outils
 __pycache__/
+.gradle_local/

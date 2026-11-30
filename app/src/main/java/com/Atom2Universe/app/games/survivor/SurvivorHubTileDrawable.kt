@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.survivor
 
+import com.Atom2Universe.app.util.SecureAssets
 import android.content.Context
 import android.graphics.Canvas
 import com.Atom2Universe.app.games.pixel.PxPal
@@ -11,7 +12,7 @@ import com.Atom2Universe.app.hub.CachedHubArtworkDrawable
 class SurvivorHubTileDrawable(private val context: Context) : CachedHubArtworkDrawable() {
 
     override fun render(canvas: Canvas, w: Float, h: Float) {
-        val art = SvArt.load { name -> context.assets.open(name).bufferedReader().use { it.readText() } }
+        val art = SvArt.load { name -> SecureAssets.text(context.assets, name) }
         val theme = SvThemes.ALL[0]
         // Une image de 120 pixels de large : le héros au milieu de la prairie, cerné.
         val sw = 120; val sh = (sw * h / w).toInt().coerceIn(40, 240)

@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.roguelike
 
+import com.Atom2Universe.app.util.SecureAssets
 import android.content.Context
 import android.graphics.Bitmap
 import com.Atom2Universe.app.games.pixel.PxFont
@@ -303,7 +304,7 @@ internal class DgArt(read: (String) -> String) {
         val current: DgArt get() = instance ?: error("DgArt pas encore chargé")
         fun get(context: Context): DgArt = instance ?: synchronized(this) {
             instance ?: DgArt { path ->
-                try { context.applicationContext.assets.open(path).bufferedReader().use { it.readText() } } catch (_: java.io.IOException) { "" }
+                try { SecureAssets.text(context.applicationContext.assets, path) } catch (_: java.io.IOException) { "" }
             }.also { instance = it }
         }
     }

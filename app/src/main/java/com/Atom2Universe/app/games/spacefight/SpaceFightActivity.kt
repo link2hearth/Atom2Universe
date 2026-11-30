@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.spacefight
 
+import com.Atom2Universe.app.util.SecureAssets
 import android.content.Context
 import android.os.Bundle
 import android.view.WindowManager
@@ -33,14 +34,14 @@ class SpaceFightActivity : ThemedActivity(), SfHost {
             val id = resources.getIdentifier("sf_" + SfText.entries[i].name.lowercase(Locale.ROOT), "string", packageName)
             if (id != 0) resources.getString(id) else SfText.entries[i].name
         }
-        fun text(path: String) = assets.open(path).bufferedReader().use { it.readText() }
+        fun text(path: String) = SecureAssets.text(assets, path)
         val sheet = PxSheet(text("pixel/vaisseaux/spacefight_dessins.txt"))
         val ships = PxPack(text("pixel/vaisseaux/vaisseaux.txt")); val zones = PxPack(text("pixel/vaisseaux/vaisseaux_zones.txt"))
         val font = PxFont.load(assets)
         val progress = load()
         audioChanged(progress)
         view = PxView(this, "SpaceFight", PxFit.column(SfApp.W, 480))
-        view.attach { _, height -> SfApp(SfArt(sheet, { name -> runCatching { assets.open("pixel/decors/nebuleuses/$name.bin").use { it.readBytes() } }.getOrNull() }, ships, zones,
+        view.attach { _, height -> SfApp(SfArt(sheet, { name -> runCatching { SecureAssets.bytes(assets, "pixel/decors/nebuleuses/$name.bin") }.getOrNull() }, ships, zones,
             { runCatching { PxPack(text("pixel/vaisseaux/void.txt")) to PxPack(text("pixel/vaisseaux/void_zones.txt")) }.getOrNull() },
             { runCatching { PxPack(text("pixel/vaisseaux/voxels.txt")) to PxPack(text("pixel/vaisseaux/voxels_zones.txt")) }.getOrNull() }), font, this, progress, height) }
         setContentView(view)

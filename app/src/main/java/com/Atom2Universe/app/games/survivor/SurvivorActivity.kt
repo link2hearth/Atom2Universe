@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.survivor
 
+import com.Atom2Universe.app.util.SecureAssets
 import android.content.Context
 import android.os.Bundle
 import android.view.WindowManager
@@ -31,7 +32,7 @@ class SurvivorActivity : ThemedActivity(), SvHost {
             val id = resources.getIdentifier("sv_" + SvText.entries[i].name.lowercase(Locale.ROOT), "string", packageName)
             if (id != 0) resources.getString(id) else SvText.entries[i].name
         }
-        val art = SvArt.load { name -> assets.open(name).bufferedReader().use { it.readText() } }
+        val art = SvArt.load { name -> SecureAssets.text(assets, name) }
         val font = PxFont.load(assets)
         val progress = load()
         audioChanged(progress)

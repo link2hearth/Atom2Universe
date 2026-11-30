@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.papattes
 
+import com.Atom2Universe.app.util.SecureAssets
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -11,7 +12,7 @@ import com.Atom2Universe.app.hub.CachedHubArtworkDrawable
 class PapattesHubTileDrawable(context: Context) : CachedHubArtworkDrawable() {
     private val context = context.applicationContext
     override fun render(canvas: Canvas, w: Float, h: Float) {
-        val bitmap = context.assets.open("papattes/hub.webp").use { BitmapFactory.decodeStream(it) } ?: return
+        val bitmap = SecureAssets.open(context.assets, "papattes/hub.webp").use { BitmapFactory.decodeStream(it) } ?: return
         val scale = maxOf(w / bitmap.width, h / bitmap.height)
         val dw = bitmap.width * scale
         val dh = bitmap.height * scale

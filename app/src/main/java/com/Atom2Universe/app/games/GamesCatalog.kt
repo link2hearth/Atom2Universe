@@ -45,11 +45,30 @@ import com.Atom2Universe.app.hub.HubTile
 
 /** Catalogue partagé par le hub et les statistiques. */
 object GamesCatalog {
-    /** Les jeux dessinés avec `assets/pixel/` : absents de l'appli quand ces dessins manquent ([PxLibrary.present]). */
-    private val pixelGameIds = setOf("survivor", "roguelike", "starswar", "particules", "jackpot", "flipper")
+    /**
+     * Les jeux qui ne tournent pas sans leurs images protégées (chiffrées sur GitHub par git-crypt, voir
+     * `.gitattributes`) : un fichier témoin par jeu. Dans une copie du dépôt sans la clé, ces jeux disparaissent
+     * de l'appli au lieu de planter.
+     */
+    private val protectedGames = mapOf(
+        "survivor" to "pixel/polices/commune.txt",
+        "roguelike" to "pixel/polices/commune.txt",
+        "starswar" to "pixel/polices/commune.txt",
+        "particules" to "pixel/polices/commune.txt",
+        "jackpot" to "pixel/polices/commune.txt",
+        "flipper" to "pixel/polices/commune.txt",
+        "glutton" to "glutton/city_0.webp",
+        "papattes" to "papattes/sprites.json",
+        "mochi" to "mochi/bee.webp",
+        "mercerie" to "mercerie/piece_1.webp",
+        "mahjong" to "mahjong/porcelain_atlas.webp",
+        "golf" to "golf/textures/green.webp",
+    )
 
     val tiles: List<HubTile> by lazy {
-        if (com.Atom2Universe.app.games.pixel.PxLibrary.present) allTiles else allTiles.filter { it.id !in pixelGameIds }
+        val assets = com.Atom2Universe.app.A2UApplication.appContext.assets
+        val missing = protectedGames.values.toSet().filterNot { com.Atom2Universe.app.util.SecureAssets.readable(assets, it) }
+        allTiles.filter { protectedGames[it.id] !in missing }
     }
 
     private val allTiles: List<HubTile> = listOf(

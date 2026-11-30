@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.flipper
 
+import com.Atom2Universe.app.util.SecureAssets
 import android.content.res.AssetManager
 import com.Atom2Universe.app.games.pixel.PxAnim
 import com.Atom2Universe.app.games.pixel.PxLibrary
@@ -155,7 +156,7 @@ class FlSprites(assets: AssetManager) {
     val crystal: PxSprite = nature.anim("cp_crystal_orange_5").frames[0]
     val candle: PxAnim = props.anim("fl_candle")
     /** La nébuleuse du Cosmos (celle de Space Fight), ou rien si elle ne se lit pas. */
-    val nebula: SfNebula? = runCatching { assets.open("pixel/decors/nebuleuses/purple_08.bin").use { it.readBytes() } }
+    val nebula: SfNebula? = runCatching { SecureAssets.bytes(assets, "pixel/decors/nebuleuses/purple_08.bin") }
         .getOrNull()?.let { SfNebula.read(it) }?.also { it.colors("01hi", "01lm") }
 
     private fun mob(pack: PxPack, idle: String, cast: String?, death: String?, fps: Float): FlMob {

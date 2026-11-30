@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.glutton
 
+import com.Atom2Universe.app.util.SecureAssets
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -55,7 +56,7 @@ internal class GluttonAtlas(private val context: Context) {
     }
 
     private fun decode(path: String, config: Bitmap.Config): Bitmap? = try {
-        context.assets.open(path).use {
+        SecureAssets.open(context.assets, path).use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false; inPreferredConfig = config })
         }
     } catch (_: IOException) { null }

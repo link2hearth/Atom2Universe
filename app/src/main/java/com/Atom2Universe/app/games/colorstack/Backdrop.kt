@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.colorstack
 
+import com.Atom2Universe.app.util.SecureAssets
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -82,7 +83,7 @@ internal class Backdrop private constructor(
     private fun load(): Bitmap? {
         if (failed) return null
         val decoded = runCatching {
-            assets.open("colorstack/backdrops/${images[index].first}.webp").use { BitmapFactory.decodeStream(it) }
+            SecureAssets.open(assets, "colorstack/backdrops/${images[index].first}.webp").use { BitmapFactory.decodeStream(it) }
         }.getOrNull()
         if (decoded == null) failed = true
         bitmap = decoded

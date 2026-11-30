@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.papattes
 
+import com.Atom2Universe.app.util.SecureAssets
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -18,9 +19,9 @@ class Sprite(val bitmap: Bitmap, private val anchors: Map<String, FloatArray>) {
  */
 internal class PapattesSprites private constructor(context: Context) {
     private val assets = context.assets
-    private val anchors: JSONObject = assets.open("papattes/sprites.json").use { JSONObject(it.reader().readText()) }
+    private val anchors: JSONObject = JSONObject(SecureAssets.text(assets, "papattes/sprites.json"))
 
-    private fun decode(name: String, alpha: Boolean = true): Bitmap = assets.open("papattes/$name.webp").use {
+    private fun decode(name: String, alpha: Boolean = true): Bitmap = SecureAssets.open(assets, "papattes/$name.webp").use {
         requireNotNull(BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply {
             inScaled = false
             inPreferredConfig = if (alpha) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
@@ -50,7 +51,7 @@ internal class PapattesSprites private constructor(context: Context) {
     val shins = Family(Legs.entries.map { "shin_${it.id}" })
 
     /** Une vignette réduite de [name] pour le carnet, décodée au quart de sa taille. */
-    fun thumbnail(name: String): Bitmap = assets.open("papattes/$name.webp").use {
+    fun thumbnail(name: String): Bitmap = SecureAssets.open(assets, "papattes/$name.webp").use {
         requireNotNull(BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 4 })) {
             "Invalid Papattes asset: $name"
         }

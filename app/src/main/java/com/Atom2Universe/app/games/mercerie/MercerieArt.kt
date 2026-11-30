@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.mercerie
 
+import com.Atom2Universe.app.util.SecureAssets
 import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -97,7 +98,7 @@ object Felt {
         if (assets == null) return null
         val paths = if (dark) listOf("mercerie/dark/$name.webp", "mercerie/$name.webp") else listOf("mercerie/$name.webp")
         for (p in paths) try {
-            return assets.open(p).use { BitmapFactory.decodeStream(it) }
+            return SecureAssets.open(assets, p).use { BitmapFactory.decodeStream(it) }
         } catch (_: Exception) {}
         return null
     }

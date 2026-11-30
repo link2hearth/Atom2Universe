@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.mahjong
 
+import com.Atom2Universe.app.util.SecureAssets
 import android.content.Context
 import android.graphics.*
 
@@ -10,13 +11,13 @@ internal object MahjongAtlas {
     private var textures: Bitmap? = null
     @Synchronized fun load(context: Context) {
         if (bitmap != null) return
-        bitmap = context.assets.open("mahjong/porcelain_atlas.webp").use {
+        bitmap = SecureAssets.open(context.assets, "mahjong/porcelain_atlas.webp").use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false })
         }
-        treasures = context.assets.open("mahjong/treasure_atlas.webp").use {
+        treasures = SecureAssets.open(context.assets, "mahjong/treasure_atlas.webp").use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false })
         }
-        textures = context.assets.open("mahjong/texture_atlas.webp").use {
+        textures = SecureAssets.open(context.assets, "mahjong/texture_atlas.webp").use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false })
         }
     }
@@ -73,7 +74,7 @@ internal object MahjongAtlas {
     }
 
     private fun decode(context: Context, id: Int, sample: Int): Bitmap? = runCatching {
-        context.assets.open("mahjong/tables/${tableFiles[id]}.webp").use {
+        SecureAssets.open(context.assets, "mahjong/tables/${tableFiles[id]}.webp").use {
             BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inScaled = false; inSampleSize = sample })
         }
     }.getOrNull()

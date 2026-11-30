@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.golf.classic.render
 
+import com.Atom2Universe.app.util.SecureAssets
 import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -180,7 +181,7 @@ internal class GroundShader(private val highlands:Boolean=false, private val sno
             GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_WRAP_T, GL.GL_REPEAT)
             GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MIN_FILTER, GL.GL_LINEAR_MIPMAP_LINEAR)
             GL.glTexParameteri(GL.GL_TEXTURE_2D, GL.GL_TEXTURE_MAG_FILTER, GL.GL_LINEAR)
-            val bitmap = assets.open("golf/textures/$name.webp").use {
+            val bitmap = SecureAssets.open(assets, "golf/textures/$name.webp").use {
                 checkNotNull(BitmapFactory.decodeStream(it))
             }
             // The shader reads only the red channel: one byte per texel instead of four, same values.

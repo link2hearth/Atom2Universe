@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.spacefight
 
+import com.Atom2Universe.app.util.SecureAssets
 import android.content.Context
 import android.graphics.Canvas
 import com.Atom2Universe.app.games.pixel.PxPack
@@ -13,7 +14,7 @@ import com.Atom2Universe.app.hub.CachedHubArtworkDrawable
 class SpaceFightHubTileDrawable(private val context: Context) : CachedHubArtworkDrawable() {
 
     override fun render(canvas: Canvas, w: Float, h: Float) {
-        fun text(path: String) = context.assets.open(path).bufferedReader().use { it.readText() }
+        fun text(path: String) = SecureAssets.text(context.assets, path)
         val art = SfArt(PxSheet(text("pixel/vaisseaux/spacefight_dessins.txt")), ships = PxPack(text("pixel/vaisseaux/vaisseaux.txt")),
             shipZones = PxPack(text("pixel/vaisseaux/vaisseaux_zones.txt"))).apply { dress(0, 0) }
         // Une image de 120 pixels de large, comme si l'on regardait un coin de l'écran du jeu.

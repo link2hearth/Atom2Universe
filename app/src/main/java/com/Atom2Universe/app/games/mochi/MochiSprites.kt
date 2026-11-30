@@ -1,5 +1,6 @@
 package com.Atom2Universe.app.games.mochi
 
+import com.Atom2Universe.app.util.SecureAssets
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -8,7 +9,7 @@ import java.lang.ref.WeakReference
 /** A shared, density-independent WebP pack; no decoding in the drawing loop. */
 internal class MochiSprites private constructor(context: Context) {
     private val assets = context.assets
-    private fun read(name: String): Bitmap = assets.open("mochi/$name.webp").use {
+    private fun read(name: String): Bitmap = SecureAssets.open(assets, "mochi/$name.webp").use {
         requireNotNull(BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply {
             inScaled = false
             inPreferredConfig = Bitmap.Config.ARGB_8888
