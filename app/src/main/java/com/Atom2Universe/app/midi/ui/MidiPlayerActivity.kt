@@ -69,6 +69,7 @@ class MidiPlayerActivity : AudioThemedActivity() {
     private lateinit var tabLibrary: TextView
     private lateinit var tabPlaylists: TextView
     private lateinit var tabNowPlaying: TextView
+    private lateinit var tabClassics: TextView
     private lateinit var tabPractice: TextView
     private lateinit var practiceContainer: FrameLayout
     private lateinit var viewModel: MidiPlayerViewModel
@@ -276,6 +277,7 @@ class MidiPlayerActivity : AudioThemedActivity() {
         tabLibrary = findViewById(R.id.tab_library)
         tabPlaylists = findViewById(R.id.tab_playlists)
         tabNowPlaying = findViewById(R.id.tab_now_playing)
+        tabClassics = findViewById(R.id.tab_classics)
         tabPractice = findViewById(R.id.tab_practice)
         practiceContainer = findViewById(R.id.practice_container)
 
@@ -290,6 +292,7 @@ class MidiPlayerActivity : AudioThemedActivity() {
         tabLibrary.setOnClickListener { selectTab(0) }
         tabPlaylists.setOnClickListener { selectTab(1) }
         tabNowPlaying.setOnClickListener { selectTab(2) }
+        tabClassics.setOnClickListener { selectTab(3) }
         tabPractice.setOnClickListener { openPracticeMode() }
 
         // Sync ViewPager changes avec tabs
@@ -525,7 +528,8 @@ class MidiPlayerActivity : AudioThemedActivity() {
     }
 
     private fun updateTabStyles(selectedPosition: Int) {
-        val tabs = listOf(tabLibrary, tabPlaylists, tabNowPlaying)
+        // Rangés par position dans le ViewPager (Classiques en 3, montré juste après la bibliothèque).
+        val tabs = listOf(tabLibrary, tabPlaylists, tabNowPlaying, tabClassics)
         val activeColor = MaterialColors.getColor(
             this,
             R.attr.a2uMidiAccent,
@@ -1152,6 +1156,7 @@ class MidiPlayerActivity : AudioThemedActivity() {
     private fun goUpOneLevel(): Boolean = when (val fragment = currentTabFragment()) {
         is MidiLibraryFragment -> fragment.onBackPressed()
         is PlaylistsFragment -> fragment.onBackPressed()
+        is ClassicsFragment -> fragment.onBackPressed()
         else -> false
     }
 

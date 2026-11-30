@@ -25,6 +25,28 @@ val assetKeyHex: String = Properties().apply {
     rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
 }.getProperty("a2u.assetKey", "").trim()
 
+// La clé n'est pas une chaîne du dex : elle est brouillée en octets dans la bibliothèque native (voir
+// cpp/assetkey_jni.cpp), reconstituée à l'exécution. L'en-tête `assetkey_generated.h` (ignoré par git) est
+// réécrit ici depuis `local.properties`, chaque octet masqué par (0x5A + i*31). Copie du dépôt sans clé = pas
+// d'en-tête, clé vide, et les images chiffrées par git-crypt sont de toute façon absentes.
+run {
+    val bytes = if (assetKeyHex.length == 32) {
+        (0 until 16).map { i -> (assetKeyHex.substring(i * 2, i * 2 + 2).toInt(16) xor ((0x5A + i * 31) and 0xFF)) }
+    } else null
+    val header = buildString {
+        append("// Généré au build depuis local.properties — ne pas éditer ni committer.\n")
+        if (bytes == null) append("#define A2U_HAS_KEY 0\n")
+        else {
+            append("#define A2U_HAS_KEY 1\n")
+            append("static const unsigned char A2U_ENC[16] = {")
+            append(bytes.joinToString(",") { it.toString() })
+            append("};\n")
+        }
+    }
+    val file = file("src/main/cpp/assetkey_generated.h")
+    if (!file.exists() || file.readText() != header) file.writeText(header)
+}
+
 val protectedAssetPrefixes = listOf(
     "pixel/", "glutton/", "papattes/", "mercerie/", "mochi/", "mahjong/",
     "colorstack/backdrops/", "golf/textures/", "studio/hub.webp", "garden/field_vehicles.png",
@@ -109,9 +131,6 @@ android {
 
         // Seules l'anglais (défaut) et le français sont livrés.
         resourceConfigurations += listOf("en", "fr")
-
-        // La clé des images chiffrées dans l'APK (voir EncryptAssetsTask) ; vide dans une copie du dépôt.
-        buildConfigField("String", "ASSET_KEY", "\"$assetKeyHex\"")
 
         // arm64 uniquement pour réduire la taille de l'APK
         // ChromeOS (x86_64) n'est pas ciblé

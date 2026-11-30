@@ -1,0 +1,2228 @@
+{
+ "pieces": [
+  {
+   "composer": "Adolphe Adam",
+   "fr": "Giselle (extrait)",
+   "en": "Giselle (excerpt)",
+   "level": 2,
+   "seconds": 71,
+   "path": "adam/giselle-extrait.mid"
+  },
+  {
+   "composer": "Isaac Albéniz",
+   "fr": "Rumores de la Caleta (Malagueña), op. 71 n° 6",
+   "en": "Rumores de la Caleta (Malagueña), Op. 71 No. 6",
+   "level": 2,
+   "seconds": 258,
+   "path": "albeniz/rumores-de-la-caleta.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Air, BWV 510 (Livre d'Anna Magdalena)",
+   "en": "Air, BWV 510 (Anna Magdalena Notebook)",
+   "level": 1,
+   "seconds": 22,
+   "path": "bach/air-bwv-510.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Air, BWV 512 (Livre d'Anna Magdalena)",
+   "en": "Air, BWV 512 (Anna Magdalena Notebook)",
+   "level": 1,
+   "seconds": 39,
+   "path": "bach/air-bwv-512.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Choral « Aus meines Herzens Grunde », BWV 269",
+   "en": "Chorale \"Aus meines Herzens Grunde\", BWV 269",
+   "level": 1,
+   "seconds": 51,
+   "path": "bach/choral-aus-meines-herzens-grunde-bwv-269.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Choral, BWV 117",
+   "en": "Chorale, BWV 117",
+   "level": 1,
+   "seconds": 47,
+   "path": "bach/choral-bwv-117.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Choral « O Jesu Christ, meins Lebens Licht », BWV 118",
+   "en": "Chorale \"O Jesu Christ, meins Lebens Licht\", BWV 118",
+   "level": 1,
+   "seconds": 75,
+   "path": "bach/choral-bwv-118.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Choral, BWV 119",
+   "en": "Chorale, BWV 119",
+   "level": 1,
+   "seconds": 47,
+   "path": "bach/choral-bwv-119.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Choral, BWV 120",
+   "en": "Chorale, BWV 120",
+   "level": 1,
+   "seconds": 62,
+   "path": "bach/choral-bwv-120.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Choral, BWV 121",
+   "en": "Chorale, BWV 121",
+   "level": 1,
+   "seconds": 38,
+   "path": "bach/choral-bwv-121.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Choral, BWV 127",
+   "en": "Chorale, BWV 127",
+   "level": 2,
+   "seconds": 70,
+   "path": "bach/choral-bwv-127.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Choral, BWV 128",
+   "en": "Chorale, BWV 128",
+   "level": 1,
+   "seconds": 44,
+   "path": "bach/choral-bwv-128.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Choral, BWV 347",
+   "en": "Chorale, BWV 347",
+   "level": 1,
+   "seconds": 41,
+   "path": "bach/choral-bwv-347.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Choral « Wer nur den lieben Gott läßt walten », BWV 691",
+   "en": "Chorale \"Wer nur den lieben Gott läßt walten\", BWV 691",
+   "level": 1,
+   "seconds": 33,
+   "path": "bach/choral-wer-nur-den-lieben-gott-bwv-691.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Contrapunctus XII, BWV 1080 (L'Art de la fugue)",
+   "en": "Contrapunctus XII, BWV 1080 (The Art of Fugue)",
+   "level": 3,
+   "seconds": 267,
+   "path": "bach/contrapunctus-12-bwv-1080.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Contrapunctus XIII, BWV 1080 (L'Art de la fugue)",
+   "en": "Contrapunctus XIII, BWV 1080 (The Art of Fugue)",
+   "level": 3,
+   "seconds": 230,
+   "path": "bach/contrapunctus-13-bwv-1080.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Contrapunctus XIV, BWV 1080 (L'Art de la fugue)",
+   "en": "Contrapunctus XIV, BWV 1080 (The Art of Fugue)",
+   "level": 3,
+   "seconds": 265,
+   "path": "bach/contrapunctus-14-bwv-1080.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Contrapunctus XV, BWV 1080 (L'Art de la fugue)",
+   "en": "Contrapunctus XV, BWV 1080 (The Art of Fugue)",
+   "level": 3,
+   "seconds": 259,
+   "path": "bach/contrapunctus-15-bwv-1080.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Contrapunctus « inversus », BWV 1080 (L'Art de la fugue)",
+   "en": "Contrapunctus \"inversus\", BWV 1080 (The Art of Fugue)",
+   "level": 3,
+   "seconds": 153,
+   "path": "bach/contrapunctus-inversus-bwv-1080.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Contrapunctus « rectus », BWV 1080 (L'Art de la fugue)",
+   "en": "Contrapunctus \"rectus\", BWV 1080 (The Art of Fugue)",
+   "level": 3,
+   "seconds": 153,
+   "path": "bach/contrapunctus-rectus-bwv-1080.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Duetto n° 2 en fa majeur, BWV 803",
+   "en": "Duetto No. 2 in F major, BWV 803",
+   "level": 3,
+   "seconds": 168,
+   "path": "bach/duetto-fa-majeur-bwv-803.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Fugue en do dièse majeur, BWV 848",
+   "en": "Fugue in C-sharp major, BWV 848",
+   "level": 3,
+   "seconds": 135,
+   "path": "bach/fugue-do-diese-majeur-bwv-848.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Fugue en do dièse mineur, BWV 849",
+   "en": "Fugue in C-sharp minor, BWV 849",
+   "level": 3,
+   "seconds": 244,
+   "path": "bach/fugue-do-diese-mineur-bwv-849.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Fugue en do majeur, BWV 846",
+   "en": "Fugue in C major, BWV 846",
+   "level": 3,
+   "seconds": 96,
+   "path": "bach/fugue-do-majeur-bwv-846.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Fugue en do majeur, BWV 870",
+   "en": "Fugue in C major, BWV 870",
+   "level": 3,
+   "seconds": 164,
+   "path": "bach/fugue-do-majeur-bwv-870.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Fugue en do mineur, BWV 871",
+   "en": "Fugue in C minor, BWV 871",
+   "level": 3,
+   "seconds": 111,
+   "path": "bach/fugue-do-mineur-bwv-871.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Fugue en fa majeur, BWV 856",
+   "en": "Fugue in F major, BWV 856",
+   "level": 3,
+   "seconds": 70,
+   "path": "bach/fugue-fa-majeur-bwv-856.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Fugue en la mineur, BWV 895",
+   "en": "Fugue in A minor, BWV 895",
+   "level": 3,
+   "seconds": 110,
+   "path": "bach/fugue-la-mineur-bwv-895.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Fugue en mi mineur, BWV 855",
+   "en": "Fugue in E minor, BWV 855",
+   "level": 3,
+   "seconds": 62,
+   "path": "bach/fugue-mi-mineur-bwv-855.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Fugue en ré dièse mineur, BWV 853",
+   "en": "Fugue in D-sharp minor, BWV 853",
+   "level": 3,
+   "seconds": 281,
+   "path": "bach/fugue-re-diese-mineur-bwv-853.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Fugue en ré mineur, BWV 851",
+   "en": "Fugue in D minor, BWV 851",
+   "level": 3,
+   "seconds": 94,
+   "path": "bach/fugue-re-mineur-bwv-851.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Fugue en sol majeur, BWV 860",
+   "en": "Fugue in G major, BWV 860",
+   "level": 3,
+   "seconds": 226,
+   "path": "bach/fugue-sol-majeur-bwv-860.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Fugue en sol mineur, BWV 861",
+   "en": "Fugue in G minor, BWV 861",
+   "level": 3,
+   "seconds": 118,
+   "path": "bach/fugue-sol-mineur-bwv-861.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Partita n° 3 en la mineur, BWV 827 – autre mouvement",
+   "en": "Partita No. 3 in A minor, BWV 827 – Other movement",
+   "level": 3,
+   "seconds": 176,
+   "path": "bach/partita-3-bwv-827-autre-mvt.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Partita n° 3 en la mineur, BWV 827 – mouvement 1",
+   "en": "Partita No. 3 in A minor, BWV 827 – Movement 1",
+   "level": 3,
+   "seconds": 95,
+   "path": "bach/partita-3-bwv-827-mvt-1.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Partita n° 3 en la mineur, BWV 827 – mouvement 2",
+   "en": "Partita No. 3 in A minor, BWV 827 – Movement 2",
+   "level": 3,
+   "seconds": 166,
+   "path": "bach/partita-3-bwv-827-mvt-2.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Partita n° 3 en la mineur, BWV 827 – mouvement 3",
+   "en": "Partita No. 3 in A minor, BWV 827 – Movement 3",
+   "level": 3,
+   "seconds": 84,
+   "path": "bach/partita-3-bwv-827-mvt-3.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Partita n° 3 en la mineur, BWV 827 – mouvement 4",
+   "en": "Partita No. 3 in A minor, BWV 827 – Movement 4",
+   "level": 3,
+   "seconds": 122,
+   "path": "bach/partita-3-bwv-827-mvt-4.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Partita n° 3 en la mineur, BWV 827 – mouvement 5",
+   "en": "Partita No. 3 in A minor, BWV 827 – Movement 5",
+   "level": 3,
+   "seconds": 299,
+   "path": "bach/partita-3-bwv-827-mvt-5.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Partita n° 6 en mi mineur, BWV 830 – autre mouvement",
+   "en": "Partita No. 6 in E minor, BWV 830 – Other movement",
+   "level": 3,
+   "seconds": 419,
+   "path": "bach/partita-6-bwv-830-autre-mvt.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Partita n° 6 en mi mineur, BWV 830 – mouvement 1",
+   "en": "Partita No. 6 in E minor, BWV 830 – Movement 1",
+   "level": 3,
+   "seconds": 79,
+   "path": "bach/partita-6-bwv-830-mvt-1.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Partita n° 6 en mi mineur, BWV 830 – mouvement 2",
+   "en": "Partita No. 6 in E minor, BWV 830 – Movement 2",
+   "level": 3,
+   "seconds": 173,
+   "path": "bach/partita-6-bwv-830-mvt-2.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Partita n° 6 en mi mineur, BWV 830 – mouvement 3",
+   "en": "Partita No. 6 in E minor, BWV 830 – Movement 3",
+   "level": 3,
+   "seconds": 107,
+   "path": "bach/partita-6-bwv-830-mvt-3.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Partita n° 6 en mi mineur, BWV 830 – mouvement 4",
+   "en": "Partita No. 6 in E minor, BWV 830 – Movement 4",
+   "level": 3,
+   "seconds": 129,
+   "path": "bach/partita-6-bwv-830-mvt-4.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Partita n° 6 en mi mineur, BWV 830 – mouvement 5",
+   "en": "Partita No. 6 in E minor, BWV 830 – Movement 5",
+   "level": 3,
+   "seconds": 207,
+   "path": "bach/partita-6-bwv-830-mvt-5.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Prélude en do dièse majeur, BWV 848",
+   "en": "Prelude in C-sharp major, BWV 848",
+   "level": 3,
+   "seconds": 64,
+   "path": "bach/prelude-do-diese-majeur-bwv-848.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Prélude en do dièse mineur, BWV 849",
+   "en": "Prelude in C-sharp minor, BWV 849",
+   "level": 2,
+   "seconds": 128,
+   "path": "bach/prelude-do-diese-mineur-bwv-849.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Prélude en do majeur, BWV 846",
+   "en": "Prelude in C major, BWV 846",
+   "level": 2,
+   "seconds": 136,
+   "path": "bach/prelude-do-majeur-bwv-846.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Prélude en do majeur, BWV 870",
+   "en": "Prelude in C major, BWV 870",
+   "level": 3,
+   "seconds": 113,
+   "path": "bach/prelude-do-majeur-bwv-870.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Prélude en do mineur, BWV 847",
+   "en": "Prelude in C minor, BWV 847",
+   "level": 3,
+   "seconds": 78,
+   "path": "bach/prelude-do-mineur-bwv-847.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Prélude en do mineur, BWV 871",
+   "en": "Prelude in C minor, BWV 871",
+   "level": 3,
+   "seconds": 56,
+   "path": "bach/prelude-do-mineur-bwv-871.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Prélude en fa majeur, BWV 856",
+   "en": "Prelude in F major, BWV 856",
+   "level": 2,
+   "seconds": 62,
+   "path": "bach/prelude-fa-majeur-bwv-856.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Prélude en fa majeur, BWV 927",
+   "en": "Prelude in F major, BWV 927",
+   "level": 2,
+   "seconds": 66,
+   "path": "bach/prelude-fa-majeur-bwv-927.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Prélude en la bémol majeur, BWV 862",
+   "en": "Prelude in A-flat major, BWV 862",
+   "level": 3,
+   "seconds": 72,
+   "path": "bach/prelude-la-bemol-majeur-bwv-862.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Prélude en la mineur, BWV 895",
+   "en": "Prelude in A minor, BWV 895",
+   "level": 2,
+   "seconds": 53,
+   "path": "bach/prelude-la-mineur-bwv-895.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Prélude en mi bémol mineur, BWV 853",
+   "en": "Prelude in E-flat minor, BWV 853",
+   "level": 2,
+   "seconds": 176,
+   "path": "bach/prelude-mi-bemol-mineur-bwv-853.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Prélude en mi majeur, BWV 854",
+   "en": "Prelude in E major, BWV 854",
+   "level": 2,
+   "seconds": 83,
+   "path": "bach/prelude-mi-majeur-bwv-854.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Prélude en mi mineur, BWV 855",
+   "en": "Prelude in E minor, BWV 855",
+   "level": 2,
+   "seconds": 117,
+   "path": "bach/prelude-mi-mineur-bwv-855.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Prélude en ré majeur, BWV 850",
+   "en": "Prelude in D major, BWV 850",
+   "level": 2,
+   "seconds": 136,
+   "path": "bach/prelude-re-majeur-bwv-850.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Prélude en ré mineur, BWV 851",
+   "en": "Prelude in D minor, BWV 851",
+   "level": 3,
+   "seconds": 93,
+   "path": "bach/prelude-re-mineur-bwv-851.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Prélude en ré mineur, BWV 875",
+   "en": "Prelude in D minor, BWV 875",
+   "level": 3,
+   "seconds": 90,
+   "path": "bach/prelude-re-mineur-bwv-875.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Prélude en ré mineur, BWV 926",
+   "en": "Prelude in D minor, BWV 926",
+   "level": 2,
+   "seconds": 60,
+   "path": "bach/prelude-re-mineur-bwv-926.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Prélude en sol majeur, BWV 860",
+   "en": "Prelude in G major, BWV 860",
+   "level": 2,
+   "seconds": 65,
+   "path": "bach/prelude-sol-majeur-bwv-860.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Ricercare à 3, BWV 1079 (L'Offrande musicale)",
+   "en": "Ricercare a 3, BWV 1079 (The Musical Offering)",
+   "level": 3,
+   "seconds": 368,
+   "path": "bach/ricercare-a-3-bwv-1079.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Ricercare à 6, BWV 1079 (L'Offrande musicale)",
+   "en": "Ricercare a 6, BWV 1079 (The Musical Offering)",
+   "level": 3,
+   "seconds": 408,
+   "path": "bach/ricercare-a-6-bwv-1079.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Sinfonia n° 1 en do majeur, BWV 787",
+   "en": "Sinfonia No. 1 in C major, BWV 787",
+   "level": 2,
+   "seconds": 69,
+   "path": "bach/sinfonia-01-bwv-787.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Sinfonia n° 2 en do mineur, BWV 788",
+   "en": "Sinfonia No. 2 in C minor, BWV 788",
+   "level": 2,
+   "seconds": 94,
+   "path": "bach/sinfonia-02-bwv-788.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Sinfonia n° 3 en ré majeur, BWV 789",
+   "en": "Sinfonia No. 3 in D major, BWV 789",
+   "level": 3,
+   "seconds": 84,
+   "path": "bach/sinfonia-03-bwv-789.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Sinfonia n° 4 en ré mineur, BWV 790",
+   "en": "Sinfonia No. 4 in D minor, BWV 790",
+   "level": 2,
+   "seconds": 90,
+   "path": "bach/sinfonia-04-bwv-790.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Sinfonia n° 5 en mi bémol majeur, BWV 791",
+   "en": "Sinfonia No. 5 in E-flat major, BWV 791",
+   "level": 1,
+   "seconds": 121,
+   "path": "bach/sinfonia-05-bwv-791.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Sinfonia n° 6 en mi majeur, BWV 792",
+   "en": "Sinfonia No. 6 in E major, BWV 792",
+   "level": 3,
+   "seconds": 83,
+   "path": "bach/sinfonia-06-bwv-792.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Sinfonia n° 7 en mi mineur, BWV 793",
+   "en": "Sinfonia No. 7 in E minor, BWV 793",
+   "level": 3,
+   "seconds": 97,
+   "path": "bach/sinfonia-07-bwv-793.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Sinfonia n° 8 en fa majeur, BWV 794",
+   "en": "Sinfonia No. 8 in F major, BWV 794",
+   "level": 2,
+   "seconds": 68,
+   "path": "bach/sinfonia-08-bwv-794.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Sinfonia n° 9 en fa mineur, BWV 795",
+   "en": "Sinfonia No. 9 in F minor, BWV 795",
+   "level": 3,
+   "seconds": 117,
+   "path": "bach/sinfonia-09-bwv-795.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Sinfonia n° 10 en sol majeur, BWV 796",
+   "en": "Sinfonia No. 10 in G major, BWV 796",
+   "level": 2,
+   "seconds": 82,
+   "path": "bach/sinfonia-10-bwv-796.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Sinfonia n° 11 en sol mineur, BWV 797",
+   "en": "Sinfonia No. 11 in G minor, BWV 797",
+   "level": 3,
+   "seconds": 106,
+   "path": "bach/sinfonia-11-bwv-797.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Sinfonia n° 12 en la majeur, BWV 798",
+   "en": "Sinfonia No. 12 in A major, BWV 798",
+   "level": 3,
+   "seconds": 92,
+   "path": "bach/sinfonia-12-bwv-798.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Sinfonia n° 13 en la mineur, BWV 799",
+   "en": "Sinfonia No. 13 in A minor, BWV 799",
+   "level": 3,
+   "seconds": 103,
+   "path": "bach/sinfonia-13-bwv-799.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Sinfonia n° 14 en si bémol majeur, BWV 800",
+   "en": "Sinfonia No. 14 in B-flat major, BWV 800",
+   "level": 2,
+   "seconds": 69,
+   "path": "bach/sinfonia-14-bwv-800.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Sinfonia n° 15 en si mineur, BWV 801",
+   "en": "Sinfonia No. 15 in B minor, BWV 801",
+   "level": 3,
+   "seconds": 83,
+   "path": "bach/sinfonia-15-bwv-801.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Suite française n° 5 en sol majeur, BWV 816 – Allemande",
+   "en": "French Suite No. 5 in G major, BWV 816 – Allemande",
+   "level": 2,
+   "seconds": 94,
+   "path": "bach/suite-francaise-5-bwv-816-allemande.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Suite française n° 5 en sol majeur, BWV 816 – Bourrée",
+   "en": "French Suite No. 5 in G major, BWV 816 – Bourrée",
+   "level": 1,
+   "seconds": 117,
+   "path": "bach/suite-francaise-5-bwv-816-bourree.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Suite française n° 5 en sol majeur, BWV 816 – Courante",
+   "en": "French Suite No. 5 in G major, BWV 816 – Courante",
+   "level": 3,
+   "seconds": 43,
+   "path": "bach/suite-francaise-5-bwv-816-courante.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Suite française n° 5 en sol majeur, BWV 816 – Gavotte",
+   "en": "French Suite No. 5 in G major, BWV 816 – Gavotte",
+   "level": 1,
+   "seconds": 94,
+   "path": "bach/suite-francaise-5-bwv-816-gavotte.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Suite française n° 5 en sol majeur, BWV 816 – Gigue",
+   "en": "French Suite No. 5 in G major, BWV 816 – Gigue",
+   "level": 3,
+   "seconds": 168,
+   "path": "bach/suite-francaise-5-bwv-816-gigue.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Suite française n° 5 en sol majeur, BWV 816 – Loure",
+   "en": "French Suite No. 5 in G major, BWV 816 – Loure",
+   "level": 2,
+   "seconds": 94,
+   "path": "bach/suite-francaise-5-bwv-816-loure.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Suite française n° 5 en sol majeur, BWV 816 – Sarabande",
+   "en": "French Suite No. 5 in G major, BWV 816 – Sarabande",
+   "level": 2,
+   "seconds": 85,
+   "path": "bach/suite-francaise-5-bwv-816-sarabande.mid"
+  },
+  {
+   "composer": "Johann Sebastian Bach",
+   "fr": "Toccata en fa dièse mineur, BWV 910",
+   "en": "Toccata in F-sharp minor, BWV 910",
+   "level": 3,
+   "seconds": 786,
+   "path": "bach/toccata-fa-diese-mineur-bwv-910.mid"
+  },
+  {
+   "composer": "Carl Philipp Emanuel Bach",
+   "fr": "Rondo en mi bémol majeur",
+   "en": "Rondo in E-flat major",
+   "level": 2,
+   "seconds": 450,
+   "path": "cpe-bach/rondo-mi-bemol-majeur.mid"
+  },
+  {
+   "composer": "Béla Bartók",
+   "fr": "Danses populaires roumaines, Sz. 56 – n° 2 « Brâul »",
+   "en": "Romanian Folk Dances, Sz. 56 – No. 2 \"Brâul\"",
+   "level": 1,
+   "seconds": 12,
+   "path": "bartok/danses-populaires-roumaines-n2.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Menuet en mi bémol majeur, WoO 82",
+   "en": "Minuet in E-flat major, WoO 82",
+   "level": 2,
+   "seconds": 195,
+   "path": "beethoven/menuet-mi-bemol-majeur-woo82.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Pour Élise, WoO 59",
+   "en": "Für Elise, WoO 59",
+   "level": 2,
+   "seconds": 130,
+   "path": "beethoven/pour-elise-woo59.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Prélude en fa mineur, WoO 55",
+   "en": "Prelude in F minor, WoO 55",
+   "level": 2,
+   "seconds": 175,
+   "path": "beethoven/prelude-fa-mineur-woo55.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Rondo a capriccio « Colère pour un sou perdu », op. 129",
+   "en": "Rondo a capriccio \"Rage Over a Lost Penny\", Op. 129",
+   "level": 3,
+   "seconds": 391,
+   "path": "beethoven/rondo-a-capriccio-op129.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sept variations sur « God Save the King », WoO 78",
+   "en": "Seven Variations on \"God Save the King\", WoO 78",
+   "level": 3,
+   "seconds": 376,
+   "path": "beethoven/sept-variations-woo78.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Six variations en ré majeur, op. 76",
+   "en": "Six Variations in D major, Op. 76",
+   "level": 3,
+   "seconds": 308,
+   "path": "beethoven/six-variations-op76.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 1 en fa mineur, op. 2 n° 1 – I. Allegro",
+   "en": "Sonata No. 1 in F minor, Op. 2 No. 1 – I. Allegro",
+   "level": 3,
+   "seconds": 191,
+   "path": "beethoven/sonate-op02-n1-1-allegro.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 1 en fa mineur, op. 2 n° 1 – III. Menuetto : Allegretto",
+   "en": "Sonata No. 1 in F minor, Op. 2 No. 1 – III. Menuetto: Allegretto",
+   "level": 2,
+   "seconds": 78,
+   "path": "beethoven/sonate-op02-n1-3-menuetto.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 1 en fa mineur, op. 2 n° 1 – IV. Prestissimo",
+   "en": "Sonata No. 1 in F minor, Op. 2 No. 1 – IV. Prestissimo",
+   "level": 3,
+   "seconds": 263,
+   "path": "beethoven/sonate-op02-n1-4-prestissimo.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 5 en do mineur, op. 10 n° 1 – I. Allegro molto e con brio",
+   "en": "Sonata No. 5 in C minor, Op. 10 No. 1 – I. Allegro molto e con brio",
+   "level": 3,
+   "seconds": 310,
+   "path": "beethoven/sonate-op10-n1-1-allegro.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 5 en do mineur, op. 10 n° 1 – III. Finale : Prestissimo",
+   "en": "Sonata No. 5 in C minor, Op. 10 No. 1 – III. Finale: Prestissimo",
+   "level": 3,
+   "seconds": 177,
+   "path": "beethoven/sonate-op10-n1-3-finale.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 6 en fa majeur, op. 10 n° 2 – I. Allegro",
+   "en": "Sonata No. 6 in F major, Op. 10 No. 2 – I. Allegro",
+   "level": 3,
+   "seconds": 254,
+   "path": "beethoven/sonate-op10-n2-1-allegro.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 6 en fa majeur, op. 10 n° 2 – II. Allegretto",
+   "en": "Sonata No. 6 in F major, Op. 10 No. 2 – II. Allegretto",
+   "level": 2,
+   "seconds": 170,
+   "path": "beethoven/sonate-op10-n2-2-allegretto.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 6 en fa majeur, op. 10 n° 2 – III. Presto",
+   "en": "Sonata No. 6 in F major, Op. 10 No. 2 – III. Presto",
+   "level": 3,
+   "seconds": 120,
+   "path": "beethoven/sonate-op10-n2-3-presto.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 32 en do mineur, op. 111 – I. Maestoso – Allegro con brio ed appassionato",
+   "en": "Sonata No. 32 in C minor, Op. 111 – I. Maestoso – Allegro con brio ed appassionato",
+   "level": 3,
+   "seconds": 435,
+   "path": "beethoven/sonate-op111-1.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 8 « Pathétique », op. 13 – I. Grave – Allegro di molto e con brio",
+   "en": "Sonata No. 8 \"Pathétique\", Op. 13 – I. Grave – Allegro di molto e con brio",
+   "level": 3,
+   "seconds": 375,
+   "path": "beethoven/sonate-op13-1-grave-allegro.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 8 « Pathétique », op. 13 – II. Adagio cantabile",
+   "en": "Sonata No. 8 \"Pathétique\", Op. 13 – II. Adagio cantabile",
+   "level": 2,
+   "seconds": 242,
+   "path": "beethoven/sonate-op13-2-adagio-cantabile.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 8 « Pathétique », op. 13 – III. Rondo : Allegro",
+   "en": "Sonata No. 8 \"Pathétique\", Op. 13 – III. Rondo: Allegro",
+   "level": 3,
+   "seconds": 233,
+   "path": "beethoven/sonate-op13-3-rondo.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 17 « La Tempête », op. 31 n° 2 – I. Largo – Allegro",
+   "en": "Sonata No. 17 \"The Tempest\", Op. 31 No. 2 – I. Largo – Allegro",
+   "level": 3,
+   "seconds": 371,
+   "path": "beethoven/sonate-op31-n2-1-largo-allegro.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 17 « La Tempête », op. 31 n° 2 – II. Adagio",
+   "en": "Sonata No. 17 \"The Tempest\", Op. 31 No. 2 – II. Adagio",
+   "level": 2,
+   "seconds": 469,
+   "path": "beethoven/sonate-op31-n2-2-adagio.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 19 en sol mineur, op. 49 n° 1 – I. Andante",
+   "en": "Sonata No. 19 in G minor, Op. 49 No. 1 – I. Andante",
+   "level": 2,
+   "seconds": 134,
+   "path": "beethoven/sonate-op49-n1-1-andante.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 19 en sol mineur, op. 49 n° 1 – II. Rondo : Allegro",
+   "en": "Sonata No. 19 in G minor, Op. 49 No. 1 – II. Rondo: Allegro",
+   "level": 2,
+   "seconds": 238,
+   "path": "beethoven/sonate-op49-n1-2-rondo.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 20 en sol majeur, op. 49 n° 2 – I. Allegro, ma non troppo",
+   "en": "Sonata No. 20 in G major, Op. 49 No. 2 – I. Allegro, ma non troppo",
+   "level": 2,
+   "seconds": 205,
+   "path": "beethoven/sonate-op49-n2-1-allegro.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 20 en sol majeur, op. 49 n° 2 – II. Tempo di Menuetto",
+   "en": "Sonata No. 20 in G major, Op. 49 No. 2 – II. Tempo di Menuetto",
+   "level": 2,
+   "seconds": 160,
+   "path": "beethoven/sonate-op49-n2-2-menuetto.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 23 « Appassionata », op. 57 – II. Andante con moto",
+   "en": "Sonata No. 23 \"Appassionata\", Op. 57 – II. Andante con moto",
+   "level": 3,
+   "seconds": 202,
+   "path": "beethoven/sonate-op57-2-andante.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 23 « Appassionata », op. 57 – III. Allegro ma non troppo – Presto",
+   "en": "Sonata No. 23 \"Appassionata\", Op. 57 – III. Allegro ma non troppo – Presto",
+   "level": 3,
+   "seconds": 496,
+   "path": "beethoven/sonate-op57-3-finale.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 24 en fa dièse majeur, op. 78 – I. Adagio cantabile – Allegro ma non troppo",
+   "en": "Sonata No. 24 in F-sharp major, Op. 78 – I. Adagio cantabile – Allegro ma non troppo",
+   "level": 3,
+   "seconds": 198,
+   "path": "beethoven/sonate-op78-1-adagio-allegro.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 24 en fa dièse majeur, op. 78 – II. Allegro vivace",
+   "en": "Sonata No. 24 in F-sharp major, Op. 78 – II. Allegro vivace",
+   "level": 3,
+   "seconds": 173,
+   "path": "beethoven/sonate-op78-2-allegro-vivace.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 25 en sol majeur, op. 79 – I. Presto alla tedesca",
+   "en": "Sonata No. 25 in G major, Op. 79 – I. Presto alla tedesca",
+   "level": 2,
+   "seconds": 149,
+   "path": "beethoven/sonate-op79-1-presto.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 25 en sol majeur, op. 79 – II. Andante",
+   "en": "Sonata No. 25 in G major, Op. 79 – II. Andante",
+   "level": 2,
+   "seconds": 125,
+   "path": "beethoven/sonate-op79-2-andante.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 25 en sol majeur, op. 79 – III. Vivace",
+   "en": "Sonata No. 25 in G major, Op. 79 – III. Vivace",
+   "level": 2,
+   "seconds": 102,
+   "path": "beethoven/sonate-op79-3-vivace.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 27 en mi mineur, op. 90 – I. Mit Lebhaftigkeit und durchaus mit Empfindung und Ausdruck",
+   "en": "Sonata No. 27 in E minor, Op. 90 – I. Mit Lebhaftigkeit und durchaus mit Empfindung und Ausdruck",
+   "level": 3,
+   "seconds": 282,
+   "path": "beethoven/sonate-op90-1.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Sonate n° 27 en mi mineur, op. 90 – II. Nicht zu geschwind und sehr singbar vorzutragen",
+   "en": "Sonata No. 27 in E minor, Op. 90 – II. Nicht zu geschwind und sehr singbar vorzutragen",
+   "level": 3,
+   "seconds": 483,
+   "path": "beethoven/sonate-op90-2.mid"
+  },
+  {
+   "composer": "Ludwig van Beethoven",
+   "fr": "Symphonie n° 5, op. 67 – I. Allegro con brio (transcription pour piano)",
+   "en": "Symphony No. 5, Op. 67 – I. Allegro con brio (piano transcription)",
+   "level": 3,
+   "seconds": 280,
+   "path": "beethoven/symphonie-5-op67-1-transcription.mid"
+  },
+  {
+   "composer": "Georg Anton Benda",
+   "fr": "Sonate en sol majeur",
+   "en": "Sonata in G major",
+   "level": 2,
+   "seconds": 119,
+   "path": "benda/sonate-sol-majeur.mid"
+  },
+  {
+   "composer": "Johannes Brahms",
+   "fr": "Intermezzo en la majeur, op. 118 n° 2",
+   "en": "Intermezzo in A major, Op. 118 No. 2",
+   "level": 2,
+   "seconds": 278,
+   "path": "brahms/intermezzo-op118-n2.mid"
+  },
+  {
+   "composer": "Johannes Brahms",
+   "fr": "Valses, op. 39 – n° 10 en sol majeur",
+   "en": "Waltzes, Op. 39 – No. 10 in G major",
+   "level": 2,
+   "seconds": 35,
+   "path": "brahms/valses-op39-n10.mid"
+  },
+  {
+   "composer": "Johannes Brahms",
+   "fr": "Valses, op. 39 – n° 15 en la bémol majeur",
+   "en": "Waltzes, Op. 39 – No. 15 in A-flat major",
+   "level": 2,
+   "seconds": 67,
+   "path": "brahms/valses-op39-n15.mid"
+  },
+  {
+   "composer": "Frédéric Chopin",
+   "fr": "Ballade n° 4 en fa mineur, op. 52",
+   "en": "Ballade No. 4 in F minor, Op. 52",
+   "level": 3,
+   "seconds": 714,
+   "path": "chopin/ballade-n4-op52.mid"
+  },
+  {
+   "composer": "Frédéric Chopin",
+   "fr": "Étude en do majeur, op. 10 n° 1",
+   "en": "Étude in C major, Op. 10 No. 1",
+   "level": 3,
+   "seconds": 106,
+   "path": "chopin/etude-op10-n01.mid"
+  },
+  {
+   "composer": "Frédéric Chopin",
+   "fr": "Étude en sol bémol majeur « Touches noires », op. 10 n° 5",
+   "en": "Étude in G-flat major \"Black Keys\", Op. 10 No. 5",
+   "level": 3,
+   "seconds": 89,
+   "path": "chopin/etude-op10-n05-touches-noires.mid"
+  },
+  {
+   "composer": "Frédéric Chopin",
+   "fr": "Étude en fa mineur, op. 10 n° 9",
+   "en": "Étude in F minor, Op. 10 No. 9",
+   "level": 3,
+   "seconds": 82,
+   "path": "chopin/etude-op10-n09.mid"
+  },
+  {
+   "composer": "Frédéric Chopin",
+   "fr": "Étude en do mineur « Révolutionnaire », op. 10 n° 12",
+   "en": "Étude in C minor \"Revolutionary\", Op. 10 No. 12",
+   "level": 3,
+   "seconds": 125,
+   "path": "chopin/etude-op10-n12-revolutionnaire.mid"
+  },
+  {
+   "composer": "Frédéric Chopin",
+   "fr": "Étude en la bémol majeur « Harpe éolienne », op. 25 n° 1",
+   "en": "Étude in A-flat major \"Aeolian Harp\", Op. 25 No. 1",
+   "level": 3,
+   "seconds": 111,
+   "path": "chopin/etude-op25-n01-harpe-eolienne.mid"
+  },
+  {
+   "composer": "Frédéric Chopin",
+   "fr": "Étude en fa mineur, op. 25 n° 2",
+   "en": "Étude in F minor, Op. 25 No. 2",
+   "level": 3,
+   "seconds": 77,
+   "path": "chopin/etude-op25-n02.mid"
+  },
+  {
+   "composer": "Frédéric Chopin",
+   "fr": "Fantaisie-impromptu en do dièse mineur, op. 66",
+   "en": "Fantaisie-Impromptu in C-sharp minor, Op. 66",
+   "level": 3,
+   "seconds": 252,
+   "path": "chopin/fantaisie-impromptu-op66.mid"
+  },
+  {
+   "composer": "Frédéric Chopin",
+   "fr": "Prélude en mi mineur, op. 28 n° 4",
+   "en": "Prelude in E minor, Op. 28 No. 4",
+   "level": 2,
+   "seconds": 104,
+   "path": "chopin/prelude-op28-n04.mid"
+  },
+  {
+   "composer": "Frédéric Chopin",
+   "fr": "Prélude en si mineur, op. 28 n° 6",
+   "en": "Prelude in B minor, Op. 28 No. 6",
+   "level": 2,
+   "seconds": 101,
+   "path": "chopin/prelude-op28-n06.mid"
+  },
+  {
+   "composer": "Frédéric Chopin",
+   "fr": "Prélude en la majeur, op. 28 n° 7",
+   "en": "Prelude in A major, Op. 28 No. 7",
+   "level": 1,
+   "seconds": 23,
+   "path": "chopin/prelude-op28-n07.mid"
+  },
+  {
+   "composer": "Frédéric Chopin",
+   "fr": "Prélude en ré bémol majeur « Goutte d'eau », op. 28 n° 15",
+   "en": "Prelude in D-flat major \"Raindrop\", Op. 28 No. 15",
+   "level": 2,
+   "seconds": 264,
+   "path": "chopin/prelude-op28-n15-goutte-d-eau.mid"
+  },
+  {
+   "composer": "Frédéric Chopin",
+   "fr": "Prélude en do mineur, op. 28 n° 20",
+   "en": "Prelude in C minor, Op. 28 No. 20",
+   "level": 1,
+   "seconds": 69,
+   "path": "chopin/prelude-op28-n20.mid"
+  },
+  {
+   "composer": "Frédéric Chopin",
+   "fr": "Prélude en do dièse mineur, op. 45",
+   "en": "Prelude in C-sharp minor, Op. 45",
+   "level": 3,
+   "seconds": 196,
+   "path": "chopin/prelude-op45.mid"
+  },
+  {
+   "composer": "Frédéric Chopin",
+   "fr": "Sonate n° 2 en si bémol mineur, op. 35 – IV. Finale : Presto",
+   "en": "Sonata No. 2 in B-flat minor, Op. 35 – IV. Finale: Presto",
+   "level": 3,
+   "seconds": 82,
+   "path": "chopin/sonate-op35-4-finale.mid"
+  },
+  {
+   "composer": "Frédéric Chopin",
+   "fr": "Trois nouvelles études, n° 1 en fa mineur",
+   "en": "Three New Études, No. 1 in F minor",
+   "level": 3,
+   "seconds": 158,
+   "path": "chopin/trois-nouvelles-etudes-n1.mid"
+  },
+  {
+   "composer": "Frédéric Chopin",
+   "fr": "Valse en ré bémol majeur « Valse minute », op. 64 n° 1",
+   "en": "Waltz in D-flat major \"Minute Waltz\", Op. 64 No. 1",
+   "level": 3,
+   "seconds": 90,
+   "path": "chopin/valse-op64-n1-minute.mid"
+  },
+  {
+   "composer": "Frédéric Chopin",
+   "fr": "Valse en si mineur, op. 69 n° 2",
+   "en": "Waltz in B minor, Op. 69 No. 2",
+   "level": 2,
+   "seconds": 171,
+   "path": "chopin/valse-op69-n2.mid"
+  },
+  {
+   "composer": "Muzio Clementi",
+   "fr": "Sonatine en do majeur, op. 36 n° 1 – I. Allegro",
+   "en": "Sonatina in C major, Op. 36 No. 1 – I. Allegro",
+   "level": 1,
+   "seconds": 58,
+   "path": "clementi/sonatine-op36-n1-1-allegro.mid"
+  },
+  {
+   "composer": "Muzio Clementi",
+   "fr": "Sonatine n° 1 en do majeur, op. 36 – I. Allegro",
+   "en": "Sonatina No. 1 in C major, Op. 36 – I. Allegro",
+   "level": 2,
+   "seconds": 158,
+   "path": "clementi/sonatine-op36-n1-1-allegro.mid"
+  },
+  {
+   "composer": "Muzio Clementi",
+   "fr": "Sonatine en do majeur, op. 36 n° 1 – II. Andante",
+   "en": "Sonatina in C major, Op. 36 No. 1 – II. Andante",
+   "level": 1,
+   "seconds": 50,
+   "path": "clementi/sonatine-op36-n1-2-andante.mid"
+  },
+  {
+   "composer": "Muzio Clementi",
+   "fr": "Sonatine n° 1 en do majeur, op. 36 – II. Andante",
+   "en": "Sonatina No. 1 in C major, Op. 36 – II. Andante",
+   "level": 1,
+   "seconds": 39,
+   "path": "clementi/sonatine-op36-n1-2-andante.mid"
+  },
+  {
+   "composer": "Muzio Clementi",
+   "fr": "Sonatine en do majeur, op. 36 n° 1 – III. Vivace",
+   "en": "Sonatina in C major, Op. 36 No. 1 – III. Vivace",
+   "level": 1,
+   "seconds": 78,
+   "path": "clementi/sonatine-op36-n1-3-vivace.mid"
+  },
+  {
+   "composer": "Muzio Clementi",
+   "fr": "Sonatine n° 1 en do majeur, op. 36 – III. Vivace",
+   "en": "Sonatina No. 1 in C major, Op. 36 – III. Vivace",
+   "level": 2,
+   "seconds": 156,
+   "path": "clementi/sonatine-op36-n1-3-vivace.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Étude op. 840 n° 1",
+   "en": "Étude Op. 840 No. 1",
+   "level": 2,
+   "seconds": 54,
+   "path": "czerny/etude-op840-n01.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Étude op. 840 n° 2",
+   "en": "Étude Op. 840 No. 2",
+   "level": 2,
+   "seconds": 48,
+   "path": "czerny/etude-op840-n02.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Étude op. 840 n° 3",
+   "en": "Étude Op. 840 No. 3",
+   "level": 2,
+   "seconds": 55,
+   "path": "czerny/etude-op840-n03.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Étude op. 840 n° 4",
+   "en": "Étude Op. 840 No. 4",
+   "level": 2,
+   "seconds": 68,
+   "path": "czerny/etude-op840-n04.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Étude op. 840 n° 5",
+   "en": "Étude Op. 840 No. 5",
+   "level": 2,
+   "seconds": 56,
+   "path": "czerny/etude-op840-n05.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Étude op. 840 n° 6",
+   "en": "Étude Op. 840 No. 6",
+   "level": 2,
+   "seconds": 42,
+   "path": "czerny/etude-op840-n06.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Étude op. 840 n° 7",
+   "en": "Étude Op. 840 No. 7",
+   "level": 2,
+   "seconds": 48,
+   "path": "czerny/etude-op840-n07.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Étude op. 840 n° 8",
+   "en": "Étude Op. 840 No. 8",
+   "level": 2,
+   "seconds": 31,
+   "path": "czerny/etude-op840-n08.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Étude op. 840 n° 9",
+   "en": "Étude Op. 840 No. 9",
+   "level": 2,
+   "seconds": 47,
+   "path": "czerny/etude-op840-n09.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Étude op. 840 n° 10",
+   "en": "Étude Op. 840 No. 10",
+   "level": 2,
+   "seconds": 62,
+   "path": "czerny/etude-op840-n10.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Exercice op. 821 n° 1",
+   "en": "Exercise Op. 821 No. 1",
+   "level": 1,
+   "seconds": 16,
+   "path": "czerny/exercice-op821-n001.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Exercice op. 821 n° 2",
+   "en": "Exercise Op. 821 No. 2",
+   "level": 1,
+   "seconds": 12,
+   "path": "czerny/exercice-op821-n002.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Exercice op. 821 n° 3",
+   "en": "Exercise Op. 821 No. 3",
+   "level": 2,
+   "seconds": 16,
+   "path": "czerny/exercice-op821-n003.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Exercice op. 821 n° 4",
+   "en": "Exercise Op. 821 No. 4",
+   "level": 2,
+   "seconds": 12,
+   "path": "czerny/exercice-op821-n004.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Exercice op. 821 n° 5",
+   "en": "Exercise Op. 821 No. 5",
+   "level": 1,
+   "seconds": 23,
+   "path": "czerny/exercice-op821-n005.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Exercice op. 821 n° 6",
+   "en": "Exercise Op. 821 No. 6",
+   "level": 1,
+   "seconds": 23,
+   "path": "czerny/exercice-op821-n006.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Exercice op. 821 n° 7",
+   "en": "Exercise Op. 821 No. 7",
+   "level": 1,
+   "seconds": 30,
+   "path": "czerny/exercice-op821-n007.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Exercice op. 821 n° 8",
+   "en": "Exercise Op. 821 No. 8",
+   "level": 1,
+   "seconds": 16,
+   "path": "czerny/exercice-op821-n008.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Exercice op. 821 n° 9",
+   "en": "Exercise Op. 821 No. 9",
+   "level": 1,
+   "seconds": 22,
+   "path": "czerny/exercice-op821-n009.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Exercice op. 821 n° 10",
+   "en": "Exercise Op. 821 No. 10",
+   "level": 2,
+   "seconds": 8,
+   "path": "czerny/exercice-op821-n010.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Exercice op. 821 n° 11",
+   "en": "Exercise Op. 821 No. 11",
+   "level": 1,
+   "seconds": 30,
+   "path": "czerny/exercice-op821-n011.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Exercice op. 821 n° 12",
+   "en": "Exercise Op. 821 No. 12",
+   "level": 1,
+   "seconds": 30,
+   "path": "czerny/exercice-op821-n012.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Exercice op. 821 n° 13",
+   "en": "Exercise Op. 821 No. 13",
+   "level": 1,
+   "seconds": 16,
+   "path": "czerny/exercice-op821-n013.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Exercice op. 821 n° 14",
+   "en": "Exercise Op. 821 No. 14",
+   "level": 2,
+   "seconds": 12,
+   "path": "czerny/exercice-op821-n014.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Exercice op. 821 n° 15",
+   "en": "Exercise Op. 821 No. 15",
+   "level": 2,
+   "seconds": 8,
+   "path": "czerny/exercice-op821-n015.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Exercice op. 821 n° 16",
+   "en": "Exercise Op. 821 No. 16",
+   "level": 1,
+   "seconds": 15,
+   "path": "czerny/exercice-op821-n016.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Exercice op. 821 n° 17",
+   "en": "Exercise Op. 821 No. 17",
+   "level": 1,
+   "seconds": 30,
+   "path": "czerny/exercice-op821-n017.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Exercice op. 821 n° 18",
+   "en": "Exercise Op. 821 No. 18",
+   "level": 1,
+   "seconds": 17,
+   "path": "czerny/exercice-op821-n018.mid"
+  },
+  {
+   "composer": "Carl Czerny",
+   "fr": "Exercice op. 821 n° 19",
+   "en": "Exercise Op. 821 No. 19",
+   "level": 2,
+   "seconds": 13,
+   "path": "czerny/exercice-op821-n019.mid"
+  },
+  {
+   "composer": "Claude Debussy",
+   "fr": "Arabesque n° 1 en mi majeur",
+   "en": "Arabesque No. 1 in E major",
+   "level": 3,
+   "seconds": 176,
+   "path": "debussy/arabesque-n1.mid"
+  },
+  {
+   "composer": "Claude Debussy",
+   "fr": "Suite bergamasque – Clair de lune",
+   "en": "Suite bergamasque – Clair de lune",
+   "level": 2,
+   "seconds": 319,
+   "path": "debussy/suite-bergamasque-clair-de-lune.mid"
+  },
+  {
+   "composer": "Johann Caspar Ferdinand Fischer",
+   "fr": "Suite « Erato » en mi mineur – Allemande",
+   "en": "Suite \"Erato\" in E minor – Allemande",
+   "level": 2,
+   "seconds": 97,
+   "path": "fischer/suite-erato-allemande.mid"
+  },
+  {
+   "composer": "Johann Caspar Ferdinand Fischer",
+   "fr": "Suite « Erato » en mi mineur – Prélude",
+   "en": "Suite \"Erato\" in E minor – Prelude",
+   "level": 2,
+   "seconds": 58,
+   "path": "fischer/suite-erato-prelude.mid"
+  },
+  {
+   "composer": "Edvard Grieg",
+   "fr": "Cortège de trolls, op. 54 n° 3",
+   "en": "March of the Trolls, Op. 54 No. 3",
+   "level": 3,
+   "seconds": 193,
+   "path": "grieg/cortege-de-trolls-op54-n3.mid"
+  },
+  {
+   "composer": "Edvard Grieg",
+   "fr": "Dans l'antre du roi de la montagne, op. 46 n° 4 (Peer Gynt)",
+   "en": "In the Hall of the Mountain King, Op. 46 No. 4 (Peer Gynt)",
+   "level": 3,
+   "seconds": 145,
+   "path": "grieg/dans-l-antre-du-roi-de-la-montagne-op46-n4.mid"
+  },
+  {
+   "composer": "Edvard Grieg",
+   "fr": "Le Jour de noces à Troldhaugen, op. 65 n° 6",
+   "en": "Wedding Day at Troldhaugen, Op. 65 No. 6",
+   "level": 3,
+   "seconds": 365,
+   "path": "grieg/jour-de-noces-a-troldhaugen-op65-n6.mid"
+  },
+  {
+   "composer": "Joseph Haydn",
+   "fr": "Sonate en sol majeur, Hob. XVI:27 – I. Allegro con brio",
+   "en": "Sonata in G major, Hob. XVI:27 – I. Allegro con brio",
+   "level": 3,
+   "seconds": 142,
+   "path": "haydn/sonate-hob-xvi-27-1-allegro-con-brio.mid"
+  },
+  {
+   "composer": "Joseph Haydn",
+   "fr": "Sonate en sol majeur, Hob. XVI:27 – II. Menuet et trio",
+   "en": "Sonata in G major, Hob. XVI:27 – II. Minuet and Trio",
+   "level": 2,
+   "seconds": 128,
+   "path": "haydn/sonate-hob-xvi-27-2-menuet.mid"
+  },
+  {
+   "composer": "Joseph Haydn",
+   "fr": "Sonate en sol majeur, Hob. XVI:27 – III. Presto",
+   "en": "Sonata in G major, Hob. XVI:27 – III. Presto",
+   "level": 3,
+   "seconds": 151,
+   "path": "haydn/sonate-hob-xvi-27-3-presto.mid"
+  },
+  {
+   "composer": "Joseph Haydn",
+   "fr": "Sonate en mi bémol majeur, Hob. XVI:28 – I. Allegro moderato",
+   "en": "Sonata in E-flat major, Hob. XVI:28 – I. Allegro moderato",
+   "level": 3,
+   "seconds": 234,
+   "path": "haydn/sonate-hob-xvi-28-1-allegro-moderato.mid"
+  },
+  {
+   "composer": "Joseph Haydn",
+   "fr": "Sonate en mi bémol majeur, Hob. XVI:28 – II. Menuetto",
+   "en": "Sonata in E-flat major, Hob. XVI:28 – II. Menuetto",
+   "level": 1,
+   "seconds": 144,
+   "path": "haydn/sonate-hob-xvi-28-2-menuetto.mid"
+  },
+  {
+   "composer": "Joseph Haydn",
+   "fr": "Sonate en mi bémol majeur, Hob. XVI:28 – III. Presto",
+   "en": "Sonata in E-flat major, Hob. XVI:28 – III. Presto",
+   "level": 3,
+   "seconds": 147,
+   "path": "haydn/sonate-hob-xvi-28-3-presto.mid"
+  },
+  {
+   "composer": "Charles Hunter",
+   "fr": "Possum and Taters (ragtime)",
+   "en": "Possum and Taters (ragtime)",
+   "level": 3,
+   "seconds": 177,
+   "path": "hunter/possum-and-taters.mid"
+  },
+  {
+   "composer": "Scott Joplin",
+   "fr": "Bethena (valse de concert)",
+   "en": "Bethena (Concert Waltz)",
+   "level": 3,
+   "seconds": 262,
+   "path": "joplin/bethena.mid"
+  },
+  {
+   "composer": "Scott Joplin",
+   "fr": "Elite Syncopations",
+   "en": "Elite Syncopations",
+   "level": 3,
+   "seconds": 295,
+   "path": "joplin/elite-syncopations.mid"
+  },
+  {
+   "composer": "Scott Joplin",
+   "fr": "Eugenia",
+   "en": "Eugenia",
+   "level": 3,
+   "seconds": 181,
+   "path": "joplin/eugenia.mid"
+  },
+  {
+   "composer": "Scott Joplin",
+   "fr": "Magnetic Rag",
+   "en": "Magnetic Rag",
+   "level": 2,
+   "seconds": 759,
+   "path": "joplin/magnetic-rag.mid"
+  },
+  {
+   "composer": "Scott Joplin",
+   "fr": "Maple Leaf Rag",
+   "en": "Maple Leaf Rag",
+   "level": 3,
+   "seconds": 144,
+   "path": "joplin/maple-leaf-rag.mid"
+  },
+  {
+   "composer": "Scott Joplin",
+   "fr": "Original Rags",
+   "en": "Original Rags",
+   "level": 3,
+   "seconds": 217,
+   "path": "joplin/original-rags.mid"
+  },
+  {
+   "composer": "Scott Joplin",
+   "fr": "Peacherine Rag",
+   "en": "Peacherine Rag",
+   "level": 3,
+   "seconds": 133,
+   "path": "joplin/peacherine-rag.mid"
+  },
+  {
+   "composer": "Scott Joplin",
+   "fr": "Pineapple Rag",
+   "en": "Pineapple Rag",
+   "level": 3,
+   "seconds": 177,
+   "path": "joplin/pineapple-rag.mid"
+  },
+  {
+   "composer": "Scott Joplin",
+   "fr": "Searchlight Rag",
+   "en": "Searchlight Rag",
+   "level": 3,
+   "seconds": 268,
+   "path": "joplin/searchlight-rag.mid"
+  },
+  {
+   "composer": "Scott Joplin",
+   "fr": "Solace (sérénade mexicaine)",
+   "en": "Solace (A Mexican Serenade)",
+   "level": 2,
+   "seconds": 246,
+   "path": "joplin/solace.mid"
+  },
+  {
+   "composer": "Scott Joplin",
+   "fr": "Something Doing",
+   "en": "Something Doing",
+   "level": 3,
+   "seconds": 174,
+   "path": "joplin/something-doing.mid"
+  },
+  {
+   "composer": "Scott Joplin",
+   "fr": "Sugar Cane",
+   "en": "Sugar Cane",
+   "level": 3,
+   "seconds": 172,
+   "path": "joplin/sugar-cane.mid"
+  },
+  {
+   "composer": "Scott Joplin",
+   "fr": "Sun Flower Slow Drag",
+   "en": "Sun Flower Slow Drag",
+   "level": 3,
+   "seconds": 252,
+   "path": "joplin/sun-flower-slow-drag.mid"
+  },
+  {
+   "composer": "Scott Joplin",
+   "fr": "The Easy Winners",
+   "en": "The Easy Winners",
+   "level": 3,
+   "seconds": 303,
+   "path": "joplin/the-easy-winners.mid"
+  },
+  {
+   "composer": "Scott Joplin",
+   "fr": "The Entertainer",
+   "en": "The Entertainer",
+   "level": 3,
+   "seconds": 252,
+   "path": "joplin/the-entertainer.mid"
+  },
+  {
+   "composer": "Scott Joplin",
+   "fr": "The Strenuous Life",
+   "en": "The Strenuous Life",
+   "level": 3,
+   "seconds": 183,
+   "path": "joplin/the-strenuous-life.mid"
+  },
+  {
+   "composer": "Scott Joplin",
+   "fr": "Wall Street Rag",
+   "en": "Wall Street Rag",
+   "level": 3,
+   "seconds": 143,
+   "path": "joplin/wall-street-rag.mid"
+  },
+  {
+   "composer": "Franz Liszt",
+   "fr": "Ballade n° 2 en si mineur, S. 171",
+   "en": "Ballade No. 2 in B minor, S. 171",
+   "level": 3,
+   "seconds": 1388,
+   "path": "liszt/ballade-n2-s171.mid"
+  },
+  {
+   "composer": "Felix Mendelssohn",
+   "fr": "Chant du gondolier vénitien (Romance sans paroles)",
+   "en": "Venetian Gondola Song (Song Without Words)",
+   "level": 1,
+   "seconds": 247,
+   "path": "mendelssohn/chant-du-gondolier-venitien.mid"
+  },
+  {
+   "composer": "Felix Mendelssohn",
+   "fr": "Romance sans paroles en do majeur, op. 102 n° 3",
+   "en": "Song Without Words in C major, Op. 102 No. 3",
+   "level": 3,
+   "seconds": 101,
+   "path": "mendelssohn/romance-sans-paroles-op102-n3.mid"
+  },
+  {
+   "composer": "Felix Mendelssohn",
+   "fr": "Romance sans paroles en fa dièse mineur, op. 30 n° 6 (Chanson du gondolier vénitien)",
+   "en": "Song Without Words in F-sharp minor, Op. 30 No. 6 (Venetian Gondola Song)",
+   "level": 1,
+   "seconds": 162,
+   "path": "mendelssohn/romance-sans-paroles-op30-n6.mid"
+  },
+  {
+   "composer": "Felix Mendelssohn",
+   "fr": "Romance sans paroles en la mineur, op. 53 n° 5",
+   "en": "Song Without Words in A minor, Op. 53 No. 5",
+   "level": 3,
+   "seconds": 154,
+   "path": "mendelssohn/romance-sans-paroles-op53-n5.mid"
+  },
+  {
+   "composer": "Felix Mendelssohn",
+   "fr": "Romance sans paroles en fa majeur, op. 85 n° 1",
+   "en": "Song Without Words in F major, Op. 85 No. 1",
+   "level": 2,
+   "seconds": 98,
+   "path": "mendelssohn/romance-sans-paroles-op85-n1.mid"
+  },
+  {
+   "composer": "Felix Mendelssohn",
+   "fr": "Scherzo en mi mineur (Le Songe d'une nuit d'été)",
+   "en": "Scherzo in E minor (A Midsummer Night's Dream)",
+   "level": 2,
+   "seconds": 428,
+   "path": "mendelssohn/scherzo-mi-mineur-songe-d-une-nuit-d-ete.mid"
+  },
+  {
+   "composer": "Ludwig Minkus",
+   "fr": "La Bayadère, acte II",
+   "en": "La Bayadère, Act II",
+   "level": 2,
+   "seconds": 227,
+   "path": "minkus/la-bayadere-acte-2.mid"
+  },
+  {
+   "composer": "Wolfgang Amadeus Mozart",
+   "fr": "Fantaisie en ré mineur, K. 397",
+   "en": "Fantasia in D minor, K. 397",
+   "level": 3,
+   "seconds": 283,
+   "path": "mozart/fantaisie-re-mineur-k397.mid"
+  },
+  {
+   "composer": "Wolfgang Amadeus Mozart",
+   "fr": "Fugue en mi bémol majeur, K. 153",
+   "en": "Fugue in E-flat major, K. 153",
+   "level": 3,
+   "seconds": 143,
+   "path": "mozart/fugue-mi-bemol-majeur-k153.mid"
+  },
+  {
+   "composer": "Wolfgang Amadeus Mozart",
+   "fr": "Fugue en sol majeur, K. 375g",
+   "en": "Fugue in G major, K. 375g",
+   "level": 3,
+   "seconds": 56,
+   "path": "mozart/fugue-sol-majeur-k375g.mid"
+  },
+  {
+   "composer": "Wolfgang Amadeus Mozart",
+   "fr": "Fugue en sol mineur, K. 154",
+   "en": "Fugue in G minor, K. 154",
+   "level": 3,
+   "seconds": 116,
+   "path": "mozart/fugue-sol-mineur-k154.mid"
+  },
+  {
+   "composer": "Wolfgang Amadeus Mozart",
+   "fr": "Fugue en sol mineur, K. 401",
+   "en": "Fugue in G minor, K. 401",
+   "level": 3,
+   "seconds": 223,
+   "path": "mozart/fugue-sol-mineur-k401.mid"
+  },
+  {
+   "composer": "Wolfgang Amadeus Mozart",
+   "fr": "Gigue en sol majeur, K. 574",
+   "en": "Gigue in G major, K. 574",
+   "level": 2,
+   "seconds": 48,
+   "path": "mozart/gigue-sol-majeur-k574.mid"
+  },
+  {
+   "composer": "Wolfgang Amadeus Mozart",
+   "fr": "Marche funèbre du Signor Maestro Contrapunto, K. 453a",
+   "en": "Funeral March for the Signor Maestro Contrapunto, K. 453a",
+   "level": 1,
+   "seconds": 62,
+   "path": "mozart/marche-funebre-k453a.mid"
+  },
+  {
+   "composer": "Wolfgang Amadeus Mozart",
+   "fr": "Pièce en do majeur (« K. 6 deest »)",
+   "en": "Piece in C major (\"K. 6 deest\")",
+   "level": 2,
+   "seconds": 37,
+   "path": "mozart/piece-do-majeur-k6-deest.mid"
+  },
+  {
+   "composer": "Wolfgang Amadeus Mozart",
+   "fr": "Sonate n° 7 en do majeur, K. 309 – I. Allegro con spirito",
+   "en": "Sonata No. 7 in C major, K. 309 – I. Allegro con spirito",
+   "level": 3,
+   "seconds": 255,
+   "path": "mozart/sonate-k309-1.mid"
+  },
+  {
+   "composer": "Wolfgang Amadeus Mozart",
+   "fr": "Sonate n° 11 en la majeur, K. 331 – I. Thème (Andante grazioso)",
+   "en": "Sonata No. 11 in A major, K. 331 – I. Theme (Andante grazioso)",
+   "level": 2,
+   "seconds": 114,
+   "path": "mozart/sonate-k331-1-0-theme.mid"
+  },
+  {
+   "composer": "Wolfgang Amadeus Mozart",
+   "fr": "Sonate n° 11 en la majeur, K. 331 – I. Variation 1",
+   "en": "Sonata No. 11 in A major, K. 331 – I. Variation 1",
+   "level": 2,
+   "seconds": 70,
+   "path": "mozart/sonate-k331-1-1-variation-1.mid"
+  },
+  {
+   "composer": "Wolfgang Amadeus Mozart",
+   "fr": "Sonate n° 11 en la majeur, K. 331 – I. Variation 2",
+   "en": "Sonata No. 11 in A major, K. 331 – I. Variation 2",
+   "level": 3,
+   "seconds": 115,
+   "path": "mozart/sonate-k331-1-2-variation-2.mid"
+  },
+  {
+   "composer": "Wolfgang Amadeus Mozart",
+   "fr": "Sonate n° 11 en la majeur, K. 331 – I. Variation 3",
+   "en": "Sonata No. 11 in A major, K. 331 – I. Variation 3",
+   "level": 3,
+   "seconds": 79,
+   "path": "mozart/sonate-k331-1-3-variation-3.mid"
+  },
+  {
+   "composer": "Wolfgang Amadeus Mozart",
+   "fr": "Sonate n° 11 en la majeur, K. 331 – I. Variation 4",
+   "en": "Sonata No. 11 in A major, K. 331 – I. Variation 4",
+   "level": 3,
+   "seconds": 85,
+   "path": "mozart/sonate-k331-1-4-variation-4.mid"
+  },
+  {
+   "composer": "Wolfgang Amadeus Mozart",
+   "fr": "Sonate n° 11 en la majeur, K. 331 – I. Variation 5 (Adagio)",
+   "en": "Sonata No. 11 in A major, K. 331 – I. Variation 5 (Adagio)",
+   "level": 2,
+   "seconds": 248,
+   "path": "mozart/sonate-k331-1-5-variation-5.mid"
+  },
+  {
+   "composer": "Wolfgang Amadeus Mozart",
+   "fr": "Sonate n° 11 en la majeur, K. 331 – I. Variation 6",
+   "en": "Sonata No. 11 in A major, K. 331 – I. Variation 6",
+   "level": 3,
+   "seconds": 88,
+   "path": "mozart/sonate-k331-1-6-variation-6.mid"
+  },
+  {
+   "composer": "Wolfgang Amadeus Mozart",
+   "fr": "Sonate n° 11 en la majeur, K. 331 – II. Menuetto",
+   "en": "Sonata No. 11 in A major, K. 331 – II. Menuetto",
+   "level": 2,
+   "seconds": 332,
+   "path": "mozart/sonate-k331-2-menuetto.mid"
+  },
+  {
+   "composer": "Wolfgang Amadeus Mozart",
+   "fr": "Sonate n° 11 en la majeur, K. 331 – III. Rondo alla turca",
+   "en": "Sonata No. 11 in A major, K. 331 – III. Rondo alla turca",
+   "level": 2,
+   "seconds": 254,
+   "path": "mozart/sonate-k331-3-rondo-alla-turca.mid"
+  },
+  {
+   "composer": "Müller",
+   "fr": "Siciliano",
+   "en": "Siciliano",
+   "level": 2,
+   "seconds": 46,
+   "path": "muller/siciliano.mid"
+  },
+  {
+   "composer": "Ignaz Pleyel",
+   "fr": "Menuet en do majeur",
+   "en": "Minuet in C major",
+   "level": 1,
+   "seconds": 55,
+   "path": "pleyel/menuet-do-majeur.mid"
+  },
+  {
+   "composer": "Jean-Philippe Rameau",
+   "fr": "Les Sauvages (Les Indes galantes)",
+   "en": "Les Sauvages (Les Indes galantes)",
+   "level": 2,
+   "seconds": 159,
+   "path": "rameau/les-sauvages.mid"
+  },
+  {
+   "composer": "Jean-Philippe Rameau",
+   "fr": "Tambourin en mi mineur",
+   "en": "Tambourin in E minor",
+   "level": 1,
+   "seconds": 184,
+   "path": "rameau/tambourin.mid"
+  },
+  {
+   "composer": "Nikolai Rimsky-Korsakov",
+   "fr": "Pièce de Rimski-Korsakov",
+   "en": "Piece by Rimsky-Korsakov",
+   "level": 2,
+   "seconds": 122,
+   "path": "rimsky-korsakov/piece-rimsky.mid"
+  },
+  {
+   "composer": "Erik Satie",
+   "fr": "Gymnopédie n° 1",
+   "en": "Gymnopédie No. 1",
+   "level": 1,
+   "seconds": 138,
+   "path": "satie/gymnopedie-n1.mid"
+  },
+  {
+   "composer": "Erik Satie",
+   "fr": "Gymnopédie n° 2",
+   "en": "Gymnopédie No. 2",
+   "level": 1,
+   "seconds": 193,
+   "path": "satie/gymnopedie-n2.mid"
+  },
+  {
+   "composer": "Erik Satie",
+   "fr": "Gymnopédie n° 3",
+   "en": "Gymnopédie No. 3",
+   "level": 1,
+   "seconds": 174,
+   "path": "satie/gymnopedie-n3.mid"
+  },
+  {
+   "composer": "Franz Schubert",
+   "fr": "Impromptu n° 1 en do mineur, D. 899 op. 90",
+   "en": "Impromptu No. 1 in C minor, D. 899 Op. 90",
+   "level": 3,
+   "seconds": 560,
+   "path": "schubert/impromptu-d899-n1.mid"
+  },
+  {
+   "composer": "Franz Schubert",
+   "fr": "Impromptu n° 2 en mi bémol majeur, D. 899 op. 90",
+   "en": "Impromptu No. 2 in E-flat major, D. 899 Op. 90",
+   "level": 3,
+   "seconds": 315,
+   "path": "schubert/impromptu-d899-n2.mid"
+  },
+  {
+   "composer": "Franz Schubert",
+   "fr": "Impromptu n° 3 en sol bémol majeur, D. 899 op. 90",
+   "en": "Impromptu No. 3 in G-flat major, D. 899 Op. 90",
+   "level": 3,
+   "seconds": 342,
+   "path": "schubert/impromptu-d899-n3.mid"
+  },
+  {
+   "composer": "Franz Schubert",
+   "fr": "Impromptu n° 4 en la bémol majeur, D. 899 op. 90",
+   "en": "Impromptu No. 4 in A-flat major, D. 899 Op. 90",
+   "level": 3,
+   "seconds": 451,
+   "path": "schubert/impromptu-d899-n4.mid"
+  },
+  {
+   "composer": "Franz Schubert",
+   "fr": "Impromptu n° 1 en fa mineur, D. 935 op. 142",
+   "en": "Impromptu No. 1 in F minor, D. 935 Op. 142",
+   "level": 3,
+   "seconds": 543,
+   "path": "schubert/impromptu-d935-n1.mid"
+  },
+  {
+   "composer": "Franz Schubert",
+   "fr": "Impromptu n° 2 en la bémol majeur, D. 935 op. 142",
+   "en": "Impromptu No. 2 in A-flat major, D. 935 Op. 142",
+   "level": 2,
+   "seconds": 428,
+   "path": "schubert/impromptu-d935-n2.mid"
+  },
+  {
+   "composer": "Franz Schubert",
+   "fr": "Impromptu n° 3 en si bémol majeur, D. 935 op. 142",
+   "en": "Impromptu No. 3 in B-flat major, D. 935 Op. 142",
+   "level": 3,
+   "seconds": 659,
+   "path": "schubert/impromptu-d935-n3.mid"
+  },
+  {
+   "composer": "Franz Schubert",
+   "fr": "Impromptu n° 4 en fa mineur, D. 935 op. 142",
+   "en": "Impromptu No. 4 in F minor, D. 935 Op. 142",
+   "level": 3,
+   "seconds": 481,
+   "path": "schubert/impromptu-d935-n4.mid"
+  },
+  {
+   "composer": "Franz Schubert",
+   "fr": "Moment musical n° 3 en fa mineur, D. 780 op. 94",
+   "en": "Moment Musical No. 3 in F minor, D. 780 Op. 94",
+   "level": 2,
+   "seconds": 116,
+   "path": "schubert/moment-musical-n3-d780.mid"
+  },
+  {
+   "composer": "Robert Schumann",
+   "fr": "Romance en fa dièse majeur, op. 28 n° 2",
+   "en": "Romance in F-sharp major, Op. 28 No. 2",
+   "level": 2,
+   "seconds": 120,
+   "path": "schumann/romance-op28-n2.mid"
+  },
+  {
+   "composer": "Robert Schumann",
+   "fr": "Scènes d'enfants, op. 15 n° 1 « Des pays et des hommes étrangers »",
+   "en": "Scenes from Childhood, Op. 15 No. 1 \"Of Foreign Lands and Peoples\"",
+   "level": 1,
+   "seconds": 36,
+   "path": "schumann/scenes-d-enfants-op15-n01.mid"
+  },
+  {
+   "composer": "Robert Schumann",
+   "fr": "Scènes d'enfants, op. 15 n° 5 « Heureux à satiété »",
+   "en": "Scenes from Childhood, Op. 15 No. 5 \"Happy Enough\"",
+   "level": 2,
+   "seconds": 34,
+   "path": "schumann/scenes-d-enfants-op15-n05.mid"
+  },
+  {
+   "composer": "Robert Schumann",
+   "fr": "Scènes d'enfants, op. 15 n° 7 « Rêverie »",
+   "en": "Scenes from Childhood, Op. 15 No. 7 \"Dreaming\"",
+   "level": 2,
+   "seconds": 105,
+   "path": "schumann/scenes-d-enfants-op15-n07.mid"
+  },
+  {
+   "composer": "Alexander Scriabin",
+   "fr": "Étude en do dièse mineur, op. 2 n° 1",
+   "en": "Étude in C-sharp minor, Op. 2 No. 1",
+   "level": 3,
+   "seconds": 133,
+   "path": "scriabin/etude-op02-n1.mid"
+  },
+  {
+   "composer": "Alexander Scriabin",
+   "fr": "Prélude en do majeur, op. 11 n° 1",
+   "en": "Prelude in C major, Op. 11 No. 1",
+   "level": 2,
+   "seconds": 42,
+   "path": "scriabin/prelude-op11-n01.mid"
+  },
+  {
+   "composer": "John Philip Sousa",
+   "fr": "Marche « El Capitan »",
+   "en": "El Capitan March",
+   "level": 3,
+   "seconds": 98,
+   "path": "sousa/marche-el-capitan.mid"
+  },
+  {
+   "composer": "John Philip Sousa",
+   "fr": "Marche « Hail to the Spirit of Liberty »",
+   "en": "Hail to the Spirit of Liberty March",
+   "level": 3,
+   "seconds": 145,
+   "path": "sousa/marche-hail-to-the-spirit-of-liberty.mid"
+  },
+  {
+   "composer": "John Philip Sousa",
+   "fr": "Marche « Hands Across the Sea »",
+   "en": "Hands Across the Sea March",
+   "level": 3,
+   "seconds": 141,
+   "path": "sousa/marche-hands-across-the-sea.mid"
+  },
+  {
+   "composer": "John Philip Sousa",
+   "fr": "Marche « King Cotton »",
+   "en": "King Cotton March",
+   "level": 3,
+   "seconds": 147,
+   "path": "sousa/marche-king-cotton.mid"
+  },
+  {
+   "composer": "John Philip Sousa",
+   "fr": "Marche « The Gladiator »",
+   "en": "The Gladiator March",
+   "level": 3,
+   "seconds": 193,
+   "path": "sousa/marche-the-gladiator.mid"
+  },
+  {
+   "composer": "John Philip Sousa",
+   "fr": "Marche « The Invincible Eagle »",
+   "en": "The Invincible Eagle March",
+   "level": 3,
+   "seconds": 207,
+   "path": "sousa/marche-the-invincible-eagle.mid"
+  },
+  {
+   "composer": "John Philip Sousa",
+   "fr": "Marche « The Liberty Bell »",
+   "en": "The Liberty Bell March",
+   "level": 3,
+   "seconds": 190,
+   "path": "sousa/marche-the-liberty-bell.mid"
+  },
+  {
+   "composer": "John Philip Sousa",
+   "fr": "Marche « The Stars and Stripes Forever »",
+   "en": "The Stars and Stripes Forever March",
+   "level": 3,
+   "seconds": 212,
+   "path": "sousa/marche-the-stars-and-stripes-forever.mid"
+  },
+  {
+   "composer": "John Philip Sousa",
+   "fr": "Marche « The Transit of Venus »",
+   "en": "The Transit of Venus March",
+   "level": 3,
+   "seconds": 115,
+   "path": "sousa/marche-the-transit-of-venus.mid"
+  },
+  {
+   "composer": "Thomas Tallis",
+   "fr": "« If ye love me » (réduction pour piano)",
+   "en": "If ye love me (piano reduction)",
+   "level": 1,
+   "seconds": 87,
+   "path": "tallis/if-ye-love-me.mid"
+  },
+  {
+   "composer": "Pyotr Ilyich Tchaikovsky",
+   "fr": "Dumka, op. 59",
+   "en": "Dumka, Op. 59",
+   "level": 3,
+   "seconds": 572,
+   "path": "tchaikovsky/dumka-op59.mid"
+  },
+  {
+   "composer": "Pyotr Ilyich Tchaikovsky",
+   "fr": "Les Saisons, op. 37a – Janvier : Au coin du feu",
+   "en": "The Seasons, Op. 37a – January: At the Fireside",
+   "level": 2,
+   "seconds": 255,
+   "path": "tchaikovsky/les-saisons-op37a-01-janvier.mid"
+  },
+  {
+   "composer": "Pyotr Ilyich Tchaikovsky",
+   "fr": "Les Saisons, op. 37a – Février : Carnaval",
+   "en": "The Seasons, Op. 37a – February: Carnival",
+   "level": 2,
+   "seconds": 281,
+   "path": "tchaikovsky/les-saisons-op37a-02-fevrier.mid"
+  },
+  {
+   "composer": "Pyotr Ilyich Tchaikovsky",
+   "fr": "Les Saisons, op. 37a – Août : La moisson",
+   "en": "The Seasons, Op. 37a – August: Harvest",
+   "level": 3,
+   "seconds": 329,
+   "path": "tchaikovsky/les-saisons-op37a-08-aout.mid"
+  },
+  {
+   "composer": "Tom Turpin",
+   "fr": "Harlem Rag",
+   "en": "Harlem Rag",
+   "level": 3,
+   "seconds": 191,
+   "path": "turpin/harlem-rag.mid"
+  },
+  {
+   "composer": "Tom Turpin",
+   "fr": "Rag de Tom Turpin",
+   "en": "Rag by Tom Turpin",
+   "level": 3,
+   "seconds": 89,
+   "path": "turpin/rag-turpin.mid"
+  },
+  {
+   "composer": "Johann Baptist Vanhal",
+   "fr": "Rondo en do majeur",
+   "en": "Rondo in C major",
+   "level": 2,
+   "seconds": 61,
+   "path": "vanhal/rondo-do-majeur.mid"
+  }
+ ]
+}

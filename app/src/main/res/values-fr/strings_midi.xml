@@ -4,6 +4,16 @@
     <string name="midi_nav_playlists">Listes de lecture</string>
     <string name="midi_nav_now_playing">Lecture</string>
     <string name="midi_nav_practice">Pratique</string>
+    <string name="midi_nav_classics">Classiques</string>
+    <string name="midi_classics_level_all">Tous niveaux</string>
+    <string name="midi_classics_level_1">Facile</string>
+    <string name="midi_classics_level_2">Moyen</string>
+    <string name="midi_classics_level_3">Difficile</string>
+    <string name="midi_classics_piece_info">%1$s · %2$d:%3$02d</string>
+    <plurals name="midi_classics_count">
+        <item quantity="one">%d pièce</item>
+        <item quantity="other">%d pièces</item>
+    </plurals>
     <string name="midi_no_track_playing">Aucun morceau en lecture</string>
     <string name="midi_folder_scan_complete">Scan terminé: %1$d fichiers MIDI trouvés</string>
     <string name="midi_library_empty">Aucun fichier MIDI. Sélectionnez un dossier à scanner.</string>
@@ -105,7 +115,8 @@ Le fichier a été importé mais certains instruments pourraient ne pas fonction
     <string name="midi_service_not_connected">Service de lecture non connecté</string>
     <string name="midi_importing_soundfont">Import du SoundFont…</string>
     <string name="midi_scanning_folder">Scan du dossier MIDI…</string>
-    <string name="midi_synth_sonivox">Sonivox (intégré)</string>
+    <string name="midi_synth_builtin_engines_header">Moteurs intégrés</string>
+    <string name="midi_synth_sonivox">Sonivox</string>
     <string name="midi_synth_sonivox_desc">Synthétiseur embarqué léger avec sons General MIDI. Aucun fichier externe requis.</string>
     <string name="midi_synth_orchestral_desc">Moteur SF2 A2U avec les 128 instruments intégrés de Studio.</string>
     <string name="midi_synth_sf2_tip">💡 Conseil : Pour de meilleurs résultats, utilisez un fichier SF2 de qualité avec des échantillons 44 kHz. Préférez un SoundFont entre 100 et 500 Mo selon votre appareil. Les petits SoundFonts compressés peuvent avoir des problèmes audio sur les passages rapides.</string>

@@ -59,3 +59,7 @@ target_link_options(fluidsynth_jni PRIVATE
 add_library(ym2413_studio SHARED ym2413_studio_jni.c emu2413/emu2413.c)
 target_link_libraries(ym2413_studio PRIVATE m)
 target_link_options(ym2413_studio PRIVATE -Wl,-z,max-page-size=16384)
+
+# Clé des images chiffrées de l'APK, brouillée dans le binaire (voir assetkey_jni.cpp).
+add_library(a2u_assetkey SHARED assetkey_jni.cpp)
+target_link_options(a2u_assetkey PRIVATE -Wl,-z,max-page-size=16384)

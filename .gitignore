@@ -58,3 +58,4 @@ play-billing*.json
 # Caches Python des outils
 __pycache__/
 .gradle_local/
+app/src/main/cpp/assetkey_generated.h

@@ -10,13 +10,14 @@ import androidx.viewpager2.adapter.FragmentStateAdapter
  */
 class MidiPlayerPagerAdapter(activity: FragmentActivity) : FragmentStateAdapter(activity) {
 
-    override fun getItemCount(): Int = 3
+    override fun getItemCount(): Int = 4
 
     override fun createFragment(position: Int): Fragment {
         return when (position) {
             0 -> MidiLibraryFragment.newInstance()
             1 -> PlaylistsFragment.newInstance()
             2 -> NowPlayingFragment.newInstance()
+            3 -> ClassicsFragment()
             else -> throw IllegalArgumentException("Invalid position: $position")
         }
     }

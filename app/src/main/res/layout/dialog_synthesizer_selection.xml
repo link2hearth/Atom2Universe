@@ -11,6 +11,16 @@
         android:orientation="vertical"
         android:padding="16dp">
 
+        <!-- En-tête des moteurs livrés avec l'appli (Sonivox + Orchestral). -->
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/midi_synth_builtin_engines_header"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:textColor="?android:attr/textColorSecondary"
+            android:layout_marginBottom="8dp" />
+
         <!-- ═══ Sonivox Engine Card ═══ -->
         <com.google.android.material.card.MaterialCardView
             android:id="@+id/card_sonivox"

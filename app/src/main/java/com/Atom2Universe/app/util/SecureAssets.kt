@@ -1,7 +1,6 @@
 package com.Atom2Universe.app.util
 
 import android.content.res.AssetManager
-import com.Atom2Universe.app.BuildConfig
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.util.zip.InflaterInputStream
@@ -13,8 +12,9 @@ import javax.crypto.spec.SecretKeySpec
  * La lecture des dessins et images protégés (la liste est dans `app/build.gradle.kts`, `protectedAssetPrefixes`).
  *
  * Dans l'APK, ils sont compressés puis chiffrés au build : un fichier commence alors par `A2UE`, suivi de 16 octets
- * d'IV, puis du contenu chiffré (AES/CTR) avec la clé [BuildConfig.ASSET_KEY]. Un fichier sans cet en-tête est rendu
- * tel quel : la même lecture marche pour un build sans clé ou pour un fichier non protégé.
+ * d'IV, puis du contenu chiffré (AES/CTR) avec la clé rendue par [nativeKey] (brouillée dans la bibliothèque native
+ * `a2u_assetkey`, jamais une chaîne en clair du dex). Un fichier sans cet en-tête est rendu tel quel : la même
+ * lecture marche pour un build sans clé ou pour un fichier non protégé.
  *
  * Sur GitHub, ces fichiers sont chiffrés par git-crypt : une copie du dépôt sans la clé n'a que des fichiers qui
  * commencent par `\0GITCRYPT\0`. [readable] le voit, et les jeux concernés se cachent au lieu de planter.
@@ -23,10 +23,14 @@ object SecureAssets {
     private val MAGIC = "A2UE".toByteArray()
     private val GIT_CRYPT = byteArrayOf(0) + "GITCRYPT".toByteArray() + byteArrayOf(0)
 
+    private val libraryLoaded = runCatching { System.loadLibrary("a2u_assetkey") }.isSuccess
+
+    private external fun nativeKey(): String
+
     private val key: SecretKeySpec? by lazy {
-        BuildConfig.ASSET_KEY.takeIf { it.length == 32 }?.let { hex ->
-            SecretKeySpec(ByteArray(16) { i -> hex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }, "AES")
-        }
+        val hex = (if (libraryLoaded) runCatching { nativeKey() }.getOrNull() else null)
+            ?.takeIf { it.length == 32 } ?: return@lazy null
+        SecretKeySpec(ByteArray(16) { i -> hex.substring(i * 2, i * 2 + 2).toInt(16).toByte() }, "AES")
     }
 
     /** Le contenu en clair du fichier `assets/<path>`. */

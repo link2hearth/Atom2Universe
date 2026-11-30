@@ -69,6 +69,21 @@
                 android:background="?attr/a2uTabBackground" />
 
             <TextView
+                android:id="@+id/tab_classics"
+                android:minHeight="44dp"
+                android:gravity="center"
+                android:focusable="true"
+                android:clickable="true"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/midi_nav_classics"
+                android:textColor="@color/audio_text_secondary"
+                android:textSize="13sp"
+                android:maxLines="1"
+                android:paddingHorizontal="12dp"
+                android:background="?attr/a2uTabBackground" />
+
+            <TextView
                 android:id="@+id/tab_playlists"
                 android:minHeight="44dp"
                 android:gravity="center"

@@ -4,6 +4,16 @@
     <string name="midi_nav_playlists">Playlists</string>
     <string name="midi_nav_now_playing">Now Playing</string>
     <string name="midi_nav_practice">Practice</string>
+    <string name="midi_nav_classics">Classics</string>
+    <string name="midi_classics_level_all">All levels</string>
+    <string name="midi_classics_level_1">Easy</string>
+    <string name="midi_classics_level_2">Intermediate</string>
+    <string name="midi_classics_level_3">Advanced</string>
+    <string name="midi_classics_piece_info">%1$s · %2$d:%3$02d</string>
+    <plurals name="midi_classics_count">
+        <item quantity="one">%d piece</item>
+        <item quantity="other">%d pieces</item>
+    </plurals>
     <string name="midi_no_track_playing">No track playing</string>
     <string name="midi_folder_scan_complete">Scan complete: %1$d MIDI files found</string>
     <string name="midi_library_empty">No MIDI files. Select a folder to scan.</string>
@@ -121,7 +131,8 @@ The file was imported but some instruments may not work correctly.</string>
     <string name="midi_importing_soundfont">Importing SoundFont…</string>
     <string name="midi_scanning_folder">Scanning MIDI folder…</string>
     <string name="midi_synthesizer_selection">Synthesizer</string>
-    <string name="midi_synth_sonivox">Sonivox (built-in)</string>
+    <string name="midi_synth_builtin_engines_header">Built-in engines</string>
+    <string name="midi_synth_sonivox">Sonivox</string>
     <string name="midi_synth_sonivox_desc">Lightweight built-in synthesizer with General MIDI sounds. No external files required.</string>
     <string name="midi_synth_orchestral_desc">A2U SF2 engine with Studio’s 128 built-in instruments.</string>
     <string name="midi_synth_sf2_tip">💡 Tip: For best results, use a quality SF2 file with 44kHz samples. Prefer SoundFonts between 100 and 500 MB depending on your device. Small compressed SoundFonts may have audio issues on fast passages.</string>
