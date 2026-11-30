@@ -188,6 +188,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     /** La forme qui dure posée sur le monstre ([PxVfx.vortex]…) : son numéro (-1 sans) et son rang dans [RpgTapShapes]. */
     private var lastingFx = -1
     private var lastingKind = -1
+    /** La forme du combat en cours quand le joueur a choisi « au hasard » ([RpgTapShapes.RANDOM]) : retirée à chaque monstre tué. */
+    private var rolledShape = -1
     private val vfxLight = IntArray(4)
     private var levelGlow = 0f
     private var hasBetter = false
@@ -383,10 +385,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
      */
     private fun tapEffect(x: Float, y: Float, midX: Float, feet: Float, ramp: IntArray) {
         val s = engine.state
-        val k = RpgTapShapes.chosen(s.tapShape, s.tapShapesOwned)
+        if (s.tapShape == RpgTapShapes.RANDOM && rolledShape < 0) rolledShape = RpgTapShapes.roll(s.tapShapesOwned, -1)
+        val k = RpgTapShapes.chosen(s.tapShape, s.tapShapesOwned, rolledShape)
         if (lastingKind != k) stopLasting()
         if (!RpgTapShapes.lasting(k)) { RpgTapShapes.burst(tapVfx, k, x, y, midX, feet, heroX.toFloat(), ramp, tapCombo); return }
         val grow = RpgTapShapes.grow(tapCombo)
+        val feet = if (RpgTapShapes.onFloor(k)) h.toFloat() else feet
         if (lastingFx >= 0 && tapVfx.alive(lastingFx)) { tapVfx.move(lastingFx, midX, feet); tapVfx.resize(lastingFx, RpgTapShapes.base(k) * grow) }
         else { lastingFx = RpgTapShapes.start(tapVfx, k, midX, feet, ramp, grow); lastingKind = k }
     }
@@ -871,7 +875,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 // Une forme d'effet trouvée : un éclat doré, et la forme elle-même, en or, sur le monstre.
                 val k = e.flag[i]
                 vfx.twinkle(foeMid, foeTop - 6f, PxVfx.GOLD, 1.4f)
-                if (RpgTapShapes.lasting(k)) RpgTapShapes.start(tapVfx, k, foeMid, foeFeet, PxVfx.GOLD, 2f, life = 1.5f)
+                if (RpgTapShapes.lasting(k)) RpgTapShapes.start(tapVfx, k, foeMid, if (RpgTapShapes.onFloor(k)) h.toFloat() else foeFeet, PxVfx.GOLD, 2f, life = 1.5f)
                 else RpgTapShapes.burst(tapVfx, k, foeMid, foeHeart.toFloat(), foeMid, foeFeet, heroX.toFloat(), PxVfx.GOLD, 16)
             }
             RpgEvents.PAL_EGG -> {
@@ -927,6 +931,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             }
             RpgEvents.FOE_HIT -> hit(format.short(e.value[i]), heroX.toFloat(), ground - 56f, PxPal.FLAME)
             RpgEvents.KILL -> {
+                // Au hasard : le combat suivant aura une autre forme.
+                if (engine.state.tapShape == RpgTapShapes.RANDOM) rolledShape = RpgTapShapes.roll(engine.state.tapShapesOwned, rolledShape)
                 // Le coup fatal d'un compagnon caché : il n'a plus de chiffre du héros où s'ajouter.
                 banked = 0.0
                 gain("+" + format.short(e.value[i]), foeMid, foeTop + 2f, PxPal.YELLOW, 1, 1f)
@@ -3424,7 +3430,10 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         val uk = (u * grain).toInt()
         for (j in 0 until run.count) {
             val gr = plane.groups[run.group[j]]
-            if (run.start[j] - ui >= w || run.start[j] + gr.width - ui <= 0) continue
+            // Un feu hors de l'écran éclaire encore jusqu'à son rayon : on le garde tant que sa lumière y arrive.
+            var glowPad = 0
+            for (m in gr.props.indices) glowPad = maxOf(glowPad, look.props[gr.props[m]].light + 1)
+            if (run.start[j] - ui >= w + glowPad || run.start[j] + gr.width - ui <= -glowPad) continue
             for (m in gr.props.indices) {
                 val p = look.props[gr.props[m]]
                 if (p.before != index || p.grain != grain) continue

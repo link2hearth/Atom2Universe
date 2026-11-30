@@ -17,7 +17,10 @@ import com.Atom2Universe.app.games.pixel.PxVfx
  * pas à l'écran (une vue cachée n'est pas redessinée).
  */
 @SuppressLint("ViewConstructor")
-internal class RpgShapeTile(context: Context, private val shape: Int, var ramp: IntArray, private val back: Int) : View(context) {
+internal class RpgShapeTile(context: Context, private val kind: Int, var ramp: IntArray, private val back: Int,
+                            private val owned: Long = 0L) : View(context) {
+    /** La forme jouée : [kind], ou pour « au hasard » ([RpgTapShapes.RANDOM]) une forme trouvée retirée à chaque série. */
+    private var shape = if (kind == RpgTapShapes.RANDOM) RpgTapShapes.roll(owned, -1) else kind
     private val screen = PxScreen(W, H)
     private val vfx = PxVfx(10)
     private val bitmap = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
@@ -31,7 +34,7 @@ internal class RpgShapeTile(context: Context, private val shape: Int, var ramp: 
     /** Vrai quand l'image montre l'écran vide de la pause (rien à redessiner tant qu'aucun effet ne repart). */
     private var idle = false
     /** Chaque tuile part à son heure : elles ne frappent pas toutes en même temps. */
-    private val phase = (shape * 0.37f) % CYCLE
+    private val phase = ((kind + 1) * 0.37f) % CYCLE
     /** Le sol : le fond, un peu éclairci. */
     private val ground = androidx.core.graphics.ColorUtils.blendARGB(back, -0x1, .18f)
 
@@ -74,7 +77,10 @@ internal class RpgShapeTile(context: Context, private val shape: Int, var ramp: 
         val now = (clock + phase) % CYCLE
         vfx.update(dt)
         val wrapped = now < before
-        if (wrapped) combo = 0
+        if (wrapped) {
+            combo = 0
+            if (kind == RpgTapShapes.RANDOM) { if (lasting >= 0) { vfx.stop(lasting); lasting = -1 }; shape = RpgTapShapes.roll(owned, shape) }
+        }
         val tapsBefore = if (wrapped) -1 else tapsAt(before)
         val tapsNow = tapsAt(now)
         if (tapsNow > tapsBefore) tap()

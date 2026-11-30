@@ -238,7 +238,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         // Au même plan que les éléments du premier plan à la finesse de la bande, devant les bandes, derrière le chemin.
         val near = look.props.firstOrNull { it.grain == 1 && it.speed >= 1f && it.fly == 0f }
         val prop = Prop(arrayOf(name), 876, intArrayOf(), 1f, near?.before ?: (look.layers.size - 1), 24, fps = 10f,
-            lift = near?.lift ?: 14, light = 40, lightColor = FIRE_LIGHTS[fire] ?: 0)
+            lift = near?.lift ?: 14, light = CAMP_FIRE_LIGHT, lightColor = FIRE_LIGHTS[fire] ?: 0)
         val at = look.props.size
         val dropped = look.props.indices.filter { look.props[it].names[0] in OLD_FIRES }.toSet()
         val planes = look.planes.map { pl -> Plane(pl.speed, pl.keep, pl.groups.filter { g -> g.props.none { it in dropped } }.toTypedArray()) }.toMutableList()
@@ -2807,7 +2807,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                     // 420, 800, 1160), dessiné après eux et un peu plus haut : vu d'un peu au-dessus, sa tache de cendres se voit.
                     // Ses flammes sont celles du pack de devkidd sur nos bûches (`objets/feux`). La nuit, il éclaire jusqu'au
                     // chemin, au héros et aux monstres à portée (28/11/2026) : sa lumière porte loin en profondeur.
-                    Prop(arrayOf("camp_fire"), 1480, intArrayOf(680), .6f, 4, 150, fps = 10f, lift = 18, light = 48, deep = 300),
+                    Prop(arrayOf("camp_fire"), 1480, intArrayOf(680), .6f, 4, 150, fps = 10f, lift = 18, light = CAMP_FIRE_LIGHT, deep = 300),
                     // Tout devant, au bas de l'image (plus rien n'est posé sur le chemin) : des touffes, des bouts de
                     // barrière d'un, trois ou cinq pans, un buisson de loin en loin.
                     front(arrayOf("prop_tuft"), 1310, intArrayOf(40, 300, 372, 720, 1010, 1180), TUFT, 5),
@@ -2942,6 +2942,9 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
          * intérieurs, sous l'eau, ni là où le décor a déjà le sien (le chaudron, la forge du camp militaire), ni au grand
          * chêne (sa demande du 29/11).
          */
+        /** La portée de la lumière d'un feu de camp, en pixels de la bande (30/11/2026, sa demande : qu'il éclaire très loin ; avant 40 à 48). */
+        const val CAMP_FIRE_LIGHT = 130
+
         private val SKIN_FIRES = mapOf(
             // Orange : les prairies, les collines, les montagnes, les bords de mer, les camps.
             "prairie_ete" to "", "prairie_b" to "", "fete" to "", "ferme" to "", "sous_bois" to "", "campement" to "",

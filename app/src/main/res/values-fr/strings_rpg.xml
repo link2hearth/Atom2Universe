@@ -366,6 +366,7 @@
     <string name="rpg_skin_minutes_desc">Combien de temps chaque décor reste avant le suivant</string>
     <string name="rpg_tap_colors">Couleurs du toucher</string>
     <string name="rpg_tap_shapes">Formes du toucher</string>
+    <string name="rpg_tap_shape_random">Au hasard</string>
     <string-array name="rpg_tap_shape_names">
         <item>Éclat</item>
         <item>Cœurs</item>

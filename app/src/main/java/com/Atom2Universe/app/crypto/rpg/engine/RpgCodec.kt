@@ -103,7 +103,7 @@ object RpgCodec {
                 "oneIcon" -> s.oneIcon = v == "1"
                 "tapColors" -> s.tapColors = v.toLong()
                 "tapOwned" -> s.tapOwned = v.toLong() or 1L
-                "tapShape" -> s.tapShape = v.toInt().coerceIn(0, RpgRules.TAP_SHAPES - 1)
+                "tapShape" -> s.tapShape = v.toInt().coerceIn(-1, RpgRules.TAP_SHAPES - 1)  // -1 : au hasard
                 "tapShapesOwned" -> s.tapShapesOwned = v.toLong() or 1L
                 "bossKills" -> s.bossKills = v.toLong().coerceAtLeast(0L)
                 "bestRarity" -> s.bestRarity = v.toInt().coerceIn(0, RpgRarity.ALL.size - 1)

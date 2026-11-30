@@ -620,7 +620,8 @@ class RpgEngine(val state: RpgState) {
         if (left.isEmpty()) return
         val k = left[state.randomInt(left.size)]
         state.tapShapesOwned = state.tapShapesOwned or (1L shl k)
-        state.tapShape = k
+        // Choisie tout de suite, sauf si le joueur a choisi « au hasard » : elle entre alors dans le tirage.
+        if (state.tapShape != -1) state.tapShape = k
         events.add(RpgEvents.TAP_SHAPE, 0.0, k)
     }
 

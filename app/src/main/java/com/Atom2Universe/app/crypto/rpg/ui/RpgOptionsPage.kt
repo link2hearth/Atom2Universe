@@ -133,7 +133,7 @@ internal class RpgOptionsPage(private val ui: RpgUi, private val engine: RpgEngi
         val ramp = previewRamp()
         for (tile in shapeTiles) tile.ramp = ramp
         val key = "${s.tapShapesOwned}"
-        val chosen = RpgTapShapes.chosen(s.tapShape, s.tapShapesOwned)
+        val chosen = if (s.tapShape == RpgTapShapes.RANDOM) RpgTapShapes.RANDOM else RpgTapShapes.chosen(s.tapShape, s.tapShapesOwned)
         if (key == shapeKey && chosen == shownChoice) return
         shownChoice = chosen
         if (key != shapeKey) {
@@ -146,13 +146,14 @@ internal class RpgOptionsPage(private val ui: RpgUi, private val engine: RpgEngi
             val gap = ui.px(4f)
             val columns = (inner / ui.px(92f)).coerceIn(3, 6)
             val side = inner / columns - 2 * gap
-            for (k in found) {
-                val tile = RpgShapeTile(activity, k, ramp, PREVIEW_BACK)
+            // En tête, « au hasard » : une forme trouvée tirée à chaque combat (30/11/2026, sa demande).
+            for (k in listOf(RpgTapShapes.RANDOM) + found) {
+                val tile = RpgShapeTile(activity, k, ramp, PREVIEW_BACK, s.tapShapesOwned)
                 val cell = ui.column().apply {
                     setPadding(gap, gap, gap, gap)
                     addView(tile, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                     addView(ui.label(12f, palette.text, bold = true).apply {
-                        text = shapeNames.getOrElse(k) { "" }
+                        text = if (k == RpgTapShapes.RANDOM) activity.getString(R.string.rpg_tap_shape_random) else shapeNames.getOrElse(k) { "" }
                         maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END; gravity = Gravity.CENTER
                         setPadding(0, gap, 0, 0)
                     }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))

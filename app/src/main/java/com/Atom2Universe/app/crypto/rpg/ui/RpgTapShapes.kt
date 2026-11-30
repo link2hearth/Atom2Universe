@@ -31,8 +31,23 @@ internal object RpgTapShapes {
     /** Vrai pour une forme qui dure toute la série et grossit à chaque coup. */
     fun lasting(k: Int): Boolean = k == WHIRL || k == FLAMES || k == SMOKE || k == POISON
 
-    /** La forme choisie [shape] si elle est trouvée parmi [owned], sinon l'éclat. */
-    fun chosen(shape: Int, owned: Long): Int = if (shape in 0 until COUNT && owned and (1L shl shape) != 0L) shape else SPARK
+    /** Vrai pour une forme posée au bas de la bande plutôt qu'aux pieds du monstre (30/11/2026, sa demande : les flammes flottaient). */
+    fun onFloor(k: Int): Boolean = k == FLAMES
+
+    /** Le choix « au hasard » (30/11/2026, sa demande) : une forme trouvée tirée à chaque combat, dans `tapShape`. */
+    const val RANDOM = -1
+
+    /** La forme choisie [shape] si elle est trouvée parmi [owned], sinon l'éclat ; au hasard, [rolled] (celle du combat). */
+    fun chosen(shape: Int, owned: Long, rolled: Int = SPARK): Int {
+        val k = if (shape == RANDOM) rolled else shape
+        return if (k in 0 until COUNT && owned and (1L shl k) != 0L) k else SPARK
+    }
+
+    /** Une forme tirée au sort parmi les trouvées [owned], autre que [last] quand il y en a d'autres. */
+    fun roll(owned: Long, last: Int): Int {
+        val found = (0 until COUNT).filter { owned and (1L shl it) != 0L && it != last }
+        return if (found.isEmpty()) last.coerceAtLeast(SPARK) else found[Random.nextInt(found.size)]
+    }
 
     /** L'agrandissement après [combo] coups de suite : de 1 au premier à 2,5 au trente et unième. */
     fun grow(combo: Int): Float = 1f + (combo - 1).coerceIn(0, 30) * .05f

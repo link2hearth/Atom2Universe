@@ -370,6 +370,7 @@
     <string name="rpg_skin_minutes_desc">How long each scenery stays before the next one</string>
     <string name="rpg_tap_colors">Tap colors</string>
     <string name="rpg_tap_shapes">Tap shapes</string>
+    <string name="rpg_tap_shape_random">Random</string>
     <string-array name="rpg_tap_shape_names">
         <item>Spark</item>
         <item>Hearts</item>
