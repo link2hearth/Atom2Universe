@@ -340,14 +340,14 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
 
     /**
      * Le zombie de la vague [wave] d'un étage de zombies : neuf zombies différents, qui changent d'un étage à
-     * l'autre, puis leur chef au marteau. Leurs dessins sont deux fois plus fins que la bande ([ZOMBIE_FINE]).
+     * l'autre, puis leur chef au marteau. Chacun a la finesse de son dessin ([ZombieCast.fine]).
      * Il vient avec toutes ses animations ; seules celles du zombie en cours sont gardées décodées.
      */
     fun zombie(foe: RpgFoe, floor: Int, wave: Int): FoeLook {
         val kind = if (foe.boss) RpgRules.ZOMBIE_KINDS else RpgRules.zombieKind(floor, wave)
         acting?.let { if (actingKind == kind) return it }
         val z = undeadCast(kind)
-        fun get(name: String): PxAnim = undeadPack.fresh("z_${z.name}_$name", null).flipped().let { if (z.big > 1) it.enlarged(z.big) else it }
+        fun get(name: String): PxAnim = undeadPack.fresh("z_${z.name}_$name", null).flipped()
         val walk = get("walk")
         val attacks = Array(z.attacks.size) { get(z.attacks[it]) }
         val acts = Acts(if (z.idle2) get("idle2") else null, walk, if (z.run) get("run") else null,
@@ -368,8 +368,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         val z = undeadCast(kind)
         // Le chien n'a pas de repos dans le pack : il se tient debout et respire, d'après une image de sa marche.
         val raw = if (z.idle) undeadPack.fresh("z_${z.name}_idle", null).flipped() else breathing(undeadPack.fresh("z_${z.name}_walk", null).flipped(), 0)
-        val idle = if (z.big > 1) raw.enlarged(z.big) else raw
-        return FoeLook(idle, 0, ZOMBIE_IDLE_FPS, z.fine)
+        return FoeLook(raw, 0, ZOMBIE_IDLE_FPS, z.fine)
     }
 
     /**
@@ -2672,19 +2671,14 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
 
         /**
          * Un zombie de `personnages/zombies.txt` (dessins `z_<name>_<animation>`, faits par tools/rpg/convertir_zombies.py) :
-         * ses coups et, pour chacun, l'image où il porte ; ses morts ; s'il a une course, un second repos, un repos.
+         * ses coups et, pour chacun, l'image où il porte ; ses morts ; s'il a une course, un second repos, un repos ;
+         * [fine] : la finesse de sa couche, celle que l'outil a donnée à son dessin (2 à 4 : la planche d'origine est
+         * gardée intacte quand une finesse tombe à peu près juste, sa demande du 30/11/2026 « plus de détails »).
          * Le pack a aussi `z_belly_turn` et `z_belly_human` (l'homme qui devient zombie), que rien ne joue encore.
          */
         class ZombieCast(val name: String, val attacks: Array<String>, val hits: IntArray, val deaths: Array<String>,
                          val run: Boolean = false, val idle2: Boolean = false, val idle: Boolean = true,
-                         val fine: Int = ZOMBIE_FINE, val big: Int = 1)
-
-        /**
-         * Un zombie un tiers plus grand que les autres : couche trois fois plus fine, chaque pixel en fait deux (comme le
-         * démon). L'arme levée ou les champignons du dos font sa hauteur, son corps paraissait petit (sa remarque du 26/11/2026).
-         */
-        private const val TALLER_FINE = 3
-        private const val TALLER_BIG = 2
+                         val fine: Int = ZOMBIE_FINE)
 
         private val ONE = arrayOf("attack")
         private val TWO = arrayOf("attack", "attack2")
@@ -2692,24 +2686,24 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         private val FALL = arrayOf("death")
         private val BOTH = arrayOf("death", "burn")
 
-        /** Les zombies d'un étage de zombies, du plus petit au plus gros, et leur chef. Leurs dessins sont [ZOMBIE_FINE] fois plus fins que la bande. */
+        /** Les zombies d'un étage de zombies, du plus petit au plus gros, et leur chef. Les finesses sont celles de tools/rpg/convertir_zombies.py. */
         private val ZOMBIES = arrayOf(
-            ZombieCast("mouse", ONE, intArrayOf(5), FALL),
-            ZombieCast("dog", ONE, intArrayOf(4), BOTH, run = true, idle = false),
+            ZombieCast("mouse", ONE, intArrayOf(5), FALL, fine = 4),
+            ZombieCast("dog", ONE, intArrayOf(4), BOTH, run = true, idle = false, fine = 3),
             ZombieCast("grey", ONE, intArrayOf(5), BOTH),
             ZombieCast("spider", ONE, intArrayOf(3), BURN),
             // Il crache ; sa seconde mort est l'explosion de ses champignons.
-            ZombieCast("mushroom", ONE, intArrayOf(8), arrayOf("burn", "boom"), fine = TALLER_FINE, big = TALLER_BIG),
+            ZombieCast("mushroom", ONE, intArrayOf(8), arrayOf("burn", "boom")),
             ZombieCast("purple", ONE, intArrayOf(3), BURN),
             ZombieCast("warrior", ONE, intArrayOf(7), FALL),
             // Un coup de griffe, puis un sort.
-            ZombieCast("redhair", arrayOf("attack", "cast"), intArrayOf(5, 5), FALL),
-            ZombieCast("hooded", ONE, intArrayOf(4), BURN, fine = TALLER_FINE, big = TALLER_BIG),
+            ZombieCast("redhair", arrayOf("attack", "cast"), intArrayOf(5, 5), FALL, fine = 4),
+            ZombieCast("hooded", ONE, intArrayOf(4), BURN),
             ZombieCast("twohead", TWO, intArrayOf(8, 4), BURN, idle2 = true),
             ZombieCast("belly", ONE, intArrayOf(8), BOTH),
             ZombieCast("big", TWO, intArrayOf(5, 4), BURN),
             ZombieCast("fat", ONE, intArrayOf(6), BURN))
-        private val ZOMBIE_CHIEF = ZombieCast("hammer", ONE, intArrayOf(5), FALL)
+        private val ZOMBIE_CHIEF = ZombieCast("hammer", ONE, intArrayOf(5), FALL, fine = 3)
 
         /** Un critter de `personnages/foozle.txt` (`fz_<key>_<animation>`) : sa marche (sa course, pour la plupart) et ses coups, qui alternent. */
         class CritterCast(val key: String, val walk: String, val attacks: Array<String>)
@@ -2826,7 +2820,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                     Prop(arrayOf("w2_crystal1"), 1140, intArrayOf(630), 1f, 4, 40, tint = shift(.38f, .9f, .9f), key = "green",
                         light = 22, lightColor = rgb(120, 255, 150)),
                     // Des bougies de toutes les couleurs, posées au sol : elles éclairent autour d'elles.
-                    Prop(arrayOf("prop_candle"), 880, intArrayOf(150, 330, 520, 640, 790), 1f, 4, 20, fps = 7f, lift = 10, glow = rgb(255, 170, 60),
+                    Prop(arrayOf("prop_candle"), 880, intArrayOf(150, 330, 520, 640, 790), 1f, 4, 20, grain = 2, fps = 7f, lift = 10, glow = rgb(255, 170, 60),
                         key = "wax", tints = arrayOf(null, WAX_BLUE, WAX_GREEN, WAX_VIOLET, WAX_CREAM), light = 26, lightColor = PxLight.CANDLE),
                     // Un feu de camp aux flammes bleues, entre deux bougies (`objets/feux`).
                     Prop(arrayOf("camp_fire_blue"), 2280, intArrayOf(1100), 1f, 4, 40, fps = 10f, lift = 8, light = 40, lightColor = rgb(110, 170, 255))),
@@ -2978,13 +2972,13 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             arrayOf(Prop(arrayOf("g_moon"), 4000, intArrayOf(150), 0f, 1, 0, lift = 52),
                 Prop(arrayOf("g_poles"), 1300, intArrayOf(200), .2f, 4, 300, lift = 14),
                 Prop(arrayOf("g_town"), 1300, intArrayOf(760), .2f, 4, 450, lift = 10),
-                Prop(arrayOf("g_tower"), 900, intArrayOf(160), .45f, 4, 110, lift = 6),
-                Prop(arrayOf("g_crypt"), 900, intArrayOf(560), .45f, 4, 110, lift = 10),
-                Prop(arrayOf("g_tree1", "g_tree2"), 900, intArrayOf(380, 800), .45f, 4, 110, lift = 10),
+                Prop(arrayOf("g_tower"), 900, intArrayOf(160), .45f, 4, 110, lift = 6, grain = 3),
+                Prop(arrayOf("g_crypt"), 900, intArrayOf(560), .45f, 4, 110, lift = 10, grain = 3),
+                Prop(arrayOf("g_tree1", "g_tree2"), 900, intArrayOf(380, 800), .45f, 4, 110, lift = 10, grain = 3),
                 Prop(arrayOf("g_tomb0", "g_tomb7", "g_tomb2", "g_tomb1", "g_tomb6", "g_tomb3", "g_tomb4", "g_tomb5"), 640,
                     intArrayOf(30, 52, 104, 160, 186, 240, 300, 326, 392, 414, 480, 546, 600), .8f, 4, 24, lift = 12),
-                Prop(arrayOf("g_head1", "g_head2"), 640, intArrayOf(78, 440), .8f, 4, 24, lift = 12),
-                Prop(arrayOf("g_candle"), 640, intArrayOf(126, 270, 520), .8f, 4, 30,
+                Prop(arrayOf("g_head1", "g_head2"), 640, intArrayOf(78, 440), .8f, 4, 24, lift = 12, grain = 2),
+                Prop(arrayOf("prop_candle"), 640, intArrayOf(126, 270, 520), .8f, 4, 30, grain = 4,
                     fps = 7f, lift = 12, glow = rgb(255, 170, 60), key = "wax", tints = arrayOf(null, WAX_CREAM, WAX_VIOLET),
                     light = 40, lightColor = PxLight.CANDLE)),
             path = intArrayOf(rgb(40, 38, 50), rgb(28, 26, 38), rgb(84, 92, 96)), weather = MIST, dusk = .8f)

@@ -30,12 +30,9 @@ FINE = 2
 # nom, fichier dans le dossier Academie, hauteur voulue du personnage au repos (en lignes de la bande),
 # et (colonnes, lignes) quand la grille ne se devine pas (un dessin qui touche le bord de sa case)
 # Les zombies ne sont plus ici : toutes leurs animations sont faites par convertir_zombies.py (personnages/zombies.txt).
-FOES = [
-    ("mech_poison", "snake boss/Snake boss walk.png", 50),
-    ("mech_ice", "ice mech/the ice mech walk.png", 50, (3, 3)),
-    ("mech_magma", "magma boss/magma boss walk.png", 50, (3, 3)),
-]
-# Décors animés : une case de 64 réduite de moitié.
+# Les trois mechas (serpent, glace, magma) ne sont plus écrits : rien ne les montrait (retirés le 30/11/2026).
+FOES = []
+# Décors animés : une case de 64 réduite de moitié. Le feu n'est plus montré, mais convertir_feux.py y prend ses bûches.
 PROPS = [
     ("prop_fire", "torch candle camp fire/camp fire.png", 26),
 ]
@@ -196,27 +193,24 @@ def fine(frames, target, colors=24, edge=.35):
     return out
 
 
-def small(im, k, colors=14, tint=None):
-    """Un élément de décor réduit (au loin, le flou ne gêne pas) et, au besoin, assombri et bleui par la nuit."""
-    im = im.crop(im.getbbox())
-    color, alpha = average(im, k)
-    out = color.convert("RGBA")
-    out.putalpha(alpha)
-    out = snap(out, palette_of([im], colors))
-    if tint:
-        a = np.array(out).astype(np.float32)
-        a[:, :, :3] *= np.array(tint)
-        out = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA")
+def at_night(im, tint):
+    """Un élément de décor intact, assombri et bleui par la nuit."""
+    a = np.array(solidify(im.crop(im.getbbox()))).astype(np.float32)
+    a[:, :, :3] *= np.array(tint)
+    out = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), "RGBA")
     return out.crop(out.getbbox())
 
 
-def sprite(name, path, target, grid=None, frames=None):
+def sprite(name, path, target, grid=None, frames=None, intact=False):
     if frames is None:
         frames, cell = cells_of(path, grid)
         print("   %s : cases %dx%d, %d images" % (name, cell[0], cell[1], len(frames)))
         if name in FIXES:
             frames = FIXES[name](frames)
-    frames = fine(frames, target) if name.startswith("z_") else quantize(shrink(frames, target))
+    if intact:
+        frames = [solidify(f) for f in frames]
+    else:
+        frames = fine(frames, target) if name.startswith("z_") else quantize(shrink(frames, target))
     cw, ch = frames[0].size
     bb = [f.getbbox() for f in frames if f.getbbox()]
     box = (min(b[0] for b in bb), min(b[1] for b in bb), max(b[2] for b in bb), max(b[3] for b in bb))
@@ -268,30 +262,43 @@ def houses():
     return out
 
 
-def candles(name="prop_candle", target=30):
+def solidify(im):
+    """L'image telle quelle, seule la transparence tranchée (pleine ou vide)."""
+    a = np.array(im.convert("RGBA"))
+    m = a[:, :, 3] >= 128
+    a[m, 3] = 255
+    a[~m] = 0
+    return Image.fromarray(a, "RGBA")
+
+
+def candles(name="prop_candle"):
     """La bougie, rouge comme dans le pack, et ses zones : ses autres couleurs sont faites par le jeu, qui ne repeint
-    que la zone 1, la cire (RpgArt.wax, PxPack.zoned). La flamme et la mèche n'ont pas de zone : elles ne changent pas."""
+    que la zone 1, la cire (RpgArt.wax, PxPack.zoned). La flamme et la mèche n'ont pas de zone : elles ne changent pas.
+    Dessin intact (30/11/2026) : sa taille vient de la finesse où le jeu la pose (2 à la Prairie, 4 au cimetière)."""
     frames, _ = cells_of(os.path.join(ACAD, "torch candle camp fire/Candle.png"))
-    text = sprite(name, None, target, frames=frames)
-    return [text, pxpack.zones(text, wax_zone)]
+    text = sprite(name, None, 0, frames=frames, intact=True)
+    # Le Flipper la pose sur son écran sans finesse : il garde l'ancienne bougie réduite (30 lignes), à son nom.
+    small = sprite("fl_candle", None, 30, frames=frames)
+    return [text, pxpack.zones(text, wax_zone), small]
 
 
 def wax_zone(im, x, y):
-    """1 pour la cire. La flamme est tout ce qui dépasse en haut : les lignes étroites (quatre pixels au plus) avant
+    """1 pour la cire. La flamme est tout ce qui dépasse en haut : les lignes étroites (huit pixels au plus) avant
     la première ligne large, celle du haut de la cire."""
     for row in range(y + 1):
-        if sum(1 for i in range(im.width) if im.getpixel((i, row))[3]) > 4:
+        if sum(1 for i in range(im.width) if im.getpixel((i, row))[3]) > 8:
             return 1
     return 0
 
 
 def legacy_props():
-    """Du pack Legacy Collection (Day-Platformer) : le pin, deux buissons, une touffe, un bout de barrière."""
+    """Du pack Legacy Collection (Day-Platformer) : deux buissons, une touffe, un bout de barrière (le pin, que rien
+    ne montrait, n'est plus écrit depuis le 30/11/2026)."""
     if not LEGACY:
         return []
     ts = Image.open(os.path.join(LEGACY, "Gothicvania/Environments/Day-Platformer/PNG/tileset.png")).convert("RGBA")
     out = []
-    for name, box, target in (("prop_pine", (115, 28, 172, 130), 62), ("prop_bush", (206, 30, 242, 50), 0), ("prop_bushflower", (254, 30, 290, 50), 0),
+    for name, box, target in (("prop_bush", (206, 30, 242, 50), 0), ("prop_bushflower", (254, 30, 290, 50), 0),
                               ("prop_tuft", (300, 34, 322, 50), 0), ("prop_fence", (334, 30, 354, 50), 0)):
         im = ts.crop(box)
         im = im.crop(im.getbbox())
@@ -393,12 +400,14 @@ def graveyard():
     arch = img("HauntedForest", "Layers", "back-tileset.png").crop((40, 16, 200, 160))
     heads = img("HauntedForest", "Layers", "Props", "pillars.png")
     haze, near = (.5, .62, .7), (.8, .86, .9)
+    # Tour, crypte, arbres et têtes : intacts depuis le 30/11/2026, seulement teintés par la nuit. Le jeu les pose à
+    # la finesse qui leur rend à peu près leur ancienne taille (RpgArt.GRAVEYARD : 3, têtes 2).
     props = [("g_town", town.crop(town.getbbox())), ("g_poles", poles.crop(poles.getbbox())),
-             ("g_tower", small(tiles.crop((785, 0, 1040, 176)), .4, tint=haze)),
-             ("g_crypt", small(arch, .32, tint=(.45, .6, .72))),
-             ("g_tree1", small(img("HauntedForest", "Layers", "Props", "tree.png"), .36, tint=haze)),
-             ("g_tree2", small(img("HauntedForest", "Layers", "Props", "tree-2.png"), .33, tint=(.42, .5, .6))),
-             ("g_head1", small(heads.crop((0, 0, 34, 48)), .5, tint=near)), ("g_head2", small(heads.crop((92, 0, 128, 48)), .5, tint=near)),
+             ("g_tower", at_night(tiles.crop((785, 0, 1040, 176)), haze)),
+             ("g_crypt", at_night(arch, (.45, .6, .72))),
+             ("g_tree1", at_night(img("HauntedForest", "Layers", "Props", "tree.png"), haze)),
+             ("g_tree2", at_night(img("HauntedForest", "Layers", "Props", "tree-2.png"), (.42, .5, .6))),
+             ("g_head1", at_night(heads.crop((0, 0, 34, 48)), near)), ("g_head2", at_night(heads.crop((92, 0, 128, 48)), near)),
              ("g_moon", moon())]
     props += [("g_tomb%d" % i, tomb(n)) for i, n in enumerate(TOMBS)]
     return strips, props
@@ -418,8 +427,7 @@ if __name__ == "__main__":
     parts = []
     for name, rel, target, *grid in FOES + PROPS:
         parts.append(sprite(name, os.path.join(ACAD, rel), target, *grid))
-    parts += candles()
-    parts += candles("g_candle", 15)  # la même, petite, entre les tombes du cimetière
+    parts += candles()  # la même au cimetière, à une finesse plus fine
     # houses() n'est plus écrit : le hameau de la Prairie vient de dessiner_village.py.
     for name, im, target in legacy_props():
         parts.append(solid(name, im, target))

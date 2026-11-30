@@ -153,7 +153,7 @@ class FlSprites(assets: AssetManager) {
     /** Les stèles de la Crypte (deux formes, qui alternent), les cristaux des murs de la Forge, les bougies du plein. */
     val tombs: Array<PxSprite> = arrayOf(props.anim("g_tomb1").frames[0], props.anim("g_tomb2").frames[0])
     val crystal: PxSprite = nature.anim("cp_crystal_orange_5").frames[0]
-    val candle: PxAnim = props.anim("prop_candle")
+    val candle: PxAnim = props.anim("fl_candle")
     /** La nébuleuse du Cosmos (celle de Space Fight), ou rien si elle ne se lit pas. */
     val nebula: SfNebula? = runCatching { assets.open("pixel/decors/nebuleuses/purple_08.bin").use { it.readBytes() } }
         .getOrNull()?.let { SfNebula.read(it) }?.also { it.colors("01hi", "01lm") }

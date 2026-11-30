@@ -22,7 +22,7 @@ ACAD = sys.argv[1]
 SHOW = sys.argv[2] if len(sys.argv) > 2 else None
 sys.argv = [sys.argv[0], ACAD, ""]  # convertir_academie et convertir_pack lisent argv au chargement
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from convertir_academie import FINE, average, cells_of, palette_of, snap, whiten_ribbons  # noqa: E402
+from convertir_academie import average, cells_of, palette_of, snap, whiten_ribbons  # noqa: E402
 from convertir_pack import encode, OUT  # noqa: E402
 
 # Marge ajoutée autour de la case de référence : les autres planches y sont recalées sans rien perdre.
@@ -30,51 +30,56 @@ PAD = 128
 # Couleurs : celles du corps (tirées de la marche, comme avant) et celles des effets (flammes, sorts, explosion).
 BODY, EXTRA = 24, 12
 
-# nom, dossier, hauteur voulue au repos (lignes de la bande), planche de référence, puis les planches :
-# (animation, fichier [, (colonnes, lignes) quand la grille ne se devine pas]).
+# nom, dossier, finesse de sa couche (pixels du dessin par pixel de la bande, 1 à 4 : la même que son `fine` dans
+# RpgArt.ZOMBIES), hauteur voulue au repos en lignes de la bande (None : le dessin d'origine reste intact, sa hauteur
+# vient de la finesse ; sinon il est réduit, ou un peu agrandi, pour l'atteindre), planche de référence, puis les
+# planches : (animation, fichier [, (colonnes, lignes) quand la grille ne se devine pas]).
+# Revu le 30/11/2026 (« refais la conversion avec plus de détails ») : intact partout où une finesse tombe à peu près
+# juste ; réduits seulement la souris et la rousse (planches plus fines que la finesse 4), le gris et le guerrier
+# (intacts, ils grandiraient d'un cinquième) ; la brute un peu agrandie pour rester la plus haute après le gros.
 ZOMBIES = [
-    ("mouse", "zombie mouse", 18, "walk", [
+    ("mouse", "zombie mouse", 4, 18, "walk", [
         ("idle", "zombie mouse idle.png"), ("walk", "zombie mouse walk.png"),
         ("attack", "zombie mouse attack.png"), ("death", "zombie mouse dead.png")]),
-    ("dog", "zombie dog", 30, "walk", [
+    ("dog", "zombie dog", 3, None, "walk", [
         ("walk", "Zombie dog walk.png"), ("run", "Zombie dog run.png"), ("attack", "Zombie dog attack.png"),
         ("death", "Zombie Dog Die.png"), ("burn", "Zombie Dog burned.png")]),
-    ("grey", "zombie classique gris", 44, "walk", [
+    ("grey", "zombie classique gris", 2, 44, "walk", [
         ("idle", "Zombie-idle.png"), ("walk", "Zombie Walk (1).png"), ("attack", "Zombie attack (1).png"),
         ("death", "Zombie dead.png"), ("burn", "zombie burn and die (1).png")]),
-    ("spider", "spider zombie", 34, "walk", [
+    ("spider", "spider zombie", 2, None, "walk", [
         ("idle", "Spider zombie idle.png"), ("walk", "Spider zombie Walk.png"), ("attack", "Spider zombie attack.png"),
         ("burn", "Spider zombie burn and die.png", (3, 3))]),
-    ("mushroom", "mushroom zombie", 46, "walk", [
+    ("mushroom", "mushroom zombie", 2, None, "walk", [
         ("idle", "mushroom zombie idle.png"), ("walk", "mushroom zombie walk.png"),
         ("attack", "mushroom zombie spit attack.png"), ("boom", "mushroom zombie explosion attack.png", (4, 4)),
         ("burn", "mushroom zombie burn and die.png")]),
-    ("purple", "purple zombie", 46, "walk", [
+    ("purple", "purple zombie", 2, None, "walk", [
         ("idle", "Zombie Idle (1).png"), ("walk", "zombie walk (2).png"), ("attack", "attack 1.png"),
         ("burn", "burn and die (1).png")]),
-    ("warrior", "Zombie Warrior", 44, "walk", [
+    ("warrior", "Zombie Warrior", 2, 44, "walk", [
         ("idle", "Zombie Warrior Idle Animation.png"), ("walk", "Zombie Warrior Walk Animation.png"),
         ("attack", "Zombie Warrior Attack Animation.png"), ("death", "Zombie Warrior Death Animation.png")]),
-    ("redhair", "red hair zombie", 46, "cast", [
+    ("redhair", "red hair zombie", 4, 46, "cast", [
         ("cast", "red hair zombie cast.png"), ("attack", "red hair zombie attack.png")]),
-    ("hooded", "hooded scythe zombie", 46, "walk", [
+    ("hooded", "hooded scythe zombie", 2, None, "walk", [
         ("idle", "zombie idle (2).png"), ("walk", "zombie walk (3).png"), ("attack", "zombie attack (2).png"),
         ("burn", "Zombie burn and die (2).png")]),
-    ("twohead", "2 head zombie", 52, "walk", [
+    ("twohead", "2 head zombie", 2, None, "walk", [
         ("idle", "2 head zombie idle 1.png"), ("idle2", "2 head zombie idle 2.png"), ("walk", "2 head zombie walk.png"),
         ("attack", "2 head zombie attack 1.png"), ("attack2", "2 head zombie punch.png"),
         ("burn", "2 head zombie burn and die.png")]),
-    ("belly", "Pixel Art 2D big belly zombie 128x128", 56, "walk", [
+    ("belly", "Pixel Art 2D big belly zombie 128x128", 2, None, "walk", [
         ("idle", "big belly zombie idle.png"), ("walk", "big belly zombie Walk.png"),
         ("attack", "big belly zombie attack.png"), ("death", "big belly zombie die.png"), ("burn", "Zombie burning.png"),
         ("turn", "big belly human zombie transformation.png"), ("human", "Big belly human idle.png")]),
-    ("big", "big zombie (brute sombre)", 60, "walk", [
+    ("big", "big zombie (brute sombre)", 2, 60, "walk", [
         ("idle", "Big Zombie Idle.png"), ("walk", "Big Zombie walk.png"), ("attack", "zombie attack 1.png"),
         ("attack2", "Zombie attack 2.png"), ("burn", "Zombie Burn and die.png")]),
-    ("fat", "fat green zombie", 62, "walk", [
+    ("fat", "fat green zombie", 2, None, "walk", [
         ("idle", "Zombie Idle.png"), ("walk", "zombie walk.png"), ("attack", "Zombie Attack.png"),
         ("burn", "burn and die.png")]),
-    ("hammer", "Zombie hammer boss", 66, "walk", [
+    ("hammer", "Zombie hammer boss", 3, None, "walk", [
         ("idle", "Zombie hammer boss_idle.png"), ("walk", "Zombie hammer boss_walk.png"),
         ("attack", "Zombie hammer boss_attack.png")]),
 ]
@@ -251,7 +256,16 @@ def reduce(frame, k, pal, edge=.35):
     return Image.fromarray(a, "RGBA")
 
 
-def zombie(name, folder, target, ref, files):
+def intact(frame):
+    """L'image d'origine, pixel pour pixel : seule la transparence est tranchée (pleine ou vide)."""
+    a = np.array(frame)
+    m = a[:, :, 3] >= 128
+    a[m, 3] = 255
+    a[~m] = 0
+    return Image.fromarray(a, "RGBA")
+
+
+def zombie(name, folder, grain, target, ref, files):
     sheets = {}
     for anim, f, *grid in files:
         fr, cell = cells_of(os.path.join(ACAD, folder, f), *grid)
@@ -265,9 +279,14 @@ def zombie(name, folder, target, ref, files):
     for n, fr in made(name, {k: (v, cell) for k, v in full.items()}).items():
         full[n] = fr
     first = box_of(sheets[ref][0][0])
-    k = FINE * target / (first[3] - first[1])
-    pal = palette(sheets[ref][0], [f for n, fr in full.items() if n != ref for f in fr])
-    small = {n: [reduce(f, k, pal) for f in fr] for n, fr in full.items()}
+    if target is None:
+        small = {n: [intact(f) for f in fr] for n, fr in full.items()}
+        k = 1.0
+    else:
+        k = grain * target / (first[3] - first[1])
+        pal = palette(sheets[ref][0], [f for n, fr in full.items() if n != ref for f in fr])
+        small = {n: [reduce(f, k, pal) for f in fr] for n, fr in full.items()}
+    print("   finesse %d, échelle %.2f, %d lignes à l'écran" % (grain, k, round((first[3] - first[1]) * k / grain)))
     # Au repos : la première image du repos (la référence pour qui n'en a pas).
     rest = small["idle" if "idle" in small else ref][0].getbbox()
     parts, shown = [], {}
@@ -320,11 +339,11 @@ HEAD = "; Tous les dessins des zombies de l'étage des zombies, tirés des planc
 if __name__ == "__main__":
     only = os.environ.get("ZOMBIE")
     parts = []
-    for name, folder, target, ref, files in ZOMBIES:
+    for name, folder, grain, target, ref, files in ZOMBIES:
         if only and name not in only.split(","):
             continue
         print(name)
-        parts += zombie(name, folder, target, ref, files)
+        parts += zombie(name, folder, grain, target, ref, files)
     text = HEAD + "\n".join(parts)
     if only:
         print("essai (%s) : rien n'est écrit, %d Ko" % (only, len(text) // 1024))
