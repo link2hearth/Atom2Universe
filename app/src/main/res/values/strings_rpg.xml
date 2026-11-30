@@ -18,6 +18,8 @@
     <string name="rpg_skin_hero_knight">Young knight</string>
     <string name="rpg_skin_knight_girl">Knight girl</string>
     <string name="rpg_skin_steel_knight">Steel knight</string>
+    <string name="rpg_skin_man">Man</string>
+    <string name="rpg_skin_woman">Woman</string>
     <string name="rpg_hair_style">Hairstyle %d</string>
     <string-array name="rpg_hair_colors">
         <item>Black</item>

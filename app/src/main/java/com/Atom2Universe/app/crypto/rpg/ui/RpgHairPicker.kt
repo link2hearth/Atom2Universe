@@ -24,11 +24,11 @@ import com.Atom2Universe.app.util.ImmersiveDialog
 import kotlin.math.sqrt
 
 /**
- * Le coiffeur, ouvert d'un toucher sur le héros de sa fiche. À gauche le héros en grand, tête nue, qui respire ; à
- * droite ses coupes en bustes, qui défilent, et tout en bas ses habits d'avant (lui : le chevalier à cape et celui du
- * pack FreeKnight ; elle : la bretteuse) ; dessous les teintes, en petites billes. Un toucher change tout de suite la coupe, l'habit ou la
- * teinte du héros, sur la fiche comme dans la bande : rien à valider. Une coupe le remet en pièces de personnage. Un
- * toucher hors de la fenêtre, ou le retour, la referme.
+ * Le coiffeur, ouvert d'un toucher sur le héros de sa fiche. À gauche le héros en grand qui respire ; à droite ses
+ * habits complets, le héros en pièces (homme ou femme) en tête ; quand il porte celui-là, ses coupes en bustes
+ * suivent dessous et les teintes, en petites billes, apparaissent en bas (sa demande du 30/11/2026 : les autres habits
+ * ont leurs cheveux dessinés). Un toucher change tout de suite l'habit, la coupe ou la teinte du héros, sur la fiche
+ * comme dans la bande : rien à valider. Un toucher hors de la fenêtre, ou le retour, la referme.
  */
 internal class RpgHairPicker(private val ui: RpgUi, private val engine: RpgEngine, private val onChanged: () -> Unit) {
     private val activity = ui.activity
@@ -58,8 +58,16 @@ internal class RpgHairPicker(private val ui: RpgUi, private val engine: RpgEngin
             contentDescription = activity.getString(R.string.rpg_hairdresser)
         }
         top.addView(stage, LinearLayout.LayoutParams(stageW, stageH))
+        // À droite, d'abord les habits complets (le héros en pièces en tête), puis ses coupes, montrées seulement
+        // quand il porte celui-là : les autres habits ont leurs cheveux dessinés.
+        val skinGrid = GridLayout(activity).apply { columnCount = K.COLUMNS }
         val grid = GridLayout(activity).apply { columnCount = K.COLUMNS }
-        val scroll = ScrollView(activity).apply { isVerticalScrollBarEnabled = false; addView(grid) }
+        val list = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(skinGrid)
+            addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = gap })
+        }
+        val scroll = ScrollView(activity).apply { isVerticalScrollBarEnabled = false; addView(list) }
         top.addView(scroll, LinearLayout.LayoutParams(0, stageH, 1f).apply { leftMargin = gap })
         root.addView(top)
         // En bas, sur la même ligne : les teintes, puis ♂/♀ à droite, qui passe à l'autre héros (sa demande du
@@ -81,15 +89,16 @@ internal class RpgHairPicker(private val ui: RpgUi, private val engine: RpgEngin
         val cells = ArrayList<FrameLayout>()
         val busts = ArrayList<RpgPixelView>()
         val swatches = ArrayList<View>()
-        // Ses habits d'avant : une case chacun, après les coupes.
+        // Les habits complets : une case chacun, le héros en pièces (0, celui qu'on coiffe) en tête.
         val olds = ArrayList<FrameLayout>()
+        val oldViews = ArrayList<RpgPixelView>()
         // Tous au choix dès la nouvelle partie, chacun teint par ce qu'il porte.
-        val oldSkins = if (who == 0) intArrayOf(RpgArt.SKIN_KNIGHT, RpgArt.SKIN_FREE_KNIGHT, RpgArt.SKIN_BANDIT, RpgArt.SKIN_HERO_KNIGHT,
+        val oldSkins = if (who == 0) intArrayOf(0, RpgArt.SKIN_KNIGHT, RpgArt.SKIN_FREE_KNIGHT, RpgArt.SKIN_BANDIT, RpgArt.SKIN_HERO_KNIGHT,
             RpgArt.SKIN_KNIGHT_PACK)
-            else intArrayOf(RpgArt.SKIN_KNIGHT, RpgArt.SKIN_SHAIA, RpgArt.SKIN_KNIGHT_GIRL)
-        val oldNames = if (who == 0) intArrayOf(R.string.rpg_skin_knight, R.string.rpg_skin_free_knight, R.string.rpg_skin_bandit, R.string.rpg_skin_hero_knight,
-            R.string.rpg_skin_steel_knight)
-            else intArrayOf(R.string.rpg_skin_swordswoman, R.string.rpg_skin_shaia, R.string.rpg_skin_knight_girl)
+            else intArrayOf(0, RpgArt.SKIN_KNIGHT, RpgArt.SKIN_SHAIA, RpgArt.SKIN_KNIGHT_GIRL)
+        val oldNames = if (who == 0) intArrayOf(R.string.rpg_skin_man, R.string.rpg_skin_knight, R.string.rpg_skin_free_knight, R.string.rpg_skin_bandit,
+            R.string.rpg_skin_hero_knight, R.string.rpg_skin_steel_knight)
+            else intArrayOf(R.string.rpg_skin_woman, R.string.rpg_skin_swordswoman, R.string.rpg_skin_shaia, R.string.rpg_skin_knight_girl)
         fun skin(): Int = s.heroSkin[who]
         fun paintCells() {
             for (k in olds.indices) {
@@ -111,8 +120,11 @@ internal class RpgHairPicker(private val ui: RpgUi, private val engine: RpgEngin
         fun drawBusts() { for (i in busts.indices) busts[i].sprite = art.hairBust(s, who, i, s.hairColor[who]) }
         fun drawHero() {
             stage.anim = if (skin() != 0) art.hero(s, who).idle else art.hairLook(s, who, s.hair[who], s.hairColor[who])
-            // Les teintes ne touchent que les cheveux des pièces : pâles tant qu'il porte un habit d'avant.
-            colors.alpha = if (skin() != 0) .4f else 1f
+            // La case du héros en pièces suit sa coupe et sa teinte.
+            oldViews.getOrNull(0)?.sprite = RpgArt.HeroLook(art, s, who, 0).idle.frames[0]
+            // Coupes et teintes ne servent qu'au héros en pièces : cachées sous les autres habits.
+            grid.visibility = if (skin() == 0) View.VISIBLE else View.GONE
+            colors.visibility = if (skin() == 0) View.VISIBLE else View.INVISIBLE
         }
 
         for (i in 0 until art.hairCount(who)) {
@@ -143,12 +155,13 @@ internal class RpgHairPicker(private val ui: RpgUi, private val engine: RpgEngin
                     paintCells(); drawHero(); onChanged()
                 }
             }
-            cell.addView(RpgPixelView(activity, RpgArt.HeroLook(art, s, who, oldSkins[k]).idle.frames[0]),
+            val look = RpgPixelView(activity, RpgArt.HeroLook(art, s, who, oldSkins[k]).idle.frames[0])
+            cell.addView(look,
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT).apply {
                     val m = ui.px(5f); setMargins(m, m, m, m)
                 })
-            olds += cell
-            grid.addView(cell, GridLayout.LayoutParams().apply { this.width = tile - 2 * m3; height = tile - 2 * m3; setMargins(m3, m3, m3, m3) })
+            olds += cell; oldViews += look
+            skinGrid.addView(cell, GridLayout.LayoutParams().apply { this.width = tile - 2 * m3; height = tile - 2 * m3; setMargins(m3, m3, m3, m3) })
         }
 
         val names = ui.res.getStringArray(R.array.rpg_hair_colors)
@@ -172,8 +185,12 @@ internal class RpgHairPicker(private val ui: RpgUi, private val engine: RpgEngin
             })
         }
         paintCells(); drawBusts(); drawHero()
-        // La coupe (ou l'habit) portée se voit, même tout en bas de la liste.
-        scroll.post { (if (skin() != 0) olds.getOrNull(oldSkins.indexOf(skin())) else cells.getOrNull(s.hair[who]))?.let { scroll.scrollTo(0, maxOf(0, it.top - tile / 2)) } }
+        // L'habit porté, ou sa coupe sous le héros en pièces, se voit, même tout en bas de la liste.
+        scroll.post {
+            val y = if (skin() != 0) olds.getOrNull(oldSkins.indexOf(skin()))?.top
+                else cells.getOrNull(s.hair[who])?.let { grid.top + it.top }
+            if (y != null) scroll.scrollTo(0, maxOf(0, y - tile / 2))
+        }
 
         dialog = ImmersiveDialog(activity)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
