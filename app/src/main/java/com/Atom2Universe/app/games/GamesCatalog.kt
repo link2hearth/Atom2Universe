@@ -45,7 +45,14 @@ import com.Atom2Universe.app.hub.HubTile
 
 /** Catalogue partagé par le hub et les statistiques. */
 object GamesCatalog {
-    val tiles: List<HubTile> = listOf(
+    /** Les jeux dessinés avec `assets/pixel/` : absents de l'appli quand ces dessins manquent ([PxLibrary.present]). */
+    private val pixelGameIds = setOf("survivor", "roguelike", "starswar", "particules", "jackpot", "flipper")
+
+    val tiles: List<HubTile> by lazy {
+        if (com.Atom2Universe.app.games.pixel.PxLibrary.present) allTiles else allTiles.filter { it.id !in pixelGameIds }
+    }
+
+    private val allTiles: List<HubTile> = listOf(
         HubTile(
             id = "clicker",
             titleRes = R.string.hub_clicker_title,

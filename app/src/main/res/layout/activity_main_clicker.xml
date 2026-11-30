@@ -525,8 +525,11 @@
         app:barrierDirection="bottom"
         app:constraint_referenced_ids="main_clicker_top_banner,clicker_banner" />
 
-    <com.Atom2Universe.app.crypto.rpg.ui.RpgBandView
+    <!-- Posée seulement quand les dessins de assets/pixel/ sont là (PxLibrary.present) : sans eux, pas d'Aventure. -->
+    <ViewStub
         android:id="@+id/rpg_band"
+        android:inflatedId="@id/rpg_band"
+        android:layout="@layout/view_rpg_band"
         android:layout_width="0dp"
         android:layout_height="150dp"
         android:layout_marginStart="8dp"

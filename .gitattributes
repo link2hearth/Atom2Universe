@@ -1,1 +1,2 @@
 app/src/main/resources/studio/orchestral/*.bin binary
+app/src/main/assets/pixel/** filter=git-crypt diff=git-crypt

@@ -196,7 +196,9 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
     private lateinit var floatingWebWidget: FloatingWebWidget
     private lateinit var clickerBannerView: ClickerBannerView
     private lateinit var clickerToggle: SwitchCompat
-    private lateinit var rpgBandView: com.Atom2Universe.app.crypto.rpg.ui.RpgBandView
+    /** La place de la bande Aventure : la bande elle-même, ou son ViewStub resté caché sans les dessins pixel. */
+    private lateinit var rpgBandView: View
+    private var rpgBand: com.Atom2Universe.app.crypto.rpg.ui.RpgBandView? = null
     private lateinit var rpgToggle: SwitchCompat
     private val clickerSoundEngine = com.Atom2Universe.app.crypto.clicker.ClickerSoundEngine()
     private lateinit var atomSpringView: com.Atom2Universe.app.crypto.clicker.AtomSpringView
@@ -253,7 +255,7 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
             "music" to { MainClickerPreferences.isBannerToggleMusicVisible(this) },
             "pipetap" to { MainClickerPreferences.isBannerTogglePipeTapVisible(this) },
             "the_line" to { MainClickerPreferences.isBannerToggleTheLineVisible(this) },
-            "rpg" to { MainClickerPreferences.isBannerToggleRpgVisible(this) },
+            "rpg" to { com.Atom2Universe.app.games.pixel.PxLibrary.present && MainClickerPreferences.isBannerToggleRpgVisible(this) },
         )
     }
 
@@ -632,23 +634,30 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         }
 
         // Idle RPG « Aventure » : une bande de combat, sous celle du clicker ou en bas de l'écran.
+        // Sans les dessins de assets/pixel/ (copie du dépôt sans la clé git-crypt), la bande n'est jamais posée.
         rpgBandView = findViewById(R.id.rpg_band)
-        // Sac, carte et chope ouvrent le même panneau, chacun sur son onglet.
-        fun openRpgPanel(tab: Int) =
-            com.Atom2Universe.app.crypto.rpg.ui.RpgPanel(this, rpgBandView.engine, rpgBandView) { rpgBandView.refresh() }.show(tab)
-        rpgBandView.onOpenBag = { openRpgPanel(com.Atom2Universe.app.crypto.rpg.ui.RpgPanel.HERO) }
-        rpgBandView.onOpenMap = { openRpgPanel(com.Atom2Universe.app.crypto.rpg.ui.RpgPanel.SKINS) }
-        rpgBandView.onOpenShop = { openRpgPanel(com.Atom2Universe.app.crypto.rpg.ui.RpgPanel.SHOP) }
+        if (com.Atom2Universe.app.games.pixel.PxLibrary.present) {
+            val band = (rpgBandView as android.view.ViewStub).inflate() as com.Atom2Universe.app.crypto.rpg.ui.RpgBandView
+            rpgBand = band
+            rpgBandView = band
+            // Sac, carte et chope ouvrent le même panneau, chacun sur son onglet.
+            fun openRpgPanel(tab: Int) =
+                com.Atom2Universe.app.crypto.rpg.ui.RpgPanel(this, band.engine, band) { band.refresh() }.show(tab)
+            band.onOpenBag = { openRpgPanel(com.Atom2Universe.app.crypto.rpg.ui.RpgPanel.HERO) }
+            band.onOpenMap = { openRpgPanel(com.Atom2Universe.app.crypto.rpg.ui.RpgPanel.SKINS) }
+            band.onOpenShop = { openRpgPanel(com.Atom2Universe.app.crypto.rpg.ui.RpgPanel.SHOP) }
+        }
         rpgBandView.alpha = MainClickerPreferences.getRpgOpacityPercent(this) / 100f
         applyRpgBandPlace()
         rpgToggle = findViewById(R.id.main_clicker_rpg_toggle)
-        rpgToggle.isChecked = MainClickerPreferences.isRpgEnabled(this)
+        rpgToggle.isChecked = rpgBand != null && MainClickerPreferences.isRpgEnabled(this)
         rpgBandView.visibility = if (rpgToggle.isChecked) View.VISIBLE else View.GONE
         applyBannerTapZone()
         rpgToggle.setOnCheckedChangeListener { _, isChecked ->
+            val band = rpgBand ?: return@setOnCheckedChangeListener
             MainClickerPreferences.setRpgEnabled(this, isChecked)
-            rpgBandView.visibility = if (isChecked) View.VISIBLE else View.GONE
-            if (isChecked) rpgBandView.start() else rpgBandView.stop()
+            band.visibility = if (isChecked) View.VISIBLE else View.GONE
+            if (isChecked) band.start() else band.stop()
             applyBannerTapZone()
         }
 
@@ -783,7 +792,7 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         } else if (clickerToggle.isChecked) {
             clickerViewModel.startGameLoop()
         }
-        if (rpgToggle.isChecked) rpgBandView.start()
+        if (rpgToggle.isChecked) rpgBand?.start()
         startRefreshLoop()
         if (MainClickerPreferences.isEarthWidgetEnabled(this)) startAstronomyLoop()
         startEurUsdLoop()
@@ -877,7 +886,7 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         bannerHandler.removeCallbacks(hideBannerRunnable)
         clickerViewModel.stopGameLoop()
         clickerViewModel.save()
-        rpgBandView.stop()
+        rpgBand?.stop()
         stopBackgroundLoop()
         stopRefreshLoop()
         stopAstronomyLoop()
@@ -901,7 +910,7 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
         // L'Aventure seule (sans le clicker) : un toucher n'importe où sur la page donne un coup de main au combat.
         if (clickerBannerView.visibility != View.VISIBLE && rpgBandView.visibility == View.VISIBLE &&
             (event.actionMasked == MotionEvent.ACTION_DOWN || event.actionMasked == MotionEvent.ACTION_POINTER_DOWN)) {
-            rpgBandView.helpTap()
+            rpgBand?.helpTap()
         }
         if (clickerBannerView.visibility == View.VISIBLE) {
             // Chaque nouveau doigt posé = 1 clic. On retourne true pour continuer
@@ -3772,6 +3781,7 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
             if (columns != bannerGrid.spanCount) bannerGrid.spanCount = columns
         }
         val bannerItems = MainClickerPreferences.getBannerToggleOrder(this).mapNotNull { key ->
+            if (key == "rpg" && !com.Atom2Universe.app.games.pixel.PxLibrary.present) return@mapNotNull null
             val labelRes = widgetLabelRes[key] ?: return@mapNotNull null
             val visible = widgetBannerVisibleGetter[key]?.invoke() ?: true
             BannerToggleItem(key, labelRes, visible)

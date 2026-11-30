@@ -30,6 +30,23 @@ object PxLibrary {
     const val ROOT = "pixel"
 
     /**
+     * Vrai si les dessins sont là, lisibles. Ils sont chiffrés sur GitHub (git-crypt) : une copie du dépôt sans la
+     * clé n'a à leur place que des fichiers qui commencent par `\0GITCRYPT\0`, ou plus de fichiers du tout. Les jeux
+     * en pixel et l'Aventure du clicker disparaissent alors de l'appli au lieu de planter.
+     */
+    val present: Boolean by lazy {
+        runCatching {
+            com.Atom2Universe.app.A2UApplication.appContext.assets.open(PxFont.ASSET).use { input ->
+                val head = ByteArray(GIT_CRYPT_HEADER.size)
+                val read = input.read(head)
+                read > 0 && !(read == head.size && head.contentEquals(GIT_CRYPT_HEADER))
+            }
+        }.getOrDefault(false)
+    }
+
+    private val GIT_CRYPT_HEADER = byteArrayOf(0) + "GITCRYPT".toByteArray() + byteArrayOf(0)
+
+    /**
      * La planche `assets/pixel/<path>.txt`. Plusieurs chemins se lisent comme une seule planche : un personnage et ses
      * zones, à repeindre par [PxPack.zoned] :
      *
