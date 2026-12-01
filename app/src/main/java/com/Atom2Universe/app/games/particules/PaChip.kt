@@ -241,6 +241,24 @@ class PaChip(private val rate: Int = PxAudio.RATE) : PxChip {
     private val noise = PxNoise()
     private val fx = PxSfx(rate, FX, noise)
 
+    /**
+     * Les pièces des niveaux tournent d'une ouverture du jeu à l'autre : dans chaque monde, chaque niveau garde une pièce
+     * à lui, mais pas toujours la même (le premier niveau ne commence pas toujours pareil).
+     */
+    private val worldSizes = intArrayOf(PaClassic.World1.pieces.size, PaClassic.World2.pieces.size, PaClassic.World3.pieces.size)
+    private val worldTurn = IntArray(3) { java.util.concurrent.ThreadLocalRandom.current().nextInt(worldSizes[it]) }
+
+    private fun levelPiece(t: Int): Int {
+        if (t < LEVEL_TRACK) return t
+        var k = t - LEVEL_TRACK; var first = LEVEL_TRACK
+        for (w in 0 until 3) {
+            val n = worldSizes[w]
+            if (k < n) return first + (k + worldTurn[w]) % n
+            k -= n; first += n
+        }
+        return t
+    }
+
     private fun startTrack(t: Int) {
         val before = track
         track = t
@@ -254,7 +272,7 @@ class PaChip(private val rate: Int = PxAudio.RATE) : PxChip {
         paused = -1
         // En musique classique, l'accueil passe au piano (Satie, à son vrai tempo) : pas de morceau écrit pour la puce.
         pianoWanted = classic && t == PIANO_TRACK
-        classicTune.play(if (classic && !pianoWanted) t else -1)
+        classicTune.play(if (classic && !pianoWanted) levelPiece(t) else -1)
         // Un niveau pousse un peu plus que l'accueil et les fins.
         classicTune.intensity(if (t >= LEVEL_TRACK || t == 3) 2 else 1)
         song = if (classic) null else SONGS.getOrNull(t)

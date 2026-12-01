@@ -20,13 +20,16 @@ open class PxSuite(val pieces: List<PxPiece>) {
         return out
     }
 
+    /** La première mesure de chaque pièce. */
+    private val starts: IntArray = run { var bar = 0; IntArray(pieces.size) { i -> bar.also { bar += pieces[i].lead.size } } }
+
     /** Le morceau [original] (son tempo, sa basse, sa batterie), joué sur les notes de ce répertoire et ses habillages. */
     fun over(original: PxSong, kits: List<PxKit>) =
-        PxSong(original.bpm, original.loop, chords, lead, original.bassStyle, original.drumStyle, original.programs, kits[0], kits, kitOfBar(kits))
+        PxSong(original.bpm, original.loop, chords, lead, original.bassStyle, original.drumStyle, original.programs, kits[0], kits, kitOfBar(kits), starts)
 
     /** Un morceau sans original : son tempo, sa basse et sa batterie ([PxMusic.BASS], [PxMusic.DRUMS]). */
     fun song(bpm: Int, loop: Boolean, bassStyle: Int, drumStyle: Int, kits: List<PxKit>) =
-        PxSong(bpm, loop, chords, lead, bassStyle, drumStyle, intArrayOf(80, 46, 38), kits[0], kits, kitOfBar(kits))
+        PxSong(bpm, loop, chords, lead, bassStyle, drumStyle, intArrayOf(80, 46, 38), kits[0], kits, kitOfBar(kits), starts)
 
     /** Une seule pièce du répertoire, en morceau qui boucle (un niveau de jeu, par exemple). */
     fun single(index: Int, bpm: Int, bassStyle: Int, drumStyle: Int, kits: List<PxKit>): PxSong {

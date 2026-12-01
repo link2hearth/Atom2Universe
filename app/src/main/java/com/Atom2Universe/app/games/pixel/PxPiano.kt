@@ -26,7 +26,8 @@ class PxPiano(private val rate: Int, asset: String) {
     private val right = FloatArray(CHUNK)
     @Volatile private var wanted = false
     private var playing = false
-    private var current = 0
+    /** Le récital commence par une pièce au hasard, puis les enchaîne dans l'ordre. */
+    private var current = if (pieces.isEmpty()) 0 else Math.floorMod(System.nanoTime().toInt(), pieces.size)
     private var cursor = 0
     private var clock = 0
 

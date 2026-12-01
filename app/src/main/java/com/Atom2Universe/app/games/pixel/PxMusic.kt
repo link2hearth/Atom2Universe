@@ -28,7 +28,9 @@ class PxKit(val lead: String, val arp: String, val bass: String, val pad: String
  * (un répertoire habille chacune de ses pièces autrement).
  */
 class PxSong(val bpm: Int, val loop: Boolean, chords: String, lead: List<String>, val bassStyle: Int, val drumStyle: Int,
-             val programs: IntArray, val kit: PxKit? = null, val kits: List<PxKit>? = null, val kitOfBar: IntArray? = null) {
+             val programs: IntArray, val kit: PxKit? = null, val kits: List<PxKit>? = null, val kitOfBar: IntArray? = null,
+             /** La première mesure de chaque pièce d'un répertoire : un morceau qui boucle part d'une pièce au hasard. */
+             val pieceStarts: IntArray? = null) {
     internal val roots: IntArray
     internal val minor: BooleanArray
     internal val lead: Array<IntArray>
@@ -192,9 +194,12 @@ class PxMusic(private val rate: Int, songs: List<PxSong>, private val studio: Bo
         for (d in drums) d.allOff()
         duckEnv = 0f; duckRising = false
         val s = song ?: return
+        // Un répertoire qui boucle ne recommence pas toujours par la même pièce : il part de l'une d'elles, au hasard.
+        val starts = s.pieceStarts
+        if (s.loop && starts != null && starts.size > 1) index = starts[Math.floorMod(System.nanoTime().toInt() xor (System.nanoTime() ushr 20).toInt(), starts.size)] * 16
         if (studio) {
             kitNow = -1
-            dress(s.kits?.get(s.kitOfBar!![0]) ?: s.kit ?: DEFAULT_KIT)
+            dress(s.kits?.get(s.kitOfBar!![index / 16]) ?: s.kit ?: DEFAULT_KIT)
             echo?.delaySeconds = 3f * 15f / s.bpm
             duckRelease = exp(-1.0 / (60.0 / s.bpm * PUMP_BEATS * rate)).toFloat()
         } else {
