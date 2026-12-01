@@ -6,6 +6,7 @@
 //         -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-26 -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release
 //   adb push <dossier>/coinpusher_bench level.txt /data/local/tmp/cpbench/
 //   adb shell "cd /data/local/tmp/cpbench && ./coinpusher_bench level.txt [prefixe_reglage] [dump]"
+//   tas de départ : ./coinpusher_bench level_<machine>.txt pile <allers-retours> <pas entre deux pièces> <plafond de pièces>
 //
 // Mesures :
 //  - partie : 16 allers-retours, une pièce lâchée toutes les 0,4 s ; pièces gagnées par pièce lâchée,
@@ -25,7 +26,8 @@
 
 using namespace cp;
 
-struct LevelData { std::vector<float> params, boxes, pushers, coins, drop; };
+// board : zone de la planche vitrée (7 valeurs du monde) puis hauteur d'entrée et milieu de la fente.
+struct LevelData { std::vector<float> params, boxes, pushers, coins, drop, board; };
 
 static bool loadLevel(const char *path, LevelData &L) {
     std::ifstream in(path);
@@ -37,7 +39,8 @@ static bool loadLevel(const char *path, LevelData &L) {
         ss >> tag >> n;
         std::vector<float> v((size_t) n);
         for (int i = 0; i < n; ++i) ss >> v[(size_t) i];
-        if (tag == "params") { L.params = v; L.params.resize(7, 0.0f); }
+        if (tag == "params") { L.params = v; L.params.resize(9, 0.0f); }
+        else if (tag == "board") L.board = v;
         else if (tag == "boxes") L.boxes = v;
         else if (tag == "pushers") L.pushers = v;
         else if (tag == "coins") L.coins = v;
@@ -47,6 +50,31 @@ static bool loadLevel(const char *path, LevelData &L) {
 }
 
 struct Config { const char *name; Tuning t; float floorFriction; float pusherFriction; float gravity = -1; };
+
+/** Rebord des pousseurs lu dans le niveau (params 7 et 8), comme coinpusher_jni.cpp. */
+static Tuning withLevel(Tuning t, const LevelData &L) {
+    if (t.lipLength < 0) { t.lipLength = 0; return t; }   // -1 = sans rebord (comparaison)
+    t.lipLength = L.params[7];
+    t.lipAngle = L.params[8];
+    return t;
+}
+static const float *boardOf(const LevelData &L) { return L.board.size() >= 9 ? L.board.data() : nullptr; }
+
+/** Lâcher une pièce comme l'appli : dans la planche vitrée (sur la tranche) s'il y en a une, sinon sur le pousseur. */
+template <class R>
+static void dropCoin(World &w, const LevelData &L, R &rnd, int type) {
+    const float hw = L.drop[2];
+    if (const float *b = boardOf(L)) {
+        float lim = b[1] - L.params[1] - 0.1f;
+        float x = (rnd() * 2 - 1) * lim, roll = (rnd() - 0.5f) * 0.3f, s45 = 0.70710678f;
+        w.addCoin(x, b[7], b[8], s45 * std::cos(roll), s45 * std::sin(roll), s45 * std::sin(roll), s45 * std::cos(roll),
+                  (rnd() - 0.5f) * 0.8f, -1, 0, type, true);
+        return;
+    }
+    float x = (rnd() * 2 - 1) * (hw - 0.6f);
+    float a = rnd() * 6.2832f, tilt = (rnd() - 0.5f) * 0.5f, s = std::sin(tilt / 2);
+    w.addCoin(x, L.drop[0], L.drop[1], std::cos(a) * s, 0, std::sin(a) * s, std::cos(tilt / 2), 0, -3, 0.4f, type, true);
+}
 
 static void dump(World &w, const char *name, int n) {
     char file[128];
@@ -71,7 +99,8 @@ static void run(const LevelData &L, const Config &cfg, bool dumping) {
     if (cfg.pusherFriction >= 0) for (size_t i = 0; i + 13 < pushers.size(); i += 14) pushers[i + 13] = cfg.pusherFriction;
     std::vector<float> params = L.params;
     if (cfg.gravity > 0) params[0] = cfg.gravity;
-    World w(boxes.data(), (int) boxes.size() / 7, pushers.data(), (int) pushers.size() / 14, params.data(), cfg.t);
+    World w(boxes.data(), (int) boxes.size() / 7, pushers.data(), (int) pushers.size() / 14, params.data(),
+            withLevel(cfg.t, L), boardOf(L));
     for (size_t i = 0; i + 8 <= L.coins.size(); i += 8) {
         const float *c = &L.coins[i];
         w.addCoin(c[0], c[1], c[2], c[3], c[4], c[5], c[6], 0, 0, 0, (int) c[7], true);
@@ -205,8 +234,9 @@ static void run(const LevelData &L, const Config &cfg, bool dumping) {
 
 // Fabrique un tas « joué » : beaucoup de pièces lâchées, puis repos avec le pousseur reculé (temps = 0 modulo
 // la période, comme au lancement du jeu). Écrit pile.txt : x y z qx qy qz qw type par ligne.
-static void buildPile(const LevelData &L, const Tuning &t, int cycles, int every) {
-    World w(L.boxes.data(), (int) L.boxes.size() / 7, L.pushers.data(), (int) L.pushers.size() / 14, L.params.data(), t);
+static void buildPile(const LevelData &L, const Tuning &t, int cycles, int every, size_t maxCoins) {
+    World w(L.boxes.data(), (int) L.boxes.size() / 7, L.pushers.data(), (int) L.pushers.size() / 14, L.params.data(),
+            withLevel(t, L), boardOf(L));
     for (size_t i = 0; i + 8 <= L.coins.size(); i += 8) {
         const float *c = &L.coins[i];
         w.addCoin(c[0], c[1], c[2], c[3], c[4], c[5], c[6], 0, 0, 0, (int) c[7], true);
@@ -214,21 +244,26 @@ static void buildPile(const LevelData &L, const Tuning &t, int cycles, int every
     const float dt = 1.0f / 120.0f, period = L.pushers[10];
     uint32 rng = 777;
     auto rnd = [&]() { rng = rng * 1664525u + 1013904223u; return (rng >> 8) / 16777216.0f; };
-    const float dropY = L.drop[0], dropZ = L.drop[1], hw = L.drop[2];
     int n = (int) (cycles * period / dt);
+    auto t0 = std::chrono::steady_clock::now();
     for (int i = 0; i < n; ++i) {
-        if (i % every == 0) {
-            float x = (rnd() * 2 - 1) * (hw - 0.6f);
-            float a = rnd() * 6.2832f, tilt = (rnd() - 0.5f) * 0.5f, s = std::sin(tilt / 2);
+        if (i % every == 0 && w.coins.size() < maxCoins) {
             float r = rnd();
-            w.addCoin(x, dropY, dropZ, std::cos(a) * s, 0, std::sin(a) * s, std::cos(tilt / 2), 0, -3, 0.4f,
-                      r < 0.5f ? 0 : r < 0.8f ? 1 : 2, true);
+            dropCoin(w, L, rnd, r < 0.5f ? 0 : r < 0.8f ? 1 : 2);
         }
         w.step(dt);
     }
     // Encore deux allers-retours sans lâcher, puis arrêt pile au moment où le pousseur est reculé.
     int rest = (int) std::lround((2 * period + (period - std::fmod(w.time, period))) / dt);
     for (int i = 0; i < rest; ++i) w.step(dt);
+    // Coût en jeu : pas moyen sur un aller-retour, pousseur en marche, avec le tas final.
+    auto t1 = std::chrono::steady_clock::now();
+    int perCycle = (int) (period / dt);
+    for (int i = 0; i < perCycle; ++i) w.step(dt);
+    double msPlay = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t1).count() / perCycle;
+    double msBuild = std::chrono::duration<double, std::milli>(t1 - t0).count() / (n + rest);
+    std::printf("cout : %.2f ms/pas pendant la fabrication, %.2f ms/pas avec le tas final (%d figees)\n",
+                msBuild, msPlay, w.frozenCount());
     w.pushersFrozen = true;
     for (int i = 0; i < 240; ++i) w.step(dt);
     FILE *f = std::fopen("pile.txt", "w");
@@ -243,6 +278,108 @@ static void buildPile(const LevelData &L, const Tuning &t, int cycles, int every
     std::fclose(f);
     std::printf("pile : %zu pieces, %d encore eveillees, temps %.3f (periode %.2f)\n", w.coins.size(), awake, w.time, period);
     dump(w, "pile", 0);
+}
+
+// Tours de pièces séparées (vraies piles) : tiennent-elles debout, et que fait le pousseur quand il frotte la base ?
+// Trois tours de n pièces sur le plateau du bas : A loin du pousseur (repos), B touchée en bout de course,
+// C en plein dans la course. Mesures après 3 allers-retours : tour encore debout (pièces alignées),
+// décalage haut/bas (la pile suit-elle la pièce poussée ?), déplacement de la base, coût.
+static void towers(const LevelData &L, const Config &cfg, int n) {
+    std::vector<float> params = L.params;
+    if (cfg.gravity > 0) params[0] = cfg.gravity;
+    World w(L.boxes.data(), (int) L.boxes.size() / 7, L.pushers.data(), (int) L.pushers.size() / 14, params.data(),
+            withLevel(cfg.t, L), boardOf(L));
+    const float r = L.params[1], hh = L.params[2];
+    const float pf = L.pushers[2] + L.pushers[5];          // avant du pousseur reculé
+    const float stroke = L.pushers[9];
+    struct T { const char *name; float x, z; std::vector<BodyID> ids; };
+    std::vector<T> ts = {
+        {"A repos", -6.0f, pf + stroke + 4.0f, {}},
+        {"B bout de course", 0.0f, pf + stroke + r - 0.25f, {}},
+        {"C dans la course", 6.0f, pf + stroke * 0.5f + r, {}},
+        {"D repos eveillee", 2.5f, pf + stroke + 4.0f, {}},
+    };
+    for (auto &t : ts) {
+        bool awake = t.name[0] == 'D';
+        for (int k = 0; k < n; ++k) {
+            int i = w.addCoin(t.x, hh + 0.001f + k * 2 * hh * 1.0005f, t.z, 0, 0, 0, 1, 0, 0, 0, k % 3, awake);
+            if (i >= 0) t.ids.push_back(w.coins[(size_t) i].id);
+        }
+    }
+    const float dt = 1.0f / 120.0f, period = L.pushers[10];
+    const int steps = (int) (3 * period / dt);
+    auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; i < steps; ++i) w.step(dt);
+    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / steps;
+    const BodyInterface &bi = w.system.GetBodyInterfaceNoLock();
+    std::printf("%-22s n=%d  %.2f ms/pas\n", cfg.name, n, ms);
+    for (auto &t : ts) {
+        // Pièces encore sur la machine, triées par hauteur.
+        std::vector<Vec3> p;
+        for (BodyID id : t.ids) if (bi.IsAdded(id)) p.push_back(Vec3(bi.GetPosition(id)));
+        if (p.empty()) { std::printf("   %-18s toutes tombees\n", t.name); continue; }
+        std::sort(p.begin(), p.end(), [](Vec3 a, Vec3 b) { return a.GetY() < b.GetY(); });
+        Vec3 base = p.front(), top = p.back();
+        float ax = 0, az = 0;
+        for (auto &v : p) { ax += v.GetX(); az += v.GetZ(); }
+        ax /= p.size(); az /= p.size();
+        int aligned = 0;
+        for (auto &v : p) if (std::hypot(v.GetX() - ax, v.GetZ() - az) < r * 0.6f) aligned++;
+        float height = top.GetY() + hh;
+        float dxz = std::hypot(base.GetX() - t.x, base.GetZ() - t.z);
+        float skew = std::hypot(top.GetX() - base.GetX(), top.GetZ() - base.GetZ());
+        std::printf("   %-18s restent %2zu  alignees %2d  hauteur %5.2f/%5.2f  base deplacee %5.2f  haut-bas %5.2f\n",
+                    t.name, p.size(), aligned, height, n * 2 * hh, dxz, skew);
+    }
+    std::fflush(stdout);
+}
+
+// Partie réelle : départ du jeu (level_game_<machine>.txt = tas + tours, tout endormi), une pièce lâchée
+// dans la fente toutes les 0,5 s comme un joueur. Mesures : pièces éjectées (vitesse bornée), pièces dans
+// la fente (bouchon), pièces éveillées mais lentes (qui tremblent sans jamais se figer), gains, coût.
+static void game(const LevelData &L, const Config &cfg, int cycles) {
+    World w(L.boxes.data(), (int) L.boxes.size() / 7, L.pushers.data(), (int) L.pushers.size() / 14, L.params.data(),
+            withLevel(cfg.t, L), boardOf(L));
+    for (size_t i = 0; i + 8 <= L.coins.size(); i += 8) {
+        const float *c = &L.coins[i];
+        w.addCoin(c[0], c[1], c[2], c[3], c[4], c[5], c[6], 0, 0, 0, (int) c[7], false);
+    }
+    const float dt = 1.0f / 120.0f, period = L.pushers[10];
+    const float *b = boardOf(L);
+    uint32 rng = 4242;
+    auto rnd = [&]() { rng = rng * 1664525u + 1013904223u; return (rng >> 8) / 16777216.0f; };
+    const int steps = (int) (cycles * period / dt);
+    long won = 0, lost = 0, slowAwake = 0, samples = 0;
+    int boardMax = 0, boardEnd = 0, dropped = 0;
+    auto t0 = std::chrono::steady_clock::now();
+    const BodyInterface &bi = w.system.GetBodyInterfaceNoLock();
+    for (int i = 0; i < steps; ++i) {
+        if (i % 60 == 0) { dropCoin(w, L, rnd, (int) (rnd() * 3)); dropped++; }
+        w.step(dt);
+        won += w.won; lost += w.lost; w.won = 0; w.lost = 0; w.wonTypes.clear();
+        if (i % 30 == 0) {
+            int inBoard = 0;
+            for (auto &c : w.coins) {
+                RVec3 p = bi.GetPosition(c.id);
+                if (b && p.GetZ() > b[4] && p.GetZ() < b[5] && p.GetY() > b[2]) inBoard++;
+                if (bi.GetMotionType(c.id) == EMotionType::Dynamic && bi.IsActive(c.id)
+                    && bi.GetLinearVelocity(c.id).Length() < 0.3f && !c.inBoard) slowAwake++;
+            }
+            samples++;
+            boardMax = std::max(boardMax, inBoard);
+            boardEnd = inBoard;
+        }
+    }
+    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / steps;
+    std::printf("%-24s lachees %3d gagnees %3ld perdues %3ld | ejections %5ld | fente max %2d fin %2d | lentes eveillees %5.1f | %5.2f ms/pas | pieces %zu\n",
+                cfg.name, dropped, won, lost, w.clamped, boardMax, boardEnd,
+                samples ? (double) slowAwake / samples : 0.0, ms, w.coins.size());
+    std::printf("   ejections : fente %ld, pres d'un pousseur %ld | montee %ld (max %.1f) cote %ld (max %.1f)\n",
+                w.clampBoard, w.clampPusher, w.clampUp, w.clampMaxUp, w.clampSide, w.clampMaxSide);
+    for (auto &e : w.ejections)
+        std::printf("     t %6.2f  pos %6.2f %5.2f %6.2f  v %6.1f %6.1f %6.1f  reveil il y a %6.2f s  figees voisines %d\n",
+                    e.t, e.x, e.y, e.z, e.vx, e.vy, e.vz, e.sinceWake, e.kinematicNear);
+    std::fflush(stdout);
 }
 
 int main(int argc, char **argv) {
@@ -274,10 +411,79 @@ int main(int argc, char **argv) {
     Tuning R3 = T0; R3.hullSides = 64;
     cfgs.push_back({"R3 prisme 64", R3, -1, -1});
 
+    if (argc > 2 && std::strcmp(argv[2], "game") == 0) {
+        int cycles = argc > 3 ? std::atoi(argv[3]) : 8;
+        Tuning base;
+        std::vector<Config> gc;
+        gc.push_back({"G installe", base, -1, -1});
+        Tuning g1 = base; g1.wakePenetration = 1.0f; gc.push_back({"G reveil tardif (ancien)", g1, -1, -1});
+        Tuning g2 = base; g2.maxUpSpeed = 1000; g2.maxSideSpeed = 1000; gc.push_back({"G sans borne de vitesse", g2, -1, -1});
+        Tuning g3 = base; g3.perCoinFreeze = false; gc.push_back({"G sans figer", g3, -1, -1});
+        Tuning h1 = base; h1.knockAmp = 0; gc.push_back({"H sans secousse", h1, -1, -1});
+        Tuning h2 = base; h2.knockAmp = 0; h2.pusherJerk = 0; gc.push_back({"H mouvement doux", h2, -1, -1});
+        Tuning h3 = base; h3.lipLength = -1; gc.push_back({"H sans rebord", h3, -1, -1});
+        Tuning h4 = base; h4.rescue = false; gc.push_back({"H sans filet", h4, -1, -1});
+        Tuning h5 = base; h5.wakeApproach = 0.05f; h5.wakePenetration = 0.02f; gc.push_back({"H reveil tres tot", h5, -1, -1});
+        Tuning h6 = base; h6.speculative = 0.0f; gc.push_back({"H sans contact anticipe", h6, -1, -1});
+        const char *only = argc > 4 ? argv[4] : nullptr;
+        for (auto &c : gc) if (!only || std::strncmp(c.name, only, std::strlen(only)) == 0) game(L, c, cycles);
+        return 0;
+    }
+    if (argc > 2 && std::strcmp(argv[2], "towers") == 0) {
+        // Réglages comparés pour les vraies piles : passes du solveur, frottement, sommeil pièce par pièce.
+        std::vector<Config> tc;
+        Tuning base;
+        tc.push_back({"T0 installe", base, -1, -1});
+        Tuning v4 = base; v4.velocitySteps = 4; tc.push_back({"V4 passes 4", v4, -1, -1});
+        Tuning v8 = base; v8.velocitySteps = 8; v8.positionSteps = 2; tc.push_back({"V8 passes 8", v8, -1, -1});
+        Tuning v8n = v8; v8n.perCoinFreeze = false; tc.push_back({"V8 sans figer", v8n, -1, -1});
+        Tuning f8 = v8; f8.coinFriction = 0.8f; tc.push_back({"V8 frottement 0.8", f8, -1, -1});
+        Tuning s1 = v8; s1.collisionSteps = 1; tc.push_back({"V8 1 sous-pas", s1, -1, -1});
+        // Mouvement du pousseur : doux (cosinus), demi-tour sec sans coup, coup réduit.
+        Tuning m0 = base; m0.pusherJerk = 0; m0.knockAmp = 0; tc.push_back({"M T0 doux", m0, -1, -1});
+        Tuning m1 = v8; m1.pusherJerk = 0; m1.knockAmp = 0; tc.push_back({"M V8 doux", m1, -1, -1});
+        Tuning m2 = v8; m2.knockAmp = 0; tc.push_back({"M V8 sans coup", m2, -1, -1});
+        Tuning m3 = v8; m3.pusherJerk = 0; m3.knockAmp = 0.05f; tc.push_back({"M V8 doux coup 0.05", m3, -1, -1});
+        Tuning m4 = m1; m4.coinFriction = 0.8f; tc.push_back({"M V8 doux frott 0.8", m4, -1, -1});
+        // Cause de l'effondrement d'une tour éveillée sans contact.
+        tc.push_back({"S pesanteur 98", base, -1, -1, 98});
+        tc.push_back({"S pesanteur 39", base, -1, -1, 39});
+        Tuning sc = base; sc.hullSides = 0; tc.push_back({"S cylindre", sc, -1, -1});
+        Tuning si = base; si.inertiaMultiplier = 1; tc.push_back({"S inertie 1", si, -1, -1});
+        Tuning sv = base; sv.velocitySteps = 10; sv.positionSteps = 4; sv.collisionSteps = 1; tc.push_back({"S passes 10/4 1 sous-pas", sv, -1, -1});
+        Tuning sr = base; sr.convexRadius = 0.0f; tc.push_back({"S rayon convexe 0", sr, -1, -1});
+        Tuning sb = base; sb.baumgarte = 0.05f; sb.speculative = 0.05f; tc.push_back({"S baumgarte 0.05", sb, -1, -1});
+        Tuning sd = base; sd.linearDamping = 2; sd.angularDamping = 4; tc.push_back({"S amorti fort", sd, -1, -1});
+        // Plus de sous-pas à pesanteur réelle, ou pesanteur intermédiaire.
+        Tuning x6 = base; x6.collisionSteps = 6; tc.push_back({"X sous-pas 6", x6, -1, -1});
+        Tuning x10 = base; x10.collisionSteps = 10; tc.push_back({"X sous-pas 10", x10, -1, -1});
+        Tuning x6v = x6; x6v.velocitySteps = 6; x6v.positionSteps = 2; tc.push_back({"X sous-pas 6 passes 6", x6v, -1, -1});
+        tc.push_back({"X pesanteur 150", base, -1, -1, 150});
+        tc.push_back({"X pesanteur 200 sous-pas 6", x6, -1, -1, 200});
+        Tuning x6b = x6; x6b.baumgarte = 0.05f; tc.push_back({"X sous-pas 6 baumgarte 0.05", x6b, -1, -1});
+        auto Y = [&](const char *name, int sub, int vel, int pos) {
+            Tuning y = base; y.collisionSteps = sub; y.velocitySteps = vel; y.positionSteps = pos; tc.push_back({name, y, -1, -1});
+        };
+        Y("Y s8 v8 p2", 8, 8, 2);
+        Y("Y s12 v6 p2", 12, 6, 2);
+        Y("Y s8 v6 p4", 8, 6, 4);
+        Y("Y s10 v10 p3", 10, 10, 3);
+        Y("Y s16 v4 p1", 16, 4, 1);
+        Y("Y s6 v12 p4", 6, 12, 4);
+        const char *only = argc > 3 ? argv[3] : nullptr;
+        for (int n : {20, 30})
+            for (auto &c : tc) if (!only || std::strncmp(c.name, only, std::strlen(only)) == 0) towers(L, c, n);
+        return 0;
+    }
     if (argc > 2 && std::strcmp(argv[2], "pile") == 0) {
         int cycles = argc > 3 ? std::atoi(argv[3]) : 20;
         int every = argc > 4 ? std::atoi(argv[4]) : 24;
-        buildPile(L, Tuning(), cycles, every);
+        size_t maxCoins = argc > 5 ? (size_t) std::atoi(argv[5]) : 1000;   // plafond de pièces sur la machine
+        Tuning t;   // sous-pas, passes de vitesse et de position en option (comparer les coûts)
+        if (argc > 8) { t.collisionSteps = std::atoi(argv[6]); t.velocitySteps = std::atoi(argv[7]); t.positionSteps = std::atoi(argv[8]); }
+        if (argc > 9) t.freezeVelocity = (float) std::atof(argv[9]);
+        if (argc > 10) t.jobThreads = std::atoi(argv[10]);
+        buildPile(L, t, cycles, every, maxCoins);
         return 0;
     }
     const char *only = argc > 2 && std::strcmp(argv[2], "all") != 0 ? argv[2] : nullptr;

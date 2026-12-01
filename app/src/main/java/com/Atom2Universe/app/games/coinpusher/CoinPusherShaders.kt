@@ -182,6 +182,7 @@ uniform vec3 uLightDir;
 uniform sampler2DShadow uShadowMap;
 uniform float uShadowTexel;
 uniform float uTime;
+uniform float uAlpha;
 out vec4 frag;
 float shadowAt(vec4 s) {
     vec3 p = s.xyz / s.w * 0.5 + 0.5;
@@ -210,6 +211,14 @@ void main() {
     if (n.y > 0.9 && vWorld.y < 0.05) {
         vec2 g = abs(fract(vWorld.xz * 0.5) - 0.5);
         base *= 0.92 + 0.08 * smoothstep(0.47, 0.5, max(g.x, g.y));
+    }
+    if (uAlpha < 0.99) {
+        // Vitre : reflets en biais et brillance, le reste laisse voir à travers.
+        float streak = smoothstep(0.42, 0.5, abs(fract((vWorld.x + vWorld.y * 0.8) * 0.09) - 0.5));
+        float fres = pow(1.0 - abs(dot(n, v)), 3.0);
+        vec3 gc = base * 0.6 + vec3(1.0) * (spec * 1.5 + streak * 0.35);
+        frag = vec4(gc, clamp(uAlpha + streak * 0.18 + fres * 0.35 + spec * 0.5, 0.0, 0.85));
+        return;
     }
     vec3 col = base * (0.32 + 0.8 * diff * sh) + vec3(0.35) * spec * sh;
     col = col / (1.0 + col * 0.22);

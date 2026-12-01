@@ -4,22 +4,18 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.opengl.GLSurfaceView
 import android.view.MotionEvent
-import android.view.VelocityTracker
-import android.view.ViewConfiguration
 import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.egl.EGLDisplay
-import kotlin.math.abs
-import kotlin.math.atan2
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
  * Gestes :
- * - toucher bref : lâche une pièce là où le doigt vise ;
- * - appui long : rafale de pièces qui suit le doigt ;
- * - glisser un doigt : tourner autour de la machine et l'incliner (avec élan) ;
- * - deux doigts : pincer pour zoomer, glisser pour déplacer, tourner pour pivoter.
+ * - un doigt pose les pièces, jamais la caméra : toucher bref = une pièce là où le doigt vise,
+ *   appui long = rafale qui suit le doigt ;
+ * - deux doigts : glisser pour tourner autour et incliner, pincer pour zoomer ;
+ * - trois doigts : glisser pour déplacer la vue.
  */
 @SuppressLint("ViewConstructor")
 class CoinPusherSurface(context: Context, val scene: CoinPusherRenderer, private val level: CpLevel) : GLSurfaceView(context) {
@@ -27,19 +23,16 @@ class CoinPusherSurface(context: Context, val scene: CoinPusherRenderer, private
     /** Demande de lâcher une pièce en x (monde). Renvoie false si le porte-monnaie est vide. */
     var dropRequested: ((Float) -> Boolean)? = null
 
-    private val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
     private val holdDelay = 320L
     private val streamDelay = 170L
 
-    private enum class Mode { NONE, PENDING, ORBIT, STREAM, MULTI, DONE }
+    private enum class Mode { NONE, PENDING, STREAM, MULTI, DONE }
     private var mode = Mode.NONE
-    private var downX = 0f; private var downY = 0f
     private var lastX = 0f; private var lastY = 0f
-    private var tracker: VelocityTracker? = null
 
     private var midX = 0f; private var midY = 0f
-    private var span = 0f; private var angle = 0f
-    private var twistAcc = 0f; private var twisting = false
+    private var span = 0f
+    private var restartMulti = false
 
     private val holdRunnable = Runnable { if (mode == Mode.PENDING) { mode = Mode.STREAM; streamTick.run() } }
     private val streamTick: Runnable = object : Runnable {
@@ -69,7 +62,9 @@ class CoinPusherSurface(context: Context, val scene: CoinPusherRenderer, private
     }
 
     private fun dropAt(x: Float, y: Float) {
-        val hit = scene.camera.pickOnPlane(x / width, y / height, level.aimY) ?: return
+        // Planche vitrée : on vise la planche elle-même ; sinon le dessus du pousseur.
+        val hit = level.board?.let { scene.camera.pickOnPlaneZ(x / width, y / height, it.zMid) }
+            ?: scene.camera.pickOnPlane(x / width, y / height, level.aimY) ?: return
         val wx = hit[0].coerceIn(-level.halfWidth, level.halfWidth)
         if (dropRequested?.invoke(wx) == true) scene.queueDrop(wx)
     }
@@ -80,82 +75,62 @@ class CoinPusherSurface(context: Context, val scene: CoinPusherRenderer, private
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 mode = Mode.PENDING
-                downX = e.x; downY = e.y; lastX = e.x; lastY = e.y
-                tracker?.recycle(); tracker = VelocityTracker.obtain().also { it.addMovement(e) }
-                scene.camera.beginDrag()
+                lastX = e.x; lastY = e.y
                 postDelayed(holdRunnable, holdDelay)
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
                 removeCallbacks(holdRunnable); removeCallbacks(streamTick)
-                if (e.pointerCount >= 2) { mode = Mode.MULTI; startMulti(e) }
+                if (mode != Mode.MULTI) scene.camera.beginDrag()
+                mode = Mode.MULTI
+                restartMulti = true
             }
-            MotionEvent.ACTION_MOVE -> {
-                tracker?.addMovement(e)
-                when (mode) {
-                    Mode.PENDING -> if (hypot(e.x - downX, e.y - downY) > slop) {
-                        removeCallbacks(holdRunnable)
-                        mode = Mode.ORBIT
-                        lastX = e.x; lastY = e.y
-                    }
-                    Mode.ORBIT -> {
-                        scene.camera.orbit((e.x - lastX) / width, (e.y - lastY) / height)
-                        lastX = e.x; lastY = e.y
-                    }
-                    Mode.STREAM -> { lastX = e.x; lastY = e.y }
-                    Mode.MULTI -> if (e.pointerCount >= 2) moveMulti(e)
-                    else -> {}
+            MotionEvent.ACTION_MOVE -> when (mode) {
+                Mode.PENDING, Mode.STREAM -> { lastX = e.x; lastY = e.y }
+                Mode.MULTI -> if (e.pointerCount >= 2) {
+                    if (restartMulti) { startMulti(e); restartMulti = false } else moveMulti(e)
                 }
+                else -> {}
             }
-            MotionEvent.ACTION_POINTER_UP -> {
-                // Un doigt levé sur deux : on ignore le reste du geste pour éviter un saut de caméra.
-                if (mode == Mode.MULTI) { mode = Mode.DONE; scene.camera.endDrag(0f, 0f) }
+            MotionEvent.ACTION_POINTER_UP -> if (mode == Mode.MULTI) {
+                // Le doigt levé compte encore dans cet événement : on repart des doigts restants au prochain mouvement.
+                if (e.pointerCount - 1 >= 2) restartMulti = true
+                else { mode = Mode.DONE; scene.camera.endDrag(0f, 0f) }
             }
-            MotionEvent.ACTION_UP -> {
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 removeCallbacks(holdRunnable); removeCallbacks(streamTick)
-                tracker?.addMovement(e)
-                when (mode) {
-                    Mode.PENDING -> { scene.camera.endDrag(0f, 0f); dropAt(e.x, e.y) }
-                    Mode.ORBIT -> {
-                        val t = tracker
-                        t?.computeCurrentVelocity(1000)
-                        scene.camera.endDrag((t?.xVelocity ?: 0f) / width, (t?.yVelocity ?: 0f) / height)
-                    }
-                    else -> scene.camera.endDrag(0f, 0f)
-                }
-                tracker?.recycle(); tracker = null
-                mode = Mode.NONE
-            }
-            MotionEvent.ACTION_CANCEL -> {
-                removeCallbacks(holdRunnable); removeCallbacks(streamTick)
-                scene.camera.endDrag(0f, 0f)
-                tracker?.recycle(); tracker = null
+                if (mode == Mode.PENDING && e.actionMasked == MotionEvent.ACTION_UP) dropAt(e.x, e.y)
+                if (mode == Mode.MULTI) scene.camera.endDrag(0f, 0f)
                 mode = Mode.NONE
             }
         }
         return true
     }
 
+    private fun mid(e: MotionEvent, n: Int): FloatArray {
+        var x = 0f; var y = 0f
+        for (i in 0 until n) { x += e.getX(i); y += e.getY(i) }
+        return floatArrayOf(x / n, y / n)
+    }
+
     private fun startMulti(e: MotionEvent) {
-        midX = (e.getX(0) + e.getX(1)) / 2; midY = (e.getY(0) + e.getY(1)) / 2
+        val m = mid(e, e.pointerCount.coerceAtMost(3))
+        midX = m[0]; midY = m[1]
         span = hypot(e.getX(1) - e.getX(0), e.getY(1) - e.getY(0)).coerceAtLeast(1f)
-        angle = atan2(e.getY(1) - e.getY(0), e.getX(1) - e.getX(0))
-        twistAcc = 0f; twisting = false
     }
 
     private fun moveMulti(e: MotionEvent) {
-        val mx = (e.getX(0) + e.getX(1)) / 2; val my = (e.getY(0) + e.getY(1)) / 2
-        val s = hypot(e.getX(1) - e.getX(0), e.getY(1) - e.getY(0)).coerceAtLeast(1f)
-        val a = atan2(e.getY(1) - e.getY(0), e.getX(1) - e.getX(0))
-        var da = a - angle
-        if (da > Math.PI) da -= (2 * Math.PI).toFloat()
-        if (da < -Math.PI) da += (2 * Math.PI).toFloat()
+        val n = e.pointerCount.coerceAtMost(3)
+        val m = mid(e, n)
+        val dx = (m[0] - midX) / width; val dy = (m[1] - midY) / height
         val cam = scene.camera
-        cam.pinch(s / span)
-        cam.pan((mx - midX) / width, (my - midY) / height)
-        // La rotation ne démarre qu'après un vrai mouvement de rotation, pour ne pas gêner le zoom.
-        if (!twisting) { twistAcc += da; if (abs(twistAcc) > .14f) twisting = true }
-        else cam.twist(-da)
-        midX = mx; midY = my; span = s; angle = a
+        if (n >= 3) cam.pan(dx, dy)
+        else {
+            val s = hypot(e.getX(1) - e.getX(0), e.getY(1) - e.getY(0)).coerceAtLeast(1f)
+            cam.pinch(s / span)
+            cam.orbit(dx, dy)
+            span = s
+        }
+        midX = m[0]; midY = m[1]
     }
 
     override fun onDetachedFromWindow() {

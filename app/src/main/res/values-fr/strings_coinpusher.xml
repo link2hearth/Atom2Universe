@@ -7,4 +7,6 @@
     <string name="coinpusher_back">Retour</string>
     <string name="coinpusher_machine_classic">Classique</string>
     <string name="coinpusher_machine_big">Grandes pièces</string>
+    <string name="coinpusher_machine_two_tiers">Deux étages</string>
+    <string name="coinpusher_machine_three_tiers">Trois étages</string>
 </resources>

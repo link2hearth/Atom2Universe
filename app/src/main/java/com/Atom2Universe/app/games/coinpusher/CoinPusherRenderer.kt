@@ -41,6 +41,7 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
     private var boxProg = 0; private var boxDepthProg = 0
     private var coinVao = 0; private var coinVbo = 0; private var instVbo = 0; private var coinVerts = 0
     private var staticVao = 0; private var staticVerts = 0
+    private var glassVao = 0; private var glassVerts = 0
     private val pusherVao = IntArray(level.pushers.size); private val pusherVerts = IntArray(level.pushers.size)
     private var shadowFbo = 0; private var shadowTex = 0
     private val shadowSize = 2048
@@ -94,7 +95,8 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
     // ---------------- Simulation ----------------
 
     private fun createWorld() {
-        world = CoinPusherNative.create(level.boxesArray(), level.pushersArray(), level.paramsArray())
+        world = CoinPusherNative.create(level.boxesArray(), level.pushersArray(), level.paramsArray(),
+            level.boardArray())
         for (c in level.coins) {
             CoinPusherNative.addCoin(world, c.x, c.y, c.z, c.qx, c.qy, c.qz, c.qw, 0f, 0f, 0f, c.type, !level.settled)
         }
@@ -106,6 +108,16 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
     private fun simulate(dt: Float) {
         while (true) {
             val x = drops.poll() ?: break
+            val b = level.board
+            if (b != null) {
+                // Planche vitrée : la pièce entre en haut, sur la tranche (face vers le joueur).
+                val lim = b.halfWidth - level.coinRadius - .1f
+                val roll = (rnd.nextFloat() - .5f) * .3f
+                CoinPusherNative.addCoin(world, x.coerceIn(-lim, lim), b.entryY, b.zMid,
+                    SIN45 * cos(roll), SIN45 * sin(roll), SIN45 * sin(roll), SIN45 * cos(roll),
+                    (rnd.nextFloat() - .5f) * .8f, -1f, 0f, randomType(), true)
+                continue
+            }
             val a = rnd.nextFloat() * 2 * PI.toFloat()
             val tilt = (rnd.nextFloat() - .5f) * .5f
             val s = sin(tilt / 2)
@@ -172,11 +184,13 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         val out = ArrayList<Float>(boxes.size * 36 * 10)
         for (b in boxes) {
             val cr = Color.red(b.color) / 255f; val cg = Color.green(b.color) / 255f; val cb = Color.blue(b.color) / 255f
+            val rc = cos(b.rotX); val rs = sin(b.rotX)
             fun quad(p: Array<FloatArray>, n: FloatArray) {
                 for (i in intArrayOf(0, 1, 2, 0, 2, 3)) {
                     val q = p[i]
-                    out += b.cx + q[0] * b.hx; out += b.cy + q[1] * b.hy; out += b.cz + q[2] * b.hz
-                    out += n[0]; out += n[1]; out += n[2]
+                    val ly = q[1] * b.hy; val lz = q[2] * b.hz
+                    out += b.cx + q[0] * b.hx; out += b.cy + ly * rc - lz * rs; out += b.cz + ly * rs + lz * rc
+                    out += n[0]; out += n[1] * rc - n[2] * rs; out += n[1] * rs + n[2] * rc
                     out += cr; out += cg; out += cb; out += b.glow
                 }
             }
@@ -207,13 +221,20 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
     }
 
     private fun buildBoxes() {
-        val s = boxVertices(level.solids + level.decor)
+        val s = boxVertices(level.solids.filter { !it.hidden } + level.decor)
         staticVao = boxVao(s); staticVerts = s.size / 10
+        val g = boxVertices(level.solids.filter { it.hidden })
+        glassVerts = g.size / 10
+        if (glassVerts > 0) glassVao = boxVao(g)
         level.pushers.forEachIndexed { i, p ->
             // Plaque chromée + liseré lumineux sur l'arête avant.
             val b = p.box
             val trim = CpBox(b.cx, b.cy + b.hy - .03f, b.cz + b.hz + .02f, b.hx, .035f, .03f, 0xFFFFD27A.toInt(), glow = 1f)
-            val d = boxVertices(listOf(b, trim))
+            // Rebord incliné (même géométrie que dans coinpusher_core.h).
+            val l = CpLevel.LIP_LENGTH; val a = CpLevel.LIP_ANGLE; val th = .07f
+            val lip = CpBox(b.cx, b.cy + b.hy + .5f * l * sin(a) - th * cos(a), b.cz + b.hz - .5f * l * cos(a),
+                b.hx, th, .5f * l, b.color, rotX = -a)
+            val d = boxVertices(listOf(b, trim, lip))
             pusherVao[i] = boxVao(d); pusherVerts[i] = d.size / 10
         }
     }
@@ -238,11 +259,11 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
     }
 
     private fun buildLight() {
-        val cx = 0f; val cy = 0f; val cz = (level.frontZ + level.backZ) / 2
+        val cx = 0f; val cy = level.topY * .35f; val cz = (level.frontZ + level.backZ) / 2
         val d = 40f
         val view = FloatArray(16); val proj = FloatArray(16)
         Matrix.setLookAtM(view, 0, cx + lightDir[0] * d, cy + lightDir[1] * d, cz + lightDir[2] * d, cx, cy, cz, 0f, 1f, 0f)
-        val half = maxOf(level.halfWidth + 3f, (level.frontZ - level.backZ) / 2 + 2f)
+        val half = maxOf(level.halfWidth + 3f, (level.frontZ - level.backZ) / 2 + 2f) + level.topY * .25f
         Matrix.orthoM(proj, 0, -half, half, -half, half, d - 25f, d + 25f)
         Matrix.multiplyMM(lightViewProj, 0, proj, 0, view, 0)
     }
@@ -316,6 +337,7 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         glUseProgram(boxProg)
         commonUniforms(boxProg)
         glUniform1f(glGetUniformLocation(boxProg, "uTime"), time)
+        glUniform1f(glGetUniformLocation(boxProg, "uAlpha"), 1f)
         staticUniforms(boxProg)
         glBindVertexArray(staticVao); glDrawArrays(GL_TRIANGLES, 0, staticVerts)
         for (i in level.pushers.indices) {
@@ -328,6 +350,17 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         glUniform1f(glGetUniformLocation(coinProg, "uRadius"), level.coinRadius)
         glBindVertexArray(coinVao)
         if (coinCount > 0) glDrawArraysInstanced(GL_TRIANGLES, 0, coinVerts, coinCount)
+
+        // Vitre de la planche, transparente, en dernier.
+        if (glassVerts > 0) {
+            glUseProgram(boxProg)
+            glUniform1f(glGetUniformLocation(boxProg, "uAlpha"), .16f)
+            staticUniforms(boxProg)
+            glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+            glDepthMask(false)
+            glBindVertexArray(glassVao); glDrawArrays(GL_TRIANGLES, 0, glassVerts)
+            glDepthMask(true); glDisable(GL_BLEND)
+        }
         glBindVertexArray(0)
     }
 
@@ -356,5 +389,6 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
     companion object {
         private const val TAG = "CoinPusher"
         const val STEP = 1f / 120f
+        private const val SIN45 = .70710678f
     }
 }

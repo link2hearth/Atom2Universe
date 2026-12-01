@@ -52,7 +52,8 @@ class CoinPusherCamera(private val level: CpLevel) {
         val halfV = Math.toRadians(fovY / 2.0).toFloat()
         val halfH = atan(tan(halfV) * aspect)
         val needW = (level.halfWidth + 2.2f) / tan(halfH)
-        val needD = (level.frontZ - level.dropZ + 3f) * .5f / tan(halfV)
+        // Profondeur et hauteur (étages, planche à clous) vues de biais.
+        val needD = (level.frontZ - level.dropZ + 3f + level.topY * .6f) * .5f / tan(halfV)
         fitDistance = maxOf(needW, needD)
     }
 
@@ -119,7 +120,7 @@ class CoinPusherCamera(private val level: CpLevel) {
 
     private fun build() {
         val dist = fitDistance * zoom
-        val cy = .6f
+        val cy = .6f + level.topY * .25f
         val cz = tz + (level.frontZ + level.dropZ) * .5f - 1f
         eye[0] = tx + dist * cos(pitch) * sin(yaw)
         eye[1] = cy + dist * sin(pitch)
@@ -141,6 +142,17 @@ class CoinPusherCamera(private val level: CpLevel) {
         val t = (planeY - near[1]) / dy
         if (t < 0f) return null
         return floatArrayOf(near[0] + (far[0] - near[0]) * t, planeY, near[2] + (far[2] - near[2]) * t)
+    }
+
+    /** Point du plan vertical z = [planeZ] sous l'écran (sx, sy en fraction 0..1), ou null. */
+    @Synchronized fun pickOnPlaneZ(sx: Float, sy: Float, planeZ: Float): FloatArray? {
+        val near = unproject(sx * 2f - 1f, 1f - sy * 2f, -1f)
+        val far = unproject(sx * 2f - 1f, 1f - sy * 2f, 1f)
+        val dz = far[2] - near[2]
+        if (abs(dz) < 1e-5f) return null
+        val t = (planeZ - near[2]) / dz
+        if (t < 0f) return null
+        return floatArrayOf(near[0] + (far[0] - near[0]) * t, near[1] + (far[1] - near[1]) * t, planeZ)
     }
 
     private fun unproject(x: Float, y: Float, z: Float): FloatArray {

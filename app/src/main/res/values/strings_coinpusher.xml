@@ -7,4 +7,6 @@
     <string name="coinpusher_back">Back</string>
     <string name="coinpusher_machine_classic">Classic</string>
     <string name="coinpusher_machine_big">Big coins</string>
+    <string name="coinpusher_machine_two_tiers">Two tiers</string>
+    <string name="coinpusher_machine_three_tiers">Three tiers</string>
 </resources>

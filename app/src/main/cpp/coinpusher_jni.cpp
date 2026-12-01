@@ -11,15 +11,23 @@ extern "C" {
 
 JNIEXPORT jlong JNICALL
 Java_com_Atom2Universe_app_games_coinpusher_CoinPusherNative_create(
-        JNIEnv *env, jclass, jfloatArray boxesArr, jfloatArray pushersArr, jfloatArray paramsArr) {
+        JNIEnv *env, jclass, jfloatArray boxesArr, jfloatArray pushersArr, jfloatArray paramsArr,
+        jfloatArray boardArr) {
     jfloat *b = env->GetFloatArrayElements(boxesArr, nullptr);
     jfloat *p = env->GetFloatArrayElements(pushersArr, nullptr);
     jfloat *params = env->GetFloatArrayElements(paramsArr, nullptr);
-    float prm[7] = {0, 0, 0, 0, 0, 0, 0};
-    jsize np = std::min<jsize>(7, env->GetArrayLength(paramsArr));
+    // params : les 7 du monde, puis longueur et angle du rebord des pousseurs.
+    float prm[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0};
+    jsize np = std::min<jsize>(9, env->GetArrayLength(paramsArr));
     for (jsize i = 0; i < np; ++i) prm[i] = params[i];
+    cp::Tuning tuning;
+    tuning.lipLength = prm[7];
+    tuning.lipAngle = prm[8];
+    jfloat *bd = env->GetFloatArrayElements(boardArr, nullptr);
+    bool hasBoard = env->GetArrayLength(boardArr) >= 7;
     auto *w = new cp::World(b, env->GetArrayLength(boxesArr) / 7, p, env->GetArrayLength(pushersArr) / 14,
-                            prm, cp::Tuning());
+                            prm, tuning, hasBoard ? bd : nullptr);
+    env->ReleaseFloatArrayElements(boardArr, bd, JNI_ABORT);
     env->ReleaseFloatArrayElements(boxesArr, b, JNI_ABORT);
     env->ReleaseFloatArrayElements(pushersArr, p, JNI_ABORT);
     env->ReleaseFloatArrayElements(paramsArr, params, JNI_ABORT);

@@ -45,8 +45,7 @@ class CoinPusherActivity : ThemedActivity() {
         wallet = prefs.getInt(KEY_WALLET, START_WALLET)
 
         val machine = CpMachine.from(prefs.getString(KEY_MACHINE, null))
-        val pile = runCatching { assets.open(machine.pileAsset).bufferedReader().use { it.readText() } }
-            .getOrNull()?.let(CpLevels::parsePile)?.takeIf { it.isNotEmpty() }
+        val pile = machine.pileAsset?.let { path -> runCatching { assets.open(path).bufferedReader().use { it.readText() } }.getOrNull() }?.let(CpLevels::parsePile)?.takeIf { it.isNotEmpty() }
         val level = CpLevels.build(machine, pile = pile)
         renderer = CoinPusherRenderer(level, CoinPusherCamera(level))
         renderer.onWon = { types -> handler.post { wallet += types.size; showWallet() } }
@@ -96,6 +95,8 @@ class CoinPusherActivity : ThemedActivity() {
             setCompoundDrawablesRelativeWithIntrinsicBounds(coin, null, null, null)
             background = GradientDrawable().apply { setColor(0x8C0B1220.toInt()); cornerRadius = dp(20).toFloat() }
             setPadding(dp(12), dp(6), dp(16), dp(6))
+            // Appui long sur le porte-monnaie : +1 000 pièces (pour tester).
+            setOnLongClickListener { wallet += 1000; showWallet(); true }
         }
         bar.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 1f))
         bar.addView(walletText)

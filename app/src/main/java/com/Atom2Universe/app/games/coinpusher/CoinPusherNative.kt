@@ -6,7 +6,8 @@ import java.nio.FloatBuffer
 object CoinPusherNative {
     init { System.loadLibrary("coinpusher") }
 
-    @JvmStatic external fun create(boxes: FloatArray, pushers: FloatArray, params: FloatArray): Long
+    @JvmStatic external fun create(boxes: FloatArray, pushers: FloatArray, params: FloatArray,
+                                   board: FloatArray): Long
     @JvmStatic external fun destroy(handle: Long)
     @JvmStatic external fun addCoin(handle: Long, x: Float, y: Float, z: Float,
                                     qx: Float, qy: Float, qz: Float, qw: Float,
