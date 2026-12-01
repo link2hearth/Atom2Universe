@@ -39,7 +39,15 @@ class PaChip(private val rate: Int = PxAudio.RATE) : PxChip {
     init { Thread({ piano = PxPiano(rate, "pixel/piano/particules_home.txt") }, "PaPiano").start() }
     @Volatile private var wantedTrack = -1
 
-    fun sfx(s: PaSfx) = fx.trigger(s.ordinal)
+    /** Les sons du feu d'artifice : de vrais souffles et détonations calculés, pas de son de puce. */
+    private val bang = PaBang(rate)
+
+    fun sfx(s: PaSfx) = when (s) {
+        PaSfx.ROCKET -> bang.trigger(PaBang.LAUNCH)
+        PaSfx.POP -> bang.trigger(PaBang.BOOM)
+        PaSfx.SPARKLE -> bang.trigger(PaBang.CRACKLE)
+        else -> fx.trigger(s.ordinal)
+    }
 
     /** Change de morceau ([PaApp.TRACK_HOME]…, -1 = silence). Après un silence, le même morceau reprend où il en était. */
     fun music(track: Int) { wantedTrack = track }
@@ -320,7 +328,7 @@ class PaChip(private val rate: Int = PxAudio.RATE) : PxChip {
             if (musicOn) musicBus(count)
             piano?.let { it.play(pianoWanted); it.mix(mixBuf, 0, count, musicOn) }
             classicTune.mix(mixBuf, count, musicOn)
-            if (soundOn) fx.mix(mixBuf, count)
+            if (soundOn) { fx.mix(mixBuf, count); bang.mix(mixBuf, count) }
             for (k in 0 until count) out[done + k] = PxSound.pcm(mixBuf[k])
             done += count
         }
@@ -642,7 +650,11 @@ class PaChip(private val rate: Int = PxAudio.RATE) : PxChip {
             /* CRACKLE */ arrayOf(p(0f, 2, 9000f, 5000f, .012f, .05f), p(.03f, 2, 7000f, 9000f, .01f, .04f), p(.055f, 2, 10000f, 6000f, .012f, .04f)),
             /* BOOM */ arrayOf(p(0f, 2, 2600f, 90f, .42f, .34f), p(0f, 1, 150f, 34f, .5f, .34f), p(.02f, 0, 520f, 60f, .16f, .14f, .25f)),
             /* THUD */ arrayOf(p(0f, 1, 130f, 45f, .16f, .3f), p(0f, 2, 1200f, 300f, .09f, .16f)),
-            /* SHOT */ arrayOf(p(0f, 0, 1900f, 600f, .05f, .045f, .25f))
+            /* SHOT */ arrayOf(p(0f, 0, 1900f, 600f, .05f, .045f, .25f)),
+            // Le feu d'artifice passe par PaBang : ces trois-là ne sont jamais joués par la puce.
+            /* ROCKET */ arrayOf(p(0f, 2, 1000f, 1000f, .01f, 0f)),
+            /* POP */ arrayOf(p(0f, 2, 1000f, 1000f, .01f, 0f)),
+            /* SPARKLE */ arrayOf(p(0f, 2, 1000f, 1000f, .01f, 0f))
         )
 
         init { require(FX.size == PaSfx.entries.size) }

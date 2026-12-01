@@ -15,7 +15,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-enum class PaSfx { WALL, PADDLE, MELT, CRACK, METAL, STEAM, PLASMA, CATCH, BONUS, POWER, LOST, LAUNCH, CLEAR, FAIL, UI, BACK, HURT, THUNDER, CRACKLE, BOOM, THUD, SHOT }
+enum class PaSfx { WALL, PADDLE, MELT, CRACK, METAL, STEAM, PLASMA, CATCH, BONUS, POWER, LOST, LAUNCH, CLEAR, FAIL, UI, BACK, HURT, THUNDER, CRACKLE, BOOM, THUD, SHOT, ROCKET, POP, SPARKLE }
 
 enum class PaText {
     TITLE, WORLD, WORLD_1, WORLD_2, WORLD_3, LEVEL, NUMBER, CLEARED, FAILED, SCORE, BEST, MENU, NEXT, RETRY, PAUSED, RESUME, QUIT,
@@ -244,6 +244,8 @@ class PaWorld(val level: PaLevel, private val font: PxFont, private val out: PaO
      * Posés dans les coordonnées du terrain, dessinés décalés de son origine.
      */
     private val vfx = PxVfx(32)
+    /** Le feu d'artifice d'un niveau fini. */
+    private val fireworks = PaFireworks(out)
     private var emitFx = false
     private var crackleWait = 0f
 
@@ -383,6 +385,7 @@ class PaWorld(val level: PaLevel, private val font: PxFont, private val out: PaO
         moveShards(dt)
         if (status != Status.PLAYING) {
             ended += dt
+            if (status == Status.CLEARED) fireworks.step(dt)
             // La matière finit sa vie toute seule : pluie, vapeur, dernières flammes.
             if (stepNo and 1 == 0) tickMatter()
             return
@@ -839,12 +842,8 @@ class PaWorld(val level: PaLevel, private val font: PxFont, private val out: PaO
             score += lives * 500
             balls.clear(); capsules.clear()
             out.sfx(PaSfx.CLEAR)
-            // La fête : des étoiles d'or qui éclatent l'une après l'autre sur le terrain, et des scintillements.
-            for (n in 0 until CLEAR_STARS) {
-                val x = Pa.FW * (n + 1f) / (CLEAR_STARS + 1f); val y = 150f + (n % 3) * 70f
-                vfx.crit(x, y, PxVfx.GOLD, 1.5f, dir = 0, delay = n * .16f)
-                vfx.twinkle(x, y + 30f, PxRamps.JADE, 1f, delay = n * .16f + .1f)
-            }
+            // La fête : un feu d'artifice tiré au hasard, qui dure tant que le bilan reste affiché.
+            fireworks.start(lives)
         }
     }
 
@@ -1462,6 +1461,7 @@ class PaWorld(val level: PaLevel, private val font: PxFont, private val out: PaO
         for (b in balls) drawBall(s, ox, oy, b, frame)
         fx.draw(s, ox, oy)
         vfx.draw(s, ox, oy)
+        if (status == Status.CLEARED) fireworks.draw(s, ox, oy)
         // Sans fin : le numéro de la vague qui arrive, un instant.
         if (endless && banner > 0f && (banner > .5f || (stepNo / 8) and 1 == 0)) s.text(font, waveText, ox + Pa.FW / 2, oy + 330, PxPal.YELLOW, 1, 3, PxPal.BLACK)
         for (k in 0 until POPUPS) {
@@ -1744,7 +1744,6 @@ class PaWorld(val level: PaLevel, private val font: PxFont, private val out: PaO
         const val STORM_PAUSE = 1.2f
         const val BOLT_POINTS = 9
         /** Les étoiles d'or qui éclatent sur le terrain quand un niveau est fini. */
-        private const val CLEAR_STARS = 6
         /** La palette d'effets de chaque pouvoir de balle. */
         private val FX_OF = intArrayOf(PaFx.FIRE, PaFx.PLASMA, PaFx.FIRE, PaFx.FROST, PaFx.ACID, PaFx.FIRE)
     }
