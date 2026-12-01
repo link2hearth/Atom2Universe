@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="coinpusher_title">Pousse-pièces</string>
+    <string name="coinpusher_description">Lâche des pièces, le pousseur fait le reste</string>
+    <string name="coinpusher_wallet">%1$d</string>
+    <string name="coinpusher_recenter">Recentrer la vue</string>
+</resources>

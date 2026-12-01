@@ -89,6 +89,14 @@ object GamesCatalog {
             activityClass = com.Atom2Universe.app.games.billiards.BilliardActivity::class.java
         ),
         HubTile(
+            id = "coinpusher",
+            titleRes = R.string.coinpusher_title,
+            descriptionRes = R.string.coinpusher_description,
+            iconRes = android.R.drawable.ic_menu_compass,
+            defaultColorRes = R.color.game_tile_balance,
+            activityClass = com.Atom2Universe.app.games.coinpusher.CoinPusherActivity::class.java
+        ),
+        HubTile(
             id = "golf",
             titleRes = R.string.golf_title,
             descriptionRes = R.string.golf_description,
@@ -505,7 +513,7 @@ object GamesCatalog {
      * commencent dans la file des casse-têtes. Le joueur peut ensuite les passer d'une file à l'autre.
      */
     val bigGameIds: Set<String> = setOf(
-        "clicker", "billiards", "golf", "trebuchet", "infernale", "toybox_racers",
+        "clicker", "billiards", "coinpusher", "golf", "trebuchet", "infernale", "toybox_racers",
         "caves", "farm", "roguelike", "survivor", "starswar", "nuclea", "orbite", "reflex", "particules", "jackpot", "flipper",
         "motocross", "cosmorun", "hexrunner", "wavesurf", "flappycat", "hotpotato", "mochi", "glutton", "papattes",
         "roulette", "escape_labyrinth"

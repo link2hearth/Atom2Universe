@@ -1,0 +1,10 @@
+# Banc du coin pusher (exécutable pour adb shell, hors APK). Construit à la main :
+# voir l'en-tête de coinpusher_bench.cpp.
+cmake_minimum_required(VERSION 3.18)
+project(coinpusher_bench CXX)
+set(PHYSICS_REPO_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/../jolt)
+include(${PHYSICS_REPO_ROOT}/Jolt/Jolt.cmake)
+target_compile_options(Jolt PRIVATE -O2 -Wno-everything)
+add_executable(coinpusher_bench coinpusher_bench.cpp)
+target_link_libraries(coinpusher_bench PRIVATE Jolt)
+target_compile_options(coinpusher_bench PRIVATE -O2)

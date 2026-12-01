@@ -1,0 +1,375 @@
+// Coin pusher : simulation 3D des pièces avec Jolt Physics (licence MIT, voir jolt/LICENSE).
+// Cœur sans JNI : utilisé par coinpusher_jni.cpp (appli) et coinpusher_bench.cpp (banc sur tablette).
+#pragma once
+
+#include <Jolt/Jolt.h>
+#include <Jolt/RegisterTypes.h>
+#include <Jolt/Core/Factory.h>
+#include <Jolt/Core/TempAllocator.h>
+#include <Jolt/Core/JobSystemThreadPool.h>
+#include <Jolt/Physics/PhysicsSettings.h>
+#include <Jolt/Physics/PhysicsSystem.h>
+#include <Jolt/Physics/Collision/Shape/BoxShape.h>
+#include <Jolt/Physics/Collision/Shape/CylinderShape.h>
+#include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
+#include <Jolt/Physics/Body/BodyCreationSettings.h>
+
+#include <cmath>
+#include <mutex>
+#include <vector>
+#include <thread>
+#include <algorithm>
+
+namespace cp {
+
+using namespace JPH;
+
+/** Réglages de la physique des pièces (valeurs retenues par défaut). */
+struct Tuning {
+    // Réglage retenu le 01/12 au banc (coinpusher_bench, réglage « G4 ») :
+    // - prisme à 16 côtés : le cylindre Jolt ne s'endort jamais en tas et tremble ;
+    // - sommeil pièce par pièce : sans lui, tout le tas forme un seul groupe, toujours éveillé ;
+    // - peu de passes (2) mais 3 sous-pas : la poussée reste locale au lieu de bouger le tas en bloc,
+    //   les pièces figées tiennent les piles.
+    float coinFriction = 0.55f;
+    float coinRestitution = 0.0f;
+    float staticRestitution = 0.0f;
+    float linearDamping = 0.3f;
+    float angularDamping = 0.9f;
+    float slop = 0.01f;
+    float speculative = 0.02f;
+    float sleepVelocity = 0.15f;
+    float sleepTime = 0.25f;
+    int velocitySteps = 2;
+    int positionSteps = 1;
+    int hullSides = 16;         // 0 = cylindre Jolt, sinon prisme à N côtés
+    float convexRadius = 0.03f;
+    float baumgarte = 0.2f;
+    float coinDensity = 1000.0f;
+    int collisionSteps = 3;
+    float inertiaMultiplier = 3.0f;
+    // Sommeil pièce par pièce : une pièce immobile est figée (cinématique, hors des groupes de Jolt) ;
+    // elle se réveille si une pièce qui bouge la touche, ou si le pousseur s'approche.
+    bool perCoinFreeze = true;
+    float freezeVelocity = 0.15f;   // u/s
+    float freezeAngular = 0.8f;     // rad/s
+    float freezeTime = 0.2f;        // s
+    float wakeApproach = 0.3f;      // vitesse d'approche (le long du contact) qui réveille une pièce figée
+    float wakeSpeedBelow = 0.06f;   // pièce figée posée sur une pièce qui bouge : réveil dès cette vitesse
+};
+
+namespace Layers {
+    constexpr ObjectLayer STATIC = 0;
+    constexpr ObjectLayer MOVING = 1;
+}
+namespace BPLayers {
+    constexpr BroadPhaseLayer STATIC(0);
+    constexpr BroadPhaseLayer MOVING(1);
+}
+
+class LayerPairs final : public ObjectLayerPairFilter {
+public:
+    bool ShouldCollide(ObjectLayer a, ObjectLayer b) const override { return a == Layers::MOVING || b == Layers::MOVING; }
+};
+class BPInterface final : public BroadPhaseLayerInterface {
+public:
+    uint GetNumBroadPhaseLayers() const override { return 2; }
+    BroadPhaseLayer GetBroadPhaseLayer(ObjectLayer l) const override { return l == Layers::STATIC ? BPLayers::STATIC : BPLayers::MOVING; }
+#if defined(JPH_EXTERNAL_PROFILE) || defined(JPH_PROFILE_ENABLED)
+    const char *GetBroadPhaseLayerName(BroadPhaseLayer l) const override { return l == BPLayers::STATIC ? "STATIC" : "MOVING"; }
+#endif
+};
+class ObjVsBP final : public ObjectVsBroadPhaseLayerFilter {
+public:
+    bool ShouldCollide(ObjectLayer l, BroadPhaseLayer bp) const override { return l == Layers::MOVING || bp == BPLayers::MOVING; }
+};
+
+inline void initJolt() {
+    static std::once_flag once;
+    std::call_once(once, [] {
+        RegisterDefaultAllocator();
+        Factory::sInstance = new Factory();
+        RegisterTypes();
+    });
+}
+
+struct Pusher {
+    BodyID id;
+    Vec3 base, axis;
+    float stroke, period, phase, spin;
+    Vec3 offset = Vec3::sZero();
+    float angle = 0;
+};
+
+struct Coin { BodyID id; int type; float rest = 0; };
+
+constexpr uint64 COIN_FLAG = 1ull << 32;
+
+/** Repère les pièces figées touchées par une pièce qui bouge (appelé par les threads de Jolt). */
+class FreezeListener final : public ContactListener {
+public:
+    const Tuning *tuning = nullptr;
+    std::mutex lock;
+    std::vector<BodyID> toWake;
+
+    // normal : de a vers b.
+    void check(const Body &a, const Body &b, Vec3Arg normal) {
+        const Body *frozen = nullptr, *moving = nullptr;
+        float approach = 0;
+        if (a.IsKinematic() && (a.GetUserData() & COIN_FLAG) && b.IsDynamic()) {
+            frozen = &a; moving = &b; approach = -b.GetLinearVelocity().Dot(normal);
+        } else if (b.IsKinematic() && (b.GetUserData() & COIN_FLAG) && a.IsDynamic()) {
+            frozen = &b; moving = &a; approach = a.GetLinearVelocity().Dot(normal);
+        }
+        if (!frozen) return;
+        bool above = std::fabs(normal.GetY()) > 0.6f
+                  && frozen->GetCenterOfMassPosition().GetY() > moving->GetCenterOfMassPosition().GetY();
+        bool wake = above ? moving->GetLinearVelocity().Length() > tuning->wakeSpeedBelow
+                          : approach > tuning->wakeApproach;
+        if (wake) {
+            std::lock_guard<std::mutex> g(lock);
+            toWake.push_back(frozen->GetID());
+        }
+    }
+    void OnContactAdded(const Body &a, const Body &b, const ContactManifold &m, ContactSettings &) override { check(a, b, m.mWorldSpaceNormal); }
+    void OnContactPersisted(const Body &a, const Body &b, const ContactManifold &m, ContactSettings &) override { check(a, b, m.mWorldSpaceNormal); }
+};
+
+inline Vec3 pusherOffset(const Pusher &p, float t) {
+    float u = t / p.period + p.phase;
+    float s = 0.5f * (1.0f - std::cos(u * 2.0f * JPH_PI));
+    return p.axis * (p.stroke * s);
+}
+
+struct World {
+    // Jolt doit être initialisé avant toute allocation de ses membres : premier membre.
+    struct JoltInit { JoltInit() { initJolt(); } } joltInit;
+    BPInterface bp;
+    ObjVsBP objVsBp;
+    LayerPairs pairs;
+    PhysicsSystem system;
+    TempAllocatorImpl temp{16 * 1024 * 1024};
+    JobSystemThreadPool jobs{cMaxPhysicsJobs, cMaxPhysicsBarriers,
+                             (int) std::clamp<unsigned>(std::thread::hardware_concurrency(), 2u, 4u) - 1};
+    Tuning tuning;
+    std::vector<BodyID> statics;
+    std::vector<Pusher> pushers;
+    std::vector<Coin> coins;
+    RefConst<Shape> coinShape;
+    float time = 0;
+    float frontZ = 0, winHalfWidth = 0, killY = -5;
+    int won = 0, lost = 0;
+    std::vector<int> wonTypes;
+    bool pushersFrozen = false;
+    FreezeListener listener;
+    float radius = 0.5f;
+
+    // boxes : [cx,cy,cz, hx,hy,hz, friction] * nb
+    // pushers : [cx,cy,cz, hx,hy,hz, ax,ay,az, stroke, period, phase, spin, friction] * np
+    // params : [gravity, coinRadius, coinHalfHeight, frontZ, winHalfWidth, killY]
+    World(const float *boxes, int nb, const float *pu, int np, const float *params, const Tuning &t) : tuning(t) {
+        system.Init(1200, 0, 16384, 16384, bp, objVsBp, pairs);
+        float gravity = params[0], halfH = params[2];
+        radius = params[1];
+        listener.tuning = &tuning;
+        if (t.perCoinFreeze) system.SetContactListener(&listener);
+        frontZ = params[3]; winHalfWidth = params[4]; killY = params[5];
+        system.SetGravity(Vec3(0, -gravity, 0));
+        PhysicsSettings s = system.GetPhysicsSettings();
+        s.mPenetrationSlop = t.slop;
+        s.mSpeculativeContactDistance = t.speculative;
+        s.mMaxPenetrationDistance = 0.08f;
+        s.mPointVelocitySleepThreshold = t.sleepVelocity;
+        s.mTimeBeforeSleep = t.sleepTime;
+        s.mNumVelocitySteps = t.velocitySteps;
+        s.mNumPositionSteps = t.positionSteps;
+        s.mBaumgarte = t.baumgarte;
+        system.SetPhysicsSettings(s);
+
+        BodyInterface &bi = system.GetBodyInterface();
+        for (int i = 0; i < nb; ++i) {
+            const float *f = boxes + i * 7;
+            float cr = std::min(0.02f, std::min(f[3], std::min(f[4], f[5])) * 0.5f);
+            BodyCreationSettings bs(new BoxShape(Vec3(f[3], f[4], f[5]), cr), RVec3(f[0], f[1], f[2]),
+                                    Quat::sIdentity(), EMotionType::Static, Layers::STATIC);
+            bs.mFriction = f[6];
+            bs.mRestitution = t.staticRestitution;
+            statics.push_back(bi.CreateAndAddBody(bs, EActivation::DontActivate));
+        }
+        for (int i = 0; i < np; ++i) {
+            const float *f = pu + i * 14;
+            float cr = std::min(0.02f, std::min(f[3], std::min(f[4], f[5])) * 0.5f);
+            BodyCreationSettings bs(new BoxShape(Vec3(f[3], f[4], f[5]), cr), RVec3(f[0], f[1], f[2]),
+                                    Quat::sIdentity(), EMotionType::Kinematic, Layers::MOVING);
+            bs.mFriction = f[13];
+            bs.mRestitution = t.staticRestitution;
+            Pusher p;
+            p.id = bi.CreateAndAddBody(bs, EActivation::Activate);
+            p.base = Vec3(f[0], f[1], f[2]);
+            p.axis = Vec3(f[6], f[7], f[8]).NormalizedOr(Vec3::sAxisZ());
+            p.stroke = f[9]; p.period = std::max(0.2f, f[10]); p.phase = f[11]; p.spin = f[12];
+            p.offset = pusherOffset(p, 0);
+            bi.SetPosition(p.id, RVec3(p.base + p.offset), EActivation::Activate);
+            pushers.push_back(p);
+        }
+
+        float cr = std::min(t.convexRadius, halfH * 0.6f);
+        if (t.hullSides >= 6) {
+            Array<Vec3> pts;
+            for (int k = 0; k < t.hullSides; ++k) {
+                float a = 2.0f * JPH_PI * k / t.hullSides;
+                // Rayon ajusté pour que l'aire du polygone égale celle du disque.
+                float rr = radius * std::sqrt(2.0f * JPH_PI / (t.hullSides * std::sin(2.0f * JPH_PI / t.hullSides)));
+                pts.push_back(Vec3(rr * std::cos(a), halfH, rr * std::sin(a)));
+                pts.push_back(Vec3(rr * std::cos(a), -halfH, rr * std::sin(a)));
+            }
+            ConvexHullShapeSettings hs(pts, cr);
+            hs.mDensity = t.coinDensity;
+            coinShape = hs.Create().Get();
+        } else {
+            CylinderShapeSettings cs(halfH, radius, cr);
+            cs.mDensity = t.coinDensity;
+            coinShape = cs.Create().Get();
+        }
+    }
+
+    ~World() {
+        BodyInterface &bi = system.GetBodyInterface();
+        auto drop = [&](BodyID id) { bi.RemoveBody(id); bi.DestroyBody(id); };
+        for (auto &c : coins) drop(c.id);
+        for (auto &p : pushers) drop(p.id);
+        for (auto id : statics) drop(id);
+    }
+
+    int addCoin(float x, float y, float z, float qx, float qy, float qz, float qw,
+                float vx, float vy, float vz, int type, bool awake) {
+        if (coins.size() >= 1000) return -1;
+        BodyCreationSettings bs(coinShape, RVec3(x, y, z), Quat(qx, qy, qz, qw).Normalized(),
+                                EMotionType::Dynamic, Layers::MOVING);
+        bs.mFriction = tuning.coinFriction;
+        bs.mRestitution = tuning.coinRestitution;
+        bs.mLinearDamping = tuning.linearDamping;
+        bs.mAngularDamping = tuning.angularDamping;
+        bs.mMotionQuality = EMotionQuality::LinearCast;
+        bs.mLinearVelocity = Vec3(vx, vy, vz);
+        bs.mUserData = COIN_FLAG | (uint64) (uint32) type;
+        bs.mAllowDynamicOrKinematic = true;
+        bs.mInertiaMultiplier = tuning.inertiaMultiplier;
+        BodyID id = system.GetBodyInterface().CreateAndAddBody(bs, awake ? EActivation::Activate : EActivation::DontActivate);
+        if (id.IsInvalid()) return -1;
+        coins.push_back({id, type});
+        return (int) coins.size() - 1;
+    }
+
+    void step(float dt) {
+        BodyInterface &bi = system.GetBodyInterface();
+        if (!pushersFrozen) time += dt;
+        for (auto &p : pushers) {
+            p.offset = pusherOffset(p, time);
+            if (!pushersFrozen) p.angle += p.spin * dt;
+            bi.MoveKinematic(p.id, RVec3(p.base + p.offset), Quat::sRotation(Vec3::sAxisY(), p.angle), dt);
+        }
+        if (tuning.perCoinFreeze) wakeNearPushers(bi);
+        system.Update(dt, tuning.collisionSteps, &temp, &jobs);
+        if (tuning.perCoinFreeze) updateFreeze(bi, dt);
+        // Pièces tombées : devant entre les bords = gagnées, ailleurs = perdues.
+        for (size_t i = 0; i < coins.size();) {
+            RVec3 pos = bi.GetPosition(coins[i].id);
+            if (pos.GetY() < killY) {
+                bool win = pos.GetZ() > frontZ && std::fabs(pos.GetX()) < winHalfWidth;
+                if (win) { won++; wonTypes.push_back(coins[i].type); } else lost++;
+                bi.RemoveBody(coins[i].id);
+                bi.DestroyBody(coins[i].id);
+                coins[i] = coins.back();
+                coins.pop_back();
+            } else ++i;
+        }
+    }
+
+    /** Le pousseur ne touche pas les pièces figées (cinématique contre cinématique) : on réveille celles qu'il approche. */
+    bool nearPusher(const Pusher &p, RVec3Arg pos) const {
+        const BodyInterface &bi = system.GetBodyInterfaceNoLock();
+        Vec3 c = Vec3(bi.GetPosition(p.id));
+        Vec3 he = bi.GetShape(p.id)->GetLocalBounds().GetExtent();
+        Vec3 d = Vec3(pos) - c;
+        float m = radius + 0.5f;
+        if (p.spin != 0) {
+            float r = std::sqrt(he.GetX() * he.GetX() + he.GetZ() * he.GetZ()) + m;
+            return d.GetX() * d.GetX() + d.GetZ() * d.GetZ() < r * r && d.GetY() < he.GetY() + 1.0f;
+        }
+        Vec3 a = p.axis.Abs();
+        float mx = m + a.GetX() * 0.5f, mz = m + a.GetZ() * 0.5f;   // marge plus large dans le sens de la poussée
+        return std::fabs(d.GetX()) < he.GetX() + mx && std::fabs(d.GetZ()) < he.GetZ() + mz
+            && d.GetY() > -he.GetY() - m && d.GetY() < he.GetY() + 1.0f;
+    }
+
+    void wakeNearPushers(BodyInterface &bi) {
+        for (auto &c : coins) {
+            if (bi.GetMotionType(c.id) != EMotionType::Kinematic) continue;
+            RVec3 pos = bi.GetPosition(c.id);
+            for (auto &p : pushers) {
+                if (nearPusher(p, pos)) { bi.SetMotionType(c.id, EMotionType::Dynamic, EActivation::Activate); c.rest = 0; break; }
+            }
+        }
+    }
+
+    void updateFreeze(BodyInterface &bi, float dt) {
+        std::vector<BodyID> wake;
+        { std::lock_guard<std::mutex> g(listener.lock); wake.swap(listener.toWake); }
+        for (BodyID id : wake) {
+            if (bi.IsAdded(id) && bi.GetMotionType(id) == EMotionType::Kinematic)
+                bi.SetMotionType(id, EMotionType::Dynamic, EActivation::Activate);
+        }
+        for (auto &c : coins) {
+            if (bi.GetMotionType(c.id) != EMotionType::Dynamic) { c.rest = 0; continue; }
+            bool still = !bi.IsActive(c.id)
+                || (bi.GetLinearVelocity(c.id).Length() < tuning.freezeVelocity
+                    && bi.GetAngularVelocity(c.id).Length() < tuning.freezeAngular);
+            c.rest = still ? c.rest + dt : 0;
+            if (c.rest < tuning.freezeTime) continue;
+            RVec3 pos = bi.GetPosition(c.id);
+            bool near = false;
+            for (auto &p : pushers) if (nearPusher(p, pos)) { near = true; break; }
+            if (near) continue;
+            bi.SetLinearAndAngularVelocity(c.id, Vec3::sZero(), Vec3::sZero());
+            bi.SetMotionType(c.id, EMotionType::Kinematic, EActivation::DontActivate);
+        }
+    }
+
+    int frozenCount() const {
+        const BodyInterface &bi = system.GetBodyInterfaceNoLock();
+        int n = 0;
+        for (auto &c : coins) if (bi.GetMotionType(c.id) == EMotionType::Kinematic) n++;
+        return n;
+    }
+
+    /** out : [n, won, lost, nTypes, (pusher x,y,z,angle)*P, (x,y,z,qx,qy,qz,qw,type)*N] ; remet les compteurs à zéro. */
+    int read(float *out, size_t cap, int *types, int typeCap, int *nTypesOut) {
+        size_t header = 4 + pushers.size() * 4;
+        size_t maxCoins = cap > header ? (cap - header) / 8 : 0;
+        size_t n = std::min(coins.size(), maxCoins);
+        int nTypes = std::min<int>(typeCap, (int) wonTypes.size());
+        for (int i = 0; i < nTypes; ++i) types[i] = wonTypes[i];
+        out[0] = (float) n; out[1] = (float) won; out[2] = (float) lost; out[3] = (float) nTypes;
+        won = 0; lost = 0; wonTypes.clear();
+        *nTypesOut = nTypes;
+        float *o = out + 4;
+        for (auto &p : pushers) {
+            Vec3 pos = p.base + p.offset;
+            o[0] = pos.GetX(); o[1] = pos.GetY(); o[2] = pos.GetZ(); o[3] = p.angle;
+            o += 4;
+        }
+        const BodyInterface &bi = system.GetBodyInterfaceNoLock();
+        for (size_t i = 0; i < n; ++i) {
+            RVec3 pos; Quat q;
+            bi.GetPositionAndRotation(coins[i].id, pos, q);
+            o[0] = (float) pos.GetX(); o[1] = (float) pos.GetY(); o[2] = (float) pos.GetZ();
+            o[3] = q.GetX(); o[4] = q.GetY(); o[5] = q.GetZ(); o[6] = q.GetW();
+            o[7] = (float) coins[i].type;
+            o += 8;
+        }
+        return (int) n;
+    }
+};
+
+} // namespace cp

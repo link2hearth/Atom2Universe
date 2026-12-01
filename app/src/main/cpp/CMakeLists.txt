@@ -63,3 +63,12 @@ target_link_options(ym2413_studio PRIVATE -Wl,-z,max-page-size=16384)
 # Clé des images chiffrées de l'APK, brouillée dans le binaire (voir assetkey_jni.cpp).
 add_library(a2u_assetkey SHARED assetkey_jni.cpp)
 target_link_options(a2u_assetkey PRIVATE -Wl,-z,max-page-size=16384)
+
+# Coin pusher : Jolt Physics 5.7.0 (MIT, jolt/LICENSE), compilé optimisé même en debug.
+set(PHYSICS_REPO_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/jolt)
+include(${PHYSICS_REPO_ROOT}/Jolt/Jolt.cmake)
+target_compile_options(Jolt PRIVATE -O2 -Wno-everything)
+add_library(coinpusher SHARED coinpusher_jni.cpp)
+target_link_libraries(coinpusher PRIVATE Jolt)
+target_compile_options(coinpusher PRIVATE -O2)
+target_link_options(coinpusher PRIVATE -Wl,-z,max-page-size=16384)
