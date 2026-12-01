@@ -1491,7 +1491,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         var pierceFoe: PxScreen? = null
         if (visible) {
             val x = left.roundToInt()
-            if (!flying) s.shade(x + 2, ground + 1, fl.restW - 4, 2, PxPal.MAROON, 2)
             // Le mimic change d'allure selon ce qu'il fait ; les autres n'ont que la leur.
             // Un zombie aussi : marche, repos, coup, mort.
             foeAge = -1f
@@ -1814,11 +1813,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             if (key == CAT && catShown()) {
                 // Le chat dans son coin ; pendant qu'on range l'équipe, le coin se voit.
                 if (arranging) catZone(s, x, foot)
-                val shadow = foot - RpgCat.BELOW >= ground + 1 - SHADOW_UP
                 // Sur une couche à lui, à son rang parmi les figures, éclairé comme la bande.
                 val c = figureLayer()
                 carry(c)
-                if (fullCat()) cat.draw(c, x, foot, shadow, time) else catLite.draw(c, x, foot, shadow)
+                if (fullCat()) cat.draw(c, x, foot, time) else catLite.draw(c, x, foot)
                 douse(c)
                 if (key == held) corners(c, x - RpgCat.ZONE_W / 2 - 2, foot - RpgCat.ZONE_H - 2, RpgCat.ZONE_W + 4, RpgCat.ZONE_H + 5)
                 endLayer(c)
@@ -1834,10 +1832,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 else anim.at(time + i * .17f, if (walking) 12f else if (anim.frames.size <= 2) 4f else 8f)
             // Celui qui frappe au contact, ou une bête, fait un pas en avant.
             val step = if (acting && (role == RpgPalRole.MELEE || role == RpgPalRole.PET)) 3 else 0
-            // Celui qui vole ondule au-dessus de son ombre.
+            // Celui qui vole ondule.
             val up = if (look.lift > 0) look.lift + (sin(time * 4f + i) * 2f).roundToInt() else 0
-            // Une ombre seulement pour qui a les pieds près du chemin : posé en l'air, il n'en a pas.
-            if (foot >= ground + 1 - SHADOW_UP) s.shade(x - 6, foot, 12, 2, PxPal.MAROON, 2)
             putPal(s, anim, sp, x + step, foot - up, look.fine, flip = false)
             if (key == held) {
                 // Les coins de celui qu'on tient : juste au-dessus de lui.
@@ -2117,7 +2113,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 }
                 else -> { anim = look.idle; sp = anim.at(time, 6f) }
             }
-            s.shade(x - 8, ground + 1, 16, 2, PxPal.MAROON, 2)
             heroWalking = phase == RpgEngine.Phase.WALK
             heroBusy = !heroWalking && anim !== look.idle && anim !== look.hurt && anim !== look.guard
             heroPut(s, look, anim, sp, x)
@@ -2516,8 +2511,6 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         /** Déplacé par le joueur, le héros reste à tant de pixels du bord gauche, et de la place du monstre. */
         private const val HERO_MIN = 70
         private const val FOE_MIN = 100
-        /** Posé plus haut que tant de pixels au-dessus du chemin, un compagnon n'a pas d'ombre. */
-        private const val SHADOW_UP = 6
         /** La lanterne de la villageoise : sa flamme par rapport à ses pieds, et jusqu'où elle éclaire. */
         private const val LADY_LAMP_X = 7
         private const val LADY_LAMP_UP = 13

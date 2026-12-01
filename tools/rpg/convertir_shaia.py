@@ -58,6 +58,10 @@ def coup(fichiers):
     return fichiers[:1] + fichiers
 
 
+# Les animations posées plus en avant que leurs pieds, en points du dessin : la fente basse (épée tendue, genou presque
+# à terre) recule tout le corps dans le pack ; sans ce décalage, son épée frappait là où Shaia se tient (01/12/2026).
+AVANCE = {"shaia_sp_low": 40}
+
 AP = os.path.join(PACK, "sprites_append")
 ANIMATIONS = [
     ("shaia_idle", suite(C, "common_00_idle_stand_A", 8)),
@@ -456,7 +460,7 @@ def preparer(racine, noms=None):
             y0 = min(p[1] for p in corps); y1 = max(p[1] for p in corps) + 1
             pied = (sum(rouges) // len(rouges), y1, x1 - x0, y1 - y0)
         b = boite(grilles)
-        tete = [len(grilles), b[2] - b[0], b[3] - b[1], pied[0] - b[0], pied[1] - b[1], pied[2], pied[3], 0]
+        tete = [len(grilles), b[2] - b[0], b[3] - b[1], pied[0] - b[0] - AVANCE.get(nom, 0), pied[1] - b[1], pied[2], pied[3], 0]
         out[nom] = (grilles, zones, b, tete)
         print(nom, tete)
     return out

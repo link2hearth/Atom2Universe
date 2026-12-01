@@ -140,7 +140,9 @@ class PxPresenter {
         if (light == null) { canvas.drawBitmap(bmp!!, src, dst, paint); return }
         // Éclairé par la carte graphique : chaque pixel multiplié par [light] (l'ambiance de la nuit, en coordonnées du canvas).
         val bs = bitmapShader ?: android.graphics.BitmapShader(bmp!!, android.graphics.Shader.TileMode.CLAMP,
-            android.graphics.Shader.TileMode.CLAMP).also { bitmapShader = it; composed = null }
+            android.graphics.Shader.TileMode.CLAMP).also { bitmapShader = it; composed = null; shaderScale = Float.NaN }
+        // (Un nouveau shader, après un changement de taille de la couche, naît sans échelle : la lui donner toujours,
+        // sinon il est posé à l'échelle 1 et son bord est étiré sur toute la bande.)
         if (scale != shaderScale || left != shaderLeft || top != shaderTop) {
             shaderMatrix.setScale(scale, scale); shaderMatrix.postTranslate(left.toFloat(), top.toFloat())
             bs.setLocalMatrix(shaderMatrix)

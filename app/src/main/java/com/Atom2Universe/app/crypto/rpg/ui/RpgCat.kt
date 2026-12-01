@@ -371,12 +371,10 @@ internal class RpgCat(private val art: RpgArt) {
     // ── Le dessin ────────────────────────────────────────────────────────────────────────────
 
     /**
-     * Le chat dans son coin, dont le milieu est en [cx] et le bord de devant en [bottom] ; [shadow] : il a les pieds
-     * près du chemin et y laisse une ombre. [time] : l'horloge de la bande, pour les petits battements.
+     * Le chat dans son coin, dont le milieu est en [cx] et le bord de devant en [bottom] ; [time] : l'horloge de la bande, pour les petits battements.
      */
-    fun draw(s: PxScreen, cx: Int, bottom: Int, shadow: Boolean, time: Float) {
+    fun draw(s: PxScreen, cx: Int, bottom: Int, time: Float) {
         val fx = cx + x.roundToInt(); val fy = bottom - z.roundToInt()
-        if (shadow) s.shade(fx - 6, fy, 12, 2, PxPal.MAROON, 2)
         val a = art.cat(drawing, coat)
         val n = a.frames.size
         val sp = when {

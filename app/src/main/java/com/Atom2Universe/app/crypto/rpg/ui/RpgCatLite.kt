@@ -66,11 +66,10 @@ internal class RpgCatLite {
         span = max(abs(x1 - x0) / WALK_SPEED, abs(z1 - z0) / DEPTH_SPEED).coerceAtLeast(.3f)
     }
 
-    /** Le chat dans son coin, dont le milieu est en [cx] et le bord de devant en [bottom] ; [shadow] : il a une ombre. */
-    fun draw(s: PxScreen, cx: Int, bottom: Int, shadow: Boolean) {
+    /** Le chat dans son coin, dont le milieu est en [cx] et le bord de devant en [bottom]. */
+    fun draw(s: PxScreen, cx: Int, bottom: Int) {
         val l = look ?: return
         val fx = cx + x.roundToInt(); val fy = bottom - z.roundToInt()
-        if (shadow) s.shade(fx - 6, fy, 12, 2, PxPal.MAROON, 2)
         val a = if (walking) l.run else l.idle
         val sp = a.at(t, if (walking) 10f else if (a.frames.size <= 2) 3f else 6f)
         if (left) s.blit(sp, fx - (sp.w - 1 - a.ax), fy - a.ay, flipX = true) else a.put(s, sp, fx, fy)
