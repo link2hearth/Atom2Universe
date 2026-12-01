@@ -106,6 +106,9 @@ internal class RpgSkinThumbs private constructor(context: Context) {
         fun world(world: Int) = WORLD + world
 
         private var shared: RpgSkinThumbs? = null
+
+        /** L'Aventure se ferme : les aperçus gardés en mémoire partent (ceux du disque restent). */
+        fun release() { shared = null }
         fun of(context: Context): RpgSkinThumbs = shared ?: RpgSkinThumbs(context).also { shared = it }
     }
 }

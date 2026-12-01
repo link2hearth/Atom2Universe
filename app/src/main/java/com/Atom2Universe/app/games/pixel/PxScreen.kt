@@ -117,6 +117,10 @@ class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
     /** Les lumières qui touchent le dessin en cours. */
     private val near = IntArray(LAMPS)
 
+    /** Les tables de la pénombre [light] ([blit]) : ce que devient chaque valeur de rouge, de vert, de bleu ; [lutFor] leur lumière. */
+    private val lutR = IntArray(256); private val lutG = IntArray(256); private val lutB = IntArray(256)
+    private var lutFor = -1
+
     /** Ce que deviennent les couleurs éclairées par [light] (ramenées à une palette réduite) ; null : telles quelles. */
     var lightMap: ((Int) -> Int)? = null
 
@@ -129,6 +133,32 @@ class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
 
     /** Éteint les lumières. */
     fun clearLamps() { lamps = 0 }
+
+    /**
+     * Reprend la pénombre et les lumières de [src] pour un dessin posé en ([dx], [dy]) de [src] et dessiné ici en (0, 0) :
+     * le même éclairage, décalé d'autant.
+     */
+    fun takeLight(src: PxScreen, dx: Int, dy: Int) {
+        light = src.light; lightAfter = src.lightAfter; lightFrom = src.lightFrom - dx; lightSpan = src.lightSpan
+        lightMap = src.lightMap
+        lamps = 0
+        for (n in 0 until src.lamps) {
+            val i = n * 5
+            lamp(src.lampAt[i] - dx, src.lampAt[i + 1] - dy, src.lampAt[i + 2], src.lampAt[i + 3], src.lampAt[i + 4])
+        }
+    }
+
+    /** [blit] change les couleurs (pénombre ou jonction de deux lumières). */
+    val lit: Boolean get() = light != 0 || lightSpan > 0 && lightAfter != light
+
+    /** Une empreinte de l'éclairage : le même éclairage donne la même. */
+    fun lightKey(): Long {
+        var h = -3750763034362895579L
+        fun mix(v: Int) { h = (h xor v.toLong()) * 1099511628211L }
+        mix(light); mix(lightAfter); mix(lightFrom); mix(lightSpan); mix(System.identityHashCode(lightMap))
+        for (i in 0 until lamps * 5) mix(lampAt[i])
+        return h
+    }
 
     /**
      * Pose [s] en ([x], [y]). [flash] : 0, ses couleurs ; une couleur opaque, le dessin entier de cette couleur ; une
@@ -152,6 +182,26 @@ class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
             for (n in 0 until lamps) {
                 val i = n * 5; val r = lampAt[i + 2]
                 if (lampAt[i] + r > x0 && lampAt[i] - r < x1 && lampAt[i + 1] + r > y0 && lampAt[i + 1] - r < y1) near[count++] = i
+            }
+            // Le cas courant la nuit (aucune lumière proche, pas de jonction de décors) : chaque canal par une table de
+            // 256 valeurs (les mêmes calculs, faits une fois par lumière), sans division par pixel.
+            if (!split && count == 0) {
+                if (lutFor != a) {
+                    for (v in 0 until 256) { lutR[v] = v * lr / 255; lutG[v] = v * lg / 255; lutB[v] = v * lb / 255 }
+                    lutFor = a
+                }
+                val tr = lutR; val tg = lutG; val tb = lutB
+                for (yy in y0 until y1) {
+                    val row = (yy - y) * s.w; val out = yy * w
+                    for (xx in x0 until x1) {
+                        val k = row + if (flipX) s.w - 1 - (xx - x) else xx - x
+                        val c = if (src != null) src[k] else pal!![codes!![k].toInt() and 255]
+                        if (c == 0) continue
+                        val lit = (c and (0xFF shl 24)) or (tr[c shr 16 and 255] shl 16) or (tg[c shr 8 and 255] shl 8) or tb[c and 255]
+                        buf[out + xx] = if (map == null) lit else map(lit)
+                    }
+                }
+                return
             }
             for (yy in y0 until y1) {
                 val row = (yy - y) * s.w; val out = yy * w
@@ -198,6 +248,16 @@ class PxScreen(val w: Int, h: Int, val maxH: Int = MAX_H) {
                     val end = o + (x1 - x0)
                     while (o < end) { val c = p[cs[i++].toInt() and 255]; if (c != 0) buf[o] = c; o++ }
                 }
+            }
+            return
+        }
+        if (flash == 0) {
+            // Retourné : chaque ligne lue à l'envers, sans calcul par pixel.
+            for (yy in y0 until y1) {
+                var i = (yy - y) * s.w + (s.w - 1 - (x0 - x)); var o = yy * w + x0
+                val end = o + (x1 - x0)
+                if (src != null) while (o < end) { val c = src[i--]; if (c != 0) buf[o] = c; o++ }
+                else { val p = pal!!; val cs = codes!!; while (o < end) { val c = p[cs[i--].toInt() and 255]; if (c != 0) buf[o] = c; o++ } }
             }
             return
         }

@@ -30,6 +30,10 @@ class PxLight {
     private val row = IntArray(MAX)
     /** Ce que chaque source rend au centre, en rouge, vert et bleu (le même pour tous ses pixels, calculé une fois par image). */
     private val tr = IntArray(MAX); private val tg = IntArray(MAX); private val tb = IntArray(MAX)
+    /** Le carré du rayon de chaque source, et de quoi diviser par lui sans division ([glow] à l'identique). */
+    private val rr = IntArray(MAX); private val mul = LongArray(MAX); private val shf = IntArray(MAX)
+    /** Pour les sources de la ligne en cours : leurs colonnes, de [lo] à [hi], et le carré de leur écart en hauteur. */
+    private val lo = IntArray(MAX); private val hi = IntArray(MAX); private val dy2 = IntArray(MAX)
 
     /**
      * Au centre d'une source, de combien les pixels peuvent dépasser les couleurs du dessin, de 0 à 1 : une forêt
@@ -65,6 +69,19 @@ class PxLight {
         sq[count] = if (farther) deep.coerceAtLeast(1) else deep.coerceIn(1, radius); count++
     }
 
+    /**
+     * Une des sources atteint-elle un pixel du plan [plane] (0 le premier, 255 le lointain) ? Faux : sur ce plan, seule
+     * l'ambiance compte (elle peut alors être posée par la carte graphique).
+     */
+    fun reaches(plane: Int): Boolean {
+        for (k in 0 until count) {
+            if (sd[k] < 0) return true
+            val dz = if (plane > sd[k]) plane - sd[k] else sd[k] - plane
+            if (dz < sq[k]) return true
+        }
+        return false
+    }
+
     /** La même ambiance partout. */
     fun ambient(r: Float, g: Float, b: Float) = ambient(r, g, b, r, g, b, 1)
 
@@ -93,6 +110,11 @@ class PxLight {
         for (k in 0 until count) {
             val col = sc[k]
             tr[k] = top * (col shr 16 and 255) / 255; tg[k] = top * (col shr 8 and 255) / 255; tb[k] = top * (col and 255) / 255
+            // d × 256 / r² par une multiplication et un décalage (Granlund-Montgomery) : le même quotient, exact, pour
+            // tout d < r². Au-delà de 23 bits (rayon de près de 3 000 pixels), la vraie division.
+            val q = sr[k] * sr[k]; rr[k] = q
+            val l = 32 - Integer.numberOfLeadingZeros(maxOf(1, q - 1))
+            if (l <= 23) { shf[k] = 2 * l + 8; mul[k] = ((1L shl shf[k]) + q - 1) / q } else shf[k] = -1
         }
         for (y in maxOf(0, from) until h) {
             val t = (y.toFloat() / horizon).coerceAtMost(1f)
@@ -100,17 +122,26 @@ class PxLight {
             val g = ((amb[1] + (amb[4] - amb[1]) * t) * 256f).toInt()
             val b = ((amb[2] + (amb[5] - amb[2]) * t) * 256f).toInt()
             // Les sources qui portent sur cette ligne, et les colonnes qu'elles touchent : ailleurs, l'ambiance seule.
-            var from = w; var to = -1; var n = 0
+            var from = w; var to = -1; var n = 0; var seen = false
             for (k in 0 until count) {
                 val dy = y - sy[k]
                 if (dy < -sr[k] || dy > sr[k]) continue
-                row[n++] = k
+                seen = true
+                // Ses colonnes sur cette ligne : celles de son disque (dx² + dy² < r², la profondeur ne fait qu'éloigner).
+                val m = rr[k] - dy * dy
+                if (m > 0) {
+                    var half = kotlin.math.sqrt((m - 1).toDouble()).toInt()
+                    while (half * half > m - 1) half--
+                    while ((half + 1) * (half + 1) <= m - 1) half++
+                    lo[n] = sx[k] - half; hi[n] = sx[k] + half; dy2[n] = dy * dy
+                    row[n++] = k
+                }
                 if (sx[k] - sr[k] < from) from = sx[k] - sr[k]
                 if (sx[k] + sr[k] > to) to = sx[k] + sr[k]
             }
             // En plein jour, seuls les pixels qu'une source touche changent.
             val plain = r >= 256 && g >= 256 && b >= 256
-            if (plain && n == 0) continue
+            if (plain && !seen) continue
             var i = y * w - 1
             for (x in 0 until w) {
                 i++
@@ -122,15 +153,20 @@ class PxLight {
                 val dp = if (depth == null) flat else depth[i].toInt() and 255
                 if (dp >= emissive && emits(c)) { if (pr < 256) pr = 256; if (pg < 256) pg = 256; if (pb < 256) pb = 256 }
                 if (inside) for (m in 0 until n) {
+                    // Hors de son carré, une source ne porte pas : rien à calculer.
+                    if (x < lo[m] || x > hi[m]) continue
                     val k = row[m]
                     val rad = sr[k]
-                    // Hors de son carré, une source ne porte pas : rien à calculer.
                     val dx = x - sx[k]
-                    if (dx >= rad || dx <= -rad) continue
                     // Une source qui porte aussi loin en profondeur qu'en largeur (presque toutes) : sans division.
                     val dz = if (sd[k] < 0) 0 else if (sq[k] == rad) (dp - sd[k]) * dzScale else (dp - sd[k]) * dzScale * rad / sq[k]
                     if (dz >= rad || dz <= -rad) continue
-                    val f = glow(dx, y - sy[k], dz, rad)
+                    // [glow], sans appel ni division.
+                    val d = dx * dx + dy2[m] + dz * dz
+                    val r2 = rr[k]
+                    if (d >= r2) continue
+                    val qq = 256 - (if (shf[k] >= 0) ((d.toLong() shl 8) * mul[k] ushr shf[k]).toInt() else (d * 256L / r2).toInt())
+                    val f = (qq * qq shr 8) * GLOW_STEPS / 256 * 256 / GLOW_STEPS
                     if (f == 0) continue
                     if (tr[k] > pr) pr += (tr[k] - pr) * f shr 8
                     if (tg[k] > pg) pg += (tg[k] - pg) * f shr 8

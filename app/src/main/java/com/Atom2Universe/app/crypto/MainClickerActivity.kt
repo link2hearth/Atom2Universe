@@ -878,6 +878,8 @@ class MainClickerActivity : ThemedActivity(), com.Atom2Universe.app.util.SystemB
     override fun onDestroy() {
         CivitaiSlideshow.preferences(this).unregisterOnSharedPreferenceChangeListener(redVisibilityListener)
         floatingWebWidget.onDestroy()
+        // La page se ferme pour de bon : l'Aventure écrit sa partie et lâche ses dessins (rien ne reste en mémoire).
+        if (isFinishing && rpgBand != null) com.Atom2Universe.app.crypto.rpg.ui.RpgGame.release(this)
         super.onDestroy()
     }
 

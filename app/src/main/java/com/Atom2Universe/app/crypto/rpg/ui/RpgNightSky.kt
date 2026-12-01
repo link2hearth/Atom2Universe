@@ -43,8 +43,37 @@ internal class RpgNightSky {
         at[count] = i; color[count] = c; bare[count] = on.buf[i]; count++
     }
 
+    /**
+     * Sur une couche à elle (couches gardées du décor) : rien d'autre n'y est dessiné, ce qui passe devant est posé
+     * par-dessus elle ; [keep] n'a rien à filtrer.
+     */
+    var alone = false
+    private var prevAt = IntArray(0)
+    private var prevColor = IntArray(0)
+    private var prevCount = -1
+
+    /** Les pixels notés par [begin] sont-ils exactement ceux de l'image d'avant ? (Puis ils deviennent ceux d'avant.) */
+    fun same(): Boolean {
+        var same = count == prevCount
+        if (same) for (j in 0 until count) if (at[j] != prevAt[j] || color[j] != prevColor[j]) { same = false; break }
+        if (!same) {
+            if (prevAt.size < count) { prevAt = IntArray(at.size); prevColor = IntArray(at.size) }
+            System.arraycopy(at, 0, prevAt, 0, count); System.arraycopy(color, 0, prevColor, 0, count)
+            prevCount = count
+        }
+        return same
+    }
+
+    /** Oublie l'image d'avant : la prochaine sera posée en entier. */
+    fun forget() { prevCount = -1 }
+
+    /** La première et la dernière ligne (exclue) des pixels notés sur une couche de [w] de large ; (0, 0) sans pixel. */
+    fun rowsFrom(w: Int): Int { var m = Int.MAX_VALUE; for (j in 0 until count) m = minOf(m, at[j] / w); return if (count == 0) 0 else m }
+    fun rowsTo(w: Int): Int { var m = -1; for (j in 0 until count) m = maxOf(m, at[j] / w); return m + 1 }
+
     /** Avant la lumière : ne garde que les pixels restés comme le ciel les avait laissés (le ciel nu). */
     fun keep(on: PxScreen) {
+        if (alone) return
         val buf = on.buf
         var n = 0
         for (j in 0 until count) if (buf[at[j]] == bare[j]) { at[n] = at[j]; color[n] = color[j]; n++ }

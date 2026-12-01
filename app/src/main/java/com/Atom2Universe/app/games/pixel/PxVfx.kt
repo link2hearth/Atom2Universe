@@ -1892,6 +1892,9 @@ class PxVfx(capacity: Int = 12) {
                     if (r < 1.5f) { s.px(ix, iy, tn(ramp, top - 1)); return }
                     val rx = if (shape == COIN) max(.55f, abs(cos(turn)) * r) else r
                     val ca = cos(turn); val sa = sin(turn)
+                    // L'étoile : |cos(2,5 φ)| vaut √((1 + cos 5φ) / 2), et cos 5φ se tire du cosinus de φ (Tchebychev) ; φ est
+                    // l'angle du pixel tourné de π/2 − [turn] (sa rotation, une fois) : sans atan2 ni cos par pixel.
+                    val rc = sa; val rs = ca
                     val ir = ceil(r + 1f).toInt()
                     for (dyI in -ir..ir) {
                         val yy = iy + dyI
@@ -1905,7 +1908,10 @@ class PxVfx(capacity: Int = 12) {
                             when (shape) {
                                 STAR -> {
                                     val d = sqrt(dx * dx + dy * dy)
-                                    val f = abs(cos(2.5f * (atan2(dy, dx) - turn + PI / 2f)))
+                                    val c = if (d > 0f) (dx * rc - dy * rs) / d else 1f
+                                    val c2 = c * c
+                                    val c5 = c * (16f * c2 * c2 - 20f * c2 + 5f)
+                                    val f = sqrt(((1f + c5) * .5f).coerceIn(0f, 1f))
                                     q = d / (r * (.42f + .58f * f * f * f))
                                 }
                                 COIN -> q = (dx / rx) * (dx / rx) + (dy / r) * (dy / r)

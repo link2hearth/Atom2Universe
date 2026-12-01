@@ -117,19 +117,53 @@ class PxPresenter {
      * Comme [draw], mais seulement le rectangle de [s] de ([x0], [y0]) à ([x1], [y1]) (exclus) : le reste n'est ni
      * envoyé ni posé (une couche qui n'a reçu que quelques lignes).
      */
-    fun drawPart(canvas: Canvas, s: PxScreen, x0: Int, y0: Int, x1: Int, y1: Int, left: Int, top: Int, scale: Float) {
+    fun drawPart(canvas: Canvas, s: PxScreen, x0: Int, y0: Int, x1: Int, y1: Int, left: Int, top: Int, scale: Float,
+                 upload: Boolean = true, light: android.graphics.Shader? = null) {
         if (x1 <= x0 || y1 <= y0) return
         var bmp = bitmap
+        var up = upload
         if (bmp == null || bmp.width != s.w || bmp.height != s.h) {
             bmp?.recycle(); bmp = Bitmap.createBitmap(s.w, s.h, Bitmap.Config.ARGB_8888); bitmap = bmp
+            bitmapShader = null; composed = null; up = true
         }
-        bmp!!.setPixels(s.buf, y0 * s.w + x0, s.w, x0, y0, x1 - x0, y1 - y0)
+        // Les pixels n'ont pas changé ([upload] faux) : rien n'est renvoyé, la carte graphique garde les siens, s'ils
+        // couvrent bien ce qu'on pose.
+        if (!up && (x0 < upX0 || y0 < upY0 || x1 > upX1 || y1 > upY1)) up = true
+        // Une autre image que la dernière envoyée (le caveau du mimic, puis le décor qu'on retrouve) : toujours envoyée.
+        if (s !== source) { up = true; source = s }
+        if (up) {
+            bmp!!.setPixels(s.buf, y0 * s.w + x0, s.w, x0, y0, x1 - x0, y1 - y0)
+            upX0 = x0; upY0 = y0; upX1 = x1; upY1 = y1
+        }
         src.set(x0, y0, x1, y1)
         dst.set(left + (x0 * scale).roundToInt(), top + (y0 * scale).roundToInt(), left + (x1 * scale).roundToInt(), top + (y1 * scale).roundToInt())
-        canvas.drawBitmap(bmp, src, dst, paint)
+        if (light == null) { canvas.drawBitmap(bmp!!, src, dst, paint); return }
+        // Éclairé par la carte graphique : chaque pixel multiplié par [light] (l'ambiance de la nuit, en coordonnées du canvas).
+        val bs = bitmapShader ?: android.graphics.BitmapShader(bmp!!, android.graphics.Shader.TileMode.CLAMP,
+            android.graphics.Shader.TileMode.CLAMP).also { bitmapShader = it; composed = null }
+        if (scale != shaderScale || left != shaderLeft || top != shaderTop) {
+            shaderMatrix.setScale(scale, scale); shaderMatrix.postTranslate(left.toFloat(), top.toFloat())
+            bs.setLocalMatrix(shaderMatrix)
+            shaderScale = scale; shaderLeft = left; shaderTop = top
+            composed = null
+        }
+        val cs = composed?.takeIf { composedLight === light }
+            ?: android.graphics.ComposeShader(light, bs, android.graphics.PorterDuff.Mode.MULTIPLY).also { composed = it; composedLight = light }
+        litPaint.shader = cs
+        canvas.drawRect(dst, litPaint)
     }
 
-    fun release() { bitmap?.recycle(); bitmap = null }
+    /** Ce qui a été envoyé à la carte graphique au dernier [drawPart] : de ([upX0], [upY0]) à ([upX1], [upY1]). */
+    private var upX0 = 0; private var upY0 = 0; private var upX1 = 0; private var upY1 = 0
+    private var source: PxScreen? = null
+    private var bitmapShader: android.graphics.BitmapShader? = null
+    private var composed: android.graphics.ComposeShader? = null
+    private var composedLight: android.graphics.Shader? = null
+    private val shaderMatrix = android.graphics.Matrix()
+    private var shaderScale = Float.NaN; private var shaderLeft = 0; private var shaderTop = 0
+    private val litPaint = Paint().apply { isFilterBitmap = false; isAntiAlias = false; isDither = false }
+
+    fun release() { bitmap?.recycle(); bitmap = null; bitmapShader = null; composed = null; source = null }
 }
 
 /**

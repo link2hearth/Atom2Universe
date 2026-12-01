@@ -59,6 +59,8 @@ class PxClouds(seed: Int) {
         var rough = 1f; var mottle = 1f; var dark = 0
         // Son image : des numéros de ton (0 : rien, 1 à 5), [pw] × [ph] pixels de la couche, coin haut gauche à ([ox], [oy]) de son pied.
         var pix = ByteArray(0); var pw = 0; var ph = 0; var ox = 0; var oy = 0; var k = 0
+        /** Change à chaque fois que son image est refaite ([paint]) : l'empreinte du ciel ([print]) le suit. */
+        var version = 0
         val total get() = form + life + fade
     }
 
@@ -91,6 +93,8 @@ class PxClouds(seed: Int) {
      * moment de la journée (0 à 1, comme RpgBackdrop.DAY ; NaN : toujours le plein jour).
      */
     fun draw(s: PxScreen, k: Int, w: Int, ground: Int, shift: Float, time: Float, part: Float = Float.NaN) {
+        drawnTop = s.h; drawnBottom = 0
+        lastK = k; lastGround = ground; lastShift = shift
         val dt = if (last.isNaN()) 0f else (time - last).coerceIn(0f, .1f)
         last = time
         sky = ground
@@ -136,7 +140,33 @@ class PxClouds(seed: Int) {
                 if (c.live && c.k == k) { paint(c, k, time, shift, w); break }
             }
         }
-        for (c in clouds) if (c.live) blit(s, c, k, ground, shift)
+        // L'empreinte de ce qui va être posé : les mêmes nuages aux mêmes places, mêmes images et mêmes tons, donnent
+        // la même. Avec [later], rien n'est posé ici : [blitAll] le fera, si l'empreinte a changé.
+        var h = -3750763034362895579L
+        fun mix(v: Int) { h = (h xor v.toLong()) * 1099511628211L }
+        for (t in tones) mix(t)
+        for ((n, c) in clouds.withIndex()) {
+            if (!c.live || c.pw == 0) continue
+            val left = (along(c, shift) * k).roundToInt() + c.ox
+            val top = ((ground - c.alt) * k).roundToInt() + c.oy
+            if (left >= s.w || left + c.pw <= 0 || top >= s.h || top + c.ph <= 0) continue
+            mix(n); mix(left); mix(top); mix(c.version)
+        }
+        print = h
+        if (!later) blitAll(s)
+    }
+
+    /** Ne pas poser les nuages dans [draw] : l'appelant compare [print] à celle d'avant, puis appelle [blitAll]. */
+    var later = false
+    /** L'empreinte de ce que le dernier [draw] a à poser. */
+    var print = 0L
+        private set
+    private var lastK = 1; private var lastGround = 0; private var lastShift = 0f
+
+    /** Pose les nuages calculés au dernier [draw] sur [s] (et note leurs lignes : [drawnTop], [drawnBottom]). */
+    fun blitAll(s: PxScreen) {
+        drawnTop = s.h; drawnBottom = 0
+        for (c in clouds) if (c.live) blit(s, c, lastK, lastGround, lastShift)
     }
 
     /** Où est le pied du nuage [c] dans la bande, en pixels du jeu depuis son bord gauche (de -[MARGIN] à w + [MARGIN]). */
@@ -607,6 +637,7 @@ class PxClouds(seed: Int) {
 
     /** L'image du nuage [c] à l'heure [time], à la finesse [k] : des numéros de ton. */
     private fun paint(c: Cloud, k: Int, time: Float, shift: Float, w: Int) {
+        c.version++
         val a = c.age
         // Sa taille et son étalement selon l'âge : il se forme (chaque boule arrive à son tour), vit (et gonfle peut-être),
         // puis se disperse (les boules s'écartent et fondent chacune à son tour).
@@ -769,6 +800,12 @@ class PxClouds(seed: Int) {
         return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
     }
 
+    /** Les lignes de l'écran où le dernier [draw] a posé des nuages : de [drawnTop] à [drawnBottom] (exclue). */
+    var drawnTop = 0
+        private set
+    var drawnBottom = 0
+        private set
+
     private fun blit(s: PxScreen, c: Cloud, k: Int, ground: Int, shift: Float) {
         if (c.pw == 0) return
         val left = (along(c, shift) * k).roundToInt() + c.ox
@@ -776,6 +813,7 @@ class PxClouds(seed: Int) {
         val xa = max(0, -left); val xb = min(c.pw, s.w - left)
         val ya = max(0, -top); val yb = min(c.ph, s.h - top)
         val buf = s.buf; val pix = c.pix; val tones = tones
+        if (yb > ya && xb > xa) { drawnTop = min(drawnTop, top + ya); drawnBottom = max(drawnBottom, top + yb) }
         for (y in ya until yb) {
             val src = y * c.pw; val dst = (top + y) * s.w + left
             for (x in xa until xb) { val p = pix[src + x].toInt(); if (p != 0) buf[dst + x] = tones[p - 1] }

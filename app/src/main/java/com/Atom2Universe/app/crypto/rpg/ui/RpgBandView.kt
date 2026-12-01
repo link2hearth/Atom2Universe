@@ -30,12 +30,13 @@ import java.util.concurrent.Executors
  * sauvegardée dans un petit fichier texte. Tout se fait sur le fil de l'interface, sauf l'écriture du fichier.
  */
 object RpgGame {
-    private var engine: RpgEngine? = null
-    private var art: RpgArt? = null
+    @Volatile private var engine: RpgEngine? = null
+    @Volatile private var art: RpgArt? = null
     private val writer = Executors.newSingleThreadExecutor()
 
     private fun file(context: Context) = File(File(context.filesDir, "rpg").apply { mkdirs() }, "save.txt")
 
+    @Synchronized
     fun engine(context: Context): RpgEngine = engine ?: run {
         val f = file(context.applicationContext)
         val text = try { if (f.exists()) f.readText() else null } catch (_: java.io.IOException) { null }
@@ -54,6 +55,32 @@ object RpgGame {
         }
     }
 
+    /** Les dessins et la partie sont déjà en mémoire : la bande peut se monter tout de suite. */
+    val loaded: Boolean get() = engine != null && art != null
+
+    /**
+     * Lit les dessins et la partie sur un fil de fond (près de deux secondes : la page ne se fige pas), puis rappelle
+     * [done] sur le fil de l'interface. Rien n'est lu au lancement de l'appli : seulement quand la bande s'allume.
+     */
+    fun load(context: Context, done: () -> Unit) {
+        val app = context.applicationContext
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        Thread({ runCatching { engine(app) }; main.post(done) }, "rpg-load").start()
+    }
+
+    /**
+     * La page du clicker se ferme : la partie est écrite, puis les dessins, la partie et les aperçus des décors sont
+     * lâchés. L'Aventure ne garde rien en mémoire quand elle n'est pas ouverte ; elle relira tout à son retour.
+     */
+    @Synchronized
+    fun release(context: Context) {
+        save(context)
+        engine = null
+        art = null
+        RpgSkinThumbs.release()
+    }
+
+    @Synchronized
     fun art(context: Context): RpgArt = art ?: run {
         fun read(names: List<String>) = names.joinToString("\n\n") { name ->
             SecureAssets.text(context.assets, "${PxLibrary.ROOT}/$name.txt") }
@@ -80,6 +107,7 @@ object RpgGame {
     }
 
     /** Le réglage des couleurs a changé : les dessins seront relus à la prochaine demande. */
+    @Synchronized
     fun reloadArt() { art = null }
 
     /**
@@ -87,6 +115,7 @@ object RpgGame {
      * écritures déjà en route, et la prochaine demande repart d'une partie neuve. Une bande déjà ouverte la reprend à
      * son prochain départ ([RpgBandView.start]) ; l'ancienne partie n'est plus jamais écrite.
      */
+    @Synchronized
     fun reset(context: Context) {
         engine = null
         val target = file(context.applicationContext)
@@ -146,9 +175,12 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     /** Les couches du décor sous la bande, chacune à sa finesse ([RpgScene.deckShown]). */
     private val deckPresenters = ArrayList<PxPresenter>()
     /** La partie montrée : celle de [RpgGame], reprise à chaque départ si elle a été remise à zéro entre-temps. */
-    var engine: RpgEngine = RpgGame.engine(context)
+    lateinit var engine: RpgEngine
         private set
-    private var scene = RpgScene(RpgGame.art(context), PxFont.load(context.assets), engine, RpgGame.format(context))
+    /** La scène, montée quand les dessins sont lus ([RpgGame.load]) ; avant, la bande reste vide. */
+    private lateinit var scene: RpgScene
+    private val ready: Boolean get() = ::scene.isInitialized
+    private var loading = false
     private var scale = 4
     /**
      * Les dessins de la couche de l'interface ([RpgScene.hud]) mis en images : gardés tant qu'ils servent, lâchés à
@@ -168,9 +200,6 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     var onOpenShop: (() -> Unit)? = null
 
     init {
-        scene.goldOnly = MainClickerPreferences.isRpgGoldOnly(context)
-        scene.rarityNames = resources.getStringArray(R.array.rpg_rarities)
-        scene.newWord = resources.getString(R.string.rpg_new_foe)
         val radius = 10f * resources.displayMetrics.density
         outlineProvider = object : ViewOutlineProvider() {
             override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, radius)
@@ -181,6 +210,22 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     fun start() {
         if (running) return
         running = true
+        if (!ready) {
+            // Les dessins ne sont pas encore lus : la bande les attend sans figer la page, puis démarre.
+            if (RpgGame.loaded) { engine = RpgGame.engine(context); rebuild() }
+            else {
+                if (!loading) {
+                    loading = true
+                    RpgGame.load(context) {
+                        loading = false
+                        if (!isAttachedToWindow || ready) return@load
+                        engine = RpgGame.engine(context); rebuild()
+                        if (running) { running = false; start() }
+                    }
+                }
+                return
+            }
+        }
         // La partie a été remise à zéro ailleurs (statistiques) : la bande reprend la nouvelle.
         RpgGame.engine(context).let { if (it !== engine) { engine = it; scene.report = null; rebuild() } }
         RpgGame.resume(context)?.let { report ->
@@ -198,22 +243,20 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         if (!running) return
         running = false
         Choreographer.getInstance().removeFrameCallback(this)
-        RpgGame.save(context)
+        if (ready) RpgGame.save(context)
     }
 
     /** Les couleurs ont changé dans les réglages : la bande relit ses dessins et se redessine. */
     fun reloadArt() {
         RpgGame.reloadArt()
-        rebuild()
+        if (ready) rebuild()
     }
 
-    /** Refait la scène (nouveaux dessins ou nouvelle partie) en gardant le résumé en cours. */
+    /** Monte la scène, ou la refait (nouveaux dessins ou nouvelle partie) en gardant le résumé en cours. */
     private fun rebuild() {
-        val report = scene.report; val clock = scene.reportClock
-        val arranging = scene.arranging
+        val old = if (ready) scene else null
         scene = RpgScene(RpgGame.art(context), PxFont.load(context.assets), engine, RpgGame.format(context))
-        scene.report = report; scene.reportClock = clock
-        scene.arranging = arranging
+        if (old != null) { scene.report = old.report; scene.reportClock = old.reportClock; scene.arranging = old.arranging }
         scene.goldOnly = MainClickerPreferences.isRpgGoldOnly(context)
         scene.rarityNames = resources.getStringArray(R.array.rpg_rarities)
         scene.newWord = resources.getString(R.string.rpg_new_foe)
@@ -223,16 +266,16 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     }
 
     /** Le joueur range son équipe (bouton Réorganiser de la taverne) : la bande passe en mode rangement. */
-    fun arrange() { scene.arranging = true; if (!running) { scene.frame(0f); invalidate() } }
+    fun arrange() { if (!ready) return; scene.arranging = true; if (!running) { scene.frame(0f); invalidate() } }
 
     /** Un toucher ailleurs sur la page du clicker (la bande Aventure seule) : un coup de main au combat. */
-    fun helpTap() = scene.helpTap()
+    fun helpTap() { if (ready) scene.helpTap() }
 
     /** Le sac ou l'équipement a changé dans la fiche. */
-    fun refresh() { scene.refreshBag(); if (!running) { scene.frame(0f); invalidate() } }
+    fun refresh() { if (!ready) return; scene.refreshBag(); if (!running) { scene.frame(0f); invalidate() } }
 
     override fun doFrame(nanos: Long) {
-        if (!running) return
+        if (!running || !ready) return
         Choreographer.getInstance().postFrameCallback(this)
         // Soixante images par seconde au plus, même sur un écran à 120 Hz.
         if (lastFrame != 0L && nanos - lastFrame < 15_000_000L) return
@@ -247,25 +290,68 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         if (w <= 0 || h <= 0) return
         scale = (h / GAME_HEIGHT).coerceAtLeast(1)
+        if (!ready) return
         scene.hud.px = scale
         scene.resize((w + scale - 1) / scale, (h + scale - 1) / scale)
         scene.frame(0f)
     }
 
     override fun onDraw(canvas: Canvas) {
+        if (!ready) return
         val coming = scene.deckComing
         var n = 0
         scene.deckShown?.let { n = drawDeck(canvas, it, 0, if (coming != null) scene.deckCut else Int.MAX_VALUE, n) }
         if (coming != null) drawDeck(canvas, coming, scene.deckCut, Int.MAX_VALUE, n)
         presenter.draw(canvas, scene.screen, 0, 0, scale.toFloat())
         if (scene.layered) {
-            if (scene.crewed) scene.crew?.let { crewPresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
-            if (scene.heroFined) scene.heroFine?.let { heroPresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
-            scene.fine?.let { finePresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
-            scene.top?.let { topPresenter.draw(canvas, it, 0, 0, scale.toFloat()) }
+            drawFigures(canvas)
+            if (scene.heroFined) scene.heroFine?.let { rows(canvas, heroPresenter, it, scale.toFloat() * scene.screen.w / it.w) }
+            scene.fine?.let { rows(canvas, finePresenter, it, scale.toFloat() * scene.screen.w / it.w) }
+            scene.top?.let { rows(canvas, topPresenter, it, scale.toFloat()) }
         }
-        if (scene.overed) scene.over?.let { overPresenter.draw(canvas, it, 0, 0, scale.toFloat() * scene.screen.w / it.w) }
+        if (scene.overed) scene.over?.let { rows(canvas, overPresenter, it, scale.toFloat() * scene.screen.w / it.w) }
         drawHud(canvas)
+    }
+
+    /** Les dessins tels quels des figures mis en images : gardés tant qu'ils servent. */
+    private val figureBitmaps = java.util.IdentityHashMap<PxSprite, Bitmap>()
+    private val figureUsed = java.util.IdentityHashMap<PxSprite, Boolean>()
+    private val figureRect = RectF()
+    /** Un présentateur par rang de figure (dessin éclairé ou couche) : il garde ses pixels d'une image à l'autre. */
+    private val figurePresenters = ArrayList<PxPresenter>()
+
+    /** L'équipe, le héros, le chat ([RpgScene.figures]) : posés par la carte graphique, dans leur ordre. */
+    private fun drawFigures(canvas: Canvas) {
+        figureUsed.clear()
+        val q = scale.toFloat()
+        for (n in 0 until scene.figureCount) {
+            val f = scene.figures[n]
+            while (figurePresenters.size <= n) figurePresenters += PxPresenter()
+            val layer = f.layer
+            if (layer != null) { rows(canvas, figurePresenters[n], layer, scale.toFloat()); continue }
+            val img = f.img
+            val left = Math.round(f.x * q); val top = Math.round(f.y * q)
+            if (img != null) {
+                figurePresenters[n].drawPart(canvas, img, 0, 0, img.w, img.h, left, top, f.unit * q, upload = f.fresh)
+                continue
+            }
+            val sp = f.sp ?: continue
+            val bmp = figureBitmaps.getOrPut(sp) { Bitmap.createBitmap(sp.px, sp.w, sp.h, Bitmap.Config.ARGB_8888) }
+            figureUsed[sp] = true
+            figureRect.set(left.toFloat(), top.toFloat(), Math.round((f.x + sp.w * f.unit) * q).toFloat(),
+                Math.round((f.y + sp.h * f.unit) * q).toFloat())
+            if (f.flip) {
+                canvas.save(); canvas.scale(-1f, 1f, figureRect.centerX(), 0f)
+                canvas.drawBitmap(bmp, null, figureRect, hudPaint)
+                canvas.restore()
+            } else canvas.drawBitmap(bmp, null, figureRect, hudPaint)
+        }
+        if (figureBitmaps.size > figureUsed.size) figureBitmaps.keys.retainAll(figureUsed.keys)
+    }
+
+    /** Pose la couche [s] par [p], seulement sur ses lignes qui ont reçu quelque chose ([RpgScene.rowsFrom]). */
+    private fun rows(canvas: Canvas, p: PxPresenter, s: com.Atom2Universe.app.games.pixel.PxScreen, k: Float) {
+        p.drawPart(canvas, s, 0, scene.rowsFrom(s), s.w, scene.rowsTo(s), 0, 0, k)
     }
 
     /**
@@ -274,6 +360,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
      * Rend le suivant.
      */
     private fun drawDeck(canvas: Canvas, deck: RpgDeck, from: Int, to: Int, n: Int): Int {
+        if (deck.cached) { drawKept(canvas, deck); return n }
         var next = n
         for (i in 0 until deck.count) {
             if (!deck.used(i)) continue
@@ -286,6 +373,38 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
             next++
         }
         return next
+    }
+
+    /** Les présentateurs des couches gardées ([RpgDeck.cached]) : un par couche, qui garde ses pixels d'une image à l'autre. */
+    private val keptPresenters = ArrayList<PxPresenter>()
+    private var ambient: android.graphics.Shader? = null
+    private var ambientKey = 0L
+    private var ambientLow = 0
+
+    /**
+     * Pose les couches gardées d'un décor ([RpgDeck.cached]) : chacune n'est renvoyée à la carte graphique que si elle a
+     * changé ; la nuit, celles que rien n'éclaire de près sont assombries par la carte graphique ([RpgDeck.gpuLit]).
+     */
+    private fun drawKept(canvas: Canvas, deck: RpgDeck) {
+        for (i in 0 until deck.count) {
+            if (!deck.used(i)) continue
+            val s = deck.screen(i); val k = deck.k(i)
+            while (keptPresenters.size <= i) keptPresenters += PxPresenter()
+            val p = keptPresenters[i]
+            p.drawPart(canvas, s, 0, deck.top[i], s.w, deck.bottom[i], 0, 0, scale.toFloat() / k,
+                upload = deck.changed(i), light = if (deck.gpuLit[i]) ambientShader(deck) else null)
+        }
+    }
+
+    /** L'ambiance de la nuit du décor, en dégradé du haut de la bande à son horizon : refaite quand elle change. */
+    private fun ambientShader(deck: RpgDeck): android.graphics.Shader {
+        val y = (deck.ambientHorizon * scale).toFloat()
+        val key = (deck.ambientTop.toLong() shl 32) or (deck.ambientHorizon.toLong() * scale and 0xFFFFFFFFL)
+        val old = ambient
+        if (old != null && key == ambientKey && deck.ambientLow == ambientLow) return old
+        ambientKey = key; ambientLow = deck.ambientLow
+        return android.graphics.LinearGradient(0f, 0f, 0f, y, deck.ambientTop, deck.ambientLow, android.graphics.Shader.TileMode.CLAMP)
+            .also { ambient = it }
     }
 
     /** La couche de l'interface, par-dessus tout, à la finesse de l'écran : chaque dessin agrandi d'un facteur entier. */
@@ -305,6 +424,7 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!ready) return true
         // L'équipe se range : un seul doigt, qui prend un compagnon, le tire et le pose ; la coche valide.
         if (scene.arranging && scene.report == null) {
             val x = event.x / scale; val y = event.y / scale
@@ -343,6 +463,8 @@ class RpgBandView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         stop()
         presenter.release(); finePresenter.release(); heroPresenter.release(); crewPresenter.release(); topPresenter.release(); overPresenter.release()
         for (p in deckPresenters) p.release()
+        for (p in keptPresenters) p.release()
+        for (p in figurePresenters) p.release()
         super.onDetachedFromWindow()
     }
 

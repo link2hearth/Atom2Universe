@@ -1072,7 +1072,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
 
     /** Une couche de [cw] × [ch] : [old] si elle a la bonne largeur et assez de lignes, sinon une neuve à sa juste taille. */
     private fun layer(old: PxScreen?, cw: Int, ch: Int): PxScreen =
-        (old?.takeIf { it.w == cw && it.maxH >= ch } ?: PxScreen(cw, ch, ch)).also { it.resize(ch) }
+        (old?.takeIf { it.w == cw && it.maxH >= ch } ?: PxScreen(cw, ch, ch).also { if (old != null) usedRows.remove(old) }).also { it.resize(ch) }
 
     /**
      * Le décor à passer à [RpgBackdrop.draw] : null pour celui d'un monde (la Prairie, ou le décor de base d'un autre
@@ -1111,6 +1111,9 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // Le défilement quand le portail en cours est entré : gardé ici, il survit au changement de décor.
         if (scenery.portal < 0f) portalFrom = Float.NaN else if (portalFrom.isNaN()) portalFrom = scroll
         scenery.portalFrom = portalFrom
+        // Les couches du décor gardées d'une image à l'autre : pas pendant le passage à un autre décor.
+        scenery.cached = new == null
+        incoming.cached = false
         carry(scenery)
         scenery.draw(s, homeOf(old), w, h, ground, scroll, time, st.kills, special(old))
         // Sorti à gauche : il s'en va (et repassera s'il n'a pas été touché).
@@ -1401,6 +1404,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             val look = vault ?: (if (engine.state.critter) art.critterLook() else if (engine.state.horde) art.hordeLook() else null) ?: RpgArt.GRAVEYARD
             val shift = if (vault != null) (RpgSkins.VAULT_W - w).toFloat() else scroll
             carry(aside)
+            aside.cached = true
             aside.draw(s, HOME, w, h, ground, shift, time, engine.state.kills, look)
             gather(aside)
             castNow = aside.cast
@@ -1420,13 +1424,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         for (f in fx) if (f.life > 0f && f.fine) fineFx = true
         // Une belle pièce présentée au milieu de la bande : son médaillon et ses rayons ont leur couche, devant tout.
         overed = drops.any { it.sprite != null && it.hold > 0f && it.t >= SHOW_POP && it.t < SHOW_POP + it.hold }
-        if (overed) layer(over, w * OVER_FINE, h * OVER_FINE).also { over = it }.clear(0)
+        if (overed) layer(over, w * OVER_FINE, h * OVER_FINE).also { over = it }.let(::wipe)
         // Un héros dessiné plus fin que la bande (Shaia) a la sienne.
         val fineHero = look.grain > 1f
         heroFined = fineHero
         if (fineHero) {
             val k = look.grain
-            layer(heroFine, (w * k).roundToInt(), (h * k).roundToInt()).also { heroFine = it }.clear(0)
+            layer(heroFine, (w * k).roundToInt(), (h * k).roundToInt()).also { heroFine = it }.let(::wipe)
         }
         heroBelow = false
         // Un nouveau coup du monstre : on les compte pour alterner parade et coup encaissé.
@@ -1435,15 +1439,24 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // Les compagnons plus petits que leur dessin ont la couche de l'équipe.
         val st0 = engine.state
         crewed = st0.pals.any { RpgArt.TEAM_FINE > art.palFine(wornSkin(it)) }
-        if (crewed) layer(crew, w * RpgArt.TEAM_FINE, h * RpgArt.TEAM_FINE).also { crew = it }.clear(0)
-        layered = fineFoe || fineFx || fineHero || crewed
+        // L'équipe, le héros et le chat ne sont plus peints sur la bande : ce sont des figures, posées par la carte
+        // graphique dans leur ordre ([figures]) ; ce qui vient après eux (coups, butin, chiffres) va sur la couche du dessus.
+        figureCount = 0; figureLayers = 0
+        foeLater = null
+        // Un monstre fin sans aura est une figure ([foeFigure]) ; avec son aura (des effets autour de lui), il garde sa couche.
+        val foeFig = fineFoe && engine.aura == 0
+        layered = true
         var o = s
         if (layered) {
             val k = if (fineFoe) fl.fine else RpgArt.ZOMBIE_FINE
             // Une couche fine gardée par finesse : un boss quatre fois plus fin ne fait pas refaire celle des zombies.
-            val f = layer(fines.getOrNull(k), w * k, h * k).also { if (k < fines.size) fines[k] = it; fine = it }
+            // Seulement s'il y a quelque chose de fin à y poser (un monstre, une pierre qui vole).
+            if (fineFoe && !foeFig || fineFx) {
+                val f = layer(fines.getOrNull(k), w * k, h * k).also { if (k < fines.size) fines[k] = it; fine = it }
+                wipe(f)
+            } else fine = null
             val t = layer(top, w, h).also { top = it }
-            f.clear(0); t.clear(0)
+            wipe(t)
             o = t
         }
         // Son dessin commence à la place de combat, sans le vide que laisse parfois sa marge.
@@ -1488,15 +1501,21 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             // Celui qui n'a pas de coup dessiné bondit : c'est son coup.
             if (acts == null && !engine.mimic && phase == RpgEngine.Phase.FIGHT && engine.sinceFoeStrike < .12f) foeAge = engine.sinceFoeStrike
             val foeFront = foeAge >= 0f && (heroAge < 0f || foeAge < heroAge)
-            if (heroAge >= 0f && !foeFront && fineFoe) pierceFoe = fine
+            if (heroAge >= 0f && !foeFront && fineFoe && !foeFig) pierceFoe = fine
             // Un monstre fin se pose sur sa couche, les autres sur la bande. Un monstre à aura garde ses couleurs : un
             // effet par butin l'entoure (RpgAuraFx), une moitié derrière lui, l'autre devant.
             val k = if (fineFoe) fl.fine else 1
-            val on = if (fineFoe) fine!! else s
+            // Le monstre en figure n'a pas de couche : la bande ne sert alors qu'à ce qui n'y est pas posé.
+            val on = if (fineFoe && !foeFig) fine!! else s
             val cx = (x + fl.restW / 2) * k
             val kind = engine.aura
             if (kind != 0) RpgAuraFx.draw(on, kind, cx.toFloat(), (foot * k).toFloat(), fl.restW, fl.restH, k, time, front = false)
             if (foeFront && !fineFoe) { foeLate = pose; lateSp = sp }
+            else if (foeFig) {
+                // Une figure : sous l'équipe et le héros quand le héros frappe (son coup passe devant), sinon par-dessus eux.
+                if (heroAge >= 0f && !foeFront) foeFigure(pose, sp, cx, foot, k)
+                else { foeLater = pose; foeLaterSp = sp; foeLaterX = cx; foeLaterFoot = foot; foeLaterK = k }
+            }
             else foeBody(on, pose, sp, cx, foot, k, kind, fl)
             // Sa vie : sous ses pieds, sur le chemin, à la même hauteur que celle du héros.
             if (phase == RpgEngine.Phase.FIGHT || phase == RpgEngine.Phase.DOWN)
@@ -1524,11 +1543,15 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         overFoe = null
         team(s, phase, front, drawn.size)
         douse(s)
+        foeLater?.let { a -> foeLaterSp?.let { foeFigure(a, it, foeLaterX, foeLaterFoot, foeLaterK) } }
         // Le monstre de la bande qui frappe : par-dessus le héros, jusque sur sa couche fine.
         val late = foeLate; val lateS = lateSp
         if (late != null && lateS != null) {
             val cx = left.roundToInt() + fl.restW / 2
-            covering(s) { foeBody(s, late, lateS, cx, foot, 1, engine.aura, fl) }
+            // Par-dessus le héros et l'équipe, qui sont des figures : lui aussi, sur une couche à lui, juste après eux.
+            val f = figureLayer()
+            covering(s) { foeBody(f, late, lateS, cx, foot, 1, engine.aura, fl) }
+            endLayer(f)
         }
         // Effets : animations jouées une fois, nombres qui sautent, butin qui vole vers le sac.
         for (f in bursts) {
@@ -1553,6 +1576,49 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         // boutons), pour qu'on le voie et qu'on le touche. Il prend la lumière du héros.
         if (engine.chest >= 0f) art.mimic("walk").let { carry(o); it.put(o, it.at(time, 10f), chestX(), h - 1); douse(o) }
         report?.let { hud.clear(); summary(o, it) }
+        // Les lignes où chaque couche a reçu quelque chose : seules elles seront envoyées, puis effacées.
+        if (overed) over?.let(::markRows)
+        if (heroFined) heroFine?.let(::markRows)
+        if (layered) { fine?.let(::markRows); top?.let(::markRows) }
+    }
+
+    /**
+     * Les lignes de chaque couche par-dessus la bande (équipe, héros fin, monstre fin, dessus, médaillon) qui ont reçu
+     * quelque chose à l'image d'avant : de la première (32 bits du haut) à la dernière exclue (32 bits du bas). Ces
+     * couches sont presque vides (le ciel n'y a rien) : on n'efface et on n'envoie que ces lignes-là.
+     */
+    private val usedRows = java.util.IdentityHashMap<PxScreen, Long>()
+
+    /** Les lignes de [c] à envoyer : de [rowsFrom] à [rowsTo] exclue ; toute la couche si on ne les connaît pas. */
+    fun rowsFrom(c: PxScreen): Int = usedRows[c]?.let { (it ushr 32).toInt() } ?: 0
+    fun rowsTo(c: PxScreen): Int = usedRows[c]?.let { minOf(c.h, it.toInt()) } ?: c.h
+
+    /** Efface [c] sur les lignes qu'elle avait reçues ; partout si on ne les connaît pas. */
+    private fun wipe(c: PxScreen) {
+        val r = usedRows[c] ?: return c.clear(0)
+        val a = (r ushr 32).toInt(); val b = minOf(r.toInt(), c.maxH)
+        if (b > a) java.util.Arrays.fill(c.buf, a * c.w, b * c.w, 0)
+    }
+
+    /** Note les lignes de [c] qui ont reçu un pixel : des bords vers le milieu, on s'arrête au premier trouvé. */
+    private fun markRows(c: PxScreen) {
+        val buf = c.buf; val cw = c.w
+        var a = 0
+        while (a < c.h && !rowUsed(buf, a * cw, cw)) a++
+        var b = c.h
+        while (b > a && !rowUsed(buf, (b - 1) * cw, cw)) b--
+        usedRows[c] = (a.toLong() shl 32) or b.toLong()
+    }
+
+    private fun rowUsed(buf: IntArray, from: Int, n: Int): Boolean {
+        // Huit pixels à la fois : un seul test pour eux tous (la ligne vide, la plus fréquente, coûte moins cher).
+        var i = from; val end = from + n; val last = end - 8
+        while (i <= last) {
+            if ((buf[i] or buf[i + 1] or buf[i + 2] or buf[i + 3] or buf[i + 4] or buf[i + 5] or buf[i + 6] or buf[i + 7]) != 0) return true
+            i += 8
+        }
+        while (i < end) { if (buf[i] != 0) return true; i++ }
+        return false
     }
 
     /**
@@ -1749,8 +1815,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 // Le chat dans son coin ; pendant qu'on range l'équipe, le coin se voit.
                 if (arranging) catZone(s, x, foot)
                 val shadow = foot - RpgCat.BELOW >= ground + 1 - SHADOW_UP
-                covering(s) { if (fullCat()) cat.draw(s, x, foot, shadow, time) else catLite.draw(s, x, foot, shadow) }
-                if (key == held) corners(s, x - RpgCat.ZONE_W / 2 - 2, foot - RpgCat.ZONE_H - 2, RpgCat.ZONE_W + 4, RpgCat.ZONE_H + 5)
+                // Sur une couche à lui, à son rang parmi les figures, éclairé comme la bande.
+                val c = figureLayer()
+                carry(c)
+                if (fullCat()) cat.draw(c, x, foot, shadow, time) else catLite.draw(c, x, foot, shadow)
+                douse(c)
+                if (key == held) corners(c, x - RpgCat.ZONE_W / 2 - 2, foot - RpgCat.ZONE_H - 2, RpgCat.ZONE_W + 4, RpgCat.ZONE_H + 5)
+                endLayer(c)
                 continue
             }
             val look = art.palLook(shownSkin(key))
@@ -1768,7 +1839,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             // Une ombre seulement pour qui a les pieds près du chemin : posé en l'air, il n'en a pas.
             if (foot >= ground + 1 - SHADOW_UP) s.shade(x - 6, foot, 12, 2, PxPal.MAROON, 2)
             putPal(s, anim, sp, x + step, foot - up, look.fine, flip = false)
-            if (key == held) { val rw = wideOf(key); val rh = tallOf(key); corners(s, x - rw / 2 - 2, foot - rh - 2, rw + 4, rh + 5) }
+            if (key == held) {
+                // Les coins de celui qu'on tient : juste au-dessus de lui.
+                val c = figureLayer()
+                val rw = wideOf(key); val rh = tallOf(key); corners(c, x - rw / 2 - 2, foot - rh - 2, rw + 4, rh + 5)
+                endLayer(c)
+            }
         }
     }
 
@@ -1884,22 +1960,105 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
      * sinon sur la couche de l'équipe, chaque pixel en carré de [fine] pixels (son dessin intact).
      */
     private fun putPal(s: PxScreen, anim: PxAnim, sp: PxSprite, x: Int, foot: Int, fine: Int, flip: Boolean) {
-        val c = crew
-        if (fine >= RpgArt.TEAM_FINE || !crewed || c == null) {
-            if (flip) s.blit(sp, x - (sp.w - 1 - anim.ax), foot - anim.ay, flipX = true) else anim.put(s, sp, x, foot)
+        if (fine >= RpgArt.TEAM_FINE) {
+            // À la taille de la bande : éclairé comme elle.
+            val left = if (flip) x - (sp.w - 1 - anim.ax) else x - anim.ax
+            figureSprite(s, sp, left, foot - anim.ay, flip)
             return
         }
+        // Plus petit que son dessin : chaque pixel en carré de [fine] quarts de pixel de la bande, sans la pénombre (comme avant).
         val k = RpgArt.TEAM_FINE
         val ax = if (flip) sp.w - 1 - anim.ax else anim.ax
-        val x0 = x * k - ax * fine; val y0 = foot * k - anim.ay * fine
-        val px = sp.px
-        carry(c, k)
-        for (yy in 0 until sp.h) for (xx in 0 until sp.w) {
-            val col = px[yy * sp.w + (if (flip) sp.w - 1 - xx else xx)]
-            if (col ushr 24 != 0) c.rect(x0 + xx * fine, y0 + yy * fine, fine, fine, col)
-        }
-        douse(c)
+        val f = nextFigure()
+        f.sp = sp; f.img = null; f.layer = null
+        f.x = (x * k - ax * fine).toFloat() / k; f.y = (foot * k - anim.ay * fine).toFloat() / k; f.unit = fine.toFloat() / k; f.flip = flip
     }
+
+    // ── Les figures ─────────────────────────────────────────────────────────────────────────────────────────────
+    //
+    // L'équipe, le héros, le chat (1/12/2026, sa demande : celui qu'on tient en réorganisant doit passer par-dessus tout
+    // le monde, ce que les couches de finesses différentes empêchaient ; et ces couches coûtaient à effacer et renvoyer
+    // à chaque image). Chacun est une figure, posée par la carte graphique par-dessus la bande, dans l'ordre où on les
+    // dessine : rien n'est peint sur la bande. Une figure éclairée la nuit l'est sur son petit dessin à elle, avec
+    // exactement l'éclairage de la bande ; ce dessin n'est refait (et renvoyé) que s'il change.
+
+    /** Une figure : un dessin tel quel ([sp]), ou éclairé ([img]), ou une couche de la bande entière ([layer]). */
+    class Figure {
+        var sp: PxSprite? = null
+        var img: PxScreen? = null
+        var layer: PxScreen? = null
+        /** Le coin haut gauche, en pixels de la bande, et la taille d'un pixel du dessin en pixels de la bande. */
+        var x = 0f; var y = 0f; var unit = 1f
+        var flip = false
+        /** Le dessin éclairé vient d'être refait : à renvoyer à la carte graphique. */
+        var fresh = true
+        internal var key = 0L
+        internal var drawn: PxSprite? = null
+    }
+
+    val figures = ArrayList<Figure>()
+    var figureCount = 0
+        private set
+    private val layerPool = ArrayList<PxScreen>()
+    private var figureLayers = 0
+
+    private fun nextFigure(): Figure {
+        val f = figures.getOrNull(figureCount) ?: Figure().also { figures += it }
+        figureCount++
+        return f
+    }
+
+    /**
+     * [sp] posé en ([left], [top]) de [on], éclairé comme lui : la bande, ou ([k] > 1) une sonde qui porte l'éclairage
+     * d'une couche [k] fois plus fine ([lightProbe]).
+     */
+    private fun figureSprite(on: PxScreen, sp: PxSprite, left: Int, top: Int, flip: Boolean, k: Int = 1) {
+        val f = nextFigure()
+        f.layer = null
+        f.x = left.toFloat() / k; f.y = top.toFloat() / k; f.unit = 1f / k; f.flip = flip
+        if (!on.lit) { f.sp = sp; f.img = null; return }
+        f.sp = null
+        val img = f.img?.takeIf { it.w == sp.w && it.maxH >= sp.h } ?: PxScreen(sp.w, sp.h, sp.h).also { f.img = it; f.drawn = null }
+        img.resize(sp.h)
+        img.takeLight(on, left, top)
+        val key = img.lightKey() xor (if (flip) 0x5DEECE66DL else 0L)
+        if (f.drawn === sp && f.key == key) { f.fresh = false; return }
+        img.clear(0)
+        img.blit(sp, 0, 0, flipX = flip)
+        f.drawn = sp; f.key = key; f.fresh = true
+    }
+
+    /** Porte l'éclairage d'une couche plus fine que la bande pour [figureSprite] ([carry] à sa finesse). */
+    private val lightProbe = PxScreen(1, 1, 1)
+
+    /**
+     * Le monstre plus fin que la bande, en figure ([foeLater]) : son image [sp] de [pose], les pieds en ([cx], [foot]) à la
+     * finesse [k], éclairé comme les personnages.
+     */
+    private fun foeFigure(pose: PxAnim, sp: PxSprite, cx: Int, foot: Int, k: Int) {
+        carry(lightProbe, k)
+        figureSprite(lightProbe, sp, cx - pose.ax, foot * k - pose.ay, false, k)
+        douse(lightProbe)
+    }
+
+    /** Le monstre fin à poser après l'équipe (par-dessus tout le monde, sauf quand le héros frappe) : null sinon. */
+    private var foeLater: PxAnim? = null
+    private var foeLaterSp: PxSprite? = null
+    private var foeLaterX = 0; private var foeLaterFoot = 0; private var foeLaterK = 1
+
+    /** Une couche de la bande entière, vide, à son rang parmi les figures : on y dessine, puis [endLayer]. */
+    private fun figureLayer(): PxScreen {
+        val c = layer(layerPool.getOrNull(figureLayers), w, h)
+        if (figureLayers < layerPool.size) layerPool[figureLayers] = c else layerPool += c
+        figureLayers++
+        wipe(c)
+        val f = nextFigure()
+        f.sp = null; f.img = null; f.layer = c
+        return c
+    }
+
+    /** Fin du dessin sur la couche [c] ([figureLayer]) : ses lignes à envoyer. */
+    private fun endLayer(c: PxScreen) = markRows(c)
 
     private fun hero(s: PxScreen, phase: RpgEngine.Phase) {
         covering(s) { fighter(s, phase) }
@@ -1972,7 +2131,15 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
     private fun heroPut(s: PxScreen, look: RpgArt.HeroLook, anim: PxAnim, sp: PxSprite, x: Int) {
         val f = heroFine
         val k = f?.let { it.w.toFloat() / s.w } ?: 1f
-        if (look.grain <= 1f || f == null || !heroFined) { anim.put(s, sp, x, ground + 1); sparkle(s, look, sp, x, ground + 1, 1f); return }
+        if (look.grain <= 1f || f == null || !heroFined) {
+            val left = x - anim.ax; val top = ground + 1 - anim.ay
+            figureSprite(s, sp, left, top, false)
+            // Il frappe un monstre fin : sa place percée dans la couche du monstre, son coup passe devant.
+            overFoe?.let { pierceSprite(it, s, sp, left, top, 1f) }
+            if (look.sparkRamp != null) { val c = figureLayer(); sparkle(c, look, sp, x, ground + 1, 1f); endLayer(c) }
+            else sparkle(s, look, sp, x, ground + 1, 1f)
+            return
+        }
         val fx = (x * k).roundToInt(); val fy = ((ground + 1) * k).roundToInt()
         carry(f, k)
         anim.put(f, sp, fx, fy)
@@ -2405,6 +2572,13 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
 class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Default) {
     /** Attendre les montagnes calculées plutôt que de les laisser venir en fond ([PxMountains.tile]) : les aperçus. */
     var patient = false
+    /**
+     * Les couches du décor sont gardées d'une image à l'autre ([RpgDeck.cached]) : une couche qui n'a pas bougé n'est ni
+     * redessinée ni renvoyée à la carte graphique, et la nuit est posée par celle-ci (1/12/2026, sa demande : « 9 ms ça
+     * reste énorme pour du pixel art »). Donné par la bande, hors des passages d'un décor à l'autre ; faux pour les
+     * aperçus des décors.
+     */
+    var cached = false
     /** Le portail d'un étage bonus à montrer ([RpgEngine.portal]) : de 0 (il entre) à 1 (il sort), négatif sans portail. */
     var portal = -1f
     var portalKind = 0
@@ -2444,6 +2618,8 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         const val FOG_HIGH = 22
         const val FOG_LOW = 4
         const val FOG_SPEED = .8f
+        /** Les décors qui dessinent entre leurs bandes autre chose que des nuages ([between]). */
+        val BETWEEN_SKINS = setOf("ville_neon", "fonds_marins", "epaves")
         /** Le pas du plan des nuages calculés ([PxClouds]). */
         const val CLOUD_SPEED = .02f
         /**
@@ -2615,8 +2791,9 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         // Un feu de camp (`objets/feux`, de toutes les couleurs) fume deux fois plus gros, et sa fumée part du milieu de
         // la flamme : le feu, dessiné juste après, la cache, et elle sort de derrière lui.
         val onDeck = seg in 0 until deck.count
-        val marked = if (!marking) null else if (onDeck) deck.depth(seg) else depth
+        val marked = if (!marking) null else if (onDeck) (if (deck.cached) null else deck.depth(seg)) else depth
         val smoky = p.names[0].startsWith(CAMP_FIRE) || c == PxLight.FIRE && base >= SMOKE_FIRE
+        if (smoky && onDeck) deck.direct(seg)
         if (p.names[0].startsWith(CAMP_FIRE)) PxVfx.smoke(on, lx.toFloat(), (y + sp.h * CAMP_SMOKE_FROM).toFloat(), time, seed, PxVfx.ASH,
             CAMP_SMOKE * base / SMOKE_REF * k, speed = CAMP_SMOKE_SPEED, depth = marked, plane = depthOf(speed))
         else if (smoky) PxVfx.smoke(on, lx.toFloat(), top.toFloat(), time, seed, PxVfx.ASH, base / SMOKE_REF * k,
@@ -2673,7 +2850,7 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
     private var band: PxScreen? = null
 
     private fun planOf(look: RpgArt.WorldLook): RpgDeck.Plan =
-        plan?.takeIf { planFor === look } ?: RpgDeck.Plan(look).also { plan = it; planFor = look }
+        plan?.takeIf { planFor === look && it.split == cached } ?: RpgDeck.Plan(look, cached).also { plan = it; planFor = look }
 
     /** La couche [seg] du plan en cours : une du [deck], ou la bande. */
     private fun on(seg: Int): PxScreen = if (seg in 0 until deck.count) deck.screen(seg) else band!!
@@ -2683,9 +2860,10 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         if (seg !in 0 until deck.count) { put(band!!, sp, x, y, speed, flipX); return }
         val on = deck.screen(seg)
         if (x >= on.w || x + sp.w <= 0) return
+        if (!deck.isLive(seg)) { deck.defer(seg, sp, x, y, flipX); return }
         on.blit(sp, x, y, flipX = flipX)
         deck.touch(seg, y, y + sp.h)
-        if (marking) mark(on, deck.depth(seg), sp, x, y, depthOf(speed).toByte(), flipX)
+        if (marking && !deck.cached) mark(on, deck.depth(seg), sp, x, y, depthOf(speed).toByte(), flipX)
     }
 
     /**
@@ -2817,7 +2995,9 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         band = s
         val plan = planOf(look)
         for (i in 0 until plan.decks) deckPlanes[i] = depthOf(plan.speeds[i])
-        if (plan.decks > 0) deck.begin(plan, deckPlanes, w, h) else deck.none()
+        if (plan.decks > 0) deck.begin(plan, deckPlanes, w, h, keep = cached) else deck.none()
+        // Les étoiles d'un ciel à la finesse de la bande se posent sur la couche du fond ([daylight]) : refaite à chaque image.
+        if (look.cycle && deck.count > 0 && deck.k(0) == 1) deck.direct(0)
         // Les bandes ont été découpées pour un chemin de douze pixels sous le bord du sol.
         val bottom = ground + 12
         // Au-dessus de la plus haute bande, le ciel continue de la couleur de son premier pixel.
@@ -2838,7 +3018,13 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         dayIndex = kills / KILLS_PER_DAY
         shotSeg = -1
         darkNow = look.cycle && daySun(dayPart)
+        starsShown = false
+        val printBefore = cloudPrint
         scenery(s, look, w, h, ground, bottom, scroll, time)
+        if (!starsShown) nightSky.forget()
+        if (cloudPrint == printBefore && !deck.cached) cloudPrint = 0L
+        // Les couches gardées reçoivent ce qui y a été noté (ou gardent leurs pixels s'il n'a pas changé).
+        deck.finish()
         // La pénombre du décor : elle assombrit tout (le lointain aussi), et les lumières éclairent d'autant plus fort.
         night[0] = 1f - DUSK_RED * dusk; night[1] = 1f - DUSK_GREEN * dusk; night[2] = 1f - DUSK_BLUE * dusk
         light.boost = BOOST * dusk
@@ -2860,6 +3046,10 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         band = null
         cast = people()
     }
+
+    private fun ambientColor(r: Float, g: Float, b: Float): Int =
+        (0xFF shl 24) or ((r * 255f + .5f).toInt().coerceIn(0, 255) shl 16) or ((g * 255f + .5f).toInt().coerceIn(0, 255) shl 8) or
+            (b * 255f + .5f).toInt().coerceIn(0, 255)
 
     /** L'image a été éclairée par [shine] : [sun] dit la lumière du sol. */
     private var shone = false
@@ -3061,15 +3251,43 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         light.apply(s, w, h, null, if (marking) depth else null, emissive = glowing)
         // Les couches sous la bande : la même ambiance et les mêmes lumières, à leur finesse, chaque pixel à son plan ;
         // seulement sur les lignes qu'elles ont reçues.
+        // L'ambiance, pour les couches que la carte graphique éclaire ([RpgDeck.gpuLit]) : du haut à l'horizon.
+        deck.ambientTop = ambientColor(sun[0] * nr, sun[1] * ng, sun[2] * nb)
+        deck.ambientLow = ambientColor(sun[3] * nr, sun[4] * ng, sun[5] * nb)
+        deck.ambientHorizon = (ground * 6 / 10).coerceAtLeast(1)
         for (i in 0 until deck.count) {
             if (!deck.used(i)) continue
             val on = deck.screen(i); val k = deck.k(i)
+            if (deck.cached) {
+                if (deck.unlit[i]) continue
+                // Aucune lumière n'atteint son plan, pas de flamme peinte à garder claire : la carte graphique l'assombrit.
+                if (glowing == 256 && !light.reaches(deck.plane[i])) { deck.gpuLit[i] = true; continue }
+                deckLight.scaledFrom(light, k)
+                deckLight.ambient(sun[0] * nr, sun[1] * ng, sun[2] * nb, sun[3] * nr, sun[4] * ng, sun[5] * nb, ground * k * 6 / 10)
+                deckLight.apply(on, on.w, deck.bottom[i], null, null, deck.plane[i], k, glowing, from = deck.top[i])
+                deck.spoil(i)
+                continue
+            }
             deckLight.scaledFrom(light, k)
             deckLight.ambient(sun[0] * nr, sun[1] * ng, sun[2] * nb, sun[3] * nr, sun[4] * ng, sun[5] * nb, ground * k * 6 / 10)
             deckLight.apply(on, on.w, deck.bottom[i], null, if (marking) deck.depth(i) else null, deck.plane[i], k, glowing, from = deck.top[i])
         }
         shone = true
     }
+
+    /**
+     * Les étoiles et la lune notées sur leur couche à elles ([ss], couches gardées) : les mêmes pixels qu'à l'image
+     * d'avant, la couche reste telle quelle ; sinon elle est effacée, et ses lignes sont celles des pixels notés.
+     */
+    private fun starsDrawn(ss: Int, o: PxScreen) {
+        starsShown = true
+        if (nightSky.same() && deck.intact(ss)) { deck.hold(ss); return }
+        deck.direct(ss)
+        deck.touch(ss, nightSky.rowsFrom(o.w), nightSky.rowsTo(o.w))
+    }
+
+    /** La couche des étoiles : la sienne quand les couches sont gardées ([RpgDeck.Plan.starSeg]), sinon celle du ciel [seg]. */
+    private fun starSegOr(plan: RpgDeck.Plan, seg: Int): Int = if (deck.cached && plan.starSeg in 0 until deck.count) plan.starSeg else seg
 
     /** Les bandes, les éléments posés entre elles, le chemin et la météo, en plein jour. */
     private fun scenery(s: PxScreen, look: RpgArt.WorldLook, w: Int, h: Int, ground: Int, bottom: Int, scroll: Float, time: Float) {
@@ -3099,8 +3317,8 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
                 }
                 // Les suivantes, qui entrent par la droite, se préparent d'avance.
                 m.tile(tile); m.tile(tile + 1)
-                if (seg in 0 until deck.count) deck.touch(seg, 0, h * k)
-                between(look, i, on, k, w, ground, scroll, time)
+                if (seg in 0 until deck.count && !deck.cached) deck.touch(seg, 0, h * k)
+                between(look, i, seg, on, k, w, ground, scroll, time)
                 continue
             }
             val a = art.layer(look, layer.name)
@@ -3121,27 +3339,37 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
                 }
             }
             // Ce qui vit entre deux bandes peut monter dans tout le ciel de sa couche.
-            if (seg in 0 until deck.count) deck.touch(seg, 0, h * k)
+            if (seg in 0 until deck.count && !deck.cached) deck.touch(seg, 0, h * k)
             // Le ciel fin, la nuit : étoiles et lune notées juste après lui, avant les nuages, posées après la lumière
-            // là où rien ne les a recouvertes ([RpgNightSky]).
+            // là où rien ne les a recouvertes ([RpgNightSky]). Couches gardées : sur la leur, juste au-dessus du ciel.
             if (i == 0 && darkNow && k > 1 && seg in 0 until deck.count) {
-                nightSky.begin(on, k, w, ground, minOf(on.h, ground * k), time, dayPart, dayIndex, sun[6], starField, STAR_ROWS)
-                shotSeg = seg
+                val ss = starSegOr(plan, seg)
+                val o = this.on(ss)
+                if (ss == seg) deck.direct(ss)
+                nightSky.alone = ss != seg
+                nightSky.begin(o, k, w, ground, minOf(o.h, ground * k), time, dayPart, dayIndex, sun[6], starField, STAR_ROWS)
+                if (ss != seg) starsDrawn(ss, o)
+                shotSeg = ss
             }
             // Un décor toujours de nuit, sans journée ([RpgArt.LiveSky.moon]) : sa lune seule, qui fait sa course sur
             // toute la journée ; posée à la fin de l'image ([moonOnly]).
             if (i == 0 && !look.cycle && k > 1 && seg in 0 until deck.count && look.skin?.let { RpgArt.LIVE_SKIES[it] }?.moon == true) {
-                nightSky.begin(on, k, w, ground, minOf(on.h, ground * k), time, dayPart, dayIndex, 0f, starField, STAR_ROWS, whole = true)
-                shotSeg = seg
+                val ss = starSegOr(plan, seg)
+                val o = this.on(ss)
+                if (ss == seg) deck.direct(ss)
+                nightSky.alone = ss != seg
+                nightSky.begin(o, k, w, ground, minOf(o.h, ground * k), time, dayPart, dayIndex, 0f, starField, STAR_ROWS, whole = true)
+                if (ss != seg) starsDrawn(ss, o)
+                shotSeg = ss
             }
-            between(look, i, on, k, w, ground, scroll, time)
+            between(look, i, seg, on, k, w, ground, scroll, time)
         }
         props(look, look.layers.size, w, bottom, scroll, time)
         if (plan.portalBefore == look.layers.size) drawPortal(plan.portalSeg, w, ground, scroll, time)
         look.path?.let { c ->
             val seg = plan.pathSeg
             val p = on(seg)
-            if (seg in 0 until deck.count) deck.touch(seg, ground, h)
+            if (seg in 0 until deck.count) { deck.direct(seg); deck.touch(seg, ground, h) }
             p.rect(0, ground, w, h - ground, c[0])
             // Le chemin est le premier plan.
             if (p === s && marking && ground < h) java.util.Arrays.fill(depth, maxOf(0, ground) * w, h * w, 0)
@@ -3253,10 +3481,16 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         return tone.also { portalTones[i] = it }
     }
 
-    private fun between(look: RpgArt.WorldLook, i: Int, on: PxScreen, k: Int, w: Int, ground: Int, scroll: Float, time: Float) {
+    private fun between(look: RpgArt.WorldLook, i: Int, seg: Int, layerOn: PxScreen, k: Int, w: Int, ground: Int, scroll: Float, time: Float) {
+        var on = layerOn
+        // Couches gardées : ce qui se dessine ici change à chaque image, sur une couche refaite à chaque image.
+        val kept = deck.cached && seg in 0 until deck.count
         // Un ciel vivant ([RpgArt.LiveSky]) : ses nuages cotonneux, calculés en direct, juste après sa bande `after`.
         look.skin?.let { RpgArt.LIVE_SKIES[it] }?.let { sky ->
             if (sky.clouds && i == sky.after) {
+                val cs = planOf(look).cloudSeg
+                val target = if (kept && cs in 0 until deck.count) cs else seg
+                if (kept) on = this.on(target)
                 val sk = clouds ?: PxClouds(look.skin.hashCode()).also { clouds = it }
                 // Posés juste après des collines de sable ([RpgArt.HILLS]) : leurs pics déforment un peu les nuages qui
                 // passent devant ([PxClouds.terrain]).
@@ -3268,9 +3502,17 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
                     reliefShift = scroll * layer.speed
                     sk.terrain = relief
                 } else sk.terrain = null
+                sk.later = kept
                 sk.draw(on, k, w, ground, scroll * CLOUD_SPEED, time, if (look.cycle) dayPart else Float.NaN)
+                if (kept) {
+                    // Les mêmes nuages aux mêmes places qu'à l'image d'avant : la couche reste telle quelle.
+                    if (sk.print == cloudPrint && deck.intact(target)) deck.hold(target)
+                    else { deck.direct(target); sk.blitAll(on); deck.touch(target, sk.drawnTop, sk.drawnBottom) }
+                    cloudPrint = sk.print
+                }
             }
         }
+        if (kept && look.skin in BETWEEN_SKINS) { deck.direct(seg); deck.touch(seg, 0, on.h) }
         when (look.skin) {
             "ville_neon" -> if (i == 0) {
                 PxVfx.scope(on, 0, ground * k * 16 / 100, w * k, 3.5f * k, time, PxVfx.NEON, PxVfx.WAVE_SINE, 2.2f, .3f)
@@ -3292,6 +3534,11 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
     }
     /** De combien le bas des bandes passe sous la ligne du chemin, en pixels du jeu ([scenery]). */
     private var bandLift = 12
+
+    /** L'empreinte des nuages posés à l'image d'avant ([PxClouds.print]). */
+    private var cloudPrint = 0L
+    /** Les étoiles ont été notées sur leur couche à cette image ([starsDrawn]) ; sinon leur image d'avant est oubliée. */
+    private var starsShown = false
 
     /** Les nuages calculés en direct du décor qui en a ([between]) : faits à sa première image. */
     private var clouds: PxClouds? = null
@@ -3401,6 +3648,7 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
                 while (x < w * k) {
                     val y = (bottom - p.lift) * k - a.base - sp.h
                     if (p.glow != 0) {
+                        if (seg in 0 until deck.count) deck.direct(seg)
                         // La lumière d'une flamme : un halo tramé, plus dense au centre, qui vacille un peu.
                         val cx = x + sp.w / 2; val cy = y + 5 * k
                         val r = (11 + (a.frames.indexOf(sp) % 2)) * k
