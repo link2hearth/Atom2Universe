@@ -150,6 +150,17 @@ object CpLevels {
     /** Aller-retour des pousseurs (s) : tous synchronisés. */
     const val PERIOD = 4.6f
 
+    /**
+     * Avance du pousseur au temps 0 pour un décalage [phase] (même formule que pusherOffset dans coinpusher_core.h,
+     * part « en triangle » 0,8 ; le coup sec des bouts ne tombe pas sur les décalages utilisés).
+     */
+    fun startOffset(stroke: Float, phase: Float): Float {
+        val f = phase - kotlin.math.floor(phase)
+        val smooth = .5f * (1f - cos(phase * 2f * Math.PI.toFloat()))
+        val tri = 1f - kotlin.math.abs(1f - 2f * f)
+        return stroke * (smooth + (tri - smooth) * .8f)
+    }
+
     val GROUND = CpTier(pusherH = PUSHER_H, stroke = 4f, field = 11.5f)
 
     /**
@@ -237,8 +248,10 @@ object CpLevels {
             }
         }
 
-        // Pousseurs.
-        tiers.forEach { t ->
+        // Pousseurs, décalés d'une fraction de tour par étage : les étages ne poussent pas leur tas au même
+        // instant (la physique de toutes les pièces poussées en même temps débordait le temps d'une image).
+        tiers.forEachIndexed { i, t ->
+            val phase = i.toFloat() / tiers.size
             val n = t.spec.split
             val w = 2 * (t.hw - .04f) / n
             for (k in 0 until n) {
@@ -246,7 +259,7 @@ object CpLevels {
                 pushers += CpPusher(
                     CpBox(cx, t.floorY + t.spec.pusherH / 2 + .003f, t.pusherFront - t.depth / 2,
                         w / 2 - (if (n > 1) .02f else 0f), t.spec.pusherH / 2, t.depth / 2, PUSHER, CpLevel.PUSHER_FRICTION),
-                    0f, 0f, 1f, stroke = t.spec.stroke, period = PERIOD)
+                    0f, 0f, 1f, stroke = t.spec.stroke, period = PERIOD, phase = phase)
             }
         }
 
@@ -331,14 +344,16 @@ object CpLevels {
                 z += dz; row++
             }
         }
-        tiers.forEach { t ->
-            val z0 = t.pusherFront + r + .1f
+        tiers.forEachIndexed { i, t ->
+            // Le pousseur de cet étage démarre déjà avancé de « start » (décalage par étage).
+            val start = startOffset(t.spec.stroke, i.toFloat() / tiers.size)
+            val z0 = t.pusherFront + start + r + .1f
             val z1 = t.edgeZ - r
             if (r > .6f) {
                 layer(z0, z1, t.floorY, 0, t.hw, 1f)
                 layer(z0 + 1.2f, z1 - .6f, t.floorY, 1, t.hw, .55f)
-                layer(t.wallFace + r + .1f, t.pusherFront - r - .1f, t.pusherTop, 0, t.hw, .8f)
-                return@forEach
+                layer(t.wallFace + r + .1f, t.pusherFront + start - r - .1f, t.pusherTop, 0, t.hw, .8f)
+                return@forEachIndexed
             }
             // Classique (un seul étage, petites pièces) : tas éparpillé, remplacé par son tas du banc.
             scatter(z0, z1, t.floorY + .01f, 0, t.hw) { u -> .45f + .4f * u }

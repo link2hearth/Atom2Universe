@@ -25,6 +25,7 @@ class CoinPusherActivity : ThemedActivity() {
 
     private lateinit var surface: CoinPusherSurface
     private lateinit var renderer: CoinPusherRenderer
+    private lateinit var sim: CoinPusherSim
     private lateinit var walletText: TextView
     private val handler = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("coin_pusher", Context.MODE_PRIVATE) }
@@ -47,12 +48,15 @@ class CoinPusherActivity : ThemedActivity() {
         val machine = CpMachine.from(prefs.getString(KEY_MACHINE, null))
         val pile = machine.pileAsset?.let { path -> runCatching { assets.open(path).bufferedReader().use { it.readText() } }.getOrNull() }?.let(CpLevels::parsePile)?.takeIf { it.isNotEmpty() }
         val level = CpLevels.build(machine, pile = pile)
-        renderer = CoinPusherRenderer(level, CoinPusherCamera(level))
-        renderer.onWon = { types -> handler.post { wallet += types.size; showWallet() } }
+        // La physique tourne sur son propre fil ; le dessin lit son dernier état.
+        sim = CoinPusherSim(level)
+        sim.onWon = { types -> handler.post { wallet += types.size; showWallet() } }
+        sim.start()
+        renderer = CoinPusherRenderer(level, CoinPusherCamera(level), sim)
         surface = CoinPusherSurface(this, renderer, level)
-        surface.dropRequested = { _ ->
+        surface.dropRequested = { x ->
             // Appelé sur le thread UI.
-            if (wallet > 0) { wallet--; showWallet(); true } else false
+            if (wallet > 0) { wallet--; showWallet(); sim.queueDrop(x) }
         }
 
         val root = FrameLayout(this)
@@ -123,19 +127,21 @@ class CoinPusherActivity : ThemedActivity() {
     override fun onResume() {
         super.onResume()
         surface.onResume()
+        sim.resume()
         handler.postDelayed(refill, REFILL_MS)
     }
 
     override fun onPause() {
         handler.removeCallbacks(refill)
         surface.onPause()
+        sim.pause()
         prefs.edit().putInt(KEY_WALLET, wallet).apply()
         super.onPause()
     }
 
     override fun onDestroy() {
-        // Le thread GL est en pause (onPause l'attend) : on peut libérer le monde physique ici.
-        renderer.release()
+        // Arrête le fil physique et libère le monde (le thread GL est en pause : onPause l'attend).
+        sim.stop()
         super.onDestroy()
     }
 

@@ -8,38 +8,36 @@ import android.util.Log
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
-import java.util.concurrent.ConcurrentLinkedQueue
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
-import kotlin.random.Random
 
 /**
- * Thread GL : avance la physique à pas fixe (1/120 s), puis dessine l'ombre et la scène.
- * Le thread UI ne fait que déposer des demandes (lâcher de pièces) dans une file.
+ * Thread GL : dessine l'ombre et la scène d'après le dernier état publié par le fil physique ([CoinPusherSim]),
+ * sans jamais l'attendre. Pièces en trois finesses : proches (rondes), lointaines et ombre (moins de facettes).
  */
-class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamera) : GLSurfaceView.Renderer {
+class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamera, private val sim: CoinPusherSim) : GLSurfaceView.Renderer {
 
-    /** Appelé sur le thread GL quand des pièces tombent devant (types des pièces gagnées). */
-    var onWon: ((IntArray) -> Unit)? = null
-
-    private val drops = ConcurrentLinkedQueue<Float>()
-    fun queueDrop(x: Float) { drops.add(x) }
-
-    private var world = 0L
-    private val maxCoins = 1000
-    private val header = 4 + level.pushers.size * 4
-    private val state: FloatBuffer = ByteBuffer.allocateDirect((header + maxCoins * 8) * 4)
-        .order(ByteOrder.nativeOrder()).asFloatBuffer()
-    private val wonTypes = IntArray(256)
+    private val maxCoins = CoinPusherSim.MAX_COINS
+    private val header get() = sim.header
+    private val state get() = sim.state
     private var coinCount = 0
-    private val rnd = Random(System.nanoTime())
 
+    // Instances triées : proches d'abord, puis lointaines (finesse selon la taille à l'écran).
+    private val coinData = FloatArray(maxCoins * 8)
+    private val sorted: FloatBuffer = ByteBuffer.allocateDirect(maxCoins * 32).order(ByteOrder.nativeOrder()).asFloatBuffer()
+    private var nearCount = 0
+    private var instancesDirty = true
+
+    private class CoinMesh(val vao: Int, val verts: Int)
     private var coinProg = 0; private var coinDepthProg = 0
     private var boxProg = 0; private var boxDepthProg = 0
-    private var coinVao = 0; private var coinVbo = 0; private var instVbo = 0; private var coinVerts = 0
+    private var instVbo = 0
+    private lateinit var nearMesh: CoinMesh
+    private lateinit var farMesh: CoinMesh
+    private lateinit var shadowMesh: CoinMesh
     private var staticVao = 0; private var staticVerts = 0
     private var glassVao = 0; private var glassVerts = 0
     private val pusherVao = IntArray(level.pushers.size); private val pusherVerts = IntArray(level.pushers.size)
@@ -55,6 +53,8 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
     private var last = 0L
     private var acc = 0f
     private var time = 0f
+    // Mesure (debug) : images par seconde et pire écart entre deux images.
+    private var statFrames = 0; private var statWorst = 0L; private var statSince = 0L
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         // Contexte neuf (première fois ou perdu) : tout ce qui est GPU est recréé ; le monde physique est gardé.
@@ -62,11 +62,11 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         coinDepthProg = program(CoinPusherShaders.COIN_DEPTH_VS, CoinPusherShaders.DEPTH_FS)
         boxProg = program(CoinPusherShaders.BOX_VS, CoinPusherShaders.BOX_FS)
         boxDepthProg = program(CoinPusherShaders.BOX_DEPTH_VS, CoinPusherShaders.DEPTH_FS)
-        buildCoinMesh()
+        buildCoinMeshes()
         buildBoxes()
         buildShadow()
         buildLight()
-        if (world == 0L) createWorld()
+        instancesDirty = true
         glEnable(GL_DEPTH_TEST)
         glEnable(GL_CULL_FACE)
         last = 0L
@@ -80,76 +80,44 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
     override fun onDrawFrame(gl: GL10?) {
         val now = System.nanoTime()
         val dt = if (last == 0L) 1f / 60 else ((now - last) / 1e9f).coerceIn(0f, .05f)
+        if (com.Atom2Universe.app.BuildConfig.DEBUG) {
+            if (last != 0L) { statFrames++; statWorst = maxOf(statWorst, now - last) }
+            if (statSince == 0L) statSince = now
+            if (now - statSince > 5_000_000_000L) {
+                Log.d(TAG, "dessin : %d images/s (pire écart %.1f ms), %d pièces dont %d proches".format(
+                    (statFrames * 1e9 / (now - statSince)).toInt(), statWorst / 1e6, coinCount, nearCount))
+                statFrames = 0; statWorst = 0L; statSince = now
+            }
+        }
         last = now
         time += dt
-        simulate(dt)
+        if (sim.acquire()) instancesDirty = true
         camera.update(dt)
+        if (instancesDirty) { uploadInstances(); instancesDirty = false }
         drawShadow()
         drawScene()
     }
 
-    fun release() {
-        if (world != 0L) { CoinPusherNative.destroy(world); world = 0L }
-    }
-
-    // ---------------- Simulation ----------------
-
-    private fun createWorld() {
-        world = CoinPusherNative.create(level.boxesArray(), level.pushersArray(), level.paramsArray(),
-            level.boardArray())
-        for (c in level.coins) {
-            CoinPusherNative.addCoin(world, c.x, c.y, c.z, c.qx, c.qy, c.qz, c.qw, 0f, 0f, 0f, c.type, !level.settled)
-        }
-        // Un tas éparpillé se tasse avant la première image ; un tas du banc est déjà au repos.
-        if (!level.settled) repeat(90) { CoinPusherNative.step(world, STEP) }
-        readState()
-    }
-
-    private fun simulate(dt: Float) {
-        while (true) {
-            val x = drops.poll() ?: break
-            val b = level.board
-            if (b != null) {
-                // Planche vitrée : la pièce entre en haut, sur la tranche (face vers le joueur).
-                val lim = b.halfWidth - level.coinRadius - .1f
-                val roll = (rnd.nextFloat() - .5f) * .3f
-                CoinPusherNative.addCoin(world, x.coerceIn(-lim, lim), b.entryY, b.zMid,
-                    SIN45 * cos(roll), SIN45 * sin(roll), SIN45 * sin(roll), SIN45 * cos(roll),
-                    (rnd.nextFloat() - .5f) * .8f, -1f, 0f, randomType(), true)
-                continue
-            }
-            val a = rnd.nextFloat() * 2 * PI.toFloat()
-            val tilt = (rnd.nextFloat() - .5f) * .5f
-            val s = sin(tilt / 2)
-            CoinPusherNative.addCoin(world,
-                x.coerceIn(-level.halfWidth + level.coinRadius + .05f, level.halfWidth - level.coinRadius - .05f), level.dropY,
-                level.dropZ + (rnd.nextFloat() - .5f) * .3f,
-                cos(a) * s, 0f, sin(a) * s, cos(tilt / 2),
-                0f, -3f, .4f, randomType(), true)
-        }
-        acc += dt
-        var steps = 0
-        while (acc >= STEP && steps < 4) { CoinPusherNative.step(world, STEP); acc -= STEP; steps++ }
-        if (steps == 4) acc = 0f
-        readState()
-    }
-
-    private fun randomType() = when (rnd.nextFloat()) { in 0f..0.5f -> 0; in 0.5f..0.8f -> 1; else -> 2 }
-
-    private fun readState() {
-        state.clear()
-        coinCount = CoinPusherNative.read(world, state, wonTypes)
-        val nWon = state.get(3).toInt()
-        if (nWon > 0) onWon?.invoke(wonTypes.copyOf(nWon))
-    }
-
     // ---------------- Ressources GPU ----------------
 
-    private fun buildCoinMesh() {
-        val seg = 40
+    private fun buildCoinMeshes() {
+        val ids = IntArray(1)
+        glGenBuffers(1, ids, 0); instVbo = ids[0]
+        glBindBuffer(GL_ARRAY_BUFFER, instVbo)
+        glBufferData(GL_ARRAY_BUFFER, maxCoins * 32, null, GL_DYNAMIC_DRAW)
+        nearMesh = coinMesh(36)
+        farMesh = coinMesh(16)
+        shadowMesh = coinMesh(12)
+    }
+
+    /** Pièce à [seg] facettes (dessus, dessous, tranche) ; ses instances sont lues dans instVbo. */
+    private fun coinMesh(seg: Int): CoinMesh {
         val r = level.coinRadius; val h = CoinDims.HALF_HEIGHT
-        val v = ArrayList<Float>()
-        fun add(x: Float, y: Float, z: Float, nx: Float, ny: Float, nz: Float) { v += x; v += y; v += z; v += nx; v += ny; v += nz }
+        val v = FloatArray(seg * 12 * 6)
+        var k = 0
+        fun add(x: Float, y: Float, z: Float, nx: Float, ny: Float, nz: Float) {
+            v[k++] = x; v[k++] = y; v[k++] = z; v[k++] = nx; v[k++] = ny; v[k++] = nz
+        }
         for (i in 0 until seg) {
             val a0 = (i * 2 * PI / seg).toFloat(); val a1 = ((i + 1) * 2 * PI / seg).toFloat()
             val c0 = cos(a0); val s0 = sin(a0); val c1 = cos(a1); val s1 = sin(a1)
@@ -161,23 +129,30 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
             add(c0 * r, -h, s0 * r, c0, 0f, s0); add(c0 * r, h, s0 * r, c0, 0f, s0); add(c1 * r, h, s1 * r, c1, 0f, s1)
             add(c0 * r, -h, s0 * r, c0, 0f, s0); add(c1 * r, h, s1 * r, c1, 0f, s1); add(c1 * r, -h, s1 * r, c1, 0f, s1)
         }
-        coinVerts = v.size / 6
         val ids = IntArray(1)
-        glGenVertexArrays(1, ids, 0); coinVao = ids[0]
-        glBindVertexArray(coinVao)
-        glGenBuffers(1, ids, 0); coinVbo = ids[0]
-        glBindBuffer(GL_ARRAY_BUFFER, coinVbo)
-        val fb = floats(v.toFloatArray())
+        glGenVertexArrays(1, ids, 0); val vao = ids[0]
+        glBindVertexArray(vao)
+        glGenBuffers(1, ids, 0)
+        glBindBuffer(GL_ARRAY_BUFFER, ids[0])
+        val fb = floats(v)
         glBufferData(GL_ARRAY_BUFFER, fb.capacity() * 4, fb, GL_STATIC_DRAW)
         glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, false, 24, 0)
         glEnableVertexAttribArray(1); glVertexAttribPointer(1, 3, GL_FLOAT, false, 24, 12)
-        glGenBuffers(1, ids, 0); instVbo = ids[0]
-        glBindBuffer(GL_ARRAY_BUFFER, instVbo)
-        glBufferData(GL_ARRAY_BUFFER, maxCoins * 32, null, GL_DYNAMIC_DRAW)
-        glEnableVertexAttribArray(3); glVertexAttribPointer(3, 3, GL_FLOAT, false, 32, 0); glVertexAttribDivisor(3, 1)
-        glEnableVertexAttribArray(4); glVertexAttribPointer(4, 4, GL_FLOAT, false, 32, 12); glVertexAttribDivisor(4, 1)
-        glEnableVertexAttribArray(5); glVertexAttribPointer(5, 1, GL_FLOAT, false, 32, 28); glVertexAttribDivisor(5, 1)
+        glEnableVertexAttribArray(3); glVertexAttribDivisor(3, 1)
+        glEnableVertexAttribArray(4); glVertexAttribDivisor(4, 1)
+        glEnableVertexAttribArray(5); glVertexAttribDivisor(5, 1)
+        instancePointers(0)
         glBindVertexArray(0)
+        return CoinMesh(vao, v.size / 6)
+    }
+
+    /** Pointe les attributs d'instance du VAO lié sur instVbo, à partir de la pièce n° [first]. */
+    private fun instancePointers(first: Int) {
+        glBindBuffer(GL_ARRAY_BUFFER, instVbo)
+        val o = first * 32
+        glVertexAttribPointer(3, 3, GL_FLOAT, false, 32, o)
+        glVertexAttribPointer(4, 4, GL_FLOAT, false, 32, o + 12)
+        glVertexAttribPointer(5, 1, GL_FLOAT, false, 32, o + 28)
     }
 
     private fun boxVertices(boxes: List<CpBox>): FloatArray {
@@ -270,12 +245,39 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
 
     // ---------------- Dessin ----------------
 
+    /**
+     * Envoie les pièces à la carte graphique, proches d'abord : une pièce qui fait moins de [FAR_PIXELS] de rayon
+     * à l'écran prend le maillage à 16 facettes (la différence ne se voit pas à cette taille).
+     */
     private fun uploadInstances() {
+        coinCount = sim.coinCount
         if (coinCount == 0) return
+        val st = state
+        st.position(header)
+        st.get(coinData, 0, coinCount * 8)
+        st.position(0)
+        // Taille à l'écran : rayon × (hauteur / 2) / tan(champ / 2) / distance ; proj[5] = 1 / tan(champ / 2).
+        val k = level.coinRadius * height * .5f * camera.proj[5] / FAR_PIXELS
+        val far2 = k * k
+        val ex = camera.eye[0]; val ey = camera.eye[1]; val ez = camera.eye[2]
+        sorted.clear()
+        nearCount = 0
+        for (pass in 0..1) {
+            for (i in 0 until coinCount) {
+                val o = i * 8
+                val dx = coinData[o] - ex; val dy = coinData[o + 1] - ey; val dz = coinData[o + 2] - ez
+                val near = dx * dx + dy * dy + dz * dz < far2
+                if (near == (pass == 0)) sorted.put(coinData, o, 8)
+            }
+            if (pass == 0) nearCount = sorted.position() / 8
+        }
+        sorted.position(0)
         glBindBuffer(GL_ARRAY_BUFFER, instVbo)
-        state.position(header)
-        glBufferSubData(GL_ARRAY_BUFFER, 0, coinCount * 32, state)
-        state.position(0)
+        glBufferSubData(GL_ARRAY_BUFFER, 0, coinCount * 32, sorted)
+        // Les lointaines commencent après les proches.
+        glBindVertexArray(farMesh.vao)
+        instancePointers(nearCount)
+        glBindVertexArray(0)
     }
 
     private fun pusherUniforms(prog: Int, i: Int) {
@@ -294,7 +296,6 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
     }
 
     private fun drawShadow() {
-        uploadInstances()
         glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo)
         glViewport(0, 0, shadowSize, shadowSize)
         glClear(GL_DEPTH_BUFFER_BIT)
@@ -312,8 +313,8 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         glCullFace(GL_BACK)
         glUseProgram(coinDepthProg)
         glUniformMatrix4fv(glGetUniformLocation(coinDepthProg, "uLightViewProj"), 1, false, lightViewProj, 0)
-        glBindVertexArray(coinVao)
-        if (coinCount > 0) glDrawArraysInstanced(GL_TRIANGLES, 0, coinVerts, coinCount)
+        glBindVertexArray(shadowMesh.vao)
+        if (coinCount > 0) glDrawArraysInstanced(GL_TRIANGLES, 0, shadowMesh.verts, coinCount)
         glDisable(GL_POLYGON_OFFSET_FILL)
         glBindFramebuffer(GL_FRAMEBUFFER, 0)
     }
@@ -348,8 +349,8 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         glUseProgram(coinProg)
         commonUniforms(coinProg)
         glUniform1f(glGetUniformLocation(coinProg, "uRadius"), level.coinRadius)
-        glBindVertexArray(coinVao)
-        if (coinCount > 0) glDrawArraysInstanced(GL_TRIANGLES, 0, coinVerts, coinCount)
+        if (nearCount > 0) { glBindVertexArray(nearMesh.vao); glDrawArraysInstanced(GL_TRIANGLES, 0, nearMesh.verts, nearCount) }
+        if (coinCount > nearCount) { glBindVertexArray(farMesh.vao); glDrawArraysInstanced(GL_TRIANGLES, 0, farMesh.verts, coinCount - nearCount) }
 
         // Vitre de la planche, transparente, en dernier.
         if (glassVerts > 0) {
@@ -388,7 +389,7 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
 
     companion object {
         private const val TAG = "CoinPusher"
-        const val STEP = 1f / 120f
-        private const val SIN45 = .70710678f
+        /** En dessous de ce rayon à l'écran (pixels de l'image 3D), une pièce prend le maillage simplifié. */
+        private const val FAR_PIXELS = 26f
     }
 }

@@ -20,6 +20,12 @@
 #include <vector>
 #include <thread>
 #include <algorithm>
+#include <chrono>
+#include <fstream>
+#include <string>
+#if defined(__linux__)
+#include <sched.h>
+#endif
 
 namespace cp {
 
@@ -78,6 +84,13 @@ struct Tuning {
     float maxSideSpeed = 12.0f;
     bool rescue = true;             // filet : pièce passée dans un pousseur remise dessus
     int jobThreads = 0;             // fils de calcul de Jolt (0 = 3, ou moins si peu de cœurs)
+    // Réglages de Jolt prévus pour des mètres ; notre monde est ~50 fois plus petit pour lui (1 unité ≈ 2 cm).
+    // 0 = valeur de Jolt. pairCacheDist : déplacement relatif sous lequel un contact est réutilisé tel quel ;
+    // preserveDist : point de contact qui a moins bougé que ça garde son impulsion (démarrage à chaud).
+    // Banc du 01/12 (load, 3 étages) : 0,05 / 0,1 divise par 2 les pointes de calcul au départ réel (pire pas
+    // 6,6 ms au lieu de 12,7) et tient les tours de 20 et 30 ; à 1 000 pièces, −10 % seulement.
+    float pairCacheDist = 0.05f;
+    float preserveDist = 0.1f;
 };
 
 namespace Layers {
@@ -115,6 +128,32 @@ inline void initJolt() {
     });
 }
 
+/**
+ * Garde le fil appelant sur les gros cœurs (fréquence max au moins 70 % de la plus haute).
+ * Les fils de Jolt s'attendent à chaque sous-pas : un seul d'entre eux sur un petit cœur lent ralentit tout le pas.
+ */
+inline void pinToBigCores() {
+#if defined(__linux__)
+    static cpu_set_t set;
+    static bool ready = false;
+    static std::once_flag once;
+    std::call_once(once, [] {
+        unsigned n = std::max(1u, std::thread::hardware_concurrency());
+        std::vector<long> freq(n, 0);
+        long best = 0;
+        for (unsigned i = 0; i < n; ++i) {
+            std::ifstream in("/sys/devices/system/cpu/cpu" + std::to_string(i) + "/cpufreq/cpuinfo_max_freq");
+            if (in >> freq[i]) best = std::max(best, freq[i]);
+        }
+        CPU_ZERO(&set);
+        int count = 0;
+        for (unsigned i = 0; i < n; ++i) if (best > 0 && freq[i] * 10 >= best * 7) { CPU_SET(i, &set); count++; }
+        ready = count >= 2;
+    });
+    if (ready) sched_setaffinity(0, sizeof(set), &set);
+#endif
+}
+
 struct Pusher {
     BodyID id;
     Vec3 base, axis;
@@ -136,6 +175,7 @@ struct Board {
 };
 
 constexpr uint64 COIN_FLAG = 1ull << 32;
+constexpr size_t MAX_COINS = 6000;
 
 /** Repère les pièces figées touchées par une pièce qui bouge (appelé par les threads de Jolt). */
 class FreezeListener final : public ContactListener {
@@ -191,7 +231,7 @@ struct World {
     ObjVsBP objVsBp;
     LayerPairs pairs;
     PhysicsSystem system;
-    TempAllocatorImpl temp{16 * 1024 * 1024};
+    TempAllocatorImpl temp{64 * 1024 * 1024};
     JobSystemThreadPool jobs;
     Tuning tuning;
     std::vector<BodyID> statics;
@@ -201,6 +241,7 @@ struct World {
     float time = 0;
     float frontZ = 0, winHalfWidth = 0, killY = -5;
     int won = 0, lost = 0;
+    double updateMs = 0, otherMs = 0;   // temps passé dans Jolt / dans nos boucles (banc)
     long clamped = 0;   // vitesses bornées par clampSpeeds (pièces éjectées) depuis le début
     // Diagnostic (banc) : où les éjections arrivent et leur vitesse la plus forte.
     long clampBoard = 0, clampPusher = 0, clampUp = 0, clampSide = 0;
@@ -223,10 +264,13 @@ struct World {
     // boardZone : [x0,x1, y0,y1, z0,z1, facteur de pesanteur] ou nullptr
     World(const float *boxes, int nb, const float *pu, int np, const float *params, const Tuning &t,
           const float *boardZone = nullptr)
-        : jobs(cMaxPhysicsJobs, cMaxPhysicsBarriers, t.jobThreads > 0 ? t.jobThreads
-               : (int) std::clamp<unsigned>(std::thread::hardware_concurrency(), 2u, 4u) - 1),
-          tuning(t) {
-        system.Init(1200, 0, 16384, 16384, bp, objVsBp, pairs);
+        : tuning(t) {
+        // Le fil qui crée le monde (fil physique de l'appli) et ceux de Jolt restent sur les gros cœurs.
+        pinToBigCores();
+        jobs.SetThreadInitFunction([](int) { pinToBigCores(); });
+        jobs.Init(cMaxPhysicsJobs, cMaxPhysicsBarriers, t.jobThreads > 0 ? t.jobThreads
+                  : (int) std::clamp<unsigned>(std::thread::hardware_concurrency(), 2u, 4u) - 1);
+        system.Init(MAX_COINS + 200, 0, 65536, 32768, bp, objVsBp, pairs);
         float gravity = params[0], halfH = params[2];
         radius = params[1];
         if (params[6] > 0) tuning.hullSides = (int) params[6];
@@ -243,6 +287,8 @@ struct World {
         s.mNumVelocitySteps = t.velocitySteps;
         s.mNumPositionSteps = t.positionSteps;
         s.mBaumgarte = t.baumgarte;
+        if (t.pairCacheDist > 0) s.mBodyPairCacheMaxDeltaPositionSq = t.pairCacheDist * t.pairCacheDist;
+        if (t.preserveDist > 0) s.mContactPointPreserveLambdaMaxDistSq = t.preserveDist * t.preserveDist;
         system.SetPhysicsSettings(s);
 
         BodyInterface &bi = system.GetBodyInterface();
@@ -320,7 +366,7 @@ struct World {
 
     int addCoin(float x, float y, float z, float qx, float qy, float qz, float qw,
                 float vx, float vy, float vz, int type, bool awake) {
-        if (coins.size() >= 1000) return -1;
+        if (coins.size() >= MAX_COINS) return -1;
         BodyCreationSettings bs(coinShape, RVec3(x, y, z), Quat(qx, qy, qz, qw).Normalized(),
                                 EMotionType::Dynamic, Layers::MOVING);
         bs.mFriction = tuning.coinFriction;
@@ -339,6 +385,7 @@ struct World {
     }
 
     void step(float dt) {
+        auto tStart = std::chrono::steady_clock::now();
         BodyInterface &bi = system.GetBodyInterface();
         if (!pushersFrozen) time += dt;
         for (auto &p : pushers) {
@@ -348,7 +395,10 @@ struct World {
         }
         if (tuning.perCoinFreeze) wakeNearPushers(bi);
         if (board.on) updateBoard(bi, dt);
+        auto t0 = std::chrono::steady_clock::now();
         system.Update(dt, tuning.collisionSteps, &temp, &jobs);
+        auto t1 = std::chrono::steady_clock::now();
+        updateMs += std::chrono::duration<double, std::milli>(t1 - t0).count();
         if (tuning.perCoinFreeze) updateFreeze(bi, dt);
         if (tuning.rescue) rescueFromPushers(bi);
         clampSpeeds(bi);
@@ -364,6 +414,8 @@ struct World {
                 coins.pop_back();
             } else ++i;
         }
+        otherMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tStart).count()
+                 - std::chrono::duration<double, std::milli>(t1 - t0).count();
     }
 
     /** Une pièce éjectée (écrasée, enfoncée dans une autre) ne s'envole pas : vitesse montante et latérale bornées. */
@@ -507,6 +559,8 @@ struct World {
             if (near) continue;
             bi.SetLinearAndAngularVelocity(c.id, Vec3::sZero(), Vec3::sZero());
             bi.SetMotionType(c.id, EMotionType::Kinematic, EActivation::DontActivate);
+            // Endormie pour Jolt : sinon il la recherche dans la grille à chaque sous-pas pour rien.
+            bi.DeactivateBody(c.id);
         }
     }
 

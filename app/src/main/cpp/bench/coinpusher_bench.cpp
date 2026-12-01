@@ -382,6 +382,113 @@ static void game(const LevelData &L, const Config &cfg, int cycles) {
     std::fflush(stdout);
 }
 
+// Charge : ajoute au départ réel des couches en nid d'abeille sur les plateaux (de la couche 2 vers le haut,
+// un peu en retrait du bord à chaque couche) jusqu'à n pièces. Les tours existantes sont gardées.
+static void fillTo(LevelData &L, size_t n) {
+    const float r = L.params[1], hh = L.params[2];
+    struct Tier { float floorY, xmin, xmax, front; };
+    std::vector<Tier> tiers;
+    for (size_t i = 0; i + 14 <= L.pushers.size(); i += 14) {
+        const float *f = &L.pushers[i];
+        float floorY = f[1] - f[4] - 0.003f;
+        Tier *t = nullptr;
+        for (auto &o : tiers) if (std::fabs(o.floorY - floorY) < 0.05f) t = &o;
+        if (!t) { tiers.push_back({floorY, 1e9f, -1e9f, f[2] + f[5]}); t = &tiers.back(); }
+        t->xmin = std::min(t->xmin, f[0] - f[3]);
+        t->xmax = std::max(t->xmax, f[0] + f[3]);
+    }
+    std::sort(tiers.begin(), tiers.end(), [](const Tier &a, const Tier &b) { return a.floorY < b.floorY; });
+    uint32 rng = 777;
+    auto rnd = [&]() { rng = rng * 1664525u + 1013904223u; return (rng >> 8) / 16777216.0f; };
+    const size_t start = L.coins.size() / 8;
+    auto isTower = [&](float x, float z, float floorY) {
+        for (size_t i = 0; i < start * 8; i += 8) {
+            const float *c = &L.coins[i];
+            if (c[1] > floorY + 0.5f && std::hypot(c[0] - x, c[2] - z) < 2 * r + 0.05f) return true;
+        }
+        return false;
+    };
+    const float pitch = 2 * r + 0.03f, dz = pitch * 0.866f, thick = 2 * hh + 0.02f;
+    for (int level = 2; L.coins.size() / 8 < n && level < 80; ++level) {
+        for (size_t ti = 0; ti < tiers.size() && L.coins.size() / 8 < n; ++ti) {
+            const Tier &t = tiers[ti];
+            float edge = ti == 0 ? L.params[3] : tiers[ti - 1].front - 3.5f;
+            float hw = 0.5f * (t.xmax - t.xmin) + 0.04f, cx = 0.5f * (t.xmax + t.xmin);
+            float z0 = t.front + r + 0.1f, z1 = edge - r - 0.25f * (level - 1);
+            float xOff = level % 2 ? pitch / 2 : 0, zOff = level % 2 ? dz / 3 : 0;
+            int row = 0;
+            for (float z = z0 + zOff; z <= z1 && L.coins.size() / 8 < n; z += dz, ++row) {
+                for (float x = cx - hw + r + 0.05f + xOff + (row % 2 ? pitch / 2 : 0); x <= cx + hw - r - 0.05f; x += pitch) {
+                    if (L.coins.size() / 8 >= n) break;
+                    if (rnd() > 0.92f || isTower(x, z, t.floorY)) continue;
+                    float c[8] = {x + (rnd() - 0.5f) * 0.02f, t.floorY + hh + 0.001f + level * (thick - 0.018f), z, 0, 0, 0, 1,
+                                  (float) (int) (rnd() * 3)};
+                    L.coins.insert(L.coins.end(), c, c + 8);
+                }
+            }
+        }
+    }
+}
+
+// Coût d'une machine chargée : départ réel rempli jusqu'à n pièces, une pièce lâchée toutes les 0,5 s.
+// Mesures : ms par pas (moyenne, 95e centile, pire), part dans Jolt, pièces éveillées (non figées), éjections.
+static void load(const LevelData &L, const Config &cfg, int cycles) {
+    World w(L.boxes.data(), (int) L.boxes.size() / 7, L.pushers.data(), (int) L.pushers.size() / 14, L.params.data(),
+            withLevel(cfg.t, L), boardOf(L));
+    for (size_t i = 0; i + 8 <= L.coins.size(); i += 8) {
+        const float *c = &L.coins[i];
+        w.addCoin(c[0], c[1], c[2], c[3], c[4], c[5], c[6], 0, 0, 0, (int) c[7], false);
+    }
+    const size_t n0 = w.coins.size();
+    const float dt = 1.0f / 120.0f, period = L.pushers[10];
+    uint32 rng = 4242;
+    auto rnd = [&]() { rng = rng * 1664525u + 1013904223u; return (rng >> 8) / 16777216.0f; };
+    // Mise en place (1 aller-retour) hors mesure.
+    const int warm = (int) (period / dt);
+    dump(w, cfg.name, 0);
+    for (int i = 0; i < warm; ++i) w.step(dt);
+    w.updateMs = w.otherMs = 0; w.clamped = 0;
+    const int steps = (int) (cycles * period / dt);
+    std::vector<double> each; each.reserve((size_t) steps);
+    long dyn = 0, active = 0, onPusher = 0, inBoard = 0, fast = 0; long won = 0, lost = 0;
+    const BodyInterface &bi = w.system.GetBodyInterfaceNoLock();
+    for (int i = 0; i < steps; ++i) {
+        if (i % 60 == 0) dropCoin(w, L, rnd, (int) (rnd() * 3));
+        auto t0 = std::chrono::steady_clock::now();
+        w.step(dt);
+        each.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+        won += w.won; lost += w.lost; w.won = 0; w.lost = 0; w.wonTypes.clear();
+        if (i % 10 == 0) {
+            for (auto &c : w.coins) {
+                if (bi.GetMotionType(c.id) != EMotionType::Dynamic) continue;
+                dyn++;
+                if (c.inBoard) { inBoard++; continue; }
+                if (bi.GetLinearVelocity(c.id).Length() > 0.5f) fast++;
+                Vec3 pos(bi.GetPosition(c.id));
+                for (auto &p : w.pushers) {
+                    Vec3 d = pos - (p.base + p.offset);
+                    if (std::fabs(d.GetX()) < p.half.GetX() && std::fabs(d.GetZ()) < p.half.GetZ() && d.GetY() > 0) {
+                        onPusher++;
+                        break;
+                    }
+                }
+            }
+            active += (long) w.system.GetNumActiveBodies(EBodyType::RigidBody);
+        }
+    }
+    dump(w, cfg.name, 1);
+    double sum = 0; for (double v : each) sum += v;
+    std::vector<double> sorted = each; std::sort(sorted.begin(), sorted.end());
+    double mean = sum / steps, p95 = sorted[(size_t) (steps * 0.95)], worst = sorted.back();
+    long samples = (steps + 9) / 10;
+    std::printf("%-20s pieces %4zu -> %4zu | %5.2f ms/pas (95%% %5.2f, pire %5.2f) | Jolt %5.2f, reste %4.2f | eveillees %6.1f, actives Jolt %6.1f | gagnees %3ld perdues %3ld | ejections %ld\n",
+                cfg.name, n0, w.coins.size(), mean, p95, worst, w.updateMs / steps, w.otherMs / steps,
+                (double) dyn / samples, (double) active / samples, won, lost, w.clamped);
+    std::printf("   eveillees : sur un pousseur %.1f, dans la planche %.1f, plus vite que 0.5 u/s %.1f\n",
+                (double) onPusher / samples, (double) inBoard / samples, (double) fast / samples);
+    std::fflush(stdout);
+}
+
 int main(int argc, char **argv) {
     const char *path = argc > 1 ? argv[1] : "level.txt";
     LevelData L;
@@ -411,6 +518,41 @@ int main(int argc, char **argv) {
     Tuning R3 = T0; R3.hullSides = 64;
     cfgs.push_back({"R3 prisme 64", R3, -1, -1});
 
+    if (argc > 2 && std::strcmp(argv[2], "load") == 0) {
+        // ./coinpusher_bench level_game_<machine>.txt load <pieces> <allers-retours> [prefixe]
+        size_t n = argc > 3 ? (size_t) std::atoi(argv[3]) : 1000;
+        int cycles = argc > 4 ? std::atoi(argv[4]) : 3;
+        fillTo(L, n);
+        L.params[6] = 0;   // la forme vient du réglage
+        std::vector<Config> lc;
+        Tuning h64; h64.hullSides = 64; lc.push_back({"H64 installe", h64, -1, -1});
+        // Contacts à l'échelle de notre monde, moins de sous-pas, sans secousse.
+        Tuning c1 = h64; c1.pairCacheDist = 0.02f; c1.preserveDist = 0.05f; lc.push_back({"C1 contacts 0.02/0.05", c1, -1, -1});
+        Tuning c2 = h64; c2.pairCacheDist = 0.05f; c2.preserveDist = 0.1f; lc.push_back({"C2 contacts 0.05/0.1", c2, -1, -1});
+        Tuning c3 = h64; c3.preserveDist = 0.1f; lc.push_back({"C3 impulsions 0.1", c3, -1, -1});
+        Tuning e8 = h64; e8.collisionSteps = 8; lc.push_back({"E8 sous-pas 8", e8, -1, -1});
+        Tuning e8c = c2; e8c.collisionSteps = 8; lc.push_back({"E8C sous-pas 8 + C2", e8c, -1, -1});
+        Tuning k0 = h64; k0.knockAmp = 0; lc.push_back({"K0 sans coup sec", k0, -1, -1});
+        Tuning v1 = e8; v1.preserveDist = 0.1f; lc.push_back({"V1 s8 impulsions 0.1", v1, -1, -1});
+        Tuning v2 = v1; v2.pairCacheDist = 0.02f; lc.push_back({"V2 s8 contacts 0.02/0.1", v2, -1, -1});
+        Tuning v3 = e8c; v3.freezeVelocity = 0.25f; v3.freezeAngular = 1.2f; lc.push_back({"V3 E8C figer plus tot", v3, -1, -1});
+        Tuning v4 = v2; v4.freezeVelocity = 0.25f; v4.freezeAngular = 1.2f; lc.push_back({"V4 V2 figer plus tot", v4, -1, -1});
+        Tuning h16; h16.hullSides = 16; lc.push_back({"H16 prisme 16", h16, -1, -1});
+        Tuning cy; cy.hullSides = 0; lc.push_back({"C cylindre", cy, -1, -1});
+        auto S = [&](const char *name, int sub, int vel, int pos, int threads = 0) {
+            Tuning y = h64; y.collisionSteps = sub; y.velocitySteps = vel; y.positionSteps = pos; y.jobThreads = threads;
+            lc.push_back({name, y, -1, -1});
+        };
+        S("S6 v6 p2", 6, 6, 2);
+        S("S3 v6 p2", 3, 6, 2);
+        S("S12 v2 p1", 12, 2, 1);
+        S("S12 v4 p1", 12, 4, 1);
+        S("F1 un fil", 12, 6, 2, 1);
+        S("F2 deux fils", 12, 6, 2, 2);
+        const char *only = argc > 5 ? argv[5] : nullptr;
+        for (auto &c : lc) if (!only || std::strncmp(c.name, only, std::strlen(only)) == 0) load(L, c, cycles);
+        return 0;
+    }
     if (argc > 2 && std::strcmp(argv[2], "game") == 0) {
         int cycles = argc > 3 ? std::atoi(argv[3]) : 8;
         Tuning base;
@@ -470,7 +612,18 @@ int main(int argc, char **argv) {
         Y("Y s10 v10 p3", 10, 10, 3);
         Y("Y s16 v4 p1", 16, 4, 1);
         Y("Y s6 v12 p4", 6, 12, 4);
-        const char *only = argc > 3 ? argv[3] : nullptr;
+        // Pièces plus épaisses (demi-épaisseur en 5e argument) : combien de sous-pas faut-il encore ?
+        Y("Z s12 v6 p2", 12, 6, 2);
+        Y("Z s8 v6 p2", 8, 6, 2);
+        Y("Z s6 v6 p2", 6, 6, 2);
+        Y("Z s4 v6 p2", 4, 6, 2);
+        Y("Z s3 v6 p2", 3, 6, 2);
+        Y("Z s2 v8 p2", 2, 8, 2);
+        if (argc > 4) L.params[2] = (float) std::atof(argv[4]);
+        Tuning tc2 = base; tc2.pairCacheDist = 0.05f; tc2.preserveDist = 0.1f; tc.push_back({"C2 contacts 0.05/0.1", tc2, -1, -1});
+        Tuning tc3 = base; tc3.preserveDist = 0.1f; tc.push_back({"C3 impulsions 0.1", tc3, -1, -1});
+        Tuning te8 = tc2; te8.collisionSteps = 8; tc.push_back({"E8C sous-pas 8 + C2", te8, -1, -1});
+        const char *only = argc > 3 && std::strcmp(argv[3], "all") != 0 ? argv[3] : nullptr;
         for (int n : {20, 30})
             for (auto &c : tc) if (!only || std::strncmp(c.name, only, std::strlen(only)) == 0) towers(L, c, n);
         return 0;

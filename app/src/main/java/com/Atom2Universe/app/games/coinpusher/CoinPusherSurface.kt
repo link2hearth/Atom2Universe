@@ -20,8 +20,8 @@ import kotlin.math.roundToInt
 @SuppressLint("ViewConstructor")
 class CoinPusherSurface(context: Context, val scene: CoinPusherRenderer, private val level: CpLevel) : GLSurfaceView(context) {
 
-    /** Demande de lâcher une pièce en x (monde). Renvoie false si le porte-monnaie est vide. */
-    var dropRequested: ((Float) -> Boolean)? = null
+    /** Demande de lâcher une pièce en x (monde) ; ignorée si le porte-monnaie est vide. */
+    var dropRequested: ((Float) -> Unit)? = null
 
     private val holdDelay = 320L
     private val streamDelay = 170L
@@ -66,7 +66,7 @@ class CoinPusherSurface(context: Context, val scene: CoinPusherRenderer, private
         val hit = level.board?.let { scene.camera.pickOnPlaneZ(x / width, y / height, it.zMid) }
             ?: scene.camera.pickOnPlane(x / width, y / height, level.aimY) ?: return
         val wx = hit[0].coerceIn(-level.halfWidth, level.halfWidth)
-        if (dropRequested?.invoke(wx) == true) scene.queueDrop(wx)
+        dropRequested?.invoke(wx)
     }
 
     @SuppressLint("ClickableViewAccessibility")
