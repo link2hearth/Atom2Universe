@@ -15,6 +15,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.ThemedActivity
+import com.Atom2Universe.app.games.kit.KitDropdown
+import com.Atom2Universe.app.games.kit.KitPalette
 import com.Atom2Universe.app.util.enableImmersiveMode
 import kotlin.math.roundToInt
 
@@ -42,9 +44,10 @@ class CoinPusherActivity : ThemedActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         wallet = prefs.getInt(KEY_WALLET, START_WALLET)
 
-        val pile = runCatching { assets.open("coinpusher/classic_pile.txt").bufferedReader().use { it.readText() } }
+        val machine = CpMachine.from(prefs.getString(KEY_MACHINE, null))
+        val pile = runCatching { assets.open(machine.pileAsset).bufferedReader().use { it.readText() } }
             .getOrNull()?.let(CpLevels::parsePile)?.takeIf { it.isNotEmpty() }
-        val level = CpLevels.classic(pile = pile)
+        val level = CpLevels.build(machine, pile = pile)
         renderer = CoinPusherRenderer(level, CoinPusherCamera(level))
         renderer.onWon = { types -> handler.post { wallet += types.size; showWallet() } }
         surface = CoinPusherSurface(this, renderer, level)
@@ -56,11 +59,26 @@ class CoinPusherActivity : ThemedActivity() {
         val root = FrameLayout(this)
         root.addView(surface, FrameLayout.LayoutParams(-1, -1))
 
+        // Bannière posée sur la 3D : retour, choix de la machine, porte-monnaie, recentrer la vue.
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(10), dp(8), dp(10), dp(14))
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xA0060A12.toInt(), 0x00060A12))
         }
+        bar.addView(roundIcon(R.drawable.ic_arrow_back_24, R.string.coinpusher_back) { finish() },
+            LinearLayout.LayoutParams(dp(48), dp(48)))
+        val machines = CpMachine.entries
+        val dropdown = KitDropdown.create(this, KitPalette.from(this), machines.map { getString(it.labelRes) },
+            selected = { machines.indexOf(machine) }, size = 15f, arrow = true) { i ->
+            val picked = machines[i]
+            if (picked != machine) {
+                prefs.edit().putString(KEY_MACHINE, picked.id).apply()
+                recreate()
+            }
+        }
+        dropdown.setSelection(machines.indexOf(machine), false)
+        bar.addView(dropdown, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
         walletText = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (resources.configuration.smallestScreenWidthDp >= 600) 24f else 19f)
             setTextColor(Color.WHITE)
@@ -79,21 +97,24 @@ class CoinPusherActivity : ThemedActivity() {
             background = GradientDrawable().apply { setColor(0x8C0B1220.toInt()); cornerRadius = dp(20).toFloat() }
             setPadding(dp(12), dp(6), dp(16), dp(6))
         }
-        bar.addView(walletText)
         bar.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        val recenter = ImageButton(this).apply {
-            setImageResource(R.drawable.ic_ae_zoom_fit)
-            setColorFilter(Color.WHITE)
-            contentDescription = getString(R.string.coinpusher_recenter)
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x8C0B1220.toInt()) }
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            setOnClickListener { renderer.camera.reset() }
-        }
-        bar.addView(recenter, LinearLayout.LayoutParams(dp(48), dp(48)))
+        bar.addView(walletText)
+        bar.addView(roundIcon(R.drawable.ic_ae_zoom_fit, R.string.coinpusher_recenter) { renderer.camera.reset() },
+            LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(8) })
         root.addView(bar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
 
         setContentView(root)
         showWallet()
+    }
+
+    private fun roundIcon(icon: Int, label: Int, action: () -> Unit) = ImageButton(this).apply {
+        setImageResource(icon)
+        setColorFilter(Color.WHITE)
+        contentDescription = getString(label)
+        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(0x8C0B1220.toInt()) }
+        setPadding(dp(11), dp(11), dp(11), dp(11))
+        scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+        setOnClickListener { action() }
     }
 
     private fun showWallet() { walletText.text = getString(R.string.coinpusher_wallet, wallet) }
@@ -121,6 +142,7 @@ class CoinPusherActivity : ThemedActivity() {
 
     companion object {
         private const val KEY_WALLET = "wallet"
+        private const val KEY_MACHINE = "machine"
         private const val START_WALLET = 100
         private const val REFILL_CAP = 20
         private const val REFILL_MS = 6000L

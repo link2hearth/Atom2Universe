@@ -15,8 +15,11 @@ Java_com_Atom2Universe_app_games_coinpusher_CoinPusherNative_create(
     jfloat *b = env->GetFloatArrayElements(boxesArr, nullptr);
     jfloat *p = env->GetFloatArrayElements(pushersArr, nullptr);
     jfloat *params = env->GetFloatArrayElements(paramsArr, nullptr);
+    float prm[7] = {0, 0, 0, 0, 0, 0, 0};
+    jsize np = std::min<jsize>(7, env->GetArrayLength(paramsArr));
+    for (jsize i = 0; i < np; ++i) prm[i] = params[i];
     auto *w = new cp::World(b, env->GetArrayLength(boxesArr) / 7, p, env->GetArrayLength(pushersArr) / 14,
-                            params, cp::Tuning());
+                            prm, cp::Tuning());
     env->ReleaseFloatArrayElements(boxesArr, b, JNI_ABORT);
     env->ReleaseFloatArrayElements(pushersArr, p, JNI_ABORT);
     env->ReleaseFloatArrayElements(paramsArr, params, JNI_ABORT);

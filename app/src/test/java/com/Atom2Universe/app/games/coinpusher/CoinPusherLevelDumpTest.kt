@@ -4,13 +4,15 @@ import org.junit.Test
 import java.io.File
 
 /**
- * Banc (exclu par défaut) : écrit le vrai niveau dans app/build/coinpusher/level.txt
+ * Banc (exclu par défaut) : écrit les vrais niveaux dans app/build/coinpusher/level_<machine>.txt
  * pour le banc natif coinpusher_bench lancé sur la tablette.
  * ./gradlew testDebugUnitTest -PbancsMesure --tests "*CoinPusherLevelDumpTest"
  */
 class CoinPusherLevelDumpTest {
-    @Test fun dump() {
-        val level = CpLevels.classic(seed = 1)
+    @Test fun dump() { CpMachine.entries.forEach { dump(it) } }
+
+    private fun dump(machine: CpMachine) {
+        val level = CpLevels.build(machine, seed = 1)
         val out = StringBuilder()
         fun line(tag: String, a: FloatArray) { out.append(tag).append(' ').append(a.size); a.forEach { out.append(' ').append(it) }; out.append('\n') }
         line("params", level.paramsArray())
@@ -23,7 +25,7 @@ class CoinPusherLevelDumpTest {
             }
         })
         line("drop", floatArrayOf(level.dropY, level.dropZ, level.halfWidth))
-        val f = File("build/coinpusher/level.txt")
+        val f = File("build/coinpusher/level_${machine.id}.txt")
         f.parentFile.mkdirs()
         f.writeText(out.toString())
         println("level -> ${f.absolutePath}")

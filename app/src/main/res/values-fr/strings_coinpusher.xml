@@ -4,4 +4,7 @@
     <string name="coinpusher_description">Lâche des pièces, le pousseur fait le reste</string>
     <string name="coinpusher_wallet">%1$d</string>
     <string name="coinpusher_recenter">Recentrer la vue</string>
+    <string name="coinpusher_back">Retour</string>
+    <string name="coinpusher_machine_classic">Classique</string>
+    <string name="coinpusher_machine_big">Grandes pièces</string>
 </resources>

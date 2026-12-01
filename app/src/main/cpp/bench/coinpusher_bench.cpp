@@ -37,7 +37,7 @@ static bool loadLevel(const char *path, LevelData &L) {
         ss >> tag >> n;
         std::vector<float> v((size_t) n);
         for (int i = 0; i < n; ++i) ss >> v[(size_t) i];
-        if (tag == "params") L.params = v;
+        if (tag == "params") { L.params = v; L.params.resize(7, 0.0f); }
         else if (tag == "boxes") L.boxes = v;
         else if (tag == "pushers") L.pushers = v;
         else if (tag == "coins") L.coins = v;
@@ -101,6 +101,7 @@ static void run(const LevelData &L, const Config &cfg, bool dumping) {
     // pièces figées, et « tremblote » = vitesse de rotation des pièces éveillées qui n'avancent presque pas.
     const BodyInterface &bq = w.system.GetBodyInterfaceNoLock();
     std::string trace;
+    long edgePlay = 0, rolling = 0, edgeSeen = 0;
     std::vector<std::pair<BodyID, Vec3>> pushStart;
     double bandMove[3] = {0, 0, 0}; long bandN[3] = {0, 0, 0};
     float lastPhase = 0;
@@ -148,6 +149,11 @@ static void run(const LevelData &L, const Config &cfg, bool dumping) {
                 actMin = std::min(actMin, f); actMax = std::max(actMax, f); actSum += f;
                 if (f > 0.9 || f < 0.1) allOrNothing++;
                 frozenSum += (double) w.frozenCount() / w.coins.size();
+                for (auto &c : w.coins) {
+                    float uy = std::fabs(bq.GetRotation(c.id).RotateAxisY().GetY());
+                    if (uy < 0.5f) { edgePlay++; if (bq.GetLinearVelocity(c.id).Length() > 0.3f) rolling++; }
+                    edgeSeen++;
+                }
                 playSamples++;
             }
         }
@@ -175,6 +181,15 @@ static void run(const LevelData &L, const Config &cfg, bool dumping) {
         }
     }
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / steps;
+    int onEdge = 0, leaning = 0;
+    for (auto &c : w.coins) {
+        float uy = std::fabs(bi.GetRotation(c.id).RotateAxisY().GetY());
+        if (uy < 0.5f) onEdge++; else if (uy < 0.87f) leaning++;
+    }
+    std::printf("%-28s en jeu, sur la tranche %4.1f%% dont qui roulent %4.1f%%\n", cfg.name,
+                100.0 * edgePlay / std::max(1L, edgeSeen), 100.0 * rolling / std::max(1L, edgeSeen));
+    std::printf("%-28s sur la tranche (>60 deg) %4.1f%%  penchees (30-60 deg) %4.1f%%\n", cfg.name,
+                100.0 * onEdge / std::max<size_t>(1, w.coins.size()), 100.0 * leaning / std::max<size_t>(1, w.coins.size()));
     std::printf("%-28s en jeu : eveil moy %4.1f%% (min %4.1f max %4.1f, tout-ou-rien %4.1f%%) figees %4.1f%% tremblote %5.3f\n",
                 cfg.name, 100 * actSum / std::max(1, playSamples), 100 * actMin, 100 * actMax,
                 100.0 * allOrNothing / std::max(1, playSamples), 100 * frozenSum / std::max(1, playSamples),
@@ -234,13 +249,13 @@ int main(int argc, char **argv) {
     const char *path = argc > 1 ? argv[1] : "level.txt";
     LevelData L;
     if (!loadLevel(path, L)) { std::printf("niveau introuvable : %s\n", path); return 1; }
-    // Le vrai tas de départ de l'appli s'il est là (assets/coinpusher/classic_pile.txt), sauf pour fabriquer un tas.
-    if (!(argc > 2 && std::strcmp(argv[2], "pile") == 0)) {
-        std::ifstream pf("classic_pile.txt");
+    // Tas de départ de l'appli (assets/coinpusher/<machine>_pile.txt) en 4e argument, sauf pour fabriquer un tas.
+    if (argc > 4 && !(argc > 2 && std::strcmp(argv[2], "pile") == 0)) {
+        std::ifstream pf(argv[4]);
         if (pf) {
             std::vector<float> c; float v;
             while (pf >> v) c.push_back(v);
-            if (c.size() >= 8) { L.coins = c; std::printf("tas de depart : classic_pile.txt (%zu pieces)\n", c.size() / 8); }
+            if (c.size() >= 8) { L.coins = c; std::printf("tas de depart : %s (%zu pieces)\n", argv[4], c.size() / 8); }
         }
     }
     std::vector<Config> cfgs;
@@ -250,22 +265,14 @@ int main(int argc, char **argv) {
     cfgs.push_back({"a pilote cylindre", cyl, -1, -1});
     Tuning p;                                     // réglage installé (prisme « b »)
     cfgs.push_back({"b prisme (installe)", p, -1, -1});
-    Tuning e = p; e.perCoinFreeze = true; e.inertiaMultiplier = 3.0f; e.collisionSteps = 2;
-    cfgs.push_back({"e sommeil+inertie3+2pas", e, -1, -1});
-    Tuning n = e; n.velocitySteps = 2; n.positionSteps = 1;
-    cfgs.push_back({"n =e 2 passes", n, -1, -1});
-    Tuning r = n; r.wakeApproach = 0.3f; r.freezeVelocity = 0.15f; r.freezeAngular = 0.8f; r.freezeTime = 0.2f;
-    cfgs.push_back({"r =n reveil .3 fige facile", r, -1, -1});
-    cfgs.push_back({"G1 =r gravite 390", r, -1, -1, 390});
-    cfgs.push_back({"G2 =r gravite 550", r, -1, -1, 550});
-    Tuning t = r; t.velocitySteps = 3; t.positionSteps = 2;
-    cfgs.push_back({"G3 =r 3 passes gravite 390", t, -1, -1, 390});
-    Tuning w4 = r; w4.collisionSteps = 3;
-    cfgs.push_back({"G4 =r 3 sous-pas gravite 390", w4, -1, -1, 390});
-    Tuning w5 = w4; w5.inertiaMultiplier = 6.0f; w5.angularDamping = 2.0f;
-    cfgs.push_back({"G5 =G4 inertie6 amort.ang 2", w5, -1, -1, 390});
-    Tuning w6 = w4; w6.velocitySteps = 3; w6.positionSteps = 2;
-    cfgs.push_back({"G6 =G4 3 passes", w6, -1, -1, 390});
+    Tuning T0;                                    // réglage installé (G4)
+    cfgs.push_back({"T0 installe", T0, -1, -1});
+    Tuning R1 = T0; R1.hullSides = 0;
+    cfgs.push_back({"R1 vrai cylindre", R1, -1, -1});
+    Tuning R2 = T0; R2.hullSides = 48;
+    cfgs.push_back({"R2 prisme 48", R2, -1, -1});
+    Tuning R3 = T0; R3.hullSides = 64;
+    cfgs.push_back({"R3 prisme 64", R3, -1, -1});
 
     if (argc > 2 && std::strcmp(argv[2], "pile") == 0) {
         int cycles = argc > 3 ? std::atoi(argv[3]) : 20;

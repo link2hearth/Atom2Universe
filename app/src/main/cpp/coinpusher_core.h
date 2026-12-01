@@ -56,6 +56,11 @@ struct Tuning {
     float freezeTime = 0.2f;        // s
     float wakeApproach = 0.3f;      // vitesse d'approche (le long du contact) qui réveille une pièce figée
     float wakeSpeedBelow = 0.06f;   // pièce figée posée sur une pièce qui bouge : réveil dès cette vitesse
+    // Pièces sur la tranche : un prisme tient debout sur une de ses faces, une vraie pièce rarement.
+    float wakePenetration = 1.0f;   // une pièce qui s'enfonce de plus que ça dans une pièce figée la réveille
+    float freezeMaxTilt = 90.0f;    // degrés : au-delà, une pièce n'est jamais figée
+    float tipAccel = 0.0f;          // rad/s² qui couchent une pièce lente trop penchée (0 = rien)
+    float tipFromTilt = 55.0f;      // degrés à partir desquels on la couche
 };
 
 namespace Layers {
@@ -113,7 +118,7 @@ public:
     std::vector<BodyID> toWake;
 
     // normal : de a vers b.
-    void check(const Body &a, const Body &b, Vec3Arg normal) {
+    void check(const Body &a, const Body &b, Vec3Arg normal, float depth) {
         const Body *frozen = nullptr, *moving = nullptr;
         float approach = 0;
         if (a.IsKinematic() && (a.GetUserData() & COIN_FLAG) && b.IsDynamic()) {
@@ -126,13 +131,15 @@ public:
                   && frozen->GetCenterOfMassPosition().GetY() > moving->GetCenterOfMassPosition().GetY();
         bool wake = above ? moving->GetLinearVelocity().Length() > tuning->wakeSpeedBelow
                           : approach > tuning->wakeApproach;
+        // Pressée (coincée par le pousseur contre le tas) : réveil même sans vitesse.
+        if (!above && depth > tuning->wakePenetration) wake = true;
         if (wake) {
             std::lock_guard<std::mutex> g(lock);
             toWake.push_back(frozen->GetID());
         }
     }
-    void OnContactAdded(const Body &a, const Body &b, const ContactManifold &m, ContactSettings &) override { check(a, b, m.mWorldSpaceNormal); }
-    void OnContactPersisted(const Body &a, const Body &b, const ContactManifold &m, ContactSettings &) override { check(a, b, m.mWorldSpaceNormal); }
+    void OnContactAdded(const Body &a, const Body &b, const ContactManifold &m, ContactSettings &) override { check(a, b, m.mWorldSpaceNormal, m.mPenetrationDepth); }
+    void OnContactPersisted(const Body &a, const Body &b, const ContactManifold &m, ContactSettings &) override { check(a, b, m.mWorldSpaceNormal, m.mPenetrationDepth); }
 };
 
 inline Vec3 pusherOffset(const Pusher &p, float t) {
@@ -166,11 +173,12 @@ struct World {
 
     // boxes : [cx,cy,cz, hx,hy,hz, friction] * nb
     // pushers : [cx,cy,cz, hx,hy,hz, ax,ay,az, stroke, period, phase, spin, friction] * np
-    // params : [gravity, coinRadius, coinHalfHeight, frontZ, winHalfWidth, killY]
+    // params : [gravity, coinRadius, coinHalfHeight, frontZ, winHalfWidth, killY, hullSides (0 = réglage)]
     World(const float *boxes, int nb, const float *pu, int np, const float *params, const Tuning &t) : tuning(t) {
         system.Init(1200, 0, 16384, 16384, bp, objVsBp, pairs);
         float gravity = params[0], halfH = params[2];
         radius = params[1];
+        if (params[6] > 0) tuning.hullSides = (int) params[6];
         listener.tuning = &tuning;
         if (t.perCoinFreeze) system.SetContactListener(&listener);
         frontZ = params[3]; winHalfWidth = params[4]; killY = params[5];
@@ -214,12 +222,13 @@ struct World {
         }
 
         float cr = std::min(t.convexRadius, halfH * 0.6f);
-        if (t.hullSides >= 6) {
+        const int sides = tuning.hullSides;
+        if (sides >= 6) {
             Array<Vec3> pts;
-            for (int k = 0; k < t.hullSides; ++k) {
-                float a = 2.0f * JPH_PI * k / t.hullSides;
+            for (int k = 0; k < sides; ++k) {
+                float a = 2.0f * JPH_PI * k / sides;
                 // Rayon ajusté pour que l'aire du polygone égale celle du disque.
-                float rr = radius * std::sqrt(2.0f * JPH_PI / (t.hullSides * std::sin(2.0f * JPH_PI / t.hullSides)));
+                float rr = radius * std::sqrt(2.0f * JPH_PI / (sides * std::sin(2.0f * JPH_PI / sides)));
                 pts.push_back(Vec3(rr * std::cos(a), halfH, rr * std::sin(a)));
                 pts.push_back(Vec3(rr * std::cos(a), -halfH, rr * std::sin(a)));
             }
@@ -325,8 +334,19 @@ struct World {
             bool still = !bi.IsActive(c.id)
                 || (bi.GetLinearVelocity(c.id).Length() < tuning.freezeVelocity
                     && bi.GetAngularVelocity(c.id).Length() < tuning.freezeAngular);
+            Vec3 up = bi.GetRotation(c.id).RotateAxisY();
+            float tilt = std::acos(std::min(1.0f, std::fabs(up.GetY()))) * 57.2958f;
+            if (tuning.tipAccel > 0 && tilt > tuning.tipFromTilt && bi.GetLinearVelocity(c.id).Length() < 0.6f) {
+                // Coucher vers le côté le plus proche (face du dessus vers le haut ou vers le bas).
+                Vec3 target = up.GetY() >= 0 ? Vec3::sAxisY() : -Vec3::sAxisY();
+                Vec3 axis = up.Cross(target);
+                if (axis.LengthSq() > 1e-6f) {
+                    bi.SetAngularVelocity(c.id, bi.GetAngularVelocity(c.id) + axis.Normalized() * (tuning.tipAccel * dt));
+                    bi.ActivateBody(c.id);
+                }
+            }
             c.rest = still ? c.rest + dt : 0;
-            if (c.rest < tuning.freezeTime) continue;
+            if (c.rest < tuning.freezeTime || tilt > tuning.freezeMaxTilt) continue;
             RVec3 pos = bi.GetPosition(c.id);
             bool near = false;
             for (auto &p : pushers) if (nearPusher(p, pos)) { near = true; break; }

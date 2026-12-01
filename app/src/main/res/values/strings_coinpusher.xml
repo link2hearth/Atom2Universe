@@ -4,4 +4,7 @@
     <string name="coinpusher_description">Drop coins, let the pusher do the rest</string>
     <string name="coinpusher_wallet">%1$d</string>
     <string name="coinpusher_recenter">Recenter view</string>
+    <string name="coinpusher_back">Back</string>
+    <string name="coinpusher_machine_classic">Classic</string>
+    <string name="coinpusher_machine_big">Big coins</string>
 </resources>

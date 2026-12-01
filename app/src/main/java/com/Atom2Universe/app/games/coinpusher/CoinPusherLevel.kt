@@ -5,7 +5,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Unités : une pièce fait 1 de diamètre (rayon 0.5), soit environ 40 fois la taille réelle.
+ * Unités : une pièce classique fait 1 de diamètre (rayon 0.5), soit environ 40 fois la taille réelle.
  * Axe Z vers le joueur : les pièces gagnées tombent devant (z > frontZ), X = largeur, Y = haut.
  */
 object CoinDims {
@@ -42,6 +42,10 @@ class CpLevel(
     val coins: List<CpCoin>,
     /** Tas déjà au repos (fabriqué au banc) : les pièces démarrent endormies, sans tassement. */
     val settled: Boolean = false,
+    /** Rayon des pièces de cette machine (épaisseur commune : CoinDims.HALF_HEIGHT). */
+    val coinRadius: Float = CoinDims.RADIUS,
+    /** Côtés du prisme qui sert de forme physique (plus = plus rond, plus cher). */
+    val hullSides: Int = 16,
 ) {
     fun boxesArray(): FloatArray = FloatArray(solids.size * 7).also { a ->
         solids.forEachIndexed { i, b ->
@@ -62,8 +66,19 @@ class CpLevel(
         }
     }
 
-    fun paramsArray() = floatArrayOf(CoinDims.GRAVITY, CoinDims.RADIUS, CoinDims.HALF_HEIGHT,
-        frontZ, halfWidth, CoinDims.KILL_Y)
+    fun paramsArray() = floatArrayOf(CoinDims.GRAVITY, coinRadius, CoinDims.HALF_HEIGHT,
+        frontZ, halfWidth, CoinDims.KILL_Y, hullSides.toFloat())
+}
+
+/** Les machines proposées dans la liste déroulante. [pileAsset] : tas de départ fabriqué au banc. */
+// hullSides : 64 = presque rond (les pièces ne tiennent plus debout sur une face), mais trop cher pour un gros tas.
+enum class CpMachine(val id: String, val labelRes: Int, val pileAsset: String, val coinRadius: Float, val hullSides: Int) {
+    CLASSIC("classic", com.Atom2Universe.app.R.string.coinpusher_machine_classic, "coinpusher/classic_pile.txt", CoinDims.RADIUS, 16),
+    BIG_COINS("big", com.Atom2Universe.app.R.string.coinpusher_machine_big, "coinpusher/big_pile.txt", .75f, 64);
+
+    companion object {
+        fun from(id: String?) = entries.firstOrNull { it.id == id } ?: CLASSIC
+    }
 }
 
 object CpLevels {
@@ -86,8 +101,12 @@ object CpLevels {
             f[5].toFloat(), f[6].toFloat(), f[7].toInt())
     }.toList()
 
-    /** Pilote : un plateau, un pousseur, un gros tas ([pile] = tas fabriqué au banc, sinon tas éparpillé). */
-    fun classic(seed: Int = Random.nextInt(), pile: List<CpCoin>? = null): CpLevel {
+    /**
+     * Un plateau, un pousseur. [pile] = tas fabriqué au banc, sinon tas éparpillé.
+     * CLASSIC : gros tas en couches ; BIG_COINS : pièces plus larges (même épaisseur), moins nombreuses, presque à plat.
+     */
+    fun build(machine: CpMachine, seed: Int = Random.nextInt(), pile: List<CpCoin>? = null): CpLevel {
+        val r = machine.coinRadius
         val rnd = Random(seed)
         val hw = 8f
         val front = 6f
@@ -142,27 +161,34 @@ object CpLevels {
         val thick = CoinDims.HALF_HEIGHT * 2 + .02f
         fun scatter(zFrom: Float, zTo: Float, y0: Float, level: Int, density: (Float) -> Float) {
             val placed = ArrayList<FloatArray>()
-            val area = (2 * hw - 1.1f) * (zTo - zFrom)
-            val tries = (area * 3).toInt()
+            val margin = r + .05f
+            val minD2 = (2 * r + .02f) * (2 * r + .02f)
+            val area = (2 * hw - 2 * margin) * (zTo - zFrom)
+            val tries = (area * 3 / (r * r * 4)).toInt()
             repeat(tries) {
-                val x = -hw + .55f + rnd.nextFloat() * (2 * hw - 1.1f)
+                val x = -hw + margin + rnd.nextFloat() * (2 * hw - 2 * margin)
                 val z = zFrom + rnd.nextFloat() * (zTo - zFrom)
                 if (rnd.nextFloat() > density((z - zFrom) / (zTo - zFrom))) return@repeat
-                if (placed.any { (it[0] - x) * (it[0] - x) + (it[1] - z) * (it[1] - z) < 1.04f }) return@repeat
+                if (placed.any { (it[0] - x) * (it[0] - x) + (it[1] - z) * (it[1] - z) < minD2 }) return@repeat
                 placed += floatArrayOf(x, z)
                 val q = tilt(.12f)
                 coins += CpCoin(x, y0 + CoinDims.HALF_HEIGHT + level * thick, z, q[0], q[1], q[2], q[3], type())
             }
         }
-        val z0 = pusherFront + .6f
-        val z1 = front - .5f
-        scatter(z0, z1, .01f, 0) { t -> .45f + .4f * t }
-        scatter(z0 + 1f, z1, .01f, 1) { t -> .12f + .35f * t }
-        scatter(z0 + 4f, z1, .01f, 2) { t -> .2f * t }
-        scatter(wallFace + .6f, pusherFront - .6f, pusherTop + .01f, 0) { .5f }
+        val z0 = pusherFront + r + .1f
+        val z1 = front - r
+        if (machine == CpMachine.BIG_COINS) {
+            scatter(z0, z1, .01f, 0) { t -> .4f + .3f * t }
+            scatter(z0 + 4f, z1, .01f, 1) { t -> .15f * t }
+        } else {
+            scatter(z0, z1, .01f, 0) { t -> .45f + .4f * t }
+            scatter(z0 + 1f, z1, .01f, 1) { t -> .12f + .35f * t }
+            scatter(z0 + 4f, z1, .01f, 2) { t -> .2f * t }
+        }
+        scatter(wallFace + r + .1f, pusherFront - r - .1f, pusherTop + .01f, 0) { .5f }
 
         return CpLevel(hw, front, back, dropZ = wallFace + .9f, dropY = 2.8f, aimY = pusherTop,
             solids = solids, decor = decor, pushers = listOf(pusher),
-            coins = pile ?: coins, settled = pile != null)
+            coins = pile ?: coins, settled = pile != null, coinRadius = r, hullSides = machine.hullSides)
     }
 }

@@ -110,7 +110,7 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
             val tilt = (rnd.nextFloat() - .5f) * .5f
             val s = sin(tilt / 2)
             CoinPusherNative.addCoin(world,
-                x.coerceIn(-level.halfWidth + .55f, level.halfWidth - .55f), level.dropY,
+                x.coerceIn(-level.halfWidth + level.coinRadius + .05f, level.halfWidth - level.coinRadius - .05f), level.dropY,
                 level.dropZ + (rnd.nextFloat() - .5f) * .3f,
                 cos(a) * s, 0f, sin(a) * s, cos(tilt / 2),
                 0f, -3f, .4f, randomType(), true)
@@ -135,7 +135,7 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
 
     private fun buildCoinMesh() {
         val seg = 40
-        val r = CoinDims.RADIUS; val h = CoinDims.HALF_HEIGHT
+        val r = level.coinRadius; val h = CoinDims.HALF_HEIGHT
         val v = ArrayList<Float>()
         fun add(x: Float, y: Float, z: Float, nx: Float, ny: Float, nz: Float) { v += x; v += y; v += z; v += nx; v += ny; v += nz }
         for (i in 0 until seg) {
@@ -325,7 +325,7 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
 
         glUseProgram(coinProg)
         commonUniforms(coinProg)
-        glUniform1f(glGetUniformLocation(coinProg, "uRadius"), CoinDims.RADIUS)
+        glUniform1f(glGetUniformLocation(coinProg, "uRadius"), level.coinRadius)
         glBindVertexArray(coinVao)
         if (coinCount > 0) glDrawArraysInstanced(GL_TRIANGLES, 0, coinVerts, coinCount)
         glBindVertexArray(0)
