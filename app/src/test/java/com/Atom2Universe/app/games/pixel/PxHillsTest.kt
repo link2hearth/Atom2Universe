@@ -14,8 +14,10 @@ class PxHillsTest {
         for (plane in planes) {
             val start = System.nanoTime()
             val m = PxHills(plane)
+            m.tile(0, wait = true)
+            val poured = System.nanoTime()
             val tiles = (0 until m.count).map { m.tile(it, wait = true)!! }
-            println("PxHills : couche versée et découpée en %.0f ms, sommet %d px, creux %d px".format((System.nanoTime() - start) / 1e6, plane.height - tiles.minOf { it.top }, plane.height - tiles.maxOf { it.top }))
+            println("PxHills : versée en %.0f ms, %.2f ms par tuile, sommet %d px, creux %d px".format((poured - start) / 1e6, (System.nanoTime() - poured) / 1e6 / m.count, plane.height - tiles.minOf { it.top }, plane.height - tiles.maxOf { it.top }))
             // Le relief lu par les nuages est celui des tuiles.
             val t3 = tiles[3]
             assertEquals((plane.height - t3.top).toFloat(), (0 until 64).maxOf { m.heightAt((3 * 64 + it).toFloat()) }, 1.01f)

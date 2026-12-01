@@ -1,6 +1,7 @@
 package com.Atom2Universe.app.games.pixel
 
 import java.util.SplittableRandom
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.PI
@@ -65,14 +66,23 @@ class PxHills(val plane: Plane) : PxBand {
 
     private val p = plane
     private val cols = p.period / COL
-    val count = p.period / PxMountains.TILE
+    val count = p.period / PxBand.TILE
     /**
      * Les tuiles découpées, gardées seulement autour de l'écran : la tuile j dans la case j % [SLOTS] (une tuile se refait
      * en une fraction de milliseconde ; toutes gardées, elles pesaient quelques Mo au bout d'un long trajet). Lues et
-     * remplies par le seul fil du dessin.
+     * remplies par le seul fil du dessin ; les tuiles se découpent en fond ([WORK]) et arrivent par [ready]
+     * (01/12/2026, sa remarque : un temps de chargement au début ; découpées pendant le dessin, la trentaine de tuiles
+     * d'un écran retenait la première image).
      */
     private val slotOf = IntArray(SLOTS) { -1 }
-    private val slots = arrayOfNulls<PxMountains.Tile>(SLOTS)
+    private val slots = arrayOfNulls<PxBand.Tile>(SLOTS)
+    private val ready = ConcurrentLinkedQueue<Pair<Int, PxBand.Tile>>()
+    /** Les tuiles demandées au fond et pas encore arrivées (fil du dessin seulement). */
+    private val asked = HashSet<Int>()
+    /** Les cimes de toute la boucle, tirées une fois avec le sable ([crown]) : x, hauteur, rayon. */
+    @Volatile private var crowns: FloatArray? = null
+    private val crownCols = if (p.forest > 0) p.period / p.forest else 0
+    private val crownRows = if (p.forest > 0) (p.rows / (p.forest * ROW)).toInt() + 2 * CROWN_PAD + 2 else 0
     private val started = AtomicBoolean(false)
     @Volatile private var relief: Relief? = null
     /** Quatre tons par couleur, du clair au sombre : filet de l'arête, flanc au soleil, entre deux, flanc à l'ombre. */
@@ -88,21 +98,38 @@ class PxHills(val plane: Plane) : PxBand {
         val rights: IntArray = IntArray(0), val folds: FloatArray = FloatArray(0),
     )
 
-    override fun tile(i: Int, wait: Boolean): PxMountains.Tile? {
+    override fun tile(i: Int, wait: Boolean): PxBand.Tile? {
         val j = Math.floorMod(i, count)
         val slot = j % SLOTS
+        // Les tuiles découpées en fond depuis la dernière fois.
+        while (true) {
+            val (k, t) = ready.poll() ?: break
+            asked.remove(k)
+            slotOf[k % SLOTS] = k; slots[k % SLOTS] = t
+        }
         if (slotOf[slot] == j) return slots[slot]
-        val h = relief ?: if (wait) poured() else {
-            if (started.compareAndSet(false, true)) POURING.execute { poured() }
+        if (wait) {
+            val made = cut(j, relief ?: poured())
+            slotOf[slot] = j; slots[slot] = made
+            return made
+        }
+        val r = relief
+        if (r == null) {
+            if (started.compareAndSet(false, true)) WORK.execute { poured() }
             return null
         }
-        val made = cut(j, h)
-        slotOf[slot] = j; slots[slot] = made
-        return made
+        if (asked.add(j)) WORK.execute {
+            ready.add(j to cut(j, r))
+        }
+        return null
     }
 
     @Synchronized
-    private fun poured(): Relief = relief ?: pour().let { if (p.shade > 0) ridges(it) else Relief(it, IntArray(cols) { -1 }, emptyArray()) }.also { relief = it }
+    private fun poured(): Relief = relief ?: run {
+        val h = pour()
+        if (p.forest > 0) crowns = crownTable()
+        if (p.shade > 0) ridges(h) else Relief(h, IntArray(cols) { -1 }, emptyArray())
+    }.also { relief = it }
 
     /**
      * La hauteur du relief à l'abscisse [x] de la boucle (en pixels de la couche, depuis le bas de la bande), comme sur
@@ -127,31 +154,52 @@ class PxHills(val plane: Plane) : PxBand {
         return p.base + a + (b - a) * (fx - c * COL) / COL
     }
 
-    /** Les cimes : une par case d'un treillis (rangées décalées d'une demi-case), centre et rayon tirés. */
-    private fun crown(row: Int, col: Int, out: DoubleArray) {
+    /**
+     * Les cimes : une par case d'un treillis (rangées décalées d'une demi-case), centre et rayon tirés ; tirées une fois
+     * pour toute la boucle, trois nombres par cime (x relatif à sa case, hauteur, rayon).
+     */
+    private fun crownTable(): FloatArray {
         val s = p.forest.toDouble()
         val r = s * CROWN
-        val q = Math.floorMod(col, p.period / p.forest)
-        out[0] = col * s + (if (row and 1 == 1) s / 2 else 0.0) + (dice(200 + (row and 1023), q) - .5) * .6 * r
-        out[1] = row * s * ROW + s * ROW / 2 + (dice(1300 + (row and 1023), q) - .5) * .5 * r
-        out[2] = r * (.85 + dice(2400 + (row and 1023), q) * .3)
+        val t = FloatArray(crownRows * crownCols * 3)
+        for (ri in 0 until crownRows) {
+            val row = ri - CROWN_PAD
+            for (q in 0 until crownCols) {
+                val k = (ri * crownCols + q) * 3
+                t[k] = ((if (row and 1 == 1) s / 2 else 0.0) + (dice(200 + (row and 1023), q) - .5) * .6 * r).toFloat()
+                t[k + 1] = (row * s * ROW + s * ROW / 2 + (dice(1300 + (row and 1023), q) - .5) * .5 * r).toFloat()
+                t[k + 2] = (r * (.85 + dice(2400 + (row and 1023), q) * .3)).toFloat()
+            }
+        }
+        return t
+    }
+
+    /** L'indice dans [crowns] de la cime de la rangée [row], case [col] ; -1 hors du treillis (trop bas ou trop haut). */
+    private fun crownAt(row: Int, col: Int): Int {
+        val ri = row + CROWN_PAD
+        if (ri < 0 || ri >= crownRows) return -1
+        return (ri * crownCols + Math.floorMod(col, crownCols)) * 3
     }
 
     /** Le haut des cimes qui dépassent du sable à l'abscisse [fx] (celles dont le centre est sous le sable). */
     private fun crownTop(fx: Int, h: IntArray): Double {
+        val t = crowns ?: return Double.NEGATIVE_INFINITY
         val s = p.forest.toDouble()
         val zs = sandAt(fx.toDouble(), h)
-        val c = DoubleArray(3)
         var best = Double.NEGATIVE_INFINITY
         val r0 = floor((zs - 2 * s) / (s * ROW)).toInt()
         val r1 = floor((zs + s) / (s * ROW)).toInt() + 1
         for (row in r0..r1) {
             val q0 = floor((fx - (if (row and 1 == 1) s / 2 else 0.0)) / s).toInt()
             for (col in q0 - 1..q0 + 1) {
-                crown(row, col, c)
-                val dx = fx - c[0]
-                if (abs(dx) >= c[2] || c[1] > sandAt(c[0], h)) continue
-                best = max(best, c[1] + kotlin.math.sqrt(c[2] * c[2] - dx * dx))
+                val k = crownAt(row, col)
+                if (k < 0) continue
+                val cx = col * s + t[k]
+                val cz = t[k + 1].toDouble()
+                val cr = t[k + 2].toDouble()
+                val dx = fx - cx
+                if (abs(dx) >= cr || cz > sandAt(cx, h)) continue
+                best = max(best, cz + kotlin.math.sqrt(cr * cr - dx * dx))
             }
         }
         return best
@@ -162,8 +210,8 @@ class PxHills(val plane: Plane) : PxBand {
      * claire en haut à gauche, plus sombre en bas à droite ; entre les cimes, l'ombre.
      */
     private fun forestTone(fx: Int, z: Double): Int {
+        val t = crowns ?: return 1
         val s = p.forest.toDouble()
-        val c = DoubleArray(3)
         var front = Double.POSITIVE_INFINITY
         var ux = 0.0
         var uz = 0.0
@@ -171,11 +219,15 @@ class PxHills(val plane: Plane) : PxBand {
         for (row in r0 - 1..r0 + 1) {
             val q0 = floor((fx - (if (row and 1 == 1) s / 2 else 0.0)) / s).toInt()
             for (col in q0 - 1..q0 + 1) {
-                crown(row, col, c)
-                val dx = (fx - c[0]) / c[2]
-                val dz = (z - c[1]) / c[2]
-                if (dx * dx + dz * dz >= 1 || c[1] >= front) continue
-                front = c[1]; ux = dx; uz = dz
+                val k = crownAt(row, col)
+                if (k < 0) continue
+                val cz = t[k + 1].toDouble()
+                if (cz >= front) continue
+                val cr = t[k + 2].toDouble()
+                val dx = (fx - col * s - t[k]) / cr
+                val dz = (z - cz) / cr
+                if (dx * dx + dz * dz >= 1) continue
+                front = cz; ux = dx; uz = dz
             }
         }
         if (front == Double.POSITIVE_INFINITY) return 3
@@ -237,9 +289,9 @@ class PxHills(val plane: Plane) : PxBand {
     }
 
     /** La tuile [j] : ses colonnes, la hauteur prise entre deux colonnes de sable. */
-    private fun cut(j: Int, r: Relief): PxMountains.Tile {
+    private fun cut(j: Int, r: Relief): PxBand.Tile {
         val h = r.h
-        val tw = PxMountains.TILE
+        val tw = PxBand.TILE
         val rows = p.rows
         val tops = IntArray(tw)
         for (cx in 0 until tw) {
@@ -299,7 +351,7 @@ class PxHills(val plane: Plane) : PxBand {
                 codes[y * tw + cx] = (1 + zone * 4 + tone).toByte()
             }
         }
-        return PxMountains.Tile(PxSprite.indexed(tw, th, codes, colors), top)
+        return PxBand.Tile(PxSprite.indexed(tw, th, codes, colors), top)
     }
 
     /**
@@ -309,19 +361,21 @@ class PxHills(val plane: Plane) : PxBand {
     private fun fold(r: Relief, own: Int, fx: Int, z: Int): Int {
         val n = r.crests.size
         val prev = (own - 1 + n) % n
-        fun beyond(k: Int, x: Int): Double {
-            val c = r.rights[k]
-            val below = r.h[c] - z
-            val lean = if (below > 0) below * r.folds[k].toDouble() else 0.0
-            var d = x - (c * COL + COL / 2.0 + lean)
-            if (d > p.period / 2) d -= p.period else if (d < -p.period / 2) d += p.period
-            return d
-        }
         return when {
-            beyond(own, fx) > 0 -> (own + 1) % n
-            beyond(prev, fx) < 0 -> prev
+            beyond(r, own, fx, z) > 0 -> (own + 1) % n
+            beyond(r, prev, fx, z) < 0 -> prev
             else -> own
         }
+    }
+
+    /** De combien le pixel [x], à [z] pixels de sable, est à droite du pli qui suit le sommet [k]. */
+    private fun beyond(r: Relief, k: Int, x: Int, z: Int): Double {
+        val c = r.rights[k]
+        val below = r.h[c] - z
+        val lean = if (below > 0) below * r.folds[k].toDouble() else 0.0
+        var d = x - (c * COL + COL / 2.0 + lean)
+        if (d > p.period / 2) d -= p.period else if (d < -p.period / 2) d += p.period
+        return d
     }
 
     /**
@@ -454,6 +508,9 @@ class PxHills(val plane: Plane) : PxBand {
             return listOf(rgb(r + (255 - r) * .14, g + (255 - g) * .14, b + (255 - b) * .14), c,
                 rgb((r + dr) / 2, (g + dg) / 2, (b + db) / 2), rgb(dr, dg, db))
         }
-        private val POURING = Executors.newSingleThreadExecutor { r -> Thread(r, "PxHills").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } }
+        /** Les rangées de cimes gardées sous le bas de la couche. */
+        private const val CROWN_PAD = 2
+        /** Deux fils pour toutes les couches : le sable versé, puis les tuiles découpées, à côté du dessin. */
+        private val WORK = Executors.newFixedThreadPool(2) { r -> Thread(r, "PxHills").apply { isDaemon = true; priority = Thread.NORM_PRIORITY - 1 } }
     }
 }

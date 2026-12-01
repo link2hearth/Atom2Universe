@@ -85,8 +85,6 @@ object RpgGame {
         fun read(names: List<String>) = names.joinToString("\n\n") { name ->
             SecureAssets.text(context.assets, "${PxLibrary.ROOT}/$name.txt") }
         val app = context.applicationContext
-        // Les montagnes calculées une fois sont gardées ici (refaites si le cache est vidé).
-        com.Atom2Universe.app.games.pixel.PxMountains.store = java.io.File(app.cacheDir, "montagnes")
         RpgArt(read(RpgArt.SHEETS), read(RpgArt.PACKS), {
             SecureAssets.text(app.assets, "${PxLibrary.ROOT}/${RpgArt.ZOMBIE_PACK}.txt")
         }, read(RpgArt.NEW_PACKS), { key ->

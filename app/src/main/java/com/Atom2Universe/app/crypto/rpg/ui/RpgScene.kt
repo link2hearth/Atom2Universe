@@ -19,7 +19,6 @@ import com.Atom2Universe.app.crypto.rpg.engine.RpgWorld
 import com.Atom2Universe.app.games.pixel.PxAnim
 import com.Atom2Universe.app.games.pixel.PxClouds
 import com.Atom2Universe.app.games.pixel.PxHills
-import com.Atom2Universe.app.games.pixel.PxMountains
 import com.Atom2Universe.app.games.pixel.PxColor
 import com.Atom2Universe.app.games.pixel.PxDither
 import com.Atom2Universe.app.games.pixel.PxFont
@@ -2563,7 +2562,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
  * pour chacune de ses tuiles. Les bandes sont calées sur le bas : une bande d'écran plus haute montre plus de ciel.
  */
 class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Default) {
-    /** Attendre les montagnes calculées plutôt que de les laisser venir en fond ([PxMountains.tile]) : les aperçus. */
+    /** Attendre les bandes calculées plutôt que de les laisser venir en fond ([PxBand.tile]) : les aperçus. */
     var patient = false
     /**
      * Les couches du décor sont gardées d'une image à l'autre ([RpgDeck.cached]) : une couche qui n'a pas bougé n'est ni
@@ -3297,9 +3296,9 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
             val k = layer.grain
             val ridge = layer.ridge
             if (ridge != null) {
-                // Des montagnes calculées ([PxMountains]) : tuile après tuile, sans jamais se répéter.
+                // Des collines ou montagnes calculées ([PxHills]) : tuile après tuile, sans jamais se répéter.
                 val m = art.mountains(ridge)
-                val tw = PxMountains.TILE
+                val tw = com.Atom2Universe.app.games.pixel.PxBand.TILE
                 val shift = ((scroll * layer.speed + time * layer.drift) * k).toInt()
                 var tile = Math.floorDiv(shift, tw)
                 var x = tile * tw - shift
