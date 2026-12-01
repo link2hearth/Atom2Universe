@@ -2932,7 +2932,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
          * Le feu de camp de chaque décor à débloquer (24/11, sa demande : partout où il va) : la couleur de ses flammes
          * (`objets/feux` : "" l'orange, puis blue, green, purple, white, yellow). Pas de feu dans les villes, les
          * intérieurs, sous l'eau, ni là où le décor a déjà le sien (le chaudron, la forge du camp militaire), ni au grand
-         * chêne (sa demande du 29/11).
+         * chêne (sa demande du 29/11), ni à l'aube rouge (sa demande du 01/12).
          */
         /** La portée de la lumière d'un feu de camp, en pixels de la bande (30/11/2026, sa demande : qu'il éclaire très loin ; avant 40 à 48). */
         const val CAMP_FIRE_LIGHT = 130
@@ -2943,7 +2943,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             "col_rocheux" to "", "montagne_couchant" to "", "noel" to "", "plage" to "", "collines" to "",
             "bosquets" to "", "rochers_dresses" to "", "falaises" to "", "colline_fleurie" to "", "prairie_ciel" to "",
             "montagne_verte" to "", "allee_bouleaux" to "", "plaine" to "", "lac_montagne" to "", "cascades" to "",
-            "apres_midi" to "", "falaise_mer" to "", "mont_vert" to "", "aube_rouge" to "",
+            "apres_midi" to "", "falaise_mer" to "", "mont_vert" to "",
             "monts_nuages" to "", "foret_automne" to "", "pied_du_chateau" to "", "bord_de_mer" to "",
             "champ_de_mais" to "", "village_japonais" to "", "village_foret" to "", "grotte_rouge" to "",
             RpgSkins.HORDE to "",
