@@ -33,6 +33,21 @@ class Noise(seed: Int = 0x1234567) {
 object Fast {
     private const val KNEE = 0.85f
 
+    private const val SIN_N = 4096
+    /** Une période de sinus en [SIN_N] pas, plus une case pour l'interpolation du dernier pas. */
+    private val SIN = FloatArray(SIN_N + 1) { kotlin.math.sin(it * 2.0 * Math.PI / SIN_N).toFloat() }
+
+    /**
+     * sin(2π·[phase]) pour une phase de 0 à 1, lu dans une table (écart < 1e-6, inaudible) : un vrai sinus
+     * par échantillon et par voix coûtait plus que tout le reste du synthé.
+     */
+    fun sin01(phase: Float): Float {
+        val x = (phase - kotlin.math.floor(phase)) * SIN_N
+        val i = x.toInt()
+        val a = SIN[i]
+        return a + (SIN[i + 1] - a) * (x - i)
+    }
+
     /** tanh rationnel : exact aux deux bouts (±1 à ±3), assez doux entre les deux pour un son. */
     fun tanh(x: Float): Float {
         val c = if (x > 3f) 3f else if (x < -3f) -3f else x

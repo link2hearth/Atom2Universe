@@ -226,13 +226,15 @@ class JpApp(private val font: PxFont, private val host: JpHost, val progress: Jp
     fun draw() {
         buttons.clear()
         val s = screen
-        s.clear(PxPal.BLACK)
+        val wd = world
+        // En partie, le plateau recouvre l'écran : le peintre n'efface que les marges.
+        if (wd == null || mode == Mode.HOME || mode == Mode.HELP) s.clear(PxPal.BLACK)
         when (mode) {
             Mode.HOME -> drawHome(s)
             Mode.HELP -> drawHelp(s)
-            Mode.PLAY -> world?.let { painter.draw(s, it, ox, oy(it), clock) }
-            Mode.PAUSE -> { world?.let { painter.draw(s, it, ox, oy(it), clock) }; drawPause(s) }
-            Mode.RESULT -> { world?.let { painter.draw(s, it, ox, oy(it), clock) }; drawResult(s) }
+            Mode.PLAY -> wd?.let { painter.draw(s, it, ox, oy(it), clock, clearMargins = true) }
+            Mode.PAUSE -> { wd?.let { painter.draw(s, it, ox, oy(it), clock, clearMargins = true) }; drawPause(s) }
+            Mode.RESULT -> { wd?.let { painter.draw(s, it, ox, oy(it), clock, clearMargins = true) }; drawResult(s) }
         }
     }
 

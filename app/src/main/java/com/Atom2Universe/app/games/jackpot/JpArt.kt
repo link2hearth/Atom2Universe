@@ -266,10 +266,16 @@ class JpPainter(private val font: PxFont, private val out: JpOut) {
         else -> PxPal.WHITE
     }
 
-    fun draw(s: PxScreen, w: JpWorld, ox: Int, oy: Int, clock: Float) {
+    fun draw(s: PxScreen, w: JpWorld, ox: Int, oy: Int, clock: Float, clearMargins: Boolean = false) {
         if (bgFor !== w) buildBg(w)
         val dx0 = max(0, ox); val sx0 = dx0 - ox; val n = min(Jp.W - sx0, s.w - dx0)
         if (n > 0) for (y in 0 until w.h) { val yy = y + oy; if (yy in 0 until s.h) System.arraycopy(bg, y * Jp.W + sx0, s.buf, yy * s.w + dx0, n) }
+        // Le fond recouvre le plateau : seules les marges autour sont effacées.
+        if (clearMargins) {
+            val top = max(0, oy); val bottom = min(s.h, oy + w.h)
+            s.rect(0, 0, s.w, top, PxPal.BLACK); s.rect(0, bottom, s.w, s.h - bottom, PxPal.BLACK)
+            s.rect(0, top, dx0, bottom - top, PxPal.BLACK); s.rect(dx0 + max(n, 0), top, s.w, bottom - top, PxPal.BLACK)
+        }
         // Les bras des moulins d'abord, sous leurs clous.
         for (id in 0 until w.pegCount) if (w.pegMode[id] == JpPlan.ORBIT) {
             val hx = ox + w.pegCx[id].roundToInt(); val hy = oy + w.pegCy[id].roundToInt()

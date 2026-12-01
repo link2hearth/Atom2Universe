@@ -2,11 +2,9 @@ package com.Atom2Universe.app.studio.dsp
 
 import com.Atom2Universe.app.midi.sf2.OrchestralSamples
 import com.Atom2Universe.app.studio.engine.SynthBank
-import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
-import kotlin.math.sin
 
 /*
  * Le petit synthé soustractif : deux oscillateurs légèrement désaccordés (scie, carré, triangle ou sinus, avec
@@ -650,7 +648,7 @@ class PolySynth(sampleRate: Int, voiceCount: Int = 8) : Instrument(sampleRate), 
                     }
                     var octaves = p.envOctaves * fEnv
                     if (p.lfoFilter != 0f) {
-                        octaves += p.lfoFilter * sin(lfoPhase * TWO_PI)
+                        octaves += p.lfoFilter * Fast.sin01(lfoPhase)
                         lfoPhase += lfoInc * CONTROL_PERIOD
                         if (lfoPhase >= 1f) lfoPhase -= 1f
                     }
@@ -689,7 +687,8 @@ class PolySynth(sampleRate: Int, voiceCount: Int = 8) : Instrument(sampleRate), 
                     if (k >= s.data.size - 1) { active = false; return }
                     val f = (smpPos - k).toFloat()
                     smpPos += smpInc
-                    (s.data[k] * (1f - f) + s.data[k + 1] * f) * 0.8f + sin(ps * TWO_PI) * sub * 0.5f
+                    val v = (s.data[k] * (1f - f) + s.data[k + 1] * f) * 0.8f
+                    if (sub == 0f) v else v + Fast.sin01(ps) * sub * 0.5f
                 } else if (wave == SynthPatch.WAVE_ORCHESTRAL) {
                     orchestra.next()
                 } else if (wave == SynthPatch.WAVE_PIANO) {
@@ -700,13 +699,15 @@ class PolySynth(sampleRate: Int, voiceCount: Int = 8) : Instrument(sampleRate), 
                         pianoIndex = 0
                     }
                     val dry = pianoBlock[pianoIndex++]
-                    if (sub == 0f) dry else dry + sin(ps * TWO_PI) * sub * 0.5f
+                    if (sub == 0f) dry else dry + Fast.sin01(ps) * sub * 0.5f
                 } else {
                     p1 += inc1
                     if (p1 >= 1f) p1 -= 1f
                     p2 += inc2
                     if (p2 >= 1f) p2 -= 1f
-                    (shape(p1, inc1, wave) + shape(p2, inc2, wave)) * 0.4f + sin(ps * TWO_PI) * sub * 0.5f
+                    val v = (shape(p1, inc1, wave) + shape(p2, inc2, wave)) * 0.4f
+                    // Sans sous-oscillateur, pas de sinus à calculer.
+                    if (sub == 0f) v else v + Fast.sin01(ps) * sub * 0.5f
                 }
                 filter.tick(osc)
                 val amplitude = level * vel * orchestralGain
@@ -743,7 +744,6 @@ class PolySynth(sampleRate: Int, voiceCount: Int = 8) : Instrument(sampleRate), 
 
         /** Part du chemin faite à chaque période de contrôle pendant un glissé (≈ 40 ms pour arriver à 48 kHz). */
         private const val GLIDE = 0.06f
-        private const val TWO_PI = (2.0 * PI).toFloat()
 
         /** Gain d'entrée de l'étage de distorsion, et pente de la compensation de niveau (réglés par mesure). */
         private const val DRIVE_PRE = 4f
@@ -758,7 +758,7 @@ class PolySynth(sampleRate: Int, voiceCount: Int = 8) : Instrument(sampleRate), 
                 q
             }
             SynthPatch.WAVE_TRIANGLE -> 4f * abs(p - 0.5f) - 1f
-            SynthPatch.WAVE_SINE -> sin(p * TWO_PI)
+            SynthPatch.WAVE_SINE -> Fast.sin01(p)
             else -> 2f * p - 1f - polyBlep(p, dt)
         }
 
