@@ -259,8 +259,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         val planes: List<Pair<Float, PxBand.Spec>>
         val m = MOUNTAINS[key]
         val hills = HILLS[key]
-        if (m != null) { replaces = m.replaces; planes = m.planes }
-        else if (hills != null) { replaces = hills.replaces; planes = hills.planes }
+        if (hills != null) { replaces = hills.replaces; planes = hills.planes }
+        else if (m != null) { replaces = m.replaces; planes = m.planes }
         else return table
         val made = planes.mapIndexed { j, (speed, plane) -> Layer("${key}_monts_$j", speed, 0f, plane.grain, ridge = plane) }
         val layers = table.layers.toMutableList().apply { removeAt(replaces); addAll(replaces, made) }
@@ -2896,6 +2896,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
          * Les décors dont la montagne peinte, unique, revenait trop vite (29/11/2026, sa demande sur la Montagne verte :
          * « ça se répète très vite et en miroir ») : une chaîne lointaine bleutée, puis les montagnes vertes à roche et
          * forêts, calculées sans fin. Finesse 4, celle des fonds peints (sa demande : plus fin) ; 88 lignes du jeu, comme les fonds ; le pied passe sous le pré du pack.
+         * 01/12/2026 : la Montagne verte passe aux montagnes de sable enneigées ([HILLS], plus légères), qui l'emportent ;
+         * ces réglages restent le temps qu'il compare, puis partent s'il garde le sable.
          */
         val MOUNTAINS = mapOf(
             "montagne_verte" to Mountains(1, listOf(
@@ -2923,10 +2925,25 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
          */
         val HILLS = mapOf(
             "grand_chene" to Hills(1, listOf(
-                .05f to PxHills.Plane(4, 0xFF3F968C.toInt(), 76, 30.0, 2.0, 4500, .8),
-                .07f to PxHills.Plane(3, 0xFF4EAA96.toInt(), 72, 20.0, 1.8, 2400, .7),
-                .09f to PxHills.Plane(2, 0xFF60BBA2.toInt(), 68, 13.0, 1.5, 1200, .6),
-                .11f to PxHills.Plane(1, 0xFF76CCAC.toInt(), 64, 9.0, 1.3, 500, .5))))
+                .05f to PxHills.Plane(4, 0xFF3F968C.toInt(), 76, 30.0, 2.0, 4500, .8, shade = .2, ridge = 8),
+                .07f to PxHills.Plane(3, 0xFF4F9B6A.toInt(), 72, 20.0, 1.8, 2400, .7, forest = 25),
+                // Devant la forêt, une petite rangée de buissons (01/12/2026, sa demande ; le rang de collines entre deux est retiré).
+                .11f to PxHills.Plane(1, 0xFF68B064.toInt(), 64, 5.0, .8, 500, .5, forest = 16))),
+            // 01/12/2026, sa demande : des montagnes de sable « plus raide » sur trois plans très proches ; seules les
+            // grandes du fond sont grises à sommet blanc, rares et groupées, les basses et proches en nuances de vert ;
+            // puis deux rangs de collines vertes devant, juste derrière le pré du pack (0,11). En 2D : bien plus léger
+            // que PxMountains.
+            "montagne_verte" to Hills(1, listOf(
+                // Les grandes, tout au fond : grises à sommet blanc, rares, en quelques massifs.
+                .010f to PxHills.Plane(23, 0xFF8EBFB4.toInt(), 92, 22.0, 3.2, 9000, .2, peak = 175, rows = 280, groups = 5, groupWidth = 420, shade = .28, ridge = 14,
+                    caps = listOf(PxHills.Cap(80, 0xFFADB9C8.toInt(), 8.0, -10.0), PxHills.Cap(130, 0xFFEEF5F8.toInt(), 8.0, 10.0))),
+                // Les plus basses et proches : en nuances de vert, le haut plus clair (au soleil).
+                .014f to PxHills.Plane(22, 0xFF79B39C.toInt(), 102, 36.0, 3.0, 6000, .5, peak = 95, rows = 220, shade = .22, ridge = 10,
+                    caps = listOf(PxHills.Cap(48, 0xFF8CC2A8.toInt(), 7.0, -6.0))),
+                .019f to PxHills.Plane(21, 0xFF5E9E70.toInt(), 98, 26.0, 2.8, 4000, .5, peak = 72, rows = 200, shade = .2, ridge = 8,
+                    caps = listOf(PxHills.Cap(36, 0xFF70AF7C.toInt(), 6.0, -5.0))),
+                .045f to PxHills.Plane(2, 0xFF4E9460.toInt(), 96, 14.0, 1.6, 2400, .7, shade = .16, ridge = 5),
+                .07f to PxHills.Plane(1, 0xFF5FA65E.toInt(), 90, 10.0, 1.4, 1200, .6, shade = .14, ridge = 4))))
 
         val LIVE_SKIES = mapOf(
             // Ses nuages passent devant ses collines les plus lointaines et s'accrochent à leurs sommets (30/11/2026, sa demande).

@@ -3484,7 +3484,7 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
                 val cs = planOf(look).cloudSeg
                 val target = if (kept && cs in 0 until deck.count) cs else seg
                 if (kept) on = this.on(target)
-                val sk = clouds ?: PxClouds(look.skin.hashCode()).also { clouds = it }
+                val sk = clouds ?: PxClouds(look.skin.hashCode() xor com.Atom2Universe.app.games.pixel.PxBand.RUN).also { clouds = it }
                 // Posés juste après des collines de sable ([RpgArt.HILLS]) : leurs pics déforment un peu les nuages qui
                 // passent devant ([PxClouds.terrain]).
                 val layer = look.layers[i]
