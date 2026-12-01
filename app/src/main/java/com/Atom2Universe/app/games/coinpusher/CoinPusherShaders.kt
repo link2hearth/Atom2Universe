@@ -236,6 +236,89 @@ vec3 rotY(vec3 v, float a) { float c = cos(a), s = sin(a); return vec3(c * v.x +
 void main() { gl_Position = uLightViewProj * vec4(rotY(aPos - uOrigin, uAngle) + uOrigin + uOffset, 1.0); }
 """
 
+    // ---------- Gros objets (lingot, billets, jeton, clé) : un par appel, position et rotation en uniformes ----------
+    const val ITEM_VS = """#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNormal;
+layout(location=2) in vec4 aColor;
+uniform mat4 uViewProj;
+uniform mat4 uLightViewProj;
+uniform vec3 uPos;
+uniform vec4 uRot;
+out vec3 vWorld;
+out vec3 vNormal;
+out vec4 vColor;
+out vec4 vShadow;
+$QROT
+void main() {
+    vec3 w = qrot(uRot, aPos) + uPos;
+    vWorld = w; vNormal = qrot(uRot, aNormal); vColor = aColor;
+    vShadow = uLightViewProj * vec4(w, 1.0);
+    gl_Position = uViewProj * vec4(w, 1.0);
+}
+"""
+
+    /** vColor.a = matière : 0 mat (papier), 0,5 plastique brillant, 1 métal (reflets comme les pièces). */
+    const val ITEM_FS = """#version 300 es
+precision highp float;
+precision highp sampler2DShadow;
+in vec3 vWorld;
+in vec3 vNormal;
+in vec4 vColor;
+in vec4 vShadow;
+uniform vec3 uEye;
+uniform vec3 uLightDir;
+uniform sampler2DShadow uShadowMap;
+uniform float uShadowTexel;
+out vec4 frag;
+vec3 env(vec3 r) {
+    vec3 c = mix(vec3(0.05, 0.06, 0.09), vec3(0.95, 0.92, 0.85), smoothstep(-0.25, 0.85, r.y));
+    c += vec3(1.2, 1.1, 0.95) * pow(max(dot(r, normalize(vec3(0.5, 0.75, -0.45))), 0.0), 30.0);
+    c += vec3(0.25, 0.9, 0.9) * 0.5 * pow(max(dot(r, normalize(vec3(-0.9, 0.25, 0.1))), 0.0), 12.0);
+    return c;
+}
+float shadowAt(vec4 s) {
+    vec3 p = s.xyz / s.w * 0.5 + 0.5;
+    if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) return 1.0;
+    p.z -= 0.002;
+    float t = uShadowTexel;
+    float v = texture(uShadowMap, p + vec3(-t, -t, 0.0)) + texture(uShadowMap, p + vec3(t, -t, 0.0))
+            + texture(uShadowMap, p + vec3(-t, t, 0.0)) + texture(uShadowMap, p + vec3(t, t, 0.0));
+    return v * 0.25;
+}
+void main() {
+    vec3 base = vColor.rgb;
+    float mat = vColor.a;
+    vec3 n = normalize(vNormal);
+    vec3 l = normalize(uLightDir);
+    vec3 v = normalize(uEye - vWorld);
+    float sh = shadowAt(vShadow);
+    float diff = max(dot(n, l), 0.0);
+    vec3 col;
+    if (mat > 0.75) {
+        vec3 r = reflect(-v, n);
+        float spec = pow(max(dot(n, normalize(l + v)), 0.0), 90.0);
+        float fres = 0.15 + 0.85 * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+        col = base * env(r) * mix(0.55, 1.0, sh) * 0.85 + base * diff * 0.35 * sh
+            + mix(base, vec3(1.0), fres) * spec * 2.2 * sh;
+    } else {
+        float spec = pow(max(dot(n, normalize(l + v)), 0.0), mix(12.0, 60.0, mat * 2.0));
+        col = base * (0.3 + 0.8 * diff * sh) + vec3(1.0) * spec * sh * mat * 1.2;
+    }
+    col = col / (1.0 + col * 0.22);
+    frag = vec4(col, 1.0);
+}
+"""
+
+    const val ITEM_DEPTH_VS = """#version 300 es
+layout(location=0) in vec3 aPos;
+uniform mat4 uLightViewProj;
+uniform vec3 uPos;
+uniform vec4 uRot;
+$QROT
+void main() { gl_Position = uLightViewProj * vec4(qrot(uRot, aPos) + uPos, 1.0); }
+"""
+
     const val DEPTH_FS = """#version 300 es
 precision mediump float;
 void main() {}

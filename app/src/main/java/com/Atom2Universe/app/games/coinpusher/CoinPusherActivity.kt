@@ -46,11 +46,16 @@ class CoinPusherActivity : ThemedActivity() {
         wallet = prefs.getInt(KEY_WALLET, START_WALLET)
 
         val machine = CpMachine.from(prefs.getString(KEY_MACHINE, null))
-        val pile = machine.pileAsset?.let { path -> runCatching { assets.open(path).bufferedReader().use { it.readText() } }.getOrNull() }?.let(CpLevels::parsePile)?.takeIf { it.isNotEmpty() }
-        val level = CpLevels.build(machine, pile = pile)
+        val level = CpLevels.build(machine)
         // La physique tourne sur son propre fil ; le dessin lit son dernier état.
         sim = CoinPusherSim(level)
-        sim.onWon = { types -> handler.post { wallet += types.size; showWallet() } }
+        // Une pièce gagnée = 1 ; un gros objet rapporte sa valeur.
+        sim.onWon = { types ->
+            val gain = types.sumOf { t ->
+                if (t >= CpItemKind.WON_TYPE_BASE) CpItemKind.of(t - CpItemKind.WON_TYPE_BASE).value else 1
+            }
+            handler.post { wallet += gain; showWallet() }
+        }
         sim.start()
         renderer = CoinPusherRenderer(level, CoinPusherCamera(level), sim)
         surface = CoinPusherSurface(this, renderer, level)

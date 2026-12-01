@@ -61,6 +61,12 @@ class CpLevel(
     val board: CpBoard? = null,
     /** Point le plus haut de la machine (cadrage de la caméra). */
     val topY: Float = 6f,
+    /** Gros objets posés au départ ; autant reviennent (lâchés sur le pousseur) quand ils tombent. */
+    val items: List<CpItem> = emptyList(),
+    /** Où tombe un nouvel objet : hauteur, profondeur, demi-largeur. */
+    val itemDropY: Float = 0f,
+    val itemDropZ: Float = 0f,
+    val itemDropHalfWidth: Float = 0f,
 ) {
     fun boxesArray(): FloatArray = FloatArray(solids.size * 7).also { a ->
         solids.forEachIndexed { i, b ->
@@ -104,18 +110,16 @@ class CpLevel(
  */
 data class CpTier(val pusherH: Float, val stroke: Float, val field: Float, val split: Int = 1)
 
-/** Les machines proposées dans la liste déroulante. [pileAsset] : tas de départ fabriqué au banc. */
-// hullSides : 64 = presque rond (les pièces ne tiennent plus debout sur une face), mais trop cher pour un gros tas.
+/** Les machines proposées dans la liste déroulante. [items] : nombre de gros objets sur le plateau. */
+// hullSides : 64 = presque rond (les pièces ne tiennent plus debout sur une face).
 // halfWidth : demi-largeur du plateau du bas ; chaque étage au-dessus est plus étroit de [CpLevels.CONE_STEP] (en cône).
-enum class CpMachine(val id: String, val labelRes: Int, val pileAsset: String?, val coinRadius: Float, val hullSides: Int,
-                     val tiers: List<CpTier>, val pachinko: Boolean, val halfWidth: Float = 10.5f) {
-    CLASSIC("classic", R.string.coinpusher_machine_classic, "coinpusher/classic_pile.txt", CoinDims.RADIUS, 16,
-        listOf(CpLevels.GROUND), false, halfWidth = 8f),
-    BIG_COINS("big", R.string.coinpusher_machine_big, null, .75f, 64,
-        listOf(CpLevels.GROUND), true),
-    TWO_TIERS("two", R.string.coinpusher_machine_two_tiers, null, .75f, 64,
+enum class CpMachine(val id: String, val labelRes: Int, val coinRadius: Float, val hullSides: Int,
+                     val tiers: List<CpTier>, val pachinko: Boolean, val halfWidth: Float = 10.5f, val items: Int = 0) {
+    BIG_COINS("big", R.string.coinpusher_machine_big, .75f, 64,
+        listOf(CpLevels.GROUND), true, items = 2),
+    TWO_TIERS("two", R.string.coinpusher_machine_two_tiers, .75f, 64,
         listOf(CpLevels.GROUND, CpTier(pusherH = CpLevels.PUSHER_H, stroke = 3.2f, field = 7.5f)), true),
-    THREE_TIERS("three", R.string.coinpusher_machine_three_tiers, null, .75f, 64,
+    THREE_TIERS("three", R.string.coinpusher_machine_three_tiers, .75f, 64,
         listOf(CpLevels.GROUND, CpTier(pusherH = CpLevels.PUSHER_H, stroke = 3.2f, field = 7f),
             CpTier(pusherH = CpLevels.PUSHER_H, stroke = 2.6f, field = 6.5f, split = 2)), true);
 
@@ -137,17 +141,13 @@ object CpLevels {
     private const val CHROME = 0xFFB8C2CF.toInt()
     private const val GLASS = 0xFFCFE8FF.toInt()
 
-    /** Étage du bas, commun à toutes les machines (le tas big_pile.txt du banc a été fait dessus). */
     /** Chaque étage est plus étroit que celui du dessous de 2 × CONE_STEP. */
     const val CONE_STEP = 1.5f
-
-    /** Hauteur du pousseur du bas quand le tas de la Classique a été fait. */
-    private const val PILE_PUSHER_H = 1.2f
 
     /** Hauteur de tous les pousseurs : celle des marches entre étages (une pièce debout + 0,2). */
     const val PUSHER_H = 1.7f
 
-    /** Aller-retour des pousseurs (s) : tous synchronisés. */
+    /** Aller-retour des pousseurs (s), décalés d'un étage à l'autre. */
     const val PERIOD = 4.6f
 
     /**
@@ -164,23 +164,11 @@ object CpLevels {
     val GROUND = CpTier(pusherH = PUSHER_H, stroke = 4f, field = 11.5f)
 
     /**
-     * Tas « joué » fabriqué par le banc natif (coinpusher_bench … pile) : une ligne par pièce,
-     * x y z qx qy qz qw type. Fabriqué avec le pousseur reculé, comme au lancement.
-     */
-    fun parsePile(text: String): List<CpCoin> = text.lineSequence().mapNotNull { line ->
-        val f = line.trim().split(' ').filter { it.isNotEmpty() }
-        if (f.size < 8) null
-        else CpCoin(f[0].toFloat(), f[1].toFloat(), f[2].toFloat(), f[3].toFloat(), f[4].toFloat(),
-            f[5].toFloat(), f[6].toFloat(), f[7].toInt())
-    }.toList()
-
-    /**
      * Étages empilés vers l'arrière : chaque étage est une marche plus haute, posée au-dessus du pousseur
      * de l'étage d'en dessous (elle racle les pièces posées sur lui) ; les pièces poussées du bord d'un étage
      * tombent sur le pousseur de l'étage du dessous. Le plateau du bas donne sur le bac (pièces gagnées).
-     * [pile] = tas fabriqué au banc (étage du bas seulement), sinon tas éparpillé.
      */
-    fun build(machine: CpMachine, seed: Int = Random.nextInt(), pile: List<CpCoin>? = null, withTowers: Boolean = true): CpLevel {
+    fun build(machine: CpMachine, seed: Int = Random.nextInt()): CpLevel {
         val r = machine.coinRadius
         val rnd = Random(seed)
         val hw = machine.halfWidth
@@ -299,31 +287,7 @@ object CpLevels {
         // Tas de départ.
         val coins = mutableListOf<CpCoin>()
         fun type(): Int = when (rnd.nextFloat()) { in 0f..0.5f -> 0; in 0.5f..0.8f -> 1; else -> 2 }
-        fun tilt(amount: Float): FloatArray {
-            val ax = rnd.nextFloat() * 6.2832f
-            val a = (rnd.nextFloat() - .5f) * amount
-            val s = sin(a / 2)
-            return floatArrayOf(cos(ax) * s, 0f, sin(ax) * s, cos(a / 2))
-        }
-        // Pièces éparpillées par couches, avec des trous ; dans une couche, deux pièces ne se chevauchent jamais.
         val thick = CoinDims.HALF_HEIGHT * 2 + .02f
-        fun scatter(zFrom: Float, zTo: Float, y0: Float, level: Int, hw: Float, density: (Float) -> Float) {
-            if (zTo <= zFrom) return
-            val placed = ArrayList<FloatArray>()
-            val margin = r + .05f
-            val minD2 = (2 * r + .02f) * (2 * r + .02f)
-            val area = (2 * hw - 2 * margin) * (zTo - zFrom)
-            val tries = (area * 3 / (r * r * 4)).toInt()
-            repeat(tries) {
-                val x = -hw + margin + rnd.nextFloat() * (2 * hw - 2 * margin)
-                val z = zFrom + rnd.nextFloat() * (zTo - zFrom)
-                if (rnd.nextFloat() > density((z - zFrom) / (zTo - zFrom))) return@repeat
-                if (placed.any { (it[0] - x) * (it[0] - x) + (it[1] - z) * (it[1] - z) < minD2 }) return@repeat
-                placed += floatArrayOf(x, z)
-                val q = tilt(.12f)
-                coins += CpCoin(x, y0 + CoinDims.HALF_HEIGHT + level * thick, z, q[0], q[1], q[2], q[3], type())
-            }
-        }
         // Remplissage à la main : couche serrée en nid d'abeille, pièces bien à plat (stables, posées endormies).
         // La couche du dessus se pose dans les creux de celle du dessous.
         fun layer(zFrom: Float, zTo: Float, y0: Float, level: Int, hw: Float, keep: Float) {
@@ -349,71 +313,31 @@ object CpLevels {
             val start = startOffset(t.spec.stroke, i.toFloat() / tiers.size)
             val z0 = t.pusherFront + start + r + .1f
             val z1 = t.edgeZ - r
-            if (r > .6f) {
-                layer(z0, z1, t.floorY, 0, t.hw, 1f)
-                layer(z0 + 1.2f, z1 - .6f, t.floorY, 1, t.hw, .55f)
-                layer(t.wallFace + r + .1f, t.pusherFront + start - r - .1f, t.pusherTop, 0, t.hw, .8f)
-                return@forEachIndexed
-            }
-            // Classique (un seul étage, petites pièces) : tas éparpillé, remplacé par son tas du banc.
-            scatter(z0, z1, t.floorY + .01f, 0, t.hw) { u -> .45f + .4f * u }
-            scatter(z0 + 1f, z1, t.floorY + .01f, 1, t.hw) { u -> .12f + .35f * u }
-            scatter(z0 + 4f, z1, t.floorY + .01f, 2, t.hw) { u -> .2f * u }
-            scatter(t.wallFace + r + .1f, t.pusherFront - r - .1f, t.pusherTop + .01f, 0, t.hw) { if (r > .6f) .7f else .5f }
+            layer(z0, z1, t.floorY, 0, t.hw, 1f)
+            layer(z0 + 1.2f, z1 - .6f, t.floorY, 1, t.hw, .55f)
+            layer(t.wallFace + r + .1f, t.pusherFront + start - r - .1f, t.pusherTop, 0, t.hw, .8f)
         }
-        // Tas « joué » fait au banc sur la machine actuelle. Celui de la Classique date d'un pousseur
-        // de 1.2 de haut : les pièces posées dessus montent avec lui.
-        val lift = if (machine == CpMachine.CLASSIC) GROUND.pusherH - PILE_PUSHER_H else 0f
-        val fromPile = pile?.map { if (lift != 0f && it.z < tiers[0].pusherFront && it.y > .6f) it.copy(y = it.y + lift) else it }
         // Rien dans la fente de la planche au départ.
-        val baseCoins = (fromPile ?: coins).filter { c ->
+        val startCoins = coins.filter { c ->
             board == null || c.z < board.zFace - .05f || c.z > board.zFace + board.gap + .05f || c.y < board.yBottom - r
         }
 
-        // Tours de vraies pièces séparées (comme dans les vraies machines) : elles tiennent par le poids et
-        // le frottement, et glissent en bloc quand le pousseur frotte leur base. Les pièces du tas qui
-        // occupent leur place sont retirées. Machines à grandes pièces seulement.
-        val startCoins = if (r < .6f || !withTowers) baseCoins else {
-            val towers = ArrayList<FloatArray>()   // x, z, nombre, étage
-            fun row(i: Int, z: Float, count: Int, nMin: Int, nMax: Int, shift: Float = 0f) {
-                val t = tiers[i]
-                if (z > t.edgeZ - r - .4f) return
-                val span = t.hw - r - .8f
-                for (k in 0 until count) {
-                    val x = if (count == 1) 0f else -span + 2 * span * (k + .5f + shift) / count
-                    towers += floatArrayOf(x + (rnd.nextFloat() - .5f) * .4f, z, (nMin + rnd.nextInt(nMax - nMin + 1)).toFloat(), i.toFloat())
-                }
-            }
-            tiers.forEachIndexed { i, t ->
-                // Juste au-delà de la course (secousse comprise) : ce sont les pièces poussées qui frottent leur base.
-                // Dans la course, le bord du pousseur coupait la tour à sa hauteur et projetait les pièces.
-                val reach = t.pusherFront + t.spec.stroke + .14f + r + .35f
-                if (i == 0) {
-                    row(0, reach, 4, 22, 30)
-                    row(0, reach + 2.6f, 3, 8, 14, .5f)
-                } else row(i, reach, if (t.hw > 8.5f) 4 else 3, 14, 22)
-            }
-            val kept = baseCoins.filter { c ->
-                towers.none { tw ->
-                    val t = tiers[tw[3].toInt()]
-                    val dx = c.x - tw[0]; val dz = c.z - tw[1]
-                    dx * dx + dz * dz < (2 * r + .05f) * (2 * r + .05f) &&
-                        c.y > t.floorY - .2f && c.y < t.floorY + tw[2] * 2 * CoinDims.HALF_HEIGHT + 1f
-                }
-            }
-            val stacked = towers.flatMap { tw ->
-                val t = tiers[tw[3].toInt()]
-                val type = type()
-                List(tw[2].toInt()) { k ->
-                    CpCoin(tw[0], t.floorY + CoinDims.HALF_HEIGHT + .001f + k * 2 * CoinDims.HALF_HEIGHT * 1.0005f, tw[1], type = type)
-                }
-            }
-            kept + stacked
+        // Gros objets sur le tas de l'étage du bas, couchés : un lingot, puis des objets au hasard.
+        val ground = tiers[0]
+        val itemZ0 = ground.pusherFront + ground.spec.stroke + 1.2f
+        val itemZ1 = ground.edgeZ - 1.8f
+        val items = List(machine.items) { k ->
+            val kind = if (k == 0) CpItemKind.GOLD_BAR else CpItemKind.entries[1 + rnd.nextInt(CpItemKind.entries.size - 1)]
+            val side = if (k % 2 == 0) -1f else 1f
+            CpItem(kind, side * (2f + rnd.nextFloat() * (ground.hw - 4.5f)),
+                ground.floorY + 2 * thick + kind.halfHeight + .05f,
+                itemZ0 + rnd.nextFloat() * (itemZ1 - itemZ0).coerceAtLeast(0f), rnd.nextFloat() * 6.2832f)
         }
 
         return CpLevel(hw, front, back, dropZ = top.wallFace + .9f, dropY = top.pusherTop + 1.6f, aimY = top.pusherTop,
             solids = solids, decor = decor, pushers = pushers,
-            coins = startCoins, settled = fromPile != null || r > .6f, coinRadius = r, hullSides = machine.hullSides,
-            board = board, topY = cabTop)
+            coins = startCoins, settled = true, coinRadius = r, hullSides = machine.hullSides,
+            board = board, topY = cabTop, items = items,
+            itemDropY = top.pusherTop + 2.6f, itemDropZ = top.pusherFront - 1.2f, itemDropHalfWidth = top.hw - 1.5f)
     }
 }

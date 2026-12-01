@@ -28,6 +28,29 @@ internal object GamesHubMigration {
         editor.apply()
     }
 
+    /** Pousse-pièces mis en dernier dans la file des grands jeux, une seule fois (le joueur peut ensuite le déplacer). */
+    fun coinPusherLast(prefs: SharedPreferences) {
+        if (prefs.getBoolean("coinpusher_last_v1", false)) return
+        val id = "coinpusher"
+        val assignments = prefs.getString("tile_panes", "").orEmpty().split(';').mapNotNull {
+            val parts = it.split(':')
+            val pane = parts.getOrNull(1)?.toIntOrNull()
+            if (parts.size == 2 && pane != null) parts[0] to pane else null
+        }.toMap().toMutableMap()
+        val editor = prefs.edit().putBoolean("coinpusher_last_v1", true)
+        if (assignments.isNotEmpty()) {
+            assignments[id] = 1
+            editor.putString("tile_panes", assignments.entries.joinToString(";") { "${it.key}:${it.value}" })
+        }
+        for (index in 0..1) {
+            val key = if (index == 0) "tile_order" else "tile_order_1"
+            val order = prefs.getString(key, "").orEmpty().split(',').filter { it.isNotEmpty() && it != id }.toMutableList()
+            if (index == 1 && order.isNotEmpty()) order.add(id)
+            if (order.isNotEmpty()) editor.putString(key, order.joinToString(","))
+        }
+        editor.apply()
+    }
+
     /** Jeux remontés juste après Ricochet, dans cet ordre, une seule fois (le joueur peut ensuite les redéplacer). */
     private val frontRow = listOf("colorstack", "mercerie", "mahjong", "atomblocks", "memory", "jigsaw", "sudoku", "link")
 

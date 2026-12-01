@@ -26,7 +26,10 @@ class CoinPusherSim(private val level: CpLevel) {
     private val drops = ConcurrentLinkedQueue<Float>()
     fun queueDrop(x: Float) { drops.add(x) }
 
-    /** En-tête de l'état : [n, gagnées, perdues, nTypes, (x, y, z, angle) par pousseur] puis 8 flottants par pièce. */
+    /**
+     * En-tête de l'état : [n, gagnées, perdues, nTypes, (x, y, z, angle) par pousseur] puis 8 flottants par pièce,
+     * puis [nObjets] et 8 flottants par objet (x, y, z, qx, qy, qz, qw, sorte).
+     */
     val header = 4 + level.pushers.size * 4
 
     // Triple tampon : le fil physique écrit dans [back], le publie dans [ready] ; le dessin le reprend dans [front].
@@ -34,7 +37,7 @@ class CoinPusherSim(private val level: CpLevel) {
         val buf: FloatBuffer = ByteBuffer.allocateDirect(cap * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         var count = 0
     }
-    private val cap = header + MAX_COINS * 8
+    private val cap = header + MAX_COINS * 8 + 1 + MAX_ITEMS * 8
     private var back = Frame(cap)
     private var ready = Frame(cap)
     private var front = Frame(cap)
@@ -44,6 +47,9 @@ class CoinPusherSim(private val level: CpLevel) {
     /** État affiché : à lire sur le fil du dessin, après [acquire]. */
     val state: FloatBuffer get() = front.buf
     val coinCount: Int get() = front.count
+    /** Objets de l'état affiché (rangés après les pièces). */
+    val itemCount: Int get() = front.buf.get(header + front.count * 8).toInt()
+    val itemOffset: Int get() = header + front.count * 8 + 1
 
     /** Reprend le dernier état publié (s'il y en a un nouveau). Fil du dessin. */
     fun acquire(): Boolean {
@@ -112,6 +118,7 @@ class CoinPusherSim(private val level: CpLevel) {
                 acc -= STEP
             }
             publish()
+            respawnItems(now)
             if (BuildConfig.DEBUG && now - statSince > 5_000_000_000L) {
                 Log.d(TAG, "physique : %.2f ms/pas (pire %.1f), %d pas/s, %d pièces, %d actives".format(
                     statNs / 1e6 / statSteps, statWorst / 1e6, (statSteps * 1e9 / (now - statSince)).toInt(),
@@ -126,7 +133,11 @@ class CoinPusherSim(private val level: CpLevel) {
         for (c in level.coins) {
             CoinPusherNative.addCoin(world, c.x, c.y, c.z, c.qx, c.qy, c.qz, c.qw, 0f, 0f, 0f, c.type, !level.settled)
         }
-        // Un tas éparpillé se tasse avant la première image ; un tas du banc est déjà au repos.
+        for (it in level.items) {
+            CoinPusherNative.addItem(world, it.kind.ordinal, it.x, it.y, it.z,
+                0f, sin(it.yaw / 2), 0f, cos(it.yaw / 2), 0f, 0f, 0f, true)
+        }
+        // Un tas éparpillé se tasse avant la première image ; un tas posé à la main est déjà au repos.
         if (!level.settled) repeat(90) { CoinPusherNative.step(world, STEP) }
         publish()
     }
@@ -155,12 +166,28 @@ class CoinPusherSim(private val level: CpLevel) {
         }
     }
 
+    /** Un objet tombé revient quelques secondes plus tard, lâché sur le pousseur du haut. */
+    private var respawnAt = 0L
+    private var lastItems = 0
+    private fun respawnItems(now: Long) {
+        if (lastItems >= level.items.size) { respawnAt = 0L; return }
+        if (respawnAt == 0L) { respawnAt = now + ITEM_RESPAWN_NS; return }
+        if (now < respawnAt) return
+        respawnAt = 0L
+        val kind = CpItemKind.entries[rnd.nextInt(CpItemKind.entries.size)]
+        val yaw = rnd.nextFloat() * 2 * PI.toFloat()
+        CoinPusherNative.addItem(world, kind.ordinal,
+            (rnd.nextFloat() * 2 - 1) * level.itemDropHalfWidth, level.itemDropY, level.itemDropZ,
+            0f, sin(yaw / 2), 0f, cos(yaw / 2), 0f, -2f, 0f, true)
+    }
+
     private fun randomType() = when (rnd.nextFloat()) { in 0f..0.5f -> 0; in 0.5f..0.8f -> 1; else -> 2 }
 
     private fun publish() {
         val f = back
         f.buf.clear()
         f.count = CoinPusherNative.read(world, f.buf, wonTypes)
+        lastItems = f.buf.get(header + f.count * 8).toInt()
         val nWon = f.buf.get(3).toInt()
         if (nWon > 0) onWon?.invoke(wonTypes.copyOf(nWon))
         synchronized(swap) {
@@ -172,8 +199,10 @@ class CoinPusherSim(private val level: CpLevel) {
     companion object {
         private const val TAG = "CoinPusher"
         const val STEP = 1f / 120f
-        /** Autant de pièces que coinpusher_core.h (MAX_COINS). */
+        /** Autant de pièces et d'objets que coinpusher_core.h (MAX_COINS, MAX_ITEMS). */
         const val MAX_COINS = 6000
+        const val MAX_ITEMS = 8
+        private const val ITEM_RESPAWN_NS = 5_000_000_000L
         /** Retard rattrapé au plus (4 pas) : au-delà, la partie ralentit au lieu de saccader. */
         private const val MAX_BACKLOG = 4.0 * STEP
         private const val SIN45 = .70710678f

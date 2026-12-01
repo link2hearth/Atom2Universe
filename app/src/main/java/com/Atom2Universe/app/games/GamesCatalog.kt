@@ -89,14 +89,6 @@ object GamesCatalog {
             activityClass = com.Atom2Universe.app.games.billiards.BilliardActivity::class.java
         ),
         HubTile(
-            id = "coinpusher",
-            titleRes = R.string.coinpusher_title,
-            descriptionRes = R.string.coinpusher_description,
-            iconRes = android.R.drawable.ic_menu_compass,
-            defaultColorRes = R.color.game_tile_balance,
-            activityClass = com.Atom2Universe.app.games.coinpusher.CoinPusherActivity::class.java
-        ),
-        HubTile(
             id = "golf",
             titleRes = R.string.golf_title,
             descriptionRes = R.string.golf_description,
@@ -503,6 +495,15 @@ object GamesCatalog {
             iconRes = android.R.drawable.ic_menu_compass,
             defaultColorRes = R.color.game_tile_escape_labyrinth,
             activityClass = EscapeLabyrinthActivity::class.java
+        ),
+        // Pousse-pièces : dernier des grands jeux.
+        HubTile(
+            id = "coinpusher",
+            titleRes = R.string.coinpusher_title,
+            descriptionRes = R.string.coinpusher_description,
+            iconRes = android.R.drawable.ic_menu_compass,
+            defaultColorRes = R.color.game_tile_balance,
+            activityClass = com.Atom2Universe.app.games.coinpusher.CoinPusherActivity::class.java
         )
     ) + com.Atom2Universe.app.games.kit.KitGames.tiles +
         com.Atom2Universe.app.games.cards.CardGames.tiles
@@ -523,6 +524,7 @@ object GamesCatalog {
         val prefs = context.getSharedPreferences("games_hub_prefs", Context.MODE_PRIVATE)
         GamesHubMigration.separateRicochet(prefs)
         GamesHubMigration.raiseFrontRow(prefs)
+        GamesHubMigration.coinPusherLast(prefs)
         fun order(key: String) = prefs.getString(key, "").orEmpty().split(",").filter { it.isNotBlank() }
         // Les deux files l'une après l'autre : casse-têtes, puis grands jeux.
         val ids = (order("tile_order") + order("tile_order_1")).distinct()

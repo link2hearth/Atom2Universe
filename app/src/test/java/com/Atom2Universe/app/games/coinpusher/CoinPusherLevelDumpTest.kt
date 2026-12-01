@@ -11,10 +11,8 @@ import java.io.File
 class CoinPusherLevelDumpTest {
     @Test fun dump() {
         CpMachine.entries.forEach { m ->
-            // level_<machine> : sans tours, pour fabriquer le tas ; level_game_<machine> : départ réel du jeu (tas + tours).
-            dump(m, CpLevels.build(m, seed = 1, withTowers = false), "level_${m.id}")
-            val pile = m.pileAsset?.let { File("src/main/assets/$it") }?.takeIf { it.exists() }?.readText()?.let(CpLevels::parsePile)
-            dump(m, CpLevels.build(m, seed = 1, pile = pile), "level_game_${m.id}")
+            // level_game_<machine> : départ réel du jeu.
+            dump(m, CpLevels.build(m, seed = 1), "level_game_${m.id}")
         }
     }
 

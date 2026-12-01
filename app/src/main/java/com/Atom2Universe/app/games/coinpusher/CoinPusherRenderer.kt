@@ -33,6 +33,8 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
 
     private class CoinMesh(val vao: Int, val verts: Int)
     private var coinProg = 0; private var coinDepthProg = 0
+    private var itemProg = 0; private var itemDepthProg = 0
+    private val itemVao = IntArray(CpItemKind.entries.size); private val itemVerts = IntArray(CpItemKind.entries.size)
     private var boxProg = 0; private var boxDepthProg = 0
     private var instVbo = 0
     private lateinit var nearMesh: CoinMesh
@@ -62,6 +64,12 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         coinDepthProg = program(CoinPusherShaders.COIN_DEPTH_VS, CoinPusherShaders.DEPTH_FS)
         boxProg = program(CoinPusherShaders.BOX_VS, CoinPusherShaders.BOX_FS)
         boxDepthProg = program(CoinPusherShaders.BOX_DEPTH_VS, CoinPusherShaders.DEPTH_FS)
+        itemProg = program(CoinPusherShaders.ITEM_VS, CoinPusherShaders.ITEM_FS)
+        itemDepthProg = program(CoinPusherShaders.ITEM_DEPTH_VS, CoinPusherShaders.DEPTH_FS)
+        CpItemKind.entries.forEach { k ->
+            val d = CoinPusherItemMeshes.build(k)
+            itemVao[k.ordinal] = boxVao(d); itemVerts[k.ordinal] = d.size / 10
+        }
         buildCoinMeshes()
         buildBoxes()
         buildShadow()
@@ -315,6 +323,9 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         glUniformMatrix4fv(glGetUniformLocation(coinDepthProg, "uLightViewProj"), 1, false, lightViewProj, 0)
         glBindVertexArray(shadowMesh.vao)
         if (coinCount > 0) glDrawArraysInstanced(GL_TRIANGLES, 0, shadowMesh.verts, coinCount)
+        glUseProgram(itemDepthProg)
+        glUniformMatrix4fv(glGetUniformLocation(itemDepthProg, "uLightViewProj"), 1, false, lightViewProj, 0)
+        drawItems(itemDepthProg)
         glDisable(GL_POLYGON_OFFSET_FILL)
         glBindFramebuffer(GL_FRAMEBUFFER, 0)
     }
@@ -352,6 +363,10 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         if (nearCount > 0) { glBindVertexArray(nearMesh.vao); glDrawArraysInstanced(GL_TRIANGLES, 0, nearMesh.verts, nearCount) }
         if (coinCount > nearCount) { glBindVertexArray(farMesh.vao); glDrawArraysInstanced(GL_TRIANGLES, 0, farMesh.verts, coinCount - nearCount) }
 
+        glUseProgram(itemProg)
+        commonUniforms(itemProg)
+        drawItems(itemProg)
+
         // Vitre de la planche, transparente, en dernier.
         if (glassVerts > 0) {
             glUseProgram(boxProg)
@@ -363,6 +378,22 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
             glDepthMask(true); glDisable(GL_BLEND)
         }
         glBindVertexArray(0)
+    }
+
+    /** Gros objets de l'état affiché, un appel chacun (position et rotation en uniformes). */
+    private fun drawItems(prog: Int) {
+        val st = state
+        val n = sim.itemCount.coerceIn(0, CoinPusherSim.MAX_ITEMS)
+        if (n == 0) return
+        val uPos = glGetUniformLocation(prog, "uPos"); val uRot = glGetUniformLocation(prog, "uRot")
+        val o0 = sim.itemOffset
+        for (i in 0 until n) {
+            val o = o0 + i * 8
+            val kind = st.get(o + 7).toInt().coerceIn(0, CpItemKind.entries.size - 1)
+            glUniform3f(uPos, st.get(o), st.get(o + 1), st.get(o + 2))
+            glUniform4f(uRot, st.get(o + 3), st.get(o + 4), st.get(o + 5), st.get(o + 6))
+            glBindVertexArray(itemVao[kind]); glDrawArrays(GL_TRIANGLES, 0, itemVerts[kind])
+        }
     }
 
     // ---------------- Outils ----------------

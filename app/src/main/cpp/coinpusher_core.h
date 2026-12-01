@@ -13,6 +13,7 @@
 #include <Jolt/Physics/Collision/Shape/CylinderShape.h>
 #include <Jolt/Physics/Collision/Shape/ConvexHullShape.h>
 #include <Jolt/Physics/Collision/Shape/StaticCompoundShape.h>
+#include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Body/BodyCreationSettings.h>
 
 #include <cmath>
@@ -176,6 +177,60 @@ struct Board {
 
 constexpr uint64 COIN_FLAG = 1ull << 32;
 constexpr size_t MAX_COINS = 6000;
+constexpr size_t MAX_ITEMS = 8;
+
+/**
+ * Gros objets posés sur le plateau (mêmes tailles que CoinPusherItems.kt, qui les dessine) :
+ * 0 lingot d'or, 1 rouleau de billets, 2 jeton de casino, 3 clé de voiture.
+ */
+struct Item { BodyID id; int kind; };
+
+/** Échelle des objets (même valeur que CpItemKind.SCALE) : tailles ci-dessous × ITEM_SCALE. */
+constexpr float ITEM_SCALE = 2.0f;
+
+inline RefConst<Shape> itemShape(int kind) {
+    const float k = ITEM_SCALE;
+    // Densité proche de celle des pièces : un objet beaucoup plus lourd écrase et éjecte les pièces dessous.
+    switch (kind) {
+    case 0: {   // lingot : tronc de pyramide, dessous 1,7 × 0,84, dessus 1,36 × 0,56, haut 0,42
+        Array<Vec3> pts;
+        for (int sx : {-1, 1}) for (int sz : {-1, 1}) {
+            pts.push_back(Vec3(sx * 0.85f * k, -0.21f * k, sz * 0.42f * k));
+            pts.push_back(Vec3(sx * 0.68f * k, 0.21f * k, sz * 0.28f * k));
+        }
+        ConvexHullShapeSettings s(pts, 0.03f);
+        s.mDensity = 1200.0f;
+        return s.Create().Get();
+    }
+    case 1: {   // rouleau de billets : cylindre couché le long de x, rayon 0,34, long 1,24
+        CylinderShapeSettings c(0.62f * k, 0.34f * k, 0.04f);
+        c.mDensity = 500.0f;
+        RotatedTranslatedShapeSettings r(Vec3::sZero(), Quat::sRotation(Vec3::sAxisZ(), 0.5f * JPH_PI), c.Create().Get());
+        return r.Create().Get();
+    }
+    case 2: {   // jeton de casino : disque rayon 0,8, épaisseur 0,16
+        Array<Vec3> pts;
+        for (int i = 0; i < 48; ++i) {
+            float a = 2.0f * JPH_PI * i / 48;
+            pts.push_back(Vec3(0.8f * k * std::cos(a), 0.08f * k, 0.8f * k * std::sin(a)));
+            pts.push_back(Vec3(0.8f * k * std::cos(a), -0.08f * k, 0.8f * k * std::sin(a)));
+        }
+        ConvexHullShapeSettings s(pts, 0.03f);
+        s.mDensity = 1000.0f;
+        return s.Create().Get();
+    }
+    default: {  // clé de voiture : boîtier (0,48 × 0,18 × 0,72) et lame (0,14 × 0,06 × 0,68)
+        StaticCompoundShapeSettings cs;
+        Ref<BoxShapeSettings> fob = new BoxShapeSettings(Vec3(0.24f * k, 0.09f * k, 0.36f * k), 0.03f);
+        fob->mDensity = 900.0f;
+        Ref<BoxShapeSettings> blade = new BoxShapeSettings(Vec3(0.07f * k, 0.03f * k, 0.34f * k), 0.01f);
+        blade->mDensity = 1500.0f;
+        cs.AddShape(Vec3(0, 0, -0.25f * k), Quat::sIdentity(), fob);
+        cs.AddShape(Vec3(0, -0.03f * k, 0.43f * k), Quat::sIdentity(), blade);
+        return cs.Create().Get();
+    }
+    }
+}
 
 /** Repère les pièces figées touchées par une pièce qui bouge (appelé par les threads de Jolt). */
 class FreezeListener final : public ContactListener {
@@ -237,6 +292,7 @@ struct World {
     std::vector<BodyID> statics;
     std::vector<Pusher> pushers;
     std::vector<Coin> coins;
+    std::vector<Item> items;
     RefConst<Shape> coinShape;
     float time = 0;
     float frontZ = 0, winHalfWidth = 0, killY = -5;
@@ -360,6 +416,7 @@ struct World {
         BodyInterface &bi = system.GetBodyInterface();
         auto drop = [&](BodyID id) { bi.RemoveBody(id); bi.DestroyBody(id); };
         for (auto &c : coins) drop(c.id);
+        for (auto &it : items) drop(it.id);
         for (auto &p : pushers) drop(p.id);
         for (auto id : statics) drop(id);
     }
@@ -382,6 +439,23 @@ struct World {
         if (id.IsInvalid()) return -1;
         coins.push_back({id, type});
         return (int) coins.size() - 1;
+    }
+
+    int addItem(int kind, float x, float y, float z, float qx, float qy, float qz, float qw,
+                float vx, float vy, float vz, bool awake) {
+        if (items.size() >= MAX_ITEMS) return -1;
+        BodyCreationSettings bs(itemShape(kind), RVec3(x, y, z), Quat(qx, qy, qz, qw).Normalized(),
+                                EMotionType::Dynamic, Layers::MOVING);
+        bs.mFriction = 0.5f;
+        bs.mRestitution = 0.0f;
+        bs.mLinearDamping = tuning.linearDamping;
+        bs.mAngularDamping = tuning.angularDamping;
+        bs.mMotionQuality = EMotionQuality::LinearCast;
+        bs.mLinearVelocity = Vec3(vx, vy, vz);
+        BodyID id = system.GetBodyInterface().CreateAndAddBody(bs, awake ? EActivation::Activate : EActivation::DontActivate);
+        if (id.IsInvalid()) return -1;
+        items.push_back({id, kind});
+        return (int) items.size() - 1;
     }
 
     void step(float dt) {
@@ -412,6 +486,17 @@ struct World {
                 bi.DestroyBody(coins[i].id);
                 coins[i] = coins.back();
                 coins.pop_back();
+            } else ++i;
+        }
+        // Objets tombés : devant = gagnés (type 100 + sorte), ailleurs = perdus.
+        for (size_t i = 0; i < items.size();) {
+            RVec3 pos = bi.GetPosition(items[i].id);
+            if (pos.GetY() < killY) {
+                if (pos.GetZ() > frontZ && std::fabs(pos.GetX()) < winHalfWidth) wonTypes.push_back(100 + items[i].kind);
+                bi.RemoveBody(items[i].id);
+                bi.DestroyBody(items[i].id);
+                items[i] = items.back();
+                items.pop_back();
             } else ++i;
         }
         otherMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tStart).count()
@@ -571,10 +656,14 @@ struct World {
         return n;
     }
 
-    /** out : [n, won, lost, nTypes, (pusher x,y,z,angle)*P, (x,y,z,qx,qy,qz,qw,type)*N] ; remet les compteurs à zéro. */
+    /**
+     * out : [n, won, lost, nTypes, (pusher x,y,z,angle)*P, (x,y,z,qx,qy,qz,qw,type)*N, nItems, (x,y,z,qx,qy,qz,qw,sorte)*I] ;
+     * remet les compteurs à zéro.
+     */
     int read(float *out, size_t cap, int *types, int typeCap, int *nTypesOut) {
         size_t header = 4 + pushers.size() * 4;
-        size_t maxCoins = cap > header ? (cap - header) / 8 : 0;
+        size_t reserve = 1 + MAX_ITEMS * 8;
+        size_t maxCoins = cap > header + reserve ? (cap - header - reserve) / 8 : 0;
         size_t n = std::min(coins.size(), maxCoins);
         int nTypes = std::min<int>(typeCap, (int) wonTypes.size());
         for (int i = 0; i < nTypes; ++i) types[i] = wonTypes[i];
@@ -594,6 +683,16 @@ struct World {
             o[0] = (float) pos.GetX(); o[1] = (float) pos.GetY(); o[2] = (float) pos.GetZ();
             o[3] = q.GetX(); o[4] = q.GetY(); o[5] = q.GetZ(); o[6] = q.GetW();
             o[7] = (float) coins[i].type;
+            o += 8;
+        }
+        o[0] = (float) items.size();
+        o += 1;
+        for (auto &it : items) {
+            RVec3 pos; Quat q;
+            bi.GetPositionAndRotation(it.id, pos, q);
+            o[0] = (float) pos.GetX(); o[1] = (float) pos.GetY(); o[2] = (float) pos.GetZ();
+            o[3] = q.GetX(); o[4] = q.GetY(); o[5] = q.GetZ(); o[6] = q.GetW();
+            o[7] = (float) it.kind;
             o += 8;
         }
         return (int) n;
