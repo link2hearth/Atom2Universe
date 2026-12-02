@@ -3,6 +3,7 @@ package com.Atom2Universe.app.games.coinpusher
 import android.graphics.Color
 import android.opengl.GLES30.*
 import android.opengl.GLSurfaceView
+import android.opengl.GLUtils
 import android.opengl.Matrix
 import android.util.Log
 import java.nio.ByteBuffer
@@ -18,7 +19,15 @@ import kotlin.math.sin
  * Thread GL : dessine l'ombre et la scène d'après le dernier état publié par le fil physique ([CoinPusherSim]),
  * sans jamais l'attendre. Pièces en trois finesses : proches (rondes), lointaines et ombre (moins de facettes).
  */
-class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamera, private val sim: CoinPusherSim) : GLSurfaceView.Renderer {
+class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamera, private val sim: CoinPusherSim,
+                         private val reels: CoinPusherReels? = null) : GLSurfaceView.Renderer {
+
+    /** Instant ([CpClock]) du dernier passage par la fente bonus : elle s'allume un moment. */
+    @Volatile var gateHitAt = -10.0
+
+    // Machine à sous : écran des rouleaux (image de [reels]) et fente bonus (dessinée à sa position du moment).
+    private var panelProg = 0; private var panelVao = 0; private var panelTex = 0
+    private var gateVao = 0; private var gateHitVao = 0; private var gateVerts = 0
 
     private val maxCoins = CoinPusherSim.MAX_COINS
     private val header get() = sim.header
@@ -74,6 +83,7 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         buildBoxes()
         buildShadow()
         buildLight()
+        buildSlot()
         instancesDirty = true
         glEnable(GL_DEPTH_TEST)
         glEnable(GL_CULL_FACE)
@@ -101,6 +111,13 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         time += dt
         if (sim.acquire()) instancesDirty = true
         camera.update(dt)
+        if (reels != null) {
+            reels.update(dt)
+            if (reels.draw()) {
+                glBindTexture(GL_TEXTURE_2D, panelTex)
+                GLUtils.texSubImage2D(GL_TEXTURE_2D, 0, 0, 0, reels.bitmap)
+            }
+        }
         if (instancesDirty) { uploadInstances(); instancesDirty = false }
         drawShadow()
         drawScene()
@@ -220,6 +237,41 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
             val d = boxVertices(listOf(b, trim, lip))
             pusherVao[i] = boxVao(d); pusherVerts[i] = d.size / 10
         }
+    }
+
+    private fun buildSlot() {
+        val s = level.slot ?: return
+        val r = reels ?: return
+        panelProg = program(CoinPusherShaders.PANEL_VS, CoinPusherShaders.PANEL_FS)
+        val x0 = -s.panelHalfW; val x1 = s.panelHalfW
+        val y0 = s.panelY - s.panelHalfH; val y1 = s.panelY + s.panelHalfH; val z = s.panelZ
+        // Deux triangles face au joueur ; v = 0 en haut de l'image.
+        val v = floatArrayOf(
+            x0, y0, z, 0f, 1f, x1, y0, z, 1f, 1f, x1, y1, z, 1f, 0f,
+            x0, y0, z, 0f, 1f, x1, y1, z, 1f, 0f, x0, y1, z, 0f, 0f)
+        val ids = IntArray(1)
+        glGenVertexArrays(1, ids, 0); panelVao = ids[0]
+        glBindVertexArray(panelVao)
+        glGenBuffers(1, ids, 0)
+        glBindBuffer(GL_ARRAY_BUFFER, ids[0])
+        val fb = floats(v)
+        glBufferData(GL_ARRAY_BUFFER, fb.capacity() * 4, fb, GL_STATIC_DRAW)
+        glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, false, 20, 0)
+        glEnableVertexAttribArray(1); glVertexAttribPointer(1, 2, GL_FLOAT, false, 20, 12)
+        glBindVertexArray(0)
+        glGenTextures(1, ids, 0); panelTex = ids[0]
+        glBindTexture(GL_TEXTURE_2D, panelTex)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)
+        r.draw()
+        GLUtils.texImage2D(GL_TEXTURE_2D, 0, r.bitmap, 0)
+        // Fente bonus : barre lumineuse dorée, blanche quand une pièce vient d'y passer.
+        val gate = CpBox(0f, s.gateY, s.gateZ, s.gateHalf, .08f, .06f, 0xFFFFC23A.toInt(), glow = 1f)
+        val idle = boxVertices(listOf(gate))
+        gateVao = boxVao(idle); gateVerts = idle.size / 10
+        gateHitVao = boxVao(boxVertices(listOf(gate.copy(color = 0xFFFFFFFF.toInt()))))
     }
 
     private fun buildShadow() {
@@ -356,6 +408,25 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
             pusherUniforms(boxProg, i)
             glBindVertexArray(pusherVao[i]); glDrawArrays(GL_TRIANGLES, 0, pusherVerts[i])
         }
+        level.slot?.let { s ->
+            if (gateVao == 0) return@let
+            val now = CpClock.now()
+            glUniform3f(glGetUniformLocation(boxProg, "uOrigin"), 0f, 0f, 0f)
+            glUniform3f(glGetUniformLocation(boxProg, "uOffset"), s.gateX(now), 0f, 0f)
+            glUniform1f(glGetUniformLocation(boxProg, "uAngle"), 0f)
+            glBindVertexArray(if (now - gateHitAt < GATE_FLASH) gateHitVao else gateVao)
+            glDrawArrays(GL_TRIANGLES, 0, gateVerts)
+        }
+
+        if (panelVao != 0) {
+            glUseProgram(panelProg)
+            glUniformMatrix4fv(glGetUniformLocation(panelProg, "uViewProj"), 1, false, camera.viewProj, 0)
+            glUniform1i(glGetUniformLocation(panelProg, "uTex"), 1)
+            glActiveTexture(GL_TEXTURE1)
+            glBindTexture(GL_TEXTURE_2D, panelTex)
+            glBindVertexArray(panelVao); glDrawArrays(GL_TRIANGLES, 0, 6)
+            glActiveTexture(GL_TEXTURE0)
+        }
 
         glUseProgram(coinProg)
         commonUniforms(coinProg)
@@ -422,5 +493,7 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         private const val TAG = "CoinPusher"
         /** En dessous de ce rayon à l'écran (pixels de l'image 3D), une pièce prend le maillage simplifié. */
         private const val FAR_PIXELS = 26f
+        /** Durée (s) pendant laquelle la fente bonus reste allumée après un passage. */
+        private const val GATE_FLASH = .6
     }
 }

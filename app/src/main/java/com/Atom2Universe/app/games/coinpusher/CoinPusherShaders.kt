@@ -7,6 +7,11 @@ object CoinPusherShaders {
 vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 """
 
+    /** Jeton (type 3) : pièce agrandie (mêmes rapports que CoinDims.CHIP_*). */
+    private const val CHIP_SCALE = """
+vec3 chipScale(float t) { return t > 2.5 ? vec3(1.2, 1.25, 1.2) : vec3(1.0); }
+"""
+
     // ---------- Pièces ----------
     const val COIN_VS = """#version 300 es
 layout(location=0) in vec3 aPos;
@@ -23,8 +28,9 @@ out vec4 vShadow;
 flat out vec4 vRot;
 flat out float vType;
 $QROT
+$CHIP_SCALE
 void main() {
-    vec3 w = qrot(iRot, aPos) + iPos;
+    vec3 w = qrot(iRot, aPos * chipScale(iType)) + iPos;
     vLocal = aPos; vLocalN = aNormal; vWorld = w; vRot = iRot; vType = iType;
     vShadow = uLightViewProj * vec4(w, 1.0);
     gl_Position = uViewProj * vec4(w, 1.0);
@@ -98,6 +104,30 @@ float shadowAt(vec4 s) {
 }
 
 void main() {
+    if (vType > 2.5) {
+        // Jeton de casino : plastique violet, créneaux blancs sur le bord du dessus et sur la tranche.
+        vec3 cn = normalize(vLocalN);
+        float a = atan(vLocal.z, vLocal.x);
+        bool block = fract(a * 4.0 / 3.14159265) < 0.5;
+        vec3 purple = vec3(0.46, 0.13, 0.66);
+        vec3 white = vec3(0.95, 0.94, 0.97);
+        vec3 cb = purple;
+        if (abs(cn.y) > 0.5) {
+            float rr = length(vLocal.xz) / uRadius;
+            if (rr > 0.68 && rr < 0.92 && block) cb = white;
+            if (rr > 0.45 && rr < 0.51) cb = white;
+        } else if (block) cb = white;
+        vec3 wn = normalize(qrot(vRot, cn));
+        vec3 v = normalize(uEye - vWorld);
+        vec3 l = normalize(uLightDir);
+        float sh = shadowAt(vShadow);
+        float diff = max(dot(wn, l), 0.0);
+        float spec = pow(max(dot(wn, normalize(l + v)), 0.0), 50.0);
+        vec3 col = cb * (0.3 + 0.8 * diff * sh) + vec3(0.6) * spec * sh;
+        col = col / (1.0 + col * 0.22);
+        frag = vec4(col, 1.0);
+        return;
+    }
     vec3 base;
     if (vType < 0.5) base = vec3(1.0, 0.76, 0.33);
     else if (vType < 1.5) base = vec3(0.86, 0.88, 0.92);
@@ -142,9 +172,28 @@ void main() {
 layout(location=0) in vec3 aPos;
 layout(location=3) in vec3 iPos;
 layout(location=4) in vec4 iRot;
+layout(location=5) in float iType;
 uniform mat4 uLightViewProj;
 $QROT
-void main() { gl_Position = uLightViewProj * vec4(qrot(iRot, aPos) + iPos, 1.0); }
+$CHIP_SCALE
+void main() { gl_Position = uLightViewProj * vec4(qrot(iRot, aPos * chipScale(iType)) + iPos, 1.0); }
+"""
+
+    // ---------- Écran des rouleaux (machine à sous) : image dessinée par CoinPusherReels, sans éclairage ----------
+    const val PANEL_VS = """#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec2 aUv;
+uniform mat4 uViewProj;
+out vec2 vUv;
+void main() { vUv = aUv; gl_Position = uViewProj * vec4(aPos, 1.0); }
+"""
+
+    const val PANEL_FS = """#version 300 es
+precision mediump float;
+in vec2 vUv;
+uniform sampler2D uTex;
+out vec4 frag;
+void main() { frag = vec4(texture(uTex, vUv).rgb, 1.0); }
 """
 
     // ---------- Boîtes (machine, pousseurs) ----------

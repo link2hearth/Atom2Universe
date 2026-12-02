@@ -49,15 +49,34 @@ class CoinPusherActivity : ThemedActivity() {
         val level = CpLevels.build(machine)
         // La physique tourne sur son propre fil ; le dessin lit son dernier état.
         sim = CoinPusherSim(level)
-        // Une pièce gagnée = 1 ; un gros objet rapporte sa valeur.
+        // Une pièce gagnée = 1, un jeton CHIP_VALUE ; un gros objet rapporte sa valeur.
         sim.onWon = { types ->
             val gain = types.sumOf { t ->
-                if (t >= CpItemKind.WON_TYPE_BASE) CpItemKind.of(t - CpItemKind.WON_TYPE_BASE).value else 1
+                when {
+                    t >= CpItemKind.WON_TYPE_BASE -> CpItemKind.of(t - CpItemKind.WON_TYPE_BASE).value
+                    t == CoinDims.CHIP_TYPE -> CoinDims.CHIP_VALUE
+                    else -> 1
+                }
             }
             handler.post { wallet += gain; showWallet() }
         }
+        // Machine à sous : une pièce qui sort de la planche par la fente bonus lance les rouleaux ; les gains pleuvent.
+        val slot = level.slot
+        val reels = slot?.let {
+            CoinPusherReels { prize ->
+                sim.queueRain(prize.coins, prize.chips)
+                if (prize.goldBar) sim.queueItem(CpItemKind.GOLD_BAR)
+            }
+        }
+        renderer = CoinPusherRenderer(level, CoinPusherCamera(level), sim, reels)
+        if (slot != null && reels != null) {
+            sim.onBoardExit = { xs ->
+                val now = CpClock.now()
+                val gx = slot.gateX(now)
+                for (x in xs) if (kotlin.math.abs(x - gx) < slot.gateHalf) { reels.addSpin(); renderer.gateHitAt = now }
+            }
+        }
         sim.start()
-        renderer = CoinPusherRenderer(level, CoinPusherCamera(level), sim)
         surface = CoinPusherSurface(this, renderer, level)
         surface.dropRequested = { x ->
             // Appelé sur le thread UI.

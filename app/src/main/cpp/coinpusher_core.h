@@ -164,7 +164,8 @@ struct Pusher {
     Vec3 half = Vec3::sZero();      // demi-tailles de la plaque (sans le rebord)
 };
 
-struct Coin { BodyID id; int type; float rest = 0; bool inBoard = false; float stuck = 0; };
+/** exited : déjà sortie de la planche par le bas (comptée une seule fois pour la fente bonus). */
+struct Coin { BodyID id; int type; float rest = 0; bool inBoard = false; float stuck = 0; bool exited = false; };
 
 /** Planche vitrée : zone (boîte) où les pièces ne s'endorment jamais (pesanteur réglable). */
 struct Board {
@@ -178,10 +179,20 @@ struct Board {
 constexpr uint64 COIN_FLAG = 1ull << 32;
 constexpr size_t MAX_COINS = 6000;
 constexpr size_t MAX_ITEMS = 8;
+/** Sorties de la planche gardées entre deux lectures (fente bonus). */
+constexpr size_t MAX_EXITS = 16;
+
+/**
+ * Jeton (pièce de type CHIP_TYPE) : même physique qu'une pièce, en plus large et plus épais
+ * (mêmes rapports que CoinDims.CHIP_* côté Kotlin et le shader des pièces).
+ */
+constexpr int CHIP_TYPE = 3;
+constexpr float CHIP_RADIUS_SCALE = 1.2f;
+constexpr float CHIP_HEIGHT_SCALE = 1.25f;
 
 /**
  * Gros objets posés sur le plateau (mêmes tailles que CoinPusherItems.kt, qui les dessine) :
- * 0 lingot d'or, 1 rouleau de billets, 2 jeton de casino, 3 clé de voiture.
+ * 0 lingot d'or, 1 rouleau de billets, 2 jeton de casino, 3 clé de voiture, 4 tabouret.
  */
 struct Item { BodyID id; int kind; };
 
@@ -218,6 +229,11 @@ inline RefConst<Shape> itemShape(int kind) {
         ConvexHullShapeSettings s(pts, 0.03f);
         s.mDensity = 1000.0f;
         return s.Create().Get();
+    }
+    case 4: {   // tabouret : colonne debout, rayon 0,42, haut 0,9 (assez léger pour basculer quand on le pousse)
+        CylinderShapeSettings c(0.45f * k, 0.42f * k, 0.04f);
+        c.mDensity = 700.0f;
+        return c.Create().Get();
     }
     default: {  // clé de voiture : boîtier (0,48 × 0,18 × 0,72) et lame (0,14 × 0,06 × 0,68)
         StaticCompoundShapeSettings cs;
@@ -294,6 +310,8 @@ struct World {
     std::vector<Coin> coins;
     std::vector<Item> items;
     RefConst<Shape> coinShape;
+    RefConst<Shape> chipShape;
+    std::vector<float> boardExits;      // x des pièces sorties de la planche par le bas depuis la dernière lecture
     float time = 0;
     float frontZ = 0, winHalfWidth = 0, killY = -5;
     int won = 0, lost = 0;
@@ -391,25 +409,29 @@ struct World {
             pushers.push_back(p);
         }
 
-        float cr = std::min(t.convexRadius, halfH * 0.6f);
+        coinShape = makeCoinShape(radius, halfH);
+        chipShape = makeCoinShape(radius * CHIP_RADIUS_SCALE, halfH * CHIP_HEIGHT_SCALE);
+    }
+
+    RefConst<Shape> makeCoinShape(float r, float halfH) const {
+        float cr = std::min(tuning.convexRadius, halfH * 0.6f);
         const int sides = tuning.hullSides;
         if (sides >= 6) {
             Array<Vec3> pts;
             for (int k = 0; k < sides; ++k) {
                 float a = 2.0f * JPH_PI * k / sides;
                 // Rayon ajusté pour que l'aire du polygone égale celle du disque.
-                float rr = radius * std::sqrt(2.0f * JPH_PI / (sides * std::sin(2.0f * JPH_PI / sides)));
+                float rr = r * std::sqrt(2.0f * JPH_PI / (sides * std::sin(2.0f * JPH_PI / sides)));
                 pts.push_back(Vec3(rr * std::cos(a), halfH, rr * std::sin(a)));
                 pts.push_back(Vec3(rr * std::cos(a), -halfH, rr * std::sin(a)));
             }
             ConvexHullShapeSettings hs(pts, cr);
-            hs.mDensity = t.coinDensity;
-            coinShape = hs.Create().Get();
-        } else {
-            CylinderShapeSettings cs(halfH, radius, cr);
-            cs.mDensity = t.coinDensity;
-            coinShape = cs.Create().Get();
+            hs.mDensity = tuning.coinDensity;
+            return hs.Create().Get();
         }
+        CylinderShapeSettings cs(halfH, r, cr);
+        cs.mDensity = tuning.coinDensity;
+        return cs.Create().Get();
     }
 
     ~World() {
@@ -424,7 +446,7 @@ struct World {
     int addCoin(float x, float y, float z, float qx, float qy, float qz, float qw,
                 float vx, float vy, float vz, int type, bool awake) {
         if (coins.size() >= MAX_COINS) return -1;
-        BodyCreationSettings bs(coinShape, RVec3(x, y, z), Quat(qx, qy, qz, qw).Normalized(),
+        BodyCreationSettings bs(type == CHIP_TYPE ? chipShape : coinShape, RVec3(x, y, z), Quat(qx, qy, qz, qw).Normalized(),
                                 EMotionType::Dynamic, Layers::MOVING);
         bs.mFriction = tuning.coinFriction;
         bs.mRestitution = tuning.coinRestitution;
@@ -595,8 +617,14 @@ struct World {
     void updateBoard(BodyInterface &bi, float dt) {
         for (auto &c : coins) {
             if (bi.GetMotionType(c.id) != EMotionType::Dynamic) continue;
-            bool in = board.contains(bi.GetPosition(c.id));
+            RVec3 pos = bi.GetPosition(c.id);
+            bool in = board.contains(pos);
             if (in != c.inBoard) {
+                // Sortie par le bas : une seule fois par pièce (elle peut rebondir sur la limite).
+                if (!in && !c.exited && pos.GetY() <= board.y0 + 0.05f) {
+                    c.exited = true;
+                    if (boardExits.size() < MAX_EXITS) boardExits.push_back((float) pos.GetX());
+                }
                 bi.SetGravityFactor(c.id, in ? board.gravityFactor : 1.0f);
                 c.inBoard = in;
                 c.stuck = 0;
@@ -657,12 +685,12 @@ struct World {
     }
 
     /**
-     * out : [n, won, lost, nTypes, (pusher x,y,z,angle)*P, (x,y,z,qx,qy,qz,qw,type)*N, nItems, (x,y,z,qx,qy,qz,qw,sorte)*I] ;
-     * remet les compteurs à zéro.
+     * out : [n, won, lost, nTypes, (pusher x,y,z,angle)*P, (x,y,z,qx,qy,qz,qw,type)*N, nItems, (x,y,z,qx,qy,qz,qw,sorte)*I,
+     * nSorties, x*S] ; remet les compteurs à zéro.
      */
     int read(float *out, size_t cap, int *types, int typeCap, int *nTypesOut) {
         size_t header = 4 + pushers.size() * 4;
-        size_t reserve = 1 + MAX_ITEMS * 8;
+        size_t reserve = 1 + MAX_ITEMS * 8 + 1 + MAX_EXITS;
         size_t maxCoins = cap > header + reserve ? (cap - header - reserve) / 8 : 0;
         size_t n = std::min(coins.size(), maxCoins);
         int nTypes = std::min<int>(typeCap, (int) wonTypes.size());
@@ -695,6 +723,9 @@ struct World {
             o[7] = (float) it.kind;
             o += 8;
         }
+        o[0] = (float) boardExits.size();
+        for (size_t i = 0; i < boardExits.size(); ++i) o[1 + i] = boardExits[i];
+        boardExits.clear();
         return (int) n;
     }
 };

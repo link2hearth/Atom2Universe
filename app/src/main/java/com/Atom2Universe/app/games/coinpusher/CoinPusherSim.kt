@@ -23,8 +23,21 @@ class CoinPusherSim(private val level: CpLevel) {
     /** Appelé sur le fil physique quand des pièces tombent devant (types des pièces gagnées). */
     @Volatile var onWon: ((IntArray) -> Unit)? = null
 
+    /** Appelé sur le fil physique avec le x des pièces sorties de la planche par le bas (fente bonus). */
+    @Volatile var onBoardExit: ((FloatArray) -> Unit)? = null
+
     private val drops = ConcurrentLinkedQueue<Float>()
     fun queueDrop(x: Float) { drops.add(x) }
+
+    // Gains de la machine à sous : pièces (type -1 = au hasard) et jetons qui tombent un par un sur le pousseur.
+    private val rain = ConcurrentLinkedQueue<Int>()
+    private val bonusItems = ConcurrentLinkedQueue<CpItemKind>()
+    fun queueRain(coins: Int, chips: Int) {
+        // Mélangés : les jetons tombent au milieu des pièces.
+        val list = List(coins) { -1 } + List(chips) { CoinDims.CHIP_TYPE }
+        list.shuffled().forEach { rain.add(it) }
+    }
+    fun queueItem(kind: CpItemKind) { bonusItems.add(kind) }
 
     /**
      * En-tête de l'état : [n, gagnées, perdues, nTypes, (x, y, z, angle) par pousseur] puis 8 flottants par pièce,
@@ -37,7 +50,7 @@ class CoinPusherSim(private val level: CpLevel) {
         val buf: FloatBuffer = ByteBuffer.allocateDirect(cap * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         var count = 0
     }
-    private val cap = header + MAX_COINS * 8 + 1 + MAX_ITEMS * 8
+    private val cap = header + MAX_COINS * 8 + 1 + MAX_ITEMS * 8 + 1 + MAX_EXITS
     private var back = Frame(cap)
     private var ready = Frame(cap)
     private var front = Frame(cap)
@@ -110,6 +123,7 @@ class CoinPusherSim(private val level: CpLevel) {
                 continue
             }
             addDrops()
+            addRain(now)
             while (acc >= STEP) {
                 val t0 = System.nanoTime()
                 CoinPusherNative.step(world, STEP)
@@ -166,6 +180,30 @@ class CoinPusherSim(private val level: CpLevel) {
         }
     }
 
+    /** Gains en pluie : une pièce ou un jeton tous les RAIN_NS, lâché au hasard au-dessus du pousseur. */
+    private var nextRain = 0L
+    private fun addRain(now: Long) {
+        val s = level.slot ?: return
+        bonusItems.poll()?.let { dropItem(it) }
+        if (now < nextRain) return
+        val type = rain.poll() ?: return
+        nextRain = now + RAIN_NS
+        val a = rnd.nextFloat() * 2 * PI.toFloat()
+        val tilt = (rnd.nextFloat() - .5f) * .6f
+        val h = sin(tilt / 2)
+        CoinPusherNative.addCoin(world, (rnd.nextFloat() * 2 - 1) * s.rainHalfWidth, s.rainY,
+            s.rainZ0 + rnd.nextFloat() * (s.rainZ1 - s.rainZ0),
+            cos(a) * h, 0f, sin(a) * h, cos(tilt / 2), 0f, -2f, 0f,
+            if (type < 0) randomType() else type, true)
+    }
+
+    private fun dropItem(kind: CpItemKind) {
+        val yaw = rnd.nextFloat() * 2 * PI.toFloat()
+        CoinPusherNative.addItem(world, kind.ordinal,
+            (rnd.nextFloat() * 2 - 1) * level.itemDropHalfWidth, level.itemDropY, level.itemDropZ,
+            0f, sin(yaw / 2), 0f, cos(yaw / 2), 0f, -2f, 0f, true)
+    }
+
     /** Un objet tombé revient quelques secondes plus tard, lâché sur le pousseur du haut. */
     private var respawnAt = 0L
     private var lastItems = 0
@@ -174,11 +212,7 @@ class CoinPusherSim(private val level: CpLevel) {
         if (respawnAt == 0L) { respawnAt = now + ITEM_RESPAWN_NS; return }
         if (now < respawnAt) return
         respawnAt = 0L
-        val kind = CpItemKind.entries[rnd.nextInt(CpItemKind.entries.size)]
-        val yaw = rnd.nextFloat() * 2 * PI.toFloat()
-        CoinPusherNative.addItem(world, kind.ordinal,
-            (rnd.nextFloat() * 2 - 1) * level.itemDropHalfWidth, level.itemDropY, level.itemDropZ,
-            0f, sin(yaw / 2), 0f, cos(yaw / 2), 0f, -2f, 0f, true)
+        dropItem(CpItemKind.LOOSE[rnd.nextInt(CpItemKind.LOOSE.size)])
     }
 
     private fun randomType() = when (rnd.nextFloat()) { in 0f..0.5f -> 0; in 0.5f..0.8f -> 1; else -> 2 }
@@ -190,6 +224,9 @@ class CoinPusherSim(private val level: CpLevel) {
         lastItems = f.buf.get(header + f.count * 8).toInt()
         val nWon = f.buf.get(3).toInt()
         if (nWon > 0) onWon?.invoke(wonTypes.copyOf(nWon))
+        val exitsAt = header + f.count * 8 + 1 + lastItems * 8
+        val nExits = f.buf.get(exitsAt).toInt()
+        if (nExits > 0) onBoardExit?.invoke(FloatArray(nExits) { f.buf.get(exitsAt + 1 + it) })
         synchronized(swap) {
             back = ready; ready = f
             fresh = true
@@ -202,7 +239,11 @@ class CoinPusherSim(private val level: CpLevel) {
         /** Autant de pièces et d'objets que coinpusher_core.h (MAX_COINS, MAX_ITEMS). */
         const val MAX_COINS = 6000
         const val MAX_ITEMS = 8
+        /** Sorties de planche par lecture (MAX_EXITS de coinpusher_core.h). */
+        const val MAX_EXITS = 16
         private const val ITEM_RESPAWN_NS = 5_000_000_000L
+        /** Pluie de gains : 12 pièces par seconde (peu de pièces éveillées à la fois). */
+        private const val RAIN_NS = 83_000_000L
         /** Retard rattrapé au plus (4 pas) : au-delà, la partie ralentit au lieu de saccader. */
         private const val MAX_BACKLOG = 4.0 * STEP
         private const val SIN45 = .70710678f

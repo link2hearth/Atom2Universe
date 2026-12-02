@@ -14,6 +14,45 @@ object CoinDims {
     const val HALF_HEIGHT = .075f
     const val GRAVITY = 390f
     const val KILL_Y = -4f
+    /** Jeton : pièce de ce type, plus large et plus épaisse (mêmes valeurs que CHIP_* dans coinpusher_core.h). */
+    const val CHIP_TYPE = 3
+    const val CHIP_RADIUS_SCALE = 1.2f
+    const val CHIP_HEIGHT_SCALE = 1.25f
+    /** Un jeton tombé dans le bac vaut autant de pièces. */
+    const val CHIP_VALUE = 5
+}
+
+/** Couleurs d'une machine. */
+data class CpTheme(val floor: Int, val shelf: Int, val wall: Int, val pusher: Int, val back: Int, val board: Int,
+                   val cabinet: Int, val led: Int, val lamp: Int, val chrome: Int, val glass: Int) {
+    companion object {
+        val DEFAULT = CpTheme(floor = 0xFF1B2A3A.toInt(), shelf = 0xFF223B55.toInt(), wall = 0xFF16A3A0.toInt(),
+            pusher = 0xFFC9CED6.toInt(), back = 0xFF27466B.toInt(), board = 0xFF1A2E4A.toInt(), cabinet = 0xFF0F1C2B.toInt(),
+            led = 0xFFFFF2C8.toInt(), lamp = 0xFFE5484D.toInt(), chrome = 0xFFB8C2CF.toInt(), glass = 0xFFCFE8FF.toInt())
+        /** Casino : feutre rouge, rebords blancs, lampes vertes et violettes. */
+        val CASINO = CpTheme(floor = 0xFF8A1820.toInt(), shelf = 0xFF5A0E14.toInt(), wall = 0xFFE4DED6.toInt(),
+            pusher = 0xFFC9CED6.toInt(), back = 0xFF3A0A10.toInt(), board = 0xFF2A070C.toInt(), cabinet = 0xFF1E0508.toInt(),
+            led = 0xFF6CFF8A.toInt(), lamp = 0xFFC060FF.toInt(), chrome = 0xFFC4CCD6.toInt(), glass = 0xFFCFE8FF.toInt())
+    }
+}
+
+/**
+ * Machine à sous : fente bonus qui va et vient au bas de la planche vitrée (une pièce qui sort par elle lance
+ * les rouleaux), écran des rouleaux au-dessus de la planche, et zone où tombent les gains (dessus du pousseur).
+ */
+data class CpSlotSpec(
+    val gateY: Float, val gateZ: Float, val gateRange: Float, val gateHalf: Float, val gatePeriod: Float,
+    val panelY: Float, val panelZ: Float, val panelHalfW: Float, val panelHalfH: Float,
+    val rainY: Float, val rainZ0: Float, val rainZ1: Float, val rainHalfWidth: Float,
+) {
+    /** Centre de la fente à [t] secondes (horloge commune : [CpClock]). */
+    fun gateX(t: Double): Float = gateRange * sin(2.0 * Math.PI * t / gatePeriod).toFloat()
+}
+
+/** Horloge partagée par la physique (sorties de planche) et le dessin (fente bonus). */
+object CpClock {
+    private val t0 = System.nanoTime()
+    fun now(): Double = (System.nanoTime() - t0) / 1e9
 }
 
 /** Boîte axée : centre, demi-tailles, couleur (ARGB) et frottement. [hidden] : physique seule (vitre). */
@@ -67,6 +106,8 @@ class CpLevel(
     val itemDropY: Float = 0f,
     val itemDropZ: Float = 0f,
     val itemDropHalfWidth: Float = 0f,
+    /** Machine à sous (fente bonus, rouleaux), sinon null. */
+    val slot: CpSlotSpec? = null,
 ) {
     fun boxesArray(): FloatArray = FloatArray(solids.size * 7).also { a ->
         solids.forEachIndexed { i, b ->
@@ -113,10 +154,14 @@ data class CpTier(val pusherH: Float, val stroke: Float, val field: Float, val s
 /** Les machines proposées dans la liste déroulante. [items] : nombre de gros objets sur le plateau. */
 // hullSides : 64 = presque rond (les pièces ne tiennent plus debout sur une face).
 // halfWidth : demi-largeur du plateau du bas ; chaque étage au-dessus est plus étroit de [CpLevels.CONE_STEP] (en cône).
+// slots : machine à sous (fente bonus, rouleaux, piles de jetons et tabourets ; gros objets posés à la main).
 enum class CpMachine(val id: String, val labelRes: Int, val coinRadius: Float, val hullSides: Int,
-                     val tiers: List<CpTier>, val pachinko: Boolean, val halfWidth: Float = 10.5f, val items: Int = 0) {
+                     val tiers: List<CpTier>, val pachinko: Boolean, val halfWidth: Float = 10.5f, val items: Int = 0,
+                     val theme: CpTheme = CpTheme.DEFAULT, val slots: Boolean = false) {
     BIG_COINS("big", R.string.coinpusher_machine_big, .75f, 64,
         listOf(CpLevels.GROUND), true, items = 2),
+    SLOTS("slots", R.string.coinpusher_machine_slots, .75f, 64,
+        listOf(CpLevels.GROUND), true, halfWidth = 9.5f, theme = CpTheme.CASINO, slots = true),
     TWO_TIERS("two", R.string.coinpusher_machine_two_tiers, .75f, 64,
         listOf(CpLevels.GROUND, CpTier(pusherH = CpLevels.PUSHER_H, stroke = 3.2f, field = 7.5f)), true),
     THREE_TIERS("three", R.string.coinpusher_machine_three_tiers, .75f, 64,
@@ -129,18 +174,6 @@ enum class CpMachine(val id: String, val labelRes: Int, val coinRadius: Float, v
 }
 
 object CpLevels {
-    private const val FLOOR = 0xFF1B2A3A.toInt()
-    private const val SHELF = 0xFF223B55.toInt()
-    private const val WALL = 0xFF16A3A0.toInt()
-    private const val PUSHER = 0xFFC9CED6.toInt()
-    private const val BACK = 0xFF27466B.toInt()
-    private const val BOARD = 0xFF1A2E4A.toInt()
-    private const val CABINET = 0xFF0F1C2B.toInt()
-    private const val LED = 0xFFFFF2C8.toInt()
-    private const val RED = 0xFFE5484D.toInt()
-    private const val CHROME = 0xFFB8C2CF.toInt()
-    private const val GLASS = 0xFFCFE8FF.toInt()
-
     /** Chaque étage est plus étroit que celui du dessous de 2 × CONE_STEP. */
     const val CONE_STEP = 1.5f
 
@@ -169,6 +202,10 @@ object CpLevels {
      * tombent sur le pousseur de l'étage du dessous. Le plateau du bas donne sur le bac (pièces gagnées).
      */
     fun build(machine: CpMachine, seed: Int = Random.nextInt()): CpLevel {
+        val th = machine.theme
+        val FLOOR = th.floor; val SHELF = th.shelf; val WALL = th.wall; val PUSHER = th.pusher; val BACK = th.back
+        val BOARD = th.board; val CABINET = th.cabinet; val LED = th.led; val RED = th.lamp; val CHROME = th.chrome
+        val GLASS = th.glass
         val r = machine.coinRadius
         val rnd = Random(seed)
         val hw = machine.halfWidth
@@ -269,8 +306,43 @@ object CpLevels {
             }
         }
 
+        // Machine à sous : écran des rouleaux sur un fronton au-dessus de la planche, fente bonus au bas de la vitre.
+        val slot: CpSlotSpec? = if (machine.slots && board != null) {
+            val gz = board.zFace + board.gap
+            val panelHalfH = 1.7f
+            CpSlotSpec(
+                gateY = board.yBottom - .06f, gateZ = gz + .17f, gateRange = board.halfWidth - 1.4f, gateHalf = 1f,
+                gatePeriod = 4.5f,
+                panelY = wallTop + .55f + panelHalfH, panelZ = gz + .2f, panelHalfW = 3.4f, panelHalfH = panelHalfH,
+                rainY = top.pusherTop + 1.4f, rainZ0 = top.wallFace + .9f, rainZ1 = top.pusherFront - .9f,
+                rainHalfWidth = top.hw - 1f)
+        } else null
+        if (slot != null && board != null) {
+            val gz = board.zFace + board.gap
+            val frontTop = slot.panelY + slot.panelHalfH + .45f
+            // Fronton (toute la largeur), cadre chromé de l'écran, lampes autour.
+            decor += CpBox(0f, (wallTop + .2f + frontTop) / 2, (board.zFace - .3f + gz + .12f) / 2, board.halfWidth,
+                (frontTop - wallTop - .2f) / 2, (gz + .12f - board.zFace + .3f) / 2, BACK)
+            val fw = slot.panelHalfW + .18f; val fh = slot.panelHalfH + .18f; val fz = slot.panelZ - .05f
+            decor += CpBox(0f, slot.panelY + fh - .08f, fz, fw, .08f, .08f, CHROME)
+            decor += CpBox(0f, slot.panelY - fh + .08f, fz, fw, .08f, .08f, CHROME)
+            for (s in intArrayOf(-1, 1)) {
+                decor += CpBox(s * (fw - .08f), slot.panelY, fz, .08f, fh, .08f, CHROME)
+                // Colonnes de lampes de chaque côté de l'écran.
+                for (k in 0 until 6) {
+                    val y = slot.panelY - slot.panelHalfH + .2f + k * (2 * slot.panelHalfH - .4f) / 5f
+                    decor += CpBox(s * (fw + .45f), y, gz + .14f, .13f, .13f, .02f, if (k % 2 == 0) LED else RED, glow = 1f)
+                }
+            }
+            // Rangée de lampes le long du haut du fronton.
+            for (k in 0 until 15) {
+                val x = -board.halfWidth + .8f + k * (2 * board.halfWidth - 1.6f) / 14f
+                decor += CpBox(x, frontTop - .3f, gz + .14f, .12f, .12f, .02f, if (k % 2 == 0) RED else LED, glow = 1f)
+            }
+        }
+
         // Caisson : flancs hauts, fronton, bac de récupération.
-        val cabTop = wallTop + .8f
+        val cabTop = slot?.let { it.panelY + it.panelHalfH + 1.1f } ?: (wallTop + .8f)
         val groundWallTop = if (tiers.size > 1) tiers[1].floorY + 1.2f else wallTop
         for (s in intArrayOf(-1, 1)) {
             decor += CpBox(s * (hw + 1.1f), cabTop / 2 - 1f, (front + back) / 2 - 1f, .6f, cabTop / 2 + 1f, (front - back) / 2 + 1f, CABINET)
@@ -317,17 +389,47 @@ object CpLevels {
             layer(z0 + 1.2f, z1 - .6f, t.floorY, 1, t.hw, .55f)
             layer(t.wallFace + r + .1f, t.pusherFront + start - r - .1f, t.pusherTop, 0, t.hw, .8f)
         }
-        // Rien dans la fente de la planche au départ.
+        val ground = tiers[0]
+
+        // Machine à sous : piles de jetons sur le plateau et sur le pousseur, tabourets dorés coiffés de jetons.
+        // Le tas est dégagé autour de chaque pile et de chaque tabouret (posés sur le fond, sans chevauchement).
+        val chips = mutableListOf<CpCoin>()
+        val cleared = mutableListOf<FloatArray>()
+        val slotItems = mutableListOf<CpItem>()
+        if (machine.slots) {
+            val hh = CoinDims.HALF_HEIGHT * CoinDims.CHIP_HEIGHT_SCALE
+            fun stack(x: Float, z: Float, baseY: Float, n: Int, clear: Boolean = true) {
+                if (clear) cleared += floatArrayOf(x, z)
+                for (k in 0 until n)
+                    chips += CpCoin(x, baseY + hh + .001f + k * 2 * hh * 1.0005f, z, type = CoinDims.CHIP_TYPE)
+            }
+            val y0 = ground.floorY
+            stack(-6.6f, .8f, y0, 7); stack(0f, 0f, y0, 9); stack(6.6f, .8f, y0, 7)
+            stack(-2.4f, 4.2f, y0, 6); stack(2.4f, 4.2f, y0, 6)
+            val stoolH = CpItemKind.STOOL.halfHeight
+            for (s in intArrayOf(-1, 1)) {
+                val x = s * 4.6f; val z = 2f
+                cleared += floatArrayOf(x, z)
+                slotItems += CpItem(CpItemKind.STOOL, x, y0 + stoolH + .01f, z)
+                stack(x, z, y0 + 2 * stoolH + .015f, 5, clear = false)
+            }
+            slotItems += CpItem(CpItemKind.GOLD_BAR, 0f, y0 + 2 * thick + CpItemKind.GOLD_BAR.halfHeight + .05f, 2.3f)
+            // Sur le pousseur : trois petites piles qui avancent avec lui.
+            val pz = (top.wallFace + top.pusherFront) / 2
+            for (x in floatArrayOf(-3.2f, 0f, 3.2f)) stack(x, pz, top.pusherTop + .003f, 4)
+        }
+        val clearR = r * CoinDims.CHIP_RADIUS_SCALE + r + .1f
+
+        // Rien dans la fente de la planche au départ, rien sous les piles.
         val startCoins = coins.filter { c ->
             board == null || c.z < board.zFace - .05f || c.z > board.zFace + board.gap + .05f || c.y < board.yBottom - r
-        }
+        }.filter { c -> cleared.none { p -> (c.x - p[0]) * (c.x - p[0]) + (c.z - p[1]) * (c.z - p[1]) < clearR * clearR } } + chips
 
         // Gros objets sur le tas de l'étage du bas, couchés : un lingot, puis des objets au hasard.
-        val ground = tiers[0]
         val itemZ0 = ground.pusherFront + ground.spec.stroke + 1.2f
         val itemZ1 = ground.edgeZ - 1.8f
-        val items = List(machine.items) { k ->
-            val kind = if (k == 0) CpItemKind.GOLD_BAR else CpItemKind.entries[1 + rnd.nextInt(CpItemKind.entries.size - 1)]
+        val items = if (machine.slots) slotItems else List(machine.items) { k ->
+            val kind = if (k == 0) CpItemKind.GOLD_BAR else CpItemKind.LOOSE[1 + rnd.nextInt(CpItemKind.LOOSE.size - 1)]
             val side = if (k % 2 == 0) -1f else 1f
             CpItem(kind, side * (2f + rnd.nextFloat() * (ground.hw - 4.5f)),
                 ground.floorY + 2 * thick + kind.halfHeight + .05f,
@@ -338,6 +440,7 @@ object CpLevels {
             solids = solids, decor = decor, pushers = pushers,
             coins = startCoins, settled = true, coinRadius = r, hullSides = machine.hullSides,
             board = board, topY = cabTop, items = items,
-            itemDropY = top.pusherTop + 2.6f, itemDropZ = top.pusherFront - 1.2f, itemDropHalfWidth = top.hw - 1.5f)
+            itemDropY = top.pusherTop + 2.6f, itemDropZ = top.pusherFront - 1.2f, itemDropHalfWidth = top.hw - 1.5f,
+            slot = slot)
     }
 }

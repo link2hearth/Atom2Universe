@@ -13,13 +13,17 @@ enum class CpItemKind(val value: Int, private val baseHalfHeight: Float) {
     GOLD_BAR(50, .21f),
     CASH_ROLL(30, .34f),
     CASINO_CHIP(20, .08f),
-    CAR_KEY(40, .09f);
+    CAR_KEY(40, .09f),
+    /** Tabouret doré, debout (machine à sous) : on y pose une pile de jetons. */
+    STOOL(25, .45f);
 
     val halfHeight get() = baseHalfHeight * SCALE
 
     companion object {
         /** Échelle des objets (même valeur que ITEM_SCALE dans coinpusher_core.h). */
         const val SCALE = 2f
+        /** Objets qu'on pose couchés ou qu'on relâche au hasard (pas le tabouret). */
+        val LOOSE = listOf(GOLD_BAR, CASH_ROLL, CASINO_CHIP, CAR_KEY)
         /** Type renvoyé par la physique pour un objet gagné : 100 + n° de sorte. */
         const val WON_TYPE_BASE = 100
         fun of(i: Int) = entries[i.coerceIn(0, entries.size - 1)]
@@ -72,6 +76,7 @@ object CoinPusherItemMeshes {
             CpItemKind.CASH_ROLL -> cashRoll()
             CpItemKind.CASINO_CHIP -> casinoChip()
             CpItemKind.CAR_KEY -> carKey()
+            CpItemKind.STOOL -> stool()
         }
         for (i in v.indices step 10) { v[i] *= CpItemKind.SCALE; v[i + 1] *= CpItemKind.SCALE; v[i + 2] *= CpItemKind.SCALE }
         return v
@@ -149,6 +154,30 @@ object CoinPusherItemMeshes {
                     if (y > 0) m.quad(p00, p01, p11, p10, col) else m.quad(p00, p10, p11, p01, col)
                 }
             }
+        }
+        return m.array()
+    }
+
+    /** Tabouret : colonne dorée debout (rayon 0,42, haut 0,9), anneaux plus foncés, dessus rouge. */
+    private fun stool(): FloatArray {
+        val m = Mesh()
+        val seg = 32
+        val r = .42f; val h = .45f
+        val gold = c(1f, .78f, .32f, 1f)
+        val dark = c(.78f, .55f, .2f, 1f)
+        val cushion = c(.75f, .1f, .14f, .5f)
+        val ys = floatArrayOf(-h, -h + .07f, h - .07f, h)
+        for (i in 0 until seg) {
+            val a0 = (i * 2 * PI / seg).toFloat(); val a1 = ((i + 1) * 2 * PI / seg).toFloat()
+            for (k in 0 until 3) {
+                val col = if (k == 1) gold else dark
+                val p00 = floatArrayOf(r * cos(a0), ys[k], r * sin(a0)); val p01 = floatArrayOf(r * cos(a1), ys[k], r * sin(a1))
+                val p10 = floatArrayOf(r * cos(a0), ys[k + 1], r * sin(a0)); val p11 = floatArrayOf(r * cos(a1), ys[k + 1], r * sin(a1))
+                m.quad(p00, p10, p11, p01, col)
+            }
+            val top = floatArrayOf(0f, h, 0f); val bottom = floatArrayOf(0f, -h, 0f)
+            m.tri(top, floatArrayOf(r * cos(a1), h, r * sin(a1)), floatArrayOf(r * cos(a0), h, r * sin(a0)), cushion)
+            m.tri(bottom, floatArrayOf(r * cos(a0), -h, r * sin(a0)), floatArrayOf(r * cos(a1), -h, r * sin(a1)), dark)
         }
         return m.array()
     }
