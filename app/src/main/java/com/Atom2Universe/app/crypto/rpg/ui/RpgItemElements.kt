@@ -18,13 +18,13 @@ internal object RpgItemElements {
         "0000000000000000056534222525552245556565115434143555553434344134114444344264161155413545156116651244551561",
     )
     val POWERS = arrayOf(
-        "-----A------------------A----KK----------K--------AA-----K--A----H----EKHD-R-AERE--SS-EEES--S-E-SES-RERK-RDHHHD--RRRLH-R-EREDHLD",
-        "-----------------CMTM-------B---BT----B-------B-BM-C---BBB-BB---B--BBB--B-B---------U----B-B----",
-        "-----------------I--------I-O-I----V-------I-------O--I-----O-P--P-O----IPI--Q-QQQQ----FFF--QW-F---QQ--Q-P-Q-----F--W---N--WW-----Q--W---W--WN--",
-        "-------I-----------VI--IVO----------N-V-O----NO----O----WQ-QI----F---Q-P---VP--FVI-QQ---P-Q---WQ----F----N--P-W-",
-        "-----------C---------------T--BM--------B--TC-T--MT--B--B-B-B-BBB------B-BBB-BBGBC-BBU-BBBBBBBBB-B---B-U----B-BG----B---BB-B---B",
-        "------------------A-----E-A---E-KK-----------L---E--E---KAEA------A-----HH-EKE-E---DEEEE---ARE----RE--RE-E---SEE-KRSSR-DSDRE---R-H-H-S-H-HSDH-RR",
-        "-----------------------A-------------K------------EK------E---K-A---------EHD--H-H-K-E-E-RE----------E-L--ERE-S-KEE-R-SDRSLRD--S--RD--HL--HLDRRH",
-        "I----------------NO--IP---V---------O--------PPP---------P--PFF-I--------FQQ-----P--P--W-W-Q---NN------W--",
+        "-----A------------------A----KK----------K--------AA-----K--A----H----EKHD-Q-AEQE--RR-EEER--R-E-RER-QEQK-QDHHHD--QQQLH-Q-EQEDHLD",
+        "-----------------CMSM-------B---BS----B-------B-BM-C---BBB-BB---B--BBB--B-B---------T----B-B----",
+        "-----------------I--------I---I----U-------I----------I-------O--O------IOI--P-PPPP----FFF--PV-F---PP--P-O-P-----F--V---N--VV-----P--V---V--VN--",
+        "-------I-----------UI--IU-----------N-U------N----------VP-PI----F---P-O---UO--FUI-PP---O-P---VP----F----N--O-V-",
+        "-----------C---------------S--BM--------B--SC-S--MS--B--B-B-B-BBB------B-BBB-BBGBC-BBT-BBBBBBBBB-B---B-T----B-BG----B---BB-B---B",
+        "------------------A-----E-A---E-KK-----------L---E--E---KAEA------A-----HH-EKE-E---DEEEE---AQE----QE--QE-E---REE-KQRRQ-DRDQE---Q-H-H-R-H-HRDH-QQ",
+        "-----------------------A-------------K------------EK------E---K-A---------EHD--H-H-K-E-E-QE----------E-L--EQE-R-KEE-Q-RDQRLQD--R--QD--HL--HLDQQH",
+        "I----------------N---IO---U------------------OOO---------O--OFF-I--------FPP-----O--O--V-V-P---NN------V--",
     )
 }

@@ -79,12 +79,11 @@ class RpgEvents(private val capacity: Int = 64) {
 }
 
 /**
- * Le jeu lui-même, sans rien d'Android : le héros marche, se bat, ramasse ; le joueur équipe et forge.
+ * Le jeu lui-même, sans rien d'Android : le héros marche, se bat, ramasse ; le joueur équipe.
  * Une seule file d'exécution : l'écran appelle [step] à chaque image et les actions entre deux images.
  */
 class RpgEngine(val state: RpgState) {
     enum class Phase { WALK, FIGHT, WIN, DOWN }
-    enum class Forge { REFUSED, SUCCESS, FAILED }
 
     /** Les stats du héros, équipement compris. */
     val stats = RpgStats()
@@ -372,7 +371,7 @@ class RpgEngine(val state: RpgState) {
         s.slain[RpgRules.MIMIC]++
         val gold = RpgRules.goldFor(s.floor, RpgFoe.KING) * RpgRules.MIMIC_GOLD * (1.0 + stats.gold)
         s.gold += gold; s.tally.gold += gold
-        s.ore += share(RpgRules.MIMIC_ORE * (1.0 + stats.ore) * RpgRules.haul(s.floor)); s.dust += RpgRules.hauled(RpgRules.MIMIC_DUST, s.floor)
+        s.dust += RpgRules.hauled(RpgRules.MIMIC_DUST, s.floor)
         events.add(RpgEvents.MIMIC, gold, 1)
         receive(RpgRules.rollItem(s, s.floor, true, stats.find, catalog = catalog))
         // Le mimic vaut un boss pour les pouvoirs des pièces.
@@ -685,7 +684,6 @@ class RpgEngine(val state: RpgState) {
         s.gold += gold; s.tally.gold += gold
         events.add(RpgEvents.KILL, gold, foe.ordinal)
         when (RpgAura.ALL[special]) {
-            RpgAura.ORE -> { val o = share(RpgRules.AURA_ORE * (1.0 + stats.ore) * RpgRules.haul(s.floor)); s.ore += o; events.add(RpgEvents.AURA, o.toDouble(), special) }
             RpgAura.DUST -> { val d = RpgRules.hauled(RpgRules.AURA_DUST, s.floor); s.dust += d; events.add(RpgEvents.AURA, d.toDouble(), special) }
             RpgAura.LOOT -> {
                 events.add(RpgEvents.AURA, 0.0, special)
@@ -693,9 +691,6 @@ class RpgEngine(val state: RpgState) {
             }
             RpgAura.NONE -> {}
         }
-        // Le minerai des monstres : l'affixe [RpgAffix.ORE] en ajoute.
-        s.ore += share((if (foe.boss) RpgRules.BOSS_ORE.toDouble() else RpgRules.ORE_CHANCE) * (1.0 + stats.ore) * RpgRules.haul(s.floor))
-        s.ore += share(stats.power(RpgPower.PROSPECT) * RpgRules.haul(s.floor))
         // Le chef d'un étage bonus laisse toujours une pièce, un autre boss une fois sur deux ([RpgRules.BOSS_DROP]).
         val chief = foe.boss && s.zombie
         val horde = s.zombie && s.horde
@@ -1046,9 +1041,8 @@ class RpgEngine(val state: RpgState) {
         events.add(RpgEvents.SCRAP, if (fresh) item.id.toDouble() else 0.0, item.rarity.ordinal)
     }
 
-    /** Ce que rend une pièce démontée : du minerai, de la poussière, et un éclat de sa rareté (pas pour une Mythique). */
+    /** Ce que rend une pièce démontée : de la poussière, et un éclat de sa rareté (pas pour une Mythique). */
     private fun salvage(item: RpgItem) {
-        state.ore += RpgRules.dismantleOre(item)
         state.dust += RpgRules.dismantleDust(item)
         if (item.rarity.ordinal < state.shards.size) state.shards[item.rarity.ordinal]++
         state.tally.scrapped++
@@ -1111,20 +1105,20 @@ class RpgEngine(val state: RpgState) {
             s.scrolls++; s.tally.scrolls++
             return RpgChest(null, true, false, RpgChest.SCROLL, 1.0, RpgRarity.LEGENDARY.ordinal)
         }
-        // Les ressources (minerai, poussière, pierres runiques) sortent de n'importe quel coffre.
+        // Les ressources (poussière, pierres runiques) sortent de n'importe quel coffre.
         if (s.random() < RpgRules.CHEST_LOT) {
             val big = s.random() < RpgRules.CHEST_BIG
             val times = if (big) 3 else 1
-            // Minerai, poussière ou pierre runique.
-            val lot = intArrayOf(RpgChest.ORE, RpgChest.DUST, RpgChest.RUNE)[s.randomInt(3)]
+            // Poussière ou pierre runique.
+            val lot = intArrayOf(RpgChest.DUST, RpgChest.RUNE)[s.randomInt(2)]
             // Une pierre runique vient seule ; dans un gros lot, elle est plus belle.
             if (lot == RpgChest.RUNE) {
                 val rune = RpgRules.rollRune(s, rich = big)
                 s.runes[rune]++; s.tally.runes++
                 return RpgChest(null, true, false, lot, 1.0, RpgRules.runeRarity(rune), rune)
             }
-            val amount = times * RpgRules.chestLot(s, if (lot == RpgChest.ORE) RpgRules.CHEST_ORE else RpgRules.CHEST_DUST)
-            if (lot == RpgChest.ORE) s.ore += amount else s.dust += amount
+            val amount = times * RpgRules.chestLot(s, RpgRules.CHEST_DUST)
+            s.dust += amount
             return RpgChest(null, true, false, lot, amount, if (big) RpgRarity.UNCOMMON.ordinal else RpgRarity.COMMON.ordinal)
         }
         // La pièce : pour l'un des emplacements cochés, au hasard.
@@ -1285,12 +1279,6 @@ class RpgEngine(val state: RpgState) {
         return true
     }
 
-    /** La forge d'un emplacement : il faut y porter une pièce, et le minerai du niveau suivant. */
-    fun canUpgrade(slot: RpgSlot): Boolean {
-        val s = state
-        return s.equipped[slot.ordinal] != null && s.ore >= RpgRules.forgeOre(s.forges[slot.ordinal])
-    }
-
     /** L'affixe de pouvoir ne se refond pas. */
     fun canReroll(item: RpgItem, index: Int): Boolean =
         index in item.bonusStats.indices && item.kind(index) != RpgAffix.POWER && state.dust >= RpgRules.rerollDust(item)
@@ -1359,26 +1347,6 @@ class RpgEngine(val state: RpgState) {
         state.tally.engraved++
         refresh()
         return true
-    }
-
-    /** Forge l'emplacement [slot]. Un échec ne fait rien perdre d'acquis : il coûte les matériaux et fait monter la garantie. */
-    fun upgrade(slot: RpgSlot): Forge {
-        if (!canUpgrade(slot)) return Forge.REFUSED
-        val s = state; val k = slot.ordinal
-        val forges = s.forges; val pities = s.pities
-        val forge = forges[k]
-        val chance = RpgRules.forgeChance(forge, pities[k])
-        s.ore -= RpgRules.forgeOre(forge)
-        if (s.random() * 100.0 >= chance) {
-            pities[k] += RpgRules.PITY_STEP
-            s.tally.forgeFails++
-            return Forge.FAILED
-        }
-        forges[k] = forge + 1
-        s.tally.forged++
-        pities[k] = 0
-        refresh()
-        return Forge.SUCCESS
     }
 
     /**
@@ -1539,7 +1507,6 @@ class RpgEngine(val state: RpgState) {
         s.tally.awayTime += away
         s.kills += kills; s.tally.kills += kills
         s.bossKills += bosses
-        s.ore += ((((kills - bosses) * RpgRules.ORE_CHANCE + bosses * RpgRules.BOSS_ORE) * (1.0 + stats.ore) + kills * stats.power(RpgPower.PROSPECT)) * RpgRules.haul(s.floor)).let { Math.floor(it) }
         // Les boules à paysage : autant qu'en laisseraient ces monstres (la part qui reste se joue aux dés).
         val globes = (kills - bosses) * RpgRules.GLOBE_CHANCE + bosses * RpgRules.GLOBE_BOSS
         val found = globes.toInt() + if (s.random() < globes % 1.0) 1 else 0
@@ -1558,7 +1525,6 @@ class RpgEngine(val state: RpgState) {
         val rest = (drops + bossPieces - rolled).toInt().coerceAtLeast(0)
         // Comptées comme tombées puis démontées.
         s.tally.items[RpgRarity.COMMON.ordinal] += rest; s.tally.scrapped += rest
-        s.ore += rest * RpgRules.hauled(RpgRarity.COMMON.ore, s.floor)
         s.dust += rest * RpgRules.hauled(RpgRarity.COMMON.dust, s.floor)
         s.shards[RpgRarity.COMMON.ordinal] = (s.shards[RpgRarity.COMMON.ordinal].toLong() + rest).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
         convertShards()

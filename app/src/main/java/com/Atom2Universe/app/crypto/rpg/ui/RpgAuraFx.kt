@@ -6,7 +6,6 @@ import com.Atom2Universe.app.games.pixel.PxVfx
 
 /**
  * Ce qui entoure un monstre à aura, dessiné en code ([PxVfx]) : un effet par butin, qui annonce ce qu'il laisse.
- * - minerai (braise) : un tourbillon de fumée rougeoyante aux pieds, des éclats de roche qui tournent, des braises qui montent ;
  * - poussière d'étoile (bleue) : une ronde d'étoiles à mi-corps, des scintillements, une poussière qui tombe ;
  * - belle pièce (dorée) : une ronde de pièces d'or qui tournent sur elles-mêmes, une poussière d'or aux pieds, des paillettes.
  *
@@ -22,11 +21,6 @@ internal object RpgAuraFx {
         val rx = (ww * .45f + 2f) * z
         val body = foot - hh * .5f * z
         when (RpgAura.ALL[kind]) {
-            RpgAura.ORE -> {
-                PxVfx.swirl(s, cx, foot, rx, t, 0x51ED27, EMBER_SMOKE, front, size = .8f * z, rise = 4f, puffs = 8, strength = .75f)
-                PxVfx.orbit(s, cx, foot - hh * .3f * z, rx * .9f, 2f * z, t, ROCK, PxVfx.SHARD, 3, front, size = 2f * z, speed = .55f, bob = z)
-                if (front) PxVfx.motes(s, cx, foot - 2f * z, ww * .8f * z, hh * z, t, 0x0E9B11, PxVfx.HOT, PxVfx.EMBER, 7, size = 1.5f * z, rise = .9f, sway = 1f)
-            }
             RpgAura.DUST -> {
                 PxVfx.orbit(s, cx, foot - hh * .55f * z, rx, 3f * z, t, STARRY, PxVfx.STAR, 5, front, size = 2.4f * z, speed = .8f, tilt = .15f)
                 if (front) {
@@ -49,9 +43,7 @@ internal object RpgAuraFx {
 
     private fun ramp(vararg rgb: Int): IntArray = IntArray(rgb.size) { rgb[it] or (0xFF shl 24) }
 
-    /** Du sombre au clair (aussi pour le butin qui file vers les compteurs, dans RpgScene) : la fumée d'une forge, la roche, le ciel étoilé, l'or. */
-    private val EMBER_SMOKE = ramp(0x8A3A22, 0xC4542A, 0xF07A3A, 0xFFB060)
-    val ROCK = ramp(0x2A1C18, 0x4E342A, 0x7A5440, 0xA8785A, 0xFFB070)
+    /** Du sombre au clair (aussi pour le butin qui file vers les compteurs, dans RpgScene) : le ciel étoilé, l'or. */
     val STARRY = ramp(0x1F2A6E, 0x2F4FC4, 0x3F9BFF, 0x9FD8FF, 0xFFFFFF)
     private val GOLD_DUST = ramp(0xB4801E, 0xE8B030, 0xFFD860, 0xFFF0A0)
     val COINS = ramp(0x7A4410, 0xC47A10, 0xFFC62E, 0xFFF6B8, 0xFFFFFF)

@@ -4,7 +4,7 @@ package com.Atom2Universe.app.crypto.rpg.engine
 object RpgCodec {
     // 7 (25/11/2026) : nouveau butin, partie neuve (sa demande). 8 (27/11/2026) : un héros, un monde, partie neuve.
     // 9 (27/11/2026) : les découvertes (la partie commence avec trois monstres et un boss), partie neuve.
-    private const val VERSION = 9
+    private const val VERSION = 10
 
     fun write(s: RpgState): String = buildString {
         line("v", VERSION)
@@ -13,11 +13,10 @@ object RpgCodec {
         line("pushing", if (s.pushing) 1 else 0)
         line("zombie", if (s.zombie) 1 else 0); line("critter", if (s.critter) 1 else 0); line("horde", if (s.horde) 1 else 0)
         line("bossLost", s.bossLost)
-        line("ore", s.ore); line("runes", s.runes.joinToString(",")); line("scrolls", s.scrolls)
+        line("runes", s.runes.joinToString(",")); line("scrolls", s.scrolls)
         line("shards", s.shards.joinToString(","))
         line("skins", s.skins.joinToString(",")); line("skinNow", s.skinNow); line("skinTurns", s.skinTurns.joinToString(","))
         line("skinTime", s.skinTime); line("skinMinutes", s.skinMinutes); line("globes", s.globes)
-        line("forges", s.forges.joinToString(",")); line("pities", s.pities.joinToString(","))
         line("auto", s.autoDismantle); line("autoTier", s.dismantleTier); line("dmgText", if (s.damageText) 1 else 0); line("lootText", if (s.lootText) 1 else 0)
         line("climbLow", if (s.climbLow) 1 else 0); line("oneIcon", if (s.oneIcon) 1 else 0); line("tapColors", s.tapColors); line("tapOwned", s.tapOwned)
         line("tapShape", s.tapShape); line("tapShapesOwned", s.tapShapesOwned)
@@ -83,7 +82,6 @@ object RpgCodec {
                 "pushing" -> s.pushing = v == "1"
                 "zombie" -> s.zombie = v == "1"; "critter" -> s.critter = v == "1"; "horde" -> s.horde = v == "1"
                 "bossLost" -> s.bossLost = v.toInt().coerceAtLeast(0)
-                "ore" -> s.ore = v.toDouble().coerceAtLeast(0.0)
                 "runes" -> ints(v, s.runes, 0, Int.MAX_VALUE)
                 "scrolls" -> s.scrolls = v.toInt().coerceAtLeast(0)
                 "shards" -> ints(v, s.shards, 0, Int.MAX_VALUE)
@@ -94,7 +92,6 @@ object RpgCodec {
                 "skinTime" -> s.skinTime = v.toDouble().coerceAtLeast(0.0)
                 "skinMinutes" -> s.skinMinutes = v.toInt().takeIf { it in RpgRules.SKIN_MINUTES } ?: 20
                 "globes" -> s.globes = v.toInt().coerceAtLeast(0)
-                "forges" -> ints(v, s.forges, 0, Int.MAX_VALUE); "pities" -> ints(v, s.pities, 0, 100)
                 "auto" -> s.autoDismantle = v.toInt()
                 "autoTier" -> s.dismantleTier = v.toInt().coerceIn(0, 2)
                 "dmgText" -> s.damageText = v == "1"

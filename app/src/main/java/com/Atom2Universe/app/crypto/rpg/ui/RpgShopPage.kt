@@ -292,7 +292,6 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
             RpgChest.ITEM -> art.icon(got.item!!)
             RpgChest.RUNE -> art.rune(got.rune)
             RpgChest.SCROLL -> art.scroll()
-            RpgChest.ORE -> art.ore()
             else -> art.dust()
         }
         scene.scene.show(icon, got.rarity, decoys, shares)
@@ -370,7 +369,7 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         val item = got.item
         if (item == null) {
             val icon = when (got.lot) {
-                RpgChest.ORE -> art.ore(); RpgChest.RUNE -> art.rune(got.rune); RpgChest.SCROLL -> art.scroll(); else -> art.dust()
+                RpgChest.RUNE -> art.rune(got.rune); RpgChest.SCROLL -> art.scroll(); else -> art.dust()
             }
             found.addView(RpgPixelView(activity, icon), LinearLayout.LayoutParams(px(22f), px(22f)))
             // Une pierre runique se nomme par ce qu'elle donne (« Rune +10 »), un parchemin par son nom, un lot par sa quantité.

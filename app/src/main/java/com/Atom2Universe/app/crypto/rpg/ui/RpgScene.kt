@@ -613,10 +613,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             // Elle arrive au milieu de la bande : l'éclat de sa rareté.
             if (d.hold > 0f && before < SHOW_POP && d.t >= SHOW_POP) reveal(d)
             if (d.t >= total(d) && d.scrap) {
-                // Démontée dès sa chute : elle éclate en poussière, son minerai file au compteur.
+                // Démontée dès sa chute : elle éclate en poussière, qui file au compteur.
                 val y = d.y - POP_RISE
                 vfx.puff(d.x, y, if (d.rarity >= 2) ramp(d.rarity) else PxRamps.STEEL, .7f)
-                loot(ORE_LOOT, d.x, y, 3)
+                loot(DUST_LOOT, d.x, y, 3)
                 d.sprite = null
             } else if (d.t >= total(d)) {
                 // Dans le sac : une petite étoile sur le bouton.
@@ -949,10 +949,10 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 if (e.flag[i] and RpgEvents.BETTER != 0) hasBetter = true
                 if (rarity >= MYTHIC) newMythic = true
             }
-            // Une pièce démontée dès sa chute sort du monstre puis éclate en minerai ; une vieille pièce du sac plein, son minerai seul.
+            // Une pièce démontée dès sa chute sort du monstre puis éclate en poussière ; une vieille pièce du sac plein, sa poussière seule.
             RpgEvents.SCRAP -> engine.scrapped(e.value[i].toLong()).takeIf { e.value[i] > 0.0 }
                 ?.let { drop(art.icon(it), e.flag[i], foeMid, foeTop + 6f, scrap = true) }
-                ?: loot(ORE_LOOT, foeMid, foeTop, 3)
+                ?: loot(DUST_LOOT, foeMid, foeTop, 3)
             RpgEvents.STORM -> {
                 // La foudre du pouvoir Tempête : un éclair dessiné en code (PxVfx.bolt, 28/11/2026, à la place du dessin
                 // fx_shock) tombe du haut de la bande sur le cœur du monstre, d'un peu à côté chaque fois.
@@ -978,11 +978,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 vfx.bubbles(heroX.toFloat(), ground - 22f, PxRamps.TEAL, PxVfx.MIXED, 1.1f, 12)
             }
             RpgEvents.AURA -> {
-                // Le butin d'un monstre à aura : il jaillit en gerbe vers son compteur, chacun avec sa forme (éclats de
-                // roche, étoiles). La belle pièce, elle, tombe comme les autres pièces (LOOT).
+                // Le butin d'un monstre à aura : il jaillit en gerbe vers son compteur, chacun avec sa forme
+                // (étoiles). La belle pièce, elle, tombe comme les autres pièces (LOOT).
                 val kind = e.flag[i]
                 val what = when (RpgAura.ALL[kind]) {
-                    RpgAura.ORE -> ORE_LOOT; RpgAura.DUST -> DUST_LOOT; else -> -1
+                    RpgAura.DUST -> DUST_LOOT; else -> -1
                 }
                 if (what >= 0) {
                     gain("+" + format.short(e.value[i]), foeMid, foeTop - 12f, AURA[kind * 3 + 2], 2, 1.1f)
@@ -1014,11 +1014,11 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             RpgEvents.MIMIC -> when (e.flag[i]) {
                 // Attrapé : une spirale violette s'ouvre là où il se montre, au fond de son caveau.
                 0 -> { vfx.spiral(foeMid, foeHeart.toFloat(), PxRamps.ARCANE, 1.2f, arms = 2, turn = -1) }
-                // Battu : son or jaillit vers le compteur, son minerai aussi ; sa pièce suit.
+                // Battu : son or jaillit vers le compteur, sa poussière aussi ; sa pièce suit.
                 1 -> {
                     gain("+" + format.short(e.value[i]), foeMid, foeTop - 4f, PxPal.YELLOW, 2, 1.2f)
                     loot(GOLD_LOOT, foeMid, foeHeart.toFloat(), 12, 1.1f)
-                    loot(ORE_LOOT, foeMid, foeHeart.toFloat(), 4, 1f, .3f)
+                    loot(DUST_LOOT, foeMid, foeHeart.toFloat(), 4, 1f, .3f)
                 }
             }
         }
@@ -2181,15 +2181,15 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
      * Où sont dessinés l'or, le minerai et la poussière dans la ligne du haut (x puis y, en pixels de la bande) : c'est
      * là que file le butin d'un monstre ([loot]).
      */
-    private val lootAt = intArrayOf(LEFT + 3, TOP + 3, LEFT + 3, TOP + 3, LEFT + 3, TOP + 3)
+    private val lootAt = intArrayOf(LEFT + 3, TOP + 3, LEFT + 3, TOP + 3)
 
     /**
      * Le butin [what] ([GOLD_LOOT]…) qui jaillit de ([x], [y]) et file vers son compteur, en [count] formes dessinées
-     * en code : des pièces d'or qui tournent, des éclats de roche, des étoiles.
+     * en code : des pièces d'or qui tournent, des étoiles.
      */
     private fun loot(what: Int, x: Float, y: Float, count: Int, size: Float = 1f, delay: Float = 0f) {
-        val ramp = when (what) { GOLD_LOOT -> RpgAuraFx.COINS; ORE_LOOT -> RpgAuraFx.ROCK; else -> RpgAuraFx.STARRY }
-        val shape = when (what) { GOLD_LOOT -> PxVfx.COIN; ORE_LOOT -> PxVfx.SHARD; else -> PxVfx.STAR }
+        val ramp = if (what == GOLD_LOOT) RpgAuraFx.COINS else RpgAuraFx.STARRY
+        val shape = if (what == GOLD_LOOT) PxVfx.COIN else PxVfx.STAR
         vfx.collect(x, y, lootAt[what * 2].toFloat(), lootAt[what * 2 + 1].toFloat(), ramp, shape, count, size, delay)
     }
 
@@ -2265,13 +2265,12 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
             if (i % 5 == 0 && i < RpgRules.WAVES - 1) x += 1
         }
         hud.center(skull, (x + 2) * p + skull.w * skullK / 2, climbMid, skullK)
-        // À gauche : l'or, le minerai, la poussière. La première ligne s'arrête avant l'étage (s'il est en haut).
+        // À gauche : l'or, la poussière. La première ligne s'arrête avant l'étage (s'il est en haut).
         penX = LEFT; penY = TOP; penEnd = if (low) edge else climbAt - SPACE
         val coinAt = resource("coin", 0, st.gold, edge)
         // Or seul : tout le butin va se ranger avec l'or (le détail complet est en haut du panneau).
-        for (k in 0 until 3) { lootAt[k * 2] = coinAt; lootAt[k * 2 + 1] = TOP + 3 }
+        for (k in 0 until 2) { lootAt[k * 2] = coinAt; lootAt[k * 2 + 1] = TOP + 3 }
         if (!goldOnly) {
-            lootAt[ORE_LOOT * 2] = resource("ore", 1, st.ore.toDouble(), edge); lootAt[ORE_LOOT * 2 + 1] = penY + 3
             lootAt[DUST_LOOT * 2] = resource("dust", 2, st.dust.toDouble(), edge); lootAt[DUST_LOOT * 2 + 1] = penY + 3
         }
     }
@@ -2307,7 +2306,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
      * change (à chaque image, cela ferait un texte par compteur), puis posé d'un bloc, agrandi, sur la couche fine.
      */
     private class Label { var value = Double.NaN; var sprite: PxSprite? = null }
-    /** L'or, le minerai, la poussière, puis l'étage ([FLOOR]). */
+    /** L'or, une place libre, la poussière, puis l'étage ([FLOOR]). */
     private val labels = Array(4) { Label() }
 
     private fun label(k: Int, value: Double): PxSprite {
@@ -2444,8 +2443,7 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
         private const val RES_ICON = 8
         /** Les sortes de butin qui filent vers les compteurs ([loot]) : leur rang dans la ligne du haut. */
         private const val GOLD_LOOT = 0
-        private const val ORE_LOOT = 1
-        private const val DUST_LOOT = 2
+        private const val DUST_LOOT = 1
         /**
          * Le butin ([Drop]) : sa taille en vol et en présentation (pixels de la bande), le temps de sa sortie, de son
          * vol vers le sac, de son arrivée au milieu ; de combien il monte en sortant ; l'écart entre deux pièces

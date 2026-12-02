@@ -24,20 +24,20 @@ enum class RpgSlot(val stat: RpgStat, val base: Double, val extra: Int = 0) {
 }
 
 /**
- * [mult] : stat de base ; [bonuses] : nombre de bonus secondaires ; [ore], [dust] : ce que rend la pièce démontée.
+ * [mult] : stat de base ; [bonuses] : nombre de bonus secondaires ; [dust] : ce que rend la pièce démontée.
  *
  * Depuis le 27/11/2026 (sa demande : « qu'un Légendaire fasse plaisir en début de partie, et qu'en partie avancée ce
  * soit un Mythique aux bons affixes bien tirés ») chaque rareté se sent : une ligne de plus à chaque cran, une stat de
  * base bien plus forte, et des lignes tirées plus haut dans leur fourchette, entre [rollLow] et [rollHigh] (0 au
  * minimum de la fourchette, 1 au maximum) : seule une Mythique peut tirer le maximum, la pastille arc-en-ciel.
  */
-enum class RpgRarity(val mult: Double, val bonuses: Int, val ore: Int, val dust: Int, val rollLow: Double, val rollHigh: Double) {
-    COMMON(1.0, 0, 1, 1, 0.0, 0.45),
-    UNCOMMON(1.2, 1, 2, 2, 0.0, 0.45),
-    RARE(1.4, 2, 4, 4, 0.1, 0.6),
-    EPIC(1.65, 3, 7, 8, 0.2, 0.75),
-    LEGENDARY(1.95, 4, 12, 16, 0.35, 0.9),
-    MYTHIC(2.3, 5, 20, 32, 0.5, 1.0);
+enum class RpgRarity(val mult: Double, val bonuses: Int, val dust: Int, val rollLow: Double, val rollHigh: Double) {
+    COMMON(1.0, 0, 1, 0.0, 0.45),
+    UNCOMMON(1.2, 1, 2, 0.0, 0.45),
+    RARE(1.4, 2, 4, 0.1, 0.6),
+    EPIC(1.65, 3, 8, 0.2, 0.75),
+    LEGENDARY(1.95, 4, 16, 0.35, 0.9),
+    MYTHIC(2.3, 5, 32, 0.5, 1.0);
 
     companion object { val ALL = entries.toTypedArray() }
 }
@@ -71,10 +71,10 @@ enum class RpgStat {
  * Les touchers du joueur sur la bande (27/11/2026, sa demande : « en 3 affixes différents, du flat, du % et de la
  * vitesse ») : [TAP] en pour cent, [TAP_POINTS] en points (une part, comme l'attaque en points, de l'arme de son
  * niveau), [TAP_RATE] des touchers par seconde de plus (la cadence la plus rapide qui compte, [RpgRules.TAP_RATE] au
- * départ ; il ne grandit pas avec le niveau). [ORE] : minerai laissé par les monstres.
+ * départ ; il ne grandit pas avec le niveau).
  *
  * [weight] : ce que la ligne compte dans la note d'une pièce ([RpgRules.note]) : une ligne entière pour le combat et
- * les touchers, une demi-ligne pour ce qui ne fait qu'enrichir (trouvaille, or, minerai), rien pour [POWER].
+ * les touchers, une demi-ligne pour ce qui ne fait qu'enrichir (trouvaille, or), rien pour [POWER].
  *
  * [POWER] (25/11/2026) : rare, seulement sur une Légendaire ou une Mythique, en ligne de plus : la force de son
  * pouvoir (des deux sur une Mythique) grandit de cette part. Il ne grandit pas avec le niveau, ne se refond pas, et
@@ -98,7 +98,6 @@ enum class RpgAffix(val low: Double, val high: Double, val stat: RpgStat? = null
     TAP(12.0, 36.0),
     TAP_POINTS(12.0, 36.0, flat = true),
     TAP_RATE(0.4, 1.2),
-    ORE(5.0, 15.0, weight = 0.5),
     POWER(20.0, 60.0, weight = 0.0);
 
     companion object {
@@ -152,8 +151,6 @@ enum class RpgPower(val value: Double, val family: RpgStat, val worth: Double, v
     DODGE(16.0, RpgStat.DEFENSE, 0.4),
     /** Vie rendue à chaque monstre battu, en part de la vie. */
     FEAST(16.0, RpgStat.HEALTH, 0.2),
-    /** Minerai en plus par monstre battu : 100 % = un minerai sûr, le reste est une chance. */
-    PROSPECT(60.0, RpgStat.HEALTH, 0.05),
     /** Clairvoyance : chance de critique en plus (à la place de l'expérience, partie avec les niveaux le 27/11/2026). */
     FORESIGHT(20.0, RpgStat.HEALTH, 0.4),
     /** Cri de guerre : dégâts des touchers du joueur en plus (à la place des compagnons, partis le 27/11/2026). */
@@ -216,11 +213,11 @@ enum class RpgFoe(val hp: Double, val atk: Double, val interval: Float, val boss
 
 /**
  * Les auras : de temps en temps un monstre ordinaire arrive enveloppé d'une flamme. Il est plus costaud, et laisse
- * un butin à lui : du minerai (flamme rouge), de la poussière d'étoile (bleue), ou une belle pièce, parfois
+ * un butin à lui : de la poussière d'étoile (flamme bleue), ou une belle pièce, parfois
  * Légendaire (dorée, bien plus rare que les autres). La verte (les vivres des compagnons) est partie avec eux.
  */
 enum class RpgAura {
-    NONE, ORE, DUST, LOOT;
+    NONE, DUST, LOOT;
 
     companion object { val ALL = entries.toTypedArray() }
 }
@@ -264,8 +261,7 @@ interface RpgCatalog {
 }
 
 /**
- * Une pièce d'équipement. Tout ce qui la décrit est tiré une fois, à sa chute. La forge n'est pas à elle : elle
- * appartient à l'emplacement ([RpgState.forges]) et reste quand le héros change de pièce.
+ * Une pièce d'équipement. Tout ce qui la décrit est tiré une fois, à sa chute.
  */
 class RpgItem(
     val id: Long,
@@ -304,8 +300,8 @@ class RpgItem(
     /** Son set (rang dans [RpgSets.ALL], -1 : aucun) : comme [element], il vient de son dessin ([RpgCatalog.set]) et n'est pas sauvé. */
     var set: Int = -1
 
-    /** Sa stat de base, dans un emplacement forgé au niveau [forge] ; [at] : à un autre niveau (ce que donnerait une rune). */
-    fun base(forge: Int = 0, at: Int = level): Double = RpgRules.itemBase(slot, at) * rarity.mult * RpgRules.forgeGain(forge)
+    /** Sa stat de base ; [at] : à un autre niveau (ce que donnerait une rune). */
+    fun base(at: Int = level): Double = RpgRules.itemBase(slot, at) * rarity.mult
 
     /** La sorte de son affixe [i]. */
     fun kind(i: Int): RpgAffix = RpgAffix.ALL[bonusStats[i]]
@@ -337,9 +333,8 @@ class RpgStats {
     var lifesteal = 0.0
     var find = 0.0
     var gold = 0.0
-    /** Dégâts des touchers et minerai en plus, en fraction (affixes [RpgAffix.TAP], [RpgAffix.ORE]). */
+    /** Dégâts des touchers en plus, en fraction (affixe [RpgAffix.TAP]). */
     var tap = 0.0
-    var ore = 0.0
     /** Les touchers : leurs dégâts en points ([RpgAffix.TAP_POINTS]), et combien comptent au plus par seconde ([RpgAffix.TAP_RATE]). */
     var tapPoints = 0.0
     var tapRate = RpgRules.TAP_RATE
@@ -371,10 +366,8 @@ class RpgStats {
 /** Toute la partie : ce fichier est ce qui se sauvegarde. */
 class RpgState {
     var gold = 0.0
-    /** Poussière et minerai montent avec la partie ([RpgRules.haul]), sans limite, comme l'or (un idle : ça monte haut). */
+    /** La poussière monte avec la partie ([RpgRules.haul]), sans limite, comme l'or (un idle : ça monte haut). */
     var dust = 0.0
-    /** Le minerai : il forge les emplacements. */
-    var ore = 0.0
     /**
      * Les pierres runiques, de la plus modeste à la plus belle ([RpgRules.RUNE_LEVELS] : +5 à +50 niveaux). Rares :
      * un boss, le mimic, les zombies du cimetière ou un coffre de la boutique en laisse parfois une.
@@ -404,9 +397,6 @@ class RpgState {
      * parmi tous ([RpgSkins]).
      */
     var globes = 0
-    /** Niveau de forge de chaque emplacement, et sa garantie : points de pourcentage gagnés par les échecs passés. */
-    val forges = IntArray(RpgSlot.ALL.size)
-    val pities = IntArray(RpgSlot.ALL.size)
     /**
      * Le seul monde où l'on se bat (depuis le 27/11/2026) : ses étages n'ont pas de fin. [floor] est
      * aussi la profondeur : c'est lui qui fait la force des monstres et des pièces.
@@ -602,13 +592,12 @@ class RpgState {
 
 /**
  * Ce qu'un coffre de la boutique contenait. Une pièce ([item], gardée dans le sac ou non : [kept]), ou un lot de
- * ressources : [lot] vaut alors [ORE] ou [DUST] et [amount] dit combien, ou [RUNE] : une pierre runique de
+ * ressources : [lot] vaut alors [DUST] et [amount] dit combien, ou [RUNE] : une pierre runique de
  * rang [rune]. [rarity] règle la fête de l'ouverture : celle de la pièce ou de la pierre, Peu commune pour un gros lot.
  */
 class RpgChest(val item: RpgItem?, val kept: Boolean, val better: Boolean, val lot: Int, val amount: Double, val rarity: Int, val rune: Int = -1) {
     companion object {
         const val ITEM = 0
-        const val ORE = 1
         const val DUST = 2
         const val RUNE = 4
         /** Un parchemin ([RpgState.scrolls]). */
@@ -665,9 +654,7 @@ class RpgTally {
     var gold = 0.0
     var runes = 0L
     var scrolls = 0L
-    /** Forges réussies et ratées, refontes, runes gravées. */
-    var forged = 0L
-    var forgeFails = 0L
+    /** Refontes, runes gravées. */
     var rerolls = 0L
     var engraved = 0L
 
@@ -686,7 +673,7 @@ class RpgTally {
         put("downs", downs); put("bossDowns", bossDowns); put("bonusMet", bonusMet.joinToString(";")); put("mimics", mimics)
         put("items", items.joinToString(";")); put("scrapped", scrapped)
         put("gold", gold); put("runes", runes); put("scrolls", scrolls)
-        put("forged", forged); put("forgeFails", forgeFails); put("rerolls", rerolls); put("engraved", engraved)
+        put("rerolls", rerolls); put("engraved", engraved)
     }
 
     fun read(line: String) {
@@ -704,7 +691,7 @@ class RpgTally {
                 "items" -> v.split(';').forEachIndexed { i, x -> if (i < items.size) items[i] = x.toLongOrNull()?.coerceAtLeast(0L) ?: 0L }
                 "scrapped" -> scrapped = long()
                 "gold" -> gold = double(); "runes" -> runes = long(); "scrolls" -> scrolls = long()
-                "forged" -> forged = long(); "forgeFails" -> forgeFails = long(); "rerolls" -> rerolls = long(); "engraved" -> engraved = long()
+                "rerolls" -> rerolls = long(); "engraved" -> engraved = long()
             }
         }
     }

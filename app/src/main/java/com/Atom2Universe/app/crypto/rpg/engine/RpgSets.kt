@@ -36,7 +36,6 @@ object RpgSets {
         RpgAffix.CRIT_DAMAGE, RpgAffix.TAP -> 30.0
         RpgAffix.LIFESTEAL -> 1.5
         RpgAffix.GOLD -> 15.0
-        RpgAffix.ORE -> 12.0
         RpgAffix.TAP_RATE -> 1.0
         else -> 0.0
     }
@@ -57,7 +56,7 @@ object RpgSets {
         RpgSet("prairie_arene", 2, 7, RpgAffix.TAP, null, 0.0, 0f),
         RpgSet("prairie_champion", 2, 7, RpgAffix.ATTACK, null, 0.0, 0f),
         RpgSet("prairie_bricoleur", 2, 8, RpgAffix.TAP_RATE, null, 0.0, 0f),
-        RpgSet("prairie_forgeron", 2, 6, RpgAffix.ORE, null, 0.0, 0f),
+        RpgSet("prairie_forgeron", 2, 6, RpgAffix.GOLD, null, 0.0, 0f),
         RpgSet("prairie_fossoyeur", 2, 7, RpgAffix.FIND, null, 0.0, 0f),
         RpgSet("prairie_chaman", 2, 7, RpgAffix.CRIT_DAMAGE, null, 0.0, 0f),
         RpgSet("prairie_totem", 2, 5, RpgAffix.HEALTH, null, 0.0, 0f),
@@ -88,7 +87,7 @@ object RpgSets {
         RpgSet("foret_drakkar", 2, 6, RpgAffix.ATTACK, null, 0.0, 0f),
         RpgSet("foret_sentinelle", 2, 4, RpgAffix.DEFENSE, null, 0.0, 0f),
         RpgSet("foret_maraudeur", 2, 5, RpgAffix.GOLD, null, 0.0, 0f),
-        RpgSet("foret_nain", 2, 7, RpgAffix.ORE, null, 0.0, 0f),
+        RpgSet("foret_nain", 2, 7, RpgAffix.GOLD, null, 0.0, 0f),
         RpgSet("foret_arpenteur", 2, 5, RpgAffix.FIND, null, 0.0, 0f),
         RpgSet("foret_runique", 2, 3, RpgAffix.TAP, null, 0.0, 0f),
         RpgSet("foret_malefice", 2, 4, RpgAffix.CRIT, null, 0.0, 0f),
@@ -98,7 +97,7 @@ object RpgSets {
         RpgSet("foret_taureau", 2, 3, RpgAffix.ATTACK, null, 0.0, 0f),
         RpgSet("foret_lune", 2, 3, RpgAffix.TAP_RATE, null, 0.0, 0f),
         RpgSet("foret_nuit", 2, 4, RpgAffix.SPEED, null, 0.0, 0f),
-        RpgSet("grotte_mineur", 2, 7, RpgAffix.ORE, null, 0.0, 0f),
+        RpgSet("grotte_mineur", 2, 7, RpgAffix.GOLD, null, 0.0, 0f),
         RpgSet("grotte_enclume", 2, 6, RpgAffix.DEFENSE, null, 0.0, 0f),
         RpgSet("grotte_cristal", 2, 8, RpgAffix.CRIT, null, 0.0, 0f),
         RpgSet("grotte_abysses", 2, 8, RpgAffix.HEALTH, null, 0.0, 0f),
@@ -118,7 +117,7 @@ object RpgSets {
         RpgSet("grotte_aigle_bleu", 2, 6, RpgAffix.SPEED, null, 0.0, 0f),
         RpgSet("grotte_griffon", 2, 5, RpgAffix.ATTACK, null, 0.0, 0f),
         RpgSet("grotte_bouc_noir", 2, 6, RpgAffix.CRIT_DAMAGE, null, 0.0, 0f),
-        RpgSet("grotte_profondeurs", 2, 5, RpgAffix.ORE, null, 0.0, 0f),
+        RpgSet("grotte_profondeurs", 2, 5, RpgAffix.GOLD, null, 0.0, 0f),
         RpgSet("grotte_filon", 2, 3, RpgAffix.GOLD, null, 0.0, 0f),
         RpgSet("grotte_ombre_ailee", 2, 5, RpgAffix.ATTACK, null, 0.0, 0f),
         RpgSet("grotte_traqueur", 2, 4, RpgAffix.CRIT, null, 0.0, 0f),
@@ -136,7 +135,7 @@ object RpgSets {
         RpgSet("desert_momie", 2, 5, RpgAffix.LIFESTEAL, null, 0.0, 0f),
         RpgSet("desert_roi_dunes", 2, 6, RpgAffix.DEFENSE, null, 0.0, 0f),
         RpgSet("desert_automate", 2, 4, RpgAffix.TAP_RATE, null, 0.0, 0f),
-        RpgSet("desert_nomade", 2, 4, RpgAffix.ORE, null, 0.0, 0f),
+        RpgSet("desert_nomade", 2, 4, RpgAffix.GOLD, null, 0.0, 0f),
         RpgSet("desert_chamelier", 2, 3, RpgAffix.TAP, null, 0.0, 0f),
         RpgSet("desert_source", 2, 3, RpgAffix.LIFESTEAL, null, 0.0, 0f),
         RpgSet("desert_legionnaire", 2, 3, RpgAffix.DEFENSE, null, 0.0, 0f),

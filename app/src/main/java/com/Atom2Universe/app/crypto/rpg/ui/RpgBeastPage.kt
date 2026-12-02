@@ -800,8 +800,6 @@ internal class RpgBeastPage(private val ui: RpgUi, private val engine: RpgEngine
                 for (b in 0 until RpgRules.BEASTS) for (d in 0 until RpgRules.drawings(b)) tiers += RpgRules.beastTier(b, s.killsOf(b, d))
                 n(tiers)
             }
-            line(R.string.rpg_stat_forged) { n(t.forged) }
-            line(R.string.rpg_stat_forge_fails) { n(t.forgeFails) }
             line(R.string.rpg_stat_rerolls) { n(t.rerolls) }
             line(R.string.rpg_stat_engraved) { n(t.engraved) }
         }

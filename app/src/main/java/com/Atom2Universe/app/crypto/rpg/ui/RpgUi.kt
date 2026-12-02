@@ -221,7 +221,7 @@ internal class RpgUi(val activity: Activity) {
             pair.addView(label(14f, palette.text, bold = true).apply { text = value; setPadding(px(4f), 0, px(12f), 0) })
             into.addView(pair)
         }
-        resource(art.coin(), format.short(s.gold)); resource(art.ore(), format.short(s.ore))
+        resource(art.coin(), format.short(s.gold))
         resource(art.dust(), format.short(s.dust))
         // Les pierres runiques : seulement celles qu'on a.
         for (rank in s.runes.indices) if (s.runes[rank] > 0) resource(art.rune(rank), s.runes[rank].toString())
@@ -237,7 +237,7 @@ internal class RpgUi(val activity: Activity) {
 
     /** Ce qui change le détail des ressources : si c'est pareil qu'avant, inutile de le redessiner. */
     fun resourceKey(s: com.Atom2Universe.app.crypto.rpg.engine.RpgState): String =
-        "${s.gold}|${s.dust}|${s.ore}|${s.runes.joinToString(",")}|${s.globes}"
+        "${s.gold}|${s.dust}|${s.runes.joinToString(",")}|${s.globes}"
 
     companion object {
         /** Côté d'une pastille et hauteur d'un onglet, avant l'agrandissement de la tablette. */

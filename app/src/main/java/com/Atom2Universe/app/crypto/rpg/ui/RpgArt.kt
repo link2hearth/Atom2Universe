@@ -782,7 +782,6 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
 
     /** Les ressources : les mêmes icônes des packs sur la bande et dans les fiches (`objets/interface_bande`). */
     fun coin(): PxSprite = ui("coin")
-    fun ore(): PxSprite = ui("ore")
     fun dust(): PxSprite = ui("dust")
 
     /**
@@ -2660,9 +2659,8 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         private val NEAR_X = intArrayOf(1, -1, 0, 0)
         private val NEAR_Y = intArrayOf(0, 0, 1, -1)
 
-        /** Les trois tons de chaque aura (sombre, franc, clair), dans l'ordre de RpgAura : aucune, rouge braise, bleue, dorée. */
+        /** Les trois tons de chaque aura (sombre, franc, clair), dans l'ordre de RpgAura : aucune, bleue, dorée. */
         val AURA = intArrayOf(0, 0, 0,
-            0xFFB3261E.toInt(), 0xFFFF5A2A.toInt(), 0xFFFFC27A.toInt(),
             0xFF1F4FC4.toInt(), 0xFF3F9BFF.toInt(), 0xFFBFE6FF.toInt(),
             0xFFC47A10.toInt(), 0xFFFFC62E.toInt(), 0xFFFFF6B8.toInt())
         /** La flamme de `effets/auras.txt` autour des coffres de la boutique ([flame]). */

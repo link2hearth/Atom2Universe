@@ -47,7 +47,7 @@ class RpgBandTest {
     }
 
     @Test
-    fun `la bande tourne et la fiche equipe puis ameliore une piece`() {
+    fun `la bande tourne et la fiche equipe une piece`() {
         val activity = Robolectric.buildActivity(MainClickerActivity::class.java).create().get()
         val band = activity.findViewById<RpgBandView>(R.id.rpg_band)
         assertEquals(View.VISIBLE, band.visibility)
@@ -61,11 +61,11 @@ class RpgBandTest {
         band.refresh()
         band.draw(Canvas(Bitmap.createBitmap(1200, 320, Bitmap.Config.ARGB_8888)))
 
-        // De quoi remplir le sac et payer la forge.
+        // De quoi remplir le sac.
         repeat(24_000) { engine.step(.05f) }
         engine.events.clear()
         assertTrue(engine.state.bag.isNotEmpty())
-        engine.state.gold = 1e9; engine.state.ore = 500.0
+        engine.state.gold = 1e9
         band.refresh()
 
         // Un toucher sur le sac (en haut à droite de la bande) ouvre la fiche.
@@ -90,13 +90,9 @@ class RpgBandTest {
         assertTrue(engine.state.equipped.count { it != null } > worn || engine.state.bag.size == bag)
         assertTrue("la fiche se referme après l'échange", button(R.string.rpg_equip) == null)
 
-        // Toucher un emplacement ouvre la pièce portée : Améliorer la fait monter d'un niveau.
+        // Toucher un emplacement ouvre la pièce portée.
         val slot = engine.state.equipped.filterNotNull().first().slot
         tiles().first { it.contentDescription == slotNames[slot.ordinal] }.performClick()
-        val before = engine.state.forges.sum()
-        button(R.string.rpg_upgrade)!!.performClick()
-        assertEquals(before + 1, engine.state.forges.sum())
-        assertEquals("c'est cet emplacement qui est forgé", 1, engine.state.forges[slot.ordinal])
         // Le sac ne montre plus que les pièces de cet emplacement ; le toucher à nouveau les remontre toutes.
         assertEquals(slotNames.size + engine.state.bag.count { it.slot == slot }, tiles().size)
         tiles().first { it.contentDescription == slotNames[slot.ordinal] }.performClick()

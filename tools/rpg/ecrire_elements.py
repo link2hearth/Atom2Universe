@@ -117,7 +117,7 @@ POUVOIRS = [
     (r"berserker|taureau|\bours\b|Attila|Gengis|\bMars\b|Bellone|ogre|cyclope|Béhémoth", ["BERSERK", "FURY"]),
     (r"assassin|bourreau|Anubis|Thanatos|Hadès|\bHel\b|Néant|Apocalypse|trou noir", ["EXECUTE", "HARVEST"]),
     (r"chasseur|traqueur|Persée|\bTyr\b|Goliath|Achille|Roland|paladin|templier|croisé|Némée|garde-chasse", ["SLAYER", "BARRIER"]),
-    (r"mineur|filon|puisatier|galerie|nain|Andvari|Midas|profondeurs", ["PROSPECT", "STONE"]),
+    (r"mineur|filon|puisatier|galerie|nain|Andvari|Midas|profondeurs", ["STONE"]),
     (r"Thot|Mímir|astrologue|devin|Merlin|Huginn|Odin|Salomon|Atlas|apothicaire|alchimiste|Maât|Chronos|horloger", ["FORESIGHT"]),
     (r"César|Alexandre|Charlemagne|Hannibal|\broi\b|Ramsès|Léonidas|légionnaire|jarl|valkyrie|Spartacus|Jeanne|héraut|Cœur de Lion",
      ["WARCRY", "SLAYER", "BARRIER"]),
