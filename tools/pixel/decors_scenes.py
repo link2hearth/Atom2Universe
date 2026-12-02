@@ -176,23 +176,105 @@ def cimetiere(D):
                      D.FOREST_GROUND, air)
 
 
+# Les remparts du pack 120 assemblés au pixel près (sa remarque du 03/12 : posés bout à bout, les pans laissaient de
+# fins jours entre eux, leurs bords ont une colonne transparente ou un contour). Le pan crénelé (wall_3) se répète
+# exactement tous les 44 pixels, de sa colonne 19 à sa colonne 106 : on en tire un ruban sans fin. Le pan à tour
+# d'angle (wall_1) a, à droite de sa tour, ce même ruban, 17 lignes plus bas et décalé de 38 colonnes : posé à une
+# abscisse qui vaut 38 modulo 44, il s'y fond (sa dernière colonne, un contour, est retirée). La porte se pose
+# n'importe où, sur le ruban. Les tours et la porte descendent RAMPART_LOW lignes sous le pied du ruban.
+RAMPART_RUN, RAMPART_PERIOD = 19, 44
+RAMPART_TOWER_DY, RAMPART_TOWER_PHASE = 17, 38
+RAMPART_LOW = 8
+RAMPART_N = 42  # périodes du ruban : 1848 pixels, 462 pixels du jeu à la finesse 4
+RAMPART_TOWERS = (2, 20, 31)  # les tours d'angle, au début de ces périodes
+RAMPART_GATES = (560, 1580)  # les portes, à ces abscisses
+
+
+def rampart():
+    """La muraille entière, en une image (finesse 4) dont la largeur est un multiple de la période du ruban et de la
+    finesse : elle se raccorde à elle-même au bout de sa période dans le jeu."""
+    w3 = g("120", "spr_castle_wall_3", .5)
+    w1 = g("120", "spr_castle_wall_1", .5)
+    w1 = w1.crop((0, 0, w1.width - 1, w1.height))
+    gate = g("120", "spr_castle_gate", .5)
+    width = RAMPART_PERIOD * RAMPART_N
+    top = max(RAMPART_TOWER_DY, gate.height - w3.height)  # le haut du ruban dans l'image
+    out = Image.new("RGBA", (width, top + w3.height + RAMPART_LOW))
+    for x in range(width):
+        # La colonne x du ruban est la colonne 19 + (x - 19) mod 44 du pan.
+        c = RAMPART_RUN + (x - RAMPART_RUN) % RAMPART_PERIOD
+        out.alpha_composite(w3.crop((c, 0, c + 1, w3.height)), (x, top))
+    for k in RAMPART_TOWERS:
+        out.alpha_composite(w1, (k * RAMPART_PERIOD + RAMPART_TOWER_PHASE, top - RAMPART_TOWER_DY))
+    for x in RAMPART_GATES:
+        out.alpha_composite(gate, (x, top + w3.height - gate.height))
+    return F.graded(out, 4)
+
+
 def chateau(D):
-    """Au pied du château : le donjon, les remparts, la porte (120) ; au bord du chemin le campement des gardes
-    (brasero, torches, caisses, mannequin, râteliers du pack 123)."""
+    """Au pied du château (sa demande du 03/12 : des plans nets plutôt qu'une rangée au hasard), du plus loin au plus
+    près, chacun plus fin et plus lent que le suivant (sans maisons
+    devant les remparts : il les a retirées le 03/12) :
+    - le château lui-même (le donjon du pack 120 ; sa première image seule : ses neuf images ne font flotter qu'un
+      drapeau d'un pixel et pèseraient 400 Ko), finesse 4, seul, presque toujours en vue ;
+    - les tours du château qui dépassent des remparts (tour du pack 120, à l'endroit et en miroir, tour de guet 122),
+      finesse 4, tirées au sort ;
+    - les remparts, finesse 4 : une muraille continue sans jointure (rampart), ses tours d'angle et ses deux portes ; elle
+      cache le pied des tours et celui du château, dont on voit les deux étages ;
+    - au bord du chemin, le campement des gardes (brasero, torches, caisses, mannequin, râteliers du pack 123)."""
     air = (150, 170, 200)
-    keep = anim("120", "spr_castle_keep_strip9", .7)[0]
-    walls = [g("120", n, .9) for n in ("spr_castle_wall_1", "spr_castle_gate", "spr_castle_wall_2", "spr_castle_tower", "spr_castle_wall_3",
-                                        "spr_castle_wall_2", "spr_castle_wall_1", "spr_small_keep")]
-    far = [keep] + walls[:4]
-    mid = walls[4:] + [g("122", "watch_towner", .9)]
+    s = D.Skin("pied_du_chateau", 0)
+    sky = back("mont_vert", [0, 1, 2])
+    s.sky = sky[0][0].getpixel((0, 0))[:3]
+    for im, sp in sky:
+        s.bg(im, im.height, 76, fine=True, speed=sp)
+
+    def hazy(frames, k):
+        return [F.mix(f, air, k) for f in frames]
+
+    def left_at(frames, left):
+        """Le milieu qui pose le bord gauche du dessin en [left] (pixels du jeu), comme l'outil le ramène."""
+        k = frames[0].info["grain"]
+        return left + -(-frames[0].width // k) / 2
+
+    # Le château : un seul, au-dessus des remparts (pieds cachés derrière eux). Le nuage du fond défile à .05.
+    keep = hazy(anim("120", "spr_castle_keep_strip9", .5)[:1], .28)
+    s.put(keep, [left_at(keep, 150)], 64, fine=True, speed=.06, period=560, kind="free")
+
+    # Les tours : leurs pieds sous le haut des remparts (à 44), leur sommet bien au-dessus.
+    def flip(im):
+        out = im.transpose(Image.FLIP_LEFT_RIGHT)
+        out.info = dict(im.info)
+        return out
+    tower = g("120", "spr_castle_tower", .5)
+    towers = {"tour": tower, "tour_m": flip(tower), "guet": g("122", "watch_towner", .5)}
+    tspeed, items = .09, {}
+    for n, im in towers.items():
+        s.put(hazy([im], .22), [], 50, fine=True, speed=tspeed, period=876, kind="set")
+        items[n] = (s.items[-1], -(-im.width // im.info["grain"]))
+
+    def group(*members):
+        right = max(dx + items[n][1] for n, dx in members)
+        return (right, [(items[n][0], dx) for n, dx in members])
+    s.sets.append((tspeed, 3, [group(("tour", 0)), group(("tour_m", 0)), group(("guet", 0)), group(("tour", 0), ("tour_m", 34)),
+                               group(("guet", 0), ("tour_m", 26)), group(("tour", 0), ("guet", 30))]))
+
+    # Les remparts : une seule image, juste à la finesse 4 (le château passe au-dessus d'eux), posée bout à bout.
+    wall = hazy([rampart()], .15)
+    s.put(wall, [left_at(wall, 0)], 66 + RAMPART_LOW // 4, fine=True, speed=.12, period=wall[0].width // 4, kind="free")
+
     pit = anim("120", "spr_fire_pit_strip9")
     torch = anim("120", "spr_small_torch_strip9")
     props = edge([g("123", "spr_lamp_post", .7), g("120", "spr_boxes_stack"), pit, g("120", "spr_training_dummy"), g("123", "Spr_Weapon_Rack", .6),
                   torch, g("120", "spr_cannon_balls"), g("120", "spr_target"), g("123", "spr_Shield_Stand", .7), g("120", "spr_hay"),
                   g("120", "spr_red_flag"), g("120", "spr_log_stack")],
                  lights={0: (None, 8, 30, LANTERN), 2: (None, 6, 26, FIRE), 5: (None, 3, 18, CANDLE)})
-    return F.compose(D, "pied_du_chateau", 0, back("mont_vert", [0, 1, 2]), [(far, .08, .25, 0), (mid, .2, .08, 60)], props,
-                     D.CASTLE, air)
+    for frames, x, light in props:
+        F.near(s, frames, [x], 1400)
+        if light:
+            F.glow(s, frames, light)
+    s.ground(D.CASTLE)
+    return s
 
 
 def interieur(D, key, home, wall_im, murals, mural_y, props, ground, sky_dark=.5):
