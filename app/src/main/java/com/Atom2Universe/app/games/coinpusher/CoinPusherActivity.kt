@@ -15,8 +15,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.ThemedActivity
-import com.Atom2Universe.app.games.kit.KitDropdown
-import com.Atom2Universe.app.games.kit.KitPalette
 import com.Atom2Universe.app.util.enableImmersiveMode
 import kotlin.math.roundToInt
 
@@ -28,7 +26,7 @@ class CoinPusherActivity : ThemedActivity() {
     private lateinit var sim: CoinPusherSim
     private lateinit var walletText: TextView
     private val handler = Handler(Looper.getMainLooper())
-    private val prefs by lazy { getSharedPreferences("coin_pusher", Context.MODE_PRIVATE) }
+    private val prefs by lazy { getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     private var wallet = START_WALLET
 
     // Porte-monnaie presque vide : une pièce revient de temps en temps.
@@ -45,7 +43,9 @@ class CoinPusherActivity : ThemedActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         wallet = prefs.getInt(KEY_WALLET, START_WALLET)
 
-        val machine = CpMachine.from(prefs.getString(KEY_MACHINE, null))
+        // Machine choisie au menu (sinon la dernière jouée), retenue pour le menu.
+        val machine = CpMachine.from(intent.getStringExtra(EXTRA_MACHINE) ?: prefs.getString(KEY_MACHINE, null))
+        prefs.edit().putString(KEY_MACHINE, machine.id).apply()
         val level = CpLevels.build(machine)
         // La physique tourne sur son propre fil ; le dessin lit son dernier état.
         sim = CoinPusherSim(level)
@@ -86,7 +86,7 @@ class CoinPusherActivity : ThemedActivity() {
         val root = FrameLayout(this)
         root.addView(surface, FrameLayout.LayoutParams(-1, -1))
 
-        // Bannière posée sur la 3D : retour, choix de la machine, porte-monnaie, recentrer la vue.
+        // Bannière posée sur la 3D : retour au menu, porte-monnaie, recentrer la vue.
         val bar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -95,17 +95,6 @@ class CoinPusherActivity : ThemedActivity() {
         }
         bar.addView(roundIcon(R.drawable.ic_arrow_back_24, R.string.coinpusher_back) { finish() },
             LinearLayout.LayoutParams(dp(48), dp(48)))
-        val machines = CpMachine.entries
-        val dropdown = KitDropdown.create(this, KitPalette.from(this), machines.map { getString(it.labelRes) },
-            selected = { machines.indexOf(machine) }, size = 15f, arrow = true) { i ->
-            val picked = machines[i]
-            if (picked != machine) {
-                prefs.edit().putString(KEY_MACHINE, picked.id).apply()
-                recreate()
-            }
-        }
-        dropdown.setSelection(machines.indexOf(machine), false)
-        bar.addView(dropdown, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
         walletText = TextView(this).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, if (resources.configuration.smallestScreenWidthDp >= 600) 24f else 19f)
             setTextColor(Color.WHITE)
@@ -172,9 +161,11 @@ class CoinPusherActivity : ThemedActivity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
 
     companion object {
-        private const val KEY_WALLET = "wallet"
-        private const val KEY_MACHINE = "machine"
-        private const val START_WALLET = 100
+        const val PREFS = "coin_pusher"
+        const val EXTRA_MACHINE = "machine"
+        const val KEY_WALLET = "wallet"
+        const val KEY_MACHINE = "machine"
+        const val START_WALLET = 100
         private const val REFILL_CAP = 20
         private const val REFILL_MS = 6000L
     }

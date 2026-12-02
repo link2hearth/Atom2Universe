@@ -47,6 +47,8 @@ object HubTileArtworks {
             com.Atom2Universe.app.science.parentes.ParentesHubTileDrawable::class,
         com.Atom2Universe.app.games.coinpusher.CoinPusherActivity::class.java.name to
             com.Atom2Universe.app.games.coinpusher.CoinPusherHubTileDrawable::class,
+        com.Atom2Universe.app.games.coinpusher.CoinPusherMenuActivity::class.java.name to
+            com.Atom2Universe.app.games.coinpusher.CoinPusherHubTileDrawable::class,
         com.Atom2Universe.app.games.billiards.BilliardActivity::class.java.name to
             com.Atom2Universe.app.games.billiards.BilliardHubTileDrawable::class,
         com.Atom2Universe.app.science.biology.HumanBiologyActivity::class.java.name to

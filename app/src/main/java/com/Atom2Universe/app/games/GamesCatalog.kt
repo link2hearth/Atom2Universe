@@ -503,7 +503,7 @@ object GamesCatalog {
             descriptionRes = R.string.coinpusher_description,
             iconRes = android.R.drawable.ic_menu_compass,
             defaultColorRes = R.color.game_tile_balance,
-            activityClass = com.Atom2Universe.app.games.coinpusher.CoinPusherActivity::class.java
+            activityClass = com.Atom2Universe.app.games.coinpusher.CoinPusherMenuActivity::class.java
         )
     ) + com.Atom2Universe.app.games.kit.KitGames.tiles +
         com.Atom2Universe.app.games.cards.CardGames.tiles
