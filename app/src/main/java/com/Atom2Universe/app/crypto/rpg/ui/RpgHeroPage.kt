@@ -231,6 +231,9 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     /** Le démontage automatique : son bouton se refait quand un choix se débloque ([RpgEngine.dismantleChoices]). */
     private val autoBox = android.widget.FrameLayout(activity)
     private var autoCount = 0
+    /** Le bouton « Cocher » de la sélection : il se refait quand la rareté la plus basse portée change ([refreshTick]). */
+    private val tickBox = android.widget.FrameLayout(activity)
+    private var tickCount = -1
     private var setChosen = -1
     private val best = ui.button(activity.getString(R.string.rpg_equip_best), main = true) {
         if (engine.equipBest() > 0) { selected = null; justWorn = null; changed() }
@@ -410,16 +413,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         selectionBar.background = ui.surface(palette.raised, 16f, palette.accent, 2f)
         selectionBar.setPadding(px(12f), px(8f), px(8f), px(8f))
         selectionBar.addView(pickedCount, LinearLayout.LayoutParams(0, wrap, 1f))
-        // « Cocher » déroule Tout puis chaque rareté : le choix s'ajoute aux pièces déjà cochées, sans jamais prendre
-        // une pièce meilleure que celle portée. Le bouton revient ensuite sur son nom, prêt pour une autre rareté.
-        val tickLabels = listOf(activity.getString(R.string.rpg_tick), activity.getString(R.string.rpg_select_all)) + rarities
-        lateinit var tick: android.widget.Spinner
-        tick = KitDropdown.create(activity, palette, tickLabels, { 0 }, size = DROP_TEXT * ui.big, arrow = true) { choice ->
-            for (item in shownItems) if ((choice == 1 || item.rarity.ordinal == choice - 2) && !item.favorite && !engine.isBetter(item)) picked.add(item)
-            tick.setSelection(0, false)
-            refresh()
-        }
-        ui.add(selectionBar, tick)
+        ui.add(selectionBar, tickBox)
         ui.add(selectionBar, ui.button(activity.getString(android.R.string.cancel)) { leaveSelection(); refresh() })
         ui.add(selectionBar, ui.button(activity.getString(R.string.rpg_dismantle), main = true) {
             engine.dismantleAll(picked)
@@ -429,6 +423,28 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     }
 
     private fun leaveSelection() { picking = false; picked.clear() }
+
+    /**
+     * « Cocher » déroule les raretés que le héros porte au moins à chaque emplacement (02/12, sa demande : de l'Usé et
+     * du Commun sur lui, il propose l'Usé ; un cran sous le démontage automatique ; plus de « Tout »). Le choix s'ajoute
+     * aux pièces déjà cochées, sans jamais prendre une pièce meilleure que celle portée ; le bouton revient sur son nom.
+     * Sans rareté à proposer (un emplacement vide), le bouton disparaît.
+     */
+    private fun refreshTick() {
+        val count = 1 + (engine.worstWorn() + 1).coerceAtMost(rarities.size)
+        if (count == tickCount) return
+        tickCount = count
+        tickBox.removeAllViews()
+        if (count < 2) return
+        val labels = (listOf(activity.getString(R.string.rpg_tick)) + rarities).take(count)
+        lateinit var tick: android.widget.Spinner
+        tick = KitDropdown.create(activity, palette, labels, { 0 }, size = DROP_TEXT * ui.big, arrow = true) { choice ->
+            for (item in shownItems) if (item.rarity.ordinal == choice - 1 && !item.favorite && !engine.isBetter(item)) picked.add(item)
+            tick.setSelection(0, false)
+            refresh()
+        }
+        tickBox.addView(tick)
+    }
 
     override fun back(): Boolean {
         if (picking) { leaveSelection(); refresh(); return true }
@@ -610,6 +626,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         buildSlots()
         buildBag()
         buildCard()
+        if (picking) refreshTick()
         selectionBar.visibility = if (picking) View.VISIBLE else View.GONE
         bagBar.visibility = if (picking) View.GONE else View.VISIBLE
         pickedCount.text = res.getQuantityString(R.plurals.rpg_pieces, picked.size, picked.size)

@@ -67,6 +67,18 @@ object KitDropdown {
                     restyle?.invoke(position, this, dropDown)
                 }
         }
+        // Android mesure la liste déroulée avec les lignes du bouton, plus petites et moins larges que les siennes :
+        // les choix longs y étaient coupés (02/12). Elle prend la largeur de son choix le plus long, au moins celle du bouton,
+        // plus la marge intérieure de la liste (environ 8 dp de chaque côté sur la tablette), d'où les 12 dp ajoutés par bord.
+        val adapter = spinner.adapter
+        val unspecified = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        val widest = ((0 until adapter.count).maxOfOrNull { i ->
+            adapter.getDropDownView(i, null, spinner).apply { measure(unspecified, unspecified) }.measuredWidth
+        } ?: 0) + (24 * dp).toInt()
+        val limit = activity.resources.displayMetrics.widthPixels - (16 * dp).toInt()
+        spinner.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+            spinner.dropDownWidth = maxOf(widest.coerceAtMost(limit), v.width)
+        }
         spinner.setSelection(selected(), false)
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {

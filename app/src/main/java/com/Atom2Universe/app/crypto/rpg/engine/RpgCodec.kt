@@ -93,7 +93,7 @@ object RpgCodec {
                 "skinMinutes" -> s.skinMinutes = v.toInt().takeIf { it in RpgRules.SKIN_MINUTES } ?: 20
                 "globes" -> s.globes = v.toInt().coerceAtLeast(0)
                 "auto" -> s.autoDismantle = v.toInt()
-                "autoTier" -> s.dismantleTier = v.toInt().coerceIn(0, 2)
+                "autoTier" -> s.dismantleTier = v.toInt().coerceIn(0, RpgRarity.LEGENDARY.ordinal + 1)
                 "dmgText" -> s.damageText = v == "1"
                 "lootText" -> s.lootText = v == "1"
                 "climbLow" -> s.climbLow = v == "1"

@@ -1173,23 +1173,21 @@ class RpgEngine(val state: RpgState) {
     }
 
     /**
-     * Combien de choix offre le démontage automatique : « Tout garder », puis jusqu'à Usé, Commun, Rare ; jusqu'à
-     * Épique une fois que le héros a porté du Légendaire (ou mieux) à chaque emplacement, et jusqu'à Légendaire avec
-     * du Mythique partout (02/12/2026, sa demande), pour de bon.
+     * Combien de choix offre le démontage automatique : « Tout garder », puis « jusqu'à » chaque rareté que le héros a
+     * dépassée à tous ses emplacements à la fois (02/12/2026, sa demande) : du Commun partout, même avec une Épique,
+     * ouvre Usé ; de l'Épique partout ouvre jusqu'à Rare ; du Mythique partout, jusqu'à Légendaire. Pour de bon : ôter
+     * une pièce ne referme rien. Un réglage qui n'est pas encore ouvert revient au plus haut ouvert.
      */
     fun dismantleChoices(): Int {
         val s = state
-        if (s.dismantleTier < 2) {
-            val worst = RpgSlot.ALL.minOf { s.equipped[it.ordinal]?.rarity?.ordinal ?: -1 }
-            val tier = when {
-                worst >= RpgRarity.MYTHIC.ordinal -> 2
-                worst >= RpgRarity.LEGENDARY.ordinal -> 1
-                else -> 0
-            }
-            if (tier > s.dismantleTier) s.dismantleTier = tier
-        }
-        return RpgRarity.RARE.ordinal + 2 + s.dismantleTier
+        val open = worstWorn().coerceIn(0, RpgRarity.LEGENDARY.ordinal + 1)
+        if (open > s.dismantleTier) s.dismantleTier = open
+        if (s.autoDismantle >= s.dismantleTier) s.autoDismantle = s.dismantleTier - 1
+        return 1 + s.dismantleTier
     }
+
+    /** La rareté la plus basse que porte le héros (son ordre dans [RpgRarity]) ; -1 si un emplacement est vide. */
+    fun worstWorn(): Int = RpgSlot.ALL.minOf { state.equipped[it.ordinal]?.rarity?.ordinal ?: -1 }
 
     /** Choisit le démontage automatique ([RpgState.autoDismantle]) et l'applique tout de suite au sac. */
     fun setAutoDismantle(level: Int) {
