@@ -466,8 +466,11 @@ class RpgState {
     val bag = ArrayList<RpgItem>()
     /** Rareté jusqu'à laquelle le butin est démonté tout seul ; -1 : jamais. */
     var autoDismantle = -1
-    /** Le démontage jusqu'à Épique est débloqué : le héros a porté une fois du Mythique à chaque emplacement. */
-    var epicDismantle = false
+    /**
+     * Paliers débloqués du démontage automatique, pour de bon : 1 = jusqu'à Épique (le héros a porté une fois du
+     * Légendaire ou mieux à chaque emplacement), 2 = jusqu'à Légendaire (du Mythique partout) ; 0 : ni l'un ni l'autre.
+     */
+    var dismantleTier = 0
     /** Les chiffres des dégâts et des soins, ceux du butin (or, lots) s'affichent sur la bande (Options de la fiche du héros). */
     var damageText = true
     var lootText = true

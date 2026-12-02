@@ -194,7 +194,7 @@
         <item>By rarity</item><item>Most recent</item><item>By score</item><item>By potential</item><item>By set</item>
     </string-array>
     <string-array name="rpg_auto_dismantle">
-        <item>Keep everything</item><item>Dismantle Worn</item><item>Dismantle up to Common</item><item>Dismantle up to Rare</item><item>Dismantle up to Epic</item>
+        <item>Keep everything</item><item>Dismantle Worn</item><item>Dismantle up to Common</item><item>Dismantle up to Rare</item><item>Dismantle up to Epic</item><item>Dismantle up to Legendary</item>
     </string-array>
 
     <string name="rpg_progress">%1$s / %2$s</string>

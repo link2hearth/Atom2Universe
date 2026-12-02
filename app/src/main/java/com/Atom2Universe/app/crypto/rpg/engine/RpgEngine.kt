@@ -1179,13 +1179,22 @@ class RpgEngine(val state: RpgState) {
     }
 
     /**
-     * Combien de choix offre le démontage automatique : « Tout garder », puis jusqu'à Usé, Commun, Rare ; et jusqu'à
-     * Épique une fois que le héros a porté du Mythique à chaque emplacement (29/11/2026, sa demande), pour de bon.
+     * Combien de choix offre le démontage automatique : « Tout garder », puis jusqu'à Usé, Commun, Rare ; jusqu'à
+     * Épique une fois que le héros a porté du Légendaire (ou mieux) à chaque emplacement, et jusqu'à Légendaire avec
+     * du Mythique partout (02/12/2026, sa demande), pour de bon.
      */
     fun dismantleChoices(): Int {
         val s = state
-        if (!s.epicDismantle && RpgSlot.ALL.all { s.equipped[it.ordinal]?.rarity == RpgRarity.MYTHIC }) s.epicDismantle = true
-        return if (s.epicDismantle) RpgRarity.EPIC.ordinal + 2 else RpgRarity.RARE.ordinal + 2
+        if (s.dismantleTier < 2) {
+            val worst = RpgSlot.ALL.minOf { s.equipped[it.ordinal]?.rarity?.ordinal ?: -1 }
+            val tier = when {
+                worst >= RpgRarity.MYTHIC.ordinal -> 2
+                worst >= RpgRarity.LEGENDARY.ordinal -> 1
+                else -> 0
+            }
+            if (tier > s.dismantleTier) s.dismantleTier = tier
+        }
+        return RpgRarity.RARE.ordinal + 2 + s.dismantleTier
     }
 
     /** Choisit le démontage automatique ([RpgState.autoDismantle]) et l'applique tout de suite au sac. */

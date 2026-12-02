@@ -191,7 +191,7 @@
         <item>Par rareté</item><item>Plus récentes</item><item>Par note</item><item>Par potentiel</item><item>Par set</item>
     </string-array>
     <string-array name="rpg_auto_dismantle">
-        <item>Tout garder</item><item>Démonter : Usé</item><item>Démonter : jusqu\'à Commun</item><item>Démonter : jusqu\'à Rare</item><item>Démonter : jusqu\'à Épique</item>
+        <item>Tout garder</item><item>Démonter : Usé</item><item>Démonter : jusqu\'à Commun</item><item>Démonter : jusqu\'à Rare</item><item>Démonter : jusqu\'à Épique</item><item>Démonter : jusqu\'à Légendaire</item>
     </string-array>
 
     <string name="rpg_progress">%1$s / %2$s</string>
