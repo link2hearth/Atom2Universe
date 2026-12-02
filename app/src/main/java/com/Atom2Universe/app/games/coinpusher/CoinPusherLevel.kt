@@ -22,20 +22,6 @@ object CoinDims {
     const val CHIP_VALUE = 5
 }
 
-/** Couleurs d'une machine. */
-data class CpTheme(val floor: Int, val shelf: Int, val wall: Int, val pusher: Int, val back: Int, val board: Int,
-                   val cabinet: Int, val led: Int, val lamp: Int, val chrome: Int, val glass: Int) {
-    companion object {
-        val DEFAULT = CpTheme(floor = 0xFF1B2A3A.toInt(), shelf = 0xFF223B55.toInt(), wall = 0xFF16A3A0.toInt(),
-            pusher = 0xFFC9CED6.toInt(), back = 0xFF27466B.toInt(), board = 0xFF1A2E4A.toInt(), cabinet = 0xFF0F1C2B.toInt(),
-            led = 0xFFFFF2C8.toInt(), lamp = 0xFFE5484D.toInt(), chrome = 0xFFB8C2CF.toInt(), glass = 0xFFCFE8FF.toInt())
-        /** Casino : feutre rouge, rebords blancs, lampes vertes et violettes. */
-        val CASINO = CpTheme(floor = 0xFF8A1820.toInt(), shelf = 0xFF5A0E14.toInt(), wall = 0xFFE4DED6.toInt(),
-            pusher = 0xFFC9CED6.toInt(), back = 0xFF3A0A10.toInt(), board = 0xFF2A070C.toInt(), cabinet = 0xFF1E0508.toInt(),
-            led = 0xFF6CFF8A.toInt(), lamp = 0xFFC060FF.toInt(), chrome = 0xFFC4CCD6.toInt(), glass = 0xFFCFE8FF.toInt())
-    }
-}
-
 /**
  * Machine à sous : fente bonus qui va et vient au bas de la planche vitrée (une pièce qui sort par elle lance
  * les rouleaux), écran des rouleaux au-dessus de la planche, et zone où tombent les gains (dessus du pousseur).
@@ -55,12 +41,10 @@ object CpClock {
     fun now(): Double = (System.nanoTime() - t0) / 1e9
 }
 
-/** Boîte axée : centre, demi-tailles, couleur (ARGB) et frottement. [hidden] : physique seule (vitre). */
+/** Boîte axée de la physique : centre, demi-tailles et frottement (le dessin est fait par [CpScenery]). */
 data class CpBox(val cx: Float, val cy: Float, val cz: Float,
                  val hx: Float, val hy: Float, val hz: Float,
-                 val color: Int, val friction: Float = .3f, val glow: Float = 0f, val hidden: Boolean = false,
-                 /** Rotation autour de X (radians), pour le dessin seulement. */
-                 val rotX: Float = 0f)
+                 val friction: Float = .3f)
 
 data class CpPusher(val box: CpBox, val ax: Float, val ay: Float, val az: Float,
                     val stroke: Float, val period: Float, val phase: Float = 0f, val spin: Float = 0f)
@@ -87,8 +71,8 @@ class CpLevel(
     val aimY: Float,
     /** Boîtes qui ont une physique. */
     val solids: List<CpBox>,
-    /** Boîtes seulement dessinées (caisson, éclairages). */
-    val decor: List<CpBox>,
+    /** Mesures de la machine pour le décor (étages, planche, thème). */
+    val layout: CpLayout,
     val pushers: List<CpPusher>,
     val coins: List<CpCoin>,
     /** Tas déjà au repos (fabriqué au banc) : les pièces démarrent endormies, sans tassement. */
@@ -157,16 +141,16 @@ data class CpTier(val pusherH: Float, val stroke: Float, val field: Float, val s
 // slots : machine à sous (fente bonus, rouleaux, piles de jetons et tabourets ; gros objets posés à la main).
 enum class CpMachine(val id: String, val labelRes: Int, val coinRadius: Float, val hullSides: Int,
                      val tiers: List<CpTier>, val pachinko: Boolean, val halfWidth: Float = 10.5f, val items: Int = 0,
-                     val theme: CpTheme = CpTheme.DEFAULT, val slots: Boolean = false) {
+                     val theme: CpTheme = CpTheme.WOOD, val slots: Boolean = false) {
     BIG_COINS("big", R.string.coinpusher_machine_big, .75f, 64,
-        listOf(CpLevels.GROUND), true, items = 2),
+        listOf(CpLevels.GROUND), true, items = 2, theme = CpTheme.WOOD),
     SLOTS("slots", R.string.coinpusher_machine_slots, .75f, 64,
         listOf(CpLevels.GROUND), true, halfWidth = 9.5f, theme = CpTheme.CASINO, slots = true),
     TWO_TIERS("two", R.string.coinpusher_machine_two_tiers, .75f, 64,
-        listOf(CpLevels.GROUND, CpTier(pusherH = CpLevels.PUSHER_H, stroke = 3.2f, field = 7.5f)), true),
+        listOf(CpLevels.GROUND, CpTier(pusherH = CpLevels.PUSHER_H, stroke = 3.2f, field = 7.5f)), true, theme = CpTheme.STONE),
     THREE_TIERS("three", R.string.coinpusher_machine_three_tiers, .75f, 64,
         listOf(CpLevels.GROUND, CpTier(pusherH = CpLevels.PUSHER_H, stroke = 3.2f, field = 7f),
-            CpTier(pusherH = CpLevels.PUSHER_H, stroke = 2.6f, field = 6.5f, split = 2)), true);
+            CpTier(pusherH = CpLevels.PUSHER_H, stroke = 2.6f, field = 6.5f, split = 2)), true, theme = CpTheme.ROYAL);
 
     companion object {
         fun from(id: String?) = entries.firstOrNull { it.id == id } ?: BIG_COINS
@@ -202,10 +186,6 @@ object CpLevels {
      * tombent sur le pousseur de l'étage du dessous. Le plateau du bas donne sur le bac (pièces gagnées).
      */
     fun build(machine: CpMachine, seed: Int = Random.nextInt()): CpLevel {
-        val th = machine.theme
-        val FLOOR = th.floor; val SHELF = th.shelf; val WALL = th.wall; val PUSHER = th.pusher; val BACK = th.back
-        val BOARD = th.board; val CABINET = th.cabinet; val LED = th.led; val RED = th.lamp; val CHROME = th.chrome
-        val GLASS = th.glass
         val r = machine.coinRadius
         val rnd = Random(seed)
         val hw = machine.halfWidth
@@ -243,12 +223,11 @@ object CpLevels {
 
         val wallTop = board?.let { it.yTop + .5f } ?: (top.pusherTop + 4.3f)
         val solids = mutableListOf<CpBox>()
-        val decor = mutableListOf<CpBox>()
         val pushers = mutableListOf<CpPusher>()
 
         // Plateau du bas.
         val floorLen = front - back
-        solids += CpBox(0f, -.5f, (front + back) / 2, hw + .6f, .5f, floorLen / 2, FLOOR, .28f)
+        solids += CpBox(0f, -.5f, (front + back) / 2, hw + .6f, .5f, floorLen / 2, .28f)
         // Marches des étages : du dessus du pousseur de l'étage d'en dessous jusqu'au plateau de l'étage.
         for (i in 1 until tiers.size) {
             val t = tiers[i]; val below = tiers[i - 1]
@@ -256,20 +235,19 @@ object CpLevels {
             // dans la physique) : une pièce plaquée contre la marche n'a plus de fente où coincer son bord et sauter.
             val y0 = below.pusherTop - .03f
             // Aussi large que l'étage du dessous : elle racle tout son pousseur.
-            solids += CpBox(0f, (y0 + t.floorY) / 2, (t.edgeZ + back) / 2, below.hw, (t.floorY - y0) / 2, (t.edgeZ - back) / 2, SHELF, .28f)
-            decor += CpBox(0f, t.floorY - .12f, t.edgeZ + .02f, below.hw, .05f, .02f, LED, glow = 1f)
+            solids += CpBox(0f, (y0 + t.floorY) / 2, (t.edgeZ + back) / 2, below.hw, (t.floorY - y0) / 2, (t.edgeZ - back) / 2, .28f)
         }
         // Mur au-dessus du pousseur du haut (fond de la planche) : il racle les pièces posées dessus.
         val gapTop = top.pusherTop - .03f
         solids += CpBox(0f, (gapTop + wallTop) / 2, (top.wallFace + back) / 2, top.hw, (wallTop - gapTop) / 2,
-            (top.wallFace - back) / 2, if (board != null) BOARD else BACK, .2f)
+            (top.wallFace - back) / 2, .2f)
         // Flancs de chaque étage : celui du bas s'ouvre vers l'avant (pièces perdues), ceux du dessus vont jusqu'au bord.
-        val wallLen = sideOpenZ - back
+        // (Dessinés en vitre au-dessus de rebords bas : voir CpScenery.)
         tiers.forEachIndexed { i, t ->
             val zEnd = if (i == 0) sideOpenZ else t.edgeZ
             val y1 = if (t === top) wallTop else tiers[i + 1].floorY + 1.2f
             for (s in intArrayOf(-1, 1)) {
-                solids += CpBox(s * (t.hw + .25f), (t.floorY + y1) / 2, (zEnd + back) / 2, .25f, (y1 - t.floorY) / 2, (zEnd - back) / 2, WALL, .2f)
+                solids += CpBox(s * (t.hw + .25f), (t.floorY + y1) / 2, (zEnd + back) / 2, .25f, (y1 - t.floorY) / 2, (zEnd - back) / 2, .2f)
             }
         }
 
@@ -283,27 +261,17 @@ object CpLevels {
                 val cx = -t.hw + .04f + w * (k + .5f)
                 pushers += CpPusher(
                     CpBox(cx, t.floorY + t.spec.pusherH / 2 + .003f, t.pusherFront - t.depth / 2,
-                        w / 2 - (if (n > 1) .02f else 0f), t.spec.pusherH / 2, t.depth / 2, PUSHER, CpLevel.PUSHER_FRICTION),
+                        w / 2 - (if (n > 1) .02f else 0f), t.spec.pusherH / 2, t.depth / 2, CpLevel.PUSHER_FRICTION),
                     0f, 0f, 1f, stroke = t.spec.stroke, period = PERIOD, phase = phase)
             }
         }
 
-        // Planche : vitre (dessinée transparente), couvercle, cadre.
+        // Planche : vitre (physique seule, dessinée par le décor), couvercle.
         if (board != null) {
             val bw = board.halfWidth
             val gz = board.zFace + board.gap
-            solids += CpBox(0f, (board.yBottom + wallTop) / 2, gz + .05f, bw, (wallTop - board.yBottom) / 2, .05f,
-                GLASS, 0f, hidden = true)
-            solids += CpBox(0f, wallTop + .1f, board.zFace + board.gap / 2 + .05f, bw, .1f, board.gap / 2 + .1f, CHROME, .2f)
-            decor += CpBox(0f, board.yBottom - .06f, gz + .1f, bw, .06f, .06f, CHROME)
-            for (s in intArrayOf(-1, 1)) {
-                decor += CpBox(s * (bw - .06f), (board.yBottom + wallTop) / 2, gz + .1f, .06f, (wallTop - board.yBottom) / 2, .06f, CHROME)
-            }
-            // Rangée de lampes en haut de la planche.
-            for (k in 0 until 11) {
-                val x = -bw + 1f + k * (2 * bw - 2f) / 10f
-                decor += CpBox(x, wallTop - .35f, board.zFace + .01f, .14f, .14f, .02f, if (k % 2 == 0) RED else LED, glow = 1f)
-            }
+            solids += CpBox(0f, (board.yBottom + wallTop) / 2, gz + .05f, bw, (wallTop - board.yBottom) / 2, .05f, 0f)
+            solids += CpBox(0f, wallTop + .1f, board.zFace + board.gap / 2 + .05f, bw, .1f, board.gap / 2 + .1f, .2f)
         }
 
         // Machine à sous : écran des rouleaux sur un fronton au-dessus de la planche, fente bonus au bas de la vitre.
@@ -317,44 +285,12 @@ object CpLevels {
                 rainY = top.pusherTop + 1.4f, rainZ0 = top.wallFace + .9f, rainZ1 = top.pusherFront - .9f,
                 rainHalfWidth = top.hw - 1f)
         } else null
-        if (slot != null && board != null) {
-            val gz = board.zFace + board.gap
-            val frontTop = slot.panelY + slot.panelHalfH + .45f
-            // Fronton (toute la largeur), cadre chromé de l'écran, lampes autour.
-            decor += CpBox(0f, (wallTop + .2f + frontTop) / 2, (board.zFace - .3f + gz + .12f) / 2, board.halfWidth,
-                (frontTop - wallTop - .2f) / 2, (gz + .12f - board.zFace + .3f) / 2, BACK)
-            val fw = slot.panelHalfW + .18f; val fh = slot.panelHalfH + .18f; val fz = slot.panelZ - .05f
-            decor += CpBox(0f, slot.panelY + fh - .08f, fz, fw, .08f, .08f, CHROME)
-            decor += CpBox(0f, slot.panelY - fh + .08f, fz, fw, .08f, .08f, CHROME)
-            for (s in intArrayOf(-1, 1)) {
-                decor += CpBox(s * (fw - .08f), slot.panelY, fz, .08f, fh, .08f, CHROME)
-                // Colonnes de lampes de chaque côté de l'écran.
-                for (k in 0 until 6) {
-                    val y = slot.panelY - slot.panelHalfH + .2f + k * (2 * slot.panelHalfH - .4f) / 5f
-                    decor += CpBox(s * (fw + .45f), y, gz + .14f, .13f, .13f, .02f, if (k % 2 == 0) LED else RED, glow = 1f)
-                }
-            }
-            // Rangée de lampes le long du haut du fronton.
-            for (k in 0 until 15) {
-                val x = -board.halfWidth + .8f + k * (2 * board.halfWidth - 1.6f) / 14f
-                decor += CpBox(x, frontTop - .3f, gz + .14f, .12f, .12f, .02f, if (k % 2 == 0) RED else LED, glow = 1f)
-            }
-        }
 
-        // Caisson : flancs hauts, fronton, bac de récupération.
+        // Haut de la machine (cadrage de la caméra) et des tours qui encadrent la planche.
         val cabTop = slot?.let { it.panelY + it.panelHalfH + 1.1f } ?: (wallTop + .8f)
-        val groundWallTop = if (tiers.size > 1) tiers[1].floorY + 1.2f else wallTop
-        for (s in intArrayOf(-1, 1)) {
-            decor += CpBox(s * (hw + 1.1f), cabTop / 2 - 1f, (front + back) / 2 - 1f, .6f, cabTop / 2 + 1f, (front - back) / 2 + 1f, CABINET)
-            decor += CpBox(s * (hw + .52f), groundWallTop + .05f, (sideOpenZ + back) / 2, .08f, .05f, wallLen / 2, LED, glow = 1f)
-            for (k in 0 until 9) {
-                val z = back + 1.2f + k * ((sideOpenZ - back - 2.4f) / 8f)
-                decor += CpBox(s * (hw + .01f), groundWallTop - .4f, z, .02f, .12f, .12f, LED, glow = 1f)
-            }
-        }
-        decor += CpBox(0f, cabTop / 2, back - .5f, hw + 1.7f, cabTop / 2 + 1f, .5f, CABINET)
-        if (board == null) decor += CpBox(0f, wallTop - .15f, top.wallFace + .02f, top.hw, .06f, .02f, RED, glow = 1f)
-        decor += CpBox(0f, -2.6f, front + 2.2f, hw + 1.7f, .3f, 2.4f, CABINET)
+        val layout = CpLayout(
+            tiers.map { CpTierGeo(it.floorY, it.edgeZ, it.pusherFront, it.wallFace, it.hw, it.pusherTop) },
+            sideOpenZ, wallTop, towerTop = if (slot != null) cabTop else wallTop + 1.3f, theme = machine.theme)
 
         // Tas de départ.
         val coins = mutableListOf<CpCoin>()
@@ -437,7 +373,7 @@ object CpLevels {
         }
 
         return CpLevel(hw, front, back, dropZ = top.wallFace + .9f, dropY = top.pusherTop + 1.6f, aimY = top.pusherTop,
-            solids = solids, decor = decor, pushers = pushers,
+            solids = solids, layout = layout, pushers = pushers,
             coins = startCoins, settled = true, coinRadius = r, hullSides = machine.hullSides,
             board = board, topY = cabTop, items = items,
             itemDropY = top.pusherTop + 2.6f, itemDropZ = top.pusherFront - 1.2f, itemDropHalfWidth = top.hw - 1.5f,

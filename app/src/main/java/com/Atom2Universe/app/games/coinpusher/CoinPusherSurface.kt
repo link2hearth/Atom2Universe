@@ -3,6 +3,7 @@ package com.Atom2Universe.app.games.coinpusher
 import android.annotation.SuppressLint
 import android.content.Context
 import android.opengl.GLSurfaceView
+import android.view.Choreographer
 import android.view.MotionEvent
 import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
@@ -51,7 +52,21 @@ class CoinPusherSurface(context: Context, val scene: CoinPusherRenderer, private
         setEGLConfigChooser(MsaaChooser())
         setRenderer(scene)
         preserveEGLContextOnPause = true
-        renderMode = RENDERMODE_CONTINUOUSLY
+        // Au plus 60 images par seconde (écran à 120 Hz : une image sur deux) : moins de chauffe.
+        renderMode = RENDERMODE_WHEN_DIRTY
+    }
+
+    private var lastFrame = 0L
+    private val frameTicker = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (frameTimeNanos - lastFrame >= MIN_FRAME_NS) { lastFrame = frameTimeNanos; requestRender() }
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        Choreographer.getInstance().postFrameCallback(frameTicker)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -135,7 +150,13 @@ class CoinPusherSurface(context: Context, val scene: CoinPusherRenderer, private
 
     override fun onDetachedFromWindow() {
         removeCallbacks(holdRunnable); removeCallbacks(streamTick)
+        Choreographer.getInstance().removeFrameCallback(frameTicker)
         super.onDetachedFromWindow()
+    }
+
+    private companion object {
+        /** Écart minimal entre deux images : un peu moins de 1/60 s (les vsync à 120 Hz tombent à 8,3 ms). */
+        const val MIN_FRAME_NS = 15_000_000L
     }
 
     /** 4× MSAA si possible (bords des pièces nets), sinon sans. */

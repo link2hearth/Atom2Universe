@@ -1,6 +1,5 @@
 package com.Atom2Universe.app.games.coinpusher
 
-import android.graphics.Color
 import android.opengl.GLES30.*
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
@@ -9,6 +8,7 @@ import android.util.Log
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import java.util.TimeZone
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
@@ -18,6 +18,7 @@ import kotlin.math.sin
 /**
  * Thread GL : dessine l'ombre et la scène d'après le dernier état publié par le fil physique ([CoinPusherSim]),
  * sans jamais l'attendre. Pièces en trois finesses : proches (rondes), lointaines et ombre (moins de facettes).
+ * Le décor (caisson, salle, vitres, lampes, projecteurs) vient de [CpScenery].
  */
 class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamera, private val sim: CoinPusherSim,
                          private val reels: CoinPusherReels? = null) : GLSurfaceView.Renderer {
@@ -25,9 +26,12 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
     /** Instant ([CpClock]) du dernier passage par la fente bonus : elle s'allume un moment. */
     @Volatile var gateHitAt = -10.0
 
+    private val scenery = CpScenery.build(level)
+    private val theme = scenery.theme
+
     // Machine à sous : écran des rouleaux (image de [reels]) et fente bonus (dessinée à sa position du moment).
     private var panelProg = 0; private var panelVao = 0; private var panelTex = 0
-    private var gateVao = 0; private var gateHitVao = 0; private var gateVerts = 0
+    private var gate: Draw? = null; private var gateHit: Draw? = null
 
     private val maxCoins = CoinPusherSim.MAX_COINS
     private val header get() = sim.header
@@ -41,17 +45,22 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
     private var instancesDirty = true
 
     private class CoinMesh(val vao: Int, val verts: Int)
+    private class Draw(val vao: Int, val verts: Int)
     private var coinProg = 0; private var coinDepthProg = 0
     private var itemProg = 0; private var itemDepthProg = 0
+    private var sceneProg = 0; private var sceneDepthProg = 0; private var beamProg = 0; private var lampProg = 0
     private val itemVao = IntArray(CpItemKind.entries.size); private val itemVerts = IntArray(CpItemKind.entries.size)
-    private var boxProg = 0; private var boxDepthProg = 0
     private var instVbo = 0
     private lateinit var nearMesh: CoinMesh
     private lateinit var farMesh: CoinMesh
     private lateinit var shadowMesh: CoinMesh
-    private var staticVao = 0; private var staticVerts = 0
-    private var glassVao = 0; private var glassVerts = 0
-    private val pusherVao = IntArray(level.pushers.size); private val pusherVerts = IntArray(level.pushers.size)
+    private lateinit var machine: Draw
+    private lateinit var room: Draw
+    private var glass: Draw? = null
+    private var beams: Draw? = null
+    private val gearDraws = ArrayList<Draw>()
+    private val pusherDraws = arrayOfNulls<Draw>(level.pushers.size)
+    private var lampVao = 0
     private var shadowFbo = 0; private var shadowTex = 0
     private val shadowSize = 2048
 
@@ -59,10 +68,16 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         val l = kotlin.math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); for (i in 0..2) v[i] /= l
     }
     private val lightViewProj = FloatArray(16)
+    private val identity = FloatArray(16).also { Matrix.setIdentityM(it, 0) }
+    private val model = FloatArray(16)
+    private val keyCol = rgb(theme.key); private val ambTop = rgb(theme.ambTop); private val ambBottom = rgb(theme.ambBottom)
+    private val accent = rgb(theme.lampA)
+    private val hands = FloatArray(2)
+    private val tzOffset = TimeZone.getDefault().rawOffset.toLong()
 
     private var width = 1; private var height = 1
+    private var noiseTex = 0
     private var last = 0L
-    private var acc = 0f
     private var time = 0f
     // Mesure (debug) : images par seconde et pire écart entre deux images.
     private var statFrames = 0; private var statWorst = 0L; private var statSince = 0L
@@ -71,17 +86,20 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         // Contexte neuf (première fois ou perdu) : tout ce qui est GPU est recréé ; le monde physique est gardé.
         coinProg = program(CoinPusherShaders.COIN_VS, CoinPusherShaders.COIN_FS)
         coinDepthProg = program(CoinPusherShaders.COIN_DEPTH_VS, CoinPusherShaders.DEPTH_FS)
-        boxProg = program(CoinPusherShaders.BOX_VS, CoinPusherShaders.BOX_FS)
-        boxDepthProg = program(CoinPusherShaders.BOX_DEPTH_VS, CoinPusherShaders.DEPTH_FS)
+        sceneProg = program(CoinPusherShaders.SCENE_VS, CoinPusherShaders.SCENE_FS)
+        sceneDepthProg = program(CoinPusherShaders.SCENE_DEPTH_VS, CoinPusherShaders.DEPTH_FS)
+        beamProg = program(CoinPusherShaders.SCENE_VS, CoinPusherShaders.BEAM_FS)
+        lampProg = program(CoinPusherShaders.LAMP_VS, CoinPusherShaders.LAMP_FS)
         itemProg = program(CoinPusherShaders.ITEM_VS, CoinPusherShaders.ITEM_FS)
         itemDepthProg = program(CoinPusherShaders.ITEM_DEPTH_VS, CoinPusherShaders.DEPTH_FS)
         CpItemKind.entries.forEach { k ->
             val d = CoinPusherItemMeshes.build(k)
-            itemVao[k.ordinal] = boxVao(d); itemVerts[k.ordinal] = d.size / 10
+            itemVao[k.ordinal] = itemMeshVao(d); itemVerts[k.ordinal] = d.size / 10
         }
         buildCoinMeshes()
-        buildBoxes()
+        buildScenery()
         buildShadow()
+        buildNoise()
         buildLight()
         buildSlot()
         instancesDirty = true
@@ -117,6 +135,13 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
                 glBindTexture(GL_TEXTURE_2D, panelTex)
                 GLUtils.texSubImage2D(GL_TEXTURE_2D, 0, 0, 0, reels.bitmap)
             }
+        }
+        if (theme.artMat == CpMat.CLOCK) {
+            // Aiguilles à l'heure locale (minutes continues).
+            val ms = System.currentTimeMillis() + tzOffset
+            val min = (ms % 3_600_000L) / 3_600_000.0
+            val hour = (ms % 43_200_000L) / 43_200_000.0
+            hands[0] = (hour * 2 * PI).toFloat(); hands[1] = (min * 2 * PI).toFloat()
         }
         if (instancesDirty) { uploadInstances(); instancesDirty = false }
         drawShadow()
@@ -180,32 +205,8 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         glVertexAttribPointer(5, 1, GL_FLOAT, false, 32, o + 28)
     }
 
-    private fun boxVertices(boxes: List<CpBox>): FloatArray {
-        val out = ArrayList<Float>(boxes.size * 36 * 10)
-        for (b in boxes) {
-            val cr = Color.red(b.color) / 255f; val cg = Color.green(b.color) / 255f; val cb = Color.blue(b.color) / 255f
-            val rc = cos(b.rotX); val rs = sin(b.rotX)
-            fun quad(p: Array<FloatArray>, n: FloatArray) {
-                for (i in intArrayOf(0, 1, 2, 0, 2, 3)) {
-                    val q = p[i]
-                    val ly = q[1] * b.hy; val lz = q[2] * b.hz
-                    out += b.cx + q[0] * b.hx; out += b.cy + ly * rc - lz * rs; out += b.cz + ly * rs + lz * rc
-                    out += n[0]; out += n[1] * rc - n[2] * rs; out += n[1] * rs + n[2] * rc
-                    out += cr; out += cg; out += cb; out += b.glow
-                }
-            }
-            fun f(x: Float, y: Float, z: Float) = floatArrayOf(x, y, z)
-            quad(arrayOf(f(1f, -1f, -1f), f(1f, 1f, -1f), f(1f, 1f, 1f), f(1f, -1f, 1f)), f(1f, 0f, 0f))
-            quad(arrayOf(f(-1f, -1f, 1f), f(-1f, 1f, 1f), f(-1f, 1f, -1f), f(-1f, -1f, -1f)), f(-1f, 0f, 0f))
-            quad(arrayOf(f(-1f, 1f, -1f), f(-1f, 1f, 1f), f(1f, 1f, 1f), f(1f, 1f, -1f)), f(0f, 1f, 0f))
-            quad(arrayOf(f(-1f, -1f, 1f), f(-1f, -1f, -1f), f(1f, -1f, -1f), f(1f, -1f, 1f)), f(0f, -1f, 0f))
-            quad(arrayOf(f(-1f, -1f, 1f), f(1f, -1f, 1f), f(1f, 1f, 1f), f(-1f, 1f, 1f)), f(0f, 0f, 1f))
-            quad(arrayOf(f(1f, -1f, -1f), f(-1f, -1f, -1f), f(-1f, 1f, -1f), f(1f, 1f, -1f)), f(0f, 0f, -1f))
-        }
-        return out.toFloatArray()
-    }
-
-    private fun boxVao(data: FloatArray): Int {
+    /** Maillage d'objet (x y z, normale, couleur, matière : 10 nombres par sommet). */
+    private fun itemMeshVao(data: FloatArray): Int {
         val ids = IntArray(1)
         glGenVertexArrays(1, ids, 0); val vao = ids[0]
         glBindVertexArray(vao)
@@ -220,23 +221,61 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         return vao
     }
 
-    private fun buildBoxes() {
-        val s = boxVertices(level.solids.filter { !it.hidden } + level.decor)
-        staticVao = boxVao(s); staticVerts = s.size / 10
-        val g = boxVertices(level.solids.filter { it.hidden })
-        glassVerts = g.size / 10
-        if (glassVerts > 0) glassVao = boxVao(g)
+    /** Maillage du décor ([CpMesh], 11 nombres par sommet). */
+    private fun sceneDraw(mesh: CpMesh): Draw {
+        val data = mesh.array()
+        val ids = IntArray(1)
+        glGenVertexArrays(1, ids, 0); val vao = ids[0]
+        glBindVertexArray(vao)
+        glGenBuffers(1, ids, 0)
+        glBindBuffer(GL_ARRAY_BUFFER, ids[0])
+        val fb = floats(data)
+        glBufferData(GL_ARRAY_BUFFER, fb.capacity() * 4, fb, GL_STATIC_DRAW)
+        val st = CpMesh.STRIDE * 4
+        glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, false, st, 0)
+        glEnableVertexAttribArray(1); glVertexAttribPointer(1, 3, GL_FLOAT, false, st, 12)
+        glEnableVertexAttribArray(2); glVertexAttribPointer(2, 4, GL_FLOAT, false, st, 24)
+        glEnableVertexAttribArray(3); glVertexAttribPointer(3, 1, GL_FLOAT, false, st, 40)
+        glBindVertexArray(0)
+        return Draw(vao, mesh.verts)
+    }
+
+    private fun buildScenery() {
+        machine = sceneDraw(scenery.machine)
+        room = sceneDraw(scenery.room)
+        glass = if (scenery.glass.verts > 0) sceneDraw(scenery.glass) else null
+        beams = if (scenery.beams.verts > 0) sceneDraw(scenery.beams) else null
+        gearDraws.clear()
+        scenery.gears.forEach { gearDraws += sceneDraw(it.mesh) }
         level.pushers.forEachIndexed { i, p ->
-            // Plaque chromée + liseré lumineux sur l'arête avant.
+            // Plaque brossée, face avant chromée, liseré lumineux sur l'arête avant, rebord incliné.
             val b = p.box
-            val trim = CpBox(b.cx, b.cy + b.hy - .03f, b.cz + b.hz + .02f, b.hx, .035f, .03f, 0xFFFFD27A.toInt(), glow = 1f)
+            val m = CpMesh()
+            m.box(b.cx, b.cy, b.cz, b.hx, b.hy, b.hz, theme.pusher, CpMat.BRUSHED)
+            m.box(b.cx, b.cy - .04f, b.cz + b.hz + .012f, b.hx - .03f, b.hy - .1f, .012f, theme.trim, theme.trimMat)
+            m.box(b.cx, b.cy + b.hy - .03f, b.cz + b.hz + .02f, b.hx, .035f, .03f, theme.strip, CpMat.PAINT, glow = 1f)
             // Rebord incliné (même géométrie que dans coinpusher_core.h).
             val l = CpLevel.LIP_LENGTH; val a = CpLevel.LIP_ANGLE; val th = .07f
-            val lip = CpBox(b.cx, b.cy + b.hy + .5f * l * sin(a) - th * cos(a), b.cz + b.hz - .5f * l * cos(a),
-                b.hx, th, .5f * l, b.color, rotX = -a)
-            val d = boxVertices(listOf(b, trim, lip))
-            pusherVao[i] = boxVao(d); pusherVerts[i] = d.size / 10
+            m.box(b.cx, b.cy + b.hy + .5f * l * sin(a) - th * cos(a), b.cz + b.hz - .5f * l * cos(a),
+                b.hx, th, .5f * l, theme.pusher, CpMat.BRUSHED, rotX = -a)
+            pusherDraws[i] = sceneDraw(m)
         }
+        // Petites lampes : un carré (deux triangles) répété pour chaque lampe.
+        val ids = IntArray(2)
+        glGenVertexArrays(1, ids, 0); lampVao = ids[0]
+        glBindVertexArray(lampVao)
+        glGenBuffers(2, ids, 0)
+        glBindBuffer(GL_ARRAY_BUFFER, ids[0])
+        val corners = floats(floatArrayOf(-1f, -1f, 1f, -1f, 1f, 1f, -1f, -1f, 1f, 1f, -1f, 1f))
+        glBufferData(GL_ARRAY_BUFFER, corners.capacity() * 4, corners, GL_STATIC_DRAW)
+        glEnableVertexAttribArray(0); glVertexAttribPointer(0, 2, GL_FLOAT, false, 8, 0)
+        glBindBuffer(GL_ARRAY_BUFFER, ids[1])
+        val lamps = floats(scenery.lamps.data.copyOf(scenery.lamps.count * 8))
+        glBufferData(GL_ARRAY_BUFFER, maxOf(4, lamps.capacity() * 4), lamps, GL_STATIC_DRAW)
+        glEnableVertexAttribArray(1); glVertexAttribPointer(1, 3, GL_FLOAT, false, 32, 0); glVertexAttribDivisor(1, 1)
+        glEnableVertexAttribArray(2); glVertexAttribPointer(2, 3, GL_FLOAT, false, 32, 12); glVertexAttribDivisor(2, 1)
+        glEnableVertexAttribArray(3); glVertexAttribPointer(3, 2, GL_FLOAT, false, 32, 24); glVertexAttribDivisor(3, 1)
+        glBindVertexArray(0)
     }
 
     private fun buildSlot() {
@@ -268,10 +307,9 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         r.draw()
         GLUtils.texImage2D(GL_TEXTURE_2D, 0, r.bitmap, 0)
         // Fente bonus : barre lumineuse dorée, blanche quand une pièce vient d'y passer.
-        val gate = CpBox(0f, s.gateY, s.gateZ, s.gateHalf, .08f, .06f, 0xFFFFC23A.toInt(), glow = 1f)
-        val idle = boxVertices(listOf(gate))
-        gateVao = boxVao(idle); gateVerts = idle.size / 10
-        gateHitVao = boxVao(boxVertices(listOf(gate.copy(color = 0xFFFFFFFF.toInt()))))
+        val idle = CpMesh().apply { box(0f, s.gateY, s.gateZ, s.gateHalf, .08f, .06f, 0xFFFFC23A.toInt(), CpMat.PAINT, glow = 1f) }
+        val hit = CpMesh().apply { box(0f, s.gateY, s.gateZ, s.gateHalf, .08f, .06f, 0xFFFFFFFF.toInt(), CpMat.PAINT, glow = 1f) }
+        gate = sceneDraw(idle); gateHit = sceneDraw(hit)
     }
 
     private fun buildShadow() {
@@ -340,36 +378,43 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         glBindVertexArray(0)
     }
 
-    private fun pusherUniforms(prog: Int, i: Int) {
-        val p = level.pushers[i]
+    /** Matrice du pousseur n° [i] : décalage et rotation autour de Y (autour de son centre) publiés par la physique. */
+    private fun pusherModel(i: Int): FloatArray {
+        val b = level.pushers[i].box
         val o = 4 + i * 4
-        glUniform3f(glGetUniformLocation(prog, "uOrigin"), p.box.cx, p.box.cy, p.box.cz)
-        glUniform3f(glGetUniformLocation(prog, "uOffset"),
-            state.get(o) - p.box.cx, state.get(o + 1) - p.box.cy, state.get(o + 2) - p.box.cz)
-        glUniform1f(glGetUniformLocation(prog, "uAngle"), state.get(o + 3))
+        Matrix.setIdentityM(model, 0)
+        Matrix.translateM(model, 0, state.get(o), state.get(o + 1), state.get(o + 2))
+        Matrix.rotateM(model, 0, Math.toDegrees(state.get(o + 3).toDouble()).toFloat(), 0f, 1f, 0f)
+        Matrix.translateM(model, 0, -b.cx, -b.cy, -b.cz)
+        return model
     }
 
-    private fun staticUniforms(prog: Int) {
-        glUniform3f(glGetUniformLocation(prog, "uOrigin"), 0f, 0f, 0f)
-        glUniform3f(glGetUniformLocation(prog, "uOffset"), 0f, 0f, 0f)
-        glUniform1f(glGetUniformLocation(prog, "uAngle"), 0f)
+    private fun gearModel(g: CpGear): FloatArray {
+        Matrix.setIdentityM(model, 0)
+        Matrix.translateM(model, 0, g.x, g.y, g.z)
+        Matrix.rotateM(model, 0, Math.toDegrees(g.yaw.toDouble()).toFloat(), 0f, 1f, 0f)
+        Matrix.rotateM(model, 0, Math.toDegrees((g.speed * time).toDouble()).toFloat(), 0f, 0f, 1f)
+        return model
+    }
+
+    private fun draw(prog: Int, d: Draw?, m: FloatArray = identity) {
+        if (d == null || d.verts == 0) return
+        glUniformMatrix4fv(glGetUniformLocation(prog, "uModel"), 1, false, m, 0)
+        glBindVertexArray(d.vao); glDrawArrays(GL_TRIANGLES, 0, d.verts)
     }
 
     private fun drawShadow() {
         glBindFramebuffer(GL_FRAMEBUFFER, shadowFbo)
         glViewport(0, 0, shadowSize, shadowSize)
         glClear(GL_DEPTH_BUFFER_BIT)
-        glCullFace(GL_FRONT)
+        glDisable(GL_CULL_FACE)
         glEnable(GL_POLYGON_OFFSET_FILL); glPolygonOffset(1.5f, 3f)
 
-        glUseProgram(boxDepthProg)
-        glUniformMatrix4fv(glGetUniformLocation(boxDepthProg, "uLightViewProj"), 1, false, lightViewProj, 0)
-        staticUniforms(boxDepthProg)
-        glBindVertexArray(staticVao); glDrawArrays(GL_TRIANGLES, 0, staticVerts)
-        for (i in level.pushers.indices) {
-            pusherUniforms(boxDepthProg, i)
-            glBindVertexArray(pusherVao[i]); glDrawArrays(GL_TRIANGLES, 0, pusherVerts[i])
-        }
+        glUseProgram(sceneDepthProg)
+        glUniformMatrix4fv(glGetUniformLocation(sceneDepthProg, "uLightViewProj"), 1, false, lightViewProj, 0)
+        draw(sceneDepthProg, machine)
+        for (i in level.pushers.indices) draw(sceneDepthProg, pusherDraws[i], pusherModel(i))
+        glEnable(GL_CULL_FACE)
         glCullFace(GL_BACK)
         glUseProgram(coinDepthProg)
         glUniformMatrix4fv(glGetUniformLocation(coinDepthProg, "uLightViewProj"), 1, false, lightViewProj, 0)
@@ -382,41 +427,88 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         glBindFramebuffer(GL_FRAMEBUFFER, 0)
     }
 
-    private fun commonUniforms(prog: Int) {
-        glUniformMatrix4fv(glGetUniformLocation(prog, "uViewProj"), 1, false, camera.viewProj, 0)
-        glUniformMatrix4fv(glGetUniformLocation(prog, "uLightViewProj"), 1, false, lightViewProj, 0)
-        glUniform3f(glGetUniformLocation(prog, "uEye"), camera.eye[0], camera.eye[1], camera.eye[2])
-        glUniform3f(glGetUniformLocation(prog, "uLightDir"), lightDir[0], lightDir[1], lightDir[2])
-        glUniform1i(glGetUniformLocation(prog, "uShadowMap"), 0)
-        glUniform1f(glGetUniformLocation(prog, "uShadowTexel"), 1f / shadowSize)
+    /** Image de hasard 256 x 256 (une valeur par case, répétée) : les motifs du décor la lisent au lieu de recalculer. */
+    private fun buildNoise() {
+        val n = 256
+        val rnd = java.util.Random(1234)
+        val bb = java.nio.ByteBuffer.allocateDirect(n * n)
+        repeat(n * n) { bb.put(rnd.nextInt(256).toByte()) }
+        bb.position(0)
+        val ids = IntArray(1)
+        glGenTextures(1, ids, 0); noiseTex = ids[0]
+        glBindTexture(GL_TEXTURE_2D, noiseTex)
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1)
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, n, n, 0, GL_RED, GL_UNSIGNED_BYTE, bb)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT)
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT)
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4)
+    }
+
+    /** Caméra, lumières (principale, ambiance, projecteurs), ombre et taille de l'image pour la vignette. */
+    private fun lightUniforms(prog: Int) {
+        fun loc(n: String) = glGetUniformLocation(prog, n)
+        glUniformMatrix4fv(loc("uViewProj"), 1, false, camera.viewProj, 0)
+        glUniformMatrix4fv(loc("uLightViewProj"), 1, false, lightViewProj, 0)
+        glUniform3f(loc("uEye"), camera.eye[0], camera.eye[1], camera.eye[2])
+        glUniform3f(loc("uLightDir"), lightDir[0], lightDir[1], lightDir[2])
+        glUniform3fv(loc("uKeyCol"), 1, keyCol, 0)
+        glUniform3fv(loc("uAmbTop"), 1, ambTop, 0)
+        glUniform3fv(loc("uAmbBottom"), 1, ambBottom, 0)
+        glUniform3fv(loc("uAccent"), 1, accent, 0)
+        glUniform3fv(loc("uSpotPos"), 4, scenery.spotPos, 0)
+        glUniform4fv(loc("uSpotDir"), 4, scenery.spotDir, 0)
+        glUniform3fv(loc("uSpotCol"), 4, scenery.spotCol, 0)
+        glUniform4fv(loc("uPool"), 1, scenery.pool, 0)
+        glUniform2f(loc("uView"), width.toFloat(), height.toFloat())
+        glUniform1i(loc("uShadowMap"), 0)
+        glUniform1f(loc("uShadowTexel"), 1f / shadowSize)
+        glUniform1i(loc("uNoise"), 2)
+        glUniform1f(loc("uSpotOn"), 0f)
     }
 
     private fun drawScene() {
         glViewport(0, 0, width, height)
-        glClearColor(.035f, .045f, .07f, 1f)
+        glClearColor(.02f, .02f, .025f, 1f)
         glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
+        glActiveTexture(GL_TEXTURE2)
+        glBindTexture(GL_TEXTURE_2D, noiseTex)
         glActiveTexture(GL_TEXTURE0)
         glBindTexture(GL_TEXTURE_2D, shadowTex)
 
-        glUseProgram(boxProg)
-        commonUniforms(boxProg)
-        glUniform1f(glGetUniformLocation(boxProg, "uTime"), time)
-        glUniform1f(glGetUniformLocation(boxProg, "uAlpha"), 1f)
-        staticUniforms(boxProg)
-        glBindVertexArray(staticVao); glDrawArrays(GL_TRIANGLES, 0, staticVerts)
-        for (i in level.pushers.indices) {
-            pusherUniforms(boxProg, i)
-            glBindVertexArray(pusherVao[i]); glDrawArrays(GL_TRIANGLES, 0, pusherVerts[i])
-        }
+        // Opaques de l'avant vers le fond : pièces, objets, pousseurs, caisson, puis la salle (les pixels cachés
+        // ne sont pas calculés).
+        glUseProgram(coinProg)
+        lightUniforms(coinProg)
+        glUniform1f(glGetUniformLocation(coinProg, "uRadius"), level.coinRadius)
+        if (nearCount > 0) { glBindVertexArray(nearMesh.vao); glDrawArraysInstanced(GL_TRIANGLES, 0, nearMesh.verts, nearCount) }
+        if (coinCount > nearCount) { glBindVertexArray(farMesh.vao); glDrawArraysInstanced(GL_TRIANGLES, 0, farMesh.verts, coinCount - nearCount) }
+
+        glUseProgram(itemProg)
+        lightUniforms(itemProg)
+        drawItems(itemProg)
+
+        glUseProgram(sceneProg)
+        lightUniforms(sceneProg)
+        glUniform1f(glGetUniformLocation(sceneProg, "uTime"), time)
+        glUniform1f(glGetUniformLocation(sceneProg, "uAlpha"), 1f)
+        glUniform3fv(glGetUniformLocation(sceneProg, "uArtCenter"), 1, scenery.artCenter, 0)
+        glUniform1f(glGetUniformLocation(sceneProg, "uArtRadius"), scenery.artRadius)
+        glUniform2fv(glGetUniformLocation(sceneProg, "uHands"), 1, hands, 0)
+        for (i in level.pushers.indices) draw(sceneProg, pusherDraws[i], pusherModel(i))
         level.slot?.let { s ->
-            if (gateVao == 0) return@let
             val now = CpClock.now()
-            glUniform3f(glGetUniformLocation(boxProg, "uOrigin"), 0f, 0f, 0f)
-            glUniform3f(glGetUniformLocation(boxProg, "uOffset"), s.gateX(now), 0f, 0f)
-            glUniform1f(glGetUniformLocation(boxProg, "uAngle"), 0f)
-            glBindVertexArray(if (now - gateHitAt < GATE_FLASH) gateHitVao else gateVao)
-            glDrawArrays(GL_TRIANGLES, 0, gateVerts)
+            Matrix.setIdentityM(model, 0)
+            Matrix.translateM(model, 0, s.gateX(now), 0f, 0f)
+            draw(sceneProg, if (now - gateHitAt < GATE_FLASH) gateHit else gate, model)
         }
+        draw(sceneProg, machine)
+        // Engrenages et salle : seuls à recevoir les projecteurs.
+        glUniform1f(glGetUniformLocation(sceneProg, "uSpotOn"), 1f)
+        scenery.gears.forEachIndexed { i, g -> draw(sceneProg, gearDraws[i], gearModel(g)) }
+        draw(sceneProg, room)
+        glUniform1f(glGetUniformLocation(sceneProg, "uSpotOn"), 0f)
 
         if (panelVao != 0) {
             glUseProgram(panelProg)
@@ -428,26 +520,38 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
             glActiveTexture(GL_TEXTURE0)
         }
 
-        glUseProgram(coinProg)
-        commonUniforms(coinProg)
-        glUniform1f(glGetUniformLocation(coinProg, "uRadius"), level.coinRadius)
-        if (nearCount > 0) { glBindVertexArray(nearMesh.vao); glDrawArraysInstanced(GL_TRIANGLES, 0, nearMesh.verts, nearCount) }
-        if (coinCount > nearCount) { glBindVertexArray(farMesh.vao); glDrawArraysInstanced(GL_TRIANGLES, 0, farMesh.verts, coinCount - nearCount) }
-
-        glUseProgram(itemProg)
-        commonUniforms(itemProg)
-        drawItems(itemProg)
-
-        // Vitre de la planche, transparente, en dernier.
-        if (glassVerts > 0) {
-            glUseProgram(boxProg)
-            glUniform1f(glGetUniformLocation(boxProg, "uAlpha"), .16f)
-            staticUniforms(boxProg)
-            glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
-            glDepthMask(false)
-            glBindVertexArray(glassVao); glDrawArrays(GL_TRIANGLES, 0, glassVerts)
-            glDepthMask(true); glDisable(GL_BLEND)
+        // Transparents et lumières, en dernier, sans écrire la profondeur.
+        glDepthMask(false)
+        glDisable(GL_CULL_FACE)
+        glEnable(GL_BLEND)
+        if (glass != null) {
+            glUseProgram(sceneProg)
+            glUniform1f(glGetUniformLocation(sceneProg, "uAlpha"), .14f)
+            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+            draw(sceneProg, glass)
         }
+        glBlendFunc(GL_ONE, GL_ONE)
+        if (beams != null) {
+            glUseProgram(beamProg)
+            glUniformMatrix4fv(glGetUniformLocation(beamProg, "uViewProj"), 1, false, camera.viewProj, 0)
+            glUniform3f(glGetUniformLocation(beamProg, "uEye"), camera.eye[0], camera.eye[1], camera.eye[2])
+            glUniform1f(glGetUniformLocation(beamProg, "uBeam"), .09f)
+            draw(beamProg, beams)
+        }
+        if (scenery.lamps.count > 0) {
+            glUseProgram(lampProg)
+            val v = camera.view
+            glUniformMatrix4fv(glGetUniformLocation(lampProg, "uViewProj"), 1, false, camera.viewProj, 0)
+            glUniform3f(glGetUniformLocation(lampProg, "uEye"), camera.eye[0], camera.eye[1], camera.eye[2])
+            glUniform3f(glGetUniformLocation(lampProg, "uCamRight"), v[0], v[4], v[8])
+            glUniform3f(glGetUniformLocation(lampProg, "uCamUp"), v[1], v[5], v[9])
+            glUniform1f(glGetUniformLocation(lampProg, "uTime"), time)
+            glBindVertexArray(lampVao)
+            glDrawArraysInstanced(GL_TRIANGLES, 0, 6, scenery.lamps.count)
+        }
+        glDisable(GL_BLEND)
+        glEnable(GL_CULL_FACE)
+        glDepthMask(true)
         glBindVertexArray(0)
     }
 
@@ -469,8 +573,10 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
 
     // ---------------- Outils ----------------
 
+    private fun rgb(c: Int) = floatArrayOf(((c shr 16) and 255) / 255f, ((c shr 8) and 255) / 255f, (c and 255) / 255f)
+
     private fun floats(a: FloatArray): FloatBuffer =
-        ByteBuffer.allocateDirect(a.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(a); position(0) }
+        ByteBuffer.allocateDirect(maxOf(4, a.size * 4)).order(ByteOrder.nativeOrder()).asFloatBuffer().apply { put(a); position(0) }
 
     private fun shader(type: Int, src: String): Int {
         val s = glCreateShader(type)
