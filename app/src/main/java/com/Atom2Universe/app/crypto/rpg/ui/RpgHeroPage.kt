@@ -871,12 +871,10 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
                 engine.keepReforge(item, offer); bubble.dismiss(); pulse(1.03f)
             }, 8f)
             box.addView(foot, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap))
-            refit(bubble, box, anchor)
+            place(bubble, box, anchor)
         }, 10f)
         box.addView(ask)
-        box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        // Alignée sur le bord droit du bouton, juste dessous.
-        bubble.showAsDropDown(anchor, anchor.width - box.measuredWidth, px(4f))
+        place(bubble, box, anchor)
     }
 
     /** Une ligne d'affixe dans une bulle : sa pastille de tirage, son nom et sa valeur. */
@@ -887,11 +885,27 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         return line
     }
 
-    /** Une bulle dont le contenu vient de changer reprend sa taille, toujours calée sur le bord droit de [anchor]. */
-    private fun refit(bubble: PopupWindow, box: View, anchor: View) {
-        box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        if (anchor.isAttachedToWindow) bubble.update(anchor, anchor.width - box.measuredWidth, px(4f), box.measuredWidth, box.measuredHeight)
-        else bubble.update(box.measuredWidth, box.measuredHeight)
+    /**
+     * Ouvre la bulle [box] sous [anchor], calée sur son bord droit, ou la recale quand son contenu vient de changer :
+     * au-dessus s'il n'y a pas la place dessous, sans sortir de l'écran. Placée à la main comme [RpgUi.bubble]. La
+     * fenêtre garde sa taille « au contenu » : lui donner celle de [box] oubliait la marge de son fond, et les boutons
+     * de la refonte sortaient écrasés (02/12).
+     */
+    private fun place(bubble: PopupWindow, box: View, anchor: View) {
+        val screen = activity.resources.displayMetrics
+        box.measure(View.MeasureSpec.makeMeasureSpec(screen.widthPixels - px(16f), View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
+        val pad = Rect().also { bubble.background?.getPadding(it) }
+        val w = box.measuredWidth + pad.left + pad.right
+        val h = box.measuredHeight + pad.top + pad.bottom
+        if (!anchor.isAttachedToWindow) return
+        val at = IntArray(2).also { anchor.getLocationOnScreen(it) }
+        val x = (at[0] + anchor.width - w).coerceAtMost(screen.widthPixels - w - px(8f)).coerceAtLeast(px(8f))
+        val below = at[1] + anchor.height + px(4f)
+        val y = if (below + h <= screen.heightPixels - px(8f)) below else (at[1] - h - px(4f)).coerceAtLeast(px(8f))
+        // Gravity.TOP or START, en points de la fenêtre des pages (un dialogue), qui ne commence pas au coin de l'écran.
+        val window = IntArray(2).also { anchor.rootView.getLocationOnScreen(it) }
+        if (bubble.isShowing) bubble.update(x - window[0], y - window[1], -1, -1)
+        else bubble.showAtLocation(anchor, Gravity.TOP or Gravity.START, x - window[0], y - window[1])
     }
 
     /**
@@ -925,12 +939,11 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
                 text = activity.getString(R.string.rpg_rune_count, engine.state.scrolls); setPadding(px(2f), 0, 0, 0)
             })
             ui.add(box, ui.button(activity.getString(R.string.rpg_scroll_yes), true, true, 13f, 13f) {
-                if (engine.useScroll(item, i)) { used = true; fill(now); refit(bubble, box, anchor) }
+                if (engine.useScroll(item, i)) { used = true; fill(now); place(bubble, box, anchor) }
             }, 10f)
         }
         fill(null)
-        box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        bubble.showAsDropDown(anchor, anchor.width - box.measuredWidth, px(4f))
+        place(bubble, box, anchor)
     }
 
     /**
