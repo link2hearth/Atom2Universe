@@ -14,7 +14,7 @@ enum class CpItemKind(val value: Int, private val baseHalfHeight: Float) {
     CASH_ROLL(30, .34f),
     CASINO_CHIP(20, .08f),
     CAR_KEY(40, .09f),
-    /** Tabouret doré, debout (machine à sous) : on y pose une pile de jetons. */
+    /** Tabouret doré fixé au sol (machine à sous) : on y pose une pile de jetons ; lui ne bouge jamais. */
     STOOL(25, .45f);
 
     val halfHeight get() = baseHalfHeight * SCALE

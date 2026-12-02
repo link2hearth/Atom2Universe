@@ -196,6 +196,9 @@ constexpr float CHIP_HEIGHT_SCALE = 1.25f;
  */
 struct Item { BodyID id; int kind; };
 
+/** Sorte du tabouret (CpItemKind.STOOL) : fixé au sol, jamais poussé. */
+constexpr int STOOL_KIND = 4;
+
 /** Échelle des objets (même valeur que CpItemKind.SCALE) : tailles ci-dessous × ITEM_SCALE. */
 constexpr float ITEM_SCALE = 2.0f;
 
@@ -230,7 +233,7 @@ inline RefConst<Shape> itemShape(int kind) {
         s.mDensity = 1000.0f;
         return s.Create().Get();
     }
-    case 4: {   // tabouret : colonne debout, rayon 0,42, haut 0,9 (assez léger pour basculer quand on le pousse)
+    case 4: {   // tabouret : colonne debout, rayon 0,42, haut 0,9 (corps fixe)
         CylinderShapeSettings c(0.45f * k, 0.42f * k, 0.04f);
         c.mDensity = 700.0f;
         return c.Create().Get();
@@ -466,15 +469,17 @@ struct World {
     int addItem(int kind, float x, float y, float z, float qx, float qy, float qz, float qw,
                 float vx, float vy, float vz, bool awake) {
         if (items.size() >= MAX_ITEMS) return -1;
+        // Le tabouret est fixé au sol : il ne bouge jamais, seuls les jetons posés dessus tombent.
+        bool fixed = kind == STOOL_KIND;
         BodyCreationSettings bs(itemShape(kind), RVec3(x, y, z), Quat(qx, qy, qz, qw).Normalized(),
-                                EMotionType::Dynamic, Layers::MOVING);
+                                fixed ? EMotionType::Static : EMotionType::Dynamic, fixed ? Layers::STATIC : Layers::MOVING);
         bs.mFriction = 0.5f;
         bs.mRestitution = 0.0f;
         bs.mLinearDamping = tuning.linearDamping;
         bs.mAngularDamping = tuning.angularDamping;
         bs.mMotionQuality = EMotionQuality::LinearCast;
         bs.mLinearVelocity = Vec3(vx, vy, vz);
-        BodyID id = system.GetBodyInterface().CreateAndAddBody(bs, awake ? EActivation::Activate : EActivation::DontActivate);
+        BodyID id = system.GetBodyInterface().CreateAndAddBody(bs, awake && !fixed ? EActivation::Activate : EActivation::DontActivate);
         if (id.IsInvalid()) return -1;
         items.push_back({id, kind});
         return (int) items.size() - 1;
