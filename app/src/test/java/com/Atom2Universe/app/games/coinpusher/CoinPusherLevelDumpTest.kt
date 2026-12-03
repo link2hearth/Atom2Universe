@@ -28,6 +28,10 @@ class CoinPusherLevelDumpTest {
                 a[o] = c.x; a[o + 1] = c.y; a[o + 2] = c.z; a[o + 3] = c.qx; a[o + 4] = c.qy; a[o + 5] = c.qz; a[o + 6] = c.qw; a[o + 7] = c.type.toFloat()
             }
         })
+        // Tours de pièces empilées : x, pied, z, nombre de pièces, type.
+        line("towers", FloatArray(level.towers.size * 5).also { a ->
+            level.towers.forEachIndexed { i, t -> a[i * 5] = t.x; a[i * 5 + 1] = t.y0; a[i * 5 + 2] = t.z; a[i * 5 + 3] = t.n.toFloat(); a[i * 5 + 4] = t.type.toFloat() }
+        })
         line("drop", floatArrayOf(level.dropY, level.dropZ, level.halfWidth))
         level.board?.let { b -> line("board", level.boardArray() + floatArrayOf(b.entryY, b.zMid)) }
         line("settle", floatArrayOf(if (level.settled) 0f else 1f))

@@ -12,6 +12,8 @@ object CoinPusherNative {
     @JvmStatic external fun addCoin(handle: Long, x: Float, y: Float, z: Float,
                                     qx: Float, qy: Float, qz: Float, qw: Float,
                                     vx: Float, vy: Float, vz: Float, type: Int, awake: Boolean): Int
+    /** Tour de [n] pièces de [type] empilées, pied en ([x], [y0], [z]), endormie ; rend le nombre posé. */
+    @JvmStatic external fun addTower(handle: Long, x: Float, y0: Float, z: Float, n: Int, type: Int): Int
     /** Gros objet (sorte = CpItemKind.ordinal). */
     @JvmStatic external fun addItem(handle: Long, kind: Int, x: Float, y: Float, z: Float,
                                     qx: Float, qy: Float, qz: Float, qw: Float,

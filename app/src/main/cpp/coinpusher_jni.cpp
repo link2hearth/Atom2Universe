@@ -48,6 +48,12 @@ Java_com_Atom2Universe_app_games_coinpusher_CoinPusherNative_addCoin(
 }
 
 JNIEXPORT jint JNICALL
+Java_com_Atom2Universe_app_games_coinpusher_CoinPusherNative_addTower(
+        JNIEnv *, jclass, jlong h, jfloat x, jfloat y0, jfloat z, jint n, jint type) {
+    return world(h)->addTower(x, y0, z, n, type);
+}
+
+JNIEXPORT jint JNICALL
 Java_com_Atom2Universe_app_games_coinpusher_CoinPusherNative_addItem(
         JNIEnv *, jclass, jlong h, jint kind, jfloat x, jfloat y, jfloat z,
         jfloat qx, jfloat qy, jfloat qz, jfloat qw, jfloat vx, jfloat vy, jfloat vz, jboolean awake) {

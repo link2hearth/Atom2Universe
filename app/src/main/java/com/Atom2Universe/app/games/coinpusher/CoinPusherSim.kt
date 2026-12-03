@@ -162,6 +162,7 @@ class CoinPusherSim(private val level: CpLevel, private val pileFile: File? = nu
         for (c in level.coins) {
             CoinPusherNative.addCoin(world, c.x, c.y, c.z, c.qx, c.qy, c.qz, c.qw, 0f, 0f, 0f, c.type, !level.settled)
         }
+        for (t in level.towers) CoinPusherNative.addTower(world, t.x, t.y0, t.z, t.n, t.type)
         for (it in level.items) {
             CoinPusherNative.addItem(world, it.kind.ordinal, it.x, it.y, it.z,
                 0f, sin(it.yaw / 2), 0f, cos(it.yaw / 2), 0f, 0f, 0f, true)

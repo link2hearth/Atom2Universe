@@ -173,22 +173,38 @@ object CoinPusherMiniMachine {
                 for (q in 0..6) glow(cx - hs + 2 * hs * (q + .5f) / 7f, b - r.height() * .006f, u * .012f, t.lampA)
             }
             // Pièces de l'étage, triées de l'arrière vers l'avant
-            val count = (if (n == 1) 26 else 30 / n + 6)
+            // (x, y, échelle, couleur, hauteur de la pile) ; table des tours : quelques pièces et des piles debout.
+            val count = if (m.towers) 6 else if (n == 1) 26 else 30 / n + 6
             val list = ArrayList<FloatArray>()
+            fun scaleAt(yy: Float) = .7f + (yy - fTop) / (fBot - fTop) * .55f
             repeat(count) {
                 val f = rnd.nextFloat()
                 val yy = pb + r.height() * .015f + (b - pb - r.height() * .03f) * (f * .4f + f * f * .6f)
                 val hw = halfAt(yy) - u * .03f
-                list += floatArrayOf(cx + (rnd.nextFloat() * 2 - 1) * hw, yy, .7f + (yy - fTop) / (fBot - fTop) * .55f, rnd.nextInt(3).toFloat())
+                list += floatArrayOf(cx + (rnd.nextFloat() * 2 - 1) * hw, yy, scaleAt(yy), rnd.nextInt(3).toFloat(), 1f)
+            }
+            if (m.towers) {
+                for ((fx, fy, h) in listOf(Triple(0f, .3f, 16), Triple(-.45f, .24f, 11), Triple(.45f, .24f, 11),
+                    Triple(-.72f, .5f, 9), Triple(.72f, .5f, 9), Triple(-.3f, .58f, 5), Triple(-.22f, .64f, 5), Triple(.3f, .58f, 5),
+                    Triple(.22f, .64f, 5), Triple(-.14f, .86f, 6), Triple(.14f, .86f, 6))) {
+                    val yy = pb + (b - pb) * fy
+                    list += floatArrayOf(cx + fx * (halfAt(yy) - u * .03f), yy, scaleAt(yy), rnd.nextInt(3).toFloat(), h.toFloat())
+                }
             }
             list.sortBy { it[1] }
-            for ((cxn, cyn, sc, kind) in list) {
-                val rr = u * .03f * sc; val ry = rr * .5f; val col = kind.toInt()
+            for (e in list) {
+                val cxn = e[0]; val cyn = e[1]; val col = e[3].toInt(); val h = e[4].toInt()
+                val rr = u * .03f * e[2]; val ry = rr * .5f; val step = rr * .16f
                 p.color = 0x55000000; c.drawOval(cxn - rr, cyn - ry * .3f, cxn + rr * 1.1f, cyn + ry * 1.6f, p)
-                p.color = edges[col]; c.drawOval(cxn - rr, cyn - ry + rr * .12f, cxn + rr, cyn + ry + rr * .12f, p)
-                p.shader = RadialGradient(cxn - rr * .35f, cyn - ry * .4f, rr * 1.5f, intArrayOf(0xFFFFFFFF.toInt(), faces[col], edges[col]),
+                for (k in 0 until h) {
+                    val yk = cyn - k * step
+                    p.color = if (k % 2 == 0) edges[col] else mix(edges[col], 0xFF000000.toInt(), .3f)
+                    c.drawOval(cxn - rr, yk - ry + rr * .12f, cxn + rr, yk + ry + rr * .12f, p)
+                }
+                val top = cyn - (h - 1) * step
+                p.shader = RadialGradient(cxn - rr * .35f, top - ry * .4f, rr * 1.5f, intArrayOf(0xFFFFFFFF.toInt(), faces[col], edges[col]),
                     floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP)
-                c.drawOval(cxn - rr, cyn - ry, cxn + rr, cyn + ry, p); p.shader = null
+                c.drawOval(cxn - rr, top - ry, cxn + rr, top + ry, p); p.shader = null
             }
         }
 

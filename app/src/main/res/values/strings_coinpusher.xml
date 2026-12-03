@@ -9,4 +9,5 @@
     <string name="coinpusher_machine_two_tiers">Two tiers</string>
     <string name="coinpusher_machine_three_tiers">Three tiers</string>
     <string name="coinpusher_machine_slots">Slot machine</string>
+    <string name="coinpusher_machine_towers">Towers</string>
 </resources>

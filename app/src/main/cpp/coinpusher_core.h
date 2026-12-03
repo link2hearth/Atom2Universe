@@ -137,6 +137,28 @@ struct Tuning {
     // (−24 % en portant aussi au recul). 3 étages : 468 / 269 / 290, calcul −11 %.
     bool carryRetreat = false;
     bool carryReleaseAbove = true;
+    // Piles (03/12, table Tours) : une pièce qui se réveille réveille aussi, d'un coup, les pièces figées posées sur
+    // elle, puis celles posées sur celles-ci, etc. Même raison que carryReleaseAbove : sans ça, la pièce du bas d'une
+    // tour bougeait sous une pile figée (masse infinie) et la tour tremblait, ses pièces se réveillant une à une.
+    bool wakeAbove = true;
+    // Piles rigides : dans un contact face contre face entre deux pièces, le solveur compte celle du dessous comme
+    // plus lourde (inverse de masse × stackMassScale), comme si elle portait tout ce qui est au-dessus. Avec peu de
+    // passes, le poids d'une haute pile ne descend pas jusqu'en bas en un pas : la pile s'enfonce, rebondit, plie
+    // (gelée). Ici chaque pièce tient sur celle du dessous et la suit. 1 = rien. Normale à moins de
+    // acos(stackNormalY) de la verticale = face contre face.
+    float stackMassScale = 0.25f;
+    float stackNormalY = 0.8f;
+    // Seulement entre pièces alignées comme dans une pile (centres à moins de stackMaxOffset rayons à l'horizontale) ;
+    // pas dans le tas en vrac, où des pièces se chevauchent à moitié.
+    float stackMaxOffset = 0.5f;
+    // Réveil avant le choc : une pièce libre qui file vers une pièce figée la réveille avant le pas, pas après. Sinon,
+    // pendant ce pas, la figée est un mur (masse infinie) : la pièce lancée s'arrête net et ne transmet rien
+    // (banc towers du 03/12 : tour cognée au pied ou au milieu à 3 u/s, rien ne bougeait).
+    bool wakeAhead = true;
+    // Banc game du 03/12 (partie de 276 pièces lâchées, à 60 pas/s) avec ces trois réglages, contre sans aucun :
+    // 1 étage : 118 sauts au lieu de 369, 330 pièces éjectées au lieu de 700, 184 gagnées au lieu de 113, calcul +3 %.
+    // Tours : 154 gagnées au lieu de 30 ; piles rigides partout (même dans le tas) = 2 fois plus de sauts sur le plateau.
+    // Banc towers (piles de 12 pièces et 20 jetons) : tremblement 10 à 50 fois plus faible, plus d'affaissement.
     // Essayé et retiré (03/12, son idée « poussée qui s'essouffle ») : une pièce figée loin dans la chaîne de poussée
     // ne se réveillait qu'avec une chance par rang (60 %, 40 %, 25 %). Banc game 1 étage, tas en vrac : plus aucune
     // pièce gagnée (la poussée ne traverse jamais les ~10 pièces jusqu'au bord), tas de 434 à 710 pièces, 5 fois plus
@@ -314,6 +336,7 @@ inline RefConst<Shape> itemShape(int kind) {
 class FreezeListener final : public ContactListener {
 public:
     const Tuning *tuning = nullptr;
+    float radius = 0.5f;               // rayon des pièces (piles rigides)
     std::mutex lock;
     std::vector<BodyID> toWake;
 
@@ -347,14 +370,24 @@ public:
             && (a.GetLinearVelocity() - b.GetLinearVelocity()).LengthSq() < tuning->rimStaticSpeed * tuning->rimStaticSpeed) return;
         s.mCombinedFriction = tuning->rimFriction;
     }
-    void OnContactAdded(const Body &a, const Body &b, const ContactManifold &m, ContactSettings &s) override {
+    /** Pièce posée à plat sur une autre : celle du dessous compte plus lourd pour ce contact (piles rigides). */
+    void stack(const Body &a, const Body &b, Vec3Arg normal, ContactSettings &s) const {
+        const float k = tuning->stackMassScale;
+        if (k >= 1.0f || !(a.GetUserData() & COIN_FLAG) || !(b.GetUserData() & COIN_FLAG)) return;
+        if (std::fabs(normal.GetY()) < tuning->stackNormalY) return;
+        Vec3 d = Vec3(b.GetCenterOfMassPosition() - a.GetCenterOfMassPosition());
+        float off = tuning->stackMaxOffset * radius;
+        if (d.GetX() * d.GetX() + d.GetZ() * d.GetZ() > off * off) return;
+        if (a.GetCenterOfMassPosition().GetY() < b.GetCenterOfMassPosition().GetY()) { s.mInvMassScale1 = k; s.mInvInertiaScale1 = k; }
+        else { s.mInvMassScale2 = k; s.mInvInertiaScale2 = k; }
+    }
+    void contact(const Body &a, const Body &b, const ContactManifold &m, ContactSettings &s) {
         rim(a, b, m.mWorldSpaceNormal, s);
+        stack(a, b, m.mWorldSpaceNormal, s);
         if (tuning->perCoinFreeze) check(a, b, m.mWorldSpaceNormal, m.mPenetrationDepth);
     }
-    void OnContactPersisted(const Body &a, const Body &b, const ContactManifold &m, ContactSettings &s) override {
-        rim(a, b, m.mWorldSpaceNormal, s);
-        if (tuning->perCoinFreeze) check(a, b, m.mWorldSpaceNormal, m.mPenetrationDepth);
-    }
+    void OnContactAdded(const Body &a, const Body &b, const ContactManifold &m, ContactSettings &s) override { contact(a, b, m, s); }
+    void OnContactPersisted(const Body &a, const Body &b, const ContactManifold &m, ContactSettings &s) override { contact(a, b, m, s); }
 };
 
 inline Vec3 pusherOffset(const Pusher &p, float t, const Tuning &tn) {
@@ -401,17 +434,20 @@ struct World {
     std::vector<Ejection> ejections;   // les premières seulement (banc)
     std::vector<float> wokeAt;         // par indice de corps Jolt
     // Diagnostic (banc) : pourquoi la pièce a été réveillée en dernier. 1 demi-tour (portée), 2 mur ou bord (portée),
-    // 3 bousculée (portée), 4 bousculée (figée), 5 pousseur proche, 6 filet.
+    // 3 bousculée (portée), 4 bousculée (figée), 5 pousseur proche, 6 filet, 7 pile (posée sur une pièce réveillée).
     std::vector<uint8_t> wokeWhy;
+    std::vector<BodyID> wokeNow;       // réveillées depuis le dernier wakeStacks : on réveille ce qui est posé dessus
     void markWake(BodyID id, int why = 0) {
         size_t k = id.GetIndex();
         if (wokeAt.size() <= k) { wokeAt.resize(k + 1, -100.0f); wokeWhy.resize(k + 1, 0); }
         wokeAt[k] = time; wokeWhy[k] = (uint8_t) why;
+        wokeNow.push_back(id);
     }
     std::vector<int> wonTypes;
     bool pushersFrozen = false;
     FreezeListener listener;
     float radius = 0.5f;
+    float halfHeight = 0.075f;
     Board board;
     uint32 rng = 2463534242u;
     float rand01() { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return (rng >> 8) / 16777216.0f; }
@@ -431,9 +467,11 @@ struct World {
         system.Init(MAX_COINS + 200, 0, 65536, 32768, bp, objVsBp, pairs);
         float gravity = params[0], halfH = params[2];
         radius = params[1];
+        halfHeight = params[2];
         if (params[6] > 0) tuning.hullSides = (int) params[6];
         listener.tuning = &tuning;
-        if (t.perCoinFreeze || t.rimFriction >= 0) system.SetContactListener(&listener);
+        listener.radius = radius;
+        if (t.perCoinFreeze || t.rimFriction >= 0 || t.stackMassScale < 1) system.SetContactListener(&listener);
         frontZ = params[3]; winHalfWidth = params[4]; killY = params[5];
         system.SetGravity(Vec3(0, -gravity, 0));
         PhysicsSettings s = system.GetPhysicsSettings();
@@ -564,6 +602,15 @@ struct World {
         return (int) coins.size() - 1;
     }
 
+    /** Tour de [n] pièces de [type] empilées tout droit, pied à la hauteur [y0], endormie ; rend le nombre posé. */
+    int addTower(float x, float y0, float z, int n, int type) {
+        float hh = halfHeight * (type == CHIP_TYPE ? CHIP_HEIGHT_SCALE : 1.0f);
+        int added = 0;
+        for (int k = 0; k < n; ++k)
+            if (addCoin(x, y0 + hh + (float) k * 2 * hh * 1.0005f, z, 0, 0, 0, 1, 0, 0, 0, type, false) >= 0) added++;
+        return added;
+    }
+
     int addItem(int kind, float x, float y, float z, float qx, float qy, float qz, float qw,
                 float vx, float vy, float vz, bool awake) {
         if (items.size() >= MAX_ITEMS) return -1;
@@ -607,13 +654,15 @@ struct World {
             bi.MoveKinematic(p.id, RVec3(p.base + p.offset), Quat::sRotation(Vec3::sAxisY(), p.angle), dt);
         }
         if (tuning.carry) moveCarried(bi, dt);
-        if (tuning.perCoinFreeze) wakeNearPushers(bi);
+        if (tuning.perCoinFreeze) { wakeNearPushers(bi); wakeAheadOfHits(bi, dt); }
+        wakeStacks(bi);
         if (board.on) updateBoard(bi, dt);
         auto t0 = std::chrono::steady_clock::now();
         system.Update(dt, tuning.collisionSteps, &temp, &jobs);
         auto t1 = std::chrono::steady_clock::now();
         updateMs += std::chrono::duration<double, std::milli>(t1 - t0).count();
         if (tuning.perCoinFreeze) updateFreeze(bi, dt);
+        wakeStacks(bi);
         if (tuning.rescue) rescueFromPushers(bi);
         clampSpeeds(bi);
         // Pièces tombées : devant entre les bords = gagnées, ailleurs = perdues.
@@ -890,6 +939,81 @@ struct World {
     std::vector<std::pair<Vec3, int>> released;
 
     /** Libère les pièces portées posées sur une pièce libérée (empreintes qui se recouvrent, plus haut), de proche en proche. */
+    struct Mover { Vec3 p, v; float r, h; };
+    std::vector<Mover> movers;
+
+    /**
+     * Pièces figées qu'une pièce libre va toucher pendant ce pas en fonçant dessus (approche > wakeApproach) :
+     * réveillées avant le pas. Approche comme le contact la verra : verticale si l'une est posée sur l'autre,
+     * horizontale (ligne des centres) si elles se touchent par la tranche.
+     */
+    void wakeAheadOfHits(BodyInterface &bi, float dt) {
+        if (!tuning.wakeAhead) return;
+        const BodyInterface &nl = system.GetBodyInterfaceNoLock();
+        movers.clear();
+        const float minV2 = tuning.wakeApproach * tuning.wakeApproach;
+        for (auto &c : coins) {
+            if (nl.GetMotionType(c.id) != EMotionType::Dynamic || !nl.IsActive(c.id)) continue;
+            Vec3 v = nl.GetLinearVelocity(c.id);
+            if (v.LengthSq() < minV2) continue;
+            bool chip = c.type == CHIP_TYPE;
+            movers.push_back({Vec3(nl.GetPosition(c.id)), v, radius * (chip ? CHIP_RADIUS_SCALE : 1.0f),
+                              halfHeight * (chip ? CHIP_HEIGHT_SCALE : 1.0f)});
+        }
+        if (movers.empty()) return;
+        for (auto &o : coins) {
+            if (o.carrier >= 0 || nl.GetMotionType(o.id) != EMotionType::Kinematic) continue;
+            bool chip = o.type == CHIP_TYPE;
+            float ro = radius * (chip ? CHIP_RADIUS_SCALE : 1.0f), ho = halfHeight * (chip ? CHIP_HEIGHT_SCALE : 1.0f);
+            Vec3 q = Vec3(nl.GetPosition(o.id));
+            for (auto &m : movers) {
+                Vec3 d = q - m.p;
+                float reach = m.r + ro + m.v.Length() * dt + 0.05f;
+                if (d.LengthSq() > reach * reach) continue;
+                float approach;
+                if (std::fabs(d.GetY()) > 0.5f * (m.h + ho)) approach = d.GetY() < 0 ? -m.v.GetY() : m.v.GetY();
+                else {
+                    float lh = std::sqrt(d.GetX() * d.GetX() + d.GetZ() * d.GetZ());
+                    if (lh < 1e-4f) continue;
+                    approach = (m.v.GetX() * d.GetX() + m.v.GetZ() * d.GetZ()) / lh;
+                }
+                if (approach < tuning.wakeApproach) continue;
+                bi.SetMotionType(o.id, EMotionType::Dynamic, EActivation::Activate);
+                o.rest = 0;
+                markWake(o.id, 4);
+                break;
+            }
+        }
+    }
+
+    /**
+     * Piles : chaque pièce réveillée depuis le dernier appel réveille, immobiles, les pièces figées posées sur elle
+     * (centre au-dessus de son disque, une épaisseur plus haut), et ainsi de suite jusqu'en haut de la pile.
+     */
+    void wakeStacks(BodyInterface &bi) {
+        if (!tuning.wakeAbove) { wokeNow.clear(); return; }
+        for (size_t s = 0; s < wokeNow.size(); ++s) {
+            BodyID id = wokeNow[s];
+            if (!bi.IsAdded(id) || bi.GetMotionType(id) != EMotionType::Dynamic) continue;
+            bool chip = (int) (uint32) bi.GetUserData(id) == CHIP_TYPE;
+            float rc = radius * (chip ? CHIP_RADIUS_SCALE : 1.0f), hc = halfHeight * (chip ? CHIP_HEIGHT_SCALE : 1.0f);
+            Vec3 p = Vec3(bi.GetPosition(id));
+            for (auto &o : coins) {
+                if (o.carrier >= 0 || bi.GetMotionType(o.id) != EMotionType::Kinematic) continue;
+                Vec3 q = Vec3(bi.GetPosition(o.id));
+                float gap = hc + halfHeight * (o.type == CHIP_TYPE ? CHIP_HEIGHT_SCALE : 1.0f);
+                float dy = q.GetY() - p.GetY();
+                if (dy < 0.5f * gap || dy > 1.5f * gap) continue;
+                float dx = q.GetX() - p.GetX(), dz = q.GetZ() - p.GetZ();
+                if (dx * dx + dz * dz > rc * rc) continue;
+                bi.SetMotionType(o.id, EMotionType::Dynamic, EActivation::Activate);
+                o.rest = 0;
+                markWake(o.id, 7);   // ajoutée à wokeNow : ce qui est posé sur elle suivra
+            }
+        }
+        wokeNow.clear();
+    }
+
     void releaseAbove(BodyInterface &bi) {
         if (!tuning.carryReleaseAbove) return;
         for (size_t s = 0; s < released.size(); ++s) {

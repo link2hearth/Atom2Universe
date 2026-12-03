@@ -1,6 +1,7 @@
 package com.Atom2Universe.app.games.coinpusher
 
 import com.Atom2Universe.app.R
+import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
@@ -75,6 +76,12 @@ data class CpCoin(val x: Float, val y: Float, val z: Float,
                   val type: Int = 0)
 
 /**
+ * Tour de [n] pièces de [type] (CoinDims.CHIP_TYPE = jetons), pied posé en ([x], [y0], [z]) : pièces séparées
+ * empilées tout droit, endormies (voir addTower et wakeStacks dans coinpusher_core.h).
+ */
+data class CpTower(val x: Float, val y0: Float, val z: Float, val n: Int, val type: Int)
+
+/**
  * Planche vitrée au-dessus du pousseur du haut : la pièce y descend sur la tranche, entre le fond ([zFace])
  * et une vitre, puis sort par le bas sur le pousseur. Les pièces n'y dorment jamais.
  */
@@ -107,6 +114,8 @@ class CpLevel(
     val topY: Float = 6f,
     /** Gros objets posés au départ ; autant reviennent (lâchés sur le pousseur) quand ils tombent. */
     val items: List<CpItem> = emptyList(),
+    /** Tours de pièces empilées posées au départ. */
+    val towers: List<CpTower> = emptyList(),
     /** Où tombe un nouvel objet : hauteur, profondeur, demi-largeur. */
     val itemDropY: Float = 0f,
     val itemDropZ: Float = 0f,
@@ -168,12 +177,15 @@ data class CpTier(val pusherH: Float, val stroke: Float, val field: Float, val s
 // frontWidth : largeur du bord avant / largeur du pousseur (un seul étage) ; au-delà de 1, le plateau s'évase vers
 // l'avant et ses côtés sont en pente.
 // heap : couches de pièces en vrac sur le plateau du bas, tassées par la physique au départ (0 = couches à plat).
+// towers : plateau presque vide, quelques tours de pièces et de jetons à faire tomber (vu dans son jeu Steam).
 enum class CpMachine(val id: String, val labelRes: Int, val coinRadius: Float, val hullSides: Int,
                      val tiers: List<CpTier>, val pachinko: Boolean, val halfWidth: Float = 10.5f, val items: Int = 0,
                      val theme: CpTheme = CpTheme.WOOD, val slots: Boolean = false, val frontWidth: Float = 1f,
-                     val heap: Int = 0) {
+                     val heap: Int = 0, val towers: Boolean = false) {
     ONE_TIER("one", R.string.coinpusher_machine_one_tier, .75f, 64,
         listOf(CpLevels.GROUND.copy(field = 15f)), true, items = 2, theme = CpTheme.WOOD, frontWidth = 1.5f, heap = 2),
+    TOWERS("towers", R.string.coinpusher_machine_towers, .75f, 64,
+        listOf(CpLevels.GROUND.copy(field = 15f)), true, theme = CpTheme.CASINO, frontWidth = 1.5f, towers = true),
     SLOTS("slots", R.string.coinpusher_machine_slots, .75f, 64,
         listOf(CpLevels.GROUND), true, halfWidth = 9.5f, theme = CpTheme.CASINO, slots = true),
     TWO_TIERS("two", R.string.coinpusher_machine_two_tiers, .75f, 64,
@@ -401,11 +413,12 @@ object CpLevels {
             val z1 = t.edgeZ - r
             val widthAt = if (i == 0 && slopes != null) { z: Float -> slopes.halfWidthAt(minOf(z, slopes.sideOpenZ)) } else null
             if (i == 0 && heap > 0) jumble(z0, z1 - .2f, t.floorY, heap, t.hw, widthAt)
+            else if (machine.towers) layer(z0, z1, t.floorY, 0, t.hw, .15f, widthAt)   // quelques pièces éparses
             else {
                 layer(z0, z1, t.floorY, 0, t.hw, 1f, widthAt)
                 layer(z0 + 1.2f, z1 - .6f, t.floorY, 1, t.hw, .55f, widthAt)
             }
-            layer(t.wallFace + r + .1f, t.pusherFront + start - r - .1f, t.pusherTop, 0, t.hw, .8f)
+            layer(t.wallFace + r + .1f, t.pusherFront + start - r - .1f, t.pusherTop, 0, t.hw, if (machine.towers) .5f else .8f)
         }
         val ground = tiers[0]
 
@@ -436,6 +449,36 @@ object CpLevels {
             val pz = (top.wallFace + top.pusherFront) / 2
             for (x in floatArrayOf(-3.2f, 0f, 3.2f)) stack(x, pz, top.pusherTop + .003f, 4)
         }
+        // Table des tours : grandes tours de jetons seules, grappes de petites piles serrées, une rangée devant ;
+        // un gros jeton posé en couronne sur la plus haute.
+        val towers = mutableListOf<CpTower>()
+        if (machine.towers) {
+            val y0 = ground.floorY
+            fun tower(x: Float, z: Float, n: Int, chip: Boolean, type: Int = type()) {
+                cleared += floatArrayOf(x, z)
+                towers += CpTower(x, y0 + .001f, z, n, if (chip) CoinDims.CHIP_TYPE else type)
+            }
+            // Grappe : une pile au centre et six autour, qui se touchent presque.
+            fun cluster(x: Float, z: Float, n: Int) {
+                val d = 2 * r + .02f
+                val ty = type()
+                tower(x, z, n, false, ty)
+                for (k in 0 until 6) {
+                    val a = k * PI.toFloat() / 3
+                    tower(x + d * cos(a), z + d * sin(a), n, false, ty)
+                }
+            }
+            val crownZ = ground.pusherFront + ground.spec.stroke + 3.8f
+            tower(0f, crownZ, 20, true)
+            val crownHh = CoinDims.HALF_HEIGHT * CoinDims.CHIP_HEIGHT_SCALE
+            slotItems += CpItem(CpItemKind.CASINO_CHIP, 0f, y0 + 20 * 2 * crownHh * 1.0005f + CpItemKind.CASINO_CHIP.halfHeight + .006f, crownZ)
+            for (s in intArrayOf(-1, 1)) {
+                tower(s * 5f, crownZ - 1f, 14, true)
+                cluster(s * 3.8f, crownZ + 3f, 5)
+                tower(s * 8f, crownZ + 1.7f, 12, false)
+            }
+            for (x in floatArrayOf(-1.7f, 0f, 1.7f)) tower(x, crownZ + 5.6f, 8, false)
+        }
         val clearR = r * CoinDims.CHIP_RADIUS_SCALE + r + .1f
 
         // Rien dans la fente de la planche au départ, rien sous les piles.
@@ -448,7 +491,7 @@ object CpLevels {
         val itemBase = if (heap > 0) ground.floorY + heap * heapStep + .2f else ground.floorY + 2 * thick + .05f
         val itemZ0 = ground.pusherFront + ground.spec.stroke + 1.2f
         val itemZ1 = ground.edgeZ - 1.8f
-        val items = if (machine.slots) slotItems else List(machine.items) { k ->
+        val items = if (machine.slots || machine.towers) slotItems else List(machine.items) { k ->
             val kind = if (k == 0) CpItemKind.GOLD_BAR else CpItemKind.LOOSE[1 + rnd.nextInt(CpItemKind.LOOSE.size - 1)]
             val side = if (k % 2 == 0) -1f else 1f
             CpItem(kind, side * (2f + rnd.nextFloat() * (ground.hw - 4.5f)),
@@ -459,7 +502,7 @@ object CpLevels {
         return CpLevel(hw, front, back, dropZ = top.wallFace + .9f, dropY = top.pusherTop + 1.6f, aimY = top.pusherTop,
             solids = solids, layout = layout, pushers = pushers,
             coins = startCoins, settled = heap == 0, coinRadius = r, hullSides = machine.hullSides,
-            board = board, topY = cabTop, items = items,
+            board = board, topY = cabTop, items = items, towers = towers,
             itemDropY = top.pusherTop + 2.6f, itemDropZ = top.pusherFront - 1.2f, itemDropHalfWidth = top.hw - 1.5f,
             slot = slot, frontHalfWidth = frontHw)
     }
