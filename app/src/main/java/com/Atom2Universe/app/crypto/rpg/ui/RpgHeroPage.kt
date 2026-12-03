@@ -1020,25 +1020,33 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             setPadding(px(10f), px(6f), px(8f), px(6f))
         }
         val bubble = PopupWindow(box, wrap, wrap, true).apply { elevation = px(8f).toFloat() }
-        val head = ui.row()
-        head.addView(RpgPixelView(activity, art.rune(RpgRules.RUNE_ART)), LinearLayout.LayoutParams(px(20f), px(24f)))
-        head.addView(ui.label(13f, palette.text, bold = true).apply { setText(R.string.rpg_fuse_ask); setPadding(px(5f), 0, 0, 0) })
-        box.addView(head)
-        box.addView(ui.label(13f, palette.secondary).apply {
-            text = activity.getString(R.string.rpg_fuse_cost, worn.level, to); maxWidth = px(260f); setPadding(px(25f), px(1f), 0, px(2f))
-        })
+        // Une phrase : « Consommer [rune] et [pièce du sac] pour passer [pièce portée] au niveau N ? »
+        val sentence = ui.flow()
+        fun word(text: String) = ui.label(14f, palette.text, bold = true).apply { this.text = text; setPadding(px(3f), 0, px(3f), 0) }
+        fun icon(sprite: com.Atom2Universe.app.games.pixel.PxSprite) = RpgPixelView(activity, sprite)
+        val iconSize = px(26f)
+        sentence.addView(word(activity.getString(R.string.rpg_fuse_consume)))
+        sentence.addView(icon(art.rune(RpgRules.RUNE_ART)), com.google.android.flexbox.FlexboxLayout.LayoutParams(iconSize, iconSize))
+        sentence.addView(word(activity.getString(R.string.rpg_fuse_and)))
+        sentence.addView(icon(art.icon(donor)), com.google.android.flexbox.FlexboxLayout.LayoutParams(iconSize, iconSize))
+        sentence.addView(word(activity.getString(R.string.rpg_fuse_raise)))
+        sentence.addView(icon(art.icon(worn)), com.google.android.flexbox.FlexboxLayout.LayoutParams(iconSize, iconSize))
+        sentence.addView(word(activity.getString(R.string.rpg_fuse_to_level, to)))
+        box.addView(sentence, LinearLayout.LayoutParams(px(300f), wrap))
+        // Chaque gain : la valeur d'avant en blanc, celle d'après en vert.
         fun gain(name: String, before: String, after: String) {
             if (before == after) return
-            box.addView(ui.label(13f, palette.success).apply {
-                text = activity.getString(R.string.rpg_stat_line, name, activity.getString(R.string.rpg_change_up, before, after))
-                setPadding(px(25f), px(1f), 0, 0)
-            })
+            val change = activity.getString(R.string.rpg_change_up, before, after)
+            val whole = android.text.SpannableStringBuilder(activity.getString(R.string.rpg_stat_line, name, change))
+            val from = whole.length - change.length + before.length
+            whole.setSpan(android.text.style.ForegroundColorSpan(palette.success), from, whole.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            box.addView(ui.label(13f, palette.text).apply { text = whole; setPadding(px(3f), px(1f), 0, 0) })
         }
         gain(activity.getString(R.string.rpg_note), noteText(worn), format.short(Math.round(RpgRules.note(worn, to)).toDouble()))
         gain(statNames[worn.slot.stat.ordinal], fine(worn.base()), fine(worn.base(to)))
         for (i in worn.bonusStats.indices)
             gain(affixName(worn.kind(i)), affixValue(worn.kind(i), worn.affix(i)), affixValue(worn.kind(i), worn.affix(i, to)))
-        val foot = ui.row(Gravity.END).apply { setPadding(0, px(4f), 0, 0) }
+        val foot = ui.row(Gravity.END).apply { setPadding(0, px(6f), 0, 0) }
         foot.addView(ui.button(activity.getString(R.string.rpg_fuse_no), false, true, 13f, 13f) { bubble.dismiss() })
         ui.add(foot, ui.button(activity.getString(R.string.rpg_fuse_yes), true, true, 13f, 13f) {
             bubble.dismiss()

@@ -153,9 +153,11 @@
     <string name="rpg_fuse">Fusionner</string>
     <string name="rpg_rune_name">Rune</string>
     <string name="rpg_rune_count">×%1$d</string>
-    <string name="rpg_fuse_ask">Fusionner ?</string>
     <string name="rpg_fuse_pick">Fusionner avec…</string>
-    <string name="rpg_fuse_cost">Cette pièce et une rune sont consommées. Ta pièce passe du niveau %1$d au niveau %2$d.</string>
+    <string name="rpg_fuse_consume">Consommer</string>
+    <string name="rpg_fuse_and">et</string>
+    <string name="rpg_fuse_raise">pour passer</string>
+    <string name="rpg_fuse_to_level">au niveau %1$d ?</string>
     <string name="rpg_fuse_yes">Accepter</string>
     <string name="rpg_fuse_no">Annuler</string>
     <string name="rpg_reroll_symbol">↻</string>
