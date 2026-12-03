@@ -142,8 +142,8 @@ data class CpTier(val pusherH: Float, val stroke: Float, val field: Float, val s
 enum class CpMachine(val id: String, val labelRes: Int, val coinRadius: Float, val hullSides: Int,
                      val tiers: List<CpTier>, val pachinko: Boolean, val halfWidth: Float = 10.5f, val items: Int = 0,
                      val theme: CpTheme = CpTheme.WOOD, val slots: Boolean = false) {
-    BIG_COINS("big", R.string.coinpusher_machine_big, .75f, 64,
-        listOf(CpLevels.GROUND), true, items = 2, theme = CpTheme.WOOD),
+    ONE_TIER("one", R.string.coinpusher_machine_one_tier, .75f, 64,
+        listOf(CpLevels.GROUND.copy(field = 15f)), true, items = 2, theme = CpTheme.WOOD),
     SLOTS("slots", R.string.coinpusher_machine_slots, .75f, 64,
         listOf(CpLevels.GROUND), true, halfWidth = 9.5f, theme = CpTheme.CASINO, slots = true),
     TWO_TIERS("two", R.string.coinpusher_machine_two_tiers, .75f, 64,
@@ -153,7 +153,7 @@ enum class CpMachine(val id: String, val labelRes: Int, val coinRadius: Float, v
             CpTier(pusherH = CpLevels.PUSHER_H, stroke = 2.6f, field = 6.5f, split = 2)), true, theme = CpTheme.ROYAL);
 
     companion object {
-        fun from(id: String?) = entries.firstOrNull { it.id == id } ?: BIG_COINS
+        fun from(id: String?) = entries.firstOrNull { it.id == id } ?: ONE_TIER
     }
 }
 
@@ -205,7 +205,7 @@ object CpLevels {
             val prev = tiers.lastOrNull()
             val floorY = if (prev == null) 0f else prev.pusherTop + .07f + shelfThick
             val edge = prev?.wallFace ?: front
-            val pf = if (prev == null) -5.5f else edge - spec.field
+            val pf = edge - spec.field
             tiers += T(spec, floorY, edge, pf, pf - behindWall, hw - i * CONE_STEP)
         }
         val top = tiers.last()

@@ -245,6 +245,8 @@ uniform vec3 uSpotCol[4];
 uniform float uSpotOn;
 out vec3 vWorld;
 out vec3 vNormal;
+out vec3 vObj;
+out vec3 vObjN;
 out vec4 vColor;
 out vec4 vShadow;
 out vec3 vSpot;
@@ -266,6 +268,7 @@ vec3 spotsAt(vec3 p, vec3 n) {
 void main() {
     vec4 w = uModel * vec4(aPos, 1.0);
     vWorld = w.xyz; vNormal = mat3(uModel) * aNormal; vColor = aColor; vMat = aMat;
+    vObj = aPos; vObjN = aNormal;
     vSpot = spotsAt(w.xyz, normalize(vNormal));
     vShadow = uLightViewProj * w;
     gl_Position = uViewProj * w;
@@ -277,6 +280,8 @@ precision highp float;
 precision highp sampler2DShadow;
 in vec3 vWorld;
 in vec3 vNormal;
+in vec3 vObj;
+in vec3 vObjN;
 in vec4 vColor;
 in vec4 vShadow;
 in vec3 vSpot;
@@ -329,14 +334,17 @@ void main() {
         return;
     }
     int m = int(vMat + 0.5);
-    bool top = abs(n.y) > 0.6;
-    bool sideX = abs(n.x) > abs(n.z);
-    vec2 uv = top ? p.xz : (sideX ? vec2(p.z, p.y) : p.xy);
+    // Motifs dans le repère de l'objet : ils suivent ce qui bouge (pousseurs, porte, engrenages).
+    vec3 q = vObj;
+    vec3 on = normalize(vObjN);
+    bool top = abs(on.y) > 0.6;
+    bool sideX = abs(on.x) > abs(on.z);
+    vec2 uv = top ? q.xz : (sideX ? vec2(q.z, q.y) : q.xy);
     float shin = 40.0, specK = 0.3, metal = 0.0, coat = 0.0, sheen = 0.0;
     vec3 emis = vec3(0.0);
     if (m == 0) { shin = 70.0; specK = 0.55; coat = 0.35; }
     else if (m == 1 || m == 2) { metal = 1.0; }
-    else if (m == 3) { base = matWood(top ? vec2(p.z, p.x) : uv, base); shin = 24.0; specK = 0.18; coat = 0.1; }
+    else if (m == 3) { base = matWood(top ? vec2(q.z, q.x) : uv, base); shin = 24.0; specK = 0.18; coat = 0.1; }
     else if (m == 4) {
         base *= 0.88 + 0.12 * vnoise(uv * 32.0);
         shin = 6.0; specK = 0.03; sheen = 0.35;
@@ -362,19 +370,19 @@ void main() {
         shin = 10.0; specK = 0.04;
     } else if (m == 7) {
         // Rideau de velours : plis verticaux.
-        float u = sideX ? p.z : p.x;
+        float u = sideX ? q.z : q.x;
         float ph = u * 1.7 + sin(u * 0.45) * 2.2;
         vec3 t = sideX ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
         n = normalize(n + t * cos(ph) * 0.9);
-        base *= (0.55 + 0.45 * (0.5 + 0.5 * sin(ph))) * (0.9 + 0.1 * vnoise(vec2(u * 3.0, p.y * 0.4)));
+        base *= (0.55 + 0.45 * (0.5 + 0.5 * sin(ph))) * (0.9 + 0.1 * vnoise(vec2(u * 3.0, q.y * 0.4)));
         shin = 8.0; specK = 0.05; sheen = 0.7;
     } else if (m == 8) {
         // Moquette : losanges, points et étoiles dorés.
-        vec2 q = uv * 0.42; vec2 c = fract(q) - 0.5;
+        vec2 qm = uv * 0.42; vec2 c = fract(qm) - 0.5;
         float d = abs(c.x) + abs(c.y);
         float ring = smoothstep(0.37, 0.34, d) - smoothstep(0.31, 0.28, d);
         float dt = smoothstep(0.1, 0.07, length(c));
-        float st = smoothstep(0.06, 0.035, length(fract(q + 0.5) - 0.5));
+        float st = smoothstep(0.06, 0.035, length(fract(qm + 0.5) - 0.5));
         base *= 0.82 + 0.18 * vnoise(uv * 28.0);
         base = mix(base, vec3(0.78, 0.56, 0.22) * 0.65, clamp(ring + dt + st * 0.8, 0.0, 1.0) * 0.85);
         shin = 6.0; specK = 0.02; sheen = 0.2;
@@ -383,7 +391,7 @@ void main() {
         metal = 0.55; shin = 45.0;
     } else if (m == 10) {
         // Soleil : rayons qui tournent lentement depuis le bas du fronton, cœur doré.
-        vec2 d = p.xy - uArtCenter.xy;
+        vec2 d = q.xy - uArtCenter.xy;
         float a = atan(d.x, d.y) + uTime * 0.12;
         float r = length(d);
         float rays = smoothstep(0.42, 0.58, abs(fract(a * 18.0 / 6.2831853) - 0.5) * 2.0);
@@ -394,7 +402,7 @@ void main() {
     } else if (m == 11) { shin = 8.0; specK = 0.04; }
     else if (m == 12) {
         // Horloge : cadran crème, graduations, aiguilles à l'heure du téléphone, anneau de laiton.
-        vec2 d = p.xy - uArtCenter.xy;
+        vec2 d = q.xy - uArtCenter.xy;
         float R = uArtRadius;
         float r = length(d) / R;
         shin = 70.0; specK = 0.55; coat = 0.3;
@@ -422,12 +430,12 @@ void main() {
         shin = 50.0; specK = 0.3; coat = 0.15;
     } else if (m == 14) {
         // Papier peint : filets dorés et losanges.
-        float u = sideX ? p.z : p.x;
+        float u = sideX ? q.z : q.x;
         float cu = fract(u * 0.3);
         float line = min(cu, 1.0 - cu) * 3.333;
         float stripe = 1.0 - smoothstep(0.04, 0.08, line);
-        vec2 q = vec2(cu - 0.5, fract(p.y * 0.3) - 0.5);
-        float dia = 1.0 - smoothstep(0.1, 0.13, abs(q.x) + abs(q.y) * 0.7);
+        vec2 qd = vec2(cu - 0.5, fract(q.y * 0.3) - 0.5);
+        float dia = 1.0 - smoothstep(0.1, 0.13, abs(qd.x) + abs(qd.y) * 0.7);
         base *= 0.9 + 0.1 * vnoise(uv * 5.0);
         base = mix(base, vec3(0.8, 0.6, 0.25) * 0.7, max(stripe, dia * 0.8));
         shin = 20.0; specK = 0.1;

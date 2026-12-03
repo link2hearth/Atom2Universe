@@ -114,7 +114,7 @@ class CoinPusherMenuActivity : ThemedActivity() {
         private val motes = ArrayList<FloatArray>()     // x, y, rayon, phase, vitesse
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val start = SystemClock.uptimeMillis()
-        var last: CpMachine = CpMachine.BIG_COINS
+        var last: CpMachine = CpMachine.ONE_TIER
             set(v) { if (field != v) { field = v; halo = null; invalidate() } }
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
