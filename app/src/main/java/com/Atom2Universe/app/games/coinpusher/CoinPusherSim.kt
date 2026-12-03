@@ -122,6 +122,7 @@ class CoinPusherSim(private val level: CpLevel, private val pileFile: File? = nu
         var acc = 0.0
         // Mesure (debug) : coût moyen et pire pas, pas par seconde.
         var statSteps = 0; var statNs = 0L; var statWorst = 0L; var statSince = last
+        val prof = FloatArray(9)
         while (running) {
             if (paused) {
                 synchronized(pauseLock) { while (paused && running) pauseLock.wait() }
@@ -152,6 +153,11 @@ class CoinPusherSim(private val level: CpLevel, private val pileFile: File? = nu
                 Log.d(TAG, "physique : %.2f ms/pas (pire %.1f), %d pas/s, %d pièces, %d libres, %d portées".format(
                     statNs / 1e6 / statSteps, statWorst / 1e6, (statSteps * 1e9 / (now - statSince)).toInt(),
                     back.count, CoinPusherNative.activeCount(world), CoinPusherNative.carriedCount(world)))
+                CoinPusherNative.profile(world, prof)
+                val n = prof[7].coerceAtLeast(1f)
+                Log.d(TAG, ("détail ms/pas : poses+pousseurs %.2f, réveils %.2f, planche %.2f, JOLT %.2f, gel %.2f, " +
+                    "piles+filet+bornes %.2f, tombées %.2f | %.0f corps actifs Jolt").format(
+                    prof[0] / n, prof[1] / n, prof[2] / n, prof[3] / n, prof[4] / n, prof[5] / n, prof[6] / n, prof[8] / n))
                 statSteps = 0; statNs = 0L; statWorst = 0L; statSince = now
             }
         }

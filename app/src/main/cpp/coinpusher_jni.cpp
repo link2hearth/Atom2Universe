@@ -103,4 +103,13 @@ Java_com_Atom2Universe_app_games_coinpusher_CoinPusherNative_carriedCount(JNIEnv
     return (jint) world(h)->carriedCount();
 }
 
+/** Détail du temps par phase depuis la dernière lecture (9 nombres, voir World::phaseMs) ; remis à zéro. */
+JNIEXPORT void JNICALL
+Java_com_Atom2Universe_app_games_coinpusher_CoinPusherNative_profile(JNIEnv *env, jclass, jlong h, jfloatArray out) {
+    cp::World *w = world(h);
+    jfloat tmp[9];
+    for (int i = 0; i < 9; ++i) { tmp[i] = (jfloat) w->phaseMs[i]; w->phaseMs[i] = 0; }
+    env->SetFloatArrayRegion(out, 0, 9, tmp);
+}
+
 } // extern "C"

@@ -67,8 +67,10 @@ target_link_options(a2u_assetkey PRIVATE -Wl,-z,max-page-size=16384)
 # Coin pusher : Jolt Physics 5.7.0 (MIT, jolt/LICENSE), compilé optimisé même en debug.
 set(PHYSICS_REPO_ROOT ${CMAKE_CURRENT_SOURCE_DIR}/jolt)
 include(${PHYSICS_REPO_ROOT}/Jolt/Jolt.cmake)
-target_compile_options(Jolt PRIVATE -O2 -Wno-everything)
+# -UJPH_DEBUG : en debug, Jolt définirait JPH_DEBUG (donc toutes ses assertions et validations internes, très lourdes) ;
+# le jeu doit tourner à la même vitesse qu'en release. Les deux cibles doivent s'accorder (structures en-tête).
+target_compile_options(Jolt PRIVATE -O2 -Wno-everything -UJPH_DEBUG)
 add_library(coinpusher SHARED coinpusher_jni.cpp)
 target_link_libraries(coinpusher PRIVATE Jolt)
-target_compile_options(coinpusher PRIVATE -O2)
+target_compile_options(coinpusher PRIVATE -O2 -UJPH_DEBUG)
 target_link_options(coinpusher PRIVATE -Wl,-z,max-page-size=16384)

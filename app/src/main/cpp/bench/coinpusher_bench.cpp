@@ -627,7 +627,7 @@ static void load(const LevelData &L, const Config &cfg, int cycles) {
         addLevelCoin(w, c, false);
     }
     const size_t n0 = w.coins.size();
-    const float dt = 1.0f / 120.0f, period = L.pushers[10];
+    const float dt = 1.0f / cfg.hz, period = L.pushers[10];
     uint32 rng = 4242;
     auto rnd = [&]() { rng = rng * 1664525u + 1013904223u; return (rng >> 8) / 16777216.0f; };
     // Mise en place (1 aller-retour) hors mesure.
@@ -640,7 +640,7 @@ static void load(const LevelData &L, const Config &cfg, int cycles) {
     long dyn = 0, active = 0, onPusher = 0, inBoard = 0, fast = 0; long won = 0, lost = 0;
     const BodyInterface &bi = w.system.GetBodyInterfaceNoLock();
     for (int i = 0; i < steps; ++i) {
-        if (i % 60 == 0) dropCoin(w, L, rnd, (int) (rnd() * 3));
+        if (i % (int) (cfg.hz / 2) == 0) dropCoin(w, L, rnd, (int) (rnd() * 3));
         auto t0 = std::chrono::steady_clock::now();
         w.step(dt);
         each.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
@@ -668,6 +668,7 @@ static void load(const LevelData &L, const Config &cfg, int cycles) {
     std::vector<double> sorted = each; std::sort(sorted.begin(), sorted.end());
     double mean = sum / steps, p95 = sorted[(size_t) (steps * 0.95)], worst = sorted.back();
     long samples = (steps + 9) / 10;
+    std::printf("   => %.1f ms de calcul par seconde de jeu (%g pas/s)\n", mean * cfg.hz, (double) cfg.hz);
     std::printf("%-20s pieces %4zu -> %4zu | %5.2f ms/pas (95%% %5.2f, pire %5.2f) | Jolt %5.2f, reste %4.2f | eveillees %6.1f, actives Jolt %6.1f | gagnees %3ld perdues %3ld | ejections %ld\n",
                 cfg.name, n0, w.coins.size(), mean, p95, worst, w.updateMs / steps, w.otherMs / steps,
                 (double) dyn / samples, (double) active / samples, won, lost, w.clamped);
@@ -765,6 +766,20 @@ int main(int argc, char **argv) {
         S("S12 v4 p1", 12, 4, 1);
         S("F1 un fil", 12, 6, 2, 1);
         S("F2 deux fils", 12, 6, 2, 2);
+        // 04/12 : pas/s et sous-pas plus bas (objectif 1 000 pieces en mouvement). hz = pas par seconde.
+        static char lnames[16][32]; static int lk = 0;
+        for (int hz : {60, 45, 30}) for (int sub : {6, 4, 3, 2}) {
+            Tuning y = h64; y.collisionSteps = sub;
+            std::snprintf(lnames[lk], 32, "L%d x%d", hz, sub);
+            lc.push_back({lnames[lk++], y, -1, -1, -1, (float) hz});
+        }
+        // 04/12 : passes du solveur a 60 pas/s x 4 sous-pas.
+        static char vn[8][32]; static int vk = 0;
+        for (int vel : {6, 4, 3, 2}) for (int pos : {2, 1}) {
+            Tuning y = h64; y.collisionSteps = 4; y.velocitySteps = vel; y.positionSteps = pos;
+            std::snprintf(vn[vk], 32, "V60 x4 v%d p%d", vel, pos);
+            lc.push_back({vn[vk++], y, -1, -1, -1, 60.0f});
+        }
         const char *only = argc > 5 ? argv[5] : nullptr;
         for (auto &c : lc) if (!only || std::strncmp(c.name, only, std::strlen(only)) == 0) load(L, c, cycles);
         return 0;
@@ -834,6 +849,19 @@ int main(int argc, char **argv) {
             gc.push_back({names[k++], r, -1, -1, -1, 60});
         }
         Tuning rt = base; rt.collisionSteps = 8; rt.baumgarte = 0.05f; gc.push_back({"R60 8 tres doux", rt, -1, -1, -1, 60});
+        // 04/12 : 6 -> 4 -> 3 sous-pas a 60 pas/s (objectif 1 000 pieces).
+        static char qn[8][32]; static int qk = 0;
+        for (int sub : {6, 4, 3}) for (int hz : {60, 45}) {
+            Tuning q = base; q.collisionSteps = sub;
+            std::snprintf(qn[qk], 32, "Q%d x%d", hz, sub);
+            gc.push_back({qn[qk++], q, -1, -1, -1, (float) hz});
+        }
+        for (int vel : {6, 4}) for (int pos : {2, 1}) {
+            static char gv[4][32]; static int gj = 0;
+            Tuning q = base; q.collisionSteps = 4; q.velocitySteps = vel; q.positionSteps = pos;
+            std::snprintf(gv[gj], 32, "W60 x4 v%d p%d", vel, pos);
+            gc.push_back({gv[gj++], q, -1, -1, -1, 60.0f});
+        }
         const char *only = argc > 4 ? argv[4] : nullptr;
         for (auto &c : gc) {
             if (only && std::strncmp(c.name, only, std::strlen(only)) != 0) continue;
@@ -903,6 +931,18 @@ int main(int argc, char **argv) {
         Y("Z s4 v6 p2", 4, 6, 2);
         Y("Z s3 v6 p2", 3, 6, 2);
         Y("Z s2 v8 p2", 2, 8, 2);
+        for (int vel : {4, 3}) for (int pos : {2, 1}) {
+            static char tv[4][32]; static int tj = 0;
+            Tuning q = base; q.collisionSteps = 4; q.velocitySteps = vel; q.positionSteps = pos;
+            std::snprintf(tv[tj], 32, "Q60 x4 v%d p%d", vel, pos);
+            tc.push_back({tv[tj++], q, -1, -1, -1, 60});
+        }
+        for (int sub : {6, 4, 3}) {
+            static char tn[4][32]; static int tk = 0;
+            Tuning q = base; q.collisionSteps = sub;
+            std::snprintf(tn[tk], 32, "Q60 x%d", sub);
+            tc.push_back({tn[tk++], q, -1, -1, -1, 60});
+        }
         if (argc > 4) L.params[2] = (float) std::atof(argv[4]);
         Tuning tc2 = base; tc2.pairCacheDist = 0.05f; tc2.preserveDist = 0.1f; tc.push_back({"C2 contacts 0.05/0.1", tc2, -1, -1});
         Tuning tc3 = base; tc3.preserveDist = 0.1f; tc.push_back({"C3 impulsions 0.1", tc3, -1, -1});

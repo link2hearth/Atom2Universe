@@ -60,7 +60,11 @@ struct Tuning {
     // partie de 276 pièces) : calcul −61 % (177 au lieu de 454 ms par seconde de jeu), 1,5 fois plus de petits sauts,
     // 113 pièces gagnées au lieu de 157. 60 × 12 : −30 % ; 60 × 8 : −49 % (plus de sauts) ; amortisseur plus doux
     // (baumgarte 0,1 ou 0,05) : rien de mesurable.
-    int collisionSteps = 6;
+    // 04/12 : 4 sous-pas au lieu de 6 (banc PC, table 1 étage, 60 pas/s) : −35 % de calcul (62 au lieu de 95 ms par seconde
+    // de jeu), moins de sauts (78 au lieu de 133 sur le plateau), 235 pièces gagnées au lieu de 206 ; tours de 12 et 20 tenues.
+    // 3 sous-pas : −39 % seulement, tours qui se tassent (hauteur 3,69 au lieu de 3,75) et jeu plus dur (148 gagnées).
+    // 45 ou 30 pas/s : plus de pièces éveillées (l'écart se mange) et la table se remplit : pas retenu.
+    int collisionSteps = 4;
     float inertiaMultiplier = 3.0f;
     // Sommeil pièce par pièce : une pièce immobile est figée (cinématique, hors des groupes de Jolt) ;
     // elle se réveille si une pièce qui bouge la touche, ou si le pousseur s'approche.
@@ -238,6 +242,8 @@ struct Pusher {
     float wallZ = -1e9f;            // face avant du mur qui racle le dessus (-1e9 = pas de mur)
     Vec3 prevPos = Vec3::sZero();   // position et angle avant le dernier pas (dessin lissé entre deux pas)
     float prevAngle = 0;
+    Vec3 cc = Vec3::sZero();        // centre du corps Jolt et demi-étendue de sa forme, relus deux fois par pas (nearPusher)
+    Vec3 he = Vec3::sZero();
 };
 
 /** exited : déjà sortie de la planche par le bas (comptée une seule fois pour la fente bonus). */
@@ -430,6 +436,9 @@ struct World {
     float frontZ = 0, winHalfWidth = 0, killY = -5;
     int won = 0, lost = 0;
     double updateMs = 0, otherMs = 0;   // temps passé dans Jolt / dans nos boucles (banc)
+    // Détail par phase du pas (ms cumulées depuis la dernière lecture) : 0 poses+pousseurs+portées, 1 réveils avant Jolt,
+    // 2 planche, 3 Jolt, 4 gel/réveil après, 5 piles+filet+bornes, 6 pièces tombées. [7] = pas, [8] = corps actifs Jolt (somme).
+    double phaseMs[9] = {0, 0, 0, 0, 0, 0, 0, 0, 0};
     long clamped = 0;   // vitesses bornées par clampSpeeds (pièces éjectées) depuis le début
     // Diagnostic (banc) : où les éjections arrivent et leur vitesse la plus forte.
     long clampBoard = 0, clampPusher = 0, clampUp = 0, clampSide = 0;
@@ -441,6 +450,33 @@ struct World {
     // 3 bousculée (portée), 4 bousculée (figée), 5 pousseur proche, 6 filet, 7 pile (posée sur une pièce réveillée).
     std::vector<uint8_t> wokeWhy;
     std::vector<BodyID> wokeNow;       // réveillées depuis le dernier wakeStacks : on réveille ce qui est posé dessus
+
+    // Grille (x, z) des pièces figées, refaite à la demande : réveiller ce qui est posé sur une pièce ou devant elle ne
+    // parcourt plus toutes les pièces (avant : coût = pièces réveillées × toutes les pièces, 5 à 7 ms à 1 200 pièces).
+    struct KEnt { uint64 key; Vec3 p; int idx; };
+    std::vector<KEnt> kents;
+    float kinv = 0.5f;
+    int kcell(float v) const { return (int) std::floor(v * kinv) + 100000; }
+    void buildKinGrid(const BodyInterface &nl) {
+        kents.clear();
+        kinv = 1.0f / (2.0f * radius);
+        for (size_t i = 0; i < coins.size(); ++i) {
+            const Coin &c = coins[i];
+            if (c.carrier >= 0 || nl.GetMotionType(c.id) != EMotionType::Kinematic) continue;
+            Vec3 p(nl.GetPosition(c.id));
+            kents.push_back({((uint64) kcell(p.GetX()) << 32) | (uint32) kcell(p.GetZ()), p, (int) i});
+        }
+        std::sort(kents.begin(), kents.end(), [](const KEnt &a, const KEnt &b) { return a.key < b.key; });
+    }
+    /** Pièces figées dont le centre est dans le carré de demi-côté R autour de (x, z). */
+    template <class F> void forKin(float x, float z, float R, F &&f) const {
+        const int x0 = kcell(x - R), x1 = kcell(x + R), z0 = kcell(z - R), z1 = kcell(z + R);
+        for (int cx = x0; cx <= x1; ++cx) {
+            const uint64 lo = ((uint64) cx << 32) | (uint32) z0, hi = ((uint64) cx << 32) | (uint32) z1;
+            auto it = std::lower_bound(kents.begin(), kents.end(), lo, [](const KEnt &e, uint64 k) { return e.key < k; });
+            for (; it != kents.end() && it->key <= hi; ++it) f(*it);
+        }
+    }
     void markWake(BodyID id, int why = 0) {
         size_t k = id.GetIndex();
         if (wokeAt.size() <= k) { wokeAt.resize(k + 1, -100.0f); wokeWhy.resize(k + 1, 0); }
@@ -641,7 +677,11 @@ struct World {
 
     void step(float dt) {
         auto tStart = std::chrono::steady_clock::now();
-        BodyInterface &bi = system.GetBodyInterface();
+        auto lapT = tStart;
+        auto lap = [&](int k) { auto n = std::chrono::steady_clock::now(); phaseMs[k] += std::chrono::duration<double, std::milli>(n - lapT).count(); lapT = n; };
+        // Sans verrou : tout ce qui suit tourne sur ce fil, hors de Jolt::Update (l'écouteur de contacts n'écrit que pendant Update).
+        BodyInterface &bi = system.GetBodyInterfaceNoLock();
+        refreshPushers();
         if (!pushersFrozen) time += dt;
         // Poses avant ce pas : le dessin glisse de celles-ci aux nouvelles (physique à 60 pas/s, dessin non synchronisé).
         {
@@ -661,17 +701,25 @@ struct World {
             bi.MoveKinematic(p.id, RVec3(p.base + p.offset), Quat::sRotation(Vec3::sAxisY(), p.angle), dt);
         }
         if (tuning.carry) moveCarried(bi, dt);
+        lap(0);
         if (tuning.perCoinFreeze) { wakeNearPushers(bi); wakeAheadOfHits(bi, dt); }
         wakeStacks(bi);
+        lap(1);
         if (board.on) updateBoard(bi, dt);
+        lap(2);
         auto t0 = std::chrono::steady_clock::now();
         system.Update(dt, tuning.collisionSteps, &temp, &jobs);
         auto t1 = std::chrono::steady_clock::now();
         updateMs += std::chrono::duration<double, std::milli>(t1 - t0).count();
+        lap(3);
+        refreshPushers();
+        phaseMs[7] += 1; phaseMs[8] += (double) system.GetNumActiveBodies(EBodyType::RigidBody);
         if (tuning.perCoinFreeze) updateFreeze(bi, dt);
+        lap(4);
         wakeStacks(bi);
         if (tuning.rescue) rescueFromPushers(bi);
         clampSpeeds(bi);
+        lap(5);
         // Pièces tombées : devant entre les bords = gagnées, ailleurs = perdues.
         for (size_t i = 0; i < coins.size();) {
             RVec3 pos = bi.GetPosition(coins[i].id);
@@ -695,6 +743,7 @@ struct World {
                 items.pop_back();
             } else ++i;
         }
+        lap(6);
         otherMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - tStart).count()
                  - std::chrono::duration<double, std::milli>(t1 - t0).count();
     }
@@ -759,10 +808,12 @@ struct World {
     }
 
     /** Le pousseur ne touche pas les pièces figées (cinématique contre cinématique) : on réveille celles qu'il approche. */
+    void refreshPushers() {
+        const BodyInterface &nl = system.GetBodyInterfaceNoLock();
+        for (auto &p : pushers) { p.cc = Vec3(nl.GetPosition(p.id)); p.he = nl.GetShape(p.id)->GetLocalBounds().GetExtent(); }
+    }
     bool nearPusher(const Pusher &p, RVec3Arg pos) const {
-        const BodyInterface &bi = system.GetBodyInterfaceNoLock();
-        Vec3 c = Vec3(bi.GetPosition(p.id));
-        Vec3 he = bi.GetShape(p.id)->GetLocalBounds().GetExtent();
+        const Vec3 c = p.cc, he = p.he;
         Vec3 d = Vec3(pos) - c;
         float m = radius + 0.5f;
         if (p.spin != 0) {
@@ -968,28 +1019,30 @@ struct World {
                               halfHeight * (chip ? CHIP_HEIGHT_SCALE : 1.0f)});
         }
         if (movers.empty()) return;
-        for (auto &o : coins) {
-            if (o.carrier >= 0 || nl.GetMotionType(o.id) != EMotionType::Kinematic) continue;
-            bool chip = isChip(o.type);
-            float ro = radius * (chip ? CHIP_RADIUS_SCALE : 1.0f), ho = halfHeight * (chip ? CHIP_HEIGHT_SCALE : 1.0f);
-            Vec3 q = Vec3(nl.GetPosition(o.id));
-            for (auto &m : movers) {
-                Vec3 d = q - m.p;
+        buildKinGrid(nl);
+        const float maxRo = radius * std::max(1.0f, CHIP_RADIUS_SCALE);
+        for (auto &m : movers) {
+            const float R = m.r + maxRo + m.v.Length() * dt + 0.05f;
+            forKin(m.p.GetX(), m.p.GetZ(), R, [&](const KEnt &e) {
+                Coin &o = coins[(size_t) e.idx];
+                if (nl.GetMotionType(o.id) != EMotionType::Kinematic) return;   // déjà réveillée par un autre
+                bool chip = isChip(o.type);
+                float ro = radius * (chip ? CHIP_RADIUS_SCALE : 1.0f), ho = halfHeight * (chip ? CHIP_HEIGHT_SCALE : 1.0f);
+                Vec3 d = e.p - m.p;
                 float reach = m.r + ro + m.v.Length() * dt + 0.05f;
-                if (d.LengthSq() > reach * reach) continue;
+                if (d.LengthSq() > reach * reach) return;
                 float approach;
                 if (std::fabs(d.GetY()) > 0.5f * (m.h + ho)) approach = d.GetY() < 0 ? -m.v.GetY() : m.v.GetY();
                 else {
                     float lh = std::sqrt(d.GetX() * d.GetX() + d.GetZ() * d.GetZ());
-                    if (lh < 1e-4f) continue;
+                    if (lh < 1e-4f) return;
                     approach = (m.v.GetX() * d.GetX() + m.v.GetZ() * d.GetZ()) / lh;
                 }
-                if (approach < tuning.wakeApproach) continue;
+                if (approach < tuning.wakeApproach) return;
                 bi.SetMotionType(o.id, EMotionType::Dynamic, EActivation::Activate);
                 o.rest = 0;
                 markWake(o.id, 4);
-                break;
-            }
+            });
         }
     }
 
@@ -998,25 +1051,27 @@ struct World {
      * (centre au-dessus de son disque, une épaisseur plus haut), et ainsi de suite jusqu'en haut de la pile.
      */
     void wakeStacks(BodyInterface &bi) {
-        if (!tuning.wakeAbove) { wokeNow.clear(); return; }
+        if (!tuning.wakeAbove || wokeNow.empty()) { wokeNow.clear(); return; }
+        buildKinGrid(bi);
         for (size_t s = 0; s < wokeNow.size(); ++s) {
             BodyID id = wokeNow[s];
             if (!bi.IsAdded(id) || bi.GetMotionType(id) != EMotionType::Dynamic) continue;
             bool chip = isChip((int) (uint32) bi.GetUserData(id));
             float rc = radius * (chip ? CHIP_RADIUS_SCALE : 1.0f), hc = halfHeight * (chip ? CHIP_HEIGHT_SCALE : 1.0f);
             Vec3 p = Vec3(bi.GetPosition(id));
-            for (auto &o : coins) {
-                if (o.carrier >= 0 || bi.GetMotionType(o.id) != EMotionType::Kinematic) continue;
-                Vec3 q = Vec3(bi.GetPosition(o.id));
+            forKin(p.GetX(), p.GetZ(), rc, [&](const KEnt &e) {
+                Coin &o = coins[(size_t) e.idx];
+                if (bi.GetMotionType(o.id) != EMotionType::Kinematic) return;   // réveillée entre-temps
+                Vec3 q = e.p;
                 float gap = hc + halfHeight * (isChip(o.type) ? CHIP_HEIGHT_SCALE : 1.0f);
                 float dy = q.GetY() - p.GetY();
-                if (dy < 0.5f * gap || dy > 1.5f * gap) continue;
+                if (dy < 0.5f * gap || dy > 1.5f * gap) return;
                 float dx = q.GetX() - p.GetX(), dz = q.GetZ() - p.GetZ();
-                if (dx * dx + dz * dz > rc * rc) continue;
+                if (dx * dx + dz * dz > rc * rc) return;
                 bi.SetMotionType(o.id, EMotionType::Dynamic, EActivation::Activate);
                 o.rest = 0;
                 markWake(o.id, 7);   // ajoutée à wokeNow : ce qui est posé sur elle suivra
-            }
+            });
         }
         wokeNow.clear();
     }

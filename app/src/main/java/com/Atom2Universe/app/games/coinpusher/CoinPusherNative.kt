@@ -28,4 +28,6 @@ object CoinPusherNative {
     /** Pièces libres en mouvement (ni figées ni portées par un pousseur). */
     @JvmStatic external fun activeCount(handle: Long): Int
     @JvmStatic external fun carriedCount(handle: Long): Int
+    /** Temps par phase du pas depuis la dernière lecture (9 nombres, remis à zéro) : mesure de débogage. */
+    @JvmStatic external fun profile(handle: Long, out: FloatArray)
 }
