@@ -350,6 +350,12 @@ RETOUCHES = {
     "lune_rousse": dict(spread={0: (100, 205, 8)}),
     "deux_lunes": dict(spread={0: (110, 165, 3)}),
     "aube_rouge": dict(spread={1: (820, 1180, 2)}),
+    # Les grottes : leurs couches ne font que 83 lignes, la bande jusqu'à 100 : le plafond uni monte jusque-là (sa remarque
+    # du 03/12 : du vide entre le haut de la bande et les stalactites).
+    "grotte_bleue": dict(top=17),
+    "grotte_grise": dict(top=17),
+    "grotte_violette": dict(top=17),
+    "grotte_rouge": dict(top=17),
         "montagnes_grises": dict(rows=(0, 470)),
     # Le bas des nuages et les collines (le pied des collines passe sous le chemin) : 176 lignes, la finesse 2.
     "monts_nuages": dict(rows=(96, 272)),
@@ -368,6 +374,17 @@ def spread(im, a, b, n):
     for q in parts:
         out.paste(q, (x, 0))
         x += q.width
+    return out
+
+
+def raised(im, rows):
+    """La couche [im] rallongée vers le haut de [rows] pixels du jeu, de sa première ligne répétée (un plafond uni : les
+    stalactites y restent accrochées, quelle que soit la hauteur de la bande, au lieu de pendre sous le ciel)."""
+    add = rows * im.info["grain"]
+    out = Image.new("RGBA", (im.width, im.height + add))
+    out.paste(im.crop((0, 0, im.width, 1)).resize((im.width, add), Image.NEAREST), (0, 0))
+    out.paste(im, (0, add))
+    out.info.update(im.info)
     return out
 
 
@@ -390,6 +407,8 @@ def prepared(key, rels):
     for k, (a, b, n) in opt.get("spread", {}).items():
         ims[k] = spread(ims[k], a, b, n)
     out = [background(im, tall=tall) for im in ims]
+    if "top" in opt:
+        out = [raised(im, opt["top"]) for im in out]
     for k, low in opt.get("lower", {}).items():
         out[k].info["low"] = low
     return out

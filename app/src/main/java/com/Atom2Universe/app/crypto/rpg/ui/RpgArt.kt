@@ -241,10 +241,15 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
         val at = look.props.size
         val dropped = look.props.indices.filter { look.props[it].names[0] in OLD_FIRES }.toSet()
         val planes = look.planes.map { pl -> Plane(pl.speed, pl.keep, pl.groups.filter { g -> g.props.none { it in dropped } }.toTypedArray()) }.toMutableList()
+        // Le feu a son plan à lui, deux fois plus espacé qu'avant (sa demande du 03/12/2026) : avant, tiré au sort parmi les
+        // groupes du premier plan (un feu tous les (n + 1) groupes, au moins une demi-bande par groupe), ou seul toutes les bandes.
         val first = planes.indexOfFirst { it.speed >= 1f }
-        val group = Group(26, intArrayOf(at), intArrayOf(0))
-        if (first >= 0) planes[first] = Plane(planes[first].speed, planes[first].keep, planes[first].groups + group)
-        else planes += Plane(1f, 1, arrayOf(group))
+        val pitch = if (first < 0) FIRE_BAND else planes[first].let { pl ->
+            val n = pl.groups.size + 1
+            val avg = if (pl.groups.isEmpty()) 40 else pl.groups.sumOf { it.width } / pl.groups.size
+            n * maxOf(avg + FIRE_GAP, FIRE_BAND / minOf(pl.keep, n).coerceAtLeast(1))
+        }
+        planes += Plane(1f, 1, arrayOf(Group(2 * pitch - FIRE_GAP, intArrayOf(at), intArrayOf(0))))
         return WorldLook(look.layers, look.props + prop, look.path, look.weather, look.cycle, look.skin, look.sky,
             planes.toTypedArray(), look.dusk)
     }
@@ -2800,7 +2805,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                     // 420, 800, 1160), dessiné après eux et un peu plus haut : vu d'un peu au-dessus, sa tache de cendres se voit.
                     // Ses flammes sont celles du pack de devkidd sur nos bûches (`objets/feux`). La nuit, il éclaire jusqu'au
                     // chemin, au héros et aux monstres à portée (28/11/2026) : sa lumière porte loin en profondeur.
-                    Prop(arrayOf("camp_fire"), 1480, intArrayOf(680), .6f, 4, 150, fps = 10f, lift = 18, light = CAMP_FIRE_LIGHT, deep = 300),
+                    Prop(arrayOf("camp_fire"), 2960, intArrayOf(680), .6f, 4, 150, fps = 10f, lift = 18, light = CAMP_FIRE_LIGHT, deep = 300),
                     // Tout devant, au bas de l'image (plus rien n'est posé sur le chemin) : des touffes, des bouts de
                     // barrière d'un, trois ou cinq pans, un buisson de loin en loin.
                     front(arrayOf("prop_tuft"), 1310, intArrayOf(40, 300, 372, 720, 1010, 1180), TUFT, 5),
@@ -2814,7 +2819,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                     front(arrayOf("prop_bush", "prop_bushflower"), 1700, intArrayOf(250, 1200), BUSH, 3, shift(.08f, .8f, .5f), "f"),
                     front(arrayOf("prop_fence"), 2100, fences(900, 4, 1800, 2), FENCE, 3, shift(0f, .7f, .5f), "f"),
                     // Un feu de camp aux flammes vertes, de loin en loin (`objets/feux`).
-                    Prop(arrayOf("camp_fire_green"), 1900, intArrayOf(650), 1f, 4, 40, fps = 10f, lift = -9, light = 40, lightColor = rgb(120, 255, 150))),
+                    Prop(arrayOf("camp_fire_green"), 3800, intArrayOf(650), 1f, 4, 40, fps = 10f, lift = -9, light = 40, lightColor = rgb(120, 255, 150))),
                 dusk = .3f),
             WorldLook(
                 arrayOf(Layer("w2_back", .1f), Layer("w2_arch", .22f), Layer("w2_walls", .4f), Layer("w2_floor", 1f)),
@@ -2829,7 +2834,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                     Prop(arrayOf("prop_candle"), 880, intArrayOf(150, 330, 520, 640, 790), 1f, 4, 20, grain = 2, fps = 7f, lift = 10, glow = rgb(255, 170, 60),
                         key = "wax", tints = arrayOf(null, WAX_BLUE, WAX_GREEN, WAX_VIOLET, WAX_CREAM), light = 26, lightColor = PxLight.CANDLE),
                     // Un feu de camp aux flammes bleues, entre deux bougies (`objets/feux`).
-                    Prop(arrayOf("camp_fire_blue"), 2280, intArrayOf(1100), 1f, 4, 40, fps = 10f, lift = 8, light = 40, lightColor = rgb(110, 170, 255))),
+                    Prop(arrayOf("camp_fire_blue"), 4560, intArrayOf(1100), 1f, 4, 40, fps = 10f, lift = 8, light = 40, lightColor = rgb(110, 170, 255))),
                 dusk = .6f),
             WorldLook(
                 arrayOf(Layer("w3_back", 0f), Layer("w3_clouds", .03f, 2f), Layer("w3_far", .08f), Layer("w3_canyon", .2f), Layer("w3_front", .6f)),
@@ -2849,7 +2854,7 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                 // Devant le chemin : des herbes calcinées, une barrière brûlée, de petits feux.
                 arrayOf(front(arrayOf("prop_tuft"), 1150, intArrayOf(50, 300, 700, 760), TUFT, 4, paint(.02f, .8f, .5f), "v"),
                     front(arrayOf("prop_fence"), 2100, fences(520, 3, 1600, 2), FENCE, 4, paint(.03f, .5f, .35f), "v"),
-                    Prop(arrayOf("camp_fire"), 1700, intArrayOf(980, 1420), 1f, 4, 40, fps = 10f, lift = -9, light = 40)),
+                    Prop(arrayOf("camp_fire"), 3400, intArrayOf(980, 2680), 1f, 4, 40, fps = 10f, lift = -9, light = 40)),
                 path = intArrayOf(rgb(58, 34, 48), rgb(30, 18, 30), rgb(120, 60, 50)), weather = EMBERS, dusk = .3f),
         )
 
@@ -2862,7 +2867,9 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
             "cabaret" to .5f, "cour_succubes" to .7f, "foret_sombre" to .8f, "foret_brume" to .35f, "sous_bois" to .4f,
             "vieux_chateau" to .7f, "chateau_gothique" to .85f, "foret_hantee" to .85f, "fonds_marins" to .5f,
             "campement" to .1f, "col_rocheux" to .25f, "epaves" to .6f, "montagne_couchant" to .35f,
-            "montagnes_violettes" to .45f, "chaudron" to .3f, "trone_lilith" to .7f, "ville_neon" to .55f, "caveau" to .7f, "foret_critters" to .72f)
+            "montagnes_violettes" to .45f, "chaudron" to .3f, "trone_lilith" to .7f, "ville_neon" to .55f, "caveau" to .7f, "foret_critters" to .72f,
+            // Les grottes (03/12/2026, sa demande : de la lumière) : sombres, éclairées par les feux et les compagnons lumineux.
+            "grotte_grise" to .55f, "grotte_bleue" to .5f, "grotte_violette" to .5f, "grotte_rouge" to .45f)
 
         /** La pénombre du décor [look], de 0 (plein jour) à 1 (nuit noire). */
         fun dusk(look: WorldLook): Float = look.skin?.let { SKIN_DUSK[it] } ?: look.dusk
@@ -2934,6 +2941,10 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
          */
         /** La portée de la lumière d'un feu de camp, en pixels de la bande (30/11/2026, sa demande : qu'il éclaire très loin ; avant 40 à 48). */
         const val CAMP_FIRE_LIGHT = 130
+
+        /** La largeur d'une bande sur la tablette, et l'écart moyen entre deux groupes d'un plan (24 + la moitié de 60 de hasard) : voir [skinTable]. */
+        private const val FIRE_BAND = 440
+        private const val FIRE_GAP = 54
 
         private val SKIN_FIRES = mapOf(
             // Orange : les prairies, les collines, les montagnes, les bords de mer, les camps.
