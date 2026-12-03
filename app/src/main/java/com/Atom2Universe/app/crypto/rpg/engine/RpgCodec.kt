@@ -13,7 +13,7 @@ object RpgCodec {
         line("pushing", if (s.pushing) 1 else 0)
         line("zombie", if (s.zombie) 1 else 0); line("critter", if (s.critter) 1 else 0); line("horde", if (s.horde) 1 else 0)
         line("bossLost", s.bossLost)
-        line("runes", s.runes.joinToString(",")); line("scrolls", s.scrolls)
+        line("runes", s.runes); line("scrolls", s.scrolls)
         line("shards", s.shards.joinToString(","))
         line("skins", s.skins.joinToString(",")); line("skinNow", s.skinNow); line("skinTurns", s.skinTurns.joinToString(","))
         line("skinTime", s.skinTime); line("skinMinutes", s.skinMinutes); line("globes", s.globes)
@@ -82,7 +82,8 @@ object RpgCodec {
                 "pushing" -> s.pushing = v == "1"
                 "zombie" -> s.zombie = v == "1"; "critter" -> s.critter = v == "1"; "horde" -> s.horde = v == "1"
                 "bossLost" -> s.bossLost = v.toInt().coerceAtLeast(0)
-                "runes" -> ints(v, s.runes, 0, Int.MAX_VALUE)
+                // Une seule rune : une ancienne ligne « 5,6,1,0 » (une par rang) se somme au lieu de faire planter la lecture.
+                "runes" -> s.runes = v.split(',').sumOf { it.trim().toIntOrNull() ?: 0 }.coerceAtLeast(0)
                 "scrolls" -> s.scrolls = v.toInt().coerceAtLeast(0)
                 "shards" -> ints(v, s.shards, 0, Int.MAX_VALUE)
                 // Les décors gagnés se retrouvent par leur clé : un décor ajouté plus tard ne décale rien.

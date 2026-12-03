@@ -24,8 +24,7 @@ object RpgRules {
     /**
      * L'étage bonus ([BONUS_ANY_FIGHT]) ne compte pas : son chef battu, le héros joue l'étage pour de bon, sans que le
      * compteur monte. Son chef laisse toujours une pièce (tirée comme celle d'un boss) ; il a [ZOMBIE_BOSS_HP] fois la
-     * vie du boss de l'étage. Chaque étage a sa spécialité (29/11/2026, sa demande) : le cimetière les pierres runiques
-     * ([YARD_RUNE] par zombie, toujours une belle chez le chef), la forêt des critters les parchemins ([WOODS_SCROLL] par
+     * vie du boss de l'étage. Chaque étage a sa spécialité (29/11/2026, sa demande) : le cimetière les zombies, la forêt des critters les parchemins ([WOODS_SCROLL] par
      * critter, [WOODS_CHIEF_SCROLL] chez le chef), le camp de la horde les pièces : [ZOMBIE_DROP] fois plus souvent, et une sur
      * [HORDE_AIM] dans le set que vise le camp ([hordeSet]), celle du chef toujours.
      *
@@ -42,7 +41,6 @@ object RpgRules {
     const val PORTAL_WALKS = 20f
     const val PORTAL_BACK = 2f
     const val ZOMBIE_DROP = 2.0
-    const val YARD_RUNE = 0.03
     const val WOODS_SCROLL = 0.0006
     const val WOODS_CHIEF_SCROLL = 0.02
     const val HORDE_AIM = 0.5
@@ -115,8 +113,8 @@ object RpgRules {
 
     /**
      * Un coffre de la boutique coûte l'or de [CHEST_KILLS] monstres de l'étage le plus haut atteint. Il contient
-     * [CHEST_LOT] fois sur cent un lot de ressources ([CHEST_DUST] poussières ou une pierre
-     * runique ; [CHEST_BIG] fois sur cent le lot est triple), sinon une
+     * [CHEST_LOT] fois sur cent un lot de poussière ([CHEST_DUST] ;
+     * [CHEST_BIG] fois sur cent le lot est triple), sinon une
      * pièce de cet étage pour l'un des emplacements cochés ([RpgState.chestAim]) : il n'y a plus de coffre « au hasard »
      * (25/11/2026), le prix est le même quel que soit le choix.
      *
@@ -128,7 +126,8 @@ object RpgRules {
     const val CHEST_KILLS = 200.0
     /** Le facteur du prix d'un coffre ([chestPrice]) pour 1, 2… 8 emplacements cochés dans l'antre. */
     val CHEST_AIM_PRICE = doubleArrayOf(3.0, 2.5, 2.0, 1.5, 1.25, 1.0, 0.75, 0.5)
-    const val CHEST_LOT = 0.25
+    /** 0,25 jusqu'au 03/12/2026, quand la moitié des lots étaient des pierres runiques (les runes ne tombent plus que des pièces). */
+    const val CHEST_LOT = 0.125
     const val CHEST_BIG = 0.2
     const val CHEST_DUST = 10
     const val CHEST_EPIC = 10
@@ -214,22 +213,21 @@ object RpgRules {
         return RpgRarity.ALL[rarity]
     }
 
-    // ── Pierres runiques ──────────────────────────────────────────────────────────────────────
+    // ── Runes et fusion ───────────────────────────────────────────────────────────────────────
 
     /**
-     * Une pierre runique fait monter le niveau d'une pièce de [RUNE_LEVELS] (de la plus modeste à la plus belle),
-     * comme si elle était tombée plus haut, sans jamais dépasser le plus haut étage atteint ([runeCap]). Ses bonus ne
-     * changent pas : c'est ce qui permet de garder longtemps une belle pièce.
+     * Une rune (une seule sorte, 03/12/2026 : avec des runes de plusieurs couleurs, le joueur en aurait eu des tas de
+     * Rares et d'Épiques alors qu'il veut du Mythique) sert à fusionner ([RpgEngine.fuse]) : une pièce consomme une
+     * pièce de même rareté, plus haute de niveau, et monte à son niveau en gardant son nom, ses affixes et ses pouvoirs.
      *
-     * Un boss en laisse une [RUNE_BOSS] fois sur cent, le mimic [RUNE_MIMIC] fois sur cent, un zombie [YARD_RUNE] fois
-     * sur cent, le chef des zombies toujours ; un coffre de la boutique sans viser peut en contenir une (un lot sur
-     * quatre). Leur rang se tire dans [RUNE_WEIGHT], ou dans [RUNE_RICH] pour le cimetière, le mimic et un gros lot de coffre.
+     * Elle tombe avec les pièces (03/12/2026, sa demande : « deux fois moins que les mythiques ») : chaque pièce qui
+     * tombe (monstre, boss, mimic, aura, étage bonus) en laisse une avec [RUNE_RATIO] fois la chance qu'avait cette pièce
+     * d'être Mythique ([runeChance]). Elle ne sort ni des coffres ni de la forge.
      */
-    val RUNE_LEVELS = intArrayOf(5, 10, 25, 50)
-    const val RUNE_BOSS = 0.06
-    const val RUNE_MIMIC = 0.15
-    private val RUNE_WEIGHT = doubleArrayOf(60.0, 28.0, 10.0, 2.0)
-    private val RUNE_RICH = doubleArrayOf(30.0, 38.0, 24.0, 8.0)
+    const val RUNE_RATIO = 0.5
+    /** Le dessin de la rune (rang dans les images `rune_N`) et la rareté dont elle prend la couleur (cadre, éclat). */
+    const val RUNE_ART = 3
+    const val RUNE_RARITY = 4
 
     /**
      * Les parchemins ([RpgEngine.useScroll]) montent le tirage d'un affixe dans sa fourchette. Très rares (26/11, sa
@@ -261,22 +259,8 @@ object RpgRules {
     /** La clé du décor que montre la bande, ou null pour celui du départ. Rien n'est fabriqué : appelé à chaque image. */
     fun skinShown(s: RpgState): String? = s.skinNow.takeIf { it != SKIN_WORLD && it in s.skins }
 
-    /** La rareté dont une pierre prend la couleur (cadre, éclat) : Peu commune pour la première, Légendaire pour la dernière. */
-    fun runeRarity(rune: Int): Int = rune + 1
-
-    /** Le rang d'une pierre qui tombe. */
-    fun rollRune(s: RpgState, rich: Boolean): Int {
-        val weights = if (rich) RUNE_RICH else RUNE_WEIGHT
-        var pick = s.random() * weights.sum()
-        for (i in weights.indices) { pick -= weights[i]; if (pick < 0.0) return i }
-        return 0
-    }
-
-    /** Le plus haut étage atteint : aucune pièce n'est gravée plus haut. */
+    /** Le plus haut étage atteint : aucune pièce n'est fusionnée plus haut. */
     fun runeCap(s: RpgState): Int = s.maxFloor
-
-    /** Le niveau où une pierre de rang [rune] porterait [item] : jamais plus bas qu'avant, jamais plus haut que [runeCap]. */
-    fun engraved(s: RpgState, item: RpgItem, rune: Int): Int = max(item.level, min(runeCap(s), item.level + RUNE_LEVELS[rune]))
 
     // ── Boss ──────────────────────────────────────────────────────────────────────────────────
 
@@ -523,7 +507,7 @@ object RpgRules {
      * sa stat de base vaut [NOTE_BASE] lignes à la rareté Commune et grandit avec la rareté ([RpgRarity.mult]) ; chaque
      * ligne compte selon sa place dans la fourchette (1 au maximum, [RpgAffix.low] / [RpgAffix.high] au minimum),
      * multipliée par son poids ([RpgAffix.weight] : une demi-ligne pour la trouvaille, l'or et le minerai). Les
-     * pouvoirs n'y entrent pas (sa demande du 24/11/2026). [level] : à un autre niveau (le potentiel des runes).
+     * pouvoirs n'y entrent pas (sa demande du 24/11/2026). [level] : à un autre niveau (le potentiel de la fusion).
      */
     fun note(item: RpgItem, level: Int = item.level): Double {
         var lines = NOTE_BASE * item.rarity.mult
@@ -827,18 +811,25 @@ object RpgRules {
      * est la plus profonde jamais atteinte ([luck]) : revenir à la Prairie donne de belles raretés, avec la force de
      * pièces de la Prairie.
      */
-    private val LOOT_DEPTHS = intArrayOf(1, 100, 300, 550)
+    private val LOOT_DEPTHS = intArrayOf(1, 100, 300, 550, 1000)
+    /**
+     * Le Mythique (03/12/2026, sa demande) se compte en pièces par jour de combat automatique, sans boss (environ 6 100
+     * monstres, soit 370 pièces : 15 h d'écran et 9 h d'absence à 12 s par monstre) : un tous les 3 jours sous l'étage 100
+     * (0,09 %), un par jour à l'étage 1000 (0,27 %), qui glisse entre les deux ; la Légendaire reste de 4 à 9 fois plus fréquente.
+     */
     private val LOOT_NORMAL = arrayOf(
-        doubleArrayOf(700.0, 250.0, 45.0, 5.0, 0.8, 0.04),
-        doubleArrayOf(450.0, 350.0, 160.0, 35.0, 4.0, 0.3),
-        doubleArrayOf(200.0, 360.0, 300.0, 125.0, 12.0, 1.2),
-        doubleArrayOf(60.0, 260.0, 420.0, 245.0, 14.0, 1.5))
+        doubleArrayOf(690.0, 245.0, 50.0, 12.0, 3.5, 0.9),
+        doubleArrayOf(450.0, 340.0, 150.0, 45.0, 9.0, 0.9),
+        doubleArrayOf(200.0, 360.0, 300.0, 125.0, 14.0, 1.5),
+        doubleArrayOf(60.0, 260.0, 420.0, 245.0, 16.0, 2.0),
+        doubleArrayOf(40.0, 220.0, 420.0, 280.0, 20.0, 2.7))
     /** Les boss, le mimic, les chefs des étages bonus et les coffres de l'antre : environ un cran plus haut. */
     private val LOOT_BOSS = arrayOf(
-        doubleArrayOf(450.0, 350.0, 160.0, 35.0, 4.0, 0.3),
-        doubleArrayOf(250.0, 350.0, 270.0, 110.0, 18.0, 2.0),
-        doubleArrayOf(80.0, 260.0, 390.0, 230.0, 35.0, 4.0),
-        doubleArrayOf(20.0, 160.0, 420.0, 340.0, 55.0, 6.0))
+        doubleArrayOf(440.0, 330.0, 150.0, 55.0, 20.0, 3.5),
+        doubleArrayOf(250.0, 340.0, 260.0, 110.0, 34.0, 3.5),
+        doubleArrayOf(80.0, 255.0, 385.0, 225.0, 45.0, 6.0),
+        doubleArrayOf(20.0, 155.0, 415.0, 335.0, 62.0, 8.0),
+        doubleArrayOf(10.0, 110.0, 400.0, 390.0, 80.0, 10.0))
     /** Un monstre à aura dorée tire comme un boss, de cette profondeur plus loin. */
     const val AURA_LUCK = 150
 
@@ -869,6 +860,20 @@ object RpgRules {
     fun findBoost(find: Double): Double = 1.0 + soft(max(0.0, find), FIND_SOFT)
 
     fun dropChance(find: Double): Double = DROP_CHANCE * findBoost(find)
+
+    /**
+     * La chance qu'une pièce tombée à la profondeur de chance de [s] ([luck]) laisse aussi une rune : [RUNE_RATIO] fois
+     * celle qu'elle avait d'être Mythique, la trouvaille [find] comprise. [boss] : la table des boss, du mimic, des auras
+     * et des chefs, sinon celle des monstres ordinaires.
+     */
+    fun runeChance(s: RpgState, boss: Boolean, find: Double): Double {
+        val table = if (boss) LOOT_BOSS else LOOT_NORMAL
+        val boost = findBoost(find)
+        val d = luck(s).coerceAtLeast(1)
+        var total = 0.0
+        for (i in RpgRarity.ALL.indices) total += lootWeight(table, d, i) * if (i > 0) boost else 1.0
+        return RUNE_RATIO * lootWeight(table, d, RpgRarity.MYTHIC.ordinal) * boost / total
+    }
 
     /** La rareté d'une pièce tirée à la profondeur de chance [depth] (voir [luck]). */
     fun rollRarity(s: RpgState, depth: Int, boss: Boolean, find: Double): RpgRarity {

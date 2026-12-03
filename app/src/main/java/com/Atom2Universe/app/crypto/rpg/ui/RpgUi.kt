@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.Atom2Universe.app.AppearanceStyle
 import com.Atom2Universe.app.R
+import com.Atom2Universe.app.crypto.rpg.engine.RpgRules
 import com.Atom2Universe.app.games.kit.KitPalette
 import com.Atom2Universe.app.games.pixel.PxSprite
 
@@ -223,8 +224,8 @@ internal class RpgUi(val activity: Activity) {
         }
         resource(art.coin(), format.short(s.gold))
         resource(art.dust(), format.short(s.dust))
-        // Les pierres runiques : seulement celles qu'on a.
-        for (rank in s.runes.indices) if (s.runes[rank] > 0) resource(art.rune(rank), s.runes[rank].toString())
+        // Les runes : seulement si on en a.
+        if (s.runes > 0) resource(art.rune(RpgRules.RUNE_ART), s.runes.toString())
         // Les boules à paysage, s'il y en a.
         if (s.globes > 0) resource(art.globe().frames[0], s.globes.toString())
     }
@@ -237,7 +238,7 @@ internal class RpgUi(val activity: Activity) {
 
     /** Ce qui change le détail des ressources : si c'est pareil qu'avant, inutile de le redessiner. */
     fun resourceKey(s: com.Atom2Universe.app.crypto.rpg.engine.RpgState): String =
-        "${s.gold}|${s.dust}|${s.runes.joinToString(",")}|${s.globes}"
+        "${s.gold}|${s.dust}|${s.runes}|${s.globes}"
 
     companion object {
         /** Côté d'une pastille et hauteur d'un onglet, avant l'agrandissement de la tablette. */

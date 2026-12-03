@@ -44,7 +44,7 @@ class RpgEvents(private val capacity: Int = 64) {
         const val AURA = 17
         /** Le mimic : drapeau 0, il se montre ; 1, il est battu (valeur = or gagné) ; 2, il s'est refermé avant la fin. */
         const val MIMIC = 19
-        /** Une pierre runique est tombée : drapeau = son rang dans [RpgRules.RUNE_LEVELS]. */
+        /** Une rune est tombée. */
         const val RUNE = 20
         /** Un pouvoir vient d'agir : drapeau = son rang dans [RpgPower], valeur = dégâts ou soin (0 pour une esquive). */
         const val POWER = 21
@@ -373,10 +373,9 @@ class RpgEngine(val state: RpgState) {
         s.gold += gold; s.tally.gold += gold
         s.dust += RpgRules.hauled(RpgRules.MIMIC_DUST, s.floor)
         events.add(RpgEvents.MIMIC, gold, 1)
-        receive(RpgRules.rollItem(s, s.floor, true, stats.find, catalog = catalog))
+        drop(RpgRules.rollItem(s, s.floor, true, stats.find, catalog = catalog), true)
         // Le mimic vaut un boss pour les pouvoirs des pièces.
-        for (i in 0 until share(stats.power(RpgPower.GREED)).toInt()) receive(RpgRules.rollItem(s, s.floor, true, stats.find, catalog = catalog))
-        if (s.random() < RpgRules.RUNE_MIMIC) gainRune(rich = true)
+        for (i in 0 until share(stats.power(RpgPower.GREED)).toInt()) drop(RpgRules.rollItem(s, s.floor, true, stats.find, catalog = catalog), true)
         if (s.random() < RpgRules.SCROLL_MIMIC) gainScroll()
         enter(Phase.WIN)
     }
@@ -387,11 +386,16 @@ class RpgEngine(val state: RpgState) {
         events.add(RpgEvents.SCROLL, 0.0, 0)
     }
 
-    /** Une pierre runique tombe : elle va avec les autres, l'écran la fait voler vers le sac. */
-    private fun gainRune(rich: Boolean) {
-        val rune = RpgRules.rollRune(state, rich)
-        state.runes[rune]++; state.tally.runes++
-        events.add(RpgEvents.RUNE, 0.0, rune)
+    /** Une pièce tombe ([receive]) et peut laisser une rune ([RpgRules.runeChance]) ; [boss] : tirée dans la table des boss. */
+    private fun drop(item: RpgItem, boss: Boolean) {
+        receive(item)
+        if (state.random() < RpgRules.runeChance(state, boss, stats.find)) gainRune()
+    }
+
+    /** Une rune tombe : elle va avec les autres, l'écran la fait voler vers le sac. */
+    private fun gainRune() {
+        state.runes++; state.tally.runes++
+        events.add(RpgEvents.RUNE, 0.0, 0)
     }
 
     /** Le temps laissé au monstre vaincu avant le suivant : un zombie et un boss ont une vraie mort à jouer, plus longue. */
@@ -687,7 +691,7 @@ class RpgEngine(val state: RpgState) {
             RpgAura.DUST -> { val d = RpgRules.hauled(RpgRules.AURA_DUST, s.floor); s.dust += d; events.add(RpgEvents.AURA, d.toDouble(), special) }
             RpgAura.LOOT -> {
                 events.add(RpgEvents.AURA, 0.0, special)
-                receive(RpgRules.rollItem(s, s.floor, true, stats.find, rarity = RpgRules.auraRarity(s, stats.find), catalog = catalog))
+                drop(RpgRules.rollItem(s, s.floor, true, stats.find, rarity = RpgRules.auraRarity(s, stats.find), catalog = catalog), true)
             }
             RpgAura.NONE -> {}
         }
@@ -701,14 +705,11 @@ class RpgEngine(val state: RpgState) {
             if (horde && (always || s.random() < RpgRules.HORDE_AIM)) RpgRules.hordeSet(s) else -1
         fun bossPiece(): RpgItem = RpgRules.rollItem(s, s.floor, true, stats.find, catalog = catalog, aim = aim(chief))
         // Aucune pièce offerte au début (sa demande du 23/11/2026) : tout le butin vient du tirage.
-        if (foe.boss) { if (chief || s.random() < RpgRules.BOSS_DROP) receive(bossPiece()) }
+        if (foe.boss) { if (chief || s.random() < RpgRules.BOSS_DROP) drop(bossPiece(), true) }
         else if (s.random() < RpgRules.dropChance(stats.find) * (if (horde) RpgRules.ZOMBIE_DROP else 1.0))
-            receive(RpgRules.rollItem(s, s.floor, false, stats.find, catalog = catalog, aim = aim(false)))
-        if (foe.boss) for (i in 0 until share(stats.power(RpgPower.GREED)).toInt()) receive(bossPiece())
-        // Le cimetière donne des pierres runiques (son chef toujours), la forêt des critters de rares parchemins (son
-        // chef un peu moins rarement) ; ailleurs, un boss laisse parfois une pierre.
-        if (yard) { if (chief || s.random() < RpgRules.YARD_RUNE) gainRune(rich = true) }
-        else if (foe.boss && !s.zombie && s.random() < RpgRules.RUNE_BOSS) gainRune(rich = false)
+            drop(RpgRules.rollItem(s, s.floor, false, stats.find, catalog = catalog, aim = aim(false)), false)
+        if (foe.boss) for (i in 0 until share(stats.power(RpgPower.GREED)).toInt()) drop(bossPiece(), true)
+        // La forêt des critters donne de rares parchemins (son chef un peu moins rarement).
         if (woods && s.random() < (if (chief) RpgRules.WOODS_CHIEF_SCROLL else RpgRules.WOODS_SCROLL)) gainScroll()
         rollGlobe(foe.boss)
         turnSkin()
@@ -918,7 +919,7 @@ class RpgEngine(val state: RpgState) {
     }
 
     /**
-     * La note de [item] si des pierres runiques la montaient au plus haut niveau possible ([RpgRules.runeCap]), ses
+     * La note de [item] si des fusions la montaient au plus haut niveau possible ([RpgRules.runeCap]), ses
      * affixes tels qu'ils sont (le tri « Par potentiel » du sac).
      */
     fun potential(item: RpgItem): Double = RpgRules.note(item, maxOf(item.level, RpgRules.runeCap(state)))
@@ -1109,14 +1110,7 @@ class RpgEngine(val state: RpgState) {
         if (s.random() < RpgRules.CHEST_LOT) {
             val big = s.random() < RpgRules.CHEST_BIG
             val times = if (big) 3 else 1
-            // Poussière ou pierre runique.
-            val lot = intArrayOf(RpgChest.DUST, RpgChest.RUNE)[s.randomInt(2)]
-            // Une pierre runique vient seule ; dans un gros lot, elle est plus belle.
-            if (lot == RpgChest.RUNE) {
-                val rune = RpgRules.rollRune(s, rich = big)
-                s.runes[rune]++; s.tally.runes++
-                return RpgChest(null, true, false, lot, 1.0, RpgRules.runeRarity(rune), rune)
-            }
+            val lot = RpgChest.DUST
             val amount = times * RpgRules.chestLot(s, RpgRules.CHEST_DUST)
             s.dust += amount
             return RpgChest(null, true, false, lot, amount, if (big) RpgRarity.UNCOMMON.ordinal else RpgRarity.COMMON.ordinal)
@@ -1329,19 +1323,30 @@ class RpgEngine(val state: RpgState) {
         return true
     }
 
-    /** Une pierre de rang [rune] peut graver [item] : il en reste une, et la pièce est sous le plus haut étage atteint. */
-    fun canEngrave(item: RpgItem, rune: Int): Boolean =
-        rune in state.runes.indices && state.runes[rune] > 0 && RpgRules.engraved(state, item, rune) > item.level && owned(item)
+    /**
+     * [donor] (du sac) peut fusionner avec [item] (portée ou au sac) : il reste une rune, les deux pièces sont de même
+     * rareté et le niveau de [donor] est plus haut que celui d'[item] ; [donor] n'est pas une favorite.
+     */
+    fun canFuse(item: RpgItem, donor: RpgItem): Boolean =
+        state.runes > 0 && item !== donor && item.rarity == donor.rarity && donor.level > item.level && !donor.favorite &&
+            state.bag.any { it === donor } && owned(item)
 
     /** Vrai si la pièce est encore au sac ou portée : le sac plein a pu la démonter pendant qu'une bulle était ouverte. */
     private fun owned(item: RpgItem): Boolean =
         state.bag.any { it === item } || state.equipped.any { it === item }
 
-    /** Grave une pierre runique sur une pièce (du sac ou portée) : elle monte de niveau, comme tombée plus haut. */
-    fun engrave(item: RpgItem, rune: Int): Boolean {
-        if (!canEngrave(item, rune)) return false
-        item.level = RpgRules.engraved(state, item, rune)
-        state.runes[rune]--
+    /** Les pièces du sac qui peuvent fusionner dans [item], de n'importe quel emplacement, la plus haute d'abord. */
+    fun donors(item: RpgItem): List<RpgItem> = state.bag.filter { canFuse(item, it) }.sortedByDescending { it.level }
+
+    /**
+     * Fusionne [donor] dans [item] : la pièce du sac et une rune sont consommées, [item] garde son nom, ses affixes, ses
+     * pouvoirs et son set, et prend le niveau de [donor] (donc jamais plus haut que le plus haut étage atteint).
+     */
+    fun fuse(item: RpgItem, donor: RpgItem): Boolean {
+        if (!canFuse(item, donor)) return false
+        item.level = donor.level
+        state.bag.removeAll { it === donor }
+        state.runes--
         state.tally.engraved++
         refresh()
         return true
@@ -1509,8 +1514,10 @@ class RpgEngine(val state: RpgState) {
         val globes = (kills - bosses) * RpgRules.GLOBE_CHANCE + bosses * RpgRules.GLOBE_BOSS
         val found = globes.toInt() + if (s.random() < globes % 1.0) 1 else 0
         s.globes = minOf(s.globes + found, maxOf(s.globes, RpgRules.skinsLeft(s)))
-        // Les pierres runiques des boss battus (les zombies, qui en laissent toujours, ne viennent pas pendant l'absence).
-        for (i in 0 until bosses) if (s.random() < RpgRules.RUNE_BOSS) { s.runes[RpgRules.rollRune(s, rich = false)]++; s.tally.runes++ }
+        // Les runes qu'auraient laissées ces pièces (la part qui reste se joue aux dés).
+        val runes = drops * RpgRules.runeChance(s, false, stats.find) + (bosses * (RpgRules.BOSS_DROP + stats.power(RpgPower.GREED))) * RpgRules.runeChance(s, true, stats.find)
+        val gotRunes = runes.toInt() + if (s.random() < runes % 1.0) 1 else 0
+        s.runes += gotRunes; s.tally.runes += gotRunes
         // Le butin : les premières pièces sont vraiment tirées, le reste est compté comme démonté.
         var kept = 0; var best = -1
         // Un boss sur deux laisse une pièce ; celles en plus des boss ([RpgPower.GREED]) comptent aussi pendant l'absence.

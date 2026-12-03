@@ -509,6 +509,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         for (item in s.bag) key = key * 31 + item.id
         for (slot in RpgSlot.ALL) key = key * 31 + (s.equippedIn(slot)?.id ?: 0L)
         key = key * 31 + s.sex
+        // Les runes : le bouton Fusionner des fiches apparaît ou disparaît avec elles.
+        key = key * 31 + s.runes
         // Ce que le combat change aussi sur la fiche : l'étage (la défense compte selon lui).
         key = key * 31 + s.floor
         return key
@@ -751,7 +753,7 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             1 -> pool.sortedByDescending { it.id }
             // La note de la pièce, celle qui choisit « Auto » et la flèche verte.
             2 -> pool.sortedByDescending { RpgRules.note(it) }
-            // Le potentiel : la même note, la pièce montée par les runes au plus haut niveau possible.
+            // Le potentiel : la même note, la pièce montée par la fusion au plus haut niveau possible.
             3 -> pool.sortedByDescending { engine.potential(it) }
             else -> pool.sortedWith(compareByDescending<RpgItem> { it.rarity.ordinal }.thenByDescending { it.level })
         }
@@ -980,51 +982,51 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
     }
 
     /**
-     * Les pierres runiques qu'on a, une pastille par sorte (« +10 ×3 ») : toucher l'une demande confirmation, puis la
-     * grave sur la pièce, qui monte d'autant de niveaux sans dépasser le plus haut étage atteint. Rien à montrer sans
-     * pierre, ou quand la pièce y est déjà.
+     * La liste des pièces du sac qui peuvent fusionner dans la pièce portée [worn] (même rareté, niveau plus haut, tous
+     * emplacements, la plus haute d'abord) : en toucher une ouvre la bulle de la fusion ([confirmFuse]).
      */
-    private fun runes(item: RpgItem): View? {
-        val s = engine.state
-        if (s.runes.all { it <= 0 } || item.level >= RpgRules.runeCap(s)) return null
-        val row = ui.flow().apply { justifyContent = com.google.android.flexbox.JustifyContent.FLEX_END }
-        row.addView(ui.label(13f, palette.tertiary, bold = true).apply { setText(R.string.rpg_runes); setPadding(0, 0, px(4f), 0) })
-        for (rank in s.runes.indices) {
-            if (s.runes[rank] <= 0) continue
-            val ink = KitPalette.ensureContrast(RpgArt.rarityColor(RpgRules.runeRarity(rank)), palette.surface, 4.5)
-            val chip = ui.row().apply {
-                gravity = Gravity.CENTER
-                background = ui.surface(palette.surface, 12f, RpgArt.rarityColor(RpgRules.runeRarity(rank)))
-                setPadding(px(6f), px(2f), px(8f), px(2f))
-                contentDescription = activity.getString(R.string.rpg_rune_name, RpgRules.RUNE_LEVELS[rank])
-                setOnClickListener { confirmRune(it, item, rank) }
-            }
-            chip.addView(RpgPixelView(activity, art.rune(rank)), LinearLayout.LayoutParams(px(20f), px(24f)))
-            chip.addView(ui.label(13f, ink, bold = true).apply { text = activity.getString(R.string.rpg_reward, RpgRules.RUNE_LEVELS[rank].toString()); setPadding(px(3f), 0, 0, 0) })
-            chip.addView(ui.label(12f, palette.secondary).apply { text = activity.getString(R.string.rpg_rune_count, s.runes[rank]); setPadding(px(4f), 0, 0, 0) })
-            row.addView(chip, com.google.android.flexbox.FlexboxLayout.LayoutParams(wrap, wrap).apply { leftMargin = px(6f); topMargin = px(2f); bottomMargin = px(2f) })
+    private fun chooseDonor(anchor: View, worn: RpgItem) {
+        val donors = engine.donors(worn).take(DONORS_SHOWN)
+        if (donors.isEmpty()) return
+        val box = ui.column().apply {
+            background = ui.surface(palette.raised, 14f, palette.accent, 2f)
+            setPadding(px(10f), px(6f), px(10f), px(6f))
         }
-        return row
+        val bubble = PopupWindow(box, wrap, wrap, true).apply { elevation = px(8f).toFloat() }
+        val head = ui.row()
+        head.addView(RpgPixelView(activity, art.rune(RpgRules.RUNE_ART)), LinearLayout.LayoutParams(px(20f), px(24f)))
+        head.addView(ui.label(13f, palette.text, bold = true).apply { setText(R.string.rpg_fuse_pick); setPadding(px(5f), 0, 0, 0) })
+        box.addView(head)
+        for (donor in donors) {
+            val line = title(donor, activity.getString(R.string.rpg_item_level, donor.level), 30f)
+            line.setPadding(0, px(4f), 0, px(4f))
+            line.setOnClickListener { bubble.dismiss(); confirmFuse(anchor, worn, donor) }
+            box.addView(line, LinearLayout.LayoutParams(px(300f), wrap))
+        }
+        box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        bubble.showAsDropDown(anchor, anchor.width - box.measuredWidth, px(4f))
     }
 
     /**
-     * La bulle de confirmation d'une pierre runique, sous la pastille touchée : le niveau avant et après, puis ce que
-     * la pièce y gagne, sa stat de base et chacun de ses affixes (« Critique 1,2 % → 1,3 % ▲ »).
+     * La bulle de la fusion (03/12/2026), sous le bouton touché : ce qui va se passer (la pièce du sac et une rune sont
+     * consommées, la pièce portée passe au niveau de l'autre), ce que [worn] y gagne (sa note, sa stat de base et chacun
+     * de ses affixes, « Critique 1,2 % → 1,3 % ▲ »), puis Accepter ou Annuler.
      */
-    private fun confirmRune(anchor: View, item: RpgItem, rank: Int) {
-        if (!engine.canEngrave(item, rank)) return
-        val to = RpgRules.engraved(engine.state, item, rank)
+    private fun confirmFuse(anchor: View, worn: RpgItem, donor: RpgItem) {
+        if (!engine.canFuse(worn, donor)) return
+        val to = donor.level
         val box = ui.column().apply {
             background = ui.surface(palette.raised, 14f, palette.accent, 2f)
             setPadding(px(10f), px(6f), px(8f), px(6f))
         }
         val bubble = PopupWindow(box, wrap, wrap, true).apply { elevation = px(8f).toFloat() }
         val head = ui.row()
-        head.addView(RpgPixelView(activity, art.rune(rank)), LinearLayout.LayoutParams(px(20f), px(24f)))
-        head.addView(ui.label(13f, palette.text, bold = true).apply {
-            text = activity.getString(R.string.rpg_rune_ask, item.level, to); setPadding(px(5f), 0, 0, 0)
-        })
+        head.addView(RpgPixelView(activity, art.rune(RpgRules.RUNE_ART)), LinearLayout.LayoutParams(px(20f), px(24f)))
+        head.addView(ui.label(13f, palette.text, bold = true).apply { setText(R.string.rpg_fuse_ask); setPadding(px(5f), 0, 0, 0) })
         box.addView(head)
+        box.addView(ui.label(13f, palette.secondary).apply {
+            text = activity.getString(R.string.rpg_fuse_cost, worn.level, to); maxWidth = px(260f); setPadding(px(25f), px(1f), 0, px(2f))
+        })
         fun gain(name: String, before: String, after: String) {
             if (before == after) return
             box.addView(ui.label(13f, palette.success).apply {
@@ -1032,15 +1034,16 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
                 setPadding(px(25f), px(1f), 0, 0)
             })
         }
-        gain(activity.getString(R.string.rpg_note), noteText(item), format.short(Math.round(RpgRules.note(item, to)).toDouble()))
-        gain(statNames[item.slot.stat.ordinal], fine(item.base()), fine(item.base(to)))
-        for (i in item.bonusStats.indices)
-            gain(affixName(item.kind(i)), affixValue(item.kind(i), item.affix(i)), affixValue(item.kind(i), item.affix(i, to)))
+        gain(activity.getString(R.string.rpg_note), noteText(worn), format.short(Math.round(RpgRules.note(worn, to)).toDouble()))
+        gain(statNames[worn.slot.stat.ordinal], fine(worn.base()), fine(worn.base(to)))
+        for (i in worn.bonusStats.indices)
+            gain(affixName(worn.kind(i)), affixValue(worn.kind(i), worn.affix(i)), affixValue(worn.kind(i), worn.affix(i, to)))
         val foot = ui.row(Gravity.END).apply { setPadding(0, px(4f), 0, 0) }
-        foot.addView(ui.button(activity.getString(R.string.rpg_rune_yes), true, true, 13f, 13f) {
+        foot.addView(ui.button(activity.getString(R.string.rpg_fuse_no), false, true, 13f, 13f) { bubble.dismiss() })
+        ui.add(foot, ui.button(activity.getString(R.string.rpg_fuse_yes), true, true, 13f, 13f) {
             bubble.dismiss()
-            if (engine.engrave(item, rank)) { changed(); pulse(1.06f) }
-        })
+            if (engine.fuse(worn, donor)) { selected = null; changed(); pulse(1.06f) }
+        }, 10f)
         box.addView(foot, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, wrap))
         box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
         bubble.showAsDropDown(anchor, anchor.width - box.measuredWidth, px(4f))
@@ -1349,18 +1352,28 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
             box.addView(describe(item, null, reroll = !inBag, level = true), LinearLayout.LayoutParams(fill, wrap).apply { topMargin = px(6f) })
         }
 
-        val runeRow = runes(item)
         val scrollRow = scrolls()
-        if (runeRow != null || scrollRow != null) {
-            // Les parchemins, puis les pierres runiques au bout de la même ligne.
+        if (scrollRow != null) {
             val line = ui.row(Gravity.BOTTOM).apply { setPadding(0, px(6f), 0, 0) }
-            scrollRow?.let { line.addView(it) }
-            if (runeRow != null) line.addView(runeRow, LinearLayout.LayoutParams(0, wrap, 1f))
+            line.addView(scrollRow)
             box.addView(line, LinearLayout.LayoutParams(fill, wrap))
         }
 
         // Les autres actions : sur une rangée si la place le permet, sinon sur deux.
         var actions = ui.row(Gravity.CENTER_VERTICAL or Gravity.END).apply { setPadding(0, px(6f), 0, 0) }
+        // Fusionner (à gauche de Démonter) : en comparaison, si la pièce du sac est de même rareté et de niveau plus haut que
+        // celle du héros, et qu'on a une rune.
+        // Sur la pièce portée : Fusionner propose les pièces du sac de n'importe quel emplacement qui peuvent la nourrir.
+        if (!inBag && engine.donors(item).isNotEmpty()) {
+            var fuse: View? = null
+            fuse = ui.button(activity.getString(R.string.rpg_fuse), pad = 14f) { fuse?.let { chooseDonor(it, item) } }
+            ui.add(actions, fuse)
+        }
+        if (inBag && worn != null && engine.canFuse(worn, item)) {
+            var fuse: View? = null
+            fuse = ui.button(activity.getString(R.string.rpg_fuse), pad = 14f) { fuse?.let { confirmFuse(it, worn, item) } }
+            ui.add(actions, fuse)
+        }
         if (inBag && !item.favorite) ui.add(actions, ui.button(activity.getString(R.string.rpg_dismantle), pad = 14f) { engine.dismantle(item); changed() })
         if (inBag && !ui.wide) {
             box.addView(actions)
@@ -1401,6 +1414,8 @@ internal class RpgHeroPage(private val ui: RpgUi, private val engine: RpgEngine,
         /** L'ordre des stats en face du portrait (rangs de [figures]) : attaque… dégâts critiques, les touchers, vol de vie, trouvaille, or, minerai. */
         val SHOWN_FIGURES = intArrayOf(1, 2, 3, 4, 5, 6, 10, 11, 7, 8, 9)
         const val KEY_SORT = "sort"
+        /** Combien de pièces la liste de la fusion montre au plus. */
+        const val DONORS_SHOWN = 8
         /** Le tri par set (rang dans rpg_sorts), et la clé du set gardé (vide : tous). */
         const val SORT_SET = 4
         const val KEY_SET = "sort_set"

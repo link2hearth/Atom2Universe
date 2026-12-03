@@ -996,9 +996,8 @@ class RpgScene(private val art: RpgArt, private val font: PxFont, val engine: Rp
                 vfx.twinkle(heroX.toFloat(), ground - 30f, PxVfx.GOLD, 1f, delay = .35f)
             }
             RpgEvents.RUNE -> {
-                // Une pierre runique : un éclat à la couleur de sa rareté, et elle vole vers le sac, dessinée fin.
-                val rank = e.flag[i]
-                fly(art.rune(rank), foeMid, foeTop, w - 10f, 9f, 1.1f, fine = true)
+                // Une rune : elle vole vers le sac, dessinée fin.
+                fly(art.rune(RpgRules.RUNE_ART), foeMid, foeTop, w - 10f, 9f, 1.1f, fine = true)
             }
             RpgEvents.SCROLL -> {
                 // Un parchemin (du mimic) : un éclat doré, et il vole vers le sac.

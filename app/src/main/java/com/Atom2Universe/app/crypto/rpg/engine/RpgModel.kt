@@ -268,8 +268,8 @@ class RpgItem(
     val slot: RpgSlot,
     val rarity: RpgRarity,
     /**
-     * Étage où elle est tombée (en profondeur) : c'est lui qui fait sa force. Une pierre runique le fait monter
-     * ([RpgEngine.engrave]), jamais plus haut que le plus haut étage atteint ([RpgRules.runeCap]).
+     * Étage où elle est tombée (en profondeur) : c'est lui qui fait sa force. Une fusion le fait monter à celui de la
+     * pièce consommée ([RpgEngine.fuse]), donc jamais plus haut que le plus haut étage atteint ([RpgRules.runeCap]).
      */
     var level: Int,
     /** Son dessin (0 à [RpgRules.MODELS] - 1). */
@@ -369,10 +369,10 @@ class RpgState {
     /** La poussière monte avec la partie ([RpgRules.haul]), sans limite, comme l'or (un idle : ça monte haut). */
     var dust = 0.0
     /**
-     * Les pierres runiques, de la plus modeste à la plus belle ([RpgRules.RUNE_LEVELS] : +5 à +50 niveaux). Rares :
-     * un boss, le mimic, les zombies du cimetière ou un coffre de la boutique en laisse parfois une.
+     * Les runes (une seule sorte, 03/12/2026) : chaque fusion de deux pièces de même rareté en consomme une
+     * ([RpgEngine.fuse]). Rares : un boss, le mimic, les zombies du cimetière ou un coffre de la boutique en laisse parfois une.
      */
-    val runes = IntArray(RpgRules.RUNE_LEVELS.size)
+    var runes = 0
     /** Les parchemins, qui montent le tirage d'un affixe dans sa fourchette ([RpgEngine.useScroll]). */
     var scrolls = 0
     /**
@@ -592,14 +592,13 @@ class RpgState {
 
 /**
  * Ce qu'un coffre de la boutique contenait. Une pièce ([item], gardée dans le sac ou non : [kept]), ou un lot de
- * ressources : [lot] vaut alors [DUST] et [amount] dit combien, ou [RUNE] : une pierre runique de
- * rang [rune]. [rarity] règle la fête de l'ouverture : celle de la pièce ou de la pierre, Peu commune pour un gros lot.
+ * ressources : [lot] vaut alors [DUST] et [amount] dit combien. [rarity] règle la fête de l'ouverture : celle de la
+ * pièce, Peu commune pour un gros lot.
  */
-class RpgChest(val item: RpgItem?, val kept: Boolean, val better: Boolean, val lot: Int, val amount: Double, val rarity: Int, val rune: Int = -1) {
+class RpgChest(val item: RpgItem?, val kept: Boolean, val better: Boolean, val lot: Int, val amount: Double, val rarity: Int) {
     companion object {
         const val ITEM = 0
         const val DUST = 2
-        const val RUNE = 4
         /** Un parchemin ([RpgState.scrolls]). */
         const val SCROLL = 5
     }
@@ -654,7 +653,7 @@ class RpgTally {
     var gold = 0.0
     var runes = 0L
     var scrolls = 0L
-    /** Refontes, runes gravées. */
+    /** Refontes, fusions. */
     var rerolls = 0L
     var engraved = 0L
 

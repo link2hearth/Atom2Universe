@@ -290,7 +290,6 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         val decoys = decoys()
         val icon = when (got.lot) {
             RpgChest.ITEM -> art.icon(got.item!!)
-            RpgChest.RUNE -> art.rune(got.rune)
             RpgChest.SCROLL -> art.scroll()
             else -> art.dust()
         }
@@ -369,16 +368,15 @@ internal class RpgShopPage(private val ui: RpgUi, private val engine: RpgEngine,
         val item = got.item
         if (item == null) {
             val icon = when (got.lot) {
-                RpgChest.RUNE -> art.rune(got.rune); RpgChest.SCROLL -> art.scroll(); else -> art.dust()
+                RpgChest.SCROLL -> art.scroll(); else -> art.dust()
             }
             found.addView(RpgPixelView(activity, icon), LinearLayout.LayoutParams(px(22f), px(22f)))
-            // Une pierre runique se nomme par ce qu'elle donne (« Rune +10 »), un parchemin par son nom, un lot par sa quantité.
+            // Un parchemin se nomme par son nom, un lot par sa quantité.
             val words = when (got.lot) {
-                RpgChest.RUNE -> activity.getString(R.string.rpg_rune_name, RpgRules.RUNE_LEVELS[got.rune])
                 RpgChest.SCROLL -> activity.getString(R.string.rpg_scroll)
                 else -> activity.getString(R.string.rpg_reward, ui.format.short(got.amount))
             }
-            val rare = got.lot == RpgChest.RUNE || got.lot == RpgChest.SCROLL
+            val rare = got.lot == RpgChest.SCROLL
             found.addView(ui.label(15f, if (rare) RpgArt.rarityColor(got.rarity) else palette.text, bold = true).apply { text = words; setPadding(px(5f), 0, 0, 0) })
             return
         }

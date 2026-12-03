@@ -91,7 +91,7 @@ class RpgEngineTest {
     // ── Runes, refonte, parchemins ─────────────────────────────────────────────────────
 
     @Test
-    fun `une pierre runique monte une piece sans depasser le plus haut etage atteint`() {
+    fun `une fusion monte la piece au niveau de la piece consommee et garde ses affixes`() {
         val state = RpgState()
         val engine = RpgEngine(state)
         state.maxFloor = 40
@@ -99,38 +99,45 @@ class RpgEngineTest {
         val sword = RpgItem(state.nextId++, RpgSlot.WEAPON, RpgRarity.RARE, 1, 0,
             intArrayOf(RpgAffix.ATTACK.ordinal, RpgAffix.ATTACK_POINTS.ordinal), doubleArrayOf(5.0, 20.0))
         state.bag.add(sword)
+        val donor = RpgItem(state.nextId++, RpgSlot.BOOTS, RpgRarity.RARE, 40, 0,
+            intArrayOf(RpgAffix.ATTACK.ordinal), doubleArrayOf(1.0))
+        state.bag.add(donor)
         val bonuses = sword.bonusValues.copyOf()
         val percent = sword.affix(0); val points = sword.affix(1)
         val base = sword.base(); val note = RpgRules.note(sword)
         // Le potentiel : la note de la pièce montée au plus haut étage atteint.
         assertEquals(RpgRules.note(sword, 40), engine.potential(sword), 1e-9)
-        // Sans pierre, rien.
-        assertTrue(!engine.canEngrave(sword, 1) && !engine.engrave(sword, 1))
-        state.runes[1] = 1; state.runes[3] = 2
-        assertTrue(engine.engrave(sword, 1))
-        assertEquals("+10 niveaux", 11, sword.level)
-        assertEquals("la pierre est dépensée", 0, state.runes[1])
+        // Sans rune, rien.
+        assertTrue(!engine.canFuse(sword, donor) && !engine.fuse(sword, donor))
+        state.runes = 2
+        // Pas de la même rareté, pas de niveau plus haut, pas la même pièce : rien.
+        val epic = RpgItem(state.nextId++, RpgSlot.WEAPON, RpgRarity.EPIC, 40, 0, intArrayOf(), doubleArrayOf())
+        val low = RpgItem(state.nextId++, RpgSlot.WEAPON, RpgRarity.RARE, 1, 0, intArrayOf(), doubleArrayOf())
+        state.bag.add(epic); state.bag.add(low)
+        assertTrue(!engine.canFuse(sword, epic) && !engine.canFuse(sword, low) && !engine.canFuse(sword, sword))
+        // Une favorite ne se consomme pas.
+        donor.favorite = true
+        assertTrue(!engine.canFuse(sword, donor))
+        donor.favorite = false
+        assertTrue(engine.fuse(sword, donor))
+        assertEquals("le niveau de la pièce consommée", 40, sword.level)
+        assertEquals("la rune est dépensée", 1, state.runes)
+        assertTrue("la pièce consommée a disparu du sac", state.bag.none { it === donor })
         assertTrue("plus forte qu'avant", sword.base() > base)
         assertTrue("sa note monte", RpgRules.note(sword) > note)
         assertTrue("les bonus tirés à la chute ne changent pas", bonuses.contentEquals(sword.bonusValues))
-        // +50 depuis le niveau 11 : arrêtée à l'étage 40, le plus haut atteint.
-        assertTrue(engine.engrave(sword, 3))
-        assertEquals(40, sword.level)
-        assertEquals(1, state.runes[3])
         // Un pourcentage reste ce qu'il était ; les points grandissent comme la stat de base.
         assertEquals(percent, sword.affix(0), 1e-9)
         assertTrue(sword.affix(1) > points)
         assertEquals(Math.round(bonuses[1] * RpgRules.affixGrowth(RpgAffix.ATTACK_POINTS, 40) * 10.0) / 10.0, sword.affix(1), 1e-9)
         assertEquals(RpgRules.note(sword), engine.potential(sword), 1e-9)
-        assertTrue("au plafond, la pierre ne sert plus", !engine.canEngrave(sword, 3) && !engine.engrave(sword, 3))
-        assertEquals(1, state.runes[3])
         // Le plafond suit le record.
         state.maxFloor = 130
         assertEquals(130, RpgRules.runeCap(state))
-        // Les pierres et le niveau gravé sont dans la sauvegarde.
+        // La rune et le niveau fusionné sont dans la sauvegarde.
         val again = RpgCodec.read(RpgCodec.write(state))
-        assertEquals(1, again.runes[3])
-        assertEquals(40, again.bag.single().level)
+        assertEquals(1, again.runes)
+        assertEquals(40, again.bag.first().level)
     }
 
     @Test
@@ -932,9 +939,8 @@ class RpgEngineTest {
         assertEquals(5, state.maxFloor)
         assertEquals(1, state.wave)
         assertTrue(!state.zombie)
-        // Son chef laisse toujours une pièce et une pierre runique.
+        // Son chef laisse toujours une pièce.
         assertTrue(state.bag.isNotEmpty() || state.equipped.any { it != null })
-        assertTrue(state.runes.sum() > 0)
     }
 
     @Test
@@ -1210,10 +1216,10 @@ class RpgEngineTest {
         assertTrue(!engine.aimChest(RpgSlot.BOOTS, false))
         val price = engine.chestPrice()
         var sinceEpic = 0; var sinceLegend = 0
-        var lots = 0; var runes = 0; var scrolls = 0
+        var lots = 0; var scrolls = 0
         repeat(800) {
             val before = state.gold
-            val dust = state.dust; val stones = state.runes.sum()
+            val dust = state.dust
             val chest = engine.openChest()!!
             assertEquals(before - price, state.gold, 1e-6)
             val item = chest.item
@@ -1229,8 +1235,6 @@ class RpgEngineTest {
                 lots++
                 when (chest.lot) {
                     RpgChest.DUST -> assertEquals(dust + chest.amount, state.dust, 1e-9)
-                    // Une pierre runique vient seule, avec la couleur de sa rareté.
-                    RpgChest.RUNE -> { runes++; assertEquals(stones + 1, state.runes.sum()); assertEquals(RpgRules.runeRarity(chest.rune), chest.rarity) }
                     RpgChest.SCROLL -> { lots--; scrolls++; assertEquals(scrolls, state.scrolls) }
                     else -> throw AssertionError("lot inconnu : ${chest.lot}")
                 }
@@ -1241,9 +1245,8 @@ class RpgEngineTest {
             assertEquals(0, state.chestEpic[slot.ordinal]); assertEquals(0, state.chestLegend[slot.ordinal])
         }
         assertTrue(state.bagUsed <= state.bagRoom)
-        // Les ressources sortent de n'importe quel coffre, environ une fois sur quatre.
-        assertTrue("lots : $lots", lots in 140..260)
-        assertTrue("des pierres runiques parmi les lots", runes > 0)
+        // Les ressources sortent de n'importe quel coffre, environ une fois sur huit.
+        assertTrue("lots : $lots", lots in 60..140)
         // Un parchemin pour deux mille coffres environ (29/11/2026) : presque jamais en 800.
         assertTrue("parchemins très rares : $scrolls", scrolls <= 3)
         assertEquals(800L, state.chests)
