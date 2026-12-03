@@ -3,6 +3,9 @@ package com.Atom2Universe.app.games.coinpusher
 import android.os.Process
 import android.util.Log
 import com.Atom2Universe.app.BuildConfig
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -18,7 +21,7 @@ import kotlin.random.Random
  * Le dessin ne l'attend jamais : il prend le dernier état publié ([acquire]).
  * Si un pas coûte trop cher, le retard est plafonné : la partie ralentit un instant au lieu de saccader.
  */
-class CoinPusherSim(private val level: CpLevel) {
+class CoinPusherSim(private val level: CpLevel, private val pileFile: File? = null) {
 
     /** Appelé sur le fil physique quand des pièces tombent devant (types des pièces gagnées). */
     @Volatile var onWon: ((IntArray) -> Unit)? = null
@@ -134,9 +137,9 @@ class CoinPusherSim(private val level: CpLevel) {
             publish()
             respawnItems(now)
             if (BuildConfig.DEBUG && now - statSince > 5_000_000_000L) {
-                Log.d(TAG, "physique : %.2f ms/pas (pire %.1f), %d pas/s, %d pièces, %d actives".format(
+                Log.d(TAG, "physique : %.2f ms/pas (pire %.1f), %d pas/s, %d pièces, %d libres, %d portées".format(
                     statNs / 1e6 / statSteps, statWorst / 1e6, (statSteps * 1e9 / (now - statSince)).toInt(),
-                    back.count, CoinPusherNative.activeCount(world)))
+                    back.count, CoinPusherNative.activeCount(world), CoinPusherNative.carriedCount(world)))
                 statSteps = 0; statNs = 0L; statWorst = 0L; statSince = now
             }
         }
@@ -144,6 +147,8 @@ class CoinPusherSim(private val level: CpLevel) {
 
     private fun createWorld() {
         world = CoinPusherNative.create(level.boxesArray(), level.pushersArray(), level.paramsArray(), level.boardArray())
+        // Tas en vrac déjà tassé une fois pour cette machine (même forme) : repris tel quel, retourné gauche-droite au hasard.
+        if (!level.settled && loadPile()) { publish(); return }
         for (c in level.coins) {
             CoinPusherNative.addCoin(world, c.x, c.y, c.z, c.qx, c.qy, c.qz, c.qw, 0f, 0f, 0f, c.type, !level.settled)
         }
@@ -151,9 +156,72 @@ class CoinPusherSim(private val level: CpLevel) {
             CoinPusherNative.addItem(world, it.kind.ordinal, it.x, it.y, it.z,
                 0f, sin(it.yaw / 2), 0f, cos(it.yaw / 2), 0f, 0f, 0f, true)
         }
-        // Un tas éparpillé se tasse avant la première image ; un tas posé à la main est déjà au repos.
-        if (!level.settled) repeat(90) { CoinPusherNative.step(world, STEP) }
+        // Un tas en vrac se tasse avant la première image (une seule fois : il est enregistré) ; un tas posé à la main
+        // est déjà au repos.
+        if (!level.settled) {
+            val t0 = System.nanoTime()
+            val n = CoinPusherNative.settle(world, STEP, SETTLE_MAX_STEPS)
+            if (BuildConfig.DEBUG) Log.d(TAG, "tas tassé en %d pas, %d ms".format(n, (System.nanoTime() - t0) / 1_000_000))
+            savePile()
+        }
         publish()
+    }
+
+    /** Empreinte de la machine : un tas enregistré ne sert que pour la même forme et le même tas de départ. */
+    private fun pileKey(): Int {
+        val shape = level.boxesArray() + level.pushersArray() + level.paramsArray() + level.boardArray() +
+            floatArrayOf(level.coins.size.toFloat(), level.items.size.toFloat(), PILE_VERSION.toFloat()) +
+            FloatArray(level.coins.size) { level.coins[it].y }
+        return shape.contentHashCode()
+    }
+
+    /** Fichier : version, empreinte, pièces (x, y, z, qx, qy, qz, qw, type), objets (x, y, z, qx, qy, qz, qw, sorte). */
+    private fun savePile() {
+        val file = pileFile ?: return
+        val f = back
+        f.buf.clear()
+        val n = CoinPusherNative.read(world, f.buf, wonTypes)
+        val itemsAt = header + n * 8
+        val nItems = f.buf.get(itemsAt).toInt()
+        runCatching {
+            file.parentFile?.mkdirs()
+            val tmp = File(file.path + ".tmp")
+            DataOutputStream(tmp.outputStream().buffered()).use { out ->
+                out.writeInt(PILE_VERSION); out.writeInt(pileKey())
+                out.writeInt(n)
+                for (i in 0 until n * 8) out.writeFloat(f.buf.get(header + i))
+                out.writeInt(nItems)
+                for (i in 0 until nItems * 8) out.writeFloat(f.buf.get(itemsAt + 1 + i))
+            }
+            tmp.renameTo(file)
+        }
+    }
+
+    /** Pose le tas enregistré (endormi), retourné gauche-droite une fois sur deux. Faux s'il n'y en a pas pour cette forme. */
+    private fun loadPile(): Boolean {
+        val file = pileFile?.takeIf { it.isFile } ?: return false
+        // Lu en entier d'abord : un fichier abîmé ne pose rien (le tas est alors refait).
+        val read = runCatching {
+            DataInputStream(file.inputStream().buffered()).use { inp ->
+                if (inp.readInt() != PILE_VERSION || inp.readInt() != pileKey()) return@runCatching null
+                val coins = FloatArray(inp.readInt() * 8) { inp.readFloat() }
+                val items = FloatArray(inp.readInt() * 8) { inp.readFloat() }
+                coins to items
+            }
+        }.getOrNull() ?: return false
+        // Miroir x -> -x : la rotation garde sa composante x et inverse ses composantes y et z.
+        val m = if (rnd.nextBoolean()) -1f else 1f
+        val (coins, items) = read
+        for (o in coins.indices step 8) {
+            CoinPusherNative.addCoin(world, m * coins[o], coins[o + 1], coins[o + 2], coins[o + 3], m * coins[o + 4],
+                m * coins[o + 5], coins[o + 6], 0f, 0f, 0f, coins[o + 7].toInt(), false)
+        }
+        for (o in items.indices step 8) {
+            CoinPusherNative.addItem(world, items[o + 7].toInt(), m * items[o], items[o + 1], items[o + 2], items[o + 3],
+                m * items[o + 4], m * items[o + 5], items[o + 6], 0f, 0f, 0f, false)
+        }
+        if (BuildConfig.DEBUG) Log.d(TAG, "tas enregistré repris : %d pièces%s".format(coins.size / 8, if (m < 0) ", retourné" else ""))
+        return true
     }
 
     private fun addDrops() {
@@ -247,5 +315,9 @@ class CoinPusherSim(private val level: CpLevel) {
         /** Retard rattrapé au plus (4 pas) : au-delà, la partie ralentit au lieu de saccader. */
         private const val MAX_BACKLOG = 4.0 * STEP
         private const val SIN45 = .70710678f
+        /** Tassement du tas en vrac au départ : 5 s de physique au plus (il s'arrête dès que tout est figé). */
+        private const val SETTLE_MAX_STEPS = 600
+        /** Format du tas enregistré (à changer si la façon de fabriquer le tas en vrac change). */
+        private const val PILE_VERSION = 1
     }
 }

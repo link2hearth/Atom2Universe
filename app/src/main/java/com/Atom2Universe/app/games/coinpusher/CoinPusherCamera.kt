@@ -51,7 +51,7 @@ class CoinPusherCamera(private val level: CpLevel) {
         // Distance qui fait tenir la largeur de la machine, que l'écran soit en hauteur ou en largeur.
         val halfV = Math.toRadians(fovY / 2.0).toFloat()
         val halfH = atan(tan(halfV) * aspect)
-        val needW = (level.halfWidth + 2.2f) / tan(halfH)
+        val needW = (level.frontHalfWidth + 2.2f) / tan(halfH)
         // Profondeur et hauteur (étages, planche à clous) vues de biais.
         val needD = (level.frontZ - level.dropZ + 3f + level.topY * .6f) * .5f / tan(halfV)
         fitDistance = maxOf(needW, needD)

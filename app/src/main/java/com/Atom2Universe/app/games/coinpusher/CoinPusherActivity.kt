@@ -16,6 +16,7 @@ import android.widget.TextView
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.ThemedActivity
 import com.Atom2Universe.app.util.enableImmersiveMode
+import java.io.File
 import kotlin.math.roundToInt
 
 /** Pilote du coin pusher 3D : une machine, un pousseur, un tas ; physique Jolt. */
@@ -48,7 +49,7 @@ class CoinPusherActivity : ThemedActivity() {
         prefs.edit().putString(KEY_MACHINE, machine.id).apply()
         val level = CpLevels.build(machine)
         // La physique tourne sur son propre fil ; le dessin lit son dernier état.
-        sim = CoinPusherSim(level)
+        sim = CoinPusherSim(level, File(filesDir, "coinpusher/tas_${machine.id}.bin"))
         // Une pièce gagnée = 1, un jeton CHIP_VALUE ; un gros objet rapporte sa valeur.
         sim.onWon = { types ->
             val gain = types.sumOf { t ->

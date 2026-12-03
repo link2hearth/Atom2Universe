@@ -30,6 +30,7 @@ class CoinPusherLevelDumpTest {
         })
         line("drop", floatArrayOf(level.dropY, level.dropZ, level.halfWidth))
         level.board?.let { b -> line("board", level.boardArray() + floatArrayOf(b.entryY, b.zMid)) }
+        line("settle", floatArrayOf(if (level.settled) 0f else 1f))
         val f = File("build/coinpusher/$name.txt")
         f.parentFile.mkdirs()
         f.writeText(out.toString())

@@ -1,8 +1,11 @@
 package com.Atom2Universe.app.games.coinpusher
 
 import com.Atom2Universe.app.R
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.math.tan
 import kotlin.random.Random
 
 /**
@@ -41,10 +44,28 @@ object CpClock {
     fun now(): Double = (System.nanoTime() - t0) / 1e9
 }
 
-/** Boîte axée de la physique : centre, demi-tailles et frottement (le dessin est fait par [CpScenery]). */
+/**
+ * Boîte fixe de la physique : centre, demi-tailles, frottement, tournée de [yaw] autour de Y puis penchée de [roll]
+ * autour de son propre axe Z (le dessin est fait par [CpScenery]).
+ */
 data class CpBox(val cx: Float, val cy: Float, val cz: Float,
                  val hx: Float, val hy: Float, val hz: Float,
-                 val friction: Float = .3f)
+                 val friction: Float = .3f, val yaw: Float = 0f, val roll: Float = 0f)
+
+/**
+ * Côtés en pente (table 1 étage, 03/12) : vu de dessus, le plateau s'évase du bout de course du pousseur
+ * ([zReach], demi-largeur [hw]) jusqu'au bord avant ([front], demi-largeur hw + [flare]). Les côtés sont des pentes
+ * penchées de [lean] vers l'extérieur, montant jusqu'à [height] : une pièce poussée contre elles remonte et retombe
+ * au lieu de frotter contre un mur droit. Le long de la course du pousseur ([zTower] → [zReach]), un muret droit
+ * jusqu'au-dessus du pousseur ([lowWall]), puis la pente. Derrière [zTower] : les tours de la planche (murs droits).
+ */
+class CpSlopes(val hw: Float, val flare: Float, val zReach: Float, val front: Float, val zTower: Float,
+               val sideOpenZ: Float, val lean: Float, val height: Float, val lowWall: Float) {
+    fun halfWidthAt(z: Float) = if (z <= zReach) hw else hw + flare * (z - zReach) / (front - zReach)
+    val frontHalfWidth get() = hw + flare
+    /** Recul vers l'extérieur de la pente pour monter de [dy]. */
+    fun run(dy: Float) = dy * tan(lean)
+}
 
 data class CpPusher(val box: CpBox, val ax: Float, val ay: Float, val az: Float,
                     val stroke: Float, val period: Float, val phase: Float = 0f, val spin: Float = 0f)
@@ -75,7 +96,7 @@ class CpLevel(
     val layout: CpLayout,
     val pushers: List<CpPusher>,
     val coins: List<CpCoin>,
-    /** Tas déjà au repos (fabriqué au banc) : les pièces démarrent endormies, sans tassement. */
+    /** Tas déjà au repos (posé à la main) : les pièces démarrent endormies ; sinon tas en vrac, tassé au départ. */
     val settled: Boolean = false,
     /** Rayon des pièces de cette machine (épaisseur commune : CoinDims.HALF_HEIGHT). */
     val coinRadius: Float = CoinDims.RADIUS,
@@ -92,12 +113,15 @@ class CpLevel(
     val itemDropHalfWidth: Float = 0f,
     /** Machine à sous (fente bonus, rouleaux), sinon null. */
     val slot: CpSlotSpec? = null,
+    /** Demi-largeur du bord avant (pièces gagnées entre -x et x) : plus large que [halfWidth] si le plateau s'évase. */
+    val frontHalfWidth: Float = halfWidth,
 ) {
-    fun boxesArray(): FloatArray = FloatArray(solids.size * 7).also { a ->
+    fun boxesArray(): FloatArray = FloatArray(solids.size * BOX_STRIDE).also { a ->
         solids.forEachIndexed { i, b ->
-            val o = i * 7
+            val o = i * BOX_STRIDE
             a[o] = b.cx; a[o + 1] = b.cy; a[o + 2] = b.cz
             a[o + 3] = b.hx; a[o + 4] = b.hy; a[o + 5] = b.hz; a[o + 6] = b.friction
+            a[o + 7] = b.yaw; a[o + 8] = b.roll
         }
     }
 
@@ -113,9 +137,11 @@ class CpLevel(
     }
 
     fun paramsArray() = floatArrayOf(CoinDims.GRAVITY, coinRadius, CoinDims.HALF_HEIGHT,
-        frontZ, halfWidth, CoinDims.KILL_Y, hullSides.toFloat(), LIP_LENGTH, LIP_ANGLE)
+        frontZ, frontHalfWidth, CoinDims.KILL_Y, hullSides.toFloat(), LIP_LENGTH, LIP_ANGLE)
 
     companion object {
+        /** Nombres par boîte dans [boxesArray] (même valeur que BOX_STRIDE dans coinpusher_core.h). */
+        const val BOX_STRIDE = 9
         /** Rebord à l'avant du dessus des pousseurs : plaque qui monte vers le bord et retient les pièces. */
         const val LIP_LENGTH = .6f
         const val LIP_ANGLE = .21f
@@ -139,11 +165,15 @@ data class CpTier(val pusherH: Float, val stroke: Float, val field: Float, val s
 // hullSides : 64 = presque rond (les pièces ne tiennent plus debout sur une face).
 // halfWidth : demi-largeur du plateau du bas ; chaque étage au-dessus est plus étroit de [CpLevels.CONE_STEP] (en cône).
 // slots : machine à sous (fente bonus, rouleaux, piles de jetons et tabourets ; gros objets posés à la main).
+// frontWidth : largeur du bord avant / largeur du pousseur (un seul étage) ; au-delà de 1, le plateau s'évase vers
+// l'avant et ses côtés sont en pente.
+// heap : couches de pièces en vrac sur le plateau du bas, tassées par la physique au départ (0 = couches à plat).
 enum class CpMachine(val id: String, val labelRes: Int, val coinRadius: Float, val hullSides: Int,
                      val tiers: List<CpTier>, val pachinko: Boolean, val halfWidth: Float = 10.5f, val items: Int = 0,
-                     val theme: CpTheme = CpTheme.WOOD, val slots: Boolean = false) {
+                     val theme: CpTheme = CpTheme.WOOD, val slots: Boolean = false, val frontWidth: Float = 1f,
+                     val heap: Int = 0) {
     ONE_TIER("one", R.string.coinpusher_machine_one_tier, .75f, 64,
-        listOf(CpLevels.GROUND.copy(field = 15f)), true, items = 2, theme = CpTheme.WOOD),
+        listOf(CpLevels.GROUND.copy(field = 15f)), true, items = 2, theme = CpTheme.WOOD, frontWidth = 1.5f, heap = 2),
     SLOTS("slots", R.string.coinpusher_machine_slots, .75f, 64,
         listOf(CpLevels.GROUND), true, halfWidth = 9.5f, theme = CpTheme.CASINO, slots = true),
     TWO_TIERS("two", R.string.coinpusher_machine_two_tiers, .75f, 64,
@@ -225,9 +255,17 @@ object CpLevels {
         val solids = mutableListOf<CpBox>()
         val pushers = mutableListOf<CpPusher>()
 
+        // Côtés en pente (un seul étage) : du bout de course du pousseur jusqu'au bord, en s'évasant.
+        val slopes = if (machine.frontWidth > 1f && tiers.size == 1) {
+            val g = tiers[0]
+            CpSlopes(hw, hw * (machine.frontWidth - 1f), zReach = g.pusherFront + g.spec.stroke, front = front, zTower = g.wallFace + 3.4f,
+                sideOpenZ = sideOpenZ, lean = SLOPE_LEAN, height = SLOPE_HEIGHT, lowWall = g.pusherTop + .15f)
+        } else null
+        val frontHw = slopes?.frontHalfWidth ?: hw
+
         // Plateau du bas.
         val floorLen = front - back
-        solids += CpBox(0f, -.5f, (front + back) / 2, hw + .6f, .5f, floorLen / 2, .28f)
+        solids += CpBox(0f, -.5f, (front + back) / 2, frontHw + .6f, .5f, floorLen / 2, .28f)
         // Marches des étages : du dessus du pousseur de l'étage d'en dessous jusqu'au plateau de l'étage.
         for (i in 1 until tiers.size) {
             val t = tiers[i]; val below = tiers[i - 1]
@@ -244,8 +282,20 @@ object CpLevels {
         // Flancs de chaque étage : celui du bas s'ouvre vers l'avant (pièces perdues), ceux du dessus vont jusqu'au bord.
         // (Dessinés en vitre au-dessus de rebords bas : voir CpScenery.)
         tiers.forEachIndexed { i, t ->
-            val zEnd = if (i == 0) sideOpenZ else t.edgeZ
             val y1 = if (t === top) wallTop else tiers[i + 1].floorY + 1.2f
+            if (slopes != null) {
+                // Murs droits derrière (tours de la planche), muret + pente le long de la course, pente évasée devant.
+                val sl = slopes
+                for (s in intArrayOf(-1, 1)) {
+                    solids += CpBox(s * (hw + .25f), y1 / 2, (sl.zTower + back) / 2, .25f, y1 / 2, (sl.zTower - back) / 2, .2f)
+                    solids += CpBox(s * (hw + .25f), sl.lowWall / 2, (sl.zTower + sl.zReach) / 2, .25f, sl.lowWall / 2,
+                        (sl.zReach - sl.zTower) / 2, .2f)
+                    solids += slopePanel(s, s * hw, sl.zTower, s * hw, sl.zReach, sl.lowWall, sl.height - sl.lowWall, .05f)
+                    solids += slopePanel(s, s * hw, sl.zReach, s * sl.halfWidthAt(sl.sideOpenZ), sl.sideOpenZ, 0f, sl.height, .3f)
+                }
+                return@forEachIndexed
+            }
+            val zEnd = if (i == 0) sideOpenZ else t.edgeZ
             for (s in intArrayOf(-1, 1)) {
                 solids += CpBox(s * (t.hw + .25f), (t.floorY + y1) / 2, (zEnd + back) / 2, .25f, (y1 - t.floorY) / 2, (zEnd - back) / 2, .2f)
             }
@@ -290,7 +340,7 @@ object CpLevels {
         val cabTop = slot?.let { it.panelY + it.panelHalfH + 1.1f } ?: (wallTop + .8f)
         val layout = CpLayout(
             tiers.map { CpTierGeo(it.floorY, it.edgeZ, it.pusherFront, it.wallFace, it.hw, it.pusherTop) },
-            sideOpenZ, wallTop, towerTop = if (slot != null) cabTop else wallTop + 1.3f, theme = machine.theme)
+            sideOpenZ, wallTop, towerTop = if (slot != null) cabTop else wallTop + 1.3f, theme = machine.theme, slopes = slopes)
 
         // Tas de départ.
         val coins = mutableListOf<CpCoin>()
@@ -298,7 +348,7 @@ object CpLevels {
         val thick = CoinDims.HALF_HEIGHT * 2 + .02f
         // Remplissage à la main : couche serrée en nid d'abeille, pièces bien à plat (stables, posées endormies).
         // La couche du dessus se pose dans les creux de celle du dessous.
-        fun layer(zFrom: Float, zTo: Float, y0: Float, level: Int, hw: Float, keep: Float) {
+        fun layer(zFrom: Float, zTo: Float, y0: Float, level: Int, hw: Float, keep: Float, widthAt: ((Float) -> Float)? = null) {
             val pitch = 2 * r + .03f
             val dz = pitch * .866f
             val xOff = if (level % 2 == 1) pitch / 2 else 0f
@@ -306,8 +356,9 @@ object CpLevels {
             var row = 0
             var z = zFrom + zOff
             while (z <= zTo) {
-                var x = -hw + r + .05f + xOff + (if (row % 2 == 1) pitch / 2 else 0f)
-                while (x <= hw - r - .05f) {
+                val rowHw = widthAt?.invoke(z) ?: hw
+                var x = -rowHw + r + .05f + xOff + (if (row % 2 == 1) pitch / 2 else 0f)
+                while (x <= rowHw - r - .05f) {
                     if (rnd.nextFloat() < keep)
                         coins += CpCoin(x + (rnd.nextFloat() - .5f) * .02f, y0 + CoinDims.HALF_HEIGHT + .001f + level * (thick - .018f),
                             z, type = type())
@@ -316,13 +367,44 @@ object CpLevels {
                 z += dz; row++
             }
         }
+        // En vrac : couches espacées de pièces penchées au hasard (sans se toucher), lâchées ensemble ; la physique
+        // les tasse avant la première image, pousseurs arrêtés : elles retombent les unes sur les autres, entremêlées.
+        val tiltMax = .7f      // 40 degrés
+        val heapStep = 2 * r * sin(tiltMax) + thick * cos(tiltMax) + .1f
+        fun jumble(zFrom: Float, zTo: Float, y0: Float, layers: Int, hw: Float, widthAt: ((Float) -> Float)?) {
+            val pitch = 2 * r + .12f
+            val dz = pitch * .866f
+            for (level in 0 until layers) {
+                val y = y0 + heapStep / 2 + level * heapStep
+                var row = 0
+                var z = zFrom + (if (level % 2 == 1) dz / 2 else 0f)
+                while (z <= zTo) {
+                    val rowHw = widthAt?.invoke(z) ?: hw
+                    var x = -rowHw + r + .1f + (if ((row + level) % 2 == 1) pitch / 2 else 0f)
+                    while (x <= rowHw - r - .1f) {
+                        val a = rnd.nextFloat() * 6.2832f
+                        val tilt = rnd.nextFloat() * tiltMax
+                        val s = sin(tilt / 2)
+                        coins += CpCoin(x + (rnd.nextFloat() - .5f) * .04f, y, z + (rnd.nextFloat() - .5f) * .04f,
+                            cos(a) * s, 0f, sin(a) * s, cos(tilt / 2), type = type())
+                        x += pitch
+                    }
+                    z += dz; row++
+                }
+            }
+        }
+        val heap = machine.heap
         tiers.forEachIndexed { i, t ->
             // Le pousseur de cet étage démarre déjà avancé de « start » (décalage par étage).
             val start = startOffset(t.spec.stroke, i.toFloat() / tiers.size)
             val z0 = t.pusherFront + start + r + .1f
             val z1 = t.edgeZ - r
-            layer(z0, z1, t.floorY, 0, t.hw, 1f)
-            layer(z0 + 1.2f, z1 - .6f, t.floorY, 1, t.hw, .55f)
+            val widthAt = if (i == 0 && slopes != null) { z: Float -> slopes.halfWidthAt(minOf(z, slopes.sideOpenZ)) } else null
+            if (i == 0 && heap > 0) jumble(z0, z1 - .2f, t.floorY, heap, t.hw, widthAt)
+            else {
+                layer(z0, z1, t.floorY, 0, t.hw, 1f, widthAt)
+                layer(z0 + 1.2f, z1 - .6f, t.floorY, 1, t.hw, .55f, widthAt)
+            }
             layer(t.wallFace + r + .1f, t.pusherFront + start - r - .1f, t.pusherTop, 0, t.hw, .8f)
         }
         val ground = tiers[0]
@@ -361,22 +443,47 @@ object CpLevels {
             board == null || c.z < board.zFace - .05f || c.z > board.zFace + board.gap + .05f || c.y < board.yBottom - r
         }.filter { c -> cleared.none { p -> (c.x - p[0]) * (c.x - p[0]) + (c.z - p[1]) * (c.z - p[1]) < clearR * clearR } } + chips
 
-        // Gros objets sur le tas de l'étage du bas, couchés : un lingot, puis des objets au hasard.
+        // Gros objets sur le tas de l'étage du bas, couchés : un lingot, puis des objets au hasard (tas en vrac :
+        // lâchés au-dessus, ils tombent dessus pendant le tassement).
+        val itemBase = if (heap > 0) ground.floorY + heap * heapStep + .2f else ground.floorY + 2 * thick + .05f
         val itemZ0 = ground.pusherFront + ground.spec.stroke + 1.2f
         val itemZ1 = ground.edgeZ - 1.8f
         val items = if (machine.slots) slotItems else List(machine.items) { k ->
             val kind = if (k == 0) CpItemKind.GOLD_BAR else CpItemKind.LOOSE[1 + rnd.nextInt(CpItemKind.LOOSE.size - 1)]
             val side = if (k % 2 == 0) -1f else 1f
             CpItem(kind, side * (2f + rnd.nextFloat() * (ground.hw - 4.5f)),
-                ground.floorY + 2 * thick + kind.halfHeight + .05f,
+                itemBase + kind.halfHeight,
                 itemZ0 + rnd.nextFloat() * (itemZ1 - itemZ0).coerceAtLeast(0f), rnd.nextFloat() * 6.2832f)
         }
 
         return CpLevel(hw, front, back, dropZ = top.wallFace + .9f, dropY = top.pusherTop + 1.6f, aimY = top.pusherTop,
             solids = solids, layout = layout, pushers = pushers,
-            coins = startCoins, settled = true, coinRadius = r, hullSides = machine.hullSides,
+            coins = startCoins, settled = heap == 0, coinRadius = r, hullSides = machine.hullSides,
             board = board, topY = cabTop, items = items,
             itemDropY = top.pusherTop + 2.6f, itemDropZ = top.pusherFront - 1.2f, itemDropHalfWidth = top.hw - 1.5f,
-            slot = slot)
+            slot = slot, frontHalfWidth = frontHw)
+    }
+
+    /** Pente de côté vue de face : inclinaison et hauteur (au-dessus du plateau). */
+    const val SLOPE_LEAN = .61f    // 35 degrés depuis la verticale
+    const val SLOPE_HEIGHT = 2.8f
+
+    /**
+     * Panneau en pente du côté [s] (-1 gauche, 1 droite) : son bas intérieur suit la ligne ([ax], [az]) → ([bx], [bz])
+     * à la hauteur [y0], il monte de [rise] en penchant vers l'extérieur ; [under] le prolonge sous [y0] (sans jour).
+     */
+    private fun slopePanel(s: Int, ax: Float, az: Float, bx: Float, bz: Float, y0: Float, rise: Float, under: Float): CpBox {
+        val thick = .3f
+        val slant = rise / cos(SLOPE_LEAN)
+        val dx = bx - ax; val dz = bz - az
+        val len = sqrt(dx * dx + dz * dz)
+        val yaw = atan2(dx, dz)
+        val sL = sin(SLOPE_LEAN); val cL = cos(SLOPE_LEAN); val cY = cos(yaw); val sY = sin(yaw)
+        // Vers le haut de la pente, et normale vers l'extérieur (même repère que Jolt : lacet puis roulis).
+        val ux = s * sL * cY; val uy = cL; val uz = -s * sL * sY
+        val nx = s * cL * cY; val ny = -sL; val nz = -s * cL * sY
+        val along = (slant - under) / 2
+        return CpBox((ax + bx) / 2 + ux * along + nx * thick / 2, y0 + uy * along + ny * thick / 2,
+            (az + bz) / 2 + uz * along + nz * thick / 2, thick / 2, (slant + under) / 2, len / 2, .2f, yaw, -s * SLOPE_LEAN)
     }
 }

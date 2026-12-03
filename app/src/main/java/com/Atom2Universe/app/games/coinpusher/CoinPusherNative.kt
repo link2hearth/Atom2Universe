@@ -17,7 +17,11 @@ object CoinPusherNative {
                                     qx: Float, qy: Float, qz: Float, qw: Float,
                                     vx: Float, vy: Float, vz: Float, awake: Boolean): Int
     @JvmStatic external fun step(handle: Long, dt: Float)
+    /** Tas en vrac : pousseurs arrêtés, au plus [maxSteps] pas (arrêt dès que presque tout est figé) ; renvoie les pas faits. */
+    @JvmStatic external fun settle(handle: Long, dt: Float, maxSteps: Int): Int
     /** Remplit [out] (direct) et [wonTypes] ; renvoie le nombre de pièces écrites. */
     @JvmStatic external fun read(handle: Long, out: FloatBuffer, wonTypes: IntArray): Int
+    /** Pièces libres en mouvement (ni figées ni portées par un pousseur). */
     @JvmStatic external fun activeCount(handle: Long): Int
+    @JvmStatic external fun carriedCount(handle: Long): Int
 }

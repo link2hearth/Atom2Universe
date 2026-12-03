@@ -113,7 +113,8 @@ data class CpTheme(
 class CpTierGeo(val floorY: Float, val edgeZ: Float, val pusherFront: Float, val wallFace: Float, val hw: Float, val pusherTop: Float)
 
 /** Ce que le décor doit savoir de la machine. [towerTop] : haut des tours qui encadrent la planche. */
-class CpLayout(val tiers: List<CpTierGeo>, val sideOpenZ: Float, val wallTop: Float, val towerTop: Float, val theme: CpTheme)
+class CpLayout(val tiers: List<CpTierGeo>, val sideOpenZ: Float, val wallTop: Float, val towerTop: Float, val theme: CpTheme,
+               val slopes: CpSlopes? = null)
 
 /**
  * Maillage du décor : sommets (x, y, z, nx, ny, nz, r, g, b, lueur, matière).
@@ -359,15 +360,19 @@ class CpScenery(
             val gears = mutableListOf<CpGear>()
             val gz = board?.let { it.zFace + it.gap } ?: top.wallFace
             val outer0 = hw + 2.2f
+            // Côtés en pente : plateau évasé vers l'avant (bord avant plus large), caisson élargi devant.
+            val sl = lay.slopes
+            val hwF = sl?.frontHalfWidth ?: hw
+            val outerF = if (sl != null) max(outer0, sl.halfWidthAt(sl.sideOpenZ) + sl.run(sl.height) + SLOPE_RAIL) else outer0
             val dark = 0xFF0C0C0E.toInt()
             val gutterDark = scale(th.gutter, .22f)
 
             // ---------- Plateaux ----------
-            m.box(0f, -.5f, (front + back) / 2, hw + .6f, .5f, (front - back) / 2, th.field, th.fieldMat)
-            m.box(0f, (floorY - 1f) / 2, (front + back) / 2 - .01f, hw + .6f, (-1f - floorY) / 2, (front - back) / 2, dark, CpMat.MATTE)
+            m.box(0f, -.5f, (front + back) / 2, hwF + .6f, .5f, (front - back) / 2, th.field, th.fieldMat)
+            m.box(0f, (floorY - 1f) / 2, (front + back) / 2 - .01f, hwF + .6f, (-1f - floorY) / 2, (front - back) / 2, dark, CpMat.MATTE)
             // Bord avant chromé (sous le niveau du plateau : il ne gêne pas les pièces qui tombent) et bande lumineuse.
-            m.box(0f, -.14f, front + .06f, hw + .6f, .13f, .06f, th.trim, th.trimMat)
-            m.box(0f, -.44f, front + .03f, hw + .6f, .06f, .03f, th.strip, CpMat.PAINT, glow = 1f)
+            m.box(0f, -.14f, front + .06f, hwF + .6f, .13f, .06f, th.trim, th.trimMat)
+            m.box(0f, -.44f, front + .03f, hwF + .6f, .06f, .03f, th.strip, CpMat.PAINT, glow = 1f)
 
             // Marches des étages : corps peint, dessus comme le plateau, arête et lampes sur le devant.
             for (i in 1 until tiers.size) {
@@ -409,15 +414,17 @@ class CpScenery(
             var curveBack = 0f
             tiers.forEachIndexed { i, t ->
                 val last = i == tiers.lastIndex
-                val railY = t.floorY + RAIL_H
-                val zStart = if (i == 0) lay.sideOpenZ else t.edgeZ - .02f
+                // Côtés en pente : ici, seulement les tours (la pente est dessinée plus bas).
+                val sloped = sl != null && i == 0
+                val railY = if (sl != null && sloped) sl.height else t.floorY + RAIL_H
+                val zStart = if (sl != null && sloped) sl.zTower else if (i == 0) lay.sideOpenZ else t.edgeZ - .02f
                 val zBack = back - .6f
                 val yb = if (i == 0) floorY else tiers[i - 1].floorY + RAIL_H - .01f
                 val xIn = t.hw + .03f
                 val xOut = outer0 - .3f * i
                 val zs = ArrayList<Float>(); val ys = ArrayList<Float>()
                 fun pt(z: Float, y: Float) { zs += z; ys += y }
-                pt(zStart, railY - .3f); pt(zStart - .35f, railY)
+                if (!sloped) { pt(zStart, railY - .3f); pt(zStart - .35f, railY) }
                 val zc0 = t.wallFace + 3.4f; val zc1 = t.wallFace + .5f
                 if (last) {
                     curveBack = zc1
@@ -434,7 +441,7 @@ class CpScenery(
                     val xm = s * (xIn + xOut) / 2
                     // Filets en relief le long des deux arêtes du rebord (partie droite).
                     val zStraight = if (last) zc0 else zBack
-                    for (x in floatArrayOf(s * (xIn + .06f), s * (xOut - .06f)))
+                    if (!sloped) for (x in floatArrayOf(s * (xIn + .06f), s * (xOut - .06f)))
                         m.box(x, railY + .025f, (zStart - .35f + zStraight) / 2, .06f, .03f, (zStart - .35f - zStraight) / 2,
                             th.trim, th.trimMat)
                     // Lampes le long du rebord, puis le long de la courbe de la tour.
@@ -474,27 +481,35 @@ class CpScenery(
                 }
             }
 
+            // Côtés en pente : muret et pente le long de la course du pousseur, pente évasée jusqu'au bout des côtés.
+            if (sl != null) for (s in intArrayOf(-1, 1)) {
+                slopeRun(m, lamps, th, s, s * hw, sl.zTower, s * hw, sl.zReach, sl.lowWall, sl, floorY,
+                    outer0 - hw - sl.run(sl.height - sl.lowWall))
+                slopeRun(m, lamps, th, s, s * hw, sl.zReach, s * sl.halfWidthAt(sl.sideOpenZ), sl.sideOpenZ, 0f, sl, floorY,
+                    SLOPE_RAIL)
+            }
+
             // ---------- Goulottes de côté et bac de devant (pièces perdues et gagnées) ----------
             val sideOpen = lay.sideOpenZ
             val wellFront = front + 2.6f
             for (s in intArrayOf(-1, 1)) {
                 // Garde extérieure qui descend vers l'avant (son bout se cache dans la façade).
-                m.extrudeX(floatArrayOf(wellFront + .1f, sideOpen + .02f), floatArrayOf(-.5f, RAIL_H - .3f), floorY,
-                    s * (hw + 1.75f), s * outer0, th.cabinet, th.cabinetMat, th.railTop, th.railTopMat)
+                m.extrudeX(floatArrayOf(wellFront + .1f, sideOpen + .02f), floatArrayOf(-.5f, (sl?.height ?: RAIL_H) - .3f), floorY,
+                    s * (hwF + 1.75f), s * outerF, th.cabinet, th.cabinetMat, th.railTop, th.railTopMat)
                 // Lueur au fond de la goulotte.
-                for (k in 0 until 3) lamps.add(s * (hw + 1.2f), -3.4f, sideOpen + .5f + k * 1.1f, th.gutter, 1.5f, -2f)
+                for (k in 0 until 3) lamps.add(s * (hwF + 1.2f), -3.4f, sideOpen + .5f + k * 1.1f, th.gutter, 1.5f, -2f)
             }
-            m.box(0f, -5.3f, (sideOpen + wellFront) / 2, hw + 1.8f, .15f, (wellFront - sideOpen) / 2, gutterDark, CpMat.PAINT, glow = .25f)
-            for (k in 0 until 5) lamps.add(-hw + 1.5f + k * (2 * hw - 3f) / 4f, -3.6f, front + 1.2f, th.gutter, 1.7f, -2f)
+            m.box(0f, -5.3f, (sideOpen + wellFront) / 2, hwF + 1.8f, .15f, (wellFront - sideOpen) / 2, gutterDark, CpMat.PAINT, glow = .25f)
+            for (k in 0 until 5) lamps.add(-hwF + 1.5f + k * (2 * hwF - 3f) / 4f, -3.6f, front + 1.2f, th.gutter, 1.7f, -2f)
             // Façade avant : panneau, chapeau, lampes, bande lumineuse, bac à pièces.
-            m.box(0f, (floorY - .6f) / 2, wellFront + .2f, outer0, (-.6f - floorY) / 2, .2f, th.cabinet, th.cabinetMat)
-            m.box(0f, -.55f, wellFront + .2f, outer0 + .05f, .07f, .27f, th.railTop, th.railTopMat)
-            m.box(0f, -1.5f, wellFront + .42f, outer0 - .4f, .05f, .03f, th.strip, CpMat.PAINT, glow = 1f)
+            m.box(0f, (floorY - .6f) / 2, wellFront + .2f, outerF, (-.6f - floorY) / 2, .2f, th.cabinet, th.cabinetMat)
+            m.box(0f, -.55f, wellFront + .2f, outerF + .05f, .07f, .27f, th.railTop, th.railTopMat)
+            m.box(0f, -1.5f, wellFront + .42f, outerF - .4f, .05f, .03f, th.strip, CpMat.PAINT, glow = 1f)
             m.box(0f, -3.4f, wellFront + .7f, 3.6f, .9f, .5f, dark, CpMat.MATTE)
             m.box(0f, -2.48f, wellFront + 1.15f, 3.7f, .06f, .07f, th.trim, th.trimMat)
             run {
                 val nl = 22
-                for (k in 0..nl) lamps.add(-outer0 + .6f + k * (2 * outer0 - 1.2f) / nl, -.46f, wellFront + .25f,
+                for (k in 0..nl) lamps.add(-outerF + .6f + k * (2 * outerF - 1.2f) / nl, -.46f, wellFront + .25f,
                     if (k % 2 == 0) th.lampA else th.lampB, .42f, k * .5f)
             }
             // Dos du caisson.
@@ -635,7 +650,7 @@ class CpScenery(
                 }
             }
 
-            val pool = floatArrayOf(outer0 + 1f, wellFront + 1.5f, back - 1.5f, 6f)
+            val pool = floatArrayOf(outerF + 1f, wellFront + 1.5f, back - 1.5f, 6f)
             return CpScenery(m, room, glass, beams, lamps, gears, spotPos, spotDir, spotCol, artCenter, artRadius, pool, th)
         }
 
@@ -661,6 +676,43 @@ class CpScenery(
                 val u = -.94f + 1.88f * k / nl
                 val y = yS + (yP - yS) * sqrt(max(0f, 1f - u * u))
                 lamps.add(cx + u * w, y - .28f, z1 + .06f, if (k % 2 == 0) th.lampA else th.lampB, .5f, k * .45f)
+            }
+        }
+
+        /** Rebord plat au sommet d'une pente de côté. */
+        private const val SLOPE_RAIL = .6f
+
+        /**
+         * Côté en pente [s] (-1 gauche, 1 droite) le long de la ligne ([ax], [az]) → ([bx], [bz]) : muret droit jusqu'à
+         * [hv] (0 = pas de muret), pente penchée vers l'extérieur jusqu'au rebord (hauteur des pentes), rebord large de
+         * [railW], face extérieure jusqu'à [yb], bouts fermés, lampes sur le rebord (mêmes mesures que la physique).
+         */
+        private fun slopeRun(m: CpMesh, lamps: CpLamps, th: CpTheme, s: Int, ax: Float, az: Float, bx: Float, bz: Float,
+                             hv: Float, sl: CpSlopes, yb: Float, railW: Float) {
+            val dx = bx - ax; val dz = bz - az
+            val len = sqrt(dx * dx + dz * dz)
+            val px = s * dz / len; val pz = -s * dx / len          // vers l'extérieur, à plat
+            val h = sl.height; val run = sl.run(h - hv)
+            fun at(x: Float, z: Float, off: Float, y: Float) = floatArrayOf(x + px * off, y, z + pz * off)
+            val a0 = at(ax, az, 0f, hv); val b0 = at(bx, bz, 0f, hv)
+            val a1 = at(ax, az, run, h); val b1 = at(bx, bz, run, h)
+            val a2 = at(ax, az, run + railW, h); val b2 = at(bx, bz, run + railW, h)
+            if (hv > 0f) m.quad(at(ax, az, 0f, 0f), at(bx, bz, 0f, 0f), b0, a0, floatArrayOf(-px, 0f, -pz), th.cabinet, th.cabinetMat)
+            val cL = cos(sl.lean); val sLn = sin(sl.lean)
+            m.quad(a0, b0, b1, a1, floatArrayOf(-px * cL, sLn, -pz * cL), th.cabinet, th.cabinetMat)
+            m.quad(a1, b1, b2, a2, floatArrayOf(0f, 1f, 0f), th.railTop, th.railTopMat)
+            m.quad(a2, b2, at(bx, bz, run + railW, yb), at(ax, az, run + railW, yb), floatArrayOf(px, 0f, pz), th.cabinet, th.cabinetMat)
+            for ((ex, ez, sign) in listOf(Triple(ax, az, -1f), Triple(bx, bz, 1f))) {
+                val n = floatArrayOf(sign * dx / len, 0f, sign * dz / len)
+                m.quad(at(ex, ez, 0f, yb), at(ex, ez, 0f, hv), at(ex, ez, run, h), at(ex, ez, run, yb), n, th.cabinet, th.cabinetMat)
+                m.quad(at(ex, ez, run, yb), at(ex, ez, run, h), at(ex, ez, run + railW, h), at(ex, ez, run + railW, yb), n,
+                    th.cabinet, th.cabinetMat)
+            }
+            val nl = (len / .95f).toInt().coerceAtLeast(1)
+            for (k in 0..nl) {
+                val u = k / nl.toFloat()
+                val q = at(ax + dx * u, az + dz * u, run + railW / 2, h + .04f)
+                lamps.add(q[0], q[1], q[2], if (k % 2 == 0) th.lampA else th.lampB, .42f, k * .6f + (if (s > 0) 0f else 3.14f))
             }
         }
 

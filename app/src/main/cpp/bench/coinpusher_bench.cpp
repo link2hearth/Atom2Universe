@@ -27,7 +27,7 @@
 using namespace cp;
 
 // board : zone de la planche vitrée (7 valeurs du monde) puis hauteur d'entrée et milieu de la fente.
-struct LevelData { std::vector<float> params, boxes, pushers, coins, drop, board; };
+struct LevelData { std::vector<float> params, boxes, pushers, coins, drop, board; bool settle = false; };
 
 static bool loadLevel(const char *path, LevelData &L) {
     std::ifstream in(path);
@@ -45,6 +45,7 @@ static bool loadLevel(const char *path, LevelData &L) {
         else if (tag == "pushers") L.pushers = v;
         else if (tag == "coins") L.coins = v;
         else if (tag == "drop") L.drop = v;
+        else if (tag == "settle") L.settle = !v.empty() && v[0] > 0;
     }
     return !L.params.empty();
 }
@@ -94,12 +95,12 @@ static void dump(World &w, const char *name, int n) {
 
 static void run(const LevelData &L, const Config &cfg, bool dumping) {
     std::vector<float> boxes = L.boxes;
-    if (cfg.floorFriction >= 0) for (size_t i = 0; i + 6 < boxes.size(); i += 7) boxes[i + 6] = cfg.floorFriction;
+    if (cfg.floorFriction >= 0) for (size_t i = 0; i + 6 < boxes.size(); i += BOX_STRIDE) boxes[i + 6] = cfg.floorFriction;
     std::vector<float> pushers = L.pushers;
     if (cfg.pusherFriction >= 0) for (size_t i = 0; i + 13 < pushers.size(); i += 14) pushers[i + 13] = cfg.pusherFriction;
     std::vector<float> params = L.params;
     if (cfg.gravity > 0) params[0] = cfg.gravity;
-    World w(boxes.data(), (int) boxes.size() / 7, pushers.data(), (int) pushers.size() / 14, params.data(),
+    World w(boxes.data(), (int) boxes.size() / BOX_STRIDE, pushers.data(), (int) pushers.size() / 14, params.data(),
             withLevel(cfg.t, L), boardOf(L));
     for (size_t i = 0; i + 8 <= L.coins.size(); i += 8) {
         const float *c = &L.coins[i];
@@ -235,7 +236,7 @@ static void run(const LevelData &L, const Config &cfg, bool dumping) {
 // Fabrique un tas « joué » : beaucoup de pièces lâchées, puis repos avec le pousseur reculé (temps = 0 modulo
 // la période, comme au lancement du jeu). Écrit pile.txt : x y z qx qy qz qw type par ligne.
 static void buildPile(const LevelData &L, const Tuning &t, int cycles, int every, size_t maxCoins) {
-    World w(L.boxes.data(), (int) L.boxes.size() / 7, L.pushers.data(), (int) L.pushers.size() / 14, L.params.data(),
+    World w(L.boxes.data(), (int) L.boxes.size() / BOX_STRIDE, L.pushers.data(), (int) L.pushers.size() / 14, L.params.data(),
             withLevel(t, L), boardOf(L));
     for (size_t i = 0; i + 8 <= L.coins.size(); i += 8) {
         const float *c = &L.coins[i];
@@ -287,7 +288,7 @@ static void buildPile(const LevelData &L, const Tuning &t, int cycles, int every
 static void towers(const LevelData &L, const Config &cfg, int n) {
     std::vector<float> params = L.params;
     if (cfg.gravity > 0) params[0] = cfg.gravity;
-    World w(L.boxes.data(), (int) L.boxes.size() / 7, L.pushers.data(), (int) L.pushers.size() / 14, params.data(),
+    World w(L.boxes.data(), (int) L.boxes.size() / BOX_STRIDE, L.pushers.data(), (int) L.pushers.size() / 14, params.data(),
             withLevel(cfg.t, L), boardOf(L));
     const float r = L.params[1], hh = L.params[2];
     const float pf = L.pushers[2] + L.pushers[5];          // avant du pousseur reculé
@@ -338,25 +339,87 @@ static void towers(const LevelData &L, const Config &cfg, int n) {
 // dans la fente toutes les 0,5 s comme un joueur. Mesures : pièces éjectées (vitesse bornée), pièces dans
 // la fente (bouchon), pièces éveillées mais lentes (qui tremblent sans jamais se figer), gains, coût.
 static void game(const LevelData &L, const Config &cfg, int cycles) {
-    World w(L.boxes.data(), (int) L.boxes.size() / 7, L.pushers.data(), (int) L.pushers.size() / 14, L.params.data(),
+    World w(L.boxes.data(), (int) L.boxes.size() / BOX_STRIDE, L.pushers.data(), (int) L.pushers.size() / 14, L.params.data(),
             withLevel(cfg.t, L), boardOf(L));
     for (size_t i = 0; i + 8 <= L.coins.size(); i += 8) {
         const float *c = &L.coins[i];
-        w.addCoin(c[0], c[1], c[2], c[3], c[4], c[5], c[6], 0, 0, 0, (int) c[7], false);
+        w.addCoin(c[0], c[1], c[2], c[3], c[4], c[5], c[6], 0, 0, 0, (int) c[7], L.settle);
     }
     const float dt = 1.0f / 120.0f, period = L.pushers[10];
+    if (L.settle) {
+        // Tas en vrac : tassement avant la partie, comme CoinPusherSim.createWorld.
+        size_t n0 = w.coins.size();
+        auto s0 = std::chrono::steady_clock::now();
+        int n = w.settle(dt, 600);
+        double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - s0).count();
+        std::printf("%-24s tas en vrac : %zu pieces, tasse en %d pas (%.0f ms), %zu restent, %d figees\n",
+                    cfg.name, n0, n, ms, w.coins.size(), w.frozenCount());
+    }
     const float *b = boardOf(L);
     uint32 rng = 4242;
     auto rnd = [&]() { rng = rng * 1664525u + 1013904223u; return (rng >> 8) / 16777216.0f; };
     const int steps = (int) (cycles * period / dt);
-    long won = 0, lost = 0, slowAwake = 0, samples = 0;
+    long won = 0, lost = 0, slowAwake = 0, samples = 0, freeSum = 0, carriedSum = 0;
+    long onEdge = 0, onEdgeStill = 0, coinSamples = 0;   // pièces sur la tranche (> 60 deg), dont immobiles
+    // Pièces libres en mouvement : sur un dessus (dont : portables ici, immobiles par rapport au pousseur),
+    // près d'un pousseur (devant), ailleurs.
+    long onDeck = 0, deckEligible = 0, deckStill = 0, nearFront = 0, elsewhere = 0;
+    // Sauts visibles : pièce (hors fente) qui monte de plus de 0,04 en un pas (la vitesse bornée à 4 u/s n'en donne
+    // que 0,033) ou qui se déplace de plus de 0,15 de côté ; classés par dernier réveil (moins de 0,5 s avant).
+    std::vector<Vec3> prevPos;
+    long jumps[8] = {0}, jumpsLate = 0, teleports = 0;
+    long jumpWhere[4] = {0};
+    long deckWhy[8] = {0}, deckLate = 0;   // sur un dessus, devant un pousseur, plateau, côtés (au-delà des bords du pousseur)
+    float edgeX = 0;
+    for (auto &pp : w.pushers) edgeX = std::max(edgeX, pp.half.GetX());
+    float jumpMax = 0;
+    static const char *whyName[8] = {"autre", "demi-tour", "mur/bord", "bousculee portee", "bousculee figee",
+                                     "pousseur proche", "filet", "?"};
     int boardMax = 0, boardEnd = 0, dropped = 0;
+    // Par quart de partie : gagnées, pièces sur la machine à la fin du quart, ms par pas.
+    std::string quarters;
+    long qWon = 0; auto qT = std::chrono::steady_clock::now();
     auto t0 = std::chrono::steady_clock::now();
     const BodyInterface &bi = w.system.GetBodyInterfaceNoLock();
     for (int i = 0; i < steps; ++i) {
         if (i % 60 == 0) { dropCoin(w, L, rnd, (int) (rnd() * 3)); dropped++; }
         w.step(dt);
-        won += w.won; lost += w.lost; w.won = 0; w.lost = 0; w.wonTypes.clear();
+        for (auto &c : w.coins) {
+            size_t k = c.id.GetIndex();
+            if (prevPos.size() <= k) prevPos.resize(k + 1, Vec3(0, -1000, 0));
+            Vec3 p = Vec3(bi.GetPosition(c.id)), q = prevPos[k];
+            prevPos[k] = p;
+            if (q.GetY() < -999 || c.inBoard) continue;
+            float up = p.GetY() - q.GetY(), side = std::hypot(p.GetX() - q.GetX(), p.GetZ() - q.GetZ());
+            if (up <= 0.04f && side <= 0.15f) continue;
+            if (side > 0.15f) teleports++;
+            {
+                int where = std::fabs(p.GetX()) > edgeX ? 3 : 2;
+                for (auto &pp : w.pushers) {
+                    Vec3 d = p - (pp.base + pp.offset);
+                    if (d.GetY() > pp.half.GetY() && std::fabs(d.GetX()) < pp.half.GetX() && std::fabs(d.GetZ()) < pp.half.GetZ()) { where = 0; break; }
+                    if (w.nearPusher(pp, RVec3(p))) where = 1;
+                }
+                jumpWhere[where]++;
+                if (where == 0) {
+                    float since2 = k < w.wokeAt.size() ? w.time - w.wokeAt[k] : 999.0f;
+                    int why = k < w.wokeWhy.size() ? w.wokeWhy[k] : 7;
+                    if (since2 > 0.5f) deckLate++; else deckWhy[std::min(7, why)]++;
+                }
+            }
+            jumpMax = std::max(jumpMax, up);
+            float since = k < w.wokeAt.size() ? w.time - w.wokeAt[k] : 999.0f;
+            if (since > 0.5f) jumpsLate++;
+            else jumps[std::min<int>(7, k < w.wokeWhy.size() ? w.wokeWhy[k] : 7)]++;
+        }
+        won += w.won; lost += w.lost; qWon += w.won; w.won = 0; w.lost = 0; w.wonTypes.clear();
+        if ((i + 1) % (steps / 4) == 0) {
+            auto now = std::chrono::steady_clock::now();
+            char q[64];
+            std::snprintf(q, sizeof q, " [%ld gagnees, %zu pieces, %.2f ms]", qWon, w.coins.size(),
+                          std::chrono::duration<double, std::milli>(now - qT).count() / (steps / 4));
+            quarters += q; qWon = 0; qT = now;
+        }
         if (i % 30 == 0) {
             int inBoard = 0;
             for (auto &c : w.coins) {
@@ -366,6 +429,37 @@ static void game(const LevelData &L, const Config &cfg, int cycles) {
                     && bi.GetLinearVelocity(c.id).Length() < 0.3f && !c.inBoard) slowAwake++;
             }
             samples++;
+            freeSum += w.freeActiveCount(); carriedSum += w.carriedCount();
+            for (auto &c : w.coins) {
+                if (c.inBoard) continue;
+                coinSamples++;
+                if (std::fabs(bi.GetRotation(c.id).RotateAxisY().GetY()) < 0.5f) {
+                    onEdge++;
+                    if (bi.GetMotionType(c.id) == EMotionType::Kinematic) onEdgeStill++;
+                }
+            }
+            for (auto &c : w.coins) {
+                if (bi.GetMotionType(c.id) != EMotionType::Dynamic || !bi.IsActive(c.id) || c.inBoard) continue;
+                RVec3 pos = bi.GetPosition(c.id);
+                int deck = -1;
+                for (size_t k = 0; k < w.pushers.size(); ++k) {
+                    const Pusher &p = w.pushers[k];
+                    Vec3 d = Vec3(pos) - (p.base + p.offset);
+                    if (d.GetY() > p.half.GetY() && d.GetY() < p.half.GetY() + 2.0f
+                        && std::fabs(d.GetX()) < p.half.GetX() && std::fabs(d.GetZ()) < p.half.GetZ()) { deck = (int) k; break; }
+                }
+                if (deck >= 0) {
+                    onDeck++;
+                    if (w.carryDeck(pos) >= 0) {
+                        deckEligible++;
+                        if ((bi.GetLinearVelocity(c.id) - w.pushers[(size_t) deck].vel).Length() < 0.15f) deckStill++;
+                    }
+                } else {
+                    bool nf = false;
+                    for (auto &p : w.pushers) if (w.nearPusher(p, pos)) { nf = true; break; }
+                    if (nf) nearFront++; else elsewhere++;
+                }
+            }
             boardMax = std::max(boardMax, inBoard);
             boardEnd = inBoard;
         }
@@ -374,8 +468,26 @@ static void game(const LevelData &L, const Config &cfg, int cycles) {
     std::printf("%-24s lachees %3d gagnees %3ld perdues %3ld | ejections %5ld | fente max %2d fin %2d | lentes eveillees %5.1f | %5.2f ms/pas | pieces %zu\n",
                 cfg.name, dropped, won, lost, w.clamped, boardMax, boardEnd,
                 samples ? (double) slowAwake / samples : 0.0, ms, w.coins.size());
+    std::printf("   par quart :%s\n", quarters.c_str());
+    if (coinSamples) std::printf("   sur la tranche (> 60 deg) : %.2f%% des pieces, figees ainsi %.2f%%\n",
+                                 100.0 * onEdge / coinSamples, 100.0 * onEdgeStill / coinSamples);
+    std::printf("   en moyenne : %.1f pieces libres en mouvement, %.1f portees\n",
+                samples ? (double) freeSum / samples : 0.0, samples ? (double) carriedSum / samples : 0.0);
+    if (samples) std::printf("   libres : sur un dessus %.1f (portables ici %.1f, dont immobiles %.1f), devant un pousseur %.1f, ailleurs %.1f\n",
+                             (double) onDeck / samples, (double) deckEligible / samples, (double) deckStill / samples,
+                             (double) nearFront / samples, (double) elsewhere / samples);
     std::printf("   ejections : fente %ld, pres d'un pousseur %ld | montee %ld (max %.1f) cote %ld (max %.1f)\n",
                 w.clampBoard, w.clampPusher, w.clampUp, w.clampMaxUp, w.clampSide, w.clampMaxSide);
+    std::printf("   sauts (pas qui montent > 0,04 ou glissent > 0,15) : %ld sans reveil recent, %ld deplacements de cote, montee max %.2f\n",
+                jumpsLate, teleports, jumpMax);
+    std::printf("     ou : sur un dessus %ld, devant un pousseur %ld, plateau %ld, cotes %ld\n",
+                jumpWhere[0], jumpWhere[1], jumpWhere[2], jumpWhere[3]);
+    std::printf("     sur un dessus, par reveil : %ld sans reveil recent |", deckLate);
+    for (int k = 0; k < 8; ++k) if (deckWhy[k]) std::printf(" %s %ld,", whyName[k], deckWhy[k]);
+    std::printf("\n");
+    std::printf("     apres reveil :");
+    for (int k = 0; k < 8; ++k) if (jumps[k]) std::printf(" %s %ld,", whyName[k], jumps[k]);
+    std::printf("\n");
     for (auto &e : w.ejections)
         std::printf("     t %6.2f  pos %6.2f %5.2f %6.2f  v %6.1f %6.1f %6.1f  reveil il y a %6.2f s  figees voisines %d\n",
                     e.t, e.x, e.y, e.z, e.vx, e.vy, e.vz, e.sinceWake, e.kinematicNear);
@@ -433,7 +545,7 @@ static void fillTo(LevelData &L, size_t n) {
 // Coût d'une machine chargée : départ réel rempli jusqu'à n pièces, une pièce lâchée toutes les 0,5 s.
 // Mesures : ms par pas (moyenne, 95e centile, pire), part dans Jolt, pièces éveillées (non figées), éjections.
 static void load(const LevelData &L, const Config &cfg, int cycles) {
-    World w(L.boxes.data(), (int) L.boxes.size() / 7, L.pushers.data(), (int) L.pushers.size() / 14, L.params.data(),
+    World w(L.boxes.data(), (int) L.boxes.size() / BOX_STRIDE, L.pushers.data(), (int) L.pushers.size() / 14, L.params.data(),
             withLevel(cfg.t, L), boardOf(L));
     for (size_t i = 0; i + 8 <= L.coins.size(); i += 8) {
         const float *c = &L.coins[i];
@@ -558,6 +670,29 @@ int main(int argc, char **argv) {
         Tuning base;
         std::vector<Config> gc;
         gc.push_back({"G installe", base, -1, -1});
+        Tuning p0 = base; p0.carry = false; gc.push_back({"P sans porter", p0, -1, -1});
+        // Pièces portées (03/12) : aussi au recul (avant), sans libérer les pièces posées dessus.
+        Tuning p1 = base; p1.carryRetreat = true; p1.carryReleaseAbove = false; gc.push_back({"P recul, sans contagion", p1, -1, -1});
+        Tuning p2 = base; p2.carryRetreat = true; gc.push_back({"P recul, contagion", p2, -1, -1});
+        Tuning p3 = base; p3.carryReleaseAbove = false; gc.push_back({"P avancee, sans contagion", p3, -1, -1});
+        // Sous-pas (03/12, tas en vrac 1 étage) : 8 = −12 % de calcul, 6 = −24 %, mais deux fois plus de petits sauts.
+        Tuning s1 = base; s1.collisionSteps = 8; gc.push_back({"S 8 sous-pas", s1, -1, -1});
+        // Pièces lentes qui ne se figent jamais (tas en vrac) : gel plus tôt, tranche qui accroche au repos.
+        Tuning f1 = base; f1.freezeVelocity = 0.25f; gc.push_back({"F gel 0.25", f1, -1, -1});
+        Tuning f2 = base; f2.rimStaticSpeed = 0.3f; gc.push_back({"F tranche au repos 0.3", f2, -1, -1});
+        Tuning f3 = base; f3.rimStaticSpeed = 0.6f; gc.push_back({"F tranche au repos 0.6", f3, -1, -1});
+        Tuning f4 = base; f4.freezeVelocity = 0.25f; f4.rimStaticSpeed = 0.3f; gc.push_back({"F les deux", f4, -1, -1});
+        Tuning s2 = base; s2.collisionSteps = 6; gc.push_back({"S 6 sous-pas", s2, -1, -1});
+        // Tranche (03/12) : droite et accrocheuse (avant), biseau seul, glissante seule, plus ou moins glissante.
+        Tuning b0 = base; b0.rimBevel = 0; b0.rimFriction = -1; gc.push_back({"B ancien bord", b0, -1, -1});
+        Tuning b1 = base; b1.rimFriction = -1; gc.push_back({"B biseau seul", b1, -1, -1});
+        Tuning b2 = base; b2.rimBevel = 0; gc.push_back({"B glissant seul", b2, -1, -1});
+        Tuning b3 = base; b3.rimFriction = 0.05f; gc.push_back({"B tres glissant", b3, -1, -1});
+        Tuning b4 = base; b4.rimBevel = 1.0f; gc.push_back({"B biseau fort", b4, -1, -1});
+        Tuning b5 = base; b5.rimBevel = 0.5f; b5.rimFriction = 0.25f; gc.push_back({"B moyen", b5, -1, -1});
+        Tuning l1 = base; l1.rimBevel = 0.25f; l1.rimFriction = 0.3f; gc.push_back({"L biseau 0.25 frott 0.3", l1, -1, -1});
+        Tuning l2 = base; l2.rimBevel = 0.35f; l2.rimFriction = -1; gc.push_back({"L biseau 0.35 seul", l2, -1, -1});
+        Tuning l3 = base; l3.rimBevel = 0.15f; l3.rimFriction = 0.2f; gc.push_back({"L biseau 0.15 frott 0.2", l3, -1, -1});
         Tuning g1 = base; g1.wakePenetration = 1.0f; gc.push_back({"G reveil tardif (ancien)", g1, -1, -1});
         Tuning g2 = base; g2.maxUpSpeed = 1000; g2.maxSideSpeed = 1000; gc.push_back({"G sans borne de vitesse", g2, -1, -1});
         Tuning g3 = base; g3.perCoinFreeze = false; gc.push_back({"G sans figer", g3, -1, -1});
@@ -567,8 +702,17 @@ int main(int argc, char **argv) {
         Tuning h4 = base; h4.rescue = false; gc.push_back({"H sans filet", h4, -1, -1});
         Tuning h5 = base; h5.wakeApproach = 0.05f; h5.wakePenetration = 0.02f; gc.push_back({"H reveil tres tot", h5, -1, -1});
         Tuning h6 = base; h6.speculative = 0.0f; gc.push_back({"H sans contact anticipe", h6, -1, -1});
+        // Forme des pièces (03/12, tas en vrac) : moins de faces (les X prennent la forme du réglage, pas du niveau).
+        // Résultat : ~35 µs par pièce éveillée quelle que soit la forme (64, 48, 32, 24) ; écarts dans le bruit de la tablette.
+        Tuning x48 = base; x48.hullSides = 48; gc.push_back({"X 48 faces", x48, -1, -1});
+        Tuning x32 = base; x32.hullSides = 32; gc.push_back({"X 32 faces", x32, -1, -1});
+        Tuning x24 = base; x24.hullSides = 24; gc.push_back({"X 24 faces", x24, -1, -1});
         const char *only = argc > 4 ? argv[4] : nullptr;
-        for (auto &c : gc) if (!only || std::strncmp(c.name, only, std::strlen(only)) == 0) game(L, c, cycles);
+        for (auto &c : gc) {
+            if (only && std::strncmp(c.name, only, std::strlen(only)) != 0) continue;
+            if (c.name[0] == 'X') { LevelData L2 = L; L2.params[6] = 0; game(L2, c, cycles); }
+            else game(L, c, cycles);
+        }
         return 0;
     }
     if (argc > 2 && std::strcmp(argv[2], "towers") == 0) {

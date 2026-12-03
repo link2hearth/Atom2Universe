@@ -92,6 +92,51 @@ struct Tuning {
     // 6,6 ms au lieu de 12,7) et tient les tours de 20 et 30 ; à 1 000 pièces, −10 % seulement.
     float pairCacheDist = 0.05f;
     float preserveDist = 0.1f;
+    // Tranche glissante (03/12) : rimFriction = frottement pièce contre pièce quand le contact est sur la tranche
+    // (normale à moins de rimNormalY de l'horizontale ; < 0 = frottement normal) ; face contre face : inchangé.
+    // rimBevel : dessus et dessous en retrait de rimBevel × demi-épaisseur (tranche en biseau, 0 = droite).
+    // Banc « game » sur la table 1 étage, 276 pièces lâchées en 2 min 18 : tranche droite accrocheuse = tout ressort
+    // (282 gagnées, tas qui fond à 216) ; glissante seule = 209 gagnées, tas stable vers 290 (3,6 ms/pas au plus) ;
+    // le moindre biseau (0,15 à 0,7) = les pièces montent en mur devant le pousseur, le tas grossit sans fin
+    // (350 à 490 pièces, 0 à 155 gagnées), deux fois plus de pièces éjectées et un calcul qui s'alourdit.
+    float rimBevel = 0.0f;
+    float rimFriction = 0.12f;
+    float rimNormalY = 0.75f;
+    // Tranche glissante seulement quand ça bouge : sous rimStaticSpeed u/s de vitesse relative, frottement normal
+    // (une pièce penchée sur une autre tient au lieu de glisser lentement sans jamais se figer). 0 = toujours glissante.
+    // Banc game 1 étage, tas en vrac (03/12) : 0,6 = −9 % de calcul, moins de sauts, mais plus de pièces gagnées que
+    // lâchées (le tas fond : jeu plus facile) ; 0,3 = rien. Gel à 0,25 u/s au lieu de 0,15 : rien.
+    float rimStaticSpeed = 0.0f;
+    // Pièces portées (03/12, son idée) : une pièce posée sur un pousseur, immobile par rapport à lui, est figée et
+    // simplement déplacée avec lui pendant la course ; elle redevient libre autour de chaque demi-tour (à-coup et
+    // coup sec : c'est là que les pièces glissent sur le dessus), près du mur racleur, près du bord avant,
+    // ou dès qu'une pièce libre la bouscule. Fenêtre libre : carryBefore s avant chaque demi-tour, carryAfter s
+    // après (coup sec compris) ; carryRest : temps immobile (par rapport au pousseur) avant d'être portée.
+    bool carry = true;
+    float carryBefore = 0.03f;
+    float carryAfter = 0.12f;
+    float carryRest = 0.1f;
+    // Mur racleur : il ne touche les pièces que quand le pousseur recule ; une pièce portée redevient libre
+    // quand elle sera à moins de carryWallMargin (en plus du rayon) du mur dans carryLookahead s.
+    // Banc du 03/12 (3 étages) : avec une marge fixe de 0,4 et sans le rebord, seules 40 des 144 pièces libres
+    // posées sur un dessus pouvaient être portées.
+    float carryWallMargin = 0.05f;
+    float carryLookahead = 0.12f;
+    float carryEdgeMargin = 0.05f;  // la pièce ne dépasse pas du bord avant (rebord compris)
+    float carryMaxHeight = 2.0f;    // hauteur au-dessus du dessus du pousseur jusqu'où on porte (piles)
+    // Au recul, le mur retient la première rangée ; portées (masse infinie), les pièces de derrière l'écrasaient
+    // contre lui et la grappe explosait (pièces qui sautent, vu en jeu le 03/12). carryRetreat = false : on ne
+    // porte que pendant l'avancée. carryReleaseAbove : une pièce portée libérée libère aussi celles posées dessus
+    // (sinon elle est prise en étau entre le dessus du pousseur et la pile figée au-dessus d'elle).
+    // Banc « game » du 03/12, sauts sur un dessus (pas qui monte de plus de 0,04 ou glisse de plus de 0,15) :
+    // 1 étage 216 portées aussi au recul, 18 avancée seule, 26 sans porter ; calcul −12 % par rapport à sans porter
+    // (−24 % en portant aussi au recul). 3 étages : 468 / 269 / 290, calcul −11 %.
+    bool carryRetreat = false;
+    bool carryReleaseAbove = true;
+    // Essayé et retiré (03/12, son idée « poussée qui s'essouffle ») : une pièce figée loin dans la chaîne de poussée
+    // ne se réveillait qu'avec une chance par rang (60 %, 40 %, 25 %). Banc game 1 étage, tas en vrac : plus aucune
+    // pièce gagnée (la poussée ne traverse jamais les ~10 pièces jusqu'au bord), tas de 434 à 710 pièces, 5 fois plus
+    // de pièces écrasées et de sauts, calcul inchangé. Même leçon que le biseau : le tas doit avancer d'un bloc.
 };
 
 namespace Layers {
@@ -162,10 +207,14 @@ struct Pusher {
     Vec3 offset = Vec3::sZero();
     float angle = 0;
     Vec3 half = Vec3::sZero();      // demi-tailles de la plaque (sans le rebord)
+    Vec3 vel = Vec3::sZero();       // vitesse du dernier pas (pièces portées)
+    Vec3 delta = Vec3::sZero();     // déplacement du dernier pas
+    float wallZ = -1e9f;            // face avant du mur qui racle le dessus (-1e9 = pas de mur)
 };
 
 /** exited : déjà sortie de la planche par le bas (comptée une seule fois pour la fente bonus). */
-struct Coin { BodyID id; int type; float rest = 0; bool inBoard = false; float stuck = 0; bool exited = false; };
+/** carrier : pousseur qui porte la pièce figée (-1 = pas portée). */
+struct Coin { BodyID id; int type; float rest = 0; bool inBoard = false; float stuck = 0; bool exited = false; int carrier = -1; };
 
 /** Planche vitrée : zone (boîte) où les pièces ne s'endorment jamais (pesanteur réglable). */
 struct Board {
@@ -177,6 +226,8 @@ struct Board {
 };
 
 constexpr uint64 COIN_FLAG = 1ull << 32;
+/** Boîte fixe : centre, demi-tailles, frottement, lacet (autour de Y) et roulis (autour de son axe Z). */
+constexpr int BOX_STRIDE = 9;
 constexpr size_t MAX_COINS = 6000;
 constexpr size_t MAX_ITEMS = 8;
 /** Sorties de la planche gardées entre deux lectures (fente bonus). */
@@ -260,27 +311,42 @@ public:
 
     // normal : de a vers b.
     void check(const Body &a, const Body &b, Vec3Arg normal, float depth) {
+        // Vitesses relatives : une pièce figée a une vitesse nulle, une pièce portée celle de son pousseur.
         const Body *frozen = nullptr, *moving = nullptr;
         float approach = 0;
         if (a.IsKinematic() && (a.GetUserData() & COIN_FLAG) && b.IsDynamic()) {
-            frozen = &a; moving = &b; approach = -b.GetLinearVelocity().Dot(normal);
+            frozen = &a; moving = &b; approach = -(b.GetLinearVelocity() - a.GetLinearVelocity()).Dot(normal);
         } else if (b.IsKinematic() && (b.GetUserData() & COIN_FLAG) && a.IsDynamic()) {
-            frozen = &b; moving = &a; approach = a.GetLinearVelocity().Dot(normal);
+            frozen = &b; moving = &a; approach = (a.GetLinearVelocity() - b.GetLinearVelocity()).Dot(normal);
         }
         if (!frozen) return;
         bool above = std::fabs(normal.GetY()) > 0.6f
                   && frozen->GetCenterOfMassPosition().GetY() > moving->GetCenterOfMassPosition().GetY();
-        bool wake = above ? moving->GetLinearVelocity().Length() > tuning->wakeSpeedBelow
+        bool wake = above ? (moving->GetLinearVelocity() - frozen->GetLinearVelocity()).Length() > tuning->wakeSpeedBelow
                           : approach > tuning->wakeApproach;
         // Pressée (coincée par le pousseur contre le tas) : réveil même sans vitesse.
         if (!above && depth > tuning->wakePenetration) wake = true;
         if (wake) {
-            std::lock_guard<std::mutex> g(lock);
+            std::lock_guard<std::mutex> lg(lock);
             toWake.push_back(frozen->GetID());
         }
     }
-    void OnContactAdded(const Body &a, const Body &b, const ContactManifold &m, ContactSettings &) override { check(a, b, m.mWorldSpaceNormal, m.mPenetrationDepth); }
-    void OnContactPersisted(const Body &a, const Body &b, const ContactManifold &m, ContactSettings &) override { check(a, b, m.mWorldSpaceNormal, m.mPenetrationDepth); }
+    /** Tranche contre tranche : frottement faible, la pièce poussée glisse et monte sur sa voisine. */
+    void rim(const Body &a, const Body &b, Vec3Arg normal, ContactSettings &s) const {
+        if (tuning->rimFriction < 0 || !(a.GetUserData() & COIN_FLAG) || !(b.GetUserData() & COIN_FLAG)) return;
+        if (std::fabs(normal.GetY()) >= tuning->rimNormalY) return;
+        if (tuning->rimStaticSpeed > 0
+            && (a.GetLinearVelocity() - b.GetLinearVelocity()).LengthSq() < tuning->rimStaticSpeed * tuning->rimStaticSpeed) return;
+        s.mCombinedFriction = tuning->rimFriction;
+    }
+    void OnContactAdded(const Body &a, const Body &b, const ContactManifold &m, ContactSettings &s) override {
+        rim(a, b, m.mWorldSpaceNormal, s);
+        if (tuning->perCoinFreeze) check(a, b, m.mWorldSpaceNormal, m.mPenetrationDepth);
+    }
+    void OnContactPersisted(const Body &a, const Body &b, const ContactManifold &m, ContactSettings &s) override {
+        rim(a, b, m.mWorldSpaceNormal, s);
+        if (tuning->perCoinFreeze) check(a, b, m.mWorldSpaceNormal, m.mPenetrationDepth);
+    }
 };
 
 inline Vec3 pusherOffset(const Pusher &p, float t, const Tuning &tn) {
@@ -326,7 +392,14 @@ struct World {
     struct Ejection { float t, x, y, z, vx, vy, vz, sinceWake; int kinematicNear; };
     std::vector<Ejection> ejections;   // les premières seulement (banc)
     std::vector<float> wokeAt;         // par indice de corps Jolt
-    void markWake(BodyID id) { size_t k = id.GetIndex(); if (wokeAt.size() <= k) wokeAt.resize(k + 1, -100.0f); wokeAt[k] = time; }
+    // Diagnostic (banc) : pourquoi la pièce a été réveillée en dernier. 1 demi-tour (portée), 2 mur ou bord (portée),
+    // 3 bousculée (portée), 4 bousculée (figée), 5 pousseur proche, 6 filet.
+    std::vector<uint8_t> wokeWhy;
+    void markWake(BodyID id, int why = 0) {
+        size_t k = id.GetIndex();
+        if (wokeAt.size() <= k) { wokeAt.resize(k + 1, -100.0f); wokeWhy.resize(k + 1, 0); }
+        wokeAt[k] = time; wokeWhy[k] = (uint8_t) why;
+    }
     std::vector<int> wonTypes;
     bool pushersFrozen = false;
     FreezeListener listener;
@@ -335,7 +408,7 @@ struct World {
     uint32 rng = 2463534242u;
     float rand01() { rng ^= rng << 13; rng ^= rng >> 17; rng ^= rng << 5; return (rng >> 8) / 16777216.0f; }
 
-    // boxes : [cx,cy,cz, hx,hy,hz, friction] * nb
+    // boxes : [cx,cy,cz, hx,hy,hz, friction, lacet, roulis] * nb (murs en biais et penchés)
     // pushers : [cx,cy,cz, hx,hy,hz, ax,ay,az, stroke, period, phase, spin, friction] * np
     // params : [gravity, coinRadius, coinHalfHeight, frontZ, winHalfWidth, killY, hullSides (0 = réglage)]
     // boardZone : [x0,x1, y0,y1, z0,z1, facteur de pesanteur] ou nullptr
@@ -352,7 +425,7 @@ struct World {
         radius = params[1];
         if (params[6] > 0) tuning.hullSides = (int) params[6];
         listener.tuning = &tuning;
-        if (t.perCoinFreeze) system.SetContactListener(&listener);
+        if (t.perCoinFreeze || t.rimFriction >= 0) system.SetContactListener(&listener);
         frontZ = params[3]; winHalfWidth = params[4]; killY = params[5];
         system.SetGravity(Vec3(0, -gravity, 0));
         PhysicsSettings s = system.GetPhysicsSettings();
@@ -370,10 +443,11 @@ struct World {
 
         BodyInterface &bi = system.GetBodyInterface();
         for (int i = 0; i < nb; ++i) {
-            const float *f = boxes + i * 7;
+            const float *f = boxes + i * BOX_STRIDE;
             float cr = std::min(0.02f, std::min(f[3], std::min(f[4], f[5])) * 0.5f);
+            Quat rot = Quat::sRotation(Vec3::sAxisY(), f[7]) * Quat::sRotation(Vec3::sAxisZ(), f[8]);
             BodyCreationSettings bs(new BoxShape(Vec3(f[3], f[4], f[5]), cr), RVec3(f[0], f[1], f[2]),
-                                    Quat::sIdentity(), EMotionType::Static, Layers::STATIC);
+                                    rot, EMotionType::Static, Layers::STATIC);
             bs.mFriction = f[6];
             bs.mRestitution = t.staticRestitution;
             statics.push_back(bi.CreateAndAddBody(bs, EActivation::DontActivate));
@@ -409,6 +483,16 @@ struct World {
             p.stroke = f[9]; p.period = std::max(0.2f, f[10]); p.phase = f[11]; p.spin = f[12];
             p.offset = pusherOffset(p, 0, tuning);
             bi.SetPosition(p.id, RVec3(p.base + p.offset), EActivation::Activate);
+            // Mur racleur : boîte fixe dont le bas affleure le dessus du pousseur, au-dessus de sa largeur.
+            float top = f[1] + f[4];
+            for (int k = 0; k < nb; ++k) {
+                const float *bx = boxes + k * BOX_STRIDE;
+                if (bx[7] != 0 || bx[8] != 0) continue;
+                if (std::fabs(bx[1] - bx[4] - top) > 0.1f) continue;
+                if (bx[0] + bx[3] < f[0] - f[3] || bx[0] - bx[3] > f[0] + f[3]) continue;
+                if (bx[2] + bx[5] > f[2] + f[5]) continue;
+                p.wallZ = std::max(p.wallZ, bx[2] + bx[5]);
+            }
             pushers.push_back(p);
         }
 
@@ -421,12 +505,15 @@ struct World {
         const int sides = tuning.hullSides;
         if (sides >= 6) {
             Array<Vec3> pts;
+            // Rayon ajusté pour que l'aire du polygone égale celle du disque.
+            float rr = r * std::sqrt(2.0f * JPH_PI / (sides * std::sin(2.0f * JPH_PI / sides)));
+            // Tranche en biseau : faces en retrait, pointe au milieu de l'épaisseur.
+            float bevel = std::clamp(tuning.rimBevel, 0.0f, 1.0f) * halfH;
             for (int k = 0; k < sides; ++k) {
-                float a = 2.0f * JPH_PI * k / sides;
-                // Rayon ajusté pour que l'aire du polygone égale celle du disque.
-                float rr = r * std::sqrt(2.0f * JPH_PI / (sides * std::sin(2.0f * JPH_PI / sides)));
-                pts.push_back(Vec3(rr * std::cos(a), halfH, rr * std::sin(a)));
-                pts.push_back(Vec3(rr * std::cos(a), -halfH, rr * std::sin(a)));
+                float a = 2.0f * JPH_PI * k / sides, ca = std::cos(a), sa = std::sin(a);
+                pts.push_back(Vec3((rr - bevel) * ca, halfH, (rr - bevel) * sa));
+                pts.push_back(Vec3((rr - bevel) * ca, -halfH, (rr - bevel) * sa));
+                if (bevel > 0) pts.push_back(Vec3(rr * ca, 0, rr * sa));
             }
             ConvexHullShapeSettings hs(pts, cr);
             hs.mDensity = tuning.coinDensity;
@@ -462,6 +549,7 @@ struct World {
         bs.mInertiaMultiplier = tuning.inertiaMultiplier;
         BodyID id = system.GetBodyInterface().CreateAndAddBody(bs, awake ? EActivation::Activate : EActivation::DontActivate);
         if (id.IsInvalid()) return -1;
+        if (id.GetIndex() < carrierOf.size()) carrierOf[id.GetIndex()] = -1;   // indice de corps réutilisé
         coins.push_back({id, type});
         return (int) coins.size() - 1;
     }
@@ -490,10 +578,14 @@ struct World {
         BodyInterface &bi = system.GetBodyInterface();
         if (!pushersFrozen) time += dt;
         for (auto &p : pushers) {
+            Vec3 before = p.offset;
             p.offset = pusherOffset(p, time, tuning);
+            p.delta = p.offset - before;
+            p.vel = dt > 0 ? p.delta / dt : Vec3::sZero();
             if (!pushersFrozen) p.angle += p.spin * dt;
             bi.MoveKinematic(p.id, RVec3(p.base + p.offset), Quat::sRotation(Vec3::sAxisY(), p.angle), dt);
         }
+        if (tuning.carry) moveCarried(bi, dt);
         if (tuning.perCoinFreeze) wakeNearPushers(bi);
         if (board.on) updateBoard(bi, dt);
         auto t0 = std::chrono::steady_clock::now();
@@ -578,7 +670,8 @@ struct World {
                     && std::fabs(d.GetY()) < p.half.GetY() - 0.03f) {
                     RVec3 top(pos.GetX(), (p.base + p.offset).GetY() + p.half.GetY() + 0.12f, pos.GetZ());
                     if (bi.GetMotionType(c.id) != EMotionType::Dynamic)
-                        { bi.SetMotionType(c.id, EMotionType::Dynamic, EActivation::Activate); markWake(c.id); }
+                        { bi.SetMotionType(c.id, EMotionType::Dynamic, EActivation::Activate); markWake(c.id, 6); }
+                    setCarrier(c, -1);
                     bi.SetPositionAndRotation(c.id, top, Quat::sIdentity(), EActivation::Activate);
                     bi.SetLinearAndAngularVelocity(c.id, Vec3::sZero(), Vec3::sZero());
                     c.rest = 0;
@@ -607,10 +700,10 @@ struct World {
 
     void wakeNearPushers(BodyInterface &bi) {
         for (auto &c : coins) {
-            if (bi.GetMotionType(c.id) != EMotionType::Kinematic) continue;
+            if (c.carrier >= 0 || bi.GetMotionType(c.id) != EMotionType::Kinematic) continue;
             RVec3 pos = bi.GetPosition(c.id);
             for (auto &p : pushers) {
-                if (nearPusher(p, pos)) { bi.SetMotionType(c.id, EMotionType::Dynamic, EActivation::Activate); markWake(c.id); c.rest = 0; break; }
+                if (nearPusher(p, pos)) { bi.SetMotionType(c.id, EMotionType::Dynamic, EActivation::Activate); markWake(c.id, 5); c.rest = 0; break; }
             }
         }
     }
@@ -648,10 +741,22 @@ struct World {
     void updateFreeze(BodyInterface &bi, float dt) {
         std::vector<BodyID> wake;
         { std::lock_guard<std::mutex> g(listener.lock); wake.swap(listener.toWake); }
+        released.clear();
         for (BodyID id : wake) {
-            if (bi.IsAdded(id) && bi.GetMotionType(id) == EMotionType::Kinematic)
-                { bi.SetMotionType(id, EMotionType::Dynamic, EActivation::Activate); markWake(id); }
+            if (bi.IsAdded(id) && bi.GetMotionType(id) == EMotionType::Kinematic) {
+                size_t k = id.GetIndex();
+                int carrier = k < carrierOf.size() ? carrierOf[k] : -1;
+                bi.SetMotionType(id, EMotionType::Dynamic, EActivation::Activate);
+                markWake(id, carrier >= 0 ? 3 : 4);
+                if (carrier >= 0) {
+                    bi.SetLinearAndAngularVelocity(id, pushers[(size_t) carrier].vel, Vec3::sZero());
+                    carrierOf[k] = -1;
+                    released.push_back({Vec3(bi.GetPosition(id)), carrier});
+                }
+            }
         }
+        releaseAbove(bi);
+        for (auto &c : coins) if (c.carrier >= 0 && (c.id.GetIndex() >= carrierOf.size() || carrierOf[c.id.GetIndex()] < 0)) c.carrier = -1;
         for (auto &c : coins) {
             if (bi.GetMotionType(c.id) != EMotionType::Dynamic) { c.rest = 0; continue; }
             if (c.inBoard) { c.rest = 0; continue; }
@@ -669,9 +774,23 @@ struct World {
                     bi.ActivateBody(c.id);
                 }
             }
+            RVec3 pos = bi.GetPosition(c.id);
+            int deck = tuning.carry ? carryDeck(pos) : -1;
+            if (deck >= 0) {
+                // Sur un pousseur : immobile par rapport à lui.
+                const Pusher &p = pushers[(size_t) deck];
+                still = (bi.GetLinearVelocity(c.id) - p.vel).Length() < tuning.freezeVelocity
+                     && bi.GetAngularVelocity(c.id).Length() < tuning.freezeAngular;
+                c.rest = still ? c.rest + dt : 0;
+                if (c.rest < tuning.carryRest || tilt > tuning.freezeMaxTilt || !carryTime(p)) continue;
+                bi.SetMotionType(c.id, EMotionType::Kinematic, EActivation::Activate);
+                bi.SetLinearAndAngularVelocity(c.id, p.vel, Vec3::sZero());
+                setCarrier(c, deck);
+                c.rest = 0;
+                continue;
+            }
             c.rest = still ? c.rest + dt : 0;
             if (c.rest < tuning.freezeTime || tilt > tuning.freezeMaxTilt) continue;
-            RVec3 pos = bi.GetPosition(c.id);
             bool near = false;
             for (auto &p : pushers) if (nearPusher(p, pos)) { near = true; break; }
             if (near) continue;
@@ -680,6 +799,124 @@ struct World {
             // Endormie pour Jolt : sinon il la recherche dans la grille à chaque sous-pas pour rien.
             bi.DeactivateBody(c.id);
         }
+    }
+
+    std::vector<int> carrierOf;        // par indice de corps Jolt : pousseur qui porte la pièce (-1 = aucun)
+    void setCarrier(Coin &c, int p) {
+        c.carrier = p;
+        size_t k = c.id.GetIndex();
+        if (carrierOf.size() <= k) carrierOf.resize(k + 1, -1);
+        carrierOf[k] = p;
+    }
+
+    /** Hors des demi-tours : la pièce peut être portée (le dessus avance sans à-coup, rien ne glisse). */
+    bool carryTime(const Pusher &p) const {
+        if (pushersFrozen) return true;
+        float u = time / p.period + p.phase;
+        float f = u - std::floor(u);
+        // Temps depuis le dernier demi-tour et jusqu'au prochain (demi-tours à f = 0 et 0,5).
+        if (!tuning.carryRetreat && f >= 0.5f) return false;   // recul : le mur racle, tout reste libre
+        float since = (f < 0.5f ? f : f - 0.5f) * p.period;
+        float until = 0.5f * p.period - since;
+        return since > tuning.carryAfter && until > tuning.carryBefore;
+    }
+
+    /** Pousseur dont le dessus porte cette position (assez loin du mur et du bord avant), sinon -1. */
+    int carryDeck(RVec3Arg pos) const {
+        for (size_t i = 0; i < pushers.size(); ++i) {
+            const Pusher &p = pushers[i];
+            if (p.spin != 0) continue;
+            Vec3 c = p.base + p.offset;
+            Vec3 d = Vec3(pos) - c;
+            float top = p.half.GetY();
+            if (d.GetY() < top || d.GetY() > top + tuning.carryMaxHeight) continue;
+            if (std::fabs(d.GetX()) > p.half.GetX() - 0.3f * radius) continue;
+            float z = (float) pos.GetZ();
+            float front = c.GetZ() + p.half.GetZ();
+            if (z + radius > front - tuning.carryEdgeMargin) continue;
+            float ahead = std::min(0.0f, p.vel.GetZ()) * tuning.carryLookahead;   // recul seulement
+            if (z - radius + ahead < p.wallZ + tuning.carryWallMargin) continue;
+            return (int) i;
+        }
+        return -1;
+    }
+
+    /** Pièces portées : déplacées avec leur pousseur, libérées aux demi-tours, près du mur ou du bord. */
+    void moveCarried(BodyInterface &bi, float dt) {
+        released.clear();
+        for (auto &c : coins) {
+            if (c.carrier < 0) continue;
+            const Pusher &p = pushers[(size_t) c.carrier];
+            RVec3 pos; Quat q;
+            bi.GetPositionAndRotation(c.id, pos, q);
+            RVec3 next = pos + p.delta;
+            if (!carryTime(p) || carryDeck(next) != c.carrier) {
+                bool turn = !carryTime(p);
+                if (!turn) released.push_back({Vec3(pos), c.carrier});
+                bi.SetMotionType(c.id, EMotionType::Dynamic, EActivation::Activate);
+                bi.SetLinearAndAngularVelocity(c.id, p.vel, Vec3::sZero());
+                markWake(c.id, turn ? 1 : 2);
+                setCarrier(c, -1);
+                c.rest = 0;
+                continue;
+            }
+            bi.MoveKinematic(c.id, next, q, dt);
+        }
+        releaseAbove(bi);
+    }
+
+    /** Pièces portées libérées ce pas (position, pousseur) : départ de la contagion vers le haut. */
+    std::vector<std::pair<Vec3, int>> released;
+
+    /** Libère les pièces portées posées sur une pièce libérée (empreintes qui se recouvrent, plus haut), de proche en proche. */
+    void releaseAbove(BodyInterface &bi) {
+        if (!tuning.carryReleaseAbove) return;
+        for (size_t s = 0; s < released.size(); ++s) {
+            Vec3 at = released[s].first;
+            int carrier = released[s].second;
+            for (auto &o : coins) {
+                if (o.carrier != carrier) continue;
+                size_t k = o.id.GetIndex();
+                if (k >= carrierOf.size() || carrierOf[k] != carrier) continue;
+                Vec3 q = Vec3(bi.GetPosition(o.id));
+                if (q.GetY() <= at.GetY() + 0.02f) continue;
+                float dx = q.GetX() - at.GetX(), dz = q.GetZ() - at.GetZ();
+                if (dx * dx + dz * dz > 4 * radius * radius) continue;
+                bi.SetMotionType(o.id, EMotionType::Dynamic, EActivation::Activate);
+                bi.SetLinearAndAngularVelocity(o.id, pushers[(size_t) carrier].vel, Vec3::sZero());
+                markWake(o.id, 3);
+                setCarrier(o, -1);
+                o.rest = 0;
+                released.push_back({q, carrier});
+            }
+        }
+    }
+
+    int carriedCount() const { int n = 0; for (auto &c : coins) if (c.carrier >= 0) n++; return n; }
+
+    /**
+     * Tas en vrac lâché au départ : pousseurs arrêtés, la physique tasse les pièces (au plus maxSteps pas, arrêt dès
+     * que presque tout est figé ou endormi) ; ce qui tombe pendant ce temps ne compte pas. Renvoie les pas faits.
+     */
+    int settle(float dt, int maxSteps) {
+        pushersFrozen = true;
+        int n = 0;
+        while (n < maxSteps) {
+            step(dt);
+            n++;
+            if (n >= 30 && freeActiveCount() <= std::max(2, (int) coins.size() / 100)) break;
+        }
+        pushersFrozen = false;
+        won = 0; lost = 0; wonTypes.clear(); boardExits.clear();
+        return n;
+    }
+
+    /** Pièces libres en mouvement (ni figées ni portées) : ce qui coûte. */
+    int freeActiveCount() const {
+        const BodyInterface &bi = system.GetBodyInterfaceNoLock();
+        int n = 0;
+        for (auto &c : coins) if (bi.GetMotionType(c.id) == EMotionType::Dynamic && bi.IsActive(c.id)) n++;
+        return n;
     }
 
     int frozenCount() const {

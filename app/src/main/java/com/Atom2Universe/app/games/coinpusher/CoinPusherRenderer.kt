@@ -336,7 +336,7 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         val d = 40f
         val view = FloatArray(16); val proj = FloatArray(16)
         Matrix.setLookAtM(view, 0, cx + lightDir[0] * d, cy + lightDir[1] * d, cz + lightDir[2] * d, cx, cy, cz, 0f, 1f, 0f)
-        val half = maxOf(level.halfWidth + 3f, (level.frontZ - level.backZ) / 2 + 2f) + level.topY * .25f
+        val half = maxOf(level.frontHalfWidth + 3f, (level.frontZ - level.backZ) / 2 + 2f) + level.topY * .25f
         Matrix.orthoM(proj, 0, -half, half, -half, half, d - 25f, d + 25f)
         Matrix.multiplyMM(lightViewProj, 0, proj, 0, view, 0)
     }

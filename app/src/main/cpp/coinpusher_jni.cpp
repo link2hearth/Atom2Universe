@@ -25,7 +25,7 @@ Java_com_Atom2Universe_app_games_coinpusher_CoinPusherNative_create(
     tuning.lipAngle = prm[8];
     jfloat *bd = env->GetFloatArrayElements(boardArr, nullptr);
     bool hasBoard = env->GetArrayLength(boardArr) >= 7;
-    auto *w = new cp::World(b, env->GetArrayLength(boxesArr) / 7, p, env->GetArrayLength(pushersArr) / 14,
+    auto *w = new cp::World(b, env->GetArrayLength(boxesArr) / cp::BOX_STRIDE, p, env->GetArrayLength(pushersArr) / 14,
                             prm, tuning, hasBoard ? bd : nullptr);
     env->ReleaseFloatArrayElements(boardArr, bd, JNI_ABORT);
     env->ReleaseFloatArrayElements(boxesArr, b, JNI_ABORT);
@@ -60,6 +60,11 @@ Java_com_Atom2Universe_app_games_coinpusher_CoinPusherNative_step(JNIEnv *, jcla
 }
 
 JNIEXPORT jint JNICALL
+Java_com_Atom2Universe_app_games_coinpusher_CoinPusherNative_settle(JNIEnv *, jclass, jlong h, jfloat dt, jint maxSteps) {
+    return world(h)->settle(dt, maxSteps);
+}
+
+JNIEXPORT jint JNICALL
 Java_com_Atom2Universe_app_games_coinpusher_CoinPusherNative_read(
         JNIEnv *env, jclass, jlong h, jobject buffer, jintArray wonTypesArr) {
     auto *out = static_cast<float *>(env->GetDirectBufferAddress(buffer));
@@ -77,7 +82,12 @@ Java_com_Atom2Universe_app_games_coinpusher_CoinPusherNative_read(
 
 JNIEXPORT jint JNICALL
 Java_com_Atom2Universe_app_games_coinpusher_CoinPusherNative_activeCount(JNIEnv *, jclass, jlong h) {
-    return (jint) world(h)->system.GetNumActiveBodies(JPH::EBodyType::RigidBody);
+    return (jint) world(h)->freeActiveCount();
+}
+
+JNIEXPORT jint JNICALL
+Java_com_Atom2Universe_app_games_coinpusher_CoinPusherNative_carriedCount(JNIEnv *, jclass, jlong h) {
+    return (jint) world(h)->carriedCount();
 }
 
 } // extern "C"
