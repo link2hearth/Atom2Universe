@@ -5,6 +5,7 @@
     <string name="coinpusher_wallet">%1$d</string>
     <string name="coinpusher_recenter">Recenter view</string>
     <string name="coinpusher_back">Back</string>
+    <string name="coinpusher_machine_casino1">Casino 1</string>
     <string name="coinpusher_machine_one_tier">1 tier</string>
     <string name="coinpusher_machine_two_tiers">Two tiers</string>
     <string name="coinpusher_machine_three_tiers">Three tiers</string>

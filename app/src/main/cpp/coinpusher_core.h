@@ -268,8 +268,12 @@ constexpr size_t MAX_EXITS = 16;
  * (mêmes rapports que CoinDims.CHIP_* côté Kotlin et le shader des pièces).
  */
 constexpr int CHIP_TYPE = 3;
-constexpr float CHIP_RADIUS_SCALE = 1.2f;
-constexpr float CHIP_HEIGHT_SCALE = 1.25f;
+/** Types 3 à 7 : jetons de couleurs différentes (même physique) ; les gros objets ont des types à part (100 et plus). */
+constexpr int CHIP_TYPE_LAST = 7;
+inline bool isChip(int type) { return type >= CHIP_TYPE && type <= CHIP_TYPE_LAST; }
+/** Taille des jetons par rapport aux pièces : propre à chaque machine (params 9 et 10 ; 1,2 et 1,25 si absents). */
+inline float CHIP_RADIUS_SCALE = 1.2f;
+inline float CHIP_HEIGHT_SCALE = 1.25f;
 
 /**
  * Gros objets posés sur le plateau (mêmes tailles que CoinPusherItems.kt, qui les dessine) :
@@ -454,7 +458,8 @@ struct World {
 
     // boxes : [cx,cy,cz, hx,hy,hz, friction, lacet, roulis] * nb (murs en biais et penchés)
     // pushers : [cx,cy,cz, hx,hy,hz, ax,ay,az, stroke, period, phase, spin, friction] * np
-    // params : [gravity, coinRadius, coinHalfHeight, frontZ, winHalfWidth, killY, hullSides (0 = réglage)]
+    // params : [gravity, coinRadius, coinHalfHeight, frontZ, winHalfWidth, killY, hullSides (0 = réglage), longueur et angle
+    //   du rebord, rayon et épaisseur des jetons (échelles)]
     // boardZone : [x0,x1, y0,y1, z0,z1, facteur de pesanteur] ou nullptr
     World(const float *boxes, int nb, const float *pu, int np, const float *params, const Tuning &t,
           const float *boardZone = nullptr)
@@ -468,6 +473,8 @@ struct World {
         float gravity = params[0], halfH = params[2];
         radius = params[1];
         halfHeight = params[2];
+        CHIP_RADIUS_SCALE = params[9] > 0 ? params[9] : 1.2f;
+        CHIP_HEIGHT_SCALE = params[10] > 0 ? params[10] : 1.25f;
         if (params[6] > 0) tuning.hullSides = (int) params[6];
         listener.tuning = &tuning;
         listener.radius = radius;
@@ -582,7 +589,7 @@ struct World {
     int addCoin(float x, float y, float z, float qx, float qy, float qz, float qw,
                 float vx, float vy, float vz, int type, bool awake) {
         if (coins.size() >= MAX_COINS) return -1;
-        BodyCreationSettings bs(type == CHIP_TYPE ? chipShape : coinShape, RVec3(x, y, z), Quat(qx, qy, qz, qw).Normalized(),
+        BodyCreationSettings bs(isChip(type) ? chipShape : coinShape, RVec3(x, y, z), Quat(qx, qy, qz, qw).Normalized(),
                                 EMotionType::Dynamic, Layers::MOVING);
         bs.mFriction = tuning.coinFriction;
         bs.mRestitution = tuning.coinRestitution;
@@ -604,7 +611,7 @@ struct World {
 
     /** Tour de [n] pièces de [type] empilées tout droit, pied à la hauteur [y0], endormie ; rend le nombre posé. */
     int addTower(float x, float y0, float z, int n, int type) {
-        float hh = halfHeight * (type == CHIP_TYPE ? CHIP_HEIGHT_SCALE : 1.0f);
+        float hh = halfHeight * (isChip(type) ? CHIP_HEIGHT_SCALE : 1.0f);
         int added = 0;
         for (int k = 0; k < n; ++k)
             if (addCoin(x, y0 + hh + (float) k * 2 * hh * 1.0005f, z, 0, 0, 0, 1, 0, 0, 0, type, false) >= 0) added++;
@@ -956,14 +963,14 @@ struct World {
             if (nl.GetMotionType(c.id) != EMotionType::Dynamic || !nl.IsActive(c.id)) continue;
             Vec3 v = nl.GetLinearVelocity(c.id);
             if (v.LengthSq() < minV2) continue;
-            bool chip = c.type == CHIP_TYPE;
+            bool chip = isChip(c.type);
             movers.push_back({Vec3(nl.GetPosition(c.id)), v, radius * (chip ? CHIP_RADIUS_SCALE : 1.0f),
                               halfHeight * (chip ? CHIP_HEIGHT_SCALE : 1.0f)});
         }
         if (movers.empty()) return;
         for (auto &o : coins) {
             if (o.carrier >= 0 || nl.GetMotionType(o.id) != EMotionType::Kinematic) continue;
-            bool chip = o.type == CHIP_TYPE;
+            bool chip = isChip(o.type);
             float ro = radius * (chip ? CHIP_RADIUS_SCALE : 1.0f), ho = halfHeight * (chip ? CHIP_HEIGHT_SCALE : 1.0f);
             Vec3 q = Vec3(nl.GetPosition(o.id));
             for (auto &m : movers) {
@@ -995,13 +1002,13 @@ struct World {
         for (size_t s = 0; s < wokeNow.size(); ++s) {
             BodyID id = wokeNow[s];
             if (!bi.IsAdded(id) || bi.GetMotionType(id) != EMotionType::Dynamic) continue;
-            bool chip = (int) (uint32) bi.GetUserData(id) == CHIP_TYPE;
+            bool chip = isChip((int) (uint32) bi.GetUserData(id));
             float rc = radius * (chip ? CHIP_RADIUS_SCALE : 1.0f), hc = halfHeight * (chip ? CHIP_HEIGHT_SCALE : 1.0f);
             Vec3 p = Vec3(bi.GetPosition(id));
             for (auto &o : coins) {
                 if (o.carrier >= 0 || bi.GetMotionType(o.id) != EMotionType::Kinematic) continue;
                 Vec3 q = Vec3(bi.GetPosition(o.id));
-                float gap = hc + halfHeight * (o.type == CHIP_TYPE ? CHIP_HEIGHT_SCALE : 1.0f);
+                float gap = hc + halfHeight * (isChip(o.type) ? CHIP_HEIGHT_SCALE : 1.0f);
                 float dy = q.GetY() - p.GetY();
                 if (dy < 0.5f * gap || dy > 1.5f * gap) continue;
                 float dx = q.GetX() - p.GetX(), dz = q.GetZ() - p.GetZ();

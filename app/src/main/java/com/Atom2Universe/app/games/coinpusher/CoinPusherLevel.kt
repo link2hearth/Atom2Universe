@@ -24,6 +24,19 @@ object CoinDims {
     const val CHIP_HEIGHT_SCALE = 1.25f
     /** Un jeton tombé dans le bac vaut autant de pièces. */
     const val CHIP_VALUE = 5
+    /** Jetons de couleur (même physique, taille propre à la machine) : jaune, rose, turquoise, vert. */
+    const val CHIP_YELLOW = 4
+    const val CHIP_PINK = 5
+    const val CHIP_TEAL = 6
+    const val CHIP_GREEN = 7
+    fun isChip(type: Int) = type in CHIP_TYPE..CHIP_GREEN
+    fun chipValue(type: Int) = when (type) {
+        CHIP_YELLOW -> 25
+        CHIP_PINK -> 10
+        CHIP_TEAL -> 5
+        CHIP_GREEN -> 1
+        else -> CHIP_VALUE
+    }
 }
 
 /**
@@ -124,6 +137,9 @@ class CpLevel(
     val slot: CpSlotSpec? = null,
     /** Demi-largeur du bord avant (pièces gagnées entre -x et x) : plus large que [halfWidth] si le plateau s'évase. */
     val frontHalfWidth: Float = halfWidth,
+    /** Taille des jetons de cette machine par rapport aux pièces : rayon et épaisseur (échelles). */
+    val chipRadiusScale: Float = CoinDims.CHIP_RADIUS_SCALE,
+    val chipHeightScale: Float = CoinDims.CHIP_HEIGHT_SCALE,
 ) {
     fun boxesArray(): FloatArray = FloatArray(solids.size * BOX_STRIDE).also { a ->
         solids.forEachIndexed { i, b ->
@@ -146,7 +162,7 @@ class CpLevel(
     }
 
     fun paramsArray() = floatArrayOf(CoinDims.GRAVITY, coinRadius, CoinDims.HALF_HEIGHT,
-        frontZ, frontHalfWidth, CoinDims.KILL_Y, hullSides.toFloat(), LIP_LENGTH, LIP_ANGLE)
+        frontZ, frontHalfWidth, CoinDims.KILL_Y, hullSides.toFloat(), LIP_LENGTH, LIP_ANGLE, chipRadiusScale, chipHeightScale)
 
     companion object {
         /** Nombres par boîte dans [boxesArray] (même valeur que BOX_STRIDE dans coinpusher_core.h). */
@@ -178,10 +194,17 @@ data class CpTier(val pusherH: Float, val stroke: Float, val field: Float, val s
 // l'avant et ses côtés sont en pente.
 // heap : couches de pièces en vrac sur le plateau du bas, tassées par la physique au départ (0 = couches à plat).
 // towers : plateau presque vide, quelques tours de pièces et de jetons à faire tomber (vu dans son jeu Steam).
+// casino : copie du niveau 1 de Coin Pusher Casino (captures du 03/12) : UN seul pousseur, haut, qui porte les piles de
+// jetons et de pièces ; devant lui un tas de pièces d'argent versées (chipRadius / chipHeight : taille des jetons).
 enum class CpMachine(val id: String, val labelRes: Int, val coinRadius: Float, val hullSides: Int,
                      val tiers: List<CpTier>, val pachinko: Boolean, val halfWidth: Float = 10.5f, val items: Int = 0,
                      val theme: CpTheme = CpTheme.WOOD, val slots: Boolean = false, val frontWidth: Float = 1f,
-                     val heap: Int = 0, val towers: Boolean = false) {
+                     val heap: Int = 0, val towers: Boolean = false, val casino: Boolean = false,
+                     val chipRadius: Float = CoinDims.CHIP_RADIUS_SCALE, val chipHeight: Float = CoinDims.CHIP_HEIGHT_SCALE,
+                     val coneStep: Float = CpLevels.CONE_STEP) {
+    CASINO_ONE("casino1", R.string.coinpusher_machine_casino1, .75f, 64,
+        listOf(CpTier(pusherH = CpLevels.PUSHER_H, stroke = 2.25f, field = 15f)), true,
+        theme = CpTheme.NEON, frontWidth = 1.5f, heap = 1, casino = true, chipRadius = 1.6f, chipHeight = 1.67f),
     ONE_TIER("one", R.string.coinpusher_machine_one_tier, .75f, 64,
         listOf(CpLevels.GROUND.copy(field = 15f)), true, items = 2, theme = CpTheme.WOOD, frontWidth = 1.5f, heap = 2),
     TOWERS("towers", R.string.coinpusher_machine_towers, .75f, 64,
@@ -227,7 +250,7 @@ object CpLevels {
      * de l'étage d'en dessous (elle racle les pièces posées sur lui) ; les pièces poussées du bord d'un étage
      * tombent sur le pousseur de l'étage du dessous. Le plateau du bas donne sur le bac (pièces gagnées).
      */
-    fun build(machine: CpMachine, seed: Int = Random.nextInt()): CpLevel {
+    fun build(machine: CpMachine, seed: Int = if (machine.casino) CASINO_SEED else Random.nextInt()): CpLevel {
         val r = machine.coinRadius
         val rnd = Random(seed)
         val hw = machine.halfWidth
@@ -235,7 +258,9 @@ object CpLevels {
         val sideOpenZ = 3.5f           // les côtés s'ouvrent ici : pièces perdues
         // Marche entre deux étages : chaque chute de pièce fait au moins la hauteur d'une pièce debout.
         val shelfThick = 2 * r + .2f
-        val behindWall = 3.5f          // du mur racleur au pousseur reculé : là où tombent les pièces
+        // Du mur racleur au pousseur reculé : là où tombent les pièces. Table casino : deux fois plus (les piles du dessus
+        // ne sont pas rattrapées par le mur dès le début de la partie).
+        val behindWall = if (machine.casino) 7f else 3.5f
 
         // Géométrie de chaque étage.
         class T(val spec: CpTier, val floorY: Float, val edgeZ: Float, val pusherFront: Float, val wallFace: Float, val hw: Float) {
@@ -248,7 +273,7 @@ object CpLevels {
             val floorY = if (prev == null) 0f else prev.pusherTop + .07f + shelfThick
             val edge = prev?.wallFace ?: front
             val pf = edge - spec.field
-            tiers += T(spec, floorY, edge, pf, pf - behindWall, hw - i * CONE_STEP)
+            tiers += T(spec, floorY, edge, pf, pf - behindWall, hw - i * machine.coneStep)
         }
         val top = tiers.last()
         val back = minOf(tiers.minOf { it.pusherFront - it.depth } - .4f, top.wallFace - 4f)
@@ -268,10 +293,10 @@ object CpLevels {
         val pushers = mutableListOf<CpPusher>()
 
         // Côtés en pente (un seul étage) : du bout de course du pousseur jusqu'au bord, en s'évasant.
-        val slopes = if (machine.frontWidth > 1f && tiers.size == 1) {
+        val slopes = if (machine.frontWidth > 1f) {
             val g = tiers[0]
-            CpSlopes(hw, hw * (machine.frontWidth - 1f), zReach = g.pusherFront + g.spec.stroke, front = front, zTower = g.wallFace + 3.4f,
-                sideOpenZ = sideOpenZ, lean = SLOPE_LEAN, height = SLOPE_HEIGHT, lowWall = g.pusherTop + .15f)
+            CpSlopes(hw, hw * (machine.frontWidth - 1f), zReach = g.pusherFront + g.spec.stroke, front = front, zTower = g.pusherFront - .1f,
+                sideOpenZ = sideOpenZ, lean = SLOPE_LEAN, height = maxOf(SLOPE_HEIGHT, g.pusherTop + 1.3f), lowWall = g.pusherTop + .15f)
         } else null
         val frontHw = slopes?.frontHalfWidth ?: hw
 
@@ -295,7 +320,7 @@ object CpLevels {
         // (Dessinés en vitre au-dessus de rebords bas : voir CpScenery.)
         tiers.forEachIndexed { i, t ->
             val y1 = if (t === top) wallTop else tiers[i + 1].floorY + 1.2f
-            if (slopes != null) {
+            if (slopes != null && i == 0) {
                 // Murs droits derrière (tours de la planche), muret + pente le long de la course, pente évasée devant.
                 val sl = slopes
                 for (s in intArrayOf(-1, 1)) {
@@ -316,7 +341,7 @@ object CpLevels {
         // Pousseurs, décalés d'une fraction de tour par étage : les étages ne poussent pas leur tas au même
         // instant (la physique de toutes les pièces poussées en même temps débordait le temps d'une image).
         tiers.forEachIndexed { i, t ->
-            val phase = i.toFloat() / tiers.size
+            val phase = if (machine.casino) CASINO_PHASE else i.toFloat() / tiers.size
             val n = t.spec.split
             val w = 2 * (t.hw - .04f) / n
             for (k in 0 until n) {
@@ -356,7 +381,7 @@ object CpLevels {
 
         // Tas de départ.
         val coins = mutableListOf<CpCoin>()
-        fun type(): Int = when (rnd.nextFloat()) { in 0f..0.5f -> 0; in 0.5f..0.8f -> 1; else -> 2 }
+        fun type(): Int = if (machine.casino) 1 else when (rnd.nextFloat()) { in 0f..0.5f -> 0; in 0.5f..0.8f -> 1; else -> 2 }
         val thick = CoinDims.HALF_HEIGHT * 2 + .02f
         // Remplissage à la main : couche serrée en nid d'abeille, pièces bien à plat (stables, posées endormies).
         // La couche du dessus se pose dans les creux de celle du dessous.
@@ -405,26 +430,59 @@ object CpLevels {
                 }
             }
         }
+        // Tas versé : des colonnes de pièces lâchées de haut, penchées au hasard, qui retombent et s'étalent en monticules
+        // (la physique les tasse au lancement, une seule fois : le tas est enregistré). Plus haut près du pousseur.
+        fun pour(zFrom: Float, zTo: Float, y0: Float, hw: Float, widthAt: ((Float) -> Float)?) {
+            val px = 2f * r + .55f; val pz = 2f * r + .35f
+            var row = 0
+            var z = zFrom
+            while (z <= zTo) {
+                val t = ((z - zFrom) / (zTo - zFrom)).coerceIn(0f, 1f)
+                val rowHw = widthAt?.invoke(z) ?: hw
+                var x = -rowHw + r + .2f + (if (row % 2 == 1) px / 2 else 0f)
+                while (x <= rowHw - r - .2f) {
+                    val edge = 1f - .4f * (x / rowHw) * (x / rowHw)
+                    val n = (15f * (1f - .4f * t) * edge * (.65f + .7f * rnd.nextFloat())).toInt().coerceIn(4, 17)
+                    val cx = x + (rnd.nextFloat() - .5f) * .5f; val cz = z + (rnd.nextFloat() - .5f) * .5f
+                    for (k in 0 until n) {
+                        val a = rnd.nextFloat() * 6.2832f
+                        val tilt = rnd.nextFloat() * 1.05f
+                        val sn = sin(tilt / 2)
+                        coins += CpCoin(cx + (rnd.nextFloat() - .5f) * .3f, y0 + 1f + k * (2 * r + .2f), cz + (rnd.nextFloat() - .5f) * .3f,
+                            cos(a) * sn, 0f, sin(a) * sn, cos(tilt / 2), type = type())
+                    }
+                    x += px
+                }
+                z += pz; row++
+            }
+        }
         val heap = machine.heap
         tiers.forEachIndexed { i, t ->
             // Le pousseur de cet étage démarre déjà avancé de « start » (décalage par étage).
-            val start = startOffset(t.spec.stroke, i.toFloat() / tiers.size)
+            val start = startOffset(t.spec.stroke, if (machine.casino) CASINO_PHASE else i.toFloat() / tiers.size)
             val z0 = t.pusherFront + start + r + .1f
             val z1 = t.edgeZ - r
             val widthAt = if (i == 0 && slopes != null) { z: Float -> slopes.halfWidthAt(minOf(z, slopes.sideOpenZ)) } else null
-            if (i == 0 && heap > 0) jumble(z0, z1 - .2f, t.floorY, heap, t.hw, widthAt)
+            if (machine.casino) {
+                // Le tas commence 3,6 devant le pousseur (le sol rose se voit entre les deux) et s'arrête avant le bord.
+                pour(z0 + 2.9f, z1 - 1.1f, t.floorY, t.hw, widthAt)
+            }
+            else if (i == 0 && heap > 0) jumble(z0, z1 - .2f, t.floorY, heap, t.hw, widthAt)
             else if (machine.towers) layer(z0, z1, t.floorY, 0, t.hw, .15f, widthAt)   // quelques pièces éparses
             else {
                 layer(z0, z1, t.floorY, 0, t.hw, 1f, widthAt)
                 layer(z0 + 1.2f, z1 - .6f, t.floorY, 1, t.hw, .55f, widthAt)
             }
-            layer(t.wallFace + r + .1f, t.pusherFront + start - r - .1f, t.pusherTop, 0, t.hw, if (machine.towers) .5f else .8f)
+            // Table casino : quelques pièces à plat sur le pousseur, entre les piles.
+            layer(t.wallFace + r + .1f, t.pusherFront + start - r - .1f, t.pusherTop, 0, t.hw,
+                if (machine.casino) .7f else if (machine.towers) .5f else .8f)
         }
         val ground = tiers[0]
 
         // Machine à sous : piles de jetons sur le plateau et sur le pousseur, tabourets dorés coiffés de jetons.
         // Le tas est dégagé autour de chaque pile et de chaque tabouret (posés sur le fond, sans chevauchement).
         val chips = mutableListOf<CpCoin>()
+        // Zones dégagées autour des piles : x, z et (facultatif) rayon libre.
         val cleared = mutableListOf<FloatArray>()
         val slotItems = mutableListOf<CpItem>()
         if (machine.slots) {
@@ -452,6 +510,56 @@ object CpLevels {
         // Table des tours : grandes tours de jetons seules, grappes de petites piles serrées, une rangée devant ;
         // un gros jeton posé en couronne sur la plus haute.
         val towers = mutableListOf<CpTower>()
+        if (machine.casino) {
+            // Niveau 1 de Coin Pusher Casino, mesures prises sur ses captures : jeton = 1,6 pièce de large.
+            // Sur le pousseur : 2 colonnes de 18 jetons roses au bord avant, 2 piles jaunes de 6 au fond près des parois,
+            // 2 grappes de piles de pièces contre les parois, et au milieu une pyramide en 3D de petites piles de pièces
+            // (6, 5, 4, 3 piles en nid d'abeille, puis chaque étage posé sur les creux de celui du dessous).
+            // Sur le sol, dans le tas : 2 piles turquoise de 6 au fond, 2 vertes de 6 devant.
+            val low = tiers[0]
+            val cr = r * machine.chipRadius
+            val ringChip = cr + r + .5f         // vide autour d'une pile de jetons
+            val ringCoin = 2 * r + .1f          // vide autour d'une pile de pièces
+            val thickCoin = 2 * CoinDims.HALF_HEIGHT * 1.0005f
+            fun chipStack(type: Int, x: Float, z: Float, floorY: Float, n: Int) {
+                cleared += floatArrayOf(x, z, ringChip)
+                towers += CpTower(x, floorY + .001f, z, n, type)
+            }
+            fun coinStack(x: Float, z: Float, floorY: Float, n: Int, clear: Boolean = true) {
+                if (clear) cleared += floatArrayOf(x, z, ringCoin)
+                towers += CpTower(x, floorY + .001f, z, n, 1)
+            }
+            val start = startOffset(low.spec.stroke, CASINO_PHASE)
+            val zp = low.pusherFront + start     // bord avant du pousseur au départ
+            // Sol : repères à partir de la fin du sol rose (3,6 devant le pousseur).
+            for (s in intArrayOf(-1, 1)) {
+                chipStack(CoinDims.CHIP_TEAL, s * 7.6f, zp + 6.2f, low.floorY, 6)
+                chipStack(CoinDims.CHIP_GREEN, s * 3.7f, zp + 9.8f, low.floorY, 6)
+            }
+            // Pousseur : repères en « d » = distance derrière son bord avant.
+            val f = low.pusherTop
+            for (s in intArrayOf(-1, 1)) {
+                chipStack(CoinDims.CHIP_PINK, s * 6.2f, zp - 1.7f, f, 18)
+                chipStack(CoinDims.CHIP_YELLOW, s * 8.2f, zp - 5.8f, f, 6)
+                for ((dx, dz) in listOf(9.7f to 1.6f, 8.9f to 3.0f, 9.7f to 4.4f)) coinStack(s * dx, zp - dz, f, 5)
+            }
+            val pitch = 2 * r + .1f
+            val rowDz = pitch * .866f
+            val base = intArrayOf(6, 5, 4, 3)
+            val n = 3
+            for (lv in 0 until base.size) {
+                val y0 = f + lv * (n * thickCoin + .003f)
+                for (row in 0 until base.size - lv) {
+                    val count = base[row] - lv
+                    for (k in 0 until count) {
+                        val x = (k - (count - 1) / 2f) * pitch
+                        val z = zp - 1.7f - row * rowDz - lv * pitch * .2887f
+                        // Les étages du dessus recouvrent le cleared de celui du dessous : une seule zone par colonne de base.
+                        coinStack(x, z, y0, n, clear = lv == 0)
+                    }
+                }
+            }
+        }
         if (machine.towers) {
             val y0 = ground.floorY
             fun tower(x: Float, z: Float, n: Int, chip: Boolean, type: Int = type()) {
@@ -484,7 +592,9 @@ object CpLevels {
         // Rien dans la fente de la planche au départ, rien sous les piles.
         val startCoins = coins.filter { c ->
             board == null || c.z < board.zFace - .05f || c.z > board.zFace + board.gap + .05f || c.y < board.yBottom - r
-        }.filter { c -> cleared.none { p -> (c.x - p[0]) * (c.x - p[0]) + (c.z - p[1]) * (c.z - p[1]) < clearR * clearR } } + chips
+        }.filter { c ->
+            cleared.none { p -> val rr = if (p.size > 2) p[2] else clearR; (c.x - p[0]) * (c.x - p[0]) + (c.z - p[1]) * (c.z - p[1]) < rr * rr }
+        } + chips
 
         // Gros objets sur le tas de l'étage du bas, couchés : un lingot, puis des objets au hasard (tas en vrac :
         // lâchés au-dessus, ils tombent dessus pendant le tassement).
@@ -504,10 +614,16 @@ object CpLevels {
             coins = startCoins, settled = heap == 0, coinRadius = r, hullSides = machine.hullSides,
             board = board, topY = cabTop, items = items, towers = towers,
             itemDropY = top.pusherTop + 2.6f, itemDropZ = top.pusherFront - 1.2f, itemDropHalfWidth = top.hw - 1.5f,
-            slot = slot, frontHalfWidth = frontHw)
+            slot = slot, frontHalfWidth = frontHw, chipRadiusScale = machine.chipRadius, chipHeightScale = machine.chipHeight)
     }
 
     /** Pente de côté vue de face : inclinaison et hauteur (au-dessus du plateau). */
+    /** Décalage du pousseur de la table casino au départ (avancé aux 4/5 de sa course). */
+    const val CASINO_PHASE = .4f
+
+    /** Départ toujours identique pour la table casino : son tas est calculé sur le PC (voir CoinPusherPileBakeTest). */
+    const val CASINO_SEED = 1
+
     const val SLOPE_LEAN = .61f    // 35 degrés depuis la verticale
     const val SLOPE_HEIGHT = 2.8f
 

@@ -25,10 +25,11 @@ object CpMat {
     const val CLOCK = 12f      // cadran d'horloge (aiguilles à l'heure)
     const val DOTS = 13f       // panneau de petites lampes
     const val WALLPAPER = 14f  // papier peint à rayures dorées
+    const val HEX = 15f        // plaques hexagonales bombées, joints sombres
 }
 
 /** Style de salle et de caisson. */
-enum class CpStyle { WOOD, CASINO, STONE, ROYAL }
+enum class CpStyle { WOOD, CASINO, STONE, ROYAL, NEON }
 
 /** Couleurs (ARGB) et matières d'une machine et de sa salle. */
 data class CpTheme(
@@ -91,6 +92,21 @@ data class CpTheme(
             wall = 0xFF8E8B86.toInt(), wallMat = CpMat.STONE, roomFloor = 0xFF55524E.toInt(), roomFloorMat = CpMat.STONE,
             ambTop = 0xFF262A30.toInt(), ambBottom = 0xFF08090B.toInt(), key = 0xFFF6F2EA.toInt(), spot = 0xFFFFE9C8.toInt(),
             gutter = 0xFFFF2A20.toInt())
+
+        /** Néon bleu et rose (niveau 1 de Coin Pusher Casino) : parois bleues à plaques hexagonales, plateau rose, liserés néon. */
+        val NEON = CpTheme(CpStyle.NEON,
+            field = 0xFFC8149C.toInt(), fieldMat = CpMat.PAINT,
+            shelf = 0xFF16256E.toInt(), shelfMat = CpMat.PAINT,
+            cabinet = 0xFF1B3FC4.toInt(), cabinetMat = CpMat.HEX,
+            railTop = 0xFF2A56E8.toInt(), railTopMat = CpMat.PAINT,
+            trim = 0xFF2B2F3A.toInt(), trimMat = CpMat.BRUSHED,
+            pusher = 0xFFC8149C.toInt(),
+            board = 0xFF1A3AB8.toInt(), boardMat = CpMat.HEX,
+            art = 0xFFC8149C.toInt(), artMat = CpMat.PAINT,
+            lampA = 0xFF8AB4FF.toInt(), lampB = 0xFFFF58DC.toInt(), strip = 0xFF3C74FF.toInt(),
+            wall = 0xFF1A3DBE.toInt(), wallMat = CpMat.HEX, roomFloor = 0xFF12267E.toInt(), roomFloorMat = CpMat.HEX,
+            ambTop = 0xFF2C3E8E.toInt(), ambBottom = 0xFF070B2A.toInt(), key = 0xFFEAF0FF.toInt(), spot = 0xFFC4D8FF.toInt(),
+            gutter = 0xFFFF2AC8.toInt())
 
         /** Salle royale : laque rouge et or, arches d'ampoules, soleil doré au fronton. */
         val ROYAL = CpTheme(CpStyle.ROYAL,
@@ -434,7 +450,7 @@ class CpScenery(
                         pt(zc0 - (zc0 - zc1) * u, railY + (towerTop - railY) * (1f - sqrt(1f - u * u)))
                     }
                     pt(zBack, towerTop)
-                } else pt(zBack, railY)
+                } else { if (sloped) pt(zStart, railY); pt(zBack, railY) }
                 val zArr = zs.toFloatArray(); val yArr = ys.toFloatArray()
                 for (s in intArrayOf(-1, 1)) {
                     m.extrudeX(zArr, yArr, yb, s * xIn, s * xOut, th.cabinet, th.cabinetMat, th.railTop, th.railTopMat)
@@ -601,7 +617,7 @@ class CpScenery(
             val fieldMid = floatArrayOf(0f, 0f, (front + top.wallFace) / 2)
 
             when (th.style) {
-                CpStyle.WOOD -> {
+                CpStyle.WOOD, CpStyle.NEON -> {
                     // Deux projecteurs suspendus qui éclairent la planche, faisceaux visibles.
                     for ((i, s) in intArrayOf(-1, 1).withIndex()) {
                         val p = floatArrayOf(s * (top.hw - 3f), towerTop + 4.2f, gz + 3.4f)

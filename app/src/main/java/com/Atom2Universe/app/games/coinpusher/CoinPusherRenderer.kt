@@ -464,6 +464,7 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         glCullFace(GL_BACK)
         glUseProgram(coinDepthProg)
         glUniformMatrix4fv(glGetUniformLocation(coinDepthProg, "uLightViewProj"), 1, false, lightViewProj, 0)
+        glUniform2f(glGetUniformLocation(coinDepthProg, "uChip"), level.chipRadiusScale, level.chipHeightScale)
         glBindVertexArray(shadowMesh.vao)
         if (coinCount > 0) glDrawArraysInstanced(GL_TRIANGLES, 0, shadowMesh.verts, coinCount)
         glUseProgram(itemDepthProg)
@@ -528,6 +529,7 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         glUseProgram(coinProg)
         lightUniforms(coinProg)
         glUniform1f(glGetUniformLocation(coinProg, "uRadius"), level.coinRadius)
+        glUniform2f(glGetUniformLocation(coinProg, "uChip"), level.chipRadiusScale, level.chipHeightScale)
         if (nearCount > 0) { glBindVertexArray(nearMesh.vao); glDrawArraysInstanced(GL_TRIANGLES, 0, nearMesh.verts, nearCount) }
         if (coinCount > nearCount) { glBindVertexArray(farMesh.vao); glDrawArraysInstanced(GL_TRIANGLES, 0, farMesh.verts, coinCount - nearCount) }
 

@@ -49,13 +49,14 @@ class CoinPusherActivity : ThemedActivity() {
         prefs.edit().putString(KEY_MACHINE, machine.id).apply()
         val level = CpLevels.build(machine)
         // La physique tourne sur son propre fil ; le dessin lit son dernier état.
-        sim = CoinPusherSim(level, File(filesDir, "coinpusher/tas_${machine.id}.bin"))
+        sim = CoinPusherSim(level, File(filesDir, "coinpusher/tas_${machine.id}.bin"),
+            pileAsset = { runCatching { assets.open("coinpusher/tas_${machine.id}.bin") }.getOrNull() })
         // Une pièce gagnée = 1, un jeton CHIP_VALUE ; un gros objet rapporte sa valeur.
         sim.onWon = { types ->
             val gain = types.sumOf { t ->
                 when {
                     t >= CpItemKind.WON_TYPE_BASE -> CpItemKind.of(t - CpItemKind.WON_TYPE_BASE).value
-                    t == CoinDims.CHIP_TYPE -> CoinDims.CHIP_VALUE
+                    CoinDims.isChip(t) -> CoinDims.chipValue(t)
                     else -> 1
                 }
             }

@@ -11,9 +11,10 @@ object CoinPusherShaders {
 vec3 qrot(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 """
 
-    /** Jeton (type 3) : pièce agrandie (mêmes rapports que CoinDims.CHIP_*). */
+    /** Jetons (types 3 à 7) : pièce agrandie de uChip = (rayon, épaisseur), propre à chaque machine (CpLevel.chipRadiusScale). */
     private const val CHIP_SCALE = """
-vec3 chipScale(float t) { return t > 2.5 ? vec3(1.2, 1.25, 1.2) : vec3(1.0); }
+uniform vec2 uChip;
+vec3 chipScale(float t) { return t > 2.5 ? vec3(uChip.x, uChip.y, uChip.x) : vec3(1.0); }
 """
 
     private const val LIGHT = """
@@ -148,18 +149,23 @@ void main() {
     vec3 v = normalize(uEye - vWorld);
     float sh = shadowAt(vShadow);
     if (vType > 2.5) {
-        // Jeton de casino : plastique violet, créneaux blancs sur le bord du dessus et sur la tranche.
+        // Jeton de casino : plastique de couleur, créneaux blancs sur le bord du dessus et sur la tranche.
         vec3 cn = normalize(vLocalN);
         float a = atan(vLocal.z, vLocal.x);
         bool block = fract(a * 4.0 / 3.14159265) < 0.5;
-        vec3 purple = vec3(0.46, 0.13, 0.66);
+        vec3 topCol = vec3(0.46, 0.13, 0.66);        // 3 : violet
+        vec3 sideCol = topCol;
+        if (vType > 6.5) { topCol = vec3(0.10, 0.78, 0.20); sideCol = topCol; }              // 7 : vert
+        else if (vType > 5.5) { topCol = vec3(0.06, 0.66, 0.60); sideCol = topCol; }         // 6 : turquoise
+        else if (vType > 4.5) { topCol = vec3(0.86, 0.14, 0.78); sideCol = vec3(0.10, 0.70, 0.18); }   // 5 : rose, tranche verte
+        else if (vType > 3.5) { topCol = vec3(0.95, 0.84, 0.10); sideCol = topCol; }         // 4 : jaune
         vec3 white = vec3(0.95, 0.94, 0.97);
-        vec3 cb = purple;
+        vec3 cb = topCol;
         if (abs(cn.y) > 0.5) {
             float rr = length(vLocal.xz) / uRadius;
             if (rr > 0.68 && rr < 0.92 && block) cb = white;
             if (rr > 0.45 && rr < 0.51) cb = white;
-        } else if (block) cb = white;
+        } else cb = block ? white : sideCol;
         vec3 wn = normalize(qrot(vRot, cn));
         vec3 dif, spc;
         lighting(vWorld, wn, v, 50.0, sh, dif, spc);
@@ -439,6 +445,20 @@ void main() {
         base *= 0.9 + 0.1 * vnoise(uv * 5.0);
         base = mix(base, vec3(0.8, 0.6, 0.25) * 0.7, max(stripe, dia * 0.8));
         shin = 20.0; specK = 0.1;
+    } else if (m == 15) {
+        // Plaques hexagonales bombées : joint sombre, bord clair, nervures en biais.
+        vec2 g = uv * 0.38;
+        vec2 hs = vec2(1.0, 1.7320508);
+        vec2 ha = mod(g, hs) - hs * 0.5;
+        vec2 hb = mod(g - hs * 0.5, hs) - hs * 0.5;
+        vec2 gv = dot(ha, ha) < dot(hb, hb) ? ha : hb;
+        vec2 pa = abs(gv);
+        float hd = max(dot(pa, vec2(0.5, 0.8660254)), pa.x);
+        float joint = smoothstep(0.40, 0.47, hd);
+        float rim = smoothstep(0.30, 0.40, hd) * (1.0 - joint);
+        float rib = 0.5 + 0.5 * sin((gv.x + gv.y) * 40.0);
+        base *= mix(1.0, 0.18, joint) * (0.86 + 0.14 * rib) * (1.0 + 0.5 * rim);
+        shin = 55.0; specK = 0.5; coat = 0.3;
     }
     float sh = shadowAt(vShadow);
     vec3 dif, spc;

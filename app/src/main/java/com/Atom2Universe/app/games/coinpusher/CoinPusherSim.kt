@@ -22,7 +22,9 @@ import kotlin.random.Random
  * dernier pas ([prevState]) aux nouvelles, selon l'heure de l'état ([frameTime]) : un pas de retard, sans à-coups.
  * Si un pas coûte trop cher, le retard est plafonné : la partie ralentit un instant au lieu de saccader.
  */
-class CoinPusherSim(private val level: CpLevel, private val pileFile: File? = null) {
+class CoinPusherSim(private val level: CpLevel, private val pileFile: File? = null,
+                    /** Tas déjà calculé sur le PC (assets/coinpusher/tas_<machine>.bin), repris s'il correspond à cette machine. */
+                    private val pileAsset: (() -> java.io.InputStream?)? = null) {
 
     /** Appelé sur le fil physique quand des pièces tombent devant (types des pièces gagnées). */
     @Volatile var onWon: ((IntArray) -> Unit)? = null
@@ -179,12 +181,7 @@ class CoinPusherSim(private val level: CpLevel, private val pileFile: File? = nu
     }
 
     /** Empreinte de la machine : un tas enregistré ne sert que pour la même forme et le même tas de départ. */
-    private fun pileKey(): Int {
-        val shape = level.boxesArray() + level.pushersArray() + level.paramsArray() + level.boardArray() +
-            floatArrayOf(level.coins.size.toFloat(), level.items.size.toFloat(), PILE_VERSION.toFloat()) +
-            FloatArray(level.coins.size) { level.coins[it].y }
-        return shape.contentHashCode()
-    }
+    private fun pileKey(): Int = pileKeyOf(level)
 
     /** Fichier : version, empreinte, pièces (x, y, z, qx, qy, qz, qw, type), objets (x, y, z, qx, qy, qz, qw, sorte). */
     private fun savePile() {
@@ -210,10 +207,10 @@ class CoinPusherSim(private val level: CpLevel, private val pileFile: File? = nu
 
     /** Pose le tas enregistré (endormi), retourné gauche-droite une fois sur deux. Faux s'il n'y en a pas pour cette forme. */
     private fun loadPile(): Boolean {
-        val file = pileFile?.takeIf { it.isFile } ?: return false
+        val stream = pileFile?.takeIf { it.isFile }?.inputStream() ?: pileAsset?.invoke() ?: return false
         // Lu en entier d'abord : un fichier abîmé ne pose rien (le tas est alors refait).
         val read = runCatching {
-            DataInputStream(file.inputStream().buffered()).use { inp ->
+            DataInputStream(stream.buffered()).use { inp ->
                 if (inp.readInt() != PILE_VERSION || inp.readInt() != pileKey()) return@runCatching null
                 val coins = FloatArray(inp.readInt() * 8) { inp.readFloat() }
                 val items = FloatArray(inp.readInt() * 8) { inp.readFloat() }
@@ -331,8 +328,17 @@ class CoinPusherSim(private val level: CpLevel, private val pileFile: File? = nu
         private const val MAX_BACKLOG = 2.0 * STEP
         private const val SIN45 = .70710678f
         /** Tassement du tas en vrac au départ : 5 s de physique au plus (il s'arrête dès que tout est figé). */
-        private const val SETTLE_MAX_STEPS = 300   // 5 s à 60 pas/s
+        private const val SETTLE_MAX_STEPS = 480   // 8 s à 60 pas/s
         /** Format du tas enregistré (à changer si la façon de fabriquer le tas en vrac change). */
-        private const val PILE_VERSION = 1
+        const val PILE_VERSION = 1
+
+        /** Empreinte de la machine : un tas enregistré ne sert que pour la même forme et le même tas de départ. */
+        fun pileKeyOf(level: CpLevel): Int {
+            val shape = level.boxesArray() + level.pushersArray() + level.paramsArray() + level.boardArray() +
+                floatArrayOf(level.coins.size.toFloat(), level.items.size.toFloat(), level.towers.size.toFloat(), PILE_VERSION.toFloat()) +
+                FloatArray(level.coins.size) { level.coins[it].y } +
+                FloatArray(level.towers.size * 3) { val t = level.towers[it / 3]; when (it % 3) { 0 -> t.x; 1 -> t.z; else -> t.n.toFloat() } }
+            return shape.contentHashCode()
+        }
     }
 }

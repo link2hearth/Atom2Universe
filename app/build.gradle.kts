@@ -260,6 +260,7 @@ val bancsDeMesure = listOf(
     "*.roguelike.RoguelikeSimulationTest",
     "*.trebuchet.TrebuchetApercuTest",
     "*.coinpusher.CoinPusherLevelDumpTest",
+    "*.coinpusher.CoinPusherPileBakeTest",
     "*.zoomcanvas.ZoomPerfBench",
     "*.toyboxracers.ToyboxCircuitApercuTest",
     "*.caves.world.CaveReliefApercuTest",

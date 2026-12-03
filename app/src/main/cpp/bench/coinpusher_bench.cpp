@@ -40,7 +40,7 @@ static bool loadLevel(const char *path, LevelData &L) {
         ss >> tag >> n;
         std::vector<float> v((size_t) n);
         for (int i = 0; i < n; ++i) ss >> v[(size_t) i];
-        if (tag == "params") { L.params = v; L.params.resize(9, 0.0f); }
+        if (tag == "params") { L.params = v; L.params.resize(11, 0.0f); }
         else if (tag == "board") L.board = v;
         else if (tag == "boxes") L.boxes = v;
         else if (tag == "pushers") L.pushers = v;
@@ -676,10 +676,39 @@ static void load(const LevelData &L, const Config &cfg, int cycles) {
     std::fflush(stdout);
 }
 
+/**
+ * Tas de départ calculé sur le PC (même monde, même réglage que l'appli) : ce que fait CoinPusherSim.createWorld au premier
+ * lancement, mais ici, une fois pour toutes. Écrit une ligne par pièce : x y z qx qy qz qw type.
+ * ./coinpusher_bench level_game_<machine>.txt bake <fichier de sortie> [pas max]
+ */
+static int bake(const LevelData &L, const char *out, int maxSteps) {
+    World w(L.boxes.data(), (int) L.boxes.size() / BOX_STRIDE, L.pushers.data(), (int) L.pushers.size() / 14, L.params.data(),
+            withLevel(Tuning(), L), boardOf(L));
+    for (size_t i = 0; i + 8 <= L.coins.size(); i += 8) addLevelCoin(w, &L.coins[i], !L.settle ? false : true);
+    addLevelTowers(w, L);
+    size_t n0 = w.coins.size();
+    auto s0 = std::chrono::steady_clock::now();
+    int n = L.settle ? w.settle(1.0f / 60, maxSteps) : 0;
+    double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - s0).count();
+    std::printf("tas calcule : %zu pieces au depart, tasse en %d pas (%.0f ms), %zu restent, %d figees, %d libres en mouvement\n",
+                n0, n, ms, w.coins.size(), w.frozenCount(), w.freeActiveCount());
+    FILE *f = std::fopen(out, "w");
+    if (!f) { std::printf("ecriture impossible : %s\n", out); return 1; }
+    const BodyInterface &bi = w.system.GetBodyInterfaceNoLock();
+    for (auto &c : w.coins) {
+        RVec3 p; Quat q; bi.GetPositionAndRotation(c.id, p, q);
+        std::fprintf(f, "%.6f %.6f %.6f %.6f %.6f %.6f %.6f %d\n", (float) p.GetX(), (float) p.GetY(), (float) p.GetZ(),
+                     q.GetX(), q.GetY(), q.GetZ(), q.GetW(), c.type);
+    }
+    std::fclose(f);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     const char *path = argc > 1 ? argv[1] : "level.txt";
     LevelData L;
     if (!loadLevel(path, L)) { std::printf("niveau introuvable : %s\n", path); return 1; }
+    if (argc > 3 && std::strcmp(argv[2], "bake") == 0) return bake(L, argv[3], argc > 4 ? std::atoi(argv[4]) : 600);
     // Tas de départ de l'appli (assets/coinpusher/<machine>_pile.txt) en 4e argument, sauf pour fabriquer un tas.
     if (argc > 4 && !(argc > 2 && std::strcmp(argv[2], "pile") == 0)) {
         std::ifstream pf(argv[4]);
