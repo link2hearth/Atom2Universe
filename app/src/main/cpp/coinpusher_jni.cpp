@@ -81,6 +81,13 @@ Java_com_Atom2Universe_app_games_coinpusher_CoinPusherNative_read(
 }
 
 JNIEXPORT jint JNICALL
+Java_com_Atom2Universe_app_games_coinpusher_CoinPusherNative_readPrev(JNIEnv *env, jclass, jlong h, jobject buffer) {
+    auto *out = static_cast<float *>(env->GetDirectBufferAddress(buffer));
+    jlong cap = env->GetDirectBufferCapacity(buffer);
+    return world(h)->readPrev(out, (size_t) cap);
+}
+
+JNIEXPORT jint JNICALL
 Java_com_Atom2Universe_app_games_coinpusher_CoinPusherNative_activeCount(JNIEnv *, jclass, jlong h) {
     return (jint) world(h)->freeActiveCount();
 }

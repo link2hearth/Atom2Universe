@@ -14,6 +14,7 @@ import javax.microedition.khronos.opengles.GL10
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /**
  * Thread GL : dessine l'ombre et la scène d'après le dernier état publié par le fil physique ([CoinPusherSim]),
@@ -40,6 +41,11 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
 
     // Instances triées : proches d'abord, puis lointaines (finesse selon la taille à l'écran).
     private val coinData = FloatArray(maxCoins * 8)
+    /** Poses d'avant le dernier pas de la physique (7 flottants par pièce), pour glisser de l'une à l'autre. */
+    private val prevData = FloatArray(maxCoins * 7)
+    /** Avancée entre les poses d'avant et celles du dernier pas (0 à 1) : la physique (60 pas/s) et l'écran ne
+     *  tombent pas en même temps, l'image montre l'état d'il y a un pas, glissé au bon moment. */
+    private var blend = 1f
     private val sorted: FloatBuffer = ByteBuffer.allocateDirect(maxCoins * 32).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private var nearCount = 0
     private var instancesDirty = true
@@ -128,6 +134,8 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         last = now
         time += dt
         if (sim.acquire()) instancesDirty = true
+        val b = ((now - sim.frameTime) / 1e9f / CoinPusherSim.STEP).coerceIn(0f, 1f)
+        if (b != blend) { blend = b; instancesDirty = true }
         camera.update(dt)
         if (reels != null) {
             reels.update(dt)
@@ -354,6 +362,7 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         st.position(header)
         st.get(coinData, 0, coinCount * 8)
         st.position(0)
+        if (blend < 1f) blendCoins()
         // Taille à l'écran : rayon × (hauteur / 2) / tan(champ / 2) / distance ; proj[5] = 1 / tan(champ / 2).
         val k = level.coinRadius * height * .5f * camera.proj[5] / FAR_PIXELS
         val far2 = k * k
@@ -378,13 +387,50 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         glBindVertexArray(0)
     }
 
+    /**
+     * Pièces : de la pose d'avant le dernier pas à la nouvelle, selon [blend] (position en ligne droite, rotation par
+     * quaternion normalisé). Une pièce qui a sauté trop loin en un pas (filet, nouvelle pièce) est montée telle quelle.
+     */
+    private fun blendCoins() {
+        val pv = sim.prevState
+        pv.position(level.pushers.size * 4)
+        pv.get(prevData, 0, coinCount * 7)
+        pv.position(0)
+        val t = blend
+        for (i in 0 until coinCount) {
+            val o = i * 8; val p = i * 7
+            val dx = coinData[o] - prevData[p]; val dy = coinData[o + 1] - prevData[p + 1]; val dz = coinData[o + 2] - prevData[p + 2]
+            if (dx * dx + dy * dy + dz * dz > TELEPORT2) continue
+            coinData[o] = prevData[p] + dx * t
+            coinData[o + 1] = prevData[p + 1] + dy * t
+            coinData[o + 2] = prevData[p + 2] + dz * t
+            blendQuat(coinData, o + 3, prevData, p + 3, t)
+        }
+    }
+
+    /** Quaternion de [dst] (à l'indice [d]) ← mélange de celui de [src] (indice [s]) vers lui-même, part [t]. */
+    private fun blendQuat(dst: FloatArray, d: Int, src: FloatArray, s: Int, t: Float) {
+        val ax = src[s]; val ay = src[s + 1]; val az = src[s + 2]; val aw = src[s + 3]
+        var bx = dst[d]; var by = dst[d + 1]; var bz = dst[d + 2]; var bw = dst[d + 3]
+        if (ax * bx + ay * by + az * bz + aw * bw < 0f) { bx = -bx; by = -by; bz = -bz; bw = -bw }
+        val x = ax + (bx - ax) * t; val y = ay + (by - ay) * t; val z = az + (bz - az) * t; val w = aw + (bw - aw) * t
+        val n = sqrt(x * x + y * y + z * z + w * w)
+        if (n < 1e-6f) return
+        dst[d] = x / n; dst[d + 1] = y / n; dst[d + 2] = z / n; dst[d + 3] = w / n
+    }
+
     /** Matrice du pousseur n° [i] : décalage et rotation autour de Y (autour de son centre) publiés par la physique. */
     private fun pusherModel(i: Int): FloatArray {
         val b = level.pushers[i].box
         val o = 4 + i * 4
+        val pv = sim.prevState
+        val q = i * 4
+        val t = blend
         Matrix.setIdentityM(model, 0)
-        Matrix.translateM(model, 0, state.get(o), state.get(o + 1), state.get(o + 2))
-        Matrix.rotateM(model, 0, Math.toDegrees(state.get(o + 3).toDouble()).toFloat(), 0f, 1f, 0f)
+        Matrix.translateM(model, 0, pv.get(q) + (state.get(o) - pv.get(q)) * t,
+            pv.get(q + 1) + (state.get(o + 1) - pv.get(q + 1)) * t, pv.get(q + 2) + (state.get(o + 2) - pv.get(q + 2)) * t)
+        val angle = pv.get(q + 3) + (state.get(o + 3) - pv.get(q + 3)) * t
+        Matrix.rotateM(model, 0, Math.toDegrees(angle.toDouble()).toFloat(), 0f, 1f, 0f)
         Matrix.translateM(model, 0, -b.cx, -b.cy, -b.cz)
         return model
     }
@@ -555,6 +601,9 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         glBindVertexArray(0)
     }
 
+    private val itemCur = FloatArray(7)
+    private val itemPrev = FloatArray(7)
+
     /** Gros objets de l'état affiché, un appel chacun (position et rotation en uniformes). */
     private fun drawItems(prog: Int) {
         val st = state
@@ -562,11 +611,19 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         if (n == 0) return
         val uPos = glGetUniformLocation(prog, "uPos"); val uRot = glGetUniformLocation(prog, "uRot")
         val o0 = sim.itemOffset
+        val pv = sim.prevState
+        val p0 = level.pushers.size * 4 + sim.coinCount * 7
         for (i in 0 until n) {
             val o = o0 + i * 8
             val kind = st.get(o + 7).toInt().coerceIn(0, CpItemKind.entries.size - 1)
-            glUniform3f(uPos, st.get(o), st.get(o + 1), st.get(o + 2))
-            glUniform4f(uRot, st.get(o + 3), st.get(o + 4), st.get(o + 5), st.get(o + 6))
+            for (k in 0 until 7) { itemCur[k] = st.get(o + k); itemPrev[k] = pv.get(p0 + i * 7 + k) }
+            val dx = itemCur[0] - itemPrev[0]; val dy = itemCur[1] - itemPrev[1]; val dz = itemCur[2] - itemPrev[2]
+            if (blend < 1f && dx * dx + dy * dy + dz * dz <= TELEPORT2) {
+                for (k in 0..2) itemCur[k] = itemPrev[k] + (itemCur[k] - itemPrev[k]) * blend
+                blendQuat(itemCur, 3, itemPrev, 3, blend)
+            }
+            glUniform3f(uPos, itemCur[0], itemCur[1], itemCur[2])
+            glUniform4f(uRot, itemCur[3], itemCur[4], itemCur[5], itemCur[6])
             glBindVertexArray(itemVao[kind]); glDrawArrays(GL_TRIANGLES, 0, itemVerts[kind])
         }
     }
@@ -601,5 +658,7 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         private const val FAR_PIXELS = 26f
         /** Durée (s) pendant laquelle la fente bonus reste allumée après un passage. */
         private const val GATE_FLASH = .6
+        /** Au-delà de ce déplacement (au carré) en un pas, pas de glissement : la pièce a été replacée d'un coup. */
+        private const val TELEPORT2 = 1f
     }
 }

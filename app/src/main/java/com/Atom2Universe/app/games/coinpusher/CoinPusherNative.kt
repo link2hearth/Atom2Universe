@@ -21,6 +21,8 @@ object CoinPusherNative {
     @JvmStatic external fun settle(handle: Long, dt: Float, maxSteps: Int): Int
     /** Remplit [out] (direct) et [wonTypes] ; renvoie le nombre de pièces écrites. */
     @JvmStatic external fun read(handle: Long, out: FloatBuffer, wonTypes: IntArray): Int
+    /** Poses d'avant le dernier pas, même ordre que [read] (pousseurs ×4, pièces et objets ×7) ; renvoie les pièces écrites. */
+    @JvmStatic external fun readPrev(handle: Long, out: FloatBuffer): Int
     /** Pièces libres en mouvement (ni figées ni portées par un pousseur). */
     @JvmStatic external fun activeCount(handle: Long): Int
     @JvmStatic external fun carriedCount(handle: Long): Int

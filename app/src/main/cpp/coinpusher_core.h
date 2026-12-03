@@ -56,7 +56,11 @@ struct Tuning {
     float coinDensity = 1000.0f;
     // 12 sous-pas, 6 passes (banc du 01/12, test « towers ») : de vraies piles de 20 à 30 pièces séparées
     // tiennent debout et glissent en bloc quand le pousseur frotte leur base ; à 3 sous-pas elles s'enfoncent et s'écroulent.
-    int collisionSteps = 12;
+    // 03/12 : physique à 60 pas/s (CoinPusherSim.STEP) au lieu de 120, 6 sous-pas au lieu de 12. Banc (table 1 étage,
+    // partie de 276 pièces) : calcul −61 % (177 au lieu de 454 ms par seconde de jeu), 1,5 fois plus de petits sauts,
+    // 113 pièces gagnées au lieu de 157. 60 × 12 : −30 % ; 60 × 8 : −49 % (plus de sauts) ; amortisseur plus doux
+    // (baumgarte 0,1 ou 0,05) : rien de mesurable.
+    int collisionSteps = 6;
     float inertiaMultiplier = 3.0f;
     // Sommeil pièce par pièce : une pièce immobile est figée (cinématique, hors des groupes de Jolt) ;
     // elle se réveille si une pièce qui bouge la touche, ou si le pousseur s'approche.
@@ -210,11 +214,15 @@ struct Pusher {
     Vec3 vel = Vec3::sZero();       // vitesse du dernier pas (pièces portées)
     Vec3 delta = Vec3::sZero();     // déplacement du dernier pas
     float wallZ = -1e9f;            // face avant du mur qui racle le dessus (-1e9 = pas de mur)
+    Vec3 prevPos = Vec3::sZero();   // position et angle avant le dernier pas (dessin lissé entre deux pas)
+    float prevAngle = 0;
 };
 
 /** exited : déjà sortie de la planche par le bas (comptée une seule fois pour la fente bonus). */
 /** carrier : pousseur qui porte la pièce figée (-1 = pas portée). */
-struct Coin { BodyID id; int type; float rest = 0; bool inBoard = false; float stuck = 0; bool exited = false; int carrier = -1; };
+/** prevP, prevQ : pose avant le dernier pas (le dessin passe en douceur de l'une à l'autre). */
+struct Coin { BodyID id; int type; float rest = 0; bool inBoard = false; float stuck = 0; bool exited = false; int carrier = -1;
+              Vec3 prevP = Vec3::sZero(); Quat prevQ = Quat::sIdentity(); };
 
 /** Planche vitrée : zone (boîte) où les pièces ne s'endorment jamais (pesanteur réglable). */
 struct Board {
@@ -245,7 +253,7 @@ constexpr float CHIP_HEIGHT_SCALE = 1.25f;
  * Gros objets posés sur le plateau (mêmes tailles que CoinPusherItems.kt, qui les dessine) :
  * 0 lingot d'or, 1 rouleau de billets, 2 jeton de casino, 3 clé de voiture, 4 tabouret.
  */
-struct Item { BodyID id; int kind; };
+struct Item { BodyID id; int kind; Vec3 prevP = Vec3::sZero(); Quat prevQ = Quat::sIdentity(); };
 
 /** Sorte du tabouret (CpItemKind.STOOL) : fixé au sol, jamais poussé. */
 constexpr int STOOL_KIND = 4;
@@ -551,6 +559,8 @@ struct World {
         if (id.IsInvalid()) return -1;
         if (id.GetIndex() < carrierOf.size()) carrierOf[id.GetIndex()] = -1;   // indice de corps réutilisé
         coins.push_back({id, type});
+        coins.back().prevP = Vec3(x, y, z);
+        coins.back().prevQ = Quat(qx, qy, qz, qw).Normalized();
         return (int) coins.size() - 1;
     }
 
@@ -570,6 +580,8 @@ struct World {
         BodyID id = system.GetBodyInterface().CreateAndAddBody(bs, awake && !fixed ? EActivation::Activate : EActivation::DontActivate);
         if (id.IsInvalid()) return -1;
         items.push_back({id, kind});
+        items.back().prevP = Vec3(x, y, z);
+        items.back().prevQ = Quat(qx, qy, qz, qw).Normalized();
         return (int) items.size() - 1;
     }
 
@@ -577,7 +589,16 @@ struct World {
         auto tStart = std::chrono::steady_clock::now();
         BodyInterface &bi = system.GetBodyInterface();
         if (!pushersFrozen) time += dt;
+        // Poses avant ce pas : le dessin glisse de celles-ci aux nouvelles (physique à 60 pas/s, dessin non synchronisé).
+        {
+            const BodyInterface &nl = system.GetBodyInterfaceNoLock();
+            RVec3 pos; Quat q;
+            for (auto &c : coins) { nl.GetPositionAndRotation(c.id, pos, q); c.prevP = Vec3(pos); c.prevQ = q; }
+            for (auto &it : items) { nl.GetPositionAndRotation(it.id, pos, q); it.prevP = Vec3(pos); it.prevQ = q; }
+        }
         for (auto &p : pushers) {
+            p.prevPos = p.base + p.offset;
+            p.prevAngle = p.angle;
             Vec3 before = p.offset;
             p.offset = pusherOffset(p, time, tuning);
             p.delta = p.offset - before;
@@ -968,6 +989,32 @@ struct World {
         o[0] = (float) boardExits.size();
         for (size_t i = 0; i < boardExits.size(); ++i) o[1 + i] = boardExits[i];
         boardExits.clear();
+        return (int) n;
+    }
+
+    /**
+     * Poses d'avant le dernier pas, dans le même ordre que [read] : (x, y, z, angle) par pousseur,
+     * puis 7 flottants (x, y, z, qx, qy, qz, qw) par pièce et par objet. Rend le nombre de pièces écrites.
+     */
+    int readPrev(float *out, size_t cap) {
+        size_t head = pushers.size() * 4 + items.size() * 7;
+        size_t n = cap > head ? std::min(coins.size(), (cap - head) / 7) : 0;
+        float *o = out;
+        for (auto &p : pushers) {
+            o[0] = p.prevPos.GetX(); o[1] = p.prevPos.GetY(); o[2] = p.prevPos.GetZ(); o[3] = p.prevAngle;
+            o += 4;
+        }
+        for (size_t i = 0; i < n; ++i) {
+            const Coin &c = coins[i];
+            o[0] = c.prevP.GetX(); o[1] = c.prevP.GetY(); o[2] = c.prevP.GetZ();
+            o[3] = c.prevQ.GetX(); o[4] = c.prevQ.GetY(); o[5] = c.prevQ.GetZ(); o[6] = c.prevQ.GetW();
+            o += 7;
+        }
+        for (auto &it : items) {
+            o[0] = it.prevP.GetX(); o[1] = it.prevP.GetY(); o[2] = it.prevP.GetZ();
+            o[3] = it.prevQ.GetX(); o[4] = it.prevQ.GetY(); o[5] = it.prevQ.GetZ(); o[6] = it.prevQ.GetW();
+            o += 7;
+        }
         return (int) n;
     }
 };

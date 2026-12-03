@@ -50,7 +50,7 @@ static bool loadLevel(const char *path, LevelData &L) {
     return !L.params.empty();
 }
 
-struct Config { const char *name; Tuning t; float floorFriction; float pusherFriction; float gravity = -1; };
+struct Config { const char *name; Tuning t; float floorFriction; float pusherFriction; float gravity = -1; float hz = 120; };
 
 /** Rebord des pousseurs lu dans le niveau (params 7 et 8), comme coinpusher_jni.cpp. */
 static Tuning withLevel(Tuning t, const LevelData &L) {
@@ -345,12 +345,15 @@ static void game(const LevelData &L, const Config &cfg, int cycles) {
         const float *c = &L.coins[i];
         w.addCoin(c[0], c[1], c[2], c[3], c[4], c[5], c[6], 0, 0, 0, (int) c[7], L.settle);
     }
-    const float dt = 1.0f / 120.0f, period = L.pushers[10];
+    // Pas de la physique du réglage (120 par défaut) ; lâchers, relevés et sauts comptés en temps, pas en pas.
+    const float dt = 1.0f / cfg.hz, period = L.pushers[10];
+    const int dropEvery = (int) std::lround(0.5f / dt), sampleEvery = (int) std::lround(0.25f / dt);
+    const int frameSteps = std::max(1, (int) std::lround(cfg.hz / 60.0f));   // pas par image affichée (60 i/s)
     if (L.settle) {
         // Tas en vrac : tassement avant la partie, comme CoinPusherSim.createWorld.
         size_t n0 = w.coins.size();
         auto s0 = std::chrono::steady_clock::now();
-        int n = w.settle(dt, 600);
+        int n = w.settle(dt, (int) (5.0f * cfg.hz));
         double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - s0).count();
         std::printf("%-24s tas en vrac : %zu pieces, tasse en %d pas (%.0f ms), %zu restent, %d figees\n",
                     cfg.name, n0, n, ms, w.coins.size(), w.frozenCount());
@@ -364,8 +367,9 @@ static void game(const LevelData &L, const Config &cfg, int cycles) {
     // Pièces libres en mouvement : sur un dessus (dont : portables ici, immobiles par rapport au pousseur),
     // près d'un pousseur (devant), ailleurs.
     long onDeck = 0, deckEligible = 0, deckStill = 0, nearFront = 0, elsewhere = 0;
-    // Sauts visibles : pièce (hors fente) qui monte de plus de 0,04 en un pas (la vitesse bornée à 4 u/s n'en donne
-    // que 0,033) ou qui se déplace de plus de 0,15 de côté ; classés par dernier réveil (moins de 0,5 s avant).
+    // Sauts visibles : pièce (hors fente) qui monte de plus de 0,08 d'une image à la suivante (1/60 s ; la vitesse
+    // bornée à 4 u/s n'en donne que 0,067) ou qui se déplace de plus de 0,3 de côté (borne 12 u/s : 0,2) ;
+    // classés par dernier réveil (moins de 0,5 s avant). Mesuré par image pour comparer 60 et 120 pas/s.
     std::vector<Vec3> prevPos;
     long jumps[8] = {0}, jumpsLate = 0, teleports = 0;
     long jumpWhere[4] = {0};
@@ -382,17 +386,18 @@ static void game(const LevelData &L, const Config &cfg, int cycles) {
     auto t0 = std::chrono::steady_clock::now();
     const BodyInterface &bi = w.system.GetBodyInterfaceNoLock();
     for (int i = 0; i < steps; ++i) {
-        if (i % 60 == 0) { dropCoin(w, L, rnd, (int) (rnd() * 3)); dropped++; }
+        if (i % dropEvery == 0) { dropCoin(w, L, rnd, (int) (rnd() * 3)); dropped++; }
         w.step(dt);
         for (auto &c : w.coins) {
+            if ((i + 1) % frameSteps != 0) break;
             size_t k = c.id.GetIndex();
             if (prevPos.size() <= k) prevPos.resize(k + 1, Vec3(0, -1000, 0));
             Vec3 p = Vec3(bi.GetPosition(c.id)), q = prevPos[k];
             prevPos[k] = p;
             if (q.GetY() < -999 || c.inBoard) continue;
             float up = p.GetY() - q.GetY(), side = std::hypot(p.GetX() - q.GetX(), p.GetZ() - q.GetZ());
-            if (up <= 0.04f && side <= 0.15f) continue;
-            if (side > 0.15f) teleports++;
+            if (up <= 0.08f && side <= 0.3f) continue;
+            if (side > 0.3f) teleports++;
             {
                 int where = std::fabs(p.GetX()) > edgeX ? 3 : 2;
                 for (auto &pp : w.pushers) {
@@ -416,11 +421,11 @@ static void game(const LevelData &L, const Config &cfg, int cycles) {
         if ((i + 1) % (steps / 4) == 0) {
             auto now = std::chrono::steady_clock::now();
             char q[64];
-            std::snprintf(q, sizeof q, " [%ld gagnees, %zu pieces, %.2f ms]", qWon, w.coins.size(),
-                          std::chrono::duration<double, std::milli>(now - qT).count() / (steps / 4));
+            std::snprintf(q, sizeof q, " [%ld gagnees, %zu pieces, %.0f ms/s]", qWon, w.coins.size(),
+                          std::chrono::duration<double, std::milli>(now - qT).count() / (steps / 4) * cfg.hz);
             quarters += q; qWon = 0; qT = now;
         }
-        if (i % 30 == 0) {
+        if (i % sampleEvery == 0) {
             int inBoard = 0;
             for (auto &c : w.coins) {
                 RVec3 p = bi.GetPosition(c.id);
@@ -465,9 +470,9 @@ static void game(const LevelData &L, const Config &cfg, int cycles) {
         }
     }
     double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / steps;
-    std::printf("%-24s lachees %3d gagnees %3ld perdues %3ld | ejections %5ld | fente max %2d fin %2d | lentes eveillees %5.1f | %5.2f ms/pas | pieces %zu\n",
+    std::printf("%-24s lachees %3d gagnees %3ld perdues %3ld | ejections %5ld | fente max %2d fin %2d | lentes eveillees %5.1f | %5.2f ms/pas =%4.0f ms par seconde de jeu | pieces %zu\n",
                 cfg.name, dropped, won, lost, w.clamped, boardMax, boardEnd,
-                samples ? (double) slowAwake / samples : 0.0, ms, w.coins.size());
+                samples ? (double) slowAwake / samples : 0.0, ms, ms * cfg.hz, w.coins.size());
     std::printf("   par quart :%s\n", quarters.c_str());
     if (coinSamples) std::printf("   sur la tranche (> 60 deg) : %.2f%% des pieces, figees ainsi %.2f%%\n",
                                  100.0 * onEdge / coinSamples, 100.0 * onEdgeStill / coinSamples);
@@ -478,7 +483,7 @@ static void game(const LevelData &L, const Config &cfg, int cycles) {
                              (double) nearFront / samples, (double) elsewhere / samples);
     std::printf("   ejections : fente %ld, pres d'un pousseur %ld | montee %ld (max %.1f) cote %ld (max %.1f)\n",
                 w.clampBoard, w.clampPusher, w.clampUp, w.clampMaxUp, w.clampSide, w.clampMaxSide);
-    std::printf("   sauts (pas qui montent > 0,04 ou glissent > 0,15) : %ld sans reveil recent, %ld deplacements de cote, montee max %.2f\n",
+    std::printf("   sauts (images ou une piece monte > 0,08 ou glisse > 0,3) : %ld sans reveil recent, %ld deplacements de cote, montee max %.2f\n",
                 jumpsLate, teleports, jumpMax);
     std::printf("     ou : sur un dessus %ld, devant un pousseur %ld, plateau %ld, cotes %ld\n",
                 jumpWhere[0], jumpWhere[1], jumpWhere[2], jumpWhere[3]);
@@ -669,7 +674,7 @@ int main(int argc, char **argv) {
         int cycles = argc > 3 ? std::atoi(argv[3]) : 8;
         Tuning base;
         std::vector<Config> gc;
-        gc.push_back({"G installe", base, -1, -1});
+        gc.push_back({"G installe", base, -1, -1, -1, 60});   // 60 pas/s comme CoinPusherSim.STEP (03/12)
         Tuning p0 = base; p0.carry = false; gc.push_back({"P sans porter", p0, -1, -1});
         // Pièces portées (03/12) : aussi au recul (avant), sans libérer les pièces posées dessus.
         Tuning p1 = base; p1.carryRetreat = true; p1.carryReleaseAbove = false; gc.push_back({"P recul, sans contagion", p1, -1, -1});
@@ -707,6 +712,21 @@ int main(int argc, char **argv) {
         Tuning x48 = base; x48.hullSides = 48; gc.push_back({"X 48 faces", x48, -1, -1});
         Tuning x32 = base; x32.hullSides = 32; gc.push_back({"X 32 faces", x32, -1, -1});
         Tuning x24 = base; x24.hullSides = 24; gc.push_back({"X 24 faces", x24, -1, -1});
+        // Pas de la physique (03/12, sa question) : 60 pas/s au lieu de 120, plus ou moins de sous-pas ;
+        // « doux » = amortisseur : Jolt ne corrige que 10 % (ou 5 %) d'un enfoncement par passe au lieu de 20 %.
+        Tuning r12 = base; r12.collisionSteps = 12; gc.push_back({"R120 12 (avant)", r12, -1, -1});
+        gc.push_back({"R120 8", s1, -1, -1});
+        for (int sub : {12, 8, 6}) {
+            static char names[6][32];
+            static int k = 0;
+            Tuning r = base; r.collisionSteps = sub;
+            std::snprintf(names[k], 32, "R60 %d", sub);
+            gc.push_back({names[k++], r, -1, -1, -1, 60});
+            r.baumgarte = 0.1f;
+            std::snprintf(names[k], 32, "R60 %d doux", sub);
+            gc.push_back({names[k++], r, -1, -1, -1, 60});
+        }
+        Tuning rt = base; rt.collisionSteps = 8; rt.baumgarte = 0.05f; gc.push_back({"R60 8 tres doux", rt, -1, -1, -1, 60});
         const char *only = argc > 4 ? argv[4] : nullptr;
         for (auto &c : gc) {
             if (only && std::strncmp(c.name, only, std::strlen(only)) != 0) continue;

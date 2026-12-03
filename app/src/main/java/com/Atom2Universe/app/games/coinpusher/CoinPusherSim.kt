@@ -17,8 +17,9 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Fil de la physique : avance le monde Jolt à pas fixe (1/120 s) au rythme de l'horloge, à côté du dessin.
- * Le dessin ne l'attend jamais : il prend le dernier état publié ([acquire]).
+ * Fil de la physique : avance le monde Jolt à pas fixe (1/60 s) au rythme de l'horloge, à côté du dessin.
+ * Le dessin ne l'attend jamais : il prend le dernier état publié ([acquire]) et glisse des poses d'avant le
+ * dernier pas ([prevState]) aux nouvelles, selon l'heure de l'état ([frameTime]) : un pas de retard, sans à-coups.
  * Si un pas coûte trop cher, le retard est plafonné : la partie ralentit un instant au lieu de saccader.
  */
 class CoinPusherSim(private val level: CpLevel, private val pileFile: File? = null) {
@@ -49,14 +50,19 @@ class CoinPusherSim(private val level: CpLevel, private val pileFile: File? = nu
     val header = 4 + level.pushers.size * 4
 
     // Triple tampon : le fil physique écrit dans [back], le publie dans [ready] ; le dessin le reprend dans [front].
-    private class Frame(cap: Int) {
+    private class Frame(cap: Int, prevCap: Int) {
         val buf: FloatBuffer = ByteBuffer.allocateDirect(cap * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+        /** Poses d'avant le dernier pas (CoinPusherNative.readPrev). */
+        val prev: FloatBuffer = ByteBuffer.allocateDirect(prevCap * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
         var count = 0
+        /** Heure (System.nanoTime) à laquelle correspond l'état : celle de l'horloge moins le retard du fil physique. */
+        var time = 0L
     }
     private val cap = header + MAX_COINS * 8 + 1 + MAX_ITEMS * 8 + 1 + MAX_EXITS
-    private var back = Frame(cap)
-    private var ready = Frame(cap)
-    private var front = Frame(cap)
+    private val prevCap = level.pushers.size * 4 + MAX_COINS * 7 + MAX_ITEMS * 7
+    private var back = Frame(cap, prevCap)
+    private var ready = Frame(cap, prevCap)
+    private var front = Frame(cap, prevCap)
     private var fresh = false
     private val swap = Any()
 
@@ -66,6 +72,10 @@ class CoinPusherSim(private val level: CpLevel, private val pileFile: File? = nu
     /** Objets de l'état affiché (rangés après les pièces). */
     val itemCount: Int get() = front.buf.get(header + front.count * 8).toInt()
     val itemOffset: Int get() = header + front.count * 8 + 1
+    /** Poses d'avant le dernier pas de l'état affiché : pousseurs ×4, puis pièces et objets ×7 (x, y, z, qx, qy, qz, qw). */
+    val prevState: FloatBuffer get() = front.prev
+    /** Heure de l'état affiché (System.nanoTime) : les poses d'avant datent d'un pas plus tôt ([STEP]). */
+    val frameTime: Long get() = front.time
 
     /** Reprend le dernier état publié (s'il y en a un nouveau). Fil du dessin. */
     fun acquire(): Boolean {
@@ -134,7 +144,7 @@ class CoinPusherSim(private val level: CpLevel, private val pileFile: File? = nu
                 statSteps++; statNs += ns; if (ns > statWorst) statWorst = ns
                 acc -= STEP
             }
-            publish()
+            publish(now - (acc * 1e9).toLong())
             respawnItems(now)
             if (BuildConfig.DEBUG && now - statSince > 5_000_000_000L) {
                 Log.d(TAG, "physique : %.2f ms/pas (pire %.1f), %d pas/s, %d pièces, %d libres, %d portées".format(
@@ -148,7 +158,7 @@ class CoinPusherSim(private val level: CpLevel, private val pileFile: File? = nu
     private fun createWorld() {
         world = CoinPusherNative.create(level.boxesArray(), level.pushersArray(), level.paramsArray(), level.boardArray())
         // Tas en vrac déjà tassé une fois pour cette machine (même forme) : repris tel quel, retourné gauche-droite au hasard.
-        if (!level.settled && loadPile()) { publish(); return }
+        if (!level.settled && loadPile()) { publish(System.nanoTime()); return }
         for (c in level.coins) {
             CoinPusherNative.addCoin(world, c.x, c.y, c.z, c.qx, c.qy, c.qz, c.qw, 0f, 0f, 0f, c.type, !level.settled)
         }
@@ -164,7 +174,7 @@ class CoinPusherSim(private val level: CpLevel, private val pileFile: File? = nu
             if (BuildConfig.DEBUG) Log.d(TAG, "tas tassé en %d pas, %d ms".format(n, (System.nanoTime() - t0) / 1_000_000))
             savePile()
         }
-        publish()
+        publish(System.nanoTime())
     }
 
     /** Empreinte de la machine : un tas enregistré ne sert que pour la même forme et le même tas de départ. */
@@ -285,10 +295,13 @@ class CoinPusherSim(private val level: CpLevel, private val pileFile: File? = nu
 
     private fun randomType() = when (rnd.nextFloat()) { in 0f..0.5f -> 0; in 0.5f..0.8f -> 1; else -> 2 }
 
-    private fun publish() {
+    private fun publish(stateTime: Long) {
         val f = back
         f.buf.clear()
         f.count = CoinPusherNative.read(world, f.buf, wonTypes)
+        f.prev.clear()
+        CoinPusherNative.readPrev(world, f.prev)
+        f.time = stateTime
         lastItems = f.buf.get(header + f.count * 8).toInt()
         val nWon = f.buf.get(3).toInt()
         if (nWon > 0) onWon?.invoke(wonTypes.copyOf(nWon))
@@ -303,7 +316,8 @@ class CoinPusherSim(private val level: CpLevel, private val pileFile: File? = nu
 
     companion object {
         private const val TAG = "CoinPusher"
-        const val STEP = 1f / 120f
+        /** 60 pas/s (03/12 ; 120 avant) : au banc, −61 % de calcul avec 6 sous-pas (coinpusher_core.h). */
+        const val STEP = 1f / 60f
         /** Autant de pièces et d'objets que coinpusher_core.h (MAX_COINS, MAX_ITEMS). */
         const val MAX_COINS = 6000
         const val MAX_ITEMS = 8
@@ -312,11 +326,11 @@ class CoinPusherSim(private val level: CpLevel, private val pileFile: File? = nu
         private const val ITEM_RESPAWN_NS = 5_000_000_000L
         /** Pluie de gains : 12 pièces par seconde (peu de pièces éveillées à la fois). */
         private const val RAIN_NS = 83_000_000L
-        /** Retard rattrapé au plus (4 pas) : au-delà, la partie ralentit au lieu de saccader. */
-        private const val MAX_BACKLOG = 4.0 * STEP
+        /** Retard rattrapé au plus (2 pas, 1/30 s) : au-delà, la partie ralentit au lieu de saccader. */
+        private const val MAX_BACKLOG = 2.0 * STEP
         private const val SIN45 = .70710678f
         /** Tassement du tas en vrac au départ : 5 s de physique au plus (il s'arrête dès que tout est figé). */
-        private const val SETTLE_MAX_STEPS = 600
+        private const val SETTLE_MAX_STEPS = 300   // 5 s à 60 pas/s
         /** Format du tas enregistré (à changer si la façon de fabriquer le tas en vrac change). */
         private const val PILE_VERSION = 1
     }
