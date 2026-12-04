@@ -312,7 +312,9 @@ struct Board {
 
 constexpr uint64 COIN_FLAG = 1ull << 32;
 /** Boîte fixe : centre, demi-tailles, frottement, lacet (autour de Y) et roulis (autour de son axe Z). */
-constexpr int BOX_STRIDE = 9;
+// Boîte fixe : cx, cy, cz, hx, hy, hz, frottement, yaw, roll, forme (0 boîte ; 1 plot rond debout : rayon hx,
+// demi-hauteur hy ; 2 bosse couchée en travers : cylindre le long de X, demi-longueur hx, rayon hy).
+constexpr int BOX_STRIDE = 10;
 constexpr size_t MAX_COINS = 6000;
 constexpr size_t MAX_ITEMS = 8;
 /** Sorties de la planche gardées entre deux lectures (fente bonus). */
@@ -493,6 +495,7 @@ public:
 };
 
 inline Vec3 pusherOffset(const Pusher &p, float t, const Tuning &tn) {
+    if (p.spin != 0) return Vec3::sZero();   // plateau tournant : il tourne sur place
     float u = t / p.period + p.phase;
     float f = u - std::floor(u);
     float smooth = 0.5f * (1.0f - std::cos(u * 2.0f * JPH_PI));
@@ -631,8 +634,14 @@ struct World {
             const float *f = boxes + i * BOX_STRIDE;
             float cr = std::min(0.02f, std::min(f[3], std::min(f[4], f[5])) * 0.5f);
             Quat rot = Quat::sRotation(Vec3::sAxisY(), f[7]) * Quat::sRotation(Vec3::sAxisZ(), f[8]);
-            BodyCreationSettings bs(new BoxShape(Vec3(f[3], f[4], f[5]), cr), RVec3(f[0], f[1], f[2]),
-                                    rot, EMotionType::Static, Layers::STATIC);
+            RefConst<Shape> sh;
+            const int kind = (int) f[9];
+            if (kind == 1) sh = new CylinderShape(f[4], f[3], std::min(0.02f, f[3] * 0.5f));
+            else if (kind == 2) {
+                sh = new CylinderShape(f[3], f[4], std::min(0.02f, f[4] * 0.5f));
+                rot = rot * Quat::sRotation(Vec3::sAxisZ(), 0.5f * JPH_PI);
+            } else sh = new BoxShape(Vec3(f[3], f[4], f[5]), cr);
+            BodyCreationSettings bs(sh, RVec3(f[0], f[1], f[2]), rot, EMotionType::Static, Layers::STATIC);
             bs.mFriction = f[6];
             bs.mRestitution = t.staticRestitution;
             statics.push_back(bi.CreateAndAddBody(bs, EActivation::DontActivate));
@@ -647,7 +656,9 @@ struct World {
             const float *f = pu + i * 14;
             float cr = std::min(0.02f, std::min(f[3], std::min(f[4], f[5])) * 0.5f);
             RefConst<Shape> shape = new BoxShape(Vec3(f[3], f[4], f[5]), cr);
-            if (t.lipLength > 0 && t.lipAngle > 0) {
+            // Plateau tournant (spin) : disque de rayon hx, épais de 2 hy, sans rebord.
+            if (f[12] != 0) shape = new CylinderShape(f[4], f[3], cr);
+            else if (t.lipLength > 0 && t.lipAngle > 0) {
                 // Plaque inclinée : arrière au ras du dessus, avant relevé de L·sin(a).
                 float L = t.lipLength, a = t.lipAngle, th = 0.07f;
                 StaticCompoundShapeSettings cs;
@@ -670,9 +681,9 @@ struct World {
             bi.SetPosition(p.id, RVec3(p.base + p.offset), EActivation::Activate);
             // Mur racleur : boîte fixe dont le bas affleure le dessus du pousseur, au-dessus de sa largeur.
             float top = f[1] + f[4];
-            for (int k = 0; k < nb; ++k) {
+            for (int k = 0; k < nb && p.spin == 0; ++k) {
                 const float *bx = boxes + k * BOX_STRIDE;
-                if (bx[7] != 0 || bx[8] != 0) continue;
+                if (bx[7] != 0 || bx[8] != 0 || bx[9] != 0) continue;
                 if (std::fabs(bx[1] - bx[4] - top) > 0.1f) continue;
                 if (bx[0] + bx[3] < f[0] - f[3] || bx[0] - bx[3] > f[0] + f[3]) continue;
                 if (bx[2] + bx[5] > f[2] + f[5]) continue;
@@ -917,8 +928,9 @@ struct World {
         Vec3 d = Vec3(pos) - c;
         float m = radius + 0.5f;
         if (p.spin != 0) {
-            float r = std::sqrt(he.GetX() * he.GetX() + he.GetZ() * he.GetZ()) + m;
-            return d.GetX() * d.GetX() + d.GetZ() * d.GetZ() < r * r && d.GetY() < he.GetY() + 1.0f;
+            // Plateau tournant à fleur du sol : seules les pièces posées dessus le sentent.
+            float r = he.GetX() + 0.3f * radius;
+            return d.GetX() * d.GetX() + d.GetZ() * d.GetZ() < r * r && d.GetY() > 0 && d.GetY() < he.GetY() + tuning.carryMaxHeight + 1.0f;
         }
         Vec3 a = p.axis.Abs();
         float mx = m + a.GetX() * 0.5f, mz = m + a.GetZ() * 0.5f;   // marge plus large dans le sens de la poussée
@@ -930,6 +942,10 @@ struct World {
         for (auto &c : coins) {
             if (c.carrier >= 0 || bi.GetMotionType(c.id) != EMotionType::Kinematic) continue;
             RVec3 pos = bi.GetPosition(c.id);
+            if (tuning.carry) {
+                int deck = carryDeck(pos);
+                if (deck >= 0 && pushers[(size_t) deck].spin != 0) { setCarrier(c, deck); continue; }
+            }
             for (auto &p : pushers) {
                 if (nearPusher(p, pos)) { bi.SetMotionType(c.id, EMotionType::Dynamic, EActivation::Activate); markWake(c.id, 5); c.rest = 0; break; }
             }
@@ -977,7 +993,7 @@ struct World {
                 bi.SetMotionType(id, EMotionType::Dynamic, EActivation::Activate);
                 markWake(id, carrier >= 0 ? 3 : 4);
                 if (carrier >= 0) {
-                    bi.SetLinearAndAngularVelocity(id, pushers[(size_t) carrier].vel, Vec3::sZero());
+                    releaseVel(bi, id, pushers[(size_t) carrier]);
                     carrierOf[k] = -1;
                     released.push_back({Vec3(bi.GetPosition(id)), carrier});
                 }
@@ -1007,12 +1023,12 @@ struct World {
             if (deck >= 0) {
                 // Sur un pousseur : immobile par rapport à lui.
                 const Pusher &p = pushers[(size_t) deck];
-                still = (bi.GetLinearVelocity(c.id) - p.vel).Length() < tuning.freezeVelocity
-                     && bi.GetAngularVelocity(c.id).Length() < tuning.freezeAngular;
+                still = (bi.GetLinearVelocity(c.id) - deckVel(p, Vec3(pos))).Length() < tuning.freezeVelocity
+                     && (bi.GetAngularVelocity(c.id) - deckSpin(p)).Length() < tuning.freezeAngular;
                 c.rest = still ? c.rest + dt : 0;
                 if (c.rest < tuning.carryRest || tilt > tuning.freezeMaxTilt || !carryTime(p)) continue;
                 bi.SetMotionType(c.id, EMotionType::Kinematic, EActivation::Activate);
-                bi.SetLinearAndAngularVelocity(c.id, p.vel, Vec3::sZero());
+                releaseVel(bi, c.id, p);
                 setCarrier(c, deck);
                 c.rest = 0;
                 continue;
@@ -1030,6 +1046,17 @@ struct World {
     }
 
     std::vector<int> carrierOf;        // par indice de corps Jolt : pousseur qui porte la pièce (-1 = aucun)
+    /** Vitesse du dessus du pousseur à cet endroit (plateau tournant : vitesse de rotation × distance au centre). */
+    Vec3 deckVel(const Pusher &p, Vec3Arg pos) const {
+        if (p.spin == 0) return p.vel;
+        Vec3 d = pos - (p.base + p.offset);
+        return Vec3(p.spin * d.GetZ(), 0, -p.spin * d.GetX());
+    }
+    Vec3 deckSpin(const Pusher &p) const { return Vec3(0, p.spin, 0); }
+    /** Pièce lâchée par son pousseur : elle part à la vitesse du dessus, là où elle est. */
+    void releaseVel(BodyInterface &bi, BodyID id, const Pusher &p) {
+        bi.SetLinearAndAngularVelocity(id, deckVel(p, Vec3(bi.GetPosition(id))), deckSpin(p));
+    }
     void setCarrier(Coin &c, int p) {
         c.carrier = p;
         size_t k = c.id.GetIndex();
@@ -1039,7 +1066,7 @@ struct World {
 
     /** Hors des demi-tours : la pièce peut être portée (le dessus avance sans à-coup, rien ne glisse). */
     bool carryTime(const Pusher &p) const {
-        if (pushersFrozen) return true;
+        if (pushersFrozen || p.spin != 0) return true;
         float u = time / p.period + p.phase;
         float f = u - std::floor(u);
         // Temps depuis le dernier demi-tour et jusqu'au prochain (demi-tours à f = 0 et 0,5).
@@ -1053,11 +1080,16 @@ struct World {
     int carryDeck(RVec3Arg pos) const {
         for (size_t i = 0; i < pushers.size(); ++i) {
             const Pusher &p = pushers[i];
-            if (p.spin != 0) continue;
             Vec3 c = p.base + p.offset;
             Vec3 d = Vec3(pos) - c;
             float top = p.half.GetY();
             if (d.GetY() < top || d.GetY() > top + tuning.carryMaxHeight) continue;
+            if (p.spin != 0) {
+                // Plateau tournant : la pièce est presque entièrement sur le disque.
+                float rr = p.half.GetX() - 0.5f * radius;
+                if (d.GetX() * d.GetX() + d.GetZ() * d.GetZ() > rr * rr) continue;
+                return (int) i;
+            }
             if (std::fabs(d.GetX()) > p.half.GetX() - 0.3f * radius) continue;
             float z = (float) pos.GetZ();
             float front = c.GetZ() + p.half.GetZ();
@@ -1078,11 +1110,18 @@ struct World {
             RVec3 pos; Quat q;
             bi.GetPositionAndRotation(c.id, pos, q);
             RVec3 next = pos + p.delta;
+            if (p.spin != 0) {
+                // Plateau tournant : la pièce tourne avec lui autour de son centre.
+                Quat r = Quat::sRotation(Vec3::sAxisY(), p.angle - p.prevAngle);
+                Vec3 ctr = p.base + p.offset;
+                next = RVec3(ctr + r * (Vec3(pos) - ctr));
+                q = (r * q).Normalized();
+            }
             if (!carryTime(p) || carryDeck(next) != c.carrier) {
                 bool turn = !carryTime(p);
                 if (!turn) released.push_back({Vec3(pos), c.carrier});
                 bi.SetMotionType(c.id, EMotionType::Dynamic, EActivation::Activate);
-                bi.SetLinearAndAngularVelocity(c.id, p.vel, Vec3::sZero());
+                releaseVel(bi, c.id, p);
                 markWake(c.id, turn ? 1 : 2);
                 setCarrier(c, -1);
                 c.rest = 0;
@@ -1190,7 +1229,7 @@ struct World {
                 float dx = q.GetX() - at.GetX(), dz = q.GetZ() - at.GetZ();
                 if (dx * dx + dz * dz > 4 * radius * radius) continue;
                 bi.SetMotionType(o.id, EMotionType::Dynamic, EActivation::Activate);
-                bi.SetLinearAndAngularVelocity(o.id, pushers[(size_t) carrier].vel, Vec3::sZero());
+                releaseVel(bi, o.id, pushers[(size_t) carrier]);
                 markWake(o.id, 3);
                 setCarrier(o, -1);
                 o.rest = 0;

@@ -20,10 +20,13 @@ import android.os.SystemClock
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
+import android.widget.OverScroller
 import android.widget.TextView
 import com.Atom2Universe.app.R
 import com.Atom2Universe.app.ThemedActivity
@@ -97,8 +100,9 @@ class CoinPusherMenuActivity : ThemedActivity() {
 
     /**
      * Le salon : mur de velours bordeaux, lambris, deux suspensions qui éclairent doucement, et les
-     * machines présentées dans des cadres. Tout le fixe est cuit une fois dans une image ; à chaque
-     * trame (30 par seconde) ne bougent que quelques halos chauds qui flottent et respirent.
+     * machines présentées dans des cadres. Le mur est cuit une fois dans une image, le titre et chaque cadre
+     * dans la leur ; à chaque trame (30 par seconde) ne bougent que quelques halos chauds qui flottent et respirent.
+     * Cadres de taille fixe (04/12) : quand il y en a trop pour l'écran, le titre et les cadres défilent au doigt.
      */
     @SuppressLint("ViewConstructor")
     private class LoungeView(context: Context, val onPick: (CpMachine) -> Unit) : View(context) {
@@ -106,6 +110,20 @@ class CoinPusherMenuActivity : ThemedActivity() {
         private val machines = CpMachine.entries
         private val cards = ArrayList<RectF>()
         private var baked: Bitmap? = null
+        private var titleBmp: Bitmap? = null
+        private val cardBmps = arrayOfNulls<Bitmap>(machines.size)
+        private var cardPad = 0f
+        private var vignette: Paint? = null
+        // Défilement vertical : décalage, limite, lancer, glisser.
+        private var scroll = 0f
+        private var maxScroll = 0f
+        private val scroller = OverScroller(context)
+        private var velocity: VelocityTracker? = null
+        private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+        private var downY = 0f
+        private var lastY = 0f
+        private var dragging = false
+        private var showLast = true
         private var halo: Bitmap? = null
         private var haloRect = RectF()
         private var sprite: Bitmap? = null
@@ -114,33 +132,41 @@ class CoinPusherMenuActivity : ThemedActivity() {
         private val motes = ArrayList<FloatArray>()     // x, y, rayon, phase, vitesse
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val start = SystemClock.uptimeMillis()
-        var last: CpMachine = CpMachine.ONE_TIER
-            set(v) { if (field != v) { field = v; halo = null; invalidate() } }
+        var last: CpMachine = CpMachine.RINGS
+            set(v) { if (field != v) { field = v; halo = null; showLast = true; invalidate() } }
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
             baked?.recycle(); baked = null; halo = null
+            titleBmp?.recycle(); titleBmp = null
+            for (i in cardBmps.indices) { cardBmps[i]?.recycle(); cardBmps[i] = null }
+            showLast = true
         }
 
+        /** Cadres de largeur fixe (environ [CARD_DP] dp) : autant de colonnes que la largeur en tient, au moins 2. */
         private fun layout(w: Float, h: Float): Float {
             cards.clear()
-            val landscape = w > h * 1.1f
-            val cols = if (landscape) 4 else 2
+            val big = min(w, h) > 1200
+            val margin = (if (big) 40 else 20) * d
+            val gap = (if (big) 28 else 16) * d
+            val target = (if (big) CARD_DP_BIG else CARD_DP) * d
+            val cols = ((w - 2 * margin + gap) / (target + gap)).toInt().coerceIn(2, 6)
             val rows = ceil(machines.size / cols.toFloat()).toInt()
-            val margin = (if (min(w, h) > 1200) 40 else 20) * d
-            val gap = (if (min(w, h) > 1200) 28 else 16) * d
             val titleSize = min(w * .1f, 64 * d)
             val top = 64 * d + titleSize * 2.1f
             val bottom = h - margin
-            var cw = (w - 2 * margin - gap * (cols - 1)) / cols
-            var ch = cw * 1.22f
-            val maxCh = (bottom - top - gap * (rows - 1)) / rows
-            if (ch > maxCh) { ch = maxCh; cw = ch / 1.22f }
+            val cw = (w - 2 * margin - gap * (cols - 1)) / cols
+            val ch = cw * 1.22f
             val gw = cw * cols + gap * (cols - 1); val gh = ch * rows + gap * (rows - 1)
-            val x0 = (w - gw) / 2; val y0 = top + (bottom - top - gh) / 2
+            val x0 = (w - gw) / 2
+            // Peu de cadres : centrés dans la hauteur ; sinon à la suite, et la page défile.
+            val y0 = if (gh < bottom - top) top + (bottom - top - gh) / 2 else top
             for (i in machines.indices) {
                 val cx = x0 + (i % cols) * (cw + gap); val cy = y0 + (i / cols) * (ch + gap)
                 cards += RectF(cx, cy, cx + cw, cy + ch)
             }
+            maxScroll = maxOf(0f, y0 + gh + margin - h)
+            scroll = scroll.coerceIn(0f, maxScroll)
+            cardPad = 24 * d
             return titleSize
         }
 
@@ -208,7 +234,24 @@ class CoinPusherMenuActivity : ThemedActivity() {
                 lamps += floatArrayOf(lx, ly + 2 * d)
             }
 
-            // Titre doré, lueur douce, filet orné
+            // Titre doré, lueur douce, filet orné : dans sa propre image, qui défile avec les cadres.
+            val tb = Bitmap.createBitmap(w, (64 * d + titleSize * 2.1f).toInt(), Bitmap.Config.ARGB_8888)
+            titleBmp = tb
+            drawTitle(Canvas(tb), wf, titleSize, p)
+
+            baked = bmp
+
+            // Assombrissement des bords, posé par-dessus les cadres à chaque trame.
+            vignette = Paint().apply {
+                shader = RadialGradient(wf / 2, hf * .45f, maxOf(wf, hf) * .75f, intArrayOf(0x00000000, 0x00000000, 0x99000000.toInt()),
+                    floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
+            }
+            bakeMotes(wf, hf)
+        }
+
+        private fun drawTitle(c: Canvas, wf: Float, titleSize: Float, p: Paint) {
+            fun lin(x0: Float, y0: Float, x1: Float, y1: Float, vararg cols: Int) =
+                LinearGradient(x0, y0, x1, y1, cols, null, Shader.TileMode.CLAMP)
             val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
                 textAlign = Paint.Align.CENTER; textSize = titleSize
@@ -225,16 +268,21 @@ class CoinPusherMenuActivity : ThemedActivity() {
             p.color = 0xFFF0C870.toInt()
             val ds = 5 * d
             c.drawPath(Path().apply { moveTo(wf / 2, oy - ds); lineTo(wf / 2 + ds, oy); lineTo(wf / 2, oy + ds); lineTo(wf / 2 - ds, oy); close() }, p)
+        }
 
-            // Cadres des machines
-            for (i in machines.indices) drawCard(c, cards[i], machines[i])
+        /** Image d'un cadre (ombre comprise), faite la première fois qu'il paraît à l'écran. */
+        private fun cardBitmap(i: Int): Bitmap {
+            cardBmps[i]?.let { return it }
+            val r = cards[i]
+            val bmp = Bitmap.createBitmap((r.width() + 2 * cardPad).toInt(), (r.height() + 2 * cardPad).toInt(), Bitmap.Config.ARGB_8888)
+            val c = Canvas(bmp)
+            c.translate(cardPad - r.left, cardPad - r.top)
+            drawCard(c, r, machines[i])
+            cardBmps[i] = bmp
+            return bmp
+        }
 
-            // Vignette feutrée
-            p.shader = RadialGradient(wf / 2, hf * .45f, maxOf(wf, hf) * .75f, intArrayOf(0x00000000, 0x00000000, 0x99000000.toInt()),
-                floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
-            c.drawRect(0f, 0f, wf, hf, p); p.shader = null
-            baked = bmp
-
+        private fun bakeMotes(wf: Float, hf: Float) {
             // Halo qui flotte (poussière dorée dans la lumière)
             if (sprite == null) {
                 val s = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
@@ -339,12 +387,29 @@ class CoinPusherMenuActivity : ThemedActivity() {
             if (halo == null) bakeHalo()
             val t = (SystemClock.uptimeMillis() - start) / 1000f
             paint.alpha = 255
+            if (scroller.computeScrollOffset()) scroll = scroller.currY.toFloat().coerceIn(0f, maxScroll)
+            if (showLast) {
+                // Dernière machine jouée : visible à l'ouverture (centrée si elle est plus bas).
+                showLast = false
+                machines.indexOf(last).takeIf { it in cards.indices }?.let { i ->
+                    val r = cards[i]
+                    if (r.bottom - scroll > h || r.top - scroll < 0) scroll = (r.centerY() - h / 2f).coerceIn(0f, maxScroll)
+                }
+            }
             canvas.drawBitmap(baked!!, 0f, 0f, paint)
+            titleBmp?.let { canvas.drawBitmap(it, 0f, -scroll, paint) }
+            for (i in cards.indices) {
+                val r = cards[i]
+                if (r.bottom + cardPad - scroll < 0 || r.top - cardPad - scroll > h) continue
+                canvas.drawBitmap(cardBitmap(i), r.left - cardPad, r.top - cardPad - scroll, paint)
+            }
             halo?.let {
                 // Dernière machine jouée : un halo doré qui respire autour de son cadre.
                 paint.alpha = (85 + 55 * sin(t * 1.6f)).toInt()
-                canvas.drawBitmap(it, null, haloRect, paint)
+                canvas.drawBitmap(it, null, RectF(haloRect).apply { offset(0f, -scroll) }, paint)
             }
+            paint.alpha = 255
+            vignette?.let { canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), it) }
             val s = sprite!!
             // Ampoules des suspensions qui respirent
             for ((i, l) in lamps.withIndex()) {
@@ -363,12 +428,14 @@ class CoinPusherMenuActivity : ThemedActivity() {
             }
             if (pressed >= 0) {
                 paint.alpha = 255
-                val r = cards[pressed]
+                val r = RectF(cards[pressed]).apply { offset(0f, -scroll) }
                 val pp = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x26FFE2B0 }
                 canvas.drawRoundRect(r, 14 * d, 14 * d, pp)
             }
             paint.alpha = 255
-            if (windowVisibility == VISIBLE) postInvalidateDelayed(33)
+            // Au doigt ou lancé : à chaque image ; sinon 30 trames par seconde pour les halos.
+            if (dragging || !scroller.isFinished) postInvalidateOnAnimation()
+            else if (windowVisibility == VISIBLE) postInvalidateDelayed(33)
         }
 
         override fun onWindowVisibilityChanged(visibility: Int) {
@@ -378,15 +445,38 @@ class CoinPusherMenuActivity : ThemedActivity() {
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(e: MotionEvent): Boolean {
-            val hit = cards.indexOfFirst { it.contains(e.x, e.y) }
+            val hit = cards.indexOfFirst { it.contains(e.x, e.y + scroll) }
+            val vt = velocity ?: VelocityTracker.obtain().also { velocity = it }
+            vt.addMovement(e)
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { pressed = hit; invalidate(); return true }
-                MotionEvent.ACTION_MOVE -> if (hit != pressed) { pressed = -1; invalidate() }
-                MotionEvent.ACTION_UP -> {
-                    val p = pressed; pressed = -1; invalidate()
-                    if (p >= 0 && p == hit) { performClick(); onPick(machines[p]) }
+                MotionEvent.ACTION_DOWN -> {
+                    scroller.forceFinished(true)
+                    downY = e.y; lastY = e.y; dragging = false
+                    pressed = hit; invalidate(); return true
                 }
-                MotionEvent.ACTION_CANCEL -> { pressed = -1; invalidate() }
+                MotionEvent.ACTION_MOVE -> {
+                    if (!dragging && maxScroll > 0 && kotlin.math.abs(e.y - downY) > touchSlop) { dragging = true; pressed = -1 }
+                    if (dragging) scroll = (scroll - (e.y - lastY)).coerceIn(0f, maxScroll)
+                    else if (hit != pressed) pressed = -1
+                    lastY = e.y
+                    invalidate()
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (dragging) {
+                        vt.computeCurrentVelocity(1000)
+                        scroller.fling(0, scroll.roundToInt(), 0, -vt.yVelocity.roundToInt(), 0, 0, 0, maxScroll.roundToInt())
+                    }
+                    val p = pressed; pressed = -1
+                    val wasDragging = dragging; dragging = false
+                    velocity?.recycle(); velocity = null
+                    invalidate()
+                    if (!wasDragging && p >= 0 && p == hit) { performClick(); onPick(machines[p]) }
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    pressed = -1; dragging = false
+                    velocity?.recycle(); velocity = null
+                    invalidate()
+                }
             }
             return true
         }
@@ -396,6 +486,14 @@ class CoinPusherMenuActivity : ThemedActivity() {
         override fun onDetachedFromWindow() {
             super.onDetachedFromWindow()
             baked?.recycle(); baked = null
+            titleBmp?.recycle(); titleBmp = null
+            for (i in cardBmps.indices) { cardBmps[i]?.recycle(); cardBmps[i] = null }
+        }
+
+        companion object {
+            /** Largeur visée d'un cadre (dp) : téléphone, puis tablette. */
+            const val CARD_DP = 165f
+            const val CARD_DP_BIG = 270f
         }
     }
 }

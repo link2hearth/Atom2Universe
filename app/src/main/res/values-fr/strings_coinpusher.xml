@@ -5,10 +5,23 @@
     <string name="coinpusher_wallet">%1$d</string>
     <string name="coinpusher_recenter">Recentrer la vue</string>
     <string name="coinpusher_back">Retour</string>
+    <string name="coinpusher_machine_rings">Les anneaux</string>
+    <string name="coinpusher_machine_heart">Le cœur</string>
+    <string name="coinpusher_machine_sevens">Les trois sept</string>
+    <string name="coinpusher_machine_star">L\'étoile d\'or</string>
+    <string name="coinpusher_machine_atom">L\'atome</string>
+    <string name="coinpusher_machine_smiley">Le sourire</string>
+    <string name="coinpusher_machine_pyramid">La pyramide</string>
+    <string name="coinpusher_machine_windmill">Le moulin</string>
+    <string name="coinpusher_machine_big_wheel">La grande roue</string>
+    <string name="coinpusher_machine_alleys">Les allées</string>
+    <string name="coinpusher_machine_gold_rush">La ruée vers l\'or</string>
+    <string name="coinpusher_machine_diamonds">Les losanges</string>
+    <string name="coinpusher_machine_chevrons">Les chevrons</string>
+    <string name="coinpusher_machine_staircase">L\'escalier</string>
+    <string name="coinpusher_machine_cascade">La cascade</string>
     <string name="coinpusher_machine_casino1">Casino 1</string>
-    <string name="coinpusher_machine_one_tier">1 étage</string>
-    <string name="coinpusher_machine_two_tiers">Deux étages</string>
-    <string name="coinpusher_machine_three_tiers">Trois étages</string>
+    <string name="coinpusher_machine_carousel">Le manège</string>
     <string name="coinpusher_machine_slots">Machine à sous</string>
     <string name="coinpusher_machine_towers">Tours</string>
 </resources>

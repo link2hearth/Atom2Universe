@@ -5,10 +5,23 @@
     <string name="coinpusher_wallet">%1$d</string>
     <string name="coinpusher_recenter">Recenter view</string>
     <string name="coinpusher_back">Back</string>
+    <string name="coinpusher_machine_rings">Rings</string>
+    <string name="coinpusher_machine_heart">Heart</string>
+    <string name="coinpusher_machine_sevens">Lucky sevens</string>
+    <string name="coinpusher_machine_star">Gold star</string>
+    <string name="coinpusher_machine_atom">Atom</string>
+    <string name="coinpusher_machine_smiley">Smile</string>
+    <string name="coinpusher_machine_pyramid">Pyramid</string>
+    <string name="coinpusher_machine_windmill">Windmill</string>
+    <string name="coinpusher_machine_big_wheel">Big wheel</string>
+    <string name="coinpusher_machine_alleys">Alleys</string>
+    <string name="coinpusher_machine_gold_rush">Gold rush</string>
+    <string name="coinpusher_machine_diamonds">Diamonds</string>
+    <string name="coinpusher_machine_chevrons">Chevrons</string>
+    <string name="coinpusher_machine_staircase">Staircase</string>
+    <string name="coinpusher_machine_cascade">Cascade</string>
     <string name="coinpusher_machine_casino1">Casino 1</string>
-    <string name="coinpusher_machine_one_tier">1 tier</string>
-    <string name="coinpusher_machine_two_tiers">Two tiers</string>
-    <string name="coinpusher_machine_three_tiers">Three tiers</string>
+    <string name="coinpusher_machine_carousel">Carousel</string>
     <string name="coinpusher_machine_slots">Slot machine</string>
     <string name="coinpusher_machine_towers">Towers</string>
 </resources>

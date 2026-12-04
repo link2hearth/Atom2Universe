@@ -256,8 +256,33 @@ class CoinPusherRenderer(private val level: CpLevel, val camera: CoinPusherCamer
         gearDraws.clear()
         scenery.gears.forEach { gearDraws += sceneDraw(it.mesh) }
         level.pushers.forEachIndexed { i, p ->
-            // Plaque brossée, face avant chromée, liseré lumineux sur l'arête avant, rebord incliné.
             val b = p.box
+            if (p.spin != 0f) {
+                // Plateau tournant (Le manège) : secteurs de deux couleurs, couronne dorée, lampes sur le bord, moyeu.
+                val m = CpMesh()
+                val top = b.cy + b.hy + .004f
+                val seg = 72; val sectors = 12
+                m.cylinderY(b.cx, b.cy - b.hy, top, b.cz, b.hx, seg, theme.trim, theme.trimMat)
+                val up = floatArrayOf(0f, 1f, 0f)
+                val rIn = b.hx - .22f
+                for (k in 0 until seg) {
+                    val a0 = (k * 2 * PI / seg).toFloat(); val a1 = ((k + 1) * 2 * PI / seg).toFloat()
+                    val col = if ((k * sectors / seg) % 2 == 0) theme.cabinet else theme.pusher
+                    fun at(rr: Float, a: Float, y: Float = top + .002f) = floatArrayOf(b.cx + rr * cos(a), y, b.cz + rr * sin(a))
+                    m.triN(floatArrayOf(b.cx, top + .002f, b.cz), up, at(rIn, a0), up, at(rIn, a1), up, col, CpMat.PAINT)
+                    m.quad(at(rIn, a0), at(b.hx, a0), at(b.hx, a1), at(rIn, a1), up, theme.trim, theme.trimMat)
+                    // Une lampe sur deux secteurs.
+                    if (k % (seg / (2 * sectors)) == 0) {
+                        val am = (a0 + a1) / 2; val rm = (rIn + b.hx) / 2; val w = .06f
+                        m.quad(at(rm - w, am - w / rm, top + .006f), at(rm + w, am - w / rm, top + .006f),
+                            at(rm + w, am + w / rm, top + .006f), at(rm - w, am + w / rm, top + .006f), up, theme.strip, CpMat.PAINT, glow = 1f)
+                    }
+                }
+                m.cylinderY(b.cx, top, top + .05f, b.cz, .45f, 24, theme.trim, theme.trimMat)
+                pusherDraws[i] = sceneDraw(m)
+                return@forEachIndexed
+            }
+            // Plaque brossée, face avant chromée, liseré lumineux sur l'arête avant, rebord incliné.
             val m = CpMesh()
             m.box(b.cx, b.cy, b.cz, b.hx, b.hy, b.hz, theme.pusher, CpMat.BRUSHED)
             m.box(b.cx, b.cy - .04f, b.cz + b.hz + .012f, b.hx - .03f, b.hy - .1f, .012f, theme.trim, theme.trimMat)

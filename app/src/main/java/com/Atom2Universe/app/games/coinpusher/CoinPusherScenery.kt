@@ -130,7 +130,9 @@ class CpTierGeo(val floorY: Float, val edgeZ: Float, val pusherFront: Float, val
 
 /** Ce que le décor doit savoir de la machine. [towerTop] : haut des tours qui encadrent la planche. */
 class CpLayout(val tiers: List<CpTierGeo>, val sideOpenZ: Float, val wallTop: Float, val towerTop: Float, val theme: CpTheme,
-               val slopes: CpSlopes? = null)
+               val slopes: CpSlopes? = null,
+               /** Obstacles fixes du plateau du bas (séparateurs, plots, bosses), mêmes que dans la physique. */
+               val props: List<CpBox> = emptyList())
 
 /**
  * Maillage du décor : sommets (x, y, z, nx, ny, nz, r, g, b, lueur, matière).
@@ -389,6 +391,28 @@ class CpScenery(
             // Bord avant chromé (sous le niveau du plateau : il ne gêne pas les pièces qui tombent) et bande lumineuse.
             m.box(0f, -.14f, front + .06f, hwF + .6f, .13f, .06f, th.trim, th.trimMat)
             m.box(0f, -.44f, front + .03f, hwF + .6f, .06f, .03f, th.strip, CpMat.PAINT, glow = 1f)
+
+            // Obstacles du plateau : séparateurs et plots dans la matière des garnitures (liseré lumineux),
+            // bosses comme le plateau qui se soulève.
+            for (b in lay.props) when (b.shape) {
+                CpBox.POST -> {
+                    m.cylinderY(b.cx, b.cy - b.hy, b.cy + b.hy, b.cz, b.hx, 24, th.trim, th.trimMat, topCol = th.strip, topMat = CpMat.PAINT)
+                    m.cylinderY(b.cx, b.cy + b.hy, b.cy + b.hy + .03f, b.cz, b.hx * .55f, 16, th.strip, CpMat.PAINT)
+                }
+                CpBox.BUMP -> {
+                    val rad = b.hy; val lift = b.cy + rad          // hauteur du sommet au-dessus du plateau
+                    val half = sqrt(maxOf(0f, rad * rad - b.cy * b.cy))
+                    val n = 14
+                    val zs = FloatArray(n + 1) { k -> b.cz + half - 2 * half * k / n }
+                    val tops = FloatArray(n + 1) { k -> val dz = zs[k] - b.cz; maxOf(.002f, b.cy + sqrt(maxOf(0f, rad * rad - dz * dz))) }
+                    m.extrudeX(zs, tops, 0f, -b.hx, b.hx, th.shelf, th.shelfMat, th.field, th.fieldMat)
+                    if (lift > 0f) m.box(0f, lift + .005f, b.cz, b.hx, .006f, .035f, th.strip, CpMat.PAINT, glow = 1f)
+                }
+                else -> {
+                    m.box(b.cx, b.cy, b.cz, b.hx, b.hy, b.hz, th.trim, th.trimMat)
+                    m.box(b.cx, b.cy + b.hy + .008f, b.cz, b.hx * .6f, .01f, b.hz - .05f, th.strip, CpMat.PAINT, glow = 1f)
+                }
+            }
 
             // Marches des étages : corps peint, dessus comme le plateau, arête et lampes sur le devant.
             for (i in 1 until tiers.size) {

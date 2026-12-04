@@ -23,6 +23,7 @@
 #include <string>
 #include <fstream>
 #include <sstream>
+#include <map>
 
 using namespace cp;
 
@@ -579,6 +580,49 @@ static void game(const LevelData &L, const Config &cfg, int cycles) {
 
 // Table au repos (04/12, ~220 pièces jamais endormies dans le journal de la tablette) : départ réel, aucune pièce lâchée,
 // toutes les 5 s : pièces libres (dynamiques éveillées) par endroit, lentes ou pas, penchées, dernier réveil.
+/**
+ * Départ (04/12) : rien ne doit bouger tant que le joueur ne lâche pas de pièce. Tasse le tas comme l'appli, puis fait
+ * tourner les pousseurs « cycles » allers-retours entiers sans rien lâcher : pièces tombées, pièces déplacées (une pièce
+ * portée revient à sa place au bout d'un tour entier), et les plus déplacées (position de départ).
+ */
+static void startCheck(const LevelData &L, const Config &cfg, int cycles) {
+    World w(L.boxes.data(), (int) L.boxes.size() / BOX_STRIDE, L.pushers.data(), (int) L.pushers.size() / 14, L.params.data(),
+            withLevel(cfg.t, L), boardOf(L));
+    for (size_t i = 0; i + 8 <= L.coins.size(); i += 8) addLevelCoin(w, &L.coins[i], L.settle);
+    addLevelTowers(w, L);
+    const float dt = 1.0f / cfg.hz;
+    if (L.settle) w.settle(dt, (int) (5.0f * cfg.hz));
+    const BodyInterface &bi = w.system.GetBodyInterfaceNoLock();
+    std::map<uint32, Vec3> p0;
+    for (auto &c : w.coins) p0[c.id.GetIndexAndSequenceNumber()] = Vec3(bi.GetPosition(c.id));
+    const size_t n0 = w.coins.size();
+    const int steps = (int) std::lround(cycles * L.pushers[10] / dt);
+    int won = 0, lost = 0;
+    for (int i = 0; i < steps; ++i) { w.step(dt); won += w.won; lost += w.lost; w.won = 0; w.lost = 0; w.wonTypes.clear(); }
+    int m01 = 0, m05 = 0;
+    std::vector<std::pair<float, Vec3>> top;
+    for (auto &c : w.coins) {
+        auto it = p0.find(c.id.GetIndexAndSequenceNumber());
+        if (it == p0.end()) continue;
+        float d = (Vec3(bi.GetPosition(c.id)) - it->second).Length();
+        if (d > 0.1f) m01++;
+        if (d > 0.5f) m05++;
+        if (d > 0.1f) top.push_back({d, it->second});
+    }
+    std::sort(top.begin(), top.end(), [](auto &a, auto &b) { return a.first > b.first; });
+    std::printf("%-24s %zu pieces, %d tours : tombees %d (gagnees %d), deplacees > 0,1 : %d, > 0,5 : %d | pousseur 1 : avant z %.2f, course %.2f\n",
+                cfg.name, n0, cycles, won + lost, won, m01, m05, L.pushers[2] + L.pushers[5], L.pushers[9]);
+    for (size_t k = 0; k < top.size() && k < 8; ++k)
+        std::printf("      %.2f depuis x %.2f y %.2f z %.2f\n", top[k].first, top[k].second.GetX(), top[k].second.GetY(), top[k].second.GetZ());
+    // Pièces tombées : d'où elles partaient.
+    std::map<uint32, bool> still;
+    for (auto &c : w.coins) still[c.id.GetIndexAndSequenceNumber()] = true;
+    int shown = 0;
+    for (auto &e : p0)
+        if (!still.count(e.first) && shown++ < 8)
+            std::printf("      tombee, partie de x %.2f y %.2f z %.2f\n", e.second.GetX(), e.second.GetY(), e.second.GetZ());
+}
+
 static void idle(const LevelData &L, const Config &cfg, int seconds) {
     std::vector<float> boxes = L.boxes, pushersV = L.pushers, params = L.params;
     if (cfg.floorFriction >= 0 && boxes.size() > 6) boxes[6] = cfg.floorFriction;
@@ -866,6 +910,10 @@ int main(int argc, char **argv) {
         }
         const char *only = argc > 5 ? argv[5] : nullptr;
         for (auto &c : lc) if (!only || std::strncmp(c.name, only, std::strlen(only)) == 0) load(L, c, cycles);
+        return 0;
+    }
+    if (argc > 2 && std::strcmp(argv[2], "start") == 0) {
+        startCheck(L, {"depart", Tuning(), -1, -1, -1, 60}, argc > 3 ? std::atoi(argv[3]) : 1);
         return 0;
     }
     if (argc > 2 && std::strcmp(argv[2], "idle") == 0) {
