@@ -3624,6 +3624,8 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
             val code = order[oi]; val seg = orderSeg[oi]
             if (code < 0) { if (runsFor === look) planeAt(look, RpgDeck.Plan.planeOf(code), RpgDeck.Plan.grainOf(code), seg, index, w, bottom, scroll, time); continue }
             val p = look.props[code]
+            val tr = p.train
+            if (tr != null) { train(look, p, tr, seg, w, bottom, time); continue }
             for (j in p.at.indices) {
                 val a = art.prop(look, p, j)
                 val sp = if (p.fps > 0f) a.at(time + j * .37f, p.fps) else a.frames[0]
@@ -3706,6 +3708,56 @@ class RpgBackdrop(private val art: RpgArt, private val dice: Random = Random.Def
         val y = (bottom - p.lift - up.roundToInt()) * n - a.base - sp.h
         while (x < w) { place(seg, sp, x * n, y, p.speed, right); x += p.period }
     }
+
+    /**
+     * Le train de la locomotive [p] ([RpgArt.Train]), sur la couche [seg]. Chaque passage a sa place dans le temps : la
+     * traversée du plus long train possible, puis la pause ; son numéro tire le nombre de wagons, leur ordre et le sens.
+     * Les dessins regardent à gauche : le train qui va à droite est retourné, sa locomotive toujours devant. Un pixel de
+     * la bande entre deux voitures (les attelages).
+     */
+    private fun train(look: RpgArt.WorldLook, p: RpgArt.Prop, t: RpgArt.Train, seg: Int, w: Int, bottom: Int, time: Float) {
+        val k = p.grain
+        val loco = art.prop(look, p, 0)
+        val head = if (p.fps > 0f) loco.at(time, p.fps) else loco.frames[0]
+        var widest = 0
+        for (c in t.cars) widest = maxOf(widest, art.prop(look, look.props[c], 0).frames[0].w)
+        var lead = 0
+        for (c in t.lead) lead += art.prop(look, look.props[c], 0).frames[0].w + k
+        val span = w * k
+        val speed = t.pace * k
+        val slot = (span + head.w + lead + t.max * (widest + k)) / speed + t.pause
+        val n = (time / slot).toInt()
+        val travel = (time - n * slot) * speed
+        // Ce passage-ci : combien de wagons, lesquels, dans quel sens.
+        val seed = n * 7919 + 17
+        val count = minOf(t.max, t.min + (chance(seed, 0) * (t.max - t.min + 1)).toInt())
+        if (trainPicks.size < count) trainPicks = IntArray(count)
+        var length = head.w + lead
+        var prev = -1
+        for (i in 0 until count) {
+            var c = minOf(t.cars.size - 1, (chance(seed, 2 + i) * t.cars.size).toInt())
+            if (c == prev && t.cars.size > 1) c = (c + 1) % t.cars.size
+            prev = c
+            trainPicks[i] = t.cars[c]
+            length += art.prop(look, look.props[t.cars[c]], 0).frames[0].w + k
+        }
+        if (travel > span + length) return
+        val right = chance(seed, 1) < .5f
+        val x = if (right) travel.toInt() - head.w else span - travel.toInt()
+        place(seg, head, x, (bottom - p.lift) * k - loco.base - head.h, p.speed, right)
+        // Le bord où s'attache la voiture suivante : derrière la locomotive.
+        var edge = if (right) x else x + head.w
+        for (i in 0 until t.lead.size + count) {
+            val q = look.props[if (i < t.lead.size) t.lead[i] else trainPicks[i - t.lead.size]]
+            val a = art.prop(look, q, 0); val sp = a.frames[0]
+            val cx = if (right) edge - k - sp.w else edge + k
+            if (cx < span && cx + sp.w > 0) place(seg, sp, cx, (bottom - q.lift) * k - a.base - sp.h, p.speed, right)
+            edge = if (right) cx else cx + sp.w
+        }
+    }
+
+    /** Les wagons du passage en cours (rangs dans [RpgArt.WorldLook.props]), refaits à chaque image. */
+    private var trainPicks = IntArray(16)
 
     /** Un nombre entre 0 et 1 tiré de [seed] et [n], toujours le même. */
     private fun chance(seed: Int, n: Int): Float {

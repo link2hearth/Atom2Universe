@@ -60,7 +60,7 @@ def back(key, idx):
     return [(im, 0.0 if k == 0 else .01 + .04 * (k - 1) / max(1, len(sel) - 2)) for k, im in enumerate(sel)]
 
 
-def wall(pack, name, rows=F.FOND_H, tint=None, width=512):
+def wall(pack, name, rows=2 * F.BAND_TOP, tint=None, width=512):
     """Le mur d'un intérieur : la tuile [name] répétée sur toute la couche (le ciel de la bande prend sa couleur), telle
     quelle, à la finesse de l'ancienne couche fine (2) ; ses fenêtres et bannières (même finesse) y sont incrustées."""
     t = g(pack, name)
@@ -286,7 +286,8 @@ def interieur(D, key, home, wall_im, murals, mural_y, props, ground, sky_dark=.5
     for m in murals:
         # Une incrustation n'est permise qu'à la même finesse : les pixels de chacun restent tels quels.
         assert m.info["grain"] == w.info["grain"], key
-        w.alpha_composite(m, (x - m.width // 2, mural_y - m.height))
+        # [mural_y] compte depuis le haut de l'ancien mur (FOND_H lignes) : le mur monte jusqu'à BAND_TOP depuis le 04/12.
+        w.alpha_composite(m, (x - m.width // 2, mural_y + w.height - F.FOND_H - m.height))
         x += 512 // max(1, len(murals))
     s.sky = w.getpixel((0, 0))[:3]
     s.bg(w, w.height, 76, fine=True, speed=.6)
@@ -473,16 +474,57 @@ def cyber(D):
     return F.compose(D, "ville_cyber", 5, back("ville_violette", [0, 1, 2]), [(blds, .14, .1, 4)], props, F.CITY, air)
 
 
+# Le train de la gare (sa demande du 04/12/2026 : « un vrai train qui passe ») : sur sa voie, au plan .2, la locomotive
+# fumante, son tender, puis de 8 à 16 wagons tirés au sort (12 en moyenne), dans un sens ou dans l'autre, à TRAIN_PACE
+# pixels du jeu par seconde ; ensuite la voie reste vide au moins une minute (RpgArt.Train, RpgScene.train).
+TRAIN_PACE = 40.0
+TRAIN_PAUSE = 60.0
+# Les pieds du train et de sa voie, en pixels du jeu : les roues posées sur le rail (la ligne du haut de la voie).
+TRAIN_FEET = 66
+RAIL_FEET = 68
+
+
+def rail(grain=3, ties=8):
+    """La voie vue de côté (le pack ne l'a que vue de dessus) : un rail d'acier d'un pixel du jeu, ses traverses de bois
+    dessous, une tous les [ties] pixels ; trois pixels de haut, dessinée à la finesse [grain]. Elle se répète en largeur."""
+    w, h = 4 * ties * grain, 3 * grain
+    im = Image.new("RGBA", (w, h))
+    px = im.load()
+    for x in range(w):
+        px[x, 0] = (168, 166, 170, 255)
+        for y in range(1, grain):
+            px[x, y] = (88, 86, 96, 255)
+        px[x, grain] = (52, 44, 44, 255)  # l'ombre du rail sur les traverses
+    for t in range(0, w, ties * grain):
+        for x in range(t + 2, t + 2 + 3 * grain):
+            for y in range(grain + 1, h):
+                px[x % w, y] = (104, 70, 46, 255) if y < h - 2 else (70, 46, 32, 255)
+    return F.graded(im, grain)
+
+
+def train(air):
+    """Ce qui pose le train de la gare sur une scène (avant le sol) : la voie, puis la locomotive, le tender et les wagons."""
+    def put(s):
+        way = rail()
+        s.put([way], [way.width / 6], RAIL_FEET, fine=True, speed=.2, period=way.width // 3, kind="free")
+        loco = [F.mix(f, air, .05) for f in anim("098", "Steam_Locomotive_strip9", .6)]
+        tender = [F.mix(g("098", "Coal_Tender", .6), air, .05)]
+        cars = [[F.mix(g("098", n, .6), air, .05)] for n in ("Passenger_Carriage", "Mail_Car", "Luxury_Passenger", "Cargo_Wagon",
+                                                               "prison_wagon", "Armored_Wagon")]
+        s.put(loco, [0], TRAIN_FEET, fine=True, speed=.2, period=1000, fps=8.0, kind="train")
+        for c in [tender] + cars:
+            s.put(c, [], TRAIN_FEET, fine=True, speed=.2, period=1000, fps=0.0, kind="train")
+        s.train = dict(loco=loco, lead=[tender], cars=cars, min=8, max=16, pace=TRAIN_PACE, pause=TRAIN_PAUSE)
+    return put
+
+
 def gare(D):
-    """La gare de la frontière (098) : gare, guichet, château d'eau ; le train à quai ; cactus et touffes sèches."""
+    """La gare de la frontière (098) : gare, guichet, château d'eau ; un train passe de loin en loin ; cactus et touffes sèches."""
     air = (220, 180, 140)
     far = [g("098", n, .7) for n in ("Signal_House", "Train_Station", "water_tower", "Ticket_Office_1", "Engine_Shed")]
-    loco = anim("098", "Steam_Locomotive_strip9", .6)[0]
-    train = [loco] + [g("098", n, .6) for n in ("Coal_Tender", "Passenger_Carriage", "Mail_Car", "Luxury_Passenger", "Cargo_Wagon", "prison_wagon",
-                                                 "Armored_Wagon")]
     props = edge([g("098", "Cactus"), g("098", "dead_grass"), g("098", "rock", .8), g("098", "Cactus_2"), g("098", "dead_grass"),
                   g("098", "Cactus")])
-    return F.compose(D, "gare_frontiere", 3, back("canyon", [0, 1, 2]), [(far, .08, .25, 110), (train, .2, .05, 0)], props, D.SAND, air)
+    return F.compose(D, "gare_frontiere", 3, back("canyon", [0, 1, 2]), [(far, .08, .25, 110)], props, D.SAND, air, extra=train(air))
 
 
 def desert(D):

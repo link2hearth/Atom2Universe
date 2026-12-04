@@ -21,6 +21,9 @@ BG = r"C:\Users\link2\Downloads\Pixels\background"
 GIGA = r"C:\Users\link2\AndroidStudioProjects\Documents NON commit du projet\Giga pixel pack"
 # La hauteur d'un fond, en pixels du jeu : la bande en montre 76 ; un peu plus passe sous le chemin.
 FOND_ROWS = 88
+# Le haut de la bande la plus haute (téléphone, tablette en grand), compté depuis le bas d'un fond : 76 lignes au-dessus
+# du chemin et 24 de plus (EXTRA de convertir_gandalf_decors). Un fond qui s'arrête plus bas laisse un ciel uni au-dessus.
+BAND_TOP = 100
 # Les anciennes mesures, en lignes fines (deux par pixel du jeu) : les places des objets des scènes y sont comptées.
 FOND_H = 2 * FOND_ROWS
 # La finesse la plus fine que l'écran de la tablette montre encore : sa bande fait 76 pixels du jeu sur ~300 vrais.
@@ -338,27 +341,38 @@ SERIE_FIN = [
 # `crown` : la couche (après merge) d'un arbre que le bord du haut de l'image coupe : il reçoit une cime (voir crown) ;
 # `lower` : {couche : pixels du jeu}, de combien elle descend sous la bande (son pied passe sous le chemin) ;
 # `skip` : les couches que le décor ne pose pas (les vitesses des autres ne changent pas) : par exemple ses nuages peints,
-# quand le jeu calcule les siens (ciel vivant : RpgArt.LIVE_SKIES).
+# quand le jeu calcule les siens (ciel vivant : RpgArt.LIVE_SKIES) ; `top` : pixels du jeu ajoutés en haut (première
+# ligne répétée) ; `grain` : la finesse imposée (plus petite : le dessin intact paraît plus grand et couvre la bande).
 RETOUCHES = {
     # Le grand chêne (sa remarque du 29/11 : collines trop hautes) : collines descendues ; ses arbres, voir GROVES ; ses
     # nuages (couche 1) sont calculés par le jeu (PxClouds, RpgBackdrop.between) : la couche du pack n'est pas posée.
     "grand_chene": dict(lower={2: 6}, skip=(1,)),
     "pic_enneige": dict(spread={1: (90, 540, 5)}),
-    "colline_fleurie": dict(spread={3: (205, 525, 2)}),
     "montagne_verte": dict(spread={1: (85, 380, 3)}),
-    "rochers_dresses": dict(spread={1: (20, 275, 2)}),
     "lune_rousse": dict(spread={0: (100, 205, 8)}),
     "deux_lunes": dict(spread={0: (110, 165, 3)}),
-    "aube_rouge": dict(spread={1: (820, 1180, 2)}),
     # Les grottes : leurs couches ne font que 83 lignes, la bande jusqu'à 100 : le plafond uni monte jusque-là (sa remarque
     # du 03/12 : du vide entre le haut de la bande et les stalactites).
     "grotte_bleue": dict(top=17),
     "grotte_grise": dict(top=17),
     "grotte_violette": dict(top=17),
     "grotte_rouge": dict(top=17),
-        "montagnes_grises": dict(rows=(0, 470)),
-    # Le bas des nuages et les collines (le pied des collines passe sous le chemin) : 176 lignes, la finesse 2.
-    "monts_nuages": dict(rows=(96, 272)),
+    # Les fonds dont le haut est dessiné (nuages, feuillages, immeubles) : à la finesse 4, 81 à 88 lignes sous une bande
+    # qui va jusqu'à BAND_TOP (sa remarque du 04/12 : une bande de ciel uni au-dessus du dessin). À la finesse 3 : 108
+    # lignes et plus, dessin intact, un tiers plus grand ; le haut dépasse un peu.
+    "orage_lointain": dict(grain=3),
+    "ville_jour": dict(grain=3),
+    "collines": dict(grain=3),
+    "prairie_ciel": dict(grain=3),
+    "allee_bouleaux": dict(grain=3),
+    "plaine": dict(grain=3),
+    "rochers_dresses": dict(spread={1: (20, 275, 2)}, grain=3),
+    "colline_fleurie": dict(spread={3: (205, 525, 2)}, grain=3),
+    "aube_rouge": dict(spread={1: (820, 1180, 2)}, grain=3),
+    "montagnes_grises": dict(rows=(0, 470)),
+    # Le bas des nuages et les collines (le pied des collines passe sous le chemin) : 200 lignes, la finesse 2 (le
+    # haut des nuages jusqu'à BAND_TOP : avant 176 lignes, le 04/12).
+    "monts_nuages": dict(rows=(72, 272)),
 }
 
 
@@ -406,7 +420,7 @@ def prepared(key, rels):
         ims[opt["crown"]] = crown(ims[opt["crown"]])
     for k, (a, b, n) in opt.get("spread", {}).items():
         ims[k] = spread(ims[k], a, b, n)
-    out = [background(im, tall=tall) for im in ims]
+    out = [graded(im, opt["grain"]) if "grain" in opt else background(im, tall=tall) for im in ims]
     if "top" in opt:
         out = [raised(im, opt["top"]) for im in out]
     for k, low in opt.get("lower", {}).items():
@@ -697,7 +711,7 @@ def glow(s, frames, light):
     s.glows[id(frames[0])] = (frames[0].width // 2 if gx is None else round(gx * r), round(gy * r), rad, col)
 
 
-def compose(D, key, home, back, rows, props, ground, air=None, period=1400):
+def compose(D, key, home, back, rows, props, ground, air=None, period=1400, extra=None):
     """Une scène : les couches de fond [back] ([(image, vitesse)], le ciel d'abord), puis les rangées d'objets [rows]
     ([(objets, vitesse, fondu vers [air], écart en lignes fines, enfoncement)] du loin vers le près, pieds sous le
     chemin : row_props), puis au bord du chemin [props] ([(images, x, lumière ou None)], au pas des combattants) et
@@ -712,5 +726,8 @@ def compose(D, key, home, back, rows, props, ground, air=None, period=1400):
         near(s, frames, [x], period)
         if light:
             glow(s, frames, light)
+    # [extra] : ce que la scène pose encore elle-même avant le sol (le train de la gare).
+    if extra:
+        extra(s)
     s.ground(ground)
     return s

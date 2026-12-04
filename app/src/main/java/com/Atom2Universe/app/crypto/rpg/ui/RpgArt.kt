@@ -2178,7 +2178,17 @@ class RpgArt(source: String, packSource: String, zombieSource: (() -> String)? =
                 * Jusqu'où porte sa lumière ([light]) en profondeur, en pixels de la bande, quand c'est plus loin que son
                 * rayon : le feu de camp, au plan des arbres, éclaire aussi le chemin, le héros et les monstres. 0 : son rayon.
                 */
-               val deep: Int = 0)
+               val deep: Int = 0,
+               /** Ce dessin est la locomotive d'un train qui passe ([Train]) : le jeu ne le pose pas à sa place, il le fait rouler. */
+               val train: Train? = null)
+
+    /**
+     * Un train qui passe (la gare de la frontière, sa demande du 04/12/2026) : la locomotive (l'élément qui le porte),
+     * puis [lead] (le tender, toujours juste derrière elle), puis de [min] à [max] wagons tirés au sort parmi [cars]
+     * (rangs dans [WorldLook.props] ; ces éléments n'ont pas de place à eux), jamais deux pareils de suite. Il traverse
+     * la bande à [pace] pixels par seconde, dans un sens ou dans l'autre, puis la voie reste vide au moins [pause] secondes.
+     */
+    class Train(val lead: IntArray, val cars: IntArray, val min: Int, val max: Int, val pace: Float, val pause: Float)
 
     /**
      * Ce qui fait un monde à l'écran (ses monstres sont dans [GH_FOES]). [path] : la couleur du chemin, son ombre et

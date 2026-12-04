@@ -1829,12 +1829,12 @@ internal object RpgSkinTables {
         planes = arrayOf())
 
     private fun villeJour() = RpgArt.WorldLook(
-        arrayOf(RpgArt.Layer("sk_ville_jour_0", 0f, 0f, 4),
-            RpgArt.Layer("sk_ville_jour_1", 0.02f, 0f, 4),
-            RpgArt.Layer("sk_ville_jour_2", 0.065f, 0f, 4),
-            RpgArt.Layer("sk_ville_jour_3", 0.11f, 0f, 4),
-            RpgArt.Layer("sk_ville_jour_4", 0.155f, 0f, 4),
-            RpgArt.Layer("sk_ville_jour_5", 0.2f, 0f, 4),
+        arrayOf(RpgArt.Layer("sk_ville_jour_0", 0f, 0f, 3),
+            RpgArt.Layer("sk_ville_jour_1", 0.02f, 0f, 3),
+            RpgArt.Layer("sk_ville_jour_2", 0.065f, 0f, 3),
+            RpgArt.Layer("sk_ville_jour_3", 0.11f, 0f, 3),
+            RpgArt.Layer("sk_ville_jour_4", 0.155f, 0f, 3),
+            RpgArt.Layer("sk_ville_jour_5", 0.2f, 0f, 3),
             RpgArt.Layer("sk_ville_jour_6", 1f, 0f, 1)),
         arrayOf(
             ),
@@ -1909,10 +1909,10 @@ internal object RpgSkinTables {
                 RpgArt.Group(75, intArrayOf(0, 2, 3), intArrayOf(10, 28, 0))))))
 
     private fun collines() = RpgArt.WorldLook(
-        arrayOf(RpgArt.Layer("sk_collines_0", 0f, 0f, 4),
-            RpgArt.Layer("sk_collines_1", 0.02f, 0f, 4),
-            RpgArt.Layer("sk_collines_2", 0.11f, 0f, 4),
-            RpgArt.Layer("sk_collines_3", 0.2f, 0f, 4),
+        arrayOf(RpgArt.Layer("sk_collines_0", 0f, 0f, 3),
+            RpgArt.Layer("sk_collines_1", 0.02f, 0f, 3),
+            RpgArt.Layer("sk_collines_2", 0.11f, 0f, 3),
+            RpgArt.Layer("sk_collines_3", 0.2f, 0f, 3),
             RpgArt.Layer("sk_collines_4", 1f, 0f, 1)),
         arrayOf(
             ),
@@ -1960,12 +1960,12 @@ internal object RpgSkinTables {
             RpgArt.Layer("sk_montagne_nuit_3", 1f, 0f, 1)),
         arrayOf(
             ),
-        weather = RpgArt.NONE, skin = "montagne_nuit", sky = 0xFF00354E.toInt(),
+        weather = RpgArt.NONE, skin = "montagne_nuit", sky = 0xFF002140.toInt(),
         planes = arrayOf())
 
     private fun rochersDresses() = RpgArt.WorldLook(
-        arrayOf(RpgArt.Layer("sk_rochers_dresses_0", 0f, 0f, 4),
-            RpgArt.Layer("sk_rochers_dresses_1", 0.02f, 0f, 4),
+        arrayOf(RpgArt.Layer("sk_rochers_dresses_0", 0f, 0f, 3),
+            RpgArt.Layer("sk_rochers_dresses_1", 0.02f, 0f, 3),
             RpgArt.Layer("sk_rochers_dresses_2", 1f, 0f, 1)),
         arrayOf(
             ),
@@ -1981,10 +1981,10 @@ internal object RpgSkinTables {
         planes = arrayOf())
 
     private fun collineFleurie() = RpgArt.WorldLook(
-        arrayOf(RpgArt.Layer("sk_colline_fleurie_0", 0f, 0f, 4),
-            RpgArt.Layer("sk_colline_fleurie_1", 0.02f, 0f, 4),
-            RpgArt.Layer("sk_colline_fleurie_2", 0.11f, 0f, 4),
-            RpgArt.Layer("sk_colline_fleurie_3", 0.2f, 0f, 4),
+        arrayOf(RpgArt.Layer("sk_colline_fleurie_0", 0f, 0f, 3),
+            RpgArt.Layer("sk_colline_fleurie_1", 0.02f, 0f, 3),
+            RpgArt.Layer("sk_colline_fleurie_2", 0.11f, 0f, 3),
+            RpgArt.Layer("sk_colline_fleurie_3", 0.2f, 0f, 3),
             RpgArt.Layer("sk_colline_fleurie_4", 1f, 0f, 1)),
         arrayOf(
             ),
@@ -1992,10 +1992,10 @@ internal object RpgSkinTables {
         planes = arrayOf())
 
     private fun prairieCiel() = RpgArt.WorldLook(
-        arrayOf(RpgArt.Layer("sk_prairie_ciel_0", 0f, 0f, 4),
-            RpgArt.Layer("sk_prairie_ciel_1", 0.02f, 0f, 4),
-            RpgArt.Layer("sk_prairie_ciel_2", 0.11f, 0f, 4),
-            RpgArt.Layer("sk_prairie_ciel_3", 0.2f, 0f, 4),
+        arrayOf(RpgArt.Layer("sk_prairie_ciel_0", 0f, 0f, 3),
+            RpgArt.Layer("sk_prairie_ciel_1", 0.02f, 0f, 3),
+            RpgArt.Layer("sk_prairie_ciel_2", 0.11f, 0f, 3),
+            RpgArt.Layer("sk_prairie_ciel_3", 0.2f, 0f, 3),
             RpgArt.Layer("sk_prairie_ciel_4", 1f, 0f, 1)),
         arrayOf(
             ),
@@ -2003,10 +2003,10 @@ internal object RpgSkinTables {
         planes = arrayOf())
 
     private fun orageLointain() = RpgArt.WorldLook(
-        arrayOf(RpgArt.Layer("sk_orage_lointain_0", 0f, 0f, 4),
-            RpgArt.Layer("sk_orage_lointain_1", 0.02f, 0f, 4),
-            RpgArt.Layer("sk_orage_lointain_2", 0.11f, 0f, 4),
-            RpgArt.Layer("sk_orage_lointain_3", 0.2f, 0f, 4),
+        arrayOf(RpgArt.Layer("sk_orage_lointain_0", 0f, 0f, 3),
+            RpgArt.Layer("sk_orage_lointain_1", 0.02f, 0f, 3),
+            RpgArt.Layer("sk_orage_lointain_2", 0.11f, 0f, 3),
+            RpgArt.Layer("sk_orage_lointain_3", 0.2f, 0f, 3),
             RpgArt.Layer("sk_orage_lointain_4", 1f, 0f, 1)),
         arrayOf(
             ),
@@ -2035,11 +2035,11 @@ internal object RpgSkinTables {
         planes = arrayOf())
 
     private fun alleeBouleaux() = RpgArt.WorldLook(
-        arrayOf(RpgArt.Layer("sk_allee_bouleaux_0", 0f, 0f, 4),
-            RpgArt.Layer("sk_allee_bouleaux_1", 0.02f, 0f, 4),
-            RpgArt.Layer("sk_allee_bouleaux_2", 0.08f, 0f, 4),
-            RpgArt.Layer("sk_allee_bouleaux_3", 0.14f, 0f, 4),
-            RpgArt.Layer("sk_allee_bouleaux_4", 0.2f, 0f, 4),
+        arrayOf(RpgArt.Layer("sk_allee_bouleaux_0", 0f, 0f, 3),
+            RpgArt.Layer("sk_allee_bouleaux_1", 0.02f, 0f, 3),
+            RpgArt.Layer("sk_allee_bouleaux_2", 0.08f, 0f, 3),
+            RpgArt.Layer("sk_allee_bouleaux_3", 0.14f, 0f, 3),
+            RpgArt.Layer("sk_allee_bouleaux_4", 0.2f, 0f, 3),
             RpgArt.Layer("sk_allee_bouleaux_5", 1f, 0f, 1)),
         arrayOf(
             ),
@@ -2047,10 +2047,10 @@ internal object RpgSkinTables {
         planes = arrayOf())
 
     private fun plaine() = RpgArt.WorldLook(
-        arrayOf(RpgArt.Layer("sk_plaine_0", 0f, 0f, 4),
-            RpgArt.Layer("sk_plaine_1", 0.02f, 0f, 4),
-            RpgArt.Layer("sk_plaine_2", 0.11f, 0f, 4),
-            RpgArt.Layer("sk_plaine_3", 0.2f, 0f, 4),
+        arrayOf(RpgArt.Layer("sk_plaine_0", 0f, 0f, 3),
+            RpgArt.Layer("sk_plaine_1", 0.02f, 0f, 3),
+            RpgArt.Layer("sk_plaine_2", 0.11f, 0f, 3),
+            RpgArt.Layer("sk_plaine_3", 0.2f, 0f, 3),
             RpgArt.Layer("sk_plaine_4", 1f, 0f, 1)),
         arrayOf(
             ),
@@ -2234,18 +2234,18 @@ internal object RpgSkinTables {
             RpgArt.Layer("sk_deux_lunes_5", 1f, 0f, 1)),
         arrayOf(
             ),
-        weather = RpgArt.NONE, skin = "deux_lunes", sky = 0xFFAB6A8C.toInt(),
+        weather = RpgArt.NONE, skin = "deux_lunes", sky = 0xFF866286.toInt(),
         planes = arrayOf())
 
     private fun aubeRouge() = RpgArt.WorldLook(
-        arrayOf(RpgArt.Layer("sk_aube_rouge_0", 0f, 0f, 4),
-            RpgArt.Layer("sk_aube_rouge_1", 0.02f, 0f, 4),
-            RpgArt.Layer("sk_aube_rouge_2", 0.05f, 0f, 4),
-            RpgArt.Layer("sk_aube_rouge_3", 0.08f, 0f, 4),
-            RpgArt.Layer("sk_aube_rouge_4", 0.11f, 0f, 4),
-            RpgArt.Layer("sk_aube_rouge_5", 0.14f, 0f, 4),
-            RpgArt.Layer("sk_aube_rouge_6", 0.17f, 0f, 4),
-            RpgArt.Layer("sk_aube_rouge_7", 0.2f, 0f, 4),
+        arrayOf(RpgArt.Layer("sk_aube_rouge_0", 0f, 0f, 3),
+            RpgArt.Layer("sk_aube_rouge_1", 0.02f, 0f, 3),
+            RpgArt.Layer("sk_aube_rouge_2", 0.05f, 0f, 3),
+            RpgArt.Layer("sk_aube_rouge_3", 0.08f, 0f, 3),
+            RpgArt.Layer("sk_aube_rouge_4", 0.11f, 0f, 3),
+            RpgArt.Layer("sk_aube_rouge_5", 0.14f, 0f, 3),
+            RpgArt.Layer("sk_aube_rouge_6", 0.17f, 0f, 3),
+            RpgArt.Layer("sk_aube_rouge_7", 0.2f, 0f, 3),
             RpgArt.Layer("sk_aube_rouge_8", 1f, 0f, 1)),
         arrayOf(
             ),
@@ -2266,7 +2266,7 @@ internal object RpgSkinTables {
             RpgArt.Layer("sk_foret_profonde_10", 1f, 0f, 1)),
         arrayOf(
             ),
-        weather = RpgArt.NONE, skin = "foret_profonde", sky = 0xFF54697F.toInt(),
+        weather = RpgArt.NONE, skin = "foret_profonde", sky = 0xFF7693B3.toInt(),
         planes = arrayOf())
 
     private fun montagnesGrises() = RpgArt.WorldLook(
@@ -2372,9 +2372,9 @@ internal object RpgSkinTables {
                 RpgArt.Group(26, intArrayOf(41), intArrayOf(0))))))
 
     private fun ecoleAbandonnee() = RpgArt.WorldLook(
-        arrayOf(RpgArt.Layer("sk_ecole_abandonnee_0", 0f, 0f, 4),
-            RpgArt.Layer("sk_ecole_abandonnee_1", 0.01f, 0f, 4),
-            RpgArt.Layer("sk_ecole_abandonnee_2", 0.05f, 0f, 4),
+        arrayOf(RpgArt.Layer("sk_ecole_abandonnee_0", 0f, 0f, 3),
+            RpgArt.Layer("sk_ecole_abandonnee_1", 0.01f, 0f, 3),
+            RpgArt.Layer("sk_ecole_abandonnee_2", 0.05f, 0f, 3),
             RpgArt.Layer("sk_ecole_abandonnee_29", 1f, 0f, 1)),
         arrayOf(
             RpgArt.Prop(arrayOf("sk_ecole_abandonnee_3"), 321, intArrayOf(54), 0.08f, 3, 35, fps = 0f, lift = 8, grain = 3),
@@ -2510,8 +2510,8 @@ internal object RpgSkinTables {
                 RpgArt.Group(29, intArrayOf(32), intArrayOf(0))))))
 
     private fun foretAutomne() = RpgArt.WorldLook(
-        arrayOf(RpgArt.Layer("sk_foret_automne_0", 0f, 0f, 4),
-            RpgArt.Layer("sk_foret_automne_1", 0.01f, 0f, 4),
+        arrayOf(RpgArt.Layer("sk_foret_automne_0", 0f, 0f, 3),
+            RpgArt.Layer("sk_foret_automne_1", 0.01f, 0f, 3),
             RpgArt.Layer("sk_foret_automne_29", 1f, 0f, 1)),
         arrayOf(
             RpgArt.Prop(arrayOf("sk_foret_automne_2"), 369, intArrayOf(43), 0.09f, 2, 24, fps = 0f, lift = 8, grain = 2),
@@ -2586,7 +2586,7 @@ internal object RpgSkinTables {
             RpgArt.Prop(arrayOf("sk_cimetiere_automne_28"), 1400, intArrayOf(), 1f, 2, 13, fps = 0f, lift = 14, grain = 2),
             RpgArt.Prop(arrayOf("sk_cimetiere_automne_29"), 1400, intArrayOf(), 1f, 2, 15, fps = 0f, lift = 14, grain = 2),
             RpgArt.Prop(arrayOf("sk_cimetiere_automne_30"), 1400, intArrayOf(), 1f, 2, 13, fps = 0f, lift = 14, grain = 2)),
-        weather = RpgArt.NONE, skin = "cimetiere_automne", sky = 0xFFAB6A8C.toInt(),
+        weather = RpgArt.NONE, skin = "cimetiere_automne", sky = 0xFF866286.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
                 RpgArt.Group(8, intArrayOf(17), intArrayOf(0)),
@@ -2696,7 +2696,7 @@ internal object RpgSkinTables {
             RpgArt.Prop(arrayOf("sk_cachot_10"), 1400, intArrayOf(), 1f, 1, 16, fps = 0f, lift = 14, grain = 2),
             RpgArt.Prop(arrayOf("sk_cachot_11"), 1400, intArrayOf(), 1f, 1, 19, fps = 0f, lift = 14, grain = 2),
             RpgArt.Prop(arrayOf("sk_cachot_12"), 1400, intArrayOf(), 1f, 1, 17, fps = 0f, lift = 14, grain = 2)),
-        weather = RpgArt.NONE, skin = "cachot", sky = 0xFF19310E.toInt(),
+        weather = RpgArt.NONE, skin = "cachot", sky = 0xFF32343C.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
                 RpgArt.Group(6, intArrayOf(0), intArrayOf(0)),
@@ -2760,7 +2760,7 @@ internal object RpgSkinTables {
             RpgArt.Prop(arrayOf("sk_egouts_14"), 1400, intArrayOf(), 1f, 1, 13, fps = 0f, lift = 14, grain = 2),
             RpgArt.Prop(arrayOf("sk_egouts_15"), 1400, intArrayOf(), 1f, 1, 23, fps = 0f, lift = 14, grain = 2),
             RpgArt.Prop(arrayOf("sk_egouts_16"), 1400, intArrayOf(), 1f, 1, 8, fps = 0f, lift = 14, grain = 2)),
-        weather = RpgArt.NONE, skin = "egouts", sky = 0xFF384943.toInt(),
+        weather = RpgArt.NONE, skin = "egouts", sky = 0xFF364440.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
                 RpgArt.Group(10, intArrayOf(2), intArrayOf(0)),
@@ -2820,9 +2820,9 @@ internal object RpgSkinTables {
                 RpgArt.Group(15, intArrayOf(22), intArrayOf(0))))))
 
     private fun champDeMais() = RpgArt.WorldLook(
-        arrayOf(RpgArt.Layer("sk_champ_de_mais_0", 0f, 0f, 4),
-            RpgArt.Layer("sk_champ_de_mais_1", 0.01f, 0f, 4),
-            RpgArt.Layer("sk_champ_de_mais_2", 0.05f, 0f, 4),
+        arrayOf(RpgArt.Layer("sk_champ_de_mais_0", 0f, 0f, 3),
+            RpgArt.Layer("sk_champ_de_mais_1", 0.01f, 0f, 3),
+            RpgArt.Layer("sk_champ_de_mais_2", 0.05f, 0f, 3),
             RpgArt.Layer("sk_champ_de_mais_24", 1f, 0f, 1)),
         arrayOf(
             RpgArt.Prop(arrayOf("sk_champ_de_mais_3"), 599, intArrayOf(76), 0.1f, 3, 56, fps = 0f, lift = 8, grain = 1),
@@ -2905,9 +2905,9 @@ internal object RpgSkinTables {
                 RpgArt.Group(19, intArrayOf(28), intArrayOf(0))))))
 
     private fun bourgJour() = RpgArt.WorldLook(
-        arrayOf(RpgArt.Layer("sk_bourg_jour_0", 0f, 0f, 4),
-            RpgArt.Layer("sk_bourg_jour_1", 0.01f, 0f, 4),
-            RpgArt.Layer("sk_bourg_jour_2", 0.05f, 0f, 4),
+        arrayOf(RpgArt.Layer("sk_bourg_jour_0", 0f, 0f, 3),
+            RpgArt.Layer("sk_bourg_jour_1", 0.01f, 0f, 3),
+            RpgArt.Layer("sk_bourg_jour_2", 0.05f, 0f, 3),
             RpgArt.Layer("sk_bourg_jour_27", 1f, 0f, 1)),
         arrayOf(
             RpgArt.Prop(arrayOf("sk_bourg_jour_3"), 396, intArrayOf(71), 0.08f, 3, 52, fps = 0f, lift = 8, grain = 4),
@@ -3015,7 +3015,7 @@ internal object RpgSkinTables {
             RpgArt.Prop(arrayOf("sk_bourg_neige_22"), 1400, intArrayOf(), 1f, 2, 16, fps = 0f, lift = 14, grain = 2),
             RpgArt.Prop(arrayOf("sk_bourg_neige_23"), 1400, intArrayOf(), 1f, 2, 16, fps = 0f, lift = 14, grain = 3),
             RpgArt.Prop(arrayOf("sk_bourg_neige_24"), 1400, intArrayOf(), 1f, 2, 12, fps = 0f, lift = 14, grain = 3)),
-        weather = RpgArt.NONE, skin = "bourg_neige", sky = 0xFF00354E.toInt(),
+        weather = RpgArt.NONE, skin = "bourg_neige", sky = 0xFF002140.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
                 RpgArt.Group(14, intArrayOf(15), intArrayOf(0)),
@@ -3145,36 +3145,37 @@ internal object RpgSkinTables {
         arrayOf(RpgArt.Layer("sk_gare_frontiere_0", 0f, 0f, 3),
             RpgArt.Layer("sk_gare_frontiere_1", 0.01f, 0f, 3),
             RpgArt.Layer("sk_gare_frontiere_2", 0.05f, 0f, 3),
-            RpgArt.Layer("sk_gare_frontiere_22", 1f, 0f, 1)),
+            RpgArt.Layer("sk_gare_frontiere_23", 1f, 0f, 1)),
         arrayOf(
             RpgArt.Prop(arrayOf("sk_gare_frontiere_3"), 512, intArrayOf(61), 0.08f, 3, 41, fps = 0f, lift = 8, grain = 3),
             RpgArt.Prop(arrayOf("sk_gare_frontiere_4"), 512, intArrayOf(156), 0.08f, 3, 42, fps = 0f, lift = 8, grain = 3),
             RpgArt.Prop(arrayOf("sk_gare_frontiere_5"), 512, intArrayOf(249), 0.08f, 3, 41, fps = 0f, lift = 8, grain = 3),
             RpgArt.Prop(arrayOf("sk_gare_frontiere_6"), 512, intArrayOf(344), 0.08f, 3, 42, fps = 0f, lift = 8, grain = 3),
             RpgArt.Prop(arrayOf("sk_gare_frontiere_7"), 512, intArrayOf(439), 0.08f, 3, 43, fps = 0f, lift = 8, grain = 3),
-            RpgArt.Prop(arrayOf("sk_gare_frontiere_8"), 608, intArrayOf(97), 0.2f, 3, 78, fps = 0f, lift = 8, grain = 3),
-            RpgArt.Prop(arrayOf("sk_gare_frontiere_9"), 608, intArrayOf(161), 0.2f, 3, 66, fps = 0f, lift = 8, grain = 3),
-            RpgArt.Prop(arrayOf("sk_gare_frontiere_10"), 608, intArrayOf(236), 0.2f, 3, 78, fps = 0f, lift = 8, grain = 3),
-            RpgArt.Prop(arrayOf("sk_gare_frontiere_11"), 608, intArrayOf(300), 0.2f, 3, 66, fps = 0f, lift = 8, grain = 3),
-            RpgArt.Prop(arrayOf("sk_gare_frontiere_12"), 608, intArrayOf(364), 0.2f, 3, 66, fps = 0f, lift = 8, grain = 3),
-            RpgArt.Prop(arrayOf("sk_gare_frontiere_13"), 608, intArrayOf(428), 0.2f, 3, 66, fps = 0f, lift = 8, grain = 3),
-            RpgArt.Prop(arrayOf("sk_gare_frontiere_14"), 608, intArrayOf(509), 0.2f, 3, 84, fps = 0f, lift = 8, grain = 3),
-            RpgArt.Prop(arrayOf("sk_gare_frontiere_15"), 608, intArrayOf(591), 0.2f, 3, 84, fps = 0f, lift = 8, grain = 3),
-            RpgArt.Prop(arrayOf("sk_gare_frontiere_16"), 1400, intArrayOf(), 1f, 3, 18, fps = 0f, lift = 14, grain = 2),
-            RpgArt.Prop(arrayOf("sk_gare_frontiere_17"), 1400, intArrayOf(), 1f, 3, 23, fps = 0f, lift = 14, grain = 2),
-            RpgArt.Prop(arrayOf("sk_gare_frontiere_18"), 1400, intArrayOf(), 1f, 3, 21, fps = 0f, lift = 14, grain = 3),
-            RpgArt.Prop(arrayOf("sk_gare_frontiere_19"), 1400, intArrayOf(), 1f, 3, 17, fps = 0f, lift = 14, grain = 2),
-            RpgArt.Prop(arrayOf("sk_gare_frontiere_20"), 1400, intArrayOf(), 1f, 3, 23, fps = 0f, lift = 14, grain = 2),
-            RpgArt.Prop(arrayOf("sk_gare_frontiere_21"), 1400, intArrayOf(), 1f, 3, 18, fps = 0f, lift = 14, grain = 2)),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_8"), 1400, intArrayOf(), 1f, 3, 18, fps = 0f, lift = 14, grain = 2),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_9"), 1400, intArrayOf(), 1f, 3, 23, fps = 0f, lift = 14, grain = 2),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_10"), 1400, intArrayOf(), 1f, 3, 21, fps = 0f, lift = 14, grain = 3),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_11"), 1400, intArrayOf(), 1f, 3, 17, fps = 0f, lift = 14, grain = 2),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_12"), 1400, intArrayOf(), 1f, 3, 23, fps = 0f, lift = 14, grain = 2),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_13"), 1400, intArrayOf(), 1f, 3, 18, fps = 0f, lift = 14, grain = 2),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_14"), 32, intArrayOf(34), 0.2f, 3, 34, fps = 0f, lift = 8, grain = 3),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_15"), 1000, intArrayOf(40), 0.2f, 3, 78, fps = 8f, lift = 10, grain = 3, train = RpgArt.Train(intArrayOf(13), intArrayOf(14, 15, 16, 17, 18, 19), 8, 16, 40f, 60f)),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_16"), 1000, intArrayOf(), 0.2f, 3, 66, fps = 0f, lift = 10, grain = 3),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_17"), 1000, intArrayOf(), 0.2f, 3, 78, fps = 0f, lift = 10, grain = 3),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_18"), 1000, intArrayOf(), 0.2f, 3, 66, fps = 0f, lift = 10, grain = 3),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_19"), 1000, intArrayOf(), 0.2f, 3, 66, fps = 0f, lift = 10, grain = 3),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_20"), 1000, intArrayOf(), 0.2f, 3, 66, fps = 0f, lift = 10, grain = 3),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_21"), 1000, intArrayOf(), 0.2f, 3, 84, fps = 0f, lift = 10, grain = 3),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_22"), 1000, intArrayOf(), 0.2f, 3, 84, fps = 0f, lift = 10, grain = 3)),
         weather = RpgArt.NONE, skin = "gare_frontiere", sky = 0xFFFB6E67.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
-                RpgArt.Group(16, intArrayOf(13), intArrayOf(0)),
-                RpgArt.Group(21, intArrayOf(14), intArrayOf(0)),
-                RpgArt.Group(19, intArrayOf(15), intArrayOf(0)),
-                RpgArt.Group(15, intArrayOf(16), intArrayOf(0)),
-                RpgArt.Group(21, intArrayOf(17), intArrayOf(0)),
-                RpgArt.Group(16, intArrayOf(18), intArrayOf(0))))))
+                RpgArt.Group(16, intArrayOf(5), intArrayOf(0)),
+                RpgArt.Group(21, intArrayOf(6), intArrayOf(0)),
+                RpgArt.Group(19, intArrayOf(7), intArrayOf(0)),
+                RpgArt.Group(15, intArrayOf(8), intArrayOf(0)),
+                RpgArt.Group(21, intArrayOf(9), intArrayOf(0)),
+                RpgArt.Group(16, intArrayOf(10), intArrayOf(0))))))
 
     private fun oasis() = RpgArt.WorldLook(
         arrayOf(RpgArt.Layer("sk_oasis_0", 0f, 0f, 4),
@@ -3232,7 +3233,7 @@ internal object RpgSkinTables {
             RpgArt.Prop(arrayOf("sk_village_gele_15"), 1400, intArrayOf(), 1f, 2, 19, fps = 0f, lift = 14, grain = 2),
             RpgArt.Prop(arrayOf("sk_village_gele_16"), 1400, intArrayOf(), 1f, 2, 17, fps = 0f, lift = 14, grain = 2),
             RpgArt.Prop(arrayOf("sk_village_gele_17"), 1400, intArrayOf(), 1f, 2, 17, fps = 0f, lift = 14, grain = 2)),
-        weather = RpgArt.NONE, skin = "village_gele", sky = 0xFF00354E.toInt(),
+        weather = RpgArt.NONE, skin = "village_gele", sky = 0xFF002140.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
                 RpgArt.Group(14, intArrayOf(10), intArrayOf(0)),
@@ -3285,9 +3286,9 @@ internal object RpgSkinTables {
                 RpgArt.Group(21, intArrayOf(20), intArrayOf(0))))))
 
     private fun villageForet() = RpgArt.WorldLook(
-        arrayOf(RpgArt.Layer("sk_village_foret_0", 0f, 0f, 4),
-            RpgArt.Layer("sk_village_foret_1", 0.01f, 0f, 4),
-            RpgArt.Layer("sk_village_foret_2", 0.05f, 0f, 4),
+        arrayOf(RpgArt.Layer("sk_village_foret_0", 0f, 0f, 3),
+            RpgArt.Layer("sk_village_foret_1", 0.01f, 0f, 3),
+            RpgArt.Layer("sk_village_foret_2", 0.05f, 0f, 3),
             RpgArt.Layer("sk_village_foret_50", 1f, 0f, 1)),
         arrayOf(
             RpgArt.Prop(arrayOf("sk_village_foret_3"), 1264, intArrayOf(86), 0.12f, 3, 28, fps = 0f, lift = 8, grain = 2),
@@ -3416,7 +3417,7 @@ internal object RpgSkinTables {
             RpgArt.Prop(arrayOf("sk_arbres_geants_22"), 1400, intArrayOf(), 1f, 4, 29, fps = 0f, lift = 14, grain = 3),
             RpgArt.Prop(arrayOf("sk_arbres_geants_23"), 1400, intArrayOf(), 1f, 4, 22, fps = 0f, lift = 14, grain = 3),
             RpgArt.Prop(arrayOf("sk_arbres_geants_24"), 1400, intArrayOf(), 1f, 4, 26, fps = 0f, lift = 14, grain = 3)),
-        weather = RpgArt.NONE, skin = "arbres_geants", sky = 0xFF54697F.toInt(),
+        weather = RpgArt.NONE, skin = "arbres_geants", sky = 0xFF7693B3.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
                 RpgArt.Group(38, intArrayOf(15), intArrayOf(0)),
@@ -3489,7 +3490,7 @@ internal object RpgSkinTables {
             RpgArt.Prop(arrayOf("sk_antre_sorciere_10"), 1400, intArrayOf(), 1f, 1, 33, fps = 0f, lift = 14, grain = 4),
             RpgArt.Prop(arrayOf("sk_antre_sorciere_11"), 1400, intArrayOf(), 1f, 1, 14, fps = 8f, lift = 14, grain = 2),
             RpgArt.Prop(arrayOf("sk_antre_sorciere_12"), 1400, intArrayOf(), 1f, 1, 16, fps = 0f, lift = 14, grain = 2)),
-        weather = RpgArt.NONE, skin = "antre_sorciere", sky = 0xFF3B3446.toInt(),
+        weather = RpgArt.NONE, skin = "antre_sorciere", sky = 0xFF393043.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
                 RpgArt.Group(28, intArrayOf(0), intArrayOf(0)),

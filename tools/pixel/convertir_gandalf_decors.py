@@ -374,6 +374,9 @@ class Skin:
         self.planes = []  # voir space_out
         self.craftpix = False  # il a des éléments du pack craftpix (decors_craftpix)
         self.rich = False  # ses couches gardent toute la gamme de leurs couleurs (voir rich_palette)
+        # Un train qui passe (RpgArt.Train) : dict(loco, lead, cars : les images de chaque élément posé, min, max, pace,
+        # pause) ; la locomotive porte le train dans la table, les autres éléments n'ont pas de place à eux.
+        self.train = None
         self.glows = {}  # id(première image d'un élément) -> (x, y, portée, couleur) : sa lumière dans le noir
         # Des plans aux groupes composés à la main (decors_fonds.GROVES) : [(vitesse, au plus à l'écran, [(largeur,
         # [(item, écart)])])], leurs éléments posés avec kind="set" ; space_out les ajoute à planes.
@@ -831,7 +834,7 @@ def space_out(s):
     éléments rangés n'ont plus de place à eux (xs vide) : c'est le jeu qui les pose."""
     insts = []
     for i, it in enumerate(s.items):
-        if it[0] != "prop" or it[8] or it[10] in ("free", "set"):
+        if it[0] != "prop" or it[8] or it[10] in ("free", "set", "train"):
             continue
         _, frames, xs, feet, k, speed, period, fps, fly, bob, kind = it
         w = frames[0].width / k
@@ -1117,6 +1120,61 @@ def layer_drawing(name, im, src_row, band_y, k, variants=None, rich=False):
     return header_base(pxpack.encode(name, parts, 0, 0, limit=pxpack.MAX_COLORS), base), sky
 
 
+# Les forêts dont les troncs et les feuillages touchent le haut de leur pack (160 lignes, la finesse 2 : 80 lignes, la
+# bande en montre jusqu'à 100) : leur première ligne est prolongée jusqu'au haut de la bande, les troncs y montent
+# droit (sa remarque du 04/12 : une bande de ciel uni au-dessus des arbres).
+REACH_TOP = {"sous_bois", CRITTERS}
+
+
+def reach_top(s):
+    """Les couches de [s] rallongées vers le haut, de leur première ligne répétée, jusqu'au haut de la plus haute bande."""
+    for j, it in enumerate(s.items):
+        if it[0] != "layer":
+            continue
+        _, im, src_row, band_y, k = it[:5]
+        add = int(math.ceil(k * (band_y + EXTRA) - src_row))
+        # Seulement les couches qui montent déjà au-dessus du haut de la bande de la tablette (pas le sol).
+        if add <= 0 or band_y - src_row / k > 0:
+            continue
+
+        def up(v):
+            out = Image.new("RGBA", (v.width, v.height + add))
+            out.paste(v.crop((0, 0, v.width, 1)).resize((v.width, add), Image.NEAREST), (0, 0))
+            out.paste(v, (0, add))
+            out.info.update(v.info)
+            return out
+        opts = dict(it[7]) if len(it) > 7 and it[7] else {}
+        if opts.get("variants"):
+            opts["variants"] = [up(v) for v in opts["variants"]]
+        s.items[j] = ("layer", up(im), src_row + add, band_y, k) + tuple(it[5:7]) + (opts,) + tuple(it[8:])
+
+
+def top_sky(s):
+    """La couleur du ciel uni au-dessus des couches, si la plus haute s'arrête sous le haut de la bande : celle qui domine
+    leur ligne du haut, là où le ciel uni les prolonge (sa remarque du 04/12 : un ciel d'une autre couleur que le haut du
+    dessin y faisait une bande). None : les couches couvrent toute la bande."""
+    layers = [it for it in s.items if it[0] == "layer"]
+    if not layers:
+        return None
+    tops = [it[3] - it[2] / it[4] for it in layers]
+    top = min(tops)
+    if top <= -EXTRA:
+        return None
+    base = tuple(s.sky) if s.sky else layers[0][1].convert("RGB").getpixel((0, 0))
+    width = max(it[1].width for it in layers)
+    row = Image.new("RGBA", (width, 1), base[:3] + (255,))
+    for it, t in zip(layers, tops):
+        if t - top > .01:
+            continue
+        line = it[1].convert("RGBA").crop((0, 0, it[1].width, 1))
+        tiled = Image.new("RGBA", (width, 1))
+        for x in range(0, width, line.width):
+            tiled.paste(line, (x, 0))
+        row.alpha_composite(tiled)
+    counts = row.convert("RGB").getcolors(width)
+    return max(counts)[1]
+
+
 def kt_float(v):
     return ("%gf" % v).replace("e", "E")
 
@@ -1126,6 +1184,9 @@ def export():
     won = [s for s in all_skins if s.home >= 0]
     looks = []
     for s in all_skins:
+        if s.key in REACH_TOP:
+            reach_top(s)
+        s.sky = top_sky(s) or s.sky
         parts, layers, props = [], [], []
         n = 0
         rank = {}  # item -> rang dans les éléments du décor
@@ -1159,6 +1220,13 @@ def export():
                 margin = wb + 2
                 at = ", ".join(str(int(x - wb / 2) + margin) for x in xs)
                 flight = ", fly = %s, bob = %s" % (kt_float(fly), kt_float(bob)) if fly else ""
+                if s.train and frames is s.train["loco"]:
+                    def ranks(images):
+                        return ", ".join(str(next(rank[i] for i, x in enumerate(s.items) if x[0] == "prop" and x[1] is f))
+                                         for f in images)
+                    t = s.train
+                    flight += ", train = RpgArt.Train(intArrayOf(%s), intArrayOf(%s), %d, %d, %s, %s)" % (
+                        ranks(t["lead"]), ranks(t["cars"]), t["min"], t["max"], kt_float(t["pace"]), kt_float(t["pause"]))
                 props.append('RpgArt.Prop(arrayOf("%s"), %d, intArrayOf(%s), %s, %d, %d, fps = %s, lift = %d, grain = %d%s)' % (
                     name, period, at, kt_float(speed), len(layers), margin, kt_float(fps if len(frames) > 1 else 0.0), BAND - feet,
                     k, flight))
