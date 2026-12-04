@@ -475,7 +475,7 @@ def cyber(D):
 
 
 # Le train de la gare (sa demande du 04/12/2026 : « un vrai train qui passe ») : sur sa voie, au plan .2, la locomotive
-# fumante, son tender, puis de 8 à 16 wagons tirés au sort (12 en moyenne), dans un sens ou dans l'autre, à TRAIN_PACE
+# fumante, son tender, puis de 8 à 16 wagons tirés au sort parmi quatre (12 en moyenne), dans un sens ou dans l'autre, à TRAIN_PACE
 # pixels du jeu par seconde ; ensuite la voie reste vide au moins une minute (RpgArt.Train, RpgScene.train).
 TRAIN_PACE = 40.0
 TRAIN_PAUSE = 60.0
@@ -509,8 +509,10 @@ def train(air):
         s.put([way], [way.width / 6], RAIL_FEET, fine=True, speed=.2, period=way.width // 3, kind="free")
         loco = [F.mix(f, air, .05) for f in anim("098", "Steam_Locomotive_strip9", .6)]
         tender = [F.mix(g("098", "Coal_Tender", .6), air, .05)]
-        cars = [[F.mix(g("098", n, .6), air, .05)] for n in ("Passenger_Carriage", "Mail_Car", "Luxury_Passenger", "Cargo_Wagon",
-                                                               "prison_wagon", "Armored_Wagon")]
+        # Sans le wagon-prison ni le wagon blindé : le pack les dessine plus grands que les autres (24 % plus longs, un
+        # cinquième plus hauts), ils dépassaient de la ligne du train (sa remarque du 04/12). Le charbon reste seulement
+        # juste derrière la locomotive (sa demande).
+        cars = [[F.mix(g("098", n, .6), air, .05)] for n in ("Passenger_Carriage", "Mail_Car", "Luxury_Passenger", "Cargo_Wagon")]
         s.put(loco, [0], TRAIN_FEET, fine=True, speed=.2, period=1000, fps=8.0, kind="train")
         for c in [tender] + cars:
             s.put(c, [], TRAIN_FEET, fine=True, speed=.2, period=1000, fps=0.0, kind="train")

@@ -3145,7 +3145,7 @@ internal object RpgSkinTables {
         arrayOf(RpgArt.Layer("sk_gare_frontiere_0", 0f, 0f, 3),
             RpgArt.Layer("sk_gare_frontiere_1", 0.01f, 0f, 3),
             RpgArt.Layer("sk_gare_frontiere_2", 0.05f, 0f, 3),
-            RpgArt.Layer("sk_gare_frontiere_23", 1f, 0f, 1)),
+            RpgArt.Layer("sk_gare_frontiere_21", 1f, 0f, 1)),
         arrayOf(
             RpgArt.Prop(arrayOf("sk_gare_frontiere_3"), 512, intArrayOf(61), 0.08f, 3, 41, fps = 0f, lift = 8, grain = 3),
             RpgArt.Prop(arrayOf("sk_gare_frontiere_4"), 512, intArrayOf(156), 0.08f, 3, 42, fps = 0f, lift = 8, grain = 3),
@@ -3159,14 +3159,12 @@ internal object RpgSkinTables {
             RpgArt.Prop(arrayOf("sk_gare_frontiere_12"), 1400, intArrayOf(), 1f, 3, 23, fps = 0f, lift = 14, grain = 2),
             RpgArt.Prop(arrayOf("sk_gare_frontiere_13"), 1400, intArrayOf(), 1f, 3, 18, fps = 0f, lift = 14, grain = 2),
             RpgArt.Prop(arrayOf("sk_gare_frontiere_14"), 32, intArrayOf(34), 0.2f, 3, 34, fps = 0f, lift = 8, grain = 3),
-            RpgArt.Prop(arrayOf("sk_gare_frontiere_15"), 1000, intArrayOf(40), 0.2f, 3, 78, fps = 8f, lift = 10, grain = 3, train = RpgArt.Train(intArrayOf(13), intArrayOf(14, 15, 16, 17, 18, 19), 8, 16, 40f, 60f)),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_15"), 1000, intArrayOf(40), 0.2f, 3, 78, fps = 8f, lift = 10, grain = 3, train = RpgArt.Train(intArrayOf(13), intArrayOf(14, 15, 16, 17), 8, 16, 40f, 60f)),
             RpgArt.Prop(arrayOf("sk_gare_frontiere_16"), 1000, intArrayOf(), 0.2f, 3, 66, fps = 0f, lift = 10, grain = 3),
             RpgArt.Prop(arrayOf("sk_gare_frontiere_17"), 1000, intArrayOf(), 0.2f, 3, 78, fps = 0f, lift = 10, grain = 3),
             RpgArt.Prop(arrayOf("sk_gare_frontiere_18"), 1000, intArrayOf(), 0.2f, 3, 66, fps = 0f, lift = 10, grain = 3),
             RpgArt.Prop(arrayOf("sk_gare_frontiere_19"), 1000, intArrayOf(), 0.2f, 3, 66, fps = 0f, lift = 10, grain = 3),
-            RpgArt.Prop(arrayOf("sk_gare_frontiere_20"), 1000, intArrayOf(), 0.2f, 3, 66, fps = 0f, lift = 10, grain = 3),
-            RpgArt.Prop(arrayOf("sk_gare_frontiere_21"), 1000, intArrayOf(), 0.2f, 3, 84, fps = 0f, lift = 10, grain = 3),
-            RpgArt.Prop(arrayOf("sk_gare_frontiere_22"), 1000, intArrayOf(), 0.2f, 3, 84, fps = 0f, lift = 10, grain = 3)),
+            RpgArt.Prop(arrayOf("sk_gare_frontiere_20"), 1000, intArrayOf(), 0.2f, 3, 66, fps = 0f, lift = 10, grain = 3)),
         weather = RpgArt.NONE, skin = "gare_frontiere", sky = 0xFFFB6E67.toInt(),
         planes = arrayOf(
             RpgArt.Plane(1f, 2, arrayOf(
