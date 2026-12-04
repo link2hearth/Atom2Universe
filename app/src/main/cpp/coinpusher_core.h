@@ -2,6 +2,7 @@
 // Cœur sans JNI : utilisé par coinpusher_jni.cpp (appli) et coinpusher_bench.cpp (banc sur tablette).
 #pragma once
 
+#include <array>
 #include <Jolt/Jolt.h>
 #include <Jolt/RegisterTypes.h>
 #include <Jolt/Core/Factory.h>
@@ -72,7 +73,13 @@ struct Tuning {
     float freezeVelocity = 0.15f;   // u/s
     float freezeAngular = 0.8f;     // rad/s
     float freezeTime = 0.2f;        // s
-    float wakeApproach = 0.3f;      // vitesse d'approche (le long du contact) qui réveille une pièce figée
+    // Vitesse d'approche (le long du contact) qui réveille une pièce figée. 0,3 avant le 04/12, mais le contact voyait
+    // alors un sous-pas de pesanteur en plus (voir FreezeListener::check) : en vrai presque tout contact réveillait.
+    // Banc « game » 30 s (gagnées / éjections / sauts / ms par pas), ancien → corrigé à 0,3 → corrigé à 0,08 :
+    // table 1 : 235/256/56/0,98 → 39/885/160/0,84 → 191/308/60/0,80 ; Tours : 133/386/45/0,74 → 26/386/45/0,61 →
+    // 163/437/30/0,57 ; Casino 1 : 48/943/193/3,34 → 38/757/99/1,69 → 90/499/91/1,98 (60 s : 245/1340/303/3,91
+    // → 232/759/157/2,86).
+    float wakeApproach = 0.08f;
     float wakeSpeedBelow = 0.06f;   // pièce figée posée sur une pièce qui bouge : réveil dès cette vitesse
     // Pièces sur la tranche : un prisme tient debout sur une de ses faces, une vraie pièce rarement.
     float wakePenetration = 0.12f;  // une pièce qui s'enfonce de plus que ça dans une pièce figée la réveille (avant qu'elle soit éjectée)
@@ -141,6 +148,7 @@ struct Tuning {
     // (−24 % en portant aussi au recul). 3 étages : 468 / 269 / 290, calcul −11 %.
     bool carryRetreat = false;
     bool carryReleaseAbove = true;
+    bool wakeGravityStep = true;   // banc : false = ancien réveil (vitesse vue avec un sous-pas de pesanteur)
     // Piles (03/12, table Tours) : une pièce qui se réveille réveille aussi, d'un coup, les pièces figées posées sur
     // elle, puis celles posées sur celles-ci, etc. Même raison que carryReleaseAbove : sans ça, la pièce du bas d'une
     // tour bougeait sous une pile figée (masse infinie) et la tour tremblait, ses pièces se réveillant une à une.
@@ -167,7 +175,48 @@ struct Tuning {
     // ne se réveillait qu'avec une chance par rang (60 %, 40 %, 25 %). Banc game 1 étage, tas en vrac : plus aucune
     // pièce gagnée (la poussée ne traverse jamais les ~10 pièces jusqu'au bord), tas de 434 à 710 pièces, 5 fois plus
     // de pièces écrasées et de sauts, calcul inchangé. Même leçon que le biseau : le tas doit avancer d'un bloc.
+
+    // Matières par sorte (04/12, d'après Coin Pusher Casino) : jetons à part des pièces (< 0 = comme les pièces).
+    float chipFriction = -1.0f;
+    float chipRestitution = -1.0f;
+    // Pièce (pas jeton) : frottement du contact = le plus petit des deux (« Minimum » d'Unity Physics) au lieu de la
+    // moyenne géométrique de Jolt : une pièce reste glissante sur tout, même sur un bord accrocheur.
+    bool coinFrictionMin = false;
+    // Vitesse d'approche sous laquelle un choc ne rebondit pas (0 = valeur de Jolt, 1 u/s : trop bas pour notre échelle).
+    float minRestitutionSpeed = 0.0f;
+    // Bord avant accrocheur (« Coin_Ledge ») : sur les ledgeDepth derniers u du plateau du bas, le sol frotte ledgeFriction.
+    float ledgeDepth = 0.0f;
+    float ledgeFriction = 0.0f;
 };
+
+/**
+ * Réglages tout faits, choisis par machine (params[11]).
+ * 1 = Coin Pusher Casino (jeu Steam, Unity DOTS + Havok), lu dans ses fichiers le 04/12 et mis à notre échelle (leurs
+ * jetons font 0,3 de rayon, les nôtres 1,2 : ×4) : jetons frottement 0,2 et rebond 0,7 ; pièces 0,217 au plus petit ;
+ * aucun amortissement ; inertie calculée (pas ×3) ; bord avant 0,956 ; pas de tranche glissante à part.
+ * La pesanteur (25 chez eux, 100 chez nous) et le frottement du sol et du pousseur (0,2) viennent de la machine (Kotlin).
+ * Banc PC « game 30 » sur la table casino (276 pièces lâchées ; gagnées / éjections / sauts / ms par pas) :
+ *   avant 33 / 1000 / 102 / 2,88 ; tout comme eux (pièces 0,3 et jetons 0,7 de rebond dès 4 u/s) 61 / 1088 / 214 / 3,34 ;
+ *   sans aucun rebond 66 / 811 / 122 / 2,84 ; rebond des jetons seuls, dès 8 u/s (retenu) 48 / 943 / 193 / 2,93.
+ *   Le rebond des pièces fait sauter les pièces posées sur le pousseur au coup sec des bouts et coûte +17 %.
+ *   Pesanteur 200 : 79 / 1096 / 97 / 3,41 ; 390 : 77 / 1854 / 261 / 3,38. Avec notre amortissement : 17 gagnées, +30 %.
+ *   Même calcul relancé : mêmes chiffres (à 1 % près pour le temps).
+ */
+inline void applyPreset(Tuning &t, int preset) {
+    if (preset != 1) return;
+    t.coinFriction = 0.217f;
+    t.coinFrictionMin = true;
+    t.coinRestitution = 0.0f;
+    t.chipFriction = 0.2f;
+    t.chipRestitution = 0.7f;
+    t.linearDamping = 0.0f;
+    t.angularDamping = 0.0f;
+    t.inertiaMultiplier = 1.0f;
+    t.rimFriction = -1.0f;
+    t.minRestitutionSpeed = 8.0f;
+    t.ledgeDepth = 1.5f;
+    t.ledgeFriction = 0.956f;
+}
 
 namespace Layers {
     constexpr ObjectLayer STATIC = 0;
@@ -349,27 +398,45 @@ public:
     float radius = 0.5f;               // rayon des pièces (piles rigides)
     std::mutex lock;
     std::vector<BodyID> toWake;
+    long wakeKinds[6] = {0, 0, 0, 0, 0, 0};
+    float gravityStep = 0;   // pesanteur × durée d'un sous-pas (voir check)
+    std::vector<std::array<float, 17>> wakeSamples;   // diagnostic (banc) : premières pièces portées réveillées
 
     // normal : de a vers b.
     void check(const Body &a, const Body &b, Vec3Arg normal, float depth) {
         // Vitesses relatives : une pièce figée a une vitesse nulle, une pièce portée celle de son pousseur.
         const Body *frozen = nullptr, *moving = nullptr;
-        float approach = 0;
-        if (a.IsKinematic() && (a.GetUserData() & COIN_FLAG) && b.IsDynamic()) {
-            frozen = &a; moving = &b; approach = -(b.GetLinearVelocity() - a.GetLinearVelocity()).Dot(normal);
-        } else if (b.IsKinematic() && (b.GetUserData() & COIN_FLAG) && a.IsDynamic()) {
-            frozen = &b; moving = &a; approach = (a.GetLinearVelocity() - b.GetLinearVelocity()).Dot(normal);
-        }
+        if (a.IsKinematic() && (a.GetUserData() & COIN_FLAG) && b.IsDynamic()) { frozen = &a; moving = &b; }
+        else if (b.IsKinematic() && (b.GetUserData() & COIN_FLAG) && a.IsDynamic()) { frozen = &b; moving = &a; }
         if (!frozen) return;
+        // Jolt appelle l'écouteur après avoir ajouté la pesanteur d'un sous-pas à la pièce libre, avant de résoudre le
+        // contact : une pièce simplement posée semble tomber à g·dt (100 × 1/240 = 0,42 u/s à 60 pas × 4 sous-pas),
+        // plus que wakeApproach. On retire cette part (04/12 : ~210 pièces portées réveillées sans cesse sur la table casino).
+        Vec3 rel = moving->GetLinearVelocity() - frozen->GetLinearVelocity()
+                 + Vec3(0, gravityStep * moving->GetMotionProperties()->GetGravityFactor(), 0);
+        float approach = moving == &b ? -rel.Dot(normal) : rel.Dot(normal);
         bool above = std::fabs(normal.GetY()) > 0.6f
                   && frozen->GetCenterOfMassPosition().GetY() > moving->GetCenterOfMassPosition().GetY();
-        bool wake = above ? (moving->GetLinearVelocity() - frozen->GetLinearVelocity()).Length() > tuning->wakeSpeedBelow
-                          : approach > tuning->wakeApproach;
+        bool wake = above ? rel.Length() > tuning->wakeSpeedBelow : approach > tuning->wakeApproach;
         // Pressée (coincée par le pousseur contre le tas) : réveil même sans vitesse.
-        if (!above && depth > tuning->wakePenetration) wake = true;
+        bool pressed = !above && depth > tuning->wakePenetration;
+        if (pressed) wake = true;
         if (wake) {
             std::lock_guard<std::mutex> lg(lock);
             toWake.push_back(frozen->GetID());
+            // Diagnostic (banc) : 0 posée sur une pièce qui bouge, 1 pièce qui arrive, 2 pressée ; +3 si elle était portée.
+            int k = above ? 0 : (pressed && approach <= tuning->wakeApproach ? 2 : 1);
+            if (frozen->GetLinearVelocity().LengthSq() > 1e-8f) {
+                k += 3;
+                if (wakeSamples.size() < 24) {
+                    Vec3 fp(frozen->GetCenterOfMassPosition()), mp(moving->GetCenterOfMassPosition());
+                    Vec3 fv = frozen->GetLinearVelocity(), mv = moving->GetLinearVelocity();
+                    wakeSamples.push_back({fp.GetX(), fp.GetY(), fp.GetZ(), mp.GetX(), mp.GetY(), mp.GetZ(),
+                                           fv.GetX(), fv.GetY(), fv.GetZ(), mv.GetX(), mv.GetY(), mv.GetZ(),
+                                           normal.GetX(), normal.GetY(), normal.GetZ(), depth, (float) (moving->GetUserData() & COIN_FLAG ? 1 : 0)});
+                }
+            }
+            wakeKinds[k]++;
         }
     }
     /** Tranche contre tranche : frottement faible, la pièce poussée glisse et monte sur sa voisine. */
@@ -391,7 +458,32 @@ public:
         if (a.GetCenterOfMassPosition().GetY() < b.GetCenterOfMassPosition().GetY()) { s.mInvMassScale1 = k; s.mInvInertiaScale1 = k; }
         else { s.mInvMassScale2 = k; s.mInvInertiaScale2 = k; }
     }
+    /** Pièce contre tout : frottement le plus petit ; bord avant du plateau : sol accrocheur (jetons surtout). */
+    float frontZ = 0;
+    void material(const Body &a, const Body &b, const ContactManifold &m, ContactSettings &s) const {
+        const Tuning &t = *tuning;
+        if (!t.coinFrictionMin && t.ledgeDepth <= 0) return;
+        float fa = a.GetFriction(), fb = b.GetFriction();
+        if (t.ledgeDepth > 0) {
+            // Contact avec un corps fixe, sur le dessus (normale verticale), dans la bande du bord avant.
+            bool sa = a.IsStatic(), sb = b.IsStatic();
+            if ((sa || sb) && std::fabs(m.mWorldSpaceNormal.GetY()) > 0.7f
+                && m.GetWorldSpaceContactPointOn1(0).GetZ() > frontZ - t.ledgeDepth
+                && m.GetWorldSpaceContactPointOn1(0).GetY() < 0.3f) {
+                if (sa) fa = t.ledgeFriction; else fb = t.ledgeFriction;
+                s.mCombinedFriction = std::sqrt(fa * fb);
+            }
+        }
+        if (t.coinFrictionMin) {
+            auto plainCoin = [](const Body &x) {
+                uint64 u = x.GetUserData();
+                return (u & COIN_FLAG) && !isChip((int) (uint32) u);
+            };
+            if (plainCoin(a) || plainCoin(b)) s.mCombinedFriction = std::min(fa, fb);
+        }
+    }
     void contact(const Body &a, const Body &b, const ContactManifold &m, ContactSettings &s) {
+        material(a, b, m, s);
         rim(a, b, m.mWorldSpaceNormal, s);
         stack(a, b, m.mWorldSpaceNormal, s);
         if (tuning->perCoinFreeze) check(a, b, m.mWorldSpaceNormal, m.mPenetrationDepth);
@@ -495,11 +587,12 @@ struct World {
     // boxes : [cx,cy,cz, hx,hy,hz, friction, lacet, roulis] * nb (murs en biais et penchés)
     // pushers : [cx,cy,cz, hx,hy,hz, ax,ay,az, stroke, period, phase, spin, friction] * np
     // params : [gravity, coinRadius, coinHalfHeight, frontZ, winHalfWidth, killY, hullSides (0 = réglage), longueur et angle
-    //   du rebord, rayon et épaisseur des jetons (échelles)]
+    //   du rebord, rayon et épaisseur des jetons (échelles), réglage tout fait (applyPreset)] : 12 nombres
     // boardZone : [x0,x1, y0,y1, z0,z1, facteur de pesanteur] ou nullptr
-    World(const float *boxes, int nb, const float *pu, int np, const float *params, const Tuning &t,
+    World(const float *boxes, int nb, const float *pu, int np, const float *params, const Tuning &t0,
           const float *boardZone = nullptr)
-        : tuning(t) {
+        : tuning(withPreset(t0, (int) params[11])) {
+        const Tuning &t = tuning;
         // Le fil qui crée le monde (fil physique de l'appli) et ceux de Jolt restent sur les gros cœurs.
         pinToBigCores();
         jobs.SetThreadInitFunction([](int) { pinToBigCores(); });
@@ -514,7 +607,9 @@ struct World {
         if (params[6] > 0) tuning.hullSides = (int) params[6];
         listener.tuning = &tuning;
         listener.radius = radius;
-        if (t.perCoinFreeze || t.rimFriction >= 0 || t.stackMassScale < 1) system.SetContactListener(&listener);
+        listener.frontZ = params[3];
+        if (t.perCoinFreeze || t.rimFriction >= 0 || t.stackMassScale < 1 || t.coinFrictionMin || t.ledgeDepth > 0)
+            system.SetContactListener(&listener);
         frontZ = params[3]; winHalfWidth = params[4]; killY = params[5];
         system.SetGravity(Vec3(0, -gravity, 0));
         PhysicsSettings s = system.GetPhysicsSettings();
@@ -526,6 +621,7 @@ struct World {
         s.mNumVelocitySteps = t.velocitySteps;
         s.mNumPositionSteps = t.positionSteps;
         s.mBaumgarte = t.baumgarte;
+        if (t.minRestitutionSpeed > 0) s.mMinVelocityForRestitution = t.minRestitutionSpeed;
         if (t.pairCacheDist > 0) s.mBodyPairCacheMaxDeltaPositionSq = t.pairCacheDist * t.pairCacheDist;
         if (t.preserveDist > 0) s.mContactPointPreserveLambdaMaxDistSq = t.preserveDist * t.preserveDist;
         system.SetPhysicsSettings(s);
@@ -589,6 +685,8 @@ struct World {
         chipShape = makeCoinShape(radius * CHIP_RADIUS_SCALE, halfH * CHIP_HEIGHT_SCALE);
     }
 
+    static Tuning withPreset(Tuning t, int preset) { applyPreset(t, preset); return t; }
+
     RefConst<Shape> makeCoinShape(float r, float halfH) const {
         float cr = std::min(tuning.convexRadius, halfH * 0.6f);
         const int sides = tuning.hullSides;
@@ -627,8 +725,9 @@ struct World {
         if (coins.size() >= MAX_COINS) return -1;
         BodyCreationSettings bs(isChip(type) ? chipShape : coinShape, RVec3(x, y, z), Quat(qx, qy, qz, qw).Normalized(),
                                 EMotionType::Dynamic, Layers::MOVING);
-        bs.mFriction = tuning.coinFriction;
-        bs.mRestitution = tuning.coinRestitution;
+        const bool chip = isChip(type);
+        bs.mFriction = chip && tuning.chipFriction >= 0 ? tuning.chipFriction : tuning.coinFriction;
+        bs.mRestitution = chip && tuning.chipRestitution >= 0 ? tuning.chipRestitution : tuning.coinRestitution;
         bs.mLinearDamping = tuning.linearDamping;
         bs.mAngularDamping = tuning.angularDamping;
         bs.mMotionQuality = EMotionQuality::LinearCast;
@@ -708,6 +807,7 @@ struct World {
         if (board.on) updateBoard(bi, dt);
         lap(2);
         auto t0 = std::chrono::steady_clock::now();
+        listener.gravityStep = !tuning.wakeGravityStep ? 0.0f : system.GetGravity().Length() * dt / (float) std::max(1, tuning.collisionSteps);
         system.Update(dt, tuning.collisionSteps, &temp, &jobs);
         auto t1 = std::chrono::steady_clock::now();
         updateMs += std::chrono::duration<double, std::milli>(t1 - t0).count();

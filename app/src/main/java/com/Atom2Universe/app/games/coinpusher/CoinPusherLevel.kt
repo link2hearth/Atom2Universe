@@ -140,6 +140,10 @@ class CpLevel(
     /** Taille des jetons de cette machine par rapport aux pièces : rayon et épaisseur (échelles). */
     val chipRadiusScale: Float = CoinDims.CHIP_RADIUS_SCALE,
     val chipHeightScale: Float = CoinDims.CHIP_HEIGHT_SCALE,
+    /** Pesanteur de cette machine (u/s²). */
+    val gravity: Float = CoinDims.GRAVITY,
+    /** Réglage tout fait de la physique (applyPreset dans coinpusher_core.h) : 0 = le nôtre, 1 = Coin Pusher Casino. */
+    val physicsPreset: Int = 0,
 ) {
     fun boxesArray(): FloatArray = FloatArray(solids.size * BOX_STRIDE).also { a ->
         solids.forEachIndexed { i, b ->
@@ -161,8 +165,9 @@ class CpLevel(
         }
     }
 
-    fun paramsArray() = floatArrayOf(CoinDims.GRAVITY, coinRadius, CoinDims.HALF_HEIGHT,
-        frontZ, frontHalfWidth, CoinDims.KILL_Y, hullSides.toFloat(), LIP_LENGTH, LIP_ANGLE, chipRadiusScale, chipHeightScale)
+    fun paramsArray() = floatArrayOf(gravity, coinRadius, CoinDims.HALF_HEIGHT,
+        frontZ, frontHalfWidth, CoinDims.KILL_Y, hullSides.toFloat(), LIP_LENGTH, LIP_ANGLE, chipRadiusScale, chipHeightScale,
+        physicsPreset.toFloat())
 
     companion object {
         /** Nombres par boîte dans [boxesArray] (même valeur que BOX_STRIDE dans coinpusher_core.h). */
@@ -196,15 +201,20 @@ data class CpTier(val pusherH: Float, val stroke: Float, val field: Float, val s
 // towers : plateau presque vide, quelques tours de pièces et de jetons à faire tomber (vu dans son jeu Steam).
 // casino : copie du niveau 1 de Coin Pusher Casino (captures du 03/12) : UN seul pousseur, haut, qui porte les piles de
 // jetons et de pièces ; devant lui un tas de pièces d'argent versées (chipRadius / chipHeight : taille des jetons).
+// gravity, physics, floorFriction : pesanteur, réglage tout fait de la physique (CpLevel.physicsPreset) et frottement du
+// plateau du bas. Casino 1 (04/12) : ceux de Coin Pusher Casino, lus dans ses fichiers (pesanteur 25 pour des jetons
+// 4 fois plus petits = 100 ici, sol 0,2).
 enum class CpMachine(val id: String, val labelRes: Int, val coinRadius: Float, val hullSides: Int,
                      val tiers: List<CpTier>, val pachinko: Boolean, val halfWidth: Float = 10.5f, val items: Int = 0,
                      val theme: CpTheme = CpTheme.WOOD, val slots: Boolean = false, val frontWidth: Float = 1f,
                      val heap: Int = 0, val towers: Boolean = false, val casino: Boolean = false,
                      val chipRadius: Float = CoinDims.CHIP_RADIUS_SCALE, val chipHeight: Float = CoinDims.CHIP_HEIGHT_SCALE,
-                     val coneStep: Float = CpLevels.CONE_STEP) {
+                     val coneStep: Float = CpLevels.CONE_STEP, val gravity: Float = CoinDims.GRAVITY,
+                     val physics: Int = 0, val floorFriction: Float = .28f) {
     CASINO_ONE("casino1", R.string.coinpusher_machine_casino1, .75f, 64,
         listOf(CpTier(pusherH = CpLevels.PUSHER_H, stroke = 2.25f, field = 15f)), true,
-        theme = CpTheme.NEON, frontWidth = 1.5f, heap = 1, casino = true, chipRadius = 1.6f, chipHeight = 1.67f),
+        theme = CpTheme.NEON, frontWidth = 1.5f, heap = 1, casino = true, chipRadius = 1.6f, chipHeight = 1.67f,
+        gravity = 100f, physics = 1, floorFriction = .2f),
     ONE_TIER("one", R.string.coinpusher_machine_one_tier, .75f, 64,
         listOf(CpLevels.GROUND.copy(field = 15f)), true, items = 2, theme = CpTheme.WOOD, frontWidth = 1.5f, heap = 2),
     TOWERS("towers", R.string.coinpusher_machine_towers, .75f, 64,
@@ -302,7 +312,7 @@ object CpLevels {
 
         // Plateau du bas.
         val floorLen = front - back
-        solids += CpBox(0f, -.5f, (front + back) / 2, frontHw + .6f, .5f, floorLen / 2, .28f)
+        solids += CpBox(0f, -.5f, (front + back) / 2, frontHw + .6f, .5f, floorLen / 2, machine.floorFriction)
         // Marches des étages : du dessus du pousseur de l'étage d'en dessous jusqu'au plateau de l'étage.
         for (i in 1 until tiers.size) {
             val t = tiers[i]; val below = tiers[i - 1]
@@ -614,7 +624,8 @@ object CpLevels {
             coins = startCoins, settled = heap == 0, coinRadius = r, hullSides = machine.hullSides,
             board = board, topY = cabTop, items = items, towers = towers,
             itemDropY = top.pusherTop + 2.6f, itemDropZ = top.pusherFront - 1.2f, itemDropHalfWidth = top.hw - 1.5f,
-            slot = slot, frontHalfWidth = frontHw, chipRadiusScale = machine.chipRadius, chipHeightScale = machine.chipHeight)
+            slot = slot, frontHalfWidth = frontHw, chipRadiusScale = machine.chipRadius, chipHeightScale = machine.chipHeight,
+            gravity = machine.gravity, physicsPreset = machine.physics)
     }
 
     /** Pente de côté vue de face : inclinaison et hauteur (au-dessus du plateau). */

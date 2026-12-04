@@ -16,9 +16,10 @@ Java_com_Atom2Universe_app_games_coinpusher_CoinPusherNative_create(
     jfloat *b = env->GetFloatArrayElements(boxesArr, nullptr);
     jfloat *p = env->GetFloatArrayElements(pushersArr, nullptr);
     jfloat *params = env->GetFloatArrayElements(paramsArr, nullptr);
-    // params : les 7 du monde, puis longueur et angle du rebord des pousseurs, rayon et épaisseur des jetons.
-    float prm[11] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-    jsize np = std::min<jsize>(11, env->GetArrayLength(paramsArr));
+    // params : les 7 du monde, puis longueur et angle du rebord des pousseurs, rayon et épaisseur des jetons,
+    // réglage tout fait (cp::applyPreset).
+    float prm[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+    jsize np = std::min<jsize>(12, env->GetArrayLength(paramsArr));
     for (jsize i = 0; i < np; ++i) prm[i] = params[i];
     cp::Tuning tuning;
     tuning.lipLength = prm[7];
