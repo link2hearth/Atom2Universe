@@ -2,8 +2,8 @@ package com.Atom2Universe.app.games.billiards.render
 
 import com.Atom2Universe.app.games.billiards.core.BilliardTable
 import com.Atom2Universe.app.games.billiards.core.V3
-import com.Atom2Universe.app.games.toyboxracers.render.MeshBuilder
-import com.Atom2Universe.app.games.toyboxracers.track.PrototypeTrack.Vec3
+import com.Atom2Universe.app.games.decor3d.MeshBuilder
+import com.Atom2Universe.app.games.decor3d.Vec3
 import kotlin.math.*
 
 /** Solid table parts, in metres. Cushion noses use the simulation's rail coordinates. */

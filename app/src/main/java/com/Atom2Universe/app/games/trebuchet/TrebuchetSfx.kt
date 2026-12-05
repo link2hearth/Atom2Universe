@@ -24,9 +24,8 @@ import kotlin.random.Random
  *   sonner comme de la matière : l'atelier (bois, cailloux, cordes, crochet), le tir,
  *   les villageois qui fuient, et le vent de fond en boucle ;
  * - **Sonivox EAS** (General MIDI) pour les chocs, les explosions et les feux
- *   d'artifice, qui sonnaient déjà juste — même patron que
- *   [com.Atom2Universe.app.games.caves.CaveSoundEngine] : le moteur natif est possédé
- *   en propre, démarré et arrêté avec la vue qui le porte.
+ *   d'artifice, qui sonnaient déjà juste — le moteur natif est
+ *   possédé en propre, démarré et arrêté avec la vue qui le porte.
  */
 class TrebuchetSfx(private val context: Context) {
 

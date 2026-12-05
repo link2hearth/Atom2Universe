@@ -10,16 +10,12 @@ import com.Atom2Universe.app.games.sokoban.SokobanActivity
 import com.Atom2Universe.app.games.chess.ChessActivity
 import com.Atom2Universe.app.games.draughts.DraughtsActivity
 import com.Atom2Universe.app.games.othello.OthelloActivity
-import com.Atom2Universe.app.games.flappycat.FlappyCatActivity
 import com.Atom2Universe.app.games.hotpotato.HotPotatoActivity
 import com.Atom2Universe.app.games.link.LinkActivity
 import com.Atom2Universe.app.games.spacefight.SpaceFightActivity
-import com.Atom2Universe.app.games.wavesurf.WaveSurfActivity
 import com.Atom2Universe.app.games.motocross.MotocrossActivity
-import com.Atom2Universe.app.games.toyboxracers.ToyboxRacersActivity
 import com.Atom2Universe.app.games.hexrunner.HexRunnerActivity
 import com.Atom2Universe.app.games.cosmorun.CosmoRunActivity
-import com.Atom2Universe.app.games.caves.CaveWorldMenuActivity
 import com.Atom2Universe.app.games.escapelabyrinth.EscapeLabyrinthActivity
 import com.Atom2Universe.app.games.memory.MemoryActivity
 import com.Atom2Universe.app.games.circles.CirclesActivity
@@ -57,7 +53,6 @@ object GamesCatalog {
         "particules" to "pixel/polices/commune.txt",
         "jackpot" to "pixel/polices/commune.txt",
         "flipper" to "pixel/polices/commune.txt",
-        "glutton" to "glutton/city_0.webp",
         "papattes" to "papattes/sprites.json",
         "mochi" to "mochi/bee.webp",
         "mercerie" to "mercerie/piece_1.webp",
@@ -71,7 +66,8 @@ object GamesCatalog {
         allTiles.filter { protectedGames[it.id] !in missing }
     }
 
-    private val allTiles: List<HubTile> = listOf(
+    /** Toutes les tuiles, avant le retrait des jeux protégés illisibles (lu aussi par les tests). */
+    internal val allTiles: List<HubTile> = listOf(
         HubTile(
             id = "clicker",
             titleRes = R.string.hub_clicker_title,
@@ -177,14 +173,6 @@ object GamesCatalog {
             activityClass = com.Atom2Universe.app.games.mochi.MochiActivity::class.java
         ),
         HubTile(
-            id = "glutton",
-            titleRes = R.string.glutton_title,
-            descriptionRes = R.string.glutton_description,
-            iconRes = android.R.drawable.btn_star_big_on,
-            defaultColorRes = R.color.game_tile_orbite,
-            activityClass = com.Atom2Universe.app.games.glutton.GluttonActivity::class.java
-        ),
-        HubTile(
             id = "nuclea",
             titleRes = R.string.nuclea_title,
             descriptionRes = R.string.nuclea_description,
@@ -215,22 +203,6 @@ object GamesCatalog {
             iconRes = android.R.drawable.ic_menu_send,
             defaultColorRes = R.color.game_tile_trebuchet,
             activityClass = TrebuchetActivity::class.java
-        ),
-        HubTile(
-            id = "toybox_racers",
-            titleRes = R.string.toybox_racers_title,
-            descriptionRes = R.string.toybox_racers_description,
-            iconRes = R.drawable.ic_toybox_racers,
-            defaultColorRes = R.color.game_tile_toybox_racers,
-            activityClass = ToyboxRacersActivity::class.java
-        ),
-        HubTile(
-            id = "infernale",
-            titleRes = R.string.infernale_title,
-            descriptionRes = R.string.infernale_description,
-            iconRes = android.R.drawable.ic_menu_manage,
-            defaultColorRes = R.color.game_tile_caves,
-            activityClass = com.Atom2Universe.app.games.infernale.InfernaleMenuActivity::class.java
         ),
         HubTile(
             id = "balance",
@@ -329,44 +301,12 @@ object GamesCatalog {
             activityClass = LinkActivity::class.java
         ),
         HubTile(
-            id = "caves",
-            titleRes = R.string.cave_title,
-            descriptionRes = R.string.cave_description,
-            iconRes = android.R.drawable.ic_menu_mapmode,
-            defaultColorRes = R.color.game_tile_caves,
-            activityClass = CaveWorldMenuActivity::class.java
-        ),
-        HubTile(
-            id = "farm",
-            titleRes = R.string.farm_title,
-            descriptionRes = R.string.farm_description,
-            iconRes = android.R.drawable.ic_menu_gallery,
-            defaultColorRes = R.color.game_tile_caves,
-            activityClass = com.Atom2Universe.app.games.farm.FarmActivity::class.java
-        ),
-        HubTile(
             id = "hexrunner",
             titleRes = R.string.hex_runner_hub_title,
             descriptionRes = R.string.hex_runner_hub_desc,
             iconRes = android.R.drawable.ic_menu_rotate,
             defaultColorRes = R.color.game_tile_hexrunner,
             activityClass = HexRunnerActivity::class.java
-        ),
-        HubTile(
-            id = "wavesurf",
-            titleRes = R.string.wave_surf_title,
-            descriptionRes = R.string.wave_surf_description,
-            iconRes = android.R.drawable.ic_menu_compass,
-            defaultColorRes = R.color.game_tile_wavesurf,
-            activityClass = WaveSurfActivity::class.java
-        ),
-        HubTile(
-            id = "flappycat",
-            titleRes = R.string.flappy_cat_title,
-            descriptionRes = R.string.flappy_cat_description,
-            iconRes = android.R.drawable.ic_menu_compass,
-            defaultColorRes = R.color.game_tile_flappycat,
-            activityClass = FlappyCatActivity::class.java
         ),
         HubTile(
             id = "hotpotato",
@@ -514,9 +454,9 @@ object GamesCatalog {
      * commencent dans la file des casse-têtes. Le joueur peut ensuite les passer d'une file à l'autre.
      */
     val bigGameIds: Set<String> = setOf(
-        "clicker", "billiards", "coinpusher", "golf", "trebuchet", "infernale", "toybox_racers",
-        "caves", "farm", "roguelike", "survivor", "starswar", "nuclea", "orbite", "reflex", "particules", "jackpot", "flipper",
-        "motocross", "cosmorun", "hexrunner", "wavesurf", "flappycat", "hotpotato", "mochi", "glutton", "papattes",
+        "clicker", "billiards", "coinpusher", "golf", "trebuchet",
+        "roguelike", "survivor", "starswar", "nuclea", "orbite", "reflex", "particules", "jackpot", "flipper",
+        "motocross", "cosmorun", "hexrunner", "hotpotato", "mochi", "papattes",
         "roulette", "escape_labyrinth"
     )
 

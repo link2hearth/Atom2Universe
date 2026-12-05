@@ -247,7 +247,6 @@ val HIGH_SCORE_KEYS = listOf(
     HighScoreKey("ricochet_puzzle",    "best_",           HighScoreType.INT,   L, isPrefix = true),
     HighScoreKey("circles_save",       "best_moves_",     HighScoreType.INT,   L, isPrefix = true),
     HighScoreKey("cosmo_run_save",     "best_score",      HighScoreType.INT),
-    HighScoreKey("flappy_cat_save",    "best_score",      HighScoreType.INT),
     HighScoreKey("game2048_save",      "best_score",      HighScoreType.INT),
     HighScoreKey("game_stats",         "colorstack_hard_best_ms", HighScoreType.LONG, L),
     HighScoreKey("game_stats",         "hexrunner_best_ms",       HighScoreType.LONG, H),
@@ -291,12 +290,9 @@ val HIGH_SCORE_KEYS = listOf(
     HighScoreKey("stars_war_save",     "best_wave",       HighScoreType.INT),
     HighScoreKey("survivor_save",      "best_kills",      HighScoreType.INT),
     HighScoreKey("survivor_save",      "loops",           HighScoreType.INT),
-    HighScoreKey("toybox_racers_save", "best_time_",      HighScoreType.FLOAT, L, isPrefix = true),
     HighScoreKey("trebuchet_game",     "best_distance",   HighScoreType.FLOAT),
     // Nombre de tirs pour raser un site : moins, c'est mieux.
-    HighScoreKey("trebuchet_game",     "best_hits",       HighScoreType.INT,   L, isPrefix = true),
-    HighScoreKey("wave_surf_save",     "best_altitude",   HighScoreType.INT),
-    HighScoreKey("wave_surf_save",     "best_speed",      HighScoreType.INT)
+    HighScoreKey("trebuchet_game",     "best_hits",       HighScoreType.INT,   L, isPrefix = true)
 ) + com.Atom2Universe.app.games.kit.KitGames.titles().flatMap { (id, _) ->
     // Les puzzles du kit : meilleur temps de chaque pastille (le plus court gagne) et plus
     // grande pastille réussie.

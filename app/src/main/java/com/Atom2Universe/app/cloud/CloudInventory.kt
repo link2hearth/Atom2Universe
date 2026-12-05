@@ -6,7 +6,6 @@ import com.Atom2Universe.app.R
 import com.Atom2Universe.app.cloud.projects.CloudModule
 import com.Atom2Universe.app.cloud.projects.CloudProject
 import com.Atom2Universe.app.cloud.projects.CloudProjectSync
-import com.Atom2Universe.app.games.farm.FarmSyncManager
 import com.Atom2Universe.app.music.sync.DeviceIdentity
 import com.Atom2Universe.app.music.sync.DriveFileInfo
 import com.Atom2Universe.app.music.sync.GoogleDriveAppDataClient
@@ -273,7 +272,8 @@ object CloudInventory {
         name.startsWith(LEGACY_ARTIST_IMAGE_PREFIX) -> CloudCategory.OBSOLETE
         name.startsWith(StatsSyncManager.FILE_PREFIX) -> CloudCategory.STATS
         name == "games_state.json" -> CloudCategory.GAMES
-        name == FarmSyncManager.SYNC_FILE -> CloudCategory.GAMES
+        // Sauvegarde de Ma Ferme, jeu retiré de l'appli : à nettoyer sur Drive.
+        name == "farm_state.json" -> CloudCategory.OBSOLETE
         name == "reading_progress.json" -> CloudCategory.READING
         name == NotesSyncManager.SYNC_FILE -> CloudCategory.NOTES
         name == LEGACY_STATS_FILE -> CloudCategory.OBSOLETE

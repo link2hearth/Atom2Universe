@@ -27,8 +27,6 @@ import androidx.recyclerview.widget.RecyclerView
 import com.Atom2Universe.app.audio.AudioSubHubActivity
 import com.Atom2Universe.app.audio.AudioStyle
 import com.Atom2Universe.app.games.GamesActivity
-import com.Atom2Universe.app.games.farm.FarmActivity
-import com.Atom2Universe.app.games.farm.FarmState
 import com.Atom2Universe.app.creative.CreativeHubActivity
 import com.Atom2Universe.app.reading.ReadingHubActivity
 import com.Atom2Universe.app.science.ScienceHubActivity
@@ -135,8 +133,6 @@ class AudioHubActivity : com.Atom2Universe.app.audio.AudioThemedActivity(), Audi
     private var isGridMode = true
     private var isEditMode = false
     private var pendingRestoreEditMode = false
-    /** Derniere pastille connue de la ferme, reposee tout de suite pour qu'elle ne clignote pas. */
-    private var farmReadyCount = 0
 
     // CoroutineScope pour les opérations en arrière-plan
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -414,16 +410,6 @@ class AudioHubActivity : com.Atom2Universe.app.audio.AudioThemedActivity(), Audi
         // Reload tiles to pick up any new quick-access shortcuts set from sub-hubs
         if (::tilesAdapter.isInitialized) {
             loadTiles(onlyIfChanged = true)
-            // Meme pastille que sur la tuile de la ferme, mais posee sur le raccourci Ma Ferme de la
-            // tuile Jeux : sans raccourci epingle, rien ne s'affiche, la tuile Jeux ne compte pas.
-            tilesAdapter.setQuickAccessNotificationCount(TILE_GAMES, FarmActivity::class.java.name, farmReadyCount)
-            // Lire la sauvegarde de la ferme est trop lourd pour le fil de l'ecran.
-            val app = applicationContext
-            activityScope.launch {
-                val ready = withContext(Dispatchers.Default) { FarmState.readyToHarvest(app) }
-                farmReadyCount = ready
-                tilesAdapter.setQuickAccessNotificationCount(TILE_GAMES, FarmActivity::class.java.name, ready)
-            }
         }
     }
 

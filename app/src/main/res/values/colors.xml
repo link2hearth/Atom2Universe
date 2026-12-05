@@ -161,7 +161,6 @@
     <color name="crypto_chart_crosshair">#CBD5E1</color>
     <color name="crypto_chart_ma">#F59E0B</color>
     <color name="game_tile_starswar">#294957</color>
-    <color name="game_tile_flappycat">#00838F</color>
     <color name="game_tile_hotpotato">#B5462E</color>
     <color name="game_tile_blackjack">#1B5E20</color>
     <color name="game_tile_roulette">#4A0000</color>
@@ -180,9 +179,7 @@
     <color name="game_tile_starbridges">#1E0A5E</color>
     <color name="game_tile_memory">#311B92</color>
     <color name="game_tile_link">#00695C</color>
-    <color name="game_tile_wavesurf">#0D2B5E</color>
     <color name="game_tile_motocross">#3D1A08</color>
-    <color name="game_tile_toybox_racers">#7A456D</color>
     <color name="game_tile_roguelike">#2D1B00</color>
     <color name="game_tile_survivor">#0D1A0D</color>
     <color name="game_tile_bigger">#1A0D2E</color>
@@ -193,7 +190,6 @@
     <color name="game_tile_escape_labyrinth">#0A0A30</color>
     <color name="game_tile_minesweeper">#4A6741</color>
     <color name="game_tile_othello">#0A3D15</color>
-    <color name="game_tile_caves">#1A1209</color>
     <color name="game_tile_orbite">#0B2A4A</color>
     <color name="game_tile_nuclea">#1B0F3A</color>
     <color name="game_tile_balance">#123A2E</color>

@@ -48,8 +48,8 @@ run {
 }
 
 val protectedAssetPrefixes = listOf(
-    "pixel/", "glutton/", "papattes/", "mercerie/", "mochi/", "mahjong/",
-    "colorstack/backdrops/", "golf/textures/", "studio/hub.webp", "garden/field_vehicles.png",
+    "pixel/", "papattes/", "mercerie/", "mochi/", "mahjong/",
+    "colorstack/backdrops/", "golf/textures/", "studio/hub.webp",
 )
 
 abstract class EncryptAssetsTask : DefaultTask() {
@@ -262,8 +262,6 @@ val bancsDeMesure = listOf(
     "*.coinpusher.CoinPusherLevelDumpTest",
     "*.coinpusher.CoinPusherPileBakeTest",
     "*.zoomcanvas.ZoomPerfBench",
-    "*.toyboxracers.ToyboxCircuitApercuTest",
-    "*.caves.world.CaveReliefApercuTest",
     "*.golf.ClassicGolfApercuTest",
     "*.golf.GolfTerrainApercuTest",
     "*.golf.GolfTerrainPerformanceTest",

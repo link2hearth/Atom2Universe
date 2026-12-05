@@ -1,6 +1,5 @@
 app/src/main/resources/studio/orchestral/*.bin binary
 app/src/main/assets/pixel/** filter=git-crypt diff=git-crypt
-app/src/main/assets/glutton/** filter=git-crypt diff=git-crypt
 app/src/main/assets/papattes/** filter=git-crypt diff=git-crypt
 app/src/main/assets/mercerie/** filter=git-crypt diff=git-crypt
 app/src/main/assets/mochi/** filter=git-crypt diff=git-crypt
@@ -8,4 +7,3 @@ app/src/main/assets/mahjong/** filter=git-crypt diff=git-crypt
 app/src/main/assets/colorstack/backdrops/** filter=git-crypt diff=git-crypt
 app/src/main/assets/golf/textures/** filter=git-crypt diff=git-crypt
 app/src/main/assets/studio/hub.webp filter=git-crypt diff=git-crypt
-app/src/main/assets/garden/field_vehicles.png filter=git-crypt diff=git-crypt

@@ -1,6 +1,9 @@
 package com.Atom2Universe.app.games.golf.classic.render
 
-import com.Atom2Universe.app.games.toyboxracers.models.*
+import com.Atom2Universe.app.games.decor3d.DecorKawaiiCollection
+import com.Atom2Universe.app.games.decor3d.DecorModel
+import com.Atom2Universe.app.games.decor3d.DecorPastelBatchThree
+import com.Atom2Universe.app.games.decor3d.DecorShape
 
 /** Reuse Toybox's source models, with Golf's smooth lighting and a single baked batch. */
 internal object GolfToyboxModels {

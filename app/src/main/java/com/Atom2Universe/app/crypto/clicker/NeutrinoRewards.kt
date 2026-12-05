@@ -79,13 +79,6 @@ object NeutrinoRewards {
     const val MOCHI_POINTS_PER_NEUTRINO = 100
     fun mochi(score: Int) = score.coerceAtLeast(0) / MOCHI_POINTS_PER_NEUTRINO
 
-    /**
-     * Pocket Gobbler pays by final size, per power of ten grown from the 3 cm start: 6 × log10(diameter / 3 cm),
-     * so out of the house (1.2 m) → 10, a city block (600 m) → 26, the Earth → 52, the whole universe → 161.
-     */
-    const val GLUTTON_PER_DECADE = 6.0
-    fun glutton(metres: Double) = kotlin.math.round(GLUTTON_PER_DECADE * kotlin.math.log10(metres.coerceAtLeast(.03) / .03)).toInt()
-
     const val BILLIARD_MEDAL = 3
     const val BILLIARD_LESSON = 3
     const val BILLIARD_CLUB = 25
@@ -410,7 +403,6 @@ object NeutrinoRewards {
             Entry(R.string.enamel_title, "1 / $ENAMEL_POINTS_PER_NEUTRINO", R.string.neutrino_info_note_score),
             Entry(R.string.orbite_title, "1 / $SECONDS_PER_NEUTRINO s", R.string.neutrino_info_note_time),
             Entry(R.string.mochi_title, context.getString(R.string.mochi_reward_rate, MOCHI_POINTS_PER_NEUTRINO), R.string.neutrino_info_note_score),
-            Entry(R.string.glutton_title, context.getString(R.string.glutton_reward_rate), R.string.neutrino_info_note_score),
             Entry(R.string.papattes_title, context.getString(R.string.papattes_reward_rate, PAPATTES_FIRST_BASE,
                 PAPATTES_FIRST_DIVISOR, PAPATTES_REPLAY), R.string.neutrino_info_note_level),
             Entry(R.string.mercerie_title, context.getString(R.string.mercerie_reward_rate, MERCERIE_FIRST_BASE,

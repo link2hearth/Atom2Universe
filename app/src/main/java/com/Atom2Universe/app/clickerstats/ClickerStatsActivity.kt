@@ -280,21 +280,9 @@ class ClickerStatsActivity : ThemedActivity() {
         val rxBest = rx.getLong("best_score", 0L)
         findViewById<TextView>(R.id.stat_reflex_best_value).text = if (rxBest > 0) fmt.format(rxBest) else empty
 
-        val fc = getSharedPreferences("flappy_cat_save", MODE_PRIVATE)
-        val fcScore = fc.getInt("best_score", 0)
-        findViewById<TextView>(R.id.stat_flappy_score_value).text = if (fcScore > 0) fmt.format(fcScore) else empty
-
         val g2048 = getSharedPreferences("game2048_save", MODE_PRIVATE)
         val best2048 = g2048.getInt("best_score", 0)
         findViewById<TextView>(R.id.stat_2048_best_value).text = if (best2048 > 0) fmt.format(best2048) else empty
-
-        val ws = getSharedPreferences("wave_surf_save", MODE_PRIVATE)
-        val wsSpeed = ws.getInt("best_speed", 0)
-        val wsAlt   = ws.getInt("best_altitude", 0)
-        findViewById<TextView>(R.id.stat_wavesurf_speed_value).text =
-            if (wsSpeed > 0) getString(R.string.game_stat_speed_kmh, fmt.format(wsSpeed)) else empty
-        findViewById<TextView>(R.id.stat_wavesurf_altitude_value).text =
-            if (wsAlt > 0) getString(R.string.game_stat_meters, fmt.format(wsAlt)) else empty
 
         val sv = getSharedPreferences("survivor_save", MODE_PRIVATE)
         val svLoops = sv.getInt("loops", 0)
@@ -445,10 +433,7 @@ class ClickerStatsActivity : ThemedActivity() {
             R.id.stat_starswar_score_value to listOf(SyncedStat("stars_war_save", "best_score")),
             R.id.stat_starswar_wave_value to listOf(SyncedStat("stars_war_save", "best_wave")),
             R.id.stat_reflex_best_value to listOf(SyncedStat("reflex_save", "best_score")),
-            R.id.stat_flappy_score_value to listOf(SyncedStat("flappy_cat_save", "best_score")),
             R.id.stat_2048_best_value to listOf(SyncedStat("game2048_save", "best_score")),
-            R.id.stat_wavesurf_speed_value to listOf(SyncedStat("wave_surf_save", "best_speed")),
-            R.id.stat_wavesurf_altitude_value to listOf(SyncedStat("wave_surf_save", "best_altitude")),
             R.id.stat_survivor_time_value to listOf(SyncedStat("survivor_save", "loops")),
             R.id.stat_survivor_kills_value to listOf(SyncedStat("survivor_save", "best_kills")),
             R.id.stat_match3_best_value to listOf(SyncedStat("match3_save", "best_score")),
@@ -689,10 +674,6 @@ class ClickerStatsActivity : ThemedActivity() {
             .values.mapNotNull { (it as? Int)?.takeIf { n -> n > 0 } }.minOrNull()
         addExtraStat("trebuchet", getString(R.string.game_stat_hits), hits?.let { number(it) } ?: getString(R.string.game_stat_empty),
             listOf(SyncedStat("trebuchet_game", "best_hits", isPrefix = true)))
-        val farm = com.Atom2Universe.app.games.farm.FarmState(getSharedPreferences("farm_v1", MODE_PRIVATE))
-        addExtraStat("farm", getString(R.string.game_stat_harvests), number(farm.harvests))
-        addExtraStat("farm", getString(R.string.game_stat_parcels), number(farm.parcels.count { it.unlocked }))
-        addExtraStat("farm", getString(R.string.game_stat_coins), number(farm.coins))
         val line = getSharedPreferences("the_line_save", MODE_PRIVATE)
         for (mode in com.Atom2Universe.app.games.theline.TheLineMode.entries) {
             for (diff in com.Atom2Universe.app.games.theline.TheLineDifficulty.entries) {

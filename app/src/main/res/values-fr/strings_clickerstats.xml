@@ -13,12 +13,9 @@
     <string name="stat_colorstack_best_time">Difficile · Meilleur temps</string>
     <string name="stat_pipetap_won">Grilles résolues (toutes difficultés)</string>
     <string name="stat_starswar_score">Meilleur score</string>
-    <string name="stat_flappy_score">Meilleur score</string>
     <string name="stat_2048_best">Meilleur score</string>
     <string name="stat_particules_score">Meilleur score</string>
     <string name="stat_particules_level">Niveau maximal</string>
-    <string name="stat_wavesurf_speed">Vitesse maximale</string>
-    <string name="stat_wavesurf_altitude">Altitude maximale</string>
     <string name="stat_survivor_time">Boucles terminées</string>
     <string name="stat_survivor_level">Record d’ennemis éliminés</string>
     <string name="stat_match3_best">Surchauffe · Meilleur score</string>
@@ -60,9 +57,6 @@
     <string name="game_stat_seconds">%1$.1f s</string>
     <string name="game_stat_grid">%1$d × %2$d</string>
     <string name="game_stat_expedition">Expédition · %1$d manches</string>
-    <string name="game_stat_harvests">Cultures récoltées (ferme actuelle)</string>
-    <string name="game_stat_parcels">Parcelles débloquées</string>
-    <string name="game_stat_coins">Pièces actuelles</string>
     <string name="game_stat_solved">Tableaux terminés</string>
     <string name="game_stat_stars">Étoiles obtenues</string>
     <string name="game_stat_mode_difficulty">%1$s · %2$s · grilles résolues</string>
@@ -99,7 +93,6 @@
     <string name="game_stat_percent">%1$.1f %%</string>
     <string name="game_stat_bonus_flat">+%1$s fixe</string>
     <string name="game_stat_bonus_mult">×%1$.2f</string>
-    <string name="game_stat_speed_kmh">%1$s km/h</string>
     <string name="game_stat_meters">%1$s m</string>
     <string name="game_stat_min_sec">%1$d:%2$02d</string>
     <string name="game_stat_seconds_int">%1$d s</string>

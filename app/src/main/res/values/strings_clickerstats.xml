@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="stat_wavesurf_speed">Top speed</string>
-    <string name="stat_wavesurf_altitude">Maximum altitude</string>
     <string name="stat_survivor_time">Loops completed</string>
     <string name="stat_survivor_level">Most enemies defeated</string>
     <string name="stat_match3_best">Overheat · Best score</string>
@@ -50,7 +48,6 @@
     <string name="stat_colorstack_best_time">Hard · Best time</string>
     <string name="stat_pipetap_won">Puzzles solved (all difficulties)</string>
     <string name="stat_starswar_score">Best score</string>
-    <string name="stat_flappy_score">Best score</string>
     <string name="stat_2048_best">Best score</string>
     <string name="stat_particules_score">Best score</string>
     <string name="stat_particules_level">Highest level</string>
@@ -60,9 +57,6 @@
     <string name="game_stat_seconds">%1$.1f s</string>
     <string name="game_stat_grid">%1$d × %2$d</string>
     <string name="game_stat_expedition">Expedition · %1$d rounds</string>
-    <string name="game_stat_harvests">Harvested crops (current farm)</string>
-    <string name="game_stat_parcels">Unlocked parcels</string>
-    <string name="game_stat_coins">Current coins</string>
     <string name="game_stat_solved">Completed boards</string>
     <string name="game_stat_stars">Stars earned</string>
     <string name="game_stat_mode_difficulty">%1$s · %2$s · puzzles solved</string>
@@ -99,7 +93,6 @@
     <string name="game_stat_percent">%1$.1f %%</string>
     <string name="game_stat_bonus_flat">+%1$s flat</string>
     <string name="game_stat_bonus_mult">×%1$.2f</string>
-    <string name="game_stat_speed_kmh">%1$s km/h</string>
     <string name="game_stat_meters">%1$s m</string>
     <string name="game_stat_min_sec">%1$d:%2$02d</string>
     <string name="game_stat_seconds_int">%1$d s</string>

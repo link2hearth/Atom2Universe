@@ -33,10 +33,12 @@ class GamesHubMigrationTest {
     @Test fun freshHubKeepsDefaultOrderAndSeparateDestinations() {
         GamesHubMigration.separateRicochet(prefs)
         assertFalse(prefs.contains("tile_order"))
-        val index = GamesCatalog.tiles.indexOfFirst { it.id == "bigger" }
-        assertEquals("ricochet", GamesCatalog.tiles[index + 1].id)
-        assertEquals("BiggerActivity", GamesCatalog.tiles[index].activityClass?.simpleName)
-        assertEquals("RicochetMenuActivity", GamesCatalog.tiles[index + 1].activityClass?.simpleName)
+        // Le catalogue complet : le filtre des images protégées a besoin de l'application réelle.
+        val tiles = GamesCatalog.allTiles
+        val index = tiles.indexOfFirst { it.id == "bigger" }
+        assertEquals("ricochet", tiles[index + 1].id)
+        assertEquals("BiggerActivity", tiles[index].activityClass?.simpleName)
+        assertEquals("RicochetMenuActivity", tiles[index + 1].activityClass?.simpleName)
     }
 
     @Test fun oldOrderWithoutAccretionStillPlacesNewTileBesideIt() {

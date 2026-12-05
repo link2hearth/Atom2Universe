@@ -3,8 +3,6 @@ package com.Atom2Universe.app.hub
 import android.graphics.drawable.Drawable
 import com.Atom2Universe.app.crypto.ClickerHubTileDrawable
 import com.Atom2Universe.app.crypto.MainClickerActivity
-import com.Atom2Universe.app.games.farm.FarmActivity
-import com.Atom2Universe.app.games.farm.FarmHubTileDrawable
 import com.Atom2Universe.app.games.survivor.SurvivorActivity
 import com.Atom2Universe.app.games.survivor.SurvivorHubTileDrawable
 import kotlin.reflect.KClass
@@ -25,8 +23,6 @@ import kotlin.reflect.KClass
  */
 object HubTileArtworks {
     private val byActivity: Map<String, KClass<out Drawable>> = mapOf(
-        com.Atom2Universe.app.games.glutton.GluttonActivity::class.java.name to
-            com.Atom2Universe.app.games.glutton.GluttonHubTileDrawable::class,
         com.Atom2Universe.app.games.mercerie.MercerieActivity::class.java.name to
             com.Atom2Universe.app.games.mercerie.MercerieHubTileDrawable::class,
         com.Atom2Universe.app.games.bulles.BullesActivity::class.java.name to
@@ -68,7 +64,6 @@ object HubTileArtworks {
         com.Atom2Universe.app.science.ScienceHubActivity::class.java.name to ScienceOverviewHubTileDrawable::class,
         com.Atom2Universe.app.stats.StatsHubActivity::class.java.name to StatsOverviewHubTileDrawable::class,
         MainClickerActivity::class.java.name to ClickerHubTileDrawable::class,
-        FarmActivity::class.java.name to FarmHubTileDrawable::class,
         com.Atom2Universe.app.games.match3.Match3Activity::class.java.name to
             com.Atom2Universe.app.games.match3.Match3HubTileDrawable::class,
         com.Atom2Universe.app.games.spacefight.SpaceFightActivity::class.java.name to
@@ -104,20 +99,14 @@ object HubTileArtworks {
             com.Atom2Universe.app.games.roulette.RouletteHubTileDrawable::class,
         com.Atom2Universe.app.games.hotpotato.HotPotatoActivity::class.java.name to
             com.Atom2Universe.app.games.hotpotato.HotPotatoHubTileDrawable::class,
-        com.Atom2Universe.app.games.flappycat.FlappyCatActivity::class.java.name to
-            com.Atom2Universe.app.games.flappycat.JumpingCatHubTileDrawable::class,
         com.Atom2Universe.app.games.motocross.MotocrossActivity::class.java.name to
             com.Atom2Universe.app.games.motocross.MotocrossHubTileDrawable::class,
-        com.Atom2Universe.app.games.toyboxracers.ToyboxRacersActivity::class.java.name to
-            com.Atom2Universe.app.games.toyboxracers.ToyboxHubTileDrawable::class,
         com.Atom2Universe.app.games.orbite.OrbiteActivity::class.java.name to
             com.Atom2Universe.app.games.orbite.OrbiteHubTileDrawable::class,
         com.Atom2Universe.app.games.colorstack.ColorStackMenuActivity::class.java.name to
             com.Atom2Universe.app.games.colorstack.ColorStackHubTileDrawable::class,
         com.Atom2Universe.app.games.hexrunner.HexRunnerActivity::class.java.name to
             com.Atom2Universe.app.games.hexrunner.HexRunnerHubTileDrawable::class,
-        com.Atom2Universe.app.games.wavesurf.WaveSurfActivity::class.java.name to
-            com.Atom2Universe.app.games.wavesurf.WaveSurfHubTileDrawable::class,
         com.Atom2Universe.app.games.cosmorun.CosmoRunActivity::class.java.name to
             com.Atom2Universe.app.games.cosmorun.CosmoRunHubTileDrawable::class,
         com.Atom2Universe.app.games.sokoban.SokobanActivity::class.java.name to
@@ -140,8 +129,6 @@ object HubTileArtworks {
             com.Atom2Universe.app.games.balance.BalanceHubTileDrawable::class,
         com.Atom2Universe.app.games.trebuchet.TrebuchetActivity::class.java.name to
             com.Atom2Universe.app.games.trebuchet.TrebuchetHubTileDrawable::class,
-        com.Atom2Universe.app.games.caves.CaveWorldMenuActivity::class.java.name to
-            com.Atom2Universe.app.games.caves.CaveWorldHubTileDrawable::class,
         com.Atom2Universe.app.games.bigger.BiggerActivity::class.java.name to
             com.Atom2Universe.app.games.bigger.BiggerHubTileDrawable::class,
         com.Atom2Universe.app.games.bigger.BiggerMenuActivity::class.java.name to
@@ -158,8 +145,6 @@ object HubTileArtworks {
             com.Atom2Universe.app.games.theline.TheLineHubTileDrawable::class,
         com.Atom2Universe.app.games.link.LinkActivity::class.java.name to
             com.Atom2Universe.app.games.link.LinkHubTileDrawable::class,
-        com.Atom2Universe.app.games.infernale.InfernaleMenuActivity::class.java.name to
-            com.Atom2Universe.app.games.infernale.InfernaleHubTileDrawable::class,
         // Hub Audio (également retrouvées par les raccourcis du hub principal).
         com.Atom2Universe.app.music.MusicPlayerActivity::class.java.name to
             com.Atom2Universe.app.audio.MusicHubTileDrawable::class,
@@ -216,10 +201,7 @@ object HubTileArtworks {
     class TextStyle(val color: Int, val scale: Float, val lowerTitle: Boolean = false)
 
     /** Les seules exceptions au titre blanc, agrandi et abaisse de toutes les tuiles illustrees. */
-    private val textStyles: Map<String, TextStyle> = mapOf(
-        // L'herbe de la ferme est claire : le titre y est ecrit en noir, en grand.
-        FarmActivity::class.java.name to TextStyle(android.graphics.Color.BLACK, 1.5f, true)
-    )
+    private val textStyles: Map<String, TextStyle> = emptyMap()
 
     private val defaultStyle = TextStyle(android.graphics.Color.WHITE, 1.5f, true)
     fun textStyleFor(activityClassName: String): TextStyle? = textStyles[activityClassName]

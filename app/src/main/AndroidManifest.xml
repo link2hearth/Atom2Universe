@@ -373,11 +373,6 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:theme="@style/Theme.A2U" />
         <activity
-            android:name=".games.glutton.GluttonActivity"
-            android:exported="false"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
-            android:theme="@style/Theme.A2U" />
-        <activity
             android:name=".games.orbite.OrbiteActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
@@ -452,16 +447,6 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:theme="@style/Theme.A2U" />
         <activity
-            android:name=".games.infernale.InfernaleMenuActivity"
-            android:exported="false"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
-            android:theme="@style/Theme.A2U" />
-        <activity
-            android:name=".games.infernale.InfernaleActivity"
-            android:exported="false"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
-            android:theme="@style/Theme.A2U" />
-        <activity
             android:name=".games.balance.BalanceActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
@@ -503,11 +488,6 @@
             android:theme="@style/Theme.A2U" />
         <activity
             android:name=".games.trebuchet.TrebuchetActivity"
-            android:exported="false"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
-            android:theme="@style/Theme.A2U" />
-        <activity
-            android:name=".games.flappycat.FlappyCatActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:theme="@style/Theme.A2U" />
@@ -769,11 +749,6 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:theme="@style/Theme.A2U" />
         <activity
-            android:name=".games.wavesurf.WaveSurfActivity"
-            android:exported="false"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
-            android:theme="@style/Theme.A2U" />
-        <activity
             android:name=".games.motocross.MotocrossActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
@@ -792,31 +767,6 @@
             android:name=".games.escapelabyrinth.EscapeLabyrinthActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
-            android:theme="@style/Theme.A2U" />
-        <activity
-            android:name=".games.caves.CaveWorldMenuActivity"
-            android:exported="false"
-            android:screenOrientation="sensorLandscape"
-            android:configChanges="orientation|screenSize|keyboard|keyboardHidden"
-            android:theme="@style/Theme.A2U" />
-        <activity
-            android:name=".games.caves.CaveActivity"
-            android:exported="false"
-            android:screenOrientation="sensorLandscape"
-            android:configChanges="orientation|screenSize|keyboard|keyboardHidden"
-            android:theme="@style/Theme.A2U" />
-        <activity
-            android:name=".games.caves.CaveControlsEditorActivity"
-            android:exported="false"
-            android:screenOrientation="sensorLandscape"
-            android:configChanges="orientation|screenSize|keyboard|keyboardHidden"
-            android:theme="@style/Theme.A2U" />
-        <!-- Toybox Racers : prototype de conduite 3D -->
-        <activity
-            android:name=".games.toyboxracers.ToyboxRacersActivity"
-            android:exported="false"
-            android:screenOrientation="sensorLandscape"
-            android:configChanges="orientation|screenSize|keyboard|keyboardHidden"
             android:theme="@style/Theme.A2U" />
         <activity
             android:name=".games.match3.Match3Activity"
@@ -1133,10 +1083,6 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_music_info" />
         </receiver>
-        <activity
-            android:name=".games.farm.FarmActivity"
-            android:exported="false"
-            android:label="@string/farm_title" />
     </application>
 
 </manifest>

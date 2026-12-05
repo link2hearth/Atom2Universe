@@ -76,8 +76,7 @@ interface CloudProjectAdapter {
 }
 
 /**
- * Les projets créatifs sur Drive : même mécanique que la ferme ([com.Atom2Universe.app.games.farm.FarmSyncManager]),
- * mais par projet.
+ * Les projets créatifs sur Drive : même mécanique que l'ancienne ferme (jeu retiré), mais par projet.
  *
  * Deux valeurs, gardées côte à côte pour chaque projet :
  * - `seq`, la version du cloud sur laquelle ce projet local s'appuie. Tant que le fichier là-haut

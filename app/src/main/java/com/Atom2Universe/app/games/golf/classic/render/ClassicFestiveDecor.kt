@@ -9,9 +9,18 @@ import kotlin.math.*
 internal class ClassicFestiveDecor(private val hole:ClassicHole) {
     data class Site(val origin:P,val yaw:Float)
     val sites:List<Site> = if(hole.decorTheme==GolfDecorTheme.GARDEN || hole.islands.isNotEmpty()) emptyList()
-        else (if(hole.par==3) listOf(12f,hole.length*.48f,hole.length-12f)
-            else listOf(12f,hole.length*.27f,hole.length*.52f,hole.length*.76f,hole.length-12f))
-            .mapIndexedNotNull { i,z -> findSite(z,if((hole.number+i)%2==0)1f else -1f) }
+        else buildList {
+            val planned = if(hole.par==3) listOf(12f,hole.length*.48f,hole.length-12f)
+                else listOf(12f,hole.length*.27f,hole.length*.52f,hole.length*.76f,hole.length-12f)
+            planned.forEachIndexed { i,z ->
+                // On a steep descent the planned spot may be all slope: slide along the hole to the
+                // nearest level shelf (tee platform, green terrace), never on top of another village.
+                SLIDES.firstNotNullOfOrNull { dz ->
+                    findSite(z+dz,if((hole.number+i)%2==0)1f else -1f)
+                        ?.takeIf { s -> none { abs(it.origin.z-s.origin.z)<MIN_GAP } }
+                }?.let(::add)
+            }
+        }
 
     private fun findSite(z:Float,preferred:Float):Site? {
         for(side in listOf(preferred,-preferred)) for(distance in 0..16) {
@@ -204,5 +213,11 @@ internal class ClassicFestiveDecor(private val hole:ClassicHole) {
             if(i>0) beam(P(x-.61f,y+.015f,-1.38f),P(x,y,-1.38f),.012f,wood,4)
             ellipsoid(x,y,-1.37f,.042f,.06f,.042f,if(i%2==0)gold else C(.91f,.24f,.23f))
         }
+    }
+
+    private companion object {
+        /** Planned spot first, then ever further along the hole, behind before ahead. */
+        val SLIDES = floatArrayOf(0f,-8f,8f,-16f,16f,-24f,24f).toList()
+        const val MIN_GAP = 30f
     }
 }

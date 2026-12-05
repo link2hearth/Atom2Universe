@@ -1,8 +1,8 @@
 package com.Atom2Universe.app.games.billiards.render
 
 import com.Atom2Universe.app.games.billiards.BilliardRoom
-import com.Atom2Universe.app.games.toyboxracers.render.MeshBuilder
-import com.Atom2Universe.app.games.toyboxracers.track.PrototypeTrack.Vec3
+import com.Atom2Universe.app.games.decor3d.MeshBuilder
+import com.Atom2Universe.app.games.decor3d.Vec3
 import kotlin.math.*
 
 /** Static, metre-scale scenery, uploaded once. The playing area remains unobstructed. */

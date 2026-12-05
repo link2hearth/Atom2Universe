@@ -146,8 +146,6 @@
         <item name="colorControlNormal">@color/audio_text_secondary</item>
     </style>
 
-    <!-- Ancien dialogue sombre (Cave World) : désormais le dialogue commun de l'appli. -->
-    <style name="Theme_A2U_AlertDialog_Dark" parent="ThemeOverlay.A2U.Audio.AlertDialog" />
 
     <!-- Practice Results Dialog - discrete centered popup -->
     <style name="Theme.PracticeResultsDialog" parent="Theme.MaterialComponents.Dialog">

@@ -71,11 +71,6 @@
             android:paddingTop="12dp"
             android:paddingBottom="16dp">
 
-            <LinearLayout android:tag="farm" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-                <TextView style="@style/GameStatSection" android:text="@string/farm_title" />
-
-                <LinearLayout android:tag="extra_farm" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
-            </LinearLayout>
             <LinearLayout android:tag="clicker" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
                 <TextView style="@style/GameStatSection" android:text="@string/hub_clicker_title" />
             <!-- Clics totaux -->
@@ -351,14 +346,6 @@
 
                 <LinearLayout android:tag="extra_roulette" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
             </LinearLayout>
-            <LinearLayout android:tag="flappycat" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-                <TextView style="@style/GameStatSection" android:text="@string/flappy_cat_title" />
-            <LinearLayout style="@style/GameStatRow">
-                <TextView style="@style/GameStatLabel" android:text="@string/stat_flappy_score" />
-                <TextView android:id="@+id/stat_flappy_score_value" style="@style/GameStatValue" tools:text="—" />
-            </LinearLayout>
-                <LinearLayout android:tag="extra_flappycat" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
-            </LinearLayout>
             <LinearLayout android:tag="hotpotato" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
                 <TextView style="@style/GameStatSection" android:text="@string/hot_potato_title" />
             <LinearLayout style="@style/GameStatRow">
@@ -366,19 +353,6 @@
                 <TextView android:id="@+id/stat_hotpotato_score_value" style="@style/GameStatValue" tools:text="—" />
             </LinearLayout>
                 <LinearLayout android:tag="extra_hotpotato" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
-            </LinearLayout>
-            <LinearLayout android:tag="wavesurf" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-                <TextView style="@style/GameStatSection" android:text="@string/wave_surf_title" />
-            <LinearLayout style="@style/GameStatRow">
-                <TextView style="@style/GameStatLabel" android:text="@string/stat_wavesurf_speed" />
-                <TextView android:id="@+id/stat_wavesurf_speed_value" style="@style/GameStatValue" tools:text="—" />
-            </LinearLayout>
-            <View style="@style/StatDivider" />
-            <LinearLayout style="@style/GameStatRow">
-                <TextView style="@style/GameStatLabel" android:text="@string/stat_wavesurf_altitude" />
-                <TextView android:id="@+id/stat_wavesurf_altitude_value" style="@style/GameStatValue" tools:text="—" />
-            </LinearLayout>
-                <LinearLayout android:tag="extra_wavesurf" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
             </LinearLayout>
             <LinearLayout android:tag="orbite" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
                 <TextView style="@style/GameStatSection" android:text="@string/orbite_title" />

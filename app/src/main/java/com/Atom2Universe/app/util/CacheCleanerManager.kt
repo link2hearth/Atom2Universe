@@ -35,8 +35,7 @@ class CacheCleanerManager(private val context: Context) {
             "pixelart_share",
             "cloud_projects",
             "sf2_samples",     // créateur SF2 : prise micro avant copie dans le projet
-            "sf2_import",
-            "exports"          // Toybox Racers : monde partagé
+            "sf2_import"
         )
 
         /** Copies des MIDI lus : le moteur du service peut relire la sienne. */
